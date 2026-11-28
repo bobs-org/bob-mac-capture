@@ -139,14 +139,57 @@ final class LogRecallStateTests: XCTestCase {
     }
 
     func testDayAges() {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd"
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        let today = formatter.date(from: "2026-11-19")!
+        let today = posixDate("2026-11-19")
         XCTAssertEqual(LogRecallBandPresentation.dayAge("2026-11-19", today: today), "today")
         XCTAssertEqual(
             LogRecallBandPresentation.dayAge("2026-11-18", today: today), "yesterday")
         XCTAssertEqual(LogRecallBandPresentation.dayAge("2026-11-16", today: today), "3d")
         XCTAssertEqual(LogRecallBandPresentation.dayAge("2026-11-02", today: today), "Nov 2")
+    }
+
+    func testCancelMinuteLastUsedRendersMinuteOrHourAge() {
+        let lastUsed = "2026-11-28 14:32"
+        XCTAssertEqual(
+            LogRecallBandPresentation.age(
+                lastUsed: lastUsed, today: posixDate("2026-11-28 14:47")),
+            "15m")
+        XCTAssertEqual(
+            LogRecallBandPresentation.age(
+                lastUsed: lastUsed, today: posixDate("2026-11-28 16:32")),
+            "2h")
+    }
+
+    func testCancelDayLastUsedKeepsDayAge() {
+        XCTAssertEqual(
+            LogRecallBandPresentation.age(
+                lastUsed: "2026-10-25", today: posixDate("2026-11-28")),
+            "Oct 25")
+    }
+
+    func testMinuteAge() {
+        let stamp = "2026-11-28 14:32"
+        XCTAssertEqual(
+            LogRecallBandPresentation.minuteAge(
+                stamp, today: posixDate("2026-11-28 14:32")),
+            "now")
+        XCTAssertEqual(
+            LogRecallBandPresentation.minuteAge(
+                stamp, today: posixDate("2026-11-28 14:47")),
+            "15m")
+        XCTAssertEqual(
+            LogRecallBandPresentation.minuteAge(
+                stamp, today: posixDate("2026-11-28 16:32")),
+            "2h")
+        XCTAssertEqual(
+            LogRecallBandPresentation.minuteAge(
+                stamp, today: posixDate("2026-11-29 09:00")),
+            "yesterday")
+    }
+
+    private func posixDate(_ value: String) -> Date {
+        let formatter = DateFormatter()
+        formatter.dateFormat = value.contains(":") ? "yyyy-MM-dd HH:mm" : "yyyy-MM-dd"
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        return formatter.date(from: value)!
     }
 }

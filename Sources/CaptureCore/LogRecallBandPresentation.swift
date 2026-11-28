@@ -66,8 +66,10 @@ public enum LogRecallBandPresentation {
         )
     }
 
-    /// Row metadata: `N×  ·  age`. Day-precision kinds (cancel) use
-    /// `today`, `yesterday`, `3d`, `Nov 2` (or `Nov 2, 2025`).
+    /// Row metadata: `N×  ·  age`. A `last_used` with `:` uses minute
+    /// precision (`now`, `15m`, `3h`); every kind may carry a minute stamp.
+    /// Date-only stamps use `today`, `yesterday`, `3d`, `Nov 2` (or
+    /// `Nov 2, 2025`).
     public static func meta(uses: Int, lastUsed: String, today: Date = Date()) -> String {
         "\(uses)×  ·  \(age(lastUsed: lastUsed, today: today))"
     }
@@ -80,7 +82,8 @@ public enum LogRecallBandPresentation {
         return dayAge(trimmed, today: today)
     }
 
-    /// Day-precision age for Rotten/Cancel stamps (`YYYY-MM-DD`).
+    /// Day-precision age for date-only stamps (`YYYY-MM-DD`). Every kind
+    /// may also carry a minute stamp.
     public static func dayAge(_ stamp: String, today: Date = Date()) -> String {
         let calendar = Calendar.current
         let formatter = DateFormatter()
@@ -102,7 +105,7 @@ public enum LogRecallBandPresentation {
         return out.string(from: date)
     }
 
-    /// Minute-precision age for Work stamps (`YYYY-MM-DD HH:MM`).
+    /// Minute-precision age for any kind's minute stamp (`YYYY-MM-DD HH:MM`).
     public static func minuteAge(_ stamp: String, today: Date = Date()) -> String {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd HH:mm"

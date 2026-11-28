@@ -96,8 +96,8 @@ public struct CapturePomodoroClosePresentation: Equatable, Sendable {
         public let locatorText: String
         public let workLogCount: Int
         /// Typed Work Log entries first, all of them, never capped, with the
-        /// `*YYYY-MM-DD* — ` date prefix stripped. An older Bob that omits
-        /// `typed_work_log` decodes as empty.
+        /// `*YYYY-MM-DD HH:MM* — ` (or legacy `*YYYY-MM-DD* — `) stamp prefix
+        /// stripped. An older Bob that omits `typed_work_log` decodes as empty.
         public let typedWorkLogPreviews: [String]
         /// Detail lines under each typed entry, aligned 1:1 with
         /// `typedWorkLogPreviews`: element _i_ lists the details under typed
@@ -105,8 +105,9 @@ public struct CapturePomodoroClosePresentation: Equatable, Sendable {
         /// empty; an older Bob that omits `typed_work_log_details` decodes
         /// as empty.
         public let typedWorkLogDetails: [[String]]
-        /// Up to two remaining entry previews with the `*YYYY-MM-DD* — ` date
-        /// prefix stripped, excluding the typed entries above.
+        /// Up to two remaining entry previews with the
+        /// `*YYYY-MM-DD HH:MM* — ` (or legacy `*YYYY-MM-DD* — `) stamp prefix
+        /// stripped, excluding the typed entries above.
         public let workLogPreviews: [String]
         public let warning: String?
         public let carried: Bool
