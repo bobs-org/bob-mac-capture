@@ -134,24 +134,26 @@ final class SnoozeWakeHUDTests: XCTestCase {
         XCTAssertLessThan(hud.secondsRemaining, paused - 0.25)
     }
 
-    func testOneAnnouncementPerNewOrOrderedInWakeNoneOnSilentRestore() {
+    func testOneAnnouncementPerNewOrOrderedInWakeNoneOnSilentRestore() async throws {
         var announcements: [String] = []
         let hud = makeController()
         hud.announcementSink = { announcements.append($0) }
         defer { hud.dismiss() }
         let first = makePresentation(count: 1, overCap: false)
         hud.show(batch: first.batch, presentation: first)
-        XCTAssertEqual(announcements.count, 1)
+        try await waitUntil { announcements.count == 1 }
         hud.show(batch: first.batch, presentation: first)
+        try? await Task.sleep(nanoseconds: 200_000_000)
         XCTAssertEqual(announcements.count, 1)
         hud.restore(batch: first.batch, presentation: first)
+        try? await Task.sleep(nanoseconds: 200_000_000)
         XCTAssertEqual(announcements.count, 1)
         hud.dismiss()
         hud.show(batch: first.batch, presentation: first)
-        XCTAssertEqual(announcements.count, 2)
+        try await waitUntil { announcements.count == 2 }
         let second = makePresentation(count: 2, overCap: false)
         hud.show(batch: second.batch, presentation: second)
-        XCTAssertEqual(announcements.count, 3)
+        try await waitUntil { announcements.count == 3 }
     }
 
     func testOpaqueFallbackUnderInjectedReduceTransparency() {

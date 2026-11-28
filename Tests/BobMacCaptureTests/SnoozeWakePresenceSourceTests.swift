@@ -84,6 +84,44 @@ final class SnoozeWakePresenceSourceTests: XCTestCase {
         source.stop()
     }
 
+    func testInitialStateParsesRealOnConsoleKey() {
+        let offBool = SnoozeWakePresenceSource.initialState(
+            fromSession: ["kCGSSessionOnConsoleKey": false], displaysAsleep: false)
+        XCTAssertTrue(offBool.sessionInactive)
+        let offNumber = SnoozeWakePresenceSource.initialState(
+            fromSession: ["kCGSSessionOnConsoleKey": NSNumber(value: 0)],
+            displaysAsleep: false)
+        XCTAssertTrue(offNumber.sessionInactive)
+        let onBool = SnoozeWakePresenceSource.initialState(
+            fromSession: ["kCGSSessionOnConsoleKey": true], displaysAsleep: false)
+        XCTAssertFalse(onBool.sessionInactive)
+        let onNumber = SnoozeWakePresenceSource.initialState(
+            fromSession: ["kCGSSessionOnConsoleKey": NSNumber(value: 1)],
+            displaysAsleep: false)
+        XCTAssertFalse(onNumber.sessionInactive)
+    }
+
+    func testInitialStateFailOpenWithoutKey() {
+        let nilDict = SnoozeWakePresenceSource.initialState(
+            fromSession: nil, displaysAsleep: false)
+        XCTAssertFalse(nilDict.sessionInactive)
+        let empty = SnoozeWakePresenceSource.initialState(
+            fromSession: [:], displaysAsleep: false)
+        XCTAssertFalse(empty.sessionInactive)
+        let missing = SnoozeWakePresenceSource.initialState(
+            fromSession: ["unrelated": true], displaysAsleep: false)
+        XCTAssertFalse(missing.sessionInactive)
+    }
+
+    func testInitialStateKeepsLockKeys() {
+        let locked = SnoozeWakePresenceSource.initialState(
+            fromSession: ["CGSSessionScreenIsLocked": true], displaysAsleep: false)
+        XCTAssertTrue(locked.screenLocked)
+        let unlocked = SnoozeWakePresenceSource.initialState(
+            fromSession: ["CGSSessionScreenIsLocked": false], displaysAsleep: false)
+        XCTAssertFalse(unlocked.screenLocked)
+    }
+
     func testIdleThresholdBoundary() {
         for (idle, expectAway) in [(179.9, false), (180.0, true)] as [(TimeInterval, Bool)] {
             let (source, _, _) = makeSource(idleSeconds: idle)

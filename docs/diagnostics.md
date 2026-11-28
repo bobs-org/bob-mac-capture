@@ -56,7 +56,9 @@ matches); the snooze wake lifecycle adds metadata-only events
 `snooze-receipt-read`, `snooze-hold`, `snooze-return`, `snooze-verify`,
 `snooze-present`, `snooze-record`, `snooze-action`, and `snooze-withdraw` around receipt
 read, hold/return, verification, presentation, the Notification Center record post,
-action, and withdrawal. Every snooze event carries public metadata: wake ID, hold or
+action, and withdrawal, plus metadata-only intervals `snooze-hud-build`,
+`snooze-hud-layout`, `snooze-hud-order`, `snooze-hud-chime`, `snooze-hud-announce`,
+and `snooze-hud-save` around the HUD show stages and the beacon save. Every snooze event carries public metadata: wake ID, hold or
 drop reason, task count, and channel, never task titles. Record posts use
 `snooze-record` so one presentation is one `snooze-present`. These, and the bounded
 Recent Activity list in Settings, are metadata-only by construction — see

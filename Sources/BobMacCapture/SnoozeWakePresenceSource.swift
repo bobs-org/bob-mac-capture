@@ -70,9 +70,19 @@ final class SnoozeWakePresenceSource {
     /// Unknown or unreadable state reports present (false) so a missing
     /// API never holds every wake.
     static func liveInitialState() -> (screenLocked: Bool, sessionInactive: Bool, displaysAsleep: Bool) {
+        let dict = CGSessionCopyCurrentDictionary() as? [String: Any]
+        let asleep = CGDisplayIsAsleep(CGMainDisplayID()) != 0
+        return initialState(fromSession: dict, displaysAsleep: asleep)
+    }
+
+    /// Pure dictionary interpretation for `liveInitialState`, so tests can
+    /// drive the real on-console key without the session API.
+    static func initialState(
+        fromSession dict: [String: Any]?, displaysAsleep asleep: Bool
+    ) -> (screenLocked: Bool, sessionInactive: Bool, displaysAsleep: Bool) {
         var locked = false
         var inactive = false
-        if let dict = CGSessionCopyCurrentDictionary() as? [String: Any] {
+        if let dict {
             // Screen lock: try the known keys across macOS releases.
             for key in [
                 "CGSSessionScreenIsLocked", "kCGSSessionScreenIsLocked",
@@ -87,8 +97,17 @@ final class SnoozeWakePresenceSource {
                     break
                 }
             }
-            // On-console session: false means the session is inactive.
-            for key in ["kCGSessionOnConsoleKey", "CGSessionOnConsole", "onConsole"] {
+            // On-console session: false means the session is inactive. The
+            // real key is the CoreGraphics constant's value
+            // ("kCGSSessionOnConsoleKey"); older spellings stay as fallbacks.
+            let onConsoleKeys = [
+                kCGSessionOnConsoleKey as String,
+                "kCGSSessionOnConsoleKey",
+                "kCGSessionOnConsoleKey",
+                "CGSessionOnConsole",
+                "onConsole",
+            ]
+            for key in onConsoleKeys {
                 if let value = dict[key] as? Bool {
                     inactive = !value
                     break
@@ -99,7 +118,6 @@ final class SnoozeWakePresenceSource {
                 }
             }
         }
-        let asleep = CGDisplayIsAsleep(CGMainDisplayID()) != 0
         return (screenLocked: locked, sessionInactive: inactive, displaysAsleep: asleep)
     }
 

@@ -93,4 +93,13 @@ enum CaptureSignpost {
     static let snoozeRecord: StaticString = "snooze-record"
     static let snoozeAction: StaticString = "snooze-action"
     static let snoozeWithdraw: StaticString = "snooze-withdraw"
+
+    // Snooze HUD wake-path stages (intervals, metadata only: no task text).
+    // The panel is on screen before the chime and announcement run.
+    static let snoozeHudBuild: StaticString = "snooze-hud-build"
+    static let snoozeHudLayout: StaticString = "snooze-hud-layout"
+    static let snoozeHudOrder: StaticString = "snooze-hud-order"
+    static let snoozeHudChime: StaticString = "snooze-hud-chime"
+    static let snoozeHudAnnounce: StaticString = "snooze-hud-announce"
+    static let snoozeHudSave: StaticString = "snooze-hud-save"
 }

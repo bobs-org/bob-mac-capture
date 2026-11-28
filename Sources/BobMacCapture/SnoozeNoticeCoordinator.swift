@@ -817,12 +817,18 @@ final class SnoozeNoticeCoordinator {
                     // verification read; bob facts are still needed.
                     requestAgendaRefreshIfNeeded(now: now)
                 } else {
+                    // A hold must not cancel the capability probe or bob's
+                    // day-refresh read: the claim needs isCapable and
+                    // lastListDate, and the next evaluate clears the
+                    // probe's verification again once those facts exist.
                     verification = .unverified
                     verifyAfter = nil
-                    fetchTask?.cancel()
-                    fetchTask = nil
-                    fetchInFlight = false
-                    fetchID &+= 1
+                    if isCapable == true, lastListDate != nil {
+                        fetchTask?.cancel()
+                        fetchTask = nil
+                        fetchInFlight = false
+                        fetchID &+= 1
+                    }
                 }
                 if nextCheck > now {
                     earliestRecheck = min(earliestRecheck ?? nextCheck, nextCheck)
@@ -916,6 +922,7 @@ final class SnoozeNoticeCoordinator {
         let deliveredAt = nowProvider()
         delivered.append(
             DeliveredEntry(batch: batch, presentation: presentation, deliveredAt: deliveredAt))
+        let saveToken = CaptureSignpost.begin(CaptureSignpost.snoozeHudSave)
         beaconStore.save(
             wakeID: batch.wakeID,
             taskKeys: batch.identityKeys,
@@ -925,6 +932,7 @@ final class SnoozeNoticeCoordinator {
             date: batch.date,
             vaultRoot: batch.vaultRoot ?? configuredVaultRoot
         )
+        CaptureSignpost.end(saveToken)
         heldReasonText = nil
         lastVerificationText = "verified(\(batch.rows.count))"
         onPresent(batch, presentation)

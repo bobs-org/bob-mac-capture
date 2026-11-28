@@ -425,6 +425,71 @@ final class SnoozeNoticeCoordinatorTests: XCTestCase {
         XCTAssertFalse(presence.isIdlePolling)
     }
 
+    func testStartWithHeldReceiptWhileAwayStillClaims() async throws {
+        let idle = MutableBox<TimeInterval>(1_000)
+        let (coordinator, _, presence, defaultCenter, claimURL, _, _, _, _, presented, _) =
+            try makeHarnessWithIdle(idle, processClient: try goodClient())
+        coordinator.start()
+        coordinator.attachPresenter()
+        // Deliver while the capability probe is still in flight; the hold
+        // must not cancel it.
+        coordinator.receiveForTests(receipt(wakeID: "w-held-away"))
+        await waitUntil { coordinator.isCapableForTests == true }
+        XCTAssertTrue(coordinator.isClaimedForTests)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: claimURL.path))
+        XCTAssertTrue(presented.value.isEmpty)
+        XCTAssertEqual(coordinator.pendingCountForTests, 1)
+        idle.value = 0
+        defaultCenter.post(name: .NSSystemClockDidChange, object: nil)
+        await waitUntil { presented.value.count == 1 }
+        XCTAssertEqual(presented.value.first?.wakeID, "w-held-away")
+        coordinator.stop()
+        XCTAssertFalse(presence.isIdlePolling)
+    }
+
+    func testStartWithHeldReceiptDuringMeetingStillClaims() async throws {
+        let eventsBox = MutableBox<CaptureAgendaEvents?>(
+            CaptureAgendaEvents(rows: [
+                CaptureAgendaEventRow(
+                    line: 7,
+                    kind: .task,
+                    title: "Standup",
+                    startsAt: "2026-11-26T15:31:00-05:00",
+                    endsAt: "2026-11-26T15:33:00-05:00",
+                    statusSymbol: "*",
+                    statusType: "ON_HOLD"
+                )
+            ]))
+        let (coordinator, _, _, _, claimURL, _, _, _, _, presented, _) =
+            try makeHarnessWithEvents(eventsBox, processClient: try goodClient())
+        coordinator.start()
+        coordinator.attachPresenter()
+        coordinator.receiveForTests(receipt(wakeID: "w-held-meet"))
+        await waitUntil { coordinator.isCapableForTests == true }
+        XCTAssertTrue(coordinator.isClaimedForTests)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: claimURL.path))
+        XCTAssertTrue(presented.value.isEmpty)
+        XCTAssertEqual(coordinator.pendingCountForTests, 1)
+        eventsBox.value = CaptureAgendaEvents(rows: [])
+        coordinator.notifyAgendaChanged()
+        await waitUntil { presented.value.count == 1 }
+        XCTAssertEqual(presented.value.first?.wakeID, "w-held-meet")
+        coordinator.stop()
+    }
+
+    func testClaimDoesNotDependOnNotificationAuthorization() async throws {
+        // The coordinator has no notification-authorization input: updateClaim
+        // gates only on started, observer, presenter, capability, and client.
+        let (coordinator, _, _, _, claimURL, _, _, _, _, _, _) = try makeHarness(
+            processClient: try goodClient())
+        coordinator.start()
+        coordinator.attachPresenter()
+        await waitUntil { coordinator.isCapableForTests == true }
+        XCTAssertTrue(coordinator.isClaimedForTests)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: claimURL.path))
+        coordinator.stop()
+    }
+
     func testMeetingHoldDelaysUntilRealEnd() async throws {
         // A running meeting holds; the hold releases when the meeting's
         // real end passes, not when the agenda goes nil (nil without a

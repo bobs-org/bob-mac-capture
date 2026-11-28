@@ -108,6 +108,21 @@ final class SnoozeWakeHUDController {
         self.reduceTransparency = reduceTransparency
         self.openURL = openURL
         self.playChime = playChime
+        // Warm the cold first-play CoreAudio path and the hidden panel once,
+        // off the wake path: the first show then only reuses warm state.
+        _ = NSSound(named: "Pop")
+        if panel == nil {
+            panel = Self.makePanel()
+        }
+    }
+
+    /// Prewarms the hidden panel and hosting view once after launch, off the
+    /// wake path. Safe to call repeatedly; never shows the panel.
+    func prewarm() {
+        if panel == nil {
+            panel = Self.makePanel()
+        }
+        _ = NSSound(named: "Pop")
     }
 
     func show(
@@ -141,6 +156,7 @@ final class SnoozeWakeHUDController {
         }
         state = model
 
+        let buildToken = CaptureSignpost.begin(CaptureSignpost.snoozeHudBuild)
         let screenFrame =
             GlassPanelHost.visibleFrameAtPointer()
             ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
@@ -163,7 +179,9 @@ final class SnoozeWakeHUDController {
             hosting.sizingOptions = [.intrinsicContentSize]
             hostingView = hosting
         }
+        CaptureSignpost.end(buildToken)
         guard let hostingView else { return }
+        let layoutToken = CaptureSignpost.begin(CaptureSignpost.snoozeHudLayout)
         hostingView.layoutSubtreeIfNeeded()
         var size = hostingView.fittingSize
         if size.width < 1 || size.height < 1 {
@@ -180,6 +198,8 @@ final class SnoozeWakeHUDController {
             opaqueCornerRadius: 24,
             glassCornerRadius: 24
         )
+        CaptureSignpost.end(layoutToken)
+        let orderToken = CaptureSignpost.begin(CaptureSignpost.snoozeHudOrder)
         created.setFrame(
             GlassPanelHost.frame(
                 size: size,
@@ -189,24 +209,45 @@ final class SnoozeWakeHUDController {
         )
         created.alphaValue = 1
         created.orderFrontRegardless()
-
+        CaptureSignpost.end(orderToken)
+        // The countdown starts when the panel is on screen; the chime and
+        // announcement follow on the next main-queue turn so the HUD paints
+        // first. A superseded or dismissed wake never chimes or announces.
+        startCountdown(generation: expectedGeneration)
         if !silent {
-            if isNewWake, soundedWakeIDs.insert(batch.wakeID).inserted {
-                if soundedWakeIDs.count > SnoozeWakeHandledStore.maxEntries,
-                    let oldest = soundedWakeIDs.first
-                {
-                    soundedWakeIDs.remove(oldest)
+            let deferredWakeID = batch.wakeID
+            let deferredHeadline = model.headline
+            let considerChime = isNewWake
+            let considerAnnounce = isNewWake || needsOrderIn
+            let orderedPanel = created
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.generation == expectedGeneration,
+                    self.currentWakeID == deferredWakeID
+                else {
+                    return
                 }
-                if chimeEnabled() {
-                    lastChimeSound = "Pop"
-                    lastChimePlayed = playChime()
+                if considerChime, self.soundedWakeIDs.insert(deferredWakeID).inserted {
+                    if self.soundedWakeIDs.count > SnoozeWakeHandledStore.maxEntries,
+                        let oldest = self.soundedWakeIDs.first
+                    {
+                        self.soundedWakeIDs.remove(oldest)
+                    }
+                    if self.chimeEnabled() {
+                        let chimeToken = CaptureSignpost.begin(
+                            CaptureSignpost.snoozeHudChime)
+                        self.lastChimeSound = "Pop"
+                        self.lastChimePlayed = self.playChime()
+                        CaptureSignpost.end(chimeToken)
+                    }
                 }
-            }
-            if isNewWake || needsOrderIn {
-                announce(model.headline, on: created)
+                if considerAnnounce {
+                    let announceToken = CaptureSignpost.begin(
+                        CaptureSignpost.snoozeHudAnnounce)
+                    self.announce(deferredHeadline, on: orderedPanel)
+                    CaptureSignpost.end(announceToken)
+                }
             }
         }
-        startCountdown(generation: expectedGeneration)
     }
 
     /// Restores a hold-hidden HUD without a chime, announcement, or record

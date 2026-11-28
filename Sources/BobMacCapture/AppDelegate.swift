@@ -666,6 +666,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         coordinator.isPanelOpen = { [weak self] in
             self?.panelController?.isVisible == true
         }
+        // Prewarm the hidden HUD panel off the wake path; the first show
+        // then reuses warm state.
+        hud.prewarm()
         self.snoozeWakeHUD = hud
         self.snoozeNoticeCoordinator = coordinator
         notificationService.onSnoozeWakeOpened = { [weak coordinator] wakeID in
