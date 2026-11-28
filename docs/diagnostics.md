@@ -92,8 +92,30 @@ The isolated harness `Scripts/snooze-accept.sh` is the only supported client:
   `set <snoozeWakeAnnounce|snoozeWakeChime|snoozeWakeHoldWhileAway|snoozeWakeHoldDuringMeetings|bobDirectory|bobExecutableOverride> <value>`,
   `override <reduce-motion|reduce-transparency> <on|off|system>`,
   `open-sink <on|off>` (on by default in probe mode), `panel <show|hide>`.
-- `rebuild --sha`, `idle`, `evidence --since`, `shim passthrough|oldbob|off`,
-  `variant noauth|accept`, and `lockwatch` drive the unattended accept checks.
+- `rebuild --sha`, `adopt`, `idle`, `evidence --since`,
+  `shim passthrough|oldbob|off`, `variant noauth|accept`, and `lockwatch` drive the
+  unattended accept checks.
+
+`adopt` refreshes the harness's production PID and copied notifier claim after a
+production restart. It succeeds only when exactly one production process is live, the
+production notifier names that PID, the production defaults domain has no `bobDirectory`,
+and `~/bob` contains no Markdown file with `(test, no action needed)`. It prints
+`{"status":"adopt","from":OLD,"to":NEW}`, the JSON string `"unchanged"`, or an
+`{"ok":false,"reason":...}` result with exit status 1. It reads production state and
+writes only the harness's PID and claim files.
+
+`lockwatch` emits timestamped JSON lines with local ISO 8601 offsets and a final
+`exit` line. It waits for a screen lock to remain present for 10 seconds, then runs
+`adopt` and `guard` before each scratch wake. While held, it records probe snapshots
+every 60 seconds, increasing to every 5 seconds once the live wake reaches 3 hours
+55 minutes (the four-hour receipt-age limit). It trusts only successful snapshots with
+a parsed coordinator queue. When the live wake leaves that queue or the local date rolls
+over, it records the snapshot, adopts and guards again, then wakes a replacement and
+confirms that exactly one live wake is queued. After unlock it probes every 0.5 seconds
+for up to 30 seconds; after the 1.5-second settle, a pass requires the live HUD, matching
+wake ID, presenting coordinator, announcement, chime, and delivered record. The pass
+line includes lock and unlock timestamps, elapsed unlock time, the passing snapshot, and
+PNG path. On timeout it records the last snapshot and returns to `waiting-lock`.
 
 Open in probe mode records the Obsidian URL instead of launching it. Press finds the
 live HUD control by `accessibilityIdentifier` and calls `accessibilityPerformPress()`,

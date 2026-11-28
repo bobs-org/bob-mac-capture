@@ -19,6 +19,7 @@
 #                      signpost stream, run guard
 #   rebuild --sha SHA  stop the scratch app by PID, rebuild and re-sign at
 #                      the same path and bundle ID, relaunch, wait for claim
+#   adopt              re-adopt production PID after the takeover checks
 #   guard              assert production is untouched and scratch is healthy
 #   wake SLUG TITLE [--channel auto|desktop|off]
 #                      add a task to the disposable vault and wake it now
@@ -71,11 +72,13 @@ HARNESS_SHA_FILE="$ROOT/harness-sha"
 
 usage() {
     cat <<'EOF'
-Usage: Scripts/snooze-accept.sh <up|rebuild|guard|wake|ping|probe|idle|evidence|shim|variant|lockwatch|stop|restart|status|down> [...]
+Usage: Scripts/snooze-accept.sh <up|rebuild|adopt|guard|wake|ping|probe|idle|evidence|shim|variant|lockwatch|stop|restart|status|down> [...]
 
   up [--sha SHA]     Build the scratch app at SHA (default: source checkout
                      HEAD), launch it isolated, start the signpost stream.
   rebuild --sha SHA  Stop by PID, rebuild and re-sign in place, relaunch.
+  adopt              Re-adopt a changed production PID only when the live
+                     notifier claim and production-offline checks agree.
   guard              Verify production is untouched and scratch is healthy.
   wake SLUG TITLE [--channel auto|desktop|off]
                      Add jobs:SLUG to the disposable vault and wake it now.
@@ -130,9 +133,9 @@ find_prod_pid() {
 }
 
 find_scratch_pids() {
-    # Matches any scratch bundle under the app-support dir (accept and
-    # accept-noauth); never matches ~/Applications production.
-    pids_matching "bob-wake-accept/"
+    # Match only the scratch executable in either accept bundle. SSH and
+    # shell command lines that mention the harness root must never match.
+    pids_matching 'Application Support/bob-wake-accept/[^/]*\.app/Contents/MacOS/BobMacCapture'
 }
 
 load_variant() {
@@ -311,7 +314,7 @@ launch_scratch() {
             "$SCRATCH_APP/Contents/MacOS/BobMacCapture" \
             >>"$EVIDENCE_DIR/app.stdout.log" 2>&1 &
     fi
-    wait_for_pid_match 1 "bob-wake-accept/" 25 \
+    wait_for_pid_match 1 'Application Support/bob-wake-accept/[^/]*\.app/Contents/MacOS/BobMacCapture' 25 \
         || die "scratch app did not reach exactly one process"
     scratch_pid="$(find_scratch_pids | head -n 1)"
     ps -E -p "$scratch_pid" 2>/dev/null | grep -q "XDG_STATE_HOME=$STATE_DIR" \
@@ -522,6 +525,66 @@ do_guard() {
     printf '{"ok":false,"reason":%s,"production_pid":%s,"scratch_pid":%s,"scratch_count":%s}\n' \
         "$(jstr "$reason")" "${rec_prod:-0}" "${scratch_pid:-0}" "${scratch_count:-0}"
     return 1
+}
+
+do_adopt() {
+    # Re-adopt a changed production PID only after checking the live notifier
+    # claim and confirming that production is detached from the vault.
+    local prod_pids prod_count prod_pid claim_file claimed_pid recorded_pid matches
+    mac_only
+    need python3
+    claim_file="$HOME/.local/state/bob-cli/snooze/notifier.json"
+
+    prod_pids="$(find_prod_pid)"
+    prod_count="$(printf '%s\n' "$prod_pids" | sed '/^$/d' | wc -l | tr -d ' ')"
+    if [ "$prod_count" != "1" ]; then
+        printf '{"ok":false,"reason":%s}\n' \
+            "$(jstr "expected exactly one live production PID, found $prod_count")"
+        return 1
+    fi
+    prod_pid="$(printf '%s\n' "$prod_pids" | sed -n '1p')"
+    if ! kill -0 "$prod_pid" 2>/dev/null; then
+        printf '{"ok":false,"reason":%s}\n' \
+            "$(jstr "production PID $prod_pid is not live")"
+        return 1
+    fi
+    if [ ! -f "$claim_file" ]; then
+        printf '{"ok":false,"reason":%s}\n' \
+            "$(jstr "production notifier claim is missing: $claim_file")"
+        return 1
+    fi
+    claimed_pid="$(json_field "$claim_file" pid)"
+    if [ "$claimed_pid" != "$prod_pid" ]; then
+        printf '{"ok":false,"reason":%s}\n' \
+            "$(jstr "production notifier names '${claimed_pid:-none}', not $prod_pid")"
+        return 1
+    fi
+    if defaults read "$PROD_ID" bobDirectory >/dev/null 2>&1; then
+        printf '{"ok":false,"reason":%s}\n' \
+            "$(jstr "production domain $PROD_ID has bobDirectory")"
+        return 1
+    fi
+    if [ ! -d "$HOME/bob" ]; then
+        printf '{"ok":false,"reason":%s}\n' \
+            "$(jstr "production vault directory is missing: $HOME/bob")"
+        return 1
+    fi
+    matches="$(grep -rlF --include='*.md' '(test, no action needed)' "$HOME/bob" 2>/dev/null || true)"
+    if [ -n "$matches" ]; then
+        printf '{"ok":false,"reason":%s}\n' \
+            "$(jstr "test-task marker found under $HOME/bob")"
+        return 1
+    fi
+
+    recorded_pid="$(cat "$PROD_PID_FILE" 2>/dev/null || true)"
+    printf '%s' "$prod_pid" >"$PROD_PID_FILE"
+    cp "$claim_file" "$ROOT/production-claim.json"
+    if [ "$recorded_pid" = "$prod_pid" ]; then
+        printf '"unchanged"\n'
+    else
+        printf '{"status":"adopt","from":%s,"to":%s}\n' \
+            "${recorded_pid:-null}" "$prod_pid"
+    fi
 }
 
 do_wake() {
@@ -930,6 +993,9 @@ do_evidence() {
         esac
     done
     [ -n "$since" ] || die "usage: snooze-accept.sh evidence --since T"
+    case "$since" in
+        ????-??-??\ ??:??) since="$since:00" ;;
+    esac
     [ -f "$SCRATCH_PID_FILE" ] || die "no scratch pid; run up first"
     pid="$(cat "$SCRATCH_PID_FILE")"
     mkdir -p "$EVIDENCE_DIR"
@@ -1045,14 +1111,173 @@ idle_field() {
     python3 -c 'import json,sys; print(json.load(sys.stdin).get(sys.argv[1], ""))' "$1"
 }
 
+lockwatch_emit() {
+    python3 - "$1" <<'PY'
+from datetime import datetime
+import json
+import sys
+
+entry = json.loads(sys.argv[1])
+entry["ts"] = datetime.now().astimezone().isoformat(timespec="seconds")
+print(json.dumps(entry, separators=(",", ":"), ensure_ascii=False))
+PY
+}
+
+lockwatch_exit() {
+    local code="$1"
+    trap - EXIT
+    lockwatch_emit "$(printf '{\"phase\":\"exit\",\"code\":%s}' "$code")"
+    exit "$code"
+}
+
+lockwatch_snapshot_state() {
+    python3 - "$1" "$2" <<'PY'
+import json
+import sys
+
+wake_id, raw = sys.argv[1:]
+try:
+    snapshot = json.loads(raw)
+    result = snapshot.get("result")
+    coordinator = result.get("coordinator") if isinstance(result, dict) else None
+    queue = coordinator.get("queue") if isinstance(coordinator, dict) else None
+    if snapshot.get("ok") is not True or not isinstance(queue, list):
+        raise ValueError("snapshot has no parsed coordinator queue")
+    print("true\t%s\t%d" % ("yes" if wake_id in queue else "no", len(queue)))
+except Exception:
+    print("false\tunknown\t0")
+PY
+}
+
+lockwatch_snapshot_json() {
+    python3 - "$1" <<'PY'
+import json
+import sys
+
+try:
+    print(json.dumps(json.loads(sys.argv[1]), separators=(",", ":"), ensure_ascii=False))
+except Exception:
+    print("null")
+PY
+}
+
+lockwatch_snapshot_passes() {
+    python3 - "$1" "$2" <<'PY'
+import json
+import sys
+
+wake_id, raw = sys.argv[1:]
+try:
+    snapshot = json.loads(raw)
+    result = snapshot.get("result")
+    if snapshot.get("ok") is not True or not isinstance(result, dict):
+        raise ValueError("snapshot is not ok")
+    hud = result.get("hud") or {}
+    coordinator = result.get("coordinator") or {}
+    events = result.get("last_events") or {}
+    records = result.get("records") or {}
+    delivered = records.get("delivered") or []
+    queue = coordinator.get("queue")
+    passed = (
+        isinstance(queue, list)
+        and
+        hud.get("visible") is True
+        and coordinator.get("state") == "presenting"
+        and hud.get("wake_id") == wake_id
+        and bool(events.get("announcement_text"))
+        and events.get("chime_played") is True
+        and any(
+            isinstance(record, dict)
+            and record.get("id") == "snooze-woken-" + wake_id
+            for record in delivered
+        )
+    )
+    raise SystemExit(0 if passed else 1)
+except Exception:
+    raise SystemExit(1)
+PY
+}
+
+lockwatch_png_path() {
+    python3 - "$1" <<'PY'
+import json
+import sys
+
+try:
+    root = json.loads(sys.argv[1])
+except Exception:
+    raise SystemExit(0)
+
+def find_png(value):
+    if isinstance(value, dict):
+        for key in ("png_path", "png", "path"):
+            candidate = value.get(key)
+            if isinstance(candidate, str) and candidate.lower().endswith(".png"):
+                return candidate
+        for child in value.values():
+            found = find_png(child)
+            if found:
+                return found
+    elif isinstance(value, list):
+        for child in value:
+            found = find_png(child)
+            if found:
+                return found
+    return ""
+
+print(find_png(root))
+PY
+}
+
+lockwatch_prepare_wake() {
+    local adopt_result guard_result
+    if ! adopt_result="$(do_adopt 2>&1)"; then
+        lockwatch_emit "$(printf '{\"phase\":\"guard-failed\",\"reason\":%s}' \
+            "$(jstr "adopt failed: $adopt_result")")"
+        exit 3
+    fi
+    if ! guard_result="$(do_guard 2>&1)"; then
+        lockwatch_emit "$(printf '{\"phase\":\"guard-failed\",\"reason\":%s}' \
+            "$(jstr "guard failed: $guard_result")")"
+        exit 3
+    fi
+}
+
+lockwatch_wake() {
+    local number="$1" wake_out
+    lockwatch_prepare_wake
+    if ! wake_out="$(do_wake "lock$number" "Lock check $number (test, no action needed)" --channel auto 2>&1)"; then
+        lockwatch_emit "$(printf '{\"phase\":\"wake-failed\",\"reason\":%s}' \
+            "$(jstr "$wake_out")")"
+        exit 3
+    fi
+    LIVE_WAKE_ID="$(printf '%s' "$wake_out" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("wake_id") or "")')"
+    if [ -z "$LIVE_WAKE_ID" ]; then
+        lockwatch_emit "$(printf '{\"phase\":\"wake-failed\",\"reason\":%s}' \
+            "$(jstr "wake response did not include a wake_id: $wake_out")")"
+        exit 3
+    fi
+    LIVE_WAKE_EPOCH="$(date +%s)"
+    LIVE_WAKE_DATE="$(date '+%Y-%m-%d')"
+    LIVE_WAKE_TS="$(python3 -c 'from datetime import datetime; print(datetime.now().astimezone().isoformat(timespec="seconds"))')"
+}
+
 do_lockwatch() {
     local lock_wait=0 idle_json locked hid prevent asleep last_sleep=0
-    local wake_n=0 wake_id="" pass=0 unlock_wait=0
+    local wake_n=0 wake_id="" lock_ts="" lock_epoch=0 wake_date=""
+    local unlock_ts unlock_epoch unlock_ticks unlock_seconds snapshot snapshot_json
+    local snapshot_state trusted queued queue_count now_epoch now_date age poll_delay
+    local refresh_reason old_wake_id wake_ts wake_epoch post_state post_attempt hid_int
+    local post_trusted post_queued post_count post_snapshot post_snapshot_json
+    local last_snapshot_json pass_snapshot png_path
+    trap 'lockwatch_exit $?' EXIT
+    trap 'exit 143' TERM
+    trap 'exit 130' INT
     mac_only
     load_variant
     [ -d "$ROOT" ] || die "no harness root; run up first"
     mkdir -p "$EVIDENCE_DIR"
-    printf '{"status":"lockwatch","phase":"waiting-lock"}\n'
+    lockwatch_emit '{"status":"lockwatch","phase":"waiting-lock"}'
     while true; do
         idle_json="$(do_idle)"
         locked="$(printf '%s' "$idle_json" | idle_field screen_locked)"
@@ -1060,6 +1285,12 @@ do_lockwatch() {
         prevent="$(printf '%s' "$idle_json" | idle_field prevent_display_sleep)"
         asleep="$(printf '%s' "$idle_json" | idle_field displays_asleep)"
         if [ "$locked" = "True" ] || [ "$locked" = "true" ]; then
+            if [ "$lock_wait" -eq 0 ]; then
+                lock_ts="$(python3 -c 'from datetime import datetime; print(datetime.now().astimezone().isoformat(timespec="seconds"))')"
+                lock_epoch="$(date +%s)"
+                lockwatch_emit "$(printf '{\"status\":\"lockwatch\",\"phase\":\"locked\",\"lock_ts\":%s}' \
+                    "$(jstr "$lock_ts")")"
+            fi
             lock_wait=$((lock_wait + 1))
         else
             # Accelerator: HID idle >= 30 min, unlocked, display awake,
@@ -1075,72 +1306,150 @@ do_lockwatch() {
                 if [ $((now_epoch - last_sleep)) -ge 21600 ]; then
                     pmset displaysleepnow >/dev/null 2>&1 || true
                     last_sleep="$now_epoch"
-                    printf '{"status":"lockwatch","phase":"accelerator","hid_idle_seconds":%s}\n' \
-                        "$(jstr "$hid")"
+                    lockwatch_emit "$(printf '{\"status\":\"lockwatch\",\"phase\":\"accelerator\",\"hid_idle_seconds\":%s}' \
+                        "$(jstr "$hid")")"
                 fi
             fi
             lock_wait=0
         fi
         if [ "$lock_wait" -ge 10 ]; then
-            do_guard >/dev/null || die "guard failed inside lockwatch"
             wake_n=$((wake_n + 1))
-            wake_out="$(do_wake "lock$wake_n" "Lock check $wake_n (test, no action needed)" --channel auto)"
-            wake_id="$(printf '%s' "$wake_out" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("wake_id") or "")')"
-            printf '{"status":"lockwatch","phase":"held","wake_id":%s,"lock_seconds":%s}\n' \
-                "$(jstr "$wake_id")" "$lock_wait"
+            lockwatch_wake "$wake_n"
+            wake_id="$LIVE_WAKE_ID"
+            wake_ts="$LIVE_WAKE_TS"
+            wake_epoch="$LIVE_WAKE_EPOCH"
+            wake_date="$LIVE_WAKE_DATE"
+            lockwatch_emit "$(printf '{\"status\":\"lockwatch\",\"phase\":\"held\",\"wake_id\":%s,\"lock_ts\":%s,\"wake_ts\":%s,\"wake_epoch\":%s,\"wake_date\":%s,\"lock_seconds\":%s}' \
+                "$(jstr "$wake_id")" "$(jstr "$lock_ts")" "$(jstr "$wake_ts")" \
+                "$wake_epoch" "$(jstr "$wake_date")" "$lock_wait")"
             while true; do
                 idle_json="$(do_idle)"
                 locked="$(printf '%s' "$idle_json" | idle_field screen_locked)"
-                snap="$(do_probe snapshot 2>/dev/null || true)"
-                printf '{"status":"lockwatch","phase":"held-snapshot","wake_id":%s,"idle":%s,"snapshot":%s}\n' \
-                    "$(jstr "$wake_id")" "$idle_json" "${snap:-null}"
-                if [ "$locked" != "True" ] && [ "$locked" != "true" ]; then
-                    if [ "$lock_wait" -lt 10 ]; then
-                        printf '{"status":"lockwatch","phase":"retry","reason":"unlock within 10s of lock"}\n'
-                        break
+                now_epoch="$(date +%s)"
+                now_date="$(date '+%Y-%m-%d')"
+                snapshot="$(do_probe snapshot 2>/dev/null || true)"
+                snapshot_state="$(lockwatch_snapshot_state "$wake_id" "$snapshot")"
+                trusted="${snapshot_state%%$'\t'*}"
+                snapshot_state="${snapshot_state#*$'\t'}"
+                queued="${snapshot_state%%$'\t'*}"
+                queue_count="${snapshot_state#*$'\t'}"
+                snapshot_json="$(lockwatch_snapshot_json "$snapshot")"
+                last_snapshot_json="$snapshot_json"
+                lockwatch_emit "$(printf '{\"status\":\"lockwatch\",\"phase\":\"held-snapshot\",\"wake_id\":%s,\"idle\":%s,\"snapshot\":%s,\"trusted\":%s,\"queued\":%s}' \
+                    "$(jstr "$wake_id")" "$idle_json" "$snapshot_json" \
+                    "$(if [ "$trusted" = "true" ]; then printf 'true'; else printf 'false'; fi)" \
+                    "$(jstr "$queued")")"
+                if [ "$locked" = "True" ] || [ "$locked" = "true" ]; then
+                    refresh_reason=""
+                    if [ "$trusted" = "true" ] && [ "$queued" = "no" ]; then
+                        lockwatch_emit "$(printf '{\"status\":\"lockwatch\",\"phase\":\"expired\",\"wake_id\":%s,\"snapshot\":%s}' \
+                            "$(jstr "$wake_id")" "$snapshot_json")"
+                        refresh_reason="expired"
                     fi
-                    unlock_wait=0
-                    printf '{"status":"lockwatch","phase":"unlocking","wake_id":%s}\n' \
-                        "$(jstr "$wake_id")"
-                    while [ "$unlock_wait" -lt 60 ]; do
-                        sleep 0.5
-                        unlock_wait=$((unlock_wait + 1))
-                        snap="$(do_probe snapshot 2>/dev/null || true)"
-                        python3 - "$wake_id" "$snap" <<'PY' && pass=1
-import json, sys
-wake = sys.argv[1]
-try:
-    snap = json.loads(sys.argv[2] or "{}")
-except Exception:
-    raise SystemExit(1)
-result = snap.get("result") or snap
-hud = (result.get("hud") or {}) if isinstance(result, dict) else {}
-coord = (result.get("coordinator") or {}) if isinstance(result, dict) else {}
-events = (result.get("last_events") or {}) if isinstance(result, dict) else {}
-records = (result.get("records") or {}) if isinstance(result, dict) else {}
-visible = hud.get("visible") is True
-presenting = coord.get("state") == "presenting"
-announced = bool(events.get("announcement_text"))
-chimed = events.get("chime_played") is True
-delivered = records.get("delivered") or []
-if visible and presenting and announced and chimed and delivered:
-    raise SystemExit(0)
-raise SystemExit(1)
-PY
-                        if [ "$pass" = "1" ] && [ "$unlock_wait" -ge 3 ]; then
-                            printf '{"status":"lockwatch","phase":"pass","wake_id":%s,"unlock_seconds":%s}\n' \
-                                "$(jstr "$wake_id")" "$(python3 -c "print($unlock_wait * 0.5)")"
-                            return 0
+                    if [ "$now_date" != "$wake_date" ]; then
+                        lockwatch_emit "$(printf '{\"status\":\"lockwatch\",\"phase\":\"rollover\",\"wake_id\":%s,\"wake_date\":%s,\"local_date\":%s,\"snapshot\":%s}' \
+                            "$(jstr "$wake_id")" "$(jstr "$wake_date")" \
+                            "$(jstr "$now_date")" "$snapshot_json")"
+                        if [ -n "$refresh_reason" ]; then
+                            refresh_reason="expired+rollover"
+                        else
+                            refresh_reason="rollover"
                         fi
-                    done
-                    printf '{"status":"lockwatch","phase":"unlock-timeout","wake_id":%s}\n' \
-                        "$(jstr "$wake_id")"
+                    fi
+                    if [ -n "$refresh_reason" ]; then
+                        old_wake_id="$wake_id"
+                        wake_n=$((wake_n + 1))
+                        lockwatch_wake "$wake_n"
+                        wake_id="$LIVE_WAKE_ID"
+                        wake_ts="$LIVE_WAKE_TS"
+                        wake_epoch="$LIVE_WAKE_EPOCH"
+                        wake_date="$LIVE_WAKE_DATE"
+                        post_trusted="false"
+                        post_queued="unknown"
+                        post_count=0
+                        post_snapshot=""
+                        post_snapshot_json="null"
+                        post_attempt=0
+                        while [ "$post_attempt" -lt 10 ]; do
+                            post_snapshot="$(do_probe snapshot 2>/dev/null || true)"
+                            post_state="$(lockwatch_snapshot_state "$wake_id" "$post_snapshot")"
+                            post_trusted="${post_state%%$'\t'*}"
+                            post_state="${post_state#*$'\t'}"
+                            post_queued="${post_state%%$'\t'*}"
+                            post_count="${post_state#*$'\t'}"
+                            post_snapshot_json="$(lockwatch_snapshot_json "$post_snapshot")"
+                            if [ "$post_trusted" = "true" ] && [ "$post_queued" = "yes" ] \
+                                && [ "$post_count" = "1" ]; then
+                                break
+                            fi
+                            sleep 0.5
+                            post_attempt=$((post_attempt + 1))
+                        done
+                        if [ "$post_trusted" != "true" ] || [ "$post_queued" != "yes" ] \
+                            || [ "$post_count" != "1" ]; then
+                            lockwatch_emit "$(printf '{\"status\":\"lockwatch\",\"phase\":\"refresh-invariant-failed\",\"reason\":%s,\"old_wake_id\":%s,\"wake_id\":%s,\"snapshot\":%s}' \
+                                "$(jstr "expected one queued fresh wake; trusted=$post_trusted queued=$post_queued count=$post_count")" \
+                                "$(jstr "$old_wake_id")" "$(jstr "$wake_id")" "$post_snapshot_json")"
+                            exit 3
+                        fi
+                        lockwatch_emit "$(printf '{\"status\":\"lockwatch\",\"phase\":\"refresh\",\"reason\":%s,\"old_wake_id\":%s,\"wake_id\":%s,\"wake_ts\":%s,\"wake_epoch\":%s,\"wake_date\":%s,\"snapshot\":%s}' \
+                            "$(jstr "$refresh_reason")" "$(jstr "$old_wake_id")" \
+                            "$(jstr "$wake_id")" "$(jstr "$wake_ts")" "$wake_epoch" \
+                            "$(jstr "$wake_date")" "$post_snapshot_json")"
+                        continue
+                    fi
+                    age=$((now_epoch - wake_epoch))
+                    if [ "$age" -ge 14100 ]; then
+                        poll_delay=5
+                    else
+                        poll_delay=60
+                    fi
+                    sleep "$poll_delay"
+                    continue
+                fi
+
+                unlock_ts="$(python3 -c 'from datetime import datetime; print(datetime.now().astimezone().isoformat(timespec="seconds"))')"
+                unlock_epoch="$(date +%s)"
+                if [ $((unlock_epoch - lock_epoch)) -lt 10 ]; then
+                    lockwatch_emit "$(printf '{\"status\":\"lockwatch\",\"phase\":\"retry\",\"reason\":\"unlock within 10s of lock\",\"wake_id\":%s,\"lock_ts\":%s,\"unlock_ts\":%s,\"snapshot\":%s}' \
+                        "$(jstr "$wake_id")" "$(jstr "$lock_ts")" \
+                        "$(jstr "$unlock_ts")" "$snapshot_json")"
+                    lockwatch_emit '{"status":"lockwatch","phase":"waiting-lock"}'
                     break
                 fi
-                sleep 60
-                lock_wait=$((lock_wait + 60))
+                lockwatch_emit "$(printf '{\"status\":\"lockwatch\",\"phase\":\"unlocking\",\"wake_id\":%s,\"lock_ts\":%s,\"unlock_ts\":%s}' \
+                    "$(jstr "$wake_id")" "$(jstr "$lock_ts")" "$(jstr "$unlock_ts")")"
+                unlock_ticks=0
+                while [ "$unlock_ticks" -lt 60 ]; do
+                    sleep 0.5
+                    unlock_ticks=$((unlock_ticks + 1))
+                    pass_snapshot="$(do_probe snapshot 2>/dev/null || true)"
+                    last_snapshot_json="$(lockwatch_snapshot_json "$pass_snapshot")"
+                    if [ "$unlock_ticks" -ge 3 ] \
+                        && lockwatch_snapshot_passes "$wake_id" "$pass_snapshot"; then
+                        pass_snapshot="$(do_probe snapshot png 2>/dev/null || true)"
+                        if lockwatch_snapshot_passes "$wake_id" "$pass_snapshot"; then
+                            png_path="$(lockwatch_png_path "$pass_snapshot")"
+                            unlock_seconds="$(python3 -c 'import sys; print("%.1f" % (int(sys.argv[1]) * 0.5))' "$unlock_ticks")"
+                            lockwatch_emit "$(printf '{\"status\":\"lockwatch\",\"phase\":\"pass\",\"wake_id\":%s,\"lock_ts\":%s,\"unlock_ts\":%s,\"unlock_seconds\":%s,\"snapshot\":%s,\"png_path\":%s}' \
+                                "$(jstr "$wake_id")" "$(jstr "$lock_ts")" \
+                                "$(jstr "$unlock_ts")" "$unlock_seconds" \
+                                "$(lockwatch_snapshot_json "$pass_snapshot")" \
+                                "$(jstr "$png_path")")"
+                            return 0
+                        fi
+                    fi
+                done
+                unlock_seconds="$(python3 -c 'import sys; print("%.1f" % (int(sys.argv[1]) * 0.5))' "$unlock_ticks")"
+                lockwatch_emit "$(printf '{\"status\":\"lockwatch\",\"phase\":\"unlock-timeout\",\"wake_id\":%s,\"unlock_ts\":%s,\"unlock_seconds\":%s,\"snapshot\":%s}' \
+                    "$(jstr "$wake_id")" "$(jstr "$unlock_ts")" \
+                    "$unlock_seconds" "$last_snapshot_json")"
+                lockwatch_emit '{"status":"lockwatch","phase":"waiting-lock"}'
+                break
             done
             lock_wait=0
+            lock_ts=""
+            lock_epoch=0
         fi
         sleep 1
     done
@@ -1156,6 +1465,7 @@ main() {
     case "$cmd" in
         up) do_up "$@" ;;
         rebuild) do_rebuild "$@" ;;
+        adopt) do_adopt "$@" ;;
         guard) do_guard "$@" ;;
         wake) do_wake "$@" ;;
         ping) do_ping "$@" ;;
