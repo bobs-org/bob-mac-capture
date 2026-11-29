@@ -1,5 +1,6 @@
 import AppKit
 import CaptureCore
+import SwiftUI
 import XCTest
 
 @testable import BobMacCapture
@@ -489,8 +490,8 @@ final class CaptureHashAliasTests: XCTestCase {
             router.command(
                 for: escape,
                 context: CaptureKeyRoutingContext(
-                    hashItemStartRestoreArmed: true,
                     stashPickerVisible: true,
+                    hashItemStartRestoreArmed: true,
                     stashEntryCount: 1
                 )
             ),
