@@ -56,8 +56,7 @@ forward alias (`. ` → `@`, `/` → `#`, item-start `\` → `#`, `\` → `%`, a
 off. Escaping an alias — Undo of the rewrite, a fast second alias key (`.`, `;`, or
 `=`), Space or Escape on the empty surface it opened, or a second same-key `/` or `\`
 that puts the literal back — withdraws that hit and silences the lesson for the rest of the panel
-session. On an item-start hash menu, Space restores `\ ` and Escape/Ctrl+[ restores `\`; either
-restore withdraws the alias hit.
+session. On an item-start hash menu, Space restores `\ `; Escape/Ctrl+[ restores `\` and withdraws the hit.
 
 At most one tip shows per panel session. After three learning tips, further tips wait
 for a growing gap of misses (2, then 4, then 8). Four recent chances at a 75% hit rate

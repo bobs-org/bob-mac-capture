@@ -271,11 +271,9 @@ The agenda UI behind the store above is described in [Idle agenda](idle-agenda.m
   sections, or Pomodoro names. `\` aliases `%` at the directive menu
   (`Buy milk \` → `Buy milk %`); elsewhere at line starts, before title text,
   or after another `\`, it stays literal. Same-key double-tap or Undo restores
-  the key. On the still-empty item-start Task type menu, Space restores `\ `;
-  Escape or Ctrl+[ restores `\` and keeps the panel open. Before Bob replies,
-  the app re-asks the first key and holds a second
-  key only if it would become `#` or `%`. A new Mac with old Bob leaves a blank
-  draft `\` literal.
+  the key. On the empty item-start task-type menu, Space restores `\ `;
+  Escape/Ctrl+[ restores `\` and keeps the panel open. Before Bob replies,
+  it re-asks the first key; it holds a second only when that rewrite is `#` or `%`.
   A fast `==` (350 ms) restores literal `=` in the
   editor, picker, or label card; other keys, caret moves, paste, Undo, or
   dismissal clear that arm, and a slow second press flips twice. After spaced
