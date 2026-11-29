@@ -44,7 +44,7 @@ jobs:
         run: ./Scripts/xcode-swift.sh build
 
       - name: Test
-        timeout-minutes: 25
+        timeout-minutes: 45
         env:
           BOB_MAC_CAPTURE_RENDER_DIR: ${{ runner.temp }}/render-fixtures
           BOB_MAC_CAPTURE_TEST_HANG_DIR: ${{ runner.temp }}/test-hang
@@ -53,7 +53,12 @@ jobs:
           set -euo pipefail
           mkdir -p "${BOB_MAC_CAPTURE_RENDER_DIR}" "${BOB_MAC_CAPTURE_TEST_HANG_DIR}"
 
-          ./Scripts/xcode-swift.sh test &
+          # Compile the full test target before starting the runtime watchdog.
+          # On a cold runner, SwiftPM can spend more than 20 minutes compiling tests;
+          # that is build time, not an XCTest hang.
+          ./Scripts/xcode-swift.sh build --build-tests
+
+          ./Scripts/xcode-swift.sh test --skip-build &
           test_pid=$!
           started_at=$SECONDS
 
