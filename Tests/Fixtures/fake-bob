@@ -2497,6 +2497,10 @@ JSON
       cat "${fixtures_dir}/capture-rewrite-relation-direction-toggle-labeled.json"
     elif [[ "${draft}" == "New task ~~=" ]]; then
       cat "${fixtures_dir}/capture-rewrite-sigil-alias-relation-double-equals.json"
+    elif [[ "${draft}" == $'☕ Buy milk\n\n\\' ]]; then
+      cat "${fixtures_dir}/capture-rewrite-backslash-alias-item-start-later.json"
+    elif [[ "${draft}" == '\' && "${FAKE_BOB_OLD_HASH_ITEM_START:-}" == "1" ]]; then
+      printf '%s\n' '{"ok":true,"schema_version":1,"input":"\\","text":"\\","changed":false,"cursor":1,"edits":[]}'
     elif [[ "${draft}" == '\' ]]; then
       cat "${fixtures_dir}/capture-rewrite-backslash-alias-item-start.json"
     elif [[ "${draft}" == 'jot idea \' && "${FAKE_BOB_OLD_HASH_ALIAS:-}" == "1" ]]; then
@@ -3200,7 +3204,7 @@ PY
     fi
     task_type_edge=0
     if [[ "${FAKE_BOB_TASK_TYPE_CHOOSER:-}" == "1" ]]; then
-      if [[ "${draft}" == '#'* || "${draft}" == *' #' || "${draft}" == *' #fi' \
+      if [[ "${draft}" == '#'* || "${draft}" == *$'\n#' || "${draft}" == *' #' || "${draft}" == *' #fi' \
          || "${draft}" == *' #fix' || "${draft}" == *' #fixs' || "${draft}" == *' #f' ]]; then
         task_type_edge=1
       fi
@@ -3221,6 +3225,23 @@ PY
     fi
     if [[ "${task_type_edge}" == "1" ]]; then
       task_type_fixture=""
+      if [[ "${draft}" == *$'\n#' ]]; then
+        python3 - "${fixtures_dir}/task-type-complete-empty.json" "${cursor}" <<'PY'
+import json, sys
+from pathlib import Path
+path = Path(sys.argv[1])
+cursor = int(sys.argv[2])
+response = json.loads(path.read_text())
+delta = cursor - response["cursor"]
+response["cursor"] = cursor
+response["replacement"] = {"start": cursor - 1, "end": cursor}
+for candidate in response.get("candidates", []):
+    if isinstance(candidate.get("cursor_after"), int):
+        candidate["cursor_after"] += delta
+print(json.dumps(response, separators=(",", ":")))
+PY
+        exit 0
+      fi
       case "${draft}" in
         "jot idea #") task_type_fixture="task-type-complete-incomplete-marker.json" ;;
         "jot idea #f") task_type_fixture="task-type-complete-typed-trailing.json" ;;

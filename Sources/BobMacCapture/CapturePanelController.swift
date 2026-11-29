@@ -2552,6 +2552,8 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             return false
         case .restoreRelationEqualsOpener:
             return false
+        case .restoreHashItemStartOpener:
+            return false
         case .typeKeyBeforeHashAliasReply:
             return false
         case .typeKeyBeforeEqualsReply:
@@ -3302,7 +3304,38 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         panel.sendEvent(routed)
     }
 
+    private func invalidateHashItemStartRestoreArmBeforeRouting(_ event: NSEvent) {
+        guard let arm = model.hashItemStartRestoreArm else {
+            return
+        }
+        guard !eventNotes.isPresented,
+              !meetingNotes.isPresented,
+              model.hashItemStartOpenerRestorable,
+              let textView = Self.editableTextView(panel?.firstResponder),
+              !textView.hasMarkedText(),
+              textView.string == arm.draft,
+              textView.selectedRange() == NSRange(location: arm.caretUTF16, length: 0)
+        else {
+            model.clearHashItemStartRestoreArm()
+            return
+        }
+        let modifiers = event.modifierFlags
+            .intersection(.deviceIndependentFlagsMask)
+            .subtracting(.capsLock)
+        let isRestoreKey =
+            (event.keyCode == 53 && modifiers.isEmpty)
+            || (event.keyCode == 33 && modifiers == .control)
+            || (event.characters == " " && modifiers.isEmpty)
+        let isMenuNavigation =
+            ((event.keyCode == 125 || event.keyCode == 126) && modifiers.isEmpty)
+            || ((event.keyCode == 45 || event.keyCode == 35) && modifiers == .control)
+        if !isRestoreKey && !isMenuNavigation {
+            model.clearHashItemStartRestoreArm()
+        }
+    }
+
     func routeKeyDown(_ event: NSEvent) -> NSEvent? {
+        invalidateHashItemStartRestoreArmBeforeRouting(event)
         #if DEBUG
             if isRoutingReplayedKeyForTesting {
                 replayedKeyRouteCountForTesting += 1
@@ -3421,6 +3454,19 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                   ),
                   caretUTF8 == arm.postCaretUTF8
             else {
+                return false
+            }
+            return true
+        }()
+        let hashItemStartRestoreArmed: Bool = {
+            guard model.hashItemStartOpenerRestorable,
+                  let arm = model.hashItemStartRestoreArm,
+                  let textView = Self.editableTextView(panel?.firstResponder),
+                  !textView.hasMarkedText(),
+                  textView.string == arm.draft,
+                  textView.selectedRange() == NSRange(location: arm.caretUTF16, length: 0)
+            else {
+                model.clearHashItemStartRestoreArm()
                 return false
             }
             return true
@@ -3618,6 +3664,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 hashAliasLiteralKey: hashAliasLiteralKey,
                 hashAliasReplyPendingKey: hashAliasReplyPendingKey,
                 relationEqualsOpenerArmed: relationEqualsOpenerArmed,
+                hashItemStartRestoreArmed: hashItemStartRestoreArmed,
                 modifierAliasOpenerOwnPickerIsEmpty: model.modifierAliasOpenerOwnPickerIsEmpty,
                 equalsGestureFastSecond: equalsGestureFastSecond,
                 equalsGestureFastSecondKey: equalsGestureFastSecondKey,
@@ -3666,6 +3713,15 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
            relationEqualsOpenerArmed
         {
             return model.restoreRelationEqualsOpener(key: key) ? nil : event
+        }
+        if case .restoreHashItemStartOpener(let key) = command,
+           hashItemStartRestoreArmed
+        {
+            let restored = model.restoreHashItemStartOpener(key: key)
+            if !restored {
+                model.clearHashItemStartRestoreArm()
+            }
+            return restored ? nil : event
         }
         if command == .undoEqualsGestureAndTypeLiteral {
             if model.undoEqualsGestureAndTypeLiteral() {

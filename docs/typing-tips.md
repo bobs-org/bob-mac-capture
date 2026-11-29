@@ -56,7 +56,8 @@ forward alias (`. ` → `@`, `/` → `#`, item-start `\` → `#`, `\` → `%`, a
 off. Escaping an alias — Undo of the rewrite, a fast second alias key (`.`, `;`, or
 `=`), Space or Escape on the empty surface it opened, or a second same-key `/` or `\`
 that puts the literal back — withdraws that hit and silences the lesson for the rest of the panel
-session.
+session. On an item-start hash menu, Space restores `\ ` and Escape/Ctrl+[ restores `\`; either
+restore withdraws the alias hit.
 
 At most one tip shows per panel session. After three learning tips, further tips wait
 for a growing gap of misses (2, then 4, then 8). Four recent chances at a 75% hit rate
@@ -91,6 +92,6 @@ the ledger; a corrupt or unknown-version blob resets to empty.
 | bob | Mac | Behavior |
 | --- | --- | --- |
 | new | new | Tips are shown. |
-| new | old | A blank-draft `\` stays literal; Bob does not rewrite it to `#`, and the Mac no longer opens Go To for it. Existing aliases such as `\` → `%` still work. |
-| old | new | A blank-draft `\` still opens Go To because the old Mac intercepts it. A later item-start `\` becomes `#`; the old Mac ignores the unknown lesson id and shows no tip. |
+| new | old | A blank-draft `\` still opens Go To because the old Mac intercepts it. A later item-start `\` becomes `#`; the old Mac ignores the unknown lesson id and shows no tip. |
+| old | new | A blank-draft `\` stays literal: old Bob does not rewrite it to `#`, and the new Mac no longer opens Go To. Existing aliases such as `\` → `%` still work. |
 | old | old | Unchanged. |

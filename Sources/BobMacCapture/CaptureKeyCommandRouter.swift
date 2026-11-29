@@ -149,6 +149,7 @@ enum CaptureKeyCommand: Equatable {
     case typeKeyBeforeEqualsReply
     case undoEqualsGestureAndTypeLiteral
     case restoreRelationEqualsOpener(String)
+    case restoreHashItemStartOpener(String)
     case joinCalendarEvent
     case openGcalNote(String?)
     case gcalNoteEscape
@@ -252,6 +253,7 @@ struct CaptureKeyRoutingContext: Equatable {
     var draftIsBlank = false
     var hashAliasLiteralKey: String? = nil
     var hashAliasReplyPendingKey: String? = nil
+    var hashItemStartRestoreArmed = false
     var relationEqualsOpenerArmed = false
     var modifierAliasOpenerOwnPickerIsEmpty = false
     var equalsGestureFastSecond = false
@@ -691,6 +693,14 @@ struct CaptureKeyCommandRouter {
                 modifiers: modifiers,
                 isRepeat: context.keyIsRepeat || event.isARepeat
             )
+        }
+
+        if let command = hashItemStartOpenerRestoreCommand(
+            for: event,
+            modifiers: modifiers,
+            context: context
+        ) {
+            return command
         }
 
         if event.keyCode == KeyCode.d,
@@ -1794,6 +1804,36 @@ struct CaptureKeyCommandRouter {
             return .consumeKey
         }
         return .restoreRelationEqualsOpener(key)
+    }
+
+    private func hashItemStartOpenerRestoreCommand(
+        for event: NSEvent,
+        modifiers: NSEvent.ModifierFlags,
+        context: CaptureKeyRoutingContext
+    ) -> CaptureKeyCommand? {
+        guard context.hashItemStartRestoreArmed,
+              !context.editorHasMarkedText
+        else {
+            return nil
+        }
+        let ordinaryModifiers = modifiers.subtracting(.capsLock)
+        let key: String?
+        if event.keyCode == KeyCode.escape, ordinaryModifiers.isEmpty {
+            key = ""
+        } else if event.keyCode == KeyCode.leftBracket, ordinaryModifiers == .control {
+            key = ""
+        } else if event.characters == " ", ordinaryModifiers.isEmpty {
+            key = " "
+        } else {
+            key = nil
+        }
+        guard let key else {
+            return nil
+        }
+        if context.keyIsRepeat || event.isARepeat {
+            return .consumeKey
+        }
+        return .restoreHashItemStartOpener(key)
     }
 
     private func stashPickerCommand(

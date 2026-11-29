@@ -179,6 +179,19 @@ struct CaptureHashAliasArm: Equatable {
     let hashUTF16Range: NSRange
 }
 
+/// A Bob-proved item-start hash opener whose empty task-type menu can restore
+/// the original backslash with Space or Escape. Kept separate from the
+/// any-speed hash double-tap arm because the two gestures have different
+/// lifetimes and timing rules.
+struct CaptureHashItemStartRestoreArm: Equatable {
+    let key: String
+    let draft: String
+    let hashRangeUTF8: CaptureRange
+    let hashRangeUTF16: NSRange
+    let caretUTF8: Int
+    let caretUTF16: Int
+}
+
 /// One-shot probe for a second `=`, `~`, `.`, or `;` typed before Bob
 /// answers the first key. It re-asks Bob about `firstDraft` and collapses
 /// the pair only when Bob confirms the first key was an alias.
@@ -793,6 +806,9 @@ final class CapturePanelModel: ObservableObject {
     @Published var isSubmitting = false {
         didSet {
             guard oldValue != isSubmitting else { return }
+            if isSubmitting {
+                clearHashItemStartRestoreArm()
+            }
             refreshRecordRouteConcealmentIfNeeded()
         }
     }
@@ -978,6 +994,9 @@ final class CapturePanelModel: ObservableObject {
     @Published private(set) var editorInputLocked = false {
         didSet {
             guard oldValue != editorInputLocked else { return }
+            if editorInputLocked {
+                clearHashItemStartRestoreArm()
+            }
             refreshRecordRouteConcealmentIfNeeded()
         }
     }
@@ -987,6 +1006,9 @@ final class CapturePanelModel: ObservableObject {
     /// same key replaces that sigil with one literal key and closes the menu.
     /// Cleared on consume or dismissal.
     var hashAliasLiteralArm: CaptureHashAliasArm?
+    /// Restore credit for Bob's `hash_item_start` alias while its empty
+    /// `task_type` completion remains anchored to the unchanged opener.
+    var hashItemStartRestoreArm: CaptureHashItemStartRestoreArm?
     /// One-shot allowance for the `=` → `~~` Linked From alias.
     var relationFlipAliasOpen: CaptureRelationFlipAliasOpen?
     /// One shared equals-gesture record after an `=` opener reply, a `~=`
@@ -4232,6 +4254,9 @@ final class CapturePanelModel: ObservableObject {
         }
 
         let draft = plainDraft
+        if hashItemStartRestoreArm?.draft != draft {
+            clearHashItemStartRestoreArm()
+        }
         reconcileDrawerTitleExpansionSession(
             draft: draft,
             caretUTF8: cursorUTF8Offset ?? collapsedSelectionUTF8Offset()
@@ -4495,6 +4520,11 @@ final class CapturePanelModel: ObservableObject {
                 return
             }
             programmaticSelectionOffsetToIgnore = nil
+        }
+        if let arm = hashItemStartRestoreArm,
+           arm.draft != plainDraft || insertionOffset != arm.caretUTF8
+        {
+            clearHashItemStartRestoreArm()
         }
         reconcileDrawerTitleSelection(cursorUTF8: insertionOffset)
         let deferredRewriteSubmitIsPending = pendingRewriteSubmitIntent != nil
@@ -8454,6 +8484,7 @@ final class CapturePanelModel: ObservableObject {
 
     func clearHashAliasLiteralArm() {
         hashAliasLiteralArm = nil
+        clearHashItemStartRestoreArm()
         equalsGestureArm = nil
         pendingEqualsFirstKey = nil
         equalsProbe = nil
@@ -8469,6 +8500,10 @@ final class CapturePanelModel: ObservableObject {
 
     func restoreHashAliasLiteralArm(_ arm: CaptureHashAliasArm) {
         hashAliasLiteralArm = arm
+    }
+
+    func clearHashItemStartRestoreArm() {
+        hashItemStartRestoreArm = nil
     }
 
     /// Clears the one-shot relation-flip allowance on the next key-down.
@@ -9035,6 +9070,7 @@ final class CapturePanelModel: ObservableObject {
         if fileUnderActive {
             fileUnderDismissedURL = plainDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         }
+        hashItemStartRestoreArm = nil
         completionResponse = nil
         completionDraftSnapshot = nil
         selectedCompletionIndex = nil
@@ -22033,6 +22069,7 @@ final class CapturePanelModel: ObservableObject {
         triggerTimestamp: TimeInterval,
         armRelationEqualsOpener: Bool
     ) {
+        hashItemStartRestoreArm = nil
         relationFlipAliasOpen = nil
         suppressedCompletionAcceptanceDraft = response.text
         guard applyNativeRewriteEdit?(nativeEdit) == true else {
@@ -22198,6 +22235,24 @@ final class CapturePanelModel: ObservableObject {
                     caretUTF16: caretUTF16,
                     hashUTF16Range: hashUTF16Range
                 )
+                if response.alias?.id == CaptureAliasLesson.hashItemStart,
+                   response.alias?.key == "\\",
+                   response.alias?.sigil == "#",
+                   triggeredCharacter == "\\",
+                   edit.range.start == triggerPositionUTF8,
+                   edit.range.end == triggerPositionUTF8 + 1,
+                   edit.replacement == "#",
+                   cursor == edit.range.end
+                {
+                    hashItemStartRestoreArm = CaptureHashItemStartRestoreArm(
+                        key: "\\",
+                        draft: response.text,
+                        hashRangeUTF8: edit.range,
+                        hashRangeUTF16: hashUTF16Range,
+                        caretUTF8: cursor,
+                        caretUTF16: caretUTF16
+                    )
+                }
             } else if armRelationEqualsOpener,
                       let opener = modifierAliasOpeners.first(where: {
                           $0.key == triggeredCharacter && $0.sigil == edit.replacement
@@ -22276,6 +22331,7 @@ final class CapturePanelModel: ObservableObject {
             suppressedCompletionAcceptanceDraft = nil
             return false
         }
+        hashItemStartRestoreArm = nil
         withdrawLastAliasHit()
         if plainDraft != newDraft {
             isApplyingProgrammaticDraft = true
@@ -22286,6 +22342,99 @@ final class CapturePanelModel: ObservableObject {
             cursorUTF8Offset: newCaretUTF8,
             suppressEditorCallbacks: true
         )
+        dismissCompletion()
+        suppressedCompletionAcceptanceDraft = newDraft
+        scheduleAnalysis(
+            cursorUTF8Offset: newCaretUTF8,
+            requestCompletion: false,
+            trigger: .edit
+        )
+        return true
+    }
+
+    /// True only while Bob's `hash_item_start` rewrite still owns the empty
+    /// task-type completion opened by that exact draft and caret.
+    var hashItemStartOpenerRestorable: Bool {
+        guard let arm = hashItemStartRestoreArm,
+              !isSubmitting,
+              !editorInputLocked,
+              !inlinePromptVisible,
+              !isStashPickerPresented,
+              !isTemplateShelfPresented,
+              !pickerVisible,
+              !pickerChipVisible,
+              !recordCardActive,
+              !editorLeaderPending,
+              !isSimilarRowFocused,
+              plainDraft == arm.draft,
+              completionDraftSnapshot == arm.draft,
+              completionVisible,
+              let completion = completionResponse,
+              completion.context == "task_type",
+              completion.cursor == arm.caretUTF8,
+              completion.replacement == arm.hashRangeUTF8,
+              completionQueryText().isEmpty
+        else {
+            return false
+        }
+        return arm.hashRangeUTF8.end == arm.caretUTF8
+            && arm.hashRangeUTF8.end == arm.hashRangeUTF8.start + 1
+    }
+
+    /// Restore only Bob's item-start alias through one native editor splice.
+    /// The caller validates the live NSTextView; this second guard protects
+    /// the model's draft and completion context from asynchronous staleness.
+    func restoreHashItemStartOpener(key: String) -> Bool {
+        guard (key.isEmpty || key == " "),
+              let arm = hashItemStartRestoreArm,
+              hashItemStartOpenerRestorable,
+              let hashRange = stringRange(
+                  in: arm.draft,
+                  start: arm.hashRangeUTF8.start,
+                  end: arm.hashRangeUTF8.end
+              ),
+              String(arm.draft[hashRange]) == "#"
+        else {
+            return false
+        }
+        let inserted = arm.key + key
+        var newDraft = arm.draft
+        newDraft.replaceSubrange(hashRange, with: inserted)
+        let newCaretUTF8 = arm.hashRangeUTF8.start + inserted.utf8.count
+        guard let caretUTF16 = utf16Range(
+            in: newDraft,
+            start: newCaretUTF8,
+            end: newCaretUTF8
+        )?.location
+        else {
+            return false
+        }
+        let edit = CaptureNativeRewriteEdit(
+            replacementRange: arm.hashRangeUTF16,
+            replacementText: inserted,
+            resultingSelection: NSRange(location: caretUTF16, length: 0),
+            expectedDraft: arm.draft,
+            resultingDraft: newDraft,
+            expectedSelection: NSRange(location: arm.caretUTF16, length: 0)
+        )
+        suppressedCompletionAcceptanceDraft = newDraft
+        guard applyNativeRewriteEdit?(edit) == true else {
+            suppressedCompletionAcceptanceDraft = nil
+            return false
+        }
+        hashItemStartRestoreArm = nil
+        hashAliasLiteralArm = nil
+        withdrawLastAliasHit()
+        if plainDraft != newDraft {
+            isApplyingProgrammaticDraft = true
+            attributedDraft = AttributedString(newDraft)
+            isApplyingProgrammaticDraft = false
+        }
+        restoreSelection(
+            cursorUTF8Offset: newCaretUTF8,
+            suppressEditorCallbacks: true
+        )
+        requestFocus(.editor)
         dismissCompletion()
         suppressedCompletionAcceptanceDraft = newDraft
         scheduleAnalysis(
