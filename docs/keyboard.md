@@ -22,7 +22,7 @@ Works from any field; IME passes through; edges consume silently; Reduce Motion 
 
 ## Bob Refs shortcuts
 
-These rows act in the Bob Refs panel; [Bob Refs](refs.md) and [Bob Refs inspector](refs-inspector.md) expand them. Global Control-Shift-Command-O and `Command-]` toggle the panel from any app; see [Opening Bob Refs](refs.md#opening-bob-refs). Takeover rows marked (in Highlights) register only while Highlights or its override app is frontmost.
+These keys act in [Bob Refs](refs.md) and its [inspector](refs-inspector.md). Global Control-Shift-Command-O and `Command-]` toggle the panel ([Opening Bob Refs](refs.md#opening-bob-refs)). Keys marked (in Highlights) register only while Highlights or its override app is frontmost.
 
 | Key | Action |
 | --- | --- |
@@ -144,22 +144,19 @@ immediately, as Command-Y L does.
 
 ### Record cards
 
-Tab accepts a visible field or value, or requests the first missing field.
-At a create route the existing-record list stays visible; Tab works as above,
-and Return or a click accepts the selected record. Shift-Tab requests the
-previous and stays at the first.
-Clicking asks Bob for a field. Edit applies Bob's exact text as one
-undoable change. Return accepts a selected suggestion or waits for
-readiness; otherwise it focuses the first missing field and says
-`Needs <field>`. Escape closes suggestions, then the card. Next Escape
-behaves normally.
+Tab accepts a visible field or value, otherwise requests the first missing field.
+At create routes the existing-record list stays visible: Tab behaves as above;
+Return or click accepts the selected record. Shift-Tab requests the previous
+field, stopping at the first. Clicking asks Bob for a field; Edit applies Bob's
+exact text undoably. Return accepts a selected suggestion, waits for readiness,
+or focuses the first missing field with `Needs <field>`. Escape closes
+suggestions, then the card, then behaves normally.
 
-While an editor assist occupies the card's slot, its normal keys apply.
-Tab and Return accept a selected ordinary completion (such as a `[[`
-note link) without capturing the record. Tab on a picker reopen chip
-opens that picker; Escape dismisses the chip before the card. `((` uses
-the normal Task Wikilink picker, including Add block ID for an ID-less
-task. Shift-Tab and the existing-record list's Tab behavior stay the same.
+Editor assists in the card's slot keep their keys. Tab and Return accept ordinary
+completion (such as a `[[` note link) without capturing. Tab opens a picker reopen
+chip; Escape dismisses it before the card. `((` uses the Task Wikilink picker,
+including Add block ID for ID-less tasks. Shift-Tab and existing-record Tab
+behavior remain unchanged.
 
 ### Notebook note rows
 

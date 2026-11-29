@@ -3,7 +3,7 @@ title: "Mac Capture panel"
 description: "Panel lifecycle, editor, layout, submission, live preview, and clipboard semantics for Bob Mac Capture."
 ---
 
-The panel owns presentation, process orchestration, and the hotkey. Capture grammar, completion data, previews, and vault mutation stay in `bob` ([thin client decision](https://bobs-org.github.io/develop/decisions/#mac-capture-is-a-thin-client)). Pickers have their own pages ([overview](pickers.md), [task pickers](task-pickers.md), [relationship pickers](relationship-pickers.md)); rendered output is in [Capture previews](capture-previews.md), keys in [Keyboard](keyboard.md), the subprocess contract in [Protocol](protocol.md), and the implementation in [Architecture](https://bobs-org.github.io/develop/mac-capture/architecture/).
+The panel owns presentation, process orchestration, and hotkeys; `bob` owns grammar, completion, previews, and vault mutation ([thin client decision](https://bobs-org.github.io/develop/decisions/#mac-capture-is-a-thin-client)). Related references: [Pickers](pickers.md), [Task pickers](task-pickers.md), [Relationship pickers](relationship-pickers.md), [Capture previews](capture-previews.md), [Keyboard](keyboard.md), [Protocol](protocol.md), and [Architecture](https://bobs-org.github.io/develop/mac-capture/architecture/).
 
 ## Panel
 
@@ -28,26 +28,19 @@ The panel owns presentation, process orchestration, and the hotkey. Capture gram
   the last targets refresh started less than 5 s ago; vault watchers, Recheck Bob,
   launch, and failure recovery always refresh. The idle agenda still revalidates on
   every show.
-- A fresh popup is a compact bar — a one-line editor plus persistent footer actions.
-  With an empty draft, the auxiliary region below the editor shows today's agenda
-  (see [Idle agenda](idle-agenda.md)); with the agenda off or nothing to show, the popup is the
-  compact bar exactly as before, with no empty preview placeholder and no dead
-  space. Its first frame uses a conservative compact fallback only until SwiftUI
-  reports rendered editor, auxiliary, and footer metrics. After that, the window's
-  height tracks measured content as the editor, completion, preview, and errors change. Every show
-  places the panel at a fixed eye line: the compact panel's top is what AppKit's
-  center() gives it, cached once per
-  screen, so the input line lands in the same place with or without the agenda or a
-  retained draft. The agenda never moves the editor — the rendered pane and the
-  reported auxiliary height share one viewport derived from the measured plan,
-  so a cached plan paints synchronously with no zero-height frame — and typed
-  previews keep growing downward from the same top under today's clamp and
-  slide-up rule. Measured
-  heights include the titlebar safe-area inset of the full-size-content panel, so
-  the applied content height already accounts for the titlebar strip SwiftUI lays
-  out inside. The editor's ceiling is a screen-derived budget — the visible frame
-  minus margins, persistent chrome, and a reserved minimum for the auxiliary
-  region — not a fixed line count.
+- A fresh popup has a one-line editor and persistent footer actions. An empty draft
+  shows today's [Idle agenda](idle-agenda.md) below the editor; when disabled or empty,
+  it leaves no placeholder or dead space. The first frame uses a compact fallback
+  until SwiftUI reports editor, auxiliary, and footer metrics; window height then
+  tracks their content, including completion, previews, and errors. Each show anchors
+  the top at AppKit's center() position for the compact panel, cached per screen,
+  keeping the input at one eye line regardless of agenda or retained draft. The
+  agenda's rendered pane and reported auxiliary height share a viewport derived
+  from the measured plan: cached plans paint synchronously without a zero-height
+  frame or moving the editor. Typed previews grow downward under the existing clamp
+  and slide-up rule. Measured heights include the full-size-content panel's titlebar
+  safe-area inset. The editor's ceiling is the visible frame minus margins,
+  persistent chrome, and a reserved auxiliary minimum, not a fixed line count.
   The window's ceiling is the screen's visible frame minus the 24 pt margins. Resizing
   is instant and unanimated so the content and window never desynchronize. Height is
   content-owned and not user-draggable; width remains user-resizable and reflows the
