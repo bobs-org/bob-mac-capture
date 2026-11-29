@@ -249,11 +249,10 @@ The agenda UI behind the store above is described in [Idle agenda](idle-agenda.m
   After a space or tab, `=` aliases `~` only where Bob reports the Links To
   picker. On an empty filter, Space restores `= ` and Escape `=`; the caret
   follows and the picker closes. Undo restores the `~` draft, then the `=`.
-  Older bob leaves `=` literal. A spaced `-` or `.` stays literal, but Bob rewrites
-  past-segment `x=2-` to `x=2~` and `x=build1.` to `x=build1~`. Close-slot `x`/`s`
-  become `!`/`*`; elsewhere they stay literal. Use `=XS` for starts.
-  Meaning-changing aliases (`x`/`s`, and `-` or a glued `.` in `x=`) hold later
-  edits and Return until Bob replies; then replay them. On timeout, the key
+  Spaced `-`/`.` stays literal; in past `x=` tokens,
+  both map to `~` (`x=2-`, `x=build1.`). Close-slot `x`/`s` become `!`/`*`; otherwise
+  literal. `=XS` starts a Pomodoro. These aliases hold later edits and Return until
+  Bob replies, then replay them. On timeout, the key
   stays literal, edits replay, and Return drops with
   “Bob did not answer; press Return again”. Old bob stays literal with update hint.
   After bare `~`/`~~`, `=` uses this lane to flip direction and open its
@@ -271,8 +270,8 @@ The agenda UI behind the store above is described in [Idle agenda](idle-agenda.m
   sections, or Pomodoro names. `\` aliases `%` at the directive menu
   (`Buy milk \` → `Buy milk %`); elsewhere at line starts, before title text,
   or after another `\`, it stays literal. Same-key double-tap or Undo restores
-  the key. On the empty item-start task-type menu, Space restores `\ `;
-  Escape/Ctrl+[ restores `\` and keeps the panel open. Before Bob replies,
+  the key. Empty item-start type menu: Space restores `\ `; Escape/Ctrl+[
+  restores `\` and keeps panel open. Before Bob replies,
   it re-asks the first key; it holds a second only when that rewrite is `#` or `%`.
   A fast `==` (350 ms) restores literal `=` in the
   editor, picker, or label card; other keys, caret moves, paste, Undo, or
