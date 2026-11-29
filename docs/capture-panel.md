@@ -249,11 +249,11 @@ The agenda UI behind the store above is described in [Idle agenda](idle-agenda.m
   After a space or tab, `=` aliases `~` only where Bob reports the Links To
   picker. On an empty filter, Space restores `= ` and Escape `=`; the caret
   follows and the picker closes. Undo restores the `~` draft, then the `=`.
-  Older bob leaves `=` literal. A spaced `-` stays literal, but Bob rewrites
-  past-segment `x=2-` to `x=2~`. Close-slot `x`/`s` become `!`/`*`; elsewhere
-  they stay literal. Use `=XS` for starts.
-  Meaning-changing aliases hold later edits and Return
-  until Bob replies; then replay them. On timeout, the key
+  Older bob leaves `=` literal. A spaced `-` or `.` stays literal, but Bob rewrites
+  past-segment `x=2-` to `x=2~` and `x=build1.` to `x=build1~`. Close-slot `x`/`s`
+  become `!`/`*`; elsewhere they stay literal. Use `=XS` for starts.
+  Meaning-changing aliases (`x`/`s`, and `-` or a glued `.` in `x=`) hold later
+  edits and Return until Bob replies; then replay them. On timeout, the key
   stays literal, edits replay, and Return drops with
   “Bob did not answer; press Return again”. Old bob stays literal with update hint.
   After bare `~`/`~~`, `=` uses this lane to flip direction and open its

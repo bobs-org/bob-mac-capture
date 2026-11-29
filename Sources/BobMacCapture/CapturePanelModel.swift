@@ -4435,7 +4435,8 @@ final class CapturePanelModel: ObservableObject {
                 expectsRelationDirectionToggle: intent.expectsRelationDirectionToggle,
                 holdInputUntilRewrite: Self.isMeaningChangingAlias(
                     trigger: intent.typed,
-                    draft: intent.expectedDraft
+                    draft: intent.expectedDraft,
+                    cursorUTF8: intent.expectedCursorUTF8
                 )
             )
             analysisCursor = intent.expectedCursorUTF8
@@ -21515,16 +21516,51 @@ final class CapturePanelModel: ObservableObject {
         return task
     }
 
-    private static func isMeaningChangingAlias(trigger: String, draft: String) -> Bool {
+    private static func isMeaningChangingAlias(
+        trigger: String,
+        draft: String,
+        cursorUTF8: Int
+    ) -> Bool {
         if trigger == "x" || trigger == "s" {
             return true
         }
-        return trigger == "-" && draft.contains("x=")
+        if trigger == "-" {
+            return draft.contains("x=")
+        }
+        if trigger == "." {
+            let bytes = Array(draft.utf8)
+            guard cursorUTF8 >= 2, cursorUTF8 <= bytes.count else { return false }
+            guard bytes[cursorUTF8 - 1] == 0x2E else { return false }
+            let previous = bytes[cursorUTF8 - 2]
+            if previous == 0x20 || previous == 0x09 { return false }
+            var lineStart = 0
+            var index = cursorUTF8 - 1
+            while index > 0 {
+                let byte = bytes[index - 1]
+                if byte == 0x0A || byte == 0x0D {
+                    lineStart = index
+                    break
+                }
+                index -= 1
+                if index == 0 { lineStart = 0 }
+            }
+            var stripped = lineStart
+            while stripped < bytes.count
+                && (bytes[stripped] == 0x20 || bytes[stripped] == 0x09)
+            {
+                stripped += 1
+            }
+            return stripped + 1 < bytes.count
+                && bytes[stripped] == 0x78
+                && bytes[stripped + 1] == 0x3D
+        }
+        return false
     }
 
     private static func meaningChangingAliasReplacement(for trigger: String) -> String? {
         switch trigger {
         case "-": "~"
+        case ".": "~"
         case "x": "!"
         case "s": "*"
         default: nil

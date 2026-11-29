@@ -117,7 +117,8 @@ Typing `=` after a space or tab aliases `~` only where Bob opens Links To.
 While that alias-opened picker still has an empty filter, Space restores `= `
 and Escape restores `=`; other keys enter the filter normally. Undo after a
 restore returns to the post-key `~` draft. A `-` after a space stays literal;
-the separate past-segment form `x=2-` still becomes `x=2~`.
+the separate past-segment forms `x=2-` and `x=build1.` still become `x=2~`
+and `x=build1~`.
 
 A fast second `=` (350 ms key-to-key) anywhere `=` acted as `~` undoes that
 gesture and types one literal `=`: on an alias-opened Links To it gives `D =`

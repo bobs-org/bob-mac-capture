@@ -46,6 +46,20 @@ final class CaptureRelationEqualsAliasTests: XCTestCase {
         keyEvent(keyCode: 27, characters: "-", modifiers: modifiers, isRepeat: isRepeat)
     }
 
+    private func dotEvent(
+        modifiers: NSEvent.ModifierFlags = [],
+        timestamp: TimeInterval = 0,
+        isRepeat: Bool = false
+    ) -> NSEvent {
+        keyEvent(
+            keyCode: 47,
+            characters: ".",
+            modifiers: modifiers,
+            timestamp: timestamp,
+            isRepeat: isRepeat
+        )
+    }
+
     private func equalsEvent(
         modifiers: NSEvent.ModifierFlags = [],
         timestamp: TimeInterval = 0,
@@ -380,6 +394,104 @@ final class CaptureRelationEqualsAliasTests: XCTestCase {
         }
         XCTAssertTrue(write.hasSuffix("-- x=2~"), record)
         XCTAssertFalse(write.hasSuffix("-- x=2-"), record)
+    }
+
+    func testPastSegmentDotAliasAppliesAndUndoRestoresTheDot() async throws {
+        let recordURL = makeRecordURL()
+        let (model, controller, textView, panel) = makeHostedEditor(text: "x=build1")
+        defer { panel.orderOut(nil) }
+        keepTypeAheadHoldOpenForTest(controller)
+        model.processClient = try processClient(
+            recordURL: recordURL,
+            extra: ["FAKE_BOB_PAST_SEGMENT_REWRITE_DELAY_SECONDS": "0.15"]
+        )
+
+        XCTAssertNotNil(typeKey(dotEvent(), into: textView, model: model, controller: controller))
+        await waitUntil { textView.string == "x=build1~" }
+        XCTAssertEqual(model.plainDraft, "x=build1~")
+        XCTAssertNil(model.equalsGestureArm)
+        XCTAssertTrue(try String(contentsOf: recordURL).contains(
+            "argv=capture-rewrite --cursor 9 --format json -- x=build1."
+        ))
+
+        textView.undoManager?.undo()
+        XCTAssertEqual(textView.string, "x=build1.")
+    }
+
+    func testFastReturnWaitsForPastSegmentDotRewriteBeforeSubmit() async throws {
+        let recordURL = makeRecordURL()
+        let (model, controller, textView, panel) = makeHostedEditor(text: "x=build1")
+        defer { panel.orderOut(nil) }
+        keepTypeAheadHoldOpenForTest(controller)
+        model.processClient = try processClient(
+            recordURL: recordURL,
+            extra: ["FAKE_BOB_PAST_SEGMENT_REWRITE_DELAY_SECONDS": "0.15"]
+        )
+
+        XCTAssertNotNil(typeKey(dotEvent(), into: textView, model: model, controller: controller))
+        XCTAssertNil(controller.routeKeyDown(returnEvent()))
+        model.editorTextDidChange(cursorUTF8Offset: 9)
+        await waitUntil { textView.string == "x=build1~" }
+        model.editorSelectionDidChange(cursorUTF8Offset: 9)
+        model.editorSelectionDidChange(cursorUTF8Offset: 8)
+        model.editorSelectionDidChange(cursorUTF8Offset: 8)
+        await waitUntil {
+            !model.isSubmitting
+                && ((try? String(contentsOf: recordURL))?.contains("argv=capture --format json") == true)
+        }
+        XCTAssertEqual(textView.string, "x=build1~")
+        XCTAssertNil(model.relationCapabilityWarning)
+        let record = try String(contentsOf: recordURL)
+        let writes = record.split(separator: "\n")
+            .map(String.init)
+            .filter { $0.hasPrefix("argv=capture --format json") && !$0.contains("--dry-run") }
+        guard writes.count == 1, let write = writes.first else {
+            XCTFail("Expected one capture write after the segment rewrite:\n\(record)")
+            return
+        }
+        XCTAssertTrue(write.hasSuffix("-- x=build1~"), record)
+        XCTAssertFalse(write.hasSuffix("-- x=build1."), record)
+    }
+
+    func testUnchangedDotReplyReplaysLiteralDotAndReturn() async throws {
+        let recordURL = makeRecordURL()
+        let (model, controller, textView, panel) = makeHostedEditor(text: "x=build1")
+        defer { panel.orderOut(nil) }
+        keepTypeAheadHoldOpenForTest(controller)
+        model.processClient = try processClient(
+            recordURL: recordURL,
+            extra: ["FAKE_BOB_PAST_SEGMENT_REWRITE_UNCHANGED": "1"]
+        )
+
+        XCTAssertNotNil(typeKey(dotEvent(), into: textView, model: model, controller: controller))
+        XCTAssertNil(controller.routeKeyDown(returnEvent()))
+        await waitUntil {
+            let record = (try? String(contentsOf: recordURL)) ?? ""
+            return textView.string == "x=build1."
+                && record.contains("argv=capture --format json")
+        }
+        let record = try String(contentsOf: recordURL)
+        let writes = record.split(separator: "\n")
+            .map(String.init)
+            .filter { $0.hasPrefix("argv=capture --format json") && !$0.contains("--dry-run") }
+        XCTAssertEqual(writes.count, 1, record)
+        XCTAssertTrue(writes.first?.hasSuffix("-- x=build1.") == true, record)
+    }
+
+    func testSpacedDotWithPastLineIsNotHeld() async throws {
+        let recordURL = makeRecordURL()
+        let (model, controller, textView, panel) = makeHostedEditor(text: "x=2\nBuy milk ")
+        defer { panel.orderOut(nil) }
+        model.processClient = try processClient(recordURL: recordURL)
+        var holdStarted = false
+        model.meaningChangingRewriteHoldDidStart = { _ in
+            holdStarted = true
+            return true
+        }
+
+        XCTAssertNotNil(typeKey(dotEvent(), into: textView, model: model, controller: controller))
+        await waitUntil { textView.string == "x=2\nBuy milk ." }
+        XCTAssertFalse(holdStarted)
     }
 
     func testTypeAheadReplaysEditKeysAndReturnAfterDashRewrite() async throws {

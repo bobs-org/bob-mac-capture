@@ -192,6 +192,8 @@ bob_segments "$scratch_root/vault-segments" capture-complete --format json --cur
   > "$scratch_root/complete-segment.json"
 bob_segments "$scratch_root/vault-segments" capture-rewrite --format json --cursor 4 -- 'x=2-' \
   > "$scratch_root/rewrite-segment-dash.json"
+bob_segments "$scratch_root/vault-segments" capture-rewrite --format json --cursor 9 -- 'x=build1.' \
+  > "$scratch_root/rewrite-segment-dot.json"
 
 set +e
 bob_segments "$scratch_root/vault-segments" capture --format json \
@@ -323,6 +325,9 @@ assert any(candidate["replacement"] == "~1" for candidate in segment_complete["c
 
 segment_rewrite = load("rewrite-segment-dash.json")
 assert segment_rewrite["changed"] is True and segment_rewrite["text"] == "x=2~", segment_rewrite
+dot_rewrite = load("rewrite-segment-dot.json")
+assert dot_rewrite["changed"] is True and dot_rewrite["text"] == "x=build1~", dot_rewrite
+assert dot_rewrite["rule"] == "expand_sigil_alias", dot_rewrite
 
 windows_changed = load("preview-windows-changed.json")
 assert windows_changed["ok"] is False, windows_changed
@@ -352,6 +357,7 @@ persist "$scratch_root/preview-segment-repair.json" pomodoro-past-preview-segmen
 persist "$scratch_root/preview-segment-cut.json" pomodoro-past-preview-segment-cut.json
 persist "$scratch_root/complete-segment.json" pomodoro-past-complete-segment.json
 persist "$scratch_root/rewrite-segment-dash.json" pomodoro-past-rewrite-segment-dash.json
+persist "$scratch_root/rewrite-segment-dot.json" pomodoro-past-rewrite-segment-dot.json
 persist "$scratch_root/preview-windows-changed.json" pomodoro-past-preview-windows-changed.json
 if [[ -f "$scratch_root/preview-midnight.json" ]]; then
   persist "$scratch_root/preview-midnight.json" pomodoro-past-preview-midnight.json
