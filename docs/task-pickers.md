@@ -90,9 +90,9 @@ suggestions.
 
 ## Go To Picker
 
-Typing `/` as the whole capture draft — or typing `\` into a blank draft,
-which Mac Capture turns into `/` — opens the Go To · Tasks picker (`task_goto`
-context), the same card as `:` with scope `/`. When
+Typing `/` as the whole capture draft opens the Go To · Tasks picker
+(`task_goto` context), the same card as `:` with scope `/`. Type `/` to open
+Go To from Mac Capture; a blank-draft `\` follows Bob’s item-start hash alias. When
 `capture-parse` reports `task_goto` in `needs`, the app skips the doomed live
 dry run and shows "Pick a task to open — press Tab to browse".
 
@@ -124,8 +124,8 @@ discards it instead of pushing it to the canceled-draft stash.
 
 Go To Picker keys: Return/Tab/Command-Return/Control-Return Go To, Command-X
 Show Completed / Show Open, Shift-Return consumed, Escape Clear/Cancel, Backspace on
-empty filter removes `/`, `\` on an empty filter is consumed (or types a
-literal `\` right after `\` opened Go To), Control-C discards. Command-X
+empty filter removes `/`; `\` types into the filter normally; Control-C
+discards. Command-X
 replaces the native cut shortcut only while the Go To picker is open.
 
 ## Go To Notes Picker

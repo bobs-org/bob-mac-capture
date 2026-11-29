@@ -144,8 +144,6 @@ enum CaptureKeyCommand: Equatable {
     case flipRelationLabelDirection
     case insertCloseTaskNumber(String)
     case openTodayPomodoro
-    case openGotoFromBackslash
-    case typeLiteralBackslash
     case typeKeyBeforeHashAliasReply
     case typeLiteralForHashAlias
     case typeKeyBeforeEqualsReply
@@ -252,8 +250,6 @@ struct CaptureKeyRoutingContext: Equatable {
     var taskIDPromptCyclesSuggestions = false
     var closeTaskCommaArmed = false
     var draftIsBlank = false
-    var draftIsBareGotoSigil = false
-    var backslashLiteralArmed = false
     var hashAliasLiteralKey: String? = nil
     var hashAliasReplyPendingKey: String? = nil
     var relationEqualsOpenerArmed = false
@@ -753,23 +749,6 @@ struct CaptureKeyCommandRouter {
            !context.editorHasMarkedText
         {
             let isRepeat = context.keyIsRepeat || event.isARepeat
-            if hashAliasKey == "\\",
-               context.draftIsBlank || context.draftIsBareGotoSigil
-            {
-                if isRepeat {
-                    return .consumeKey
-                }
-                if context.draftIsBlank {
-                    return .openGotoFromBackslash
-                }
-                if context.backslashLiteralArmed {
-                    return .typeLiteralBackslash
-                }
-                if context.pickerChipVisible {
-                    return .openPickerFromChip
-                }
-                return .consumeKey
-            }
             if context.hashAliasLiteralKey == hashAliasKey {
                 if isRepeat {
                     return .consumeKey
@@ -1556,27 +1535,6 @@ struct CaptureKeyCommandRouter {
             context: context
         ) {
             return command
-        }
-        // Bare `/` Go To keeps `\` out of the draft and filter: a second
-        // `\` right after the alias types a literal, otherwise consume.
-        // Before the keyCode switch, whose explicit backslash case would
-        // otherwise swallow non-Command keys.
-        if Self.isTypedBackslash(event: event, modifiers: modifiers),
-           context.pickerSourceIsNoteGoto,
-           context.pickerFilterIsEmpty
-        {
-            return .consumeKey
-        }
-        if Self.isTypedBackslash(event: event, modifiers: modifiers),
-           !context.editorHasMarkedText,
-           context.pickerSourceIsTaskGoto,
-           context.pickerFilterIsEmpty,
-           context.draftIsBareGotoSigil
-        {
-            if context.keyIsRepeat || event.isARepeat {
-                return .consumeKey
-            }
-            return context.backslashLiteralArmed ? .typeLiteralBackslash : .consumeKey
         }
         if context.pickerFilterIsEmpty,
            modifiers.intersection([.command, .option, .control]).isEmpty,

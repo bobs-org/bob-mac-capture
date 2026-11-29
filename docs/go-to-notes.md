@@ -6,8 +6,8 @@ description: "Browse and open notes from Bob Mac Capture without capturing a dra
 ## Open the Notes picker
 
 Type `/` to open Go To · Tasks, then type a second `/` while its filter is
-empty. Typing `\` then `/` reaches the same picker. Paste `//query` as the whole
-draft to open Notes with a search already applied. A slash in a nonempty Tasks
+empty. Paste `//query` as the whole draft to open Notes with a search already
+applied. A backslash is ordinary filter text. A slash in a nonempty Tasks
 filter stays in the search; repeats, IME-marked input, and a third slash in an
 empty Notes filter are consumed. Older Bob builds that do not advertise the
 continuation show **Update bob to search notes**.

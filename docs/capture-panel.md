@@ -183,7 +183,7 @@ The agenda UI behind the store above is described in [Idle agenda](idle-agenda.m
 - A type lead is the title word Bob offers after `#<type>` on an empty
   task, previewed as `Fix…`. Tab, Return, and click type it (`#f` →
   `#fix Fix ▌`); Backspace or Command-Z peels it; Control/Command-Return skip
-  it. Space after `#fix` never adds one. See
+  it. Space after `#fix` never adds one. At an empty item start, `\` opens the Task type menu. See
   [Typing tasks with `#<type>`](https://bobs-org.github.io/capture/#typing-tasks-with-type).
 - Inline completion calls
   `bob capture-complete --all-tasks --cursor BYTE --format json -- <draft>`; accepted
@@ -265,16 +265,15 @@ The agenda UI behind the store above is described in [Idle agenda](idle-agenda.m
   the item is already routed; once routed, `.` gives `&` first and falls back
   to `@` only where `&` cannot open; `;` falls from `:` to `*` where Bob opens
   Blocks. Bob decides; the app
-  applies the edit and requests completion; Undo restores the key. Blank-draft
-  `\` becomes `/` for Go To. Else `/` aliases `#` where Bob opens its menu,
-  staying literal right after an album route (`@eat/` is the record route;
-  type `#` for the section menu) and in `=/`, `[[folder/`, section, and
-  Pomodoro names. `\`
-  aliases `%` where the directive menu opens (`Buy milk \` → `Buy milk %`;
-  literal at line start, glued to a word, or after another `\`). Same-key
-  press types one literal and closes the menu. Before Bob replies, the app
-  re-asks the first key and drops the extra only if it would become `#` or
-  `%`; Undo restores both. Older Bob's `\` → `#` still arms it.
+  applies the edit and requests completion; Undo restores the key. At an empty
+  item start, `\` aliases `#`. `/` aliases `#` wherever Bob opens
+  its menu, except after album routes (`@eat/`) and in `=/`, `[[folder/`,
+  sections, or Pomodoro names. `\` aliases `%` at the directive menu
+  (`Buy milk \` → `Buy milk %`); elsewhere at line starts, before title text,
+  or after another `\`, it stays literal. Same-key double-tap or Undo restores
+  the key. Before Bob replies, the app re-asks the first key and holds a second
+  key only if it would become `#` or `%`. A new Mac with old Bob leaves a blank
+  draft `\` literal.
   A fast `==` (350 ms) restores literal `=` in the
   editor, picker, or label card; other keys, caret moves, paste, Undo, or
   dismissal clear that arm, and a slow second press flips twice. After spaced

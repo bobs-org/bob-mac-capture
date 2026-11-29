@@ -124,7 +124,7 @@ immediately, as Command-Y L does.
 | - | Literal after a space; Bob maps it to `~` in past segment `x=2-` | The same past-segment rewrite | Native text-field behavior | Native text-field behavior |
 | x / s | In close slots, `x`/`s` become `!`/`*` (sized too: `2xx`→`2x!`, `12xs`→`12x*`, `--1 2xx`→`--1 2x!`, `^r:id=2xs`→`^r:id=2x*`); `Plan 2xx`, `x made 2xx`, and `2Xx` stay literal prose. Time goes before `x`, numbers after it; see [Closing at a size](https://bobs-org.github.io/capture/#closing-at-a-size) | Same | Native text-field behavior | Native text-field behavior |
 | = | After space/tab, `=` → `~` opens Links To; after bare `~`/`~~` or a relation token, flips direction. Fast `==` (350 ms) types one `=` | In a relation picker, flips Links To ↔ Linked From; fast `==` undoes into the filter | Native text-field behavior | Native text-field behavior |
-| \\ or / | Blank-draft `\` → `/` opens Go To. Else `/` → `#` and `\` → `%` when eligible (`Buy milk \` → `Buy milk %`); `\` stays literal at line start, glued to a word, or after another `\`. `/` stays literal right after an album route (`@eat/`); type `#` for the section menu. `/` also stays literal in `=/`, `[[folder/`, section and Pomodoro names. Same-key double-tap types one literal, closes the menu; Undo restores it | The same rewrite and menu behavior | Native text-field behavior | Native text-field behavior |
+| \\ or / | At an empty item start, `\` → `#` opens Bob’s Task type menu. `/` → `#` where Bob opens that menu. Else `\` → `%` when the directive menu opens (`Buy milk \` → `Buy milk %`); a line-start `\` outside an empty item stays literal, as do `\` in front of title text or after another `\`. `/` stays literal right after an album route (`@eat/`); type `#` for the section menu. `/` also stays literal in `=/`, `[[folder/`, section and Pomodoro names. Same-key double-tap types one literal and closes the menu; Undo restores it | The same rewrite and menu behavior | Native text-field behavior | Native text-field behavior |
 | Tab | Expand an immediately preceding `--` to `—`; otherwise indent the current continuation bullet by two spaces, at most two deeper than the previous row (normal focus traversal if neither applies) | Accept the selected completion; with no selected row, take the first | In link mode cycle suggestions; in the `@route+` prompt consume the key | Consume the key; do not expand, indent, or capture |
 | Shift-Tab | Outdent the current continuation bullet by two spaces from any even depth ≥ 2 (normal reverse focus traversal otherwise) | Same outdent, then close completion | In link mode cycle suggestions backward; in the `@route+` prompt consume the key | Consume the key; do not outdent or capture |
 | Down / Ctrl-N | (normal focus traversal) | Select the next completion; with no selected row, select the first | Consume the key; do not move completion selection | Consume the key; do not move completion selection |
@@ -135,7 +135,7 @@ immediately, as Command-Y L does.
 | Control-S | Open the canceled-draft stash picker | Open the canceled-draft stash picker | Consume the key; finish or cancel the prompt first | Consume the key; finish or cancel the prompt first |
 | Control-T | Open the saved-template shelf | Open the shelf and close completion | Consume the key; finish or cancel the prompt first | Consume the key; finish or cancel the prompt first |
 | Command-\ | Open today's daily note in Obsidian with the caret on the running Pomodoro (see the landing rule below), hide the panel, and retain a nonempty draft. See [Going to a task from any app](#going-to-a-task-from-any-app) | Same, and close completion | Consume the key; finish or cancel the prompt first | Consume the key; finish or cancel the prompt first |
-| \ | From a blank draft, replace it with `/` to open Go To; on a bare `/` draft right after, type a literal `\`; otherwise consume the key (reopening from the chip when visible) | Same as in the editor | Native text-field behavior | Native text-field behavior |
+| \ | Native typing; Bob applies the eligible backslash aliases described above | Same as in the editor | Native text-field behavior | Native text-field behavior |
 | Command-J | Join the focus calendar event in the default browser when the draft is empty and the band shows a join link; with a nonempty draft the key is unconsumed | Unconsumed (completion stays open) | Native text-field behavior | Native text-field behavior |
 | Command-M | Open [Meeting notes](meeting-notes.md) | Unconsumed | Native text-field behavior | Native text-field behavior |
 | Command-S | Save the current `%t` draft | Save the current `%t` draft | Consume the key; finish or cancel the prompt first | Consume the key; finish or cancel the prompt first |
@@ -173,21 +173,21 @@ replacement and continuation; Escape closes it; `/` rewrites to the same `#`.
 
 ## Capture picker keys
 
-Picker cards: Return accepts; Escape cancels; Backspace on an empty filter removes its trigger. In Go To, `\` is consumed except a second `\` right after opening (types a literal). Command-X switches open/completed tasks in Go To (`/`) and Notes/Archive in Go To Notes (`//`); elsewhere it stays native. Relation pickers (`~` / `~~`) flip live on `~` / `=`; Backspace on `~~` flips back; fast `==` undoes the flip into the filter, and a live `=` opener teaches `== types =` (empty-filter Space/Escape restores are in [panel](capture-panel.md#inline-completion)). In the editor, a glued `~` / `=` at a complete token's end flips without a picker; after a label only `~` flips. The Task Wikilink picker (`((`) inserts `bob`'s link on Return; Command-Return inserts and captures, Control-Return opens it too. The Move picker (`- ^` / `- :`) inserts the ID on Return, the ID plus continuation on Shift-Return. A merge-in source picker (`< +`) accepts comma or Shift-Return to keep picking on Bob's `continuation`. A refused merge-in offers one button per Bob rewrite (`Use >`, `Move before <`, `Add spaces`); buttons apply those rewrites undoably, while Return does not. See [Pickers](pickers.md) and [Relationship pickers](relationship-pickers.md).
+Picker cards: Return accepts; Escape cancels; Backspace on an empty filter removes its trigger. In Go To, `\` types into the filter normally. Command-X switches open/completed tasks in Go To (`/`) and Notes/Archive in Go To Notes (`//`); elsewhere it stays native. Relation pickers (`~` / `~~`) flip live on `~` / `=`; Backspace on `~~` flips back; fast `==` undoes the flip into the filter, and a live `=` opener teaches `== types =` (empty-filter Space/Escape restores are in [panel](capture-panel.md#inline-completion)). In the editor, a glued `~` / `=` at a complete token's end flips without a picker; after a label only `~` flips. The Task Wikilink picker (`((`) inserts `bob`'s link on Return; Command-Return inserts and captures, Control-Return opens it too. The Move picker (`- ^` / `- :`) inserts the ID on Return, the ID plus continuation on Shift-Return. A merge-in source picker (`< +`) accepts comma or Shift-Return to keep picking on Bob's `continuation`. A refused merge-in offers one button per Bob rewrite (`Use >`, `Move before <`, `Add spaces`); buttons apply those rewrites undoably, while Return does not. See [Pickers](pickers.md) and [Relationship pickers](relationship-pickers.md).
 
 ### Go To Notes Picker
 
 | Key | Action |
 | --- | --- |
 | `/` on an empty Go To · Tasks filter | Open Notes when Bob advertises the continuation |
-| `\` then `/` after the blank-draft alias opened Tasks | Open Notes through the same continuation |
-| `/` then `\` in Tasks | Consume; a second `\` after the blank-draft alias types one literal `\` |
+| `\` in the Go To · Tasks filter | Type into the filter as ordinary text |
 | Return / Tab / click / Command-Return / Control-Return | Open the selected note in Obsidian without writing |
 | Backspace on an empty `//` filter | Peel to Go To · Tasks (`/`) |
 | Escape | Clear the filter, then cancel to the `//` reopen chip |
 | Command-X | Toggle Notes ⇄ Archive (`--archived-notes`); a key repeat is consumed |
 | Shift-Return / Option-Return | Consume |
-| `/` or `\\` on an empty Notes filter | Consume |
+| `/` on an empty Notes filter | Consume |
+| `\` on an empty Notes filter | Type into the filter |
 | Control-C | Discard the navigation draft without stashing |
 
 The Go To · Tasks footer shows a `/ Notes` keycap only when Bob advertises
@@ -371,19 +371,18 @@ saved-template shelf, Add block ID or Name Pomodoro prompt,
 successor-choice card, or a picker is open, Command-\ is consumed so you
 finish or cancel that surface first.
 
-## Going to a task from any app (Command-\ then \) {#going-to-a-task-from-any-app}
+## Going to a task from any app (Command-\ then /) {#going-to-a-task-from-any-app}
 
-`Command-\` then `\` searches tasks from any macOS app. The first press opens
-or focuses Capture with the editor focused (release Command); with
-Settings › Hotkey › **Also open Capture with Command-\\** on, `\` typed into
-the blank draft turns into `/` and opens the Go To picker. Without the alias
-setting, `\` still opens Go To inside the panel but the global chord only
-works there.
+`Command-\` then `/` searches tasks from any macOS app. The first press opens
+or focuses Capture with the editor focused (release Command); type `/` in the
+blank draft to open the Go To picker. With Settings › Hotkey › **Also open
+Capture with Command-\\** off, `/` still opens Go To inside the panel, but the
+global chord only works there.
 
 Unlike `Command-\` `Command-\` (today's Pomodoro), this needs no retained
-draft: stash (Control-C) or clear one first. A quick `\` `\` types one
-literal `\`, so a draft can start with `\#fix`; after `#` or `%`,
-double-tap also leaves one literal.
+draft: stash (Control-C) or clear one first. A quick `\` `\` at an empty item
+start types one literal `\`, so a draft can start with `\#fix`; after `#` or
+`%`, double-tap also leaves one literal.
 
 ## Editing the draft
 

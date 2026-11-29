@@ -8,6 +8,17 @@ final class CaptureAliasTipDecodingTests: XCTestCase {
         try JSONDecoder().decode(CaptureRewriteResponse.self, from: Data(json.utf8))
     }
 
+    private func fixture(_ name: String) throws -> String {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        return try String(
+            contentsOf: root.appendingPathComponent("Tests/Fixtures/\(name)"),
+            encoding: .utf8
+        )
+    }
+
     private func tipJSON(where phrase: String? = "after a word") -> String {
         let whereFragment: String
         if let phrase {
@@ -88,6 +99,24 @@ final class CaptureAliasTipDecodingTests: XCTestCase {
         XCTAssertFalse(response.reportsSigilAliasTips)
     }
 
+    func testHashItemStartRewriteFixtureDecodes() throws {
+        let response = try decode(fixture("capture-rewrite-backslash-alias-item-start.json"))
+        XCTAssertEqual(response.text, "#")
+        XCTAssertEqual(response.cursor, 1)
+        XCTAssertEqual(response.alias?.id, "hash_item_start")
+        XCTAssertEqual(response.alias?.key, "\\")
+        XCTAssertEqual(response.alias?.sigil, "#")
+    }
+
+    func testHashItemStartTipFixtureDecodes() throws {
+        let response = try decode(fixture("capture-rewrite-alias-tip-hash-item-start.json"))
+        XCTAssertEqual(response.sigilAliasTip?.id, "hash_item_start")
+        XCTAssertEqual(response.sigilAliasTip?.sigil, "#")
+        XCTAssertEqual(response.sigilAliasTip?.keys, ["\\"])
+        XCTAssertEqual(response.sigilAliasTip?.positionPhrase, "at an item start")
+        XCTAssertEqual(CaptureAliasLesson.host(for: "hash_item_start"), .completionList)
+    }
+
     func testUnknownTipIDDecodesAndMapsToNilLesson() throws {
         let response = try decode(
             """
@@ -128,6 +157,7 @@ final class CaptureAliasTipDecodingTests: XCTestCase {
             .completionList
         )
         XCTAssertEqual(CaptureAliasLesson.host(for: "hash_menu"), .completionList)
+        XCTAssertEqual(CaptureAliasLesson.host(for: "hash_item_start"), .completionList)
         XCTAssertEqual(
             CaptureAliasLesson.host(for: "directive_menu"),
             .completionList

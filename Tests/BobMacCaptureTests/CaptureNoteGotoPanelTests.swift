@@ -181,15 +181,14 @@ final class CaptureNoteGotoPanelTests: XCTestCase {
             .consumeKey
         )
         XCTAssertEqual(
-            router.command(for: keyEvent(42, characters: "\\"), context: notes), .consumeKey)
+            router.command(for: keyEvent(42, characters: "\\"), context: notes), nil)
         XCTAssertEqual(
             router.command(for: keyEvent(44, characters: "/"), context: notes), .consumeKey)
-        XCTAssertEqual(
+        XCTAssertNil(
             router.command(
                 for: keyEvent(42, characters: "\\"),
                 context: CaptureKeyRoutingContext(draftIsBlank: true)
-            ),
-            .openGotoFromBackslash
+            )
         )
         XCTAssertEqual(
             router.command(
@@ -208,8 +207,7 @@ final class CaptureNoteGotoPanelTests: XCTestCase {
             pickerVisible: true,
             pickerSourceIsTaskGoto: true,
             pickerFilterIsEmpty: true,
-            pickerOperatorContinuationKeys: ["/"],
-            draftIsBareGotoSigil: true
+            pickerOperatorContinuationKeys: ["/"]
         )
         XCTAssertEqual(
             router.command(for: keyEvent(44, characters: "/"), context: tasks),
@@ -222,35 +220,19 @@ final class CaptureNoteGotoPanelTests: XCTestCase {
                     pickerVisible: true,
                     pickerSourceIsTaskGoto: true,
                     pickerFilterIsEmpty: true,
-                    draftIsBareGotoSigil: true
                 )
             ),
             .showNoteGotoUpgradeHint
         )
-        XCTAssertEqual(
+        XCTAssertNil(
             router.command(
                 for: keyEvent(42, characters: "\\"),
                 context: CaptureKeyRoutingContext(
                     pickerVisible: true,
                     pickerSourceIsTaskGoto: true,
-                    pickerFilterIsEmpty: true,
-                    draftIsBareGotoSigil: true
+                    pickerFilterIsEmpty: true
                 )
-            ),
-            .consumeKey
-        )
-        XCTAssertEqual(
-            router.command(
-                for: keyEvent(42, characters: "\\"),
-                context: CaptureKeyRoutingContext(
-                    pickerVisible: true,
-                    pickerSourceIsTaskGoto: true,
-                    pickerFilterIsEmpty: true,
-                    draftIsBareGotoSigil: true,
-                    backslashLiteralArmed: true
-                )
-            ),
-            .typeLiteralBackslash
+            )
         )
         XCTAssertEqual(
             router.command(
@@ -267,7 +249,6 @@ final class CaptureNoteGotoPanelTests: XCTestCase {
                     pickerSourceIsTaskGoto: true,
                     pickerFilterIsEmpty: true,
                     pickerOperatorContinuationKeys: ["/"],
-                    draftIsBareGotoSigil: true,
                     editorHasMarkedText: true
                 )
             ),
@@ -292,8 +273,7 @@ final class CaptureNoteGotoPanelTests: XCTestCase {
                     pickerVisible: true,
                     pickerSourceIsTaskGoto: true,
                     pickerFilterIsEmpty: true,
-                    pickerOperatorContinuationKeys: model.pickerOperatorContinuationKeys,
-                    draftIsBareGotoSigil: true
+                    pickerOperatorContinuationKeys: model.pickerOperatorContinuationKeys
                 )
             ),
             .showNoteGotoUpgradeHint

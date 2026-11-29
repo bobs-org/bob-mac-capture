@@ -660,6 +660,8 @@ PY
         cat "${fixtures_dir}/task-type-parse-midline.json" | inject_parse_grammar
       elif [[ "${draft}" == "jot idea #" ]]; then
         cat "${fixtures_dir}/task-type-parse-incomplete-marker.json" | inject_parse_grammar
+      elif [[ "${draft}" == "#" ]]; then
+        cat "${fixtures_dir}/task-type-parse-hash-item-start.json" | inject_parse_grammar
       elif [[ "${draft}" == $'Parent task\n- check the lexer #fi' ]]; then
         cat "${fixtures_dir}/task-type-parse-child.json" | inject_parse_grammar
       elif [[ "${draft}" == "Fix the parser @dev^parser #fix" ]]; then
@@ -2473,6 +2475,8 @@ JSON
       cat "${fixtures_dir}/capture-rewrite-alias-tip-link-after-route.json"
     elif [[ "${FAKE_BOB_ALIAS_TIP_ANCHOR:-}" == "1" && "${draft}" == "@file^" ]]; then
       cat "${fixtures_dir}/capture-rewrite-alias-tip-block-id-after-route.json"
+    elif [[ "${draft}" == '#' ]]; then
+      cat "${fixtures_dir}/capture-rewrite-alias-tip-hash-item-start.json"
     elif [[ "${draft}" == "jot idea #" ]]; then
       cat "${fixtures_dir}/capture-rewrite-alias-tip-hash.json"
     elif [[ "${draft}" == "Buy milk %" ]]; then
@@ -2493,6 +2497,8 @@ JSON
       cat "${fixtures_dir}/capture-rewrite-relation-direction-toggle-labeled.json"
     elif [[ "${draft}" == "New task ~~=" ]]; then
       cat "${fixtures_dir}/capture-rewrite-sigil-alias-relation-double-equals.json"
+    elif [[ "${draft}" == '\' ]]; then
+      cat "${fixtures_dir}/capture-rewrite-backslash-alias-item-start.json"
     elif [[ "${draft}" == 'jot idea \' && "${FAKE_BOB_OLD_HASH_ALIAS:-}" == "1" ]]; then
       cat "${fixtures_dir}/capture-rewrite-hash-alias-task-type-old-bob.json"
     elif [[ "${draft}" == 'jot idea \' ]]; then

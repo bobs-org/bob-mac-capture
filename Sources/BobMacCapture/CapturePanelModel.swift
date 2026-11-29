@@ -983,9 +983,6 @@ final class CapturePanelModel: ObservableObject {
     }
     /// True while Control-G is waiting for its one follow-up key.
     @Published private(set) var editorLeaderPending = false
-    /// One-shot arm after `\` opens Go To: the very next `\` on a bare `/`
-    /// draft types a literal `\` instead. Cleared on consume or dismissal.
-    @Published private(set) var backslashLiteralArmed = false
     /// One-shot arm after Bob rewrites `\` or `/` to a sigil: the very next
     /// same key replaces that sigil with one literal key and closes the menu.
     /// Cleared on consume or dismissal.
@@ -8439,7 +8436,6 @@ final class CapturePanelModel: ObservableObject {
         invalidateRewrite()
         invalidateTodayPomodoroGoto()
         clearEditorLeader()
-        clearBackslashLiteralArm()
         clearHashAliasLiteralArm()
         cancelAliasTipLane()
         dropPendingAliasTip()
@@ -8454,21 +8450,6 @@ final class CapturePanelModel: ObservableObject {
 
     func clearEditorLeader() {
         editorLeaderPending = false
-    }
-
-    func armBackslashLiteral() {
-        backslashLiteralArmed = true
-    }
-
-    func clearBackslashLiteralArm() {
-        backslashLiteralArmed = false
-    }
-
-    /// Takes and clears the one-shot backslash arm, like the editor leader.
-    func takeBackslashLiteralArm() -> Bool {
-        let armed = backslashLiteralArmed
-        backslashLiteralArmed = false
-        return armed
     }
 
     func clearHashAliasLiteralArm() {
@@ -8493,11 +8474,6 @@ final class CapturePanelModel: ObservableObject {
     /// Clears the one-shot relation-flip allowance on the next key-down.
     func clearRelationFlipAliasOpen() {
         relationFlipAliasOpen = nil
-    }
-
-    /// True when the trimmed draft is exactly `/`, the Go To trigger.
-    var draftIsBareGotoSigil: Bool {
-        plainDraft.trimmingCharacters(in: .whitespacesAndNewlines) == "/"
     }
 
     func requestFocus(_ target: CapturePanelFocusTarget) {
@@ -13802,23 +13778,6 @@ final class CapturePanelModel: ObservableObject {
             budget: budget
         )
         scheduleAnalysis(cursorUTF8Offset: caret, requestCompletion: true, trigger: .edit)
-    }
-
-    /// Second `\` right after the alias: rewrites the bare `/` Go To draft
-    /// to one literal `\`, mirroring the non-wikilink tail of
-    /// `removePickerTrigger()`. Bob never claims `\`, so no Go To picker
-    /// can reopen for the new draft.
-    func replaceGotoSigilWithLiteralBackslash() {
-        guard draftIsBareGotoSigil else {
-            return
-        }
-        closePickerForAccept()
-        dismissPickerChip()
-        pickerAutoOpenSuppressedStart = nil
-        let text = "\\"
-        suppressedCompletionAcceptanceDraft = text
-        setPlainDraft(text, cursorUTF8Offset: 1, suppressSelectionCallbacks: true)
-        scheduleAnalysis(cursorUTF8Offset: 1, requestCompletion: true, trigger: .edit)
     }
 
     func openPickerFromChip() {
