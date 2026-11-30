@@ -165,8 +165,11 @@ The agenda UI behind the store above is described in [Idle agenda](idle-agenda.m
   summary, or `⇥ take the first · type a letter · ⏎ capture as typed`
   when nothing is selected. File-under still opens on its first row.
 - A bare `%` opens the CAPTURE AS menu from Bob's `directive` need: token,
-  name, summary, and detail in Bob's wording, with one teal tint family
-  on every `%` span. A bare `#` opens the Task type menu the same way,
+  name, summary, and detail in Bob's wording. Additive `group` / `kind`
+  fields split Item and Task section headers and tint each row by the span
+  it inserts (`fresh` blue, `schedule` green, `priority` orange, `directive`
+  teal). Older bob omits those fields and keeps a flat teal list. A `%z`
+  Stage 2 menu uses the `snooze` context with schedule tint. A bare `#` opens the Task type menu the same way,
   with nothing selected until a key highlights a row, and `@route+id#` opens the
   [place menus](#drawer-menu) unselected too. Bob supplies notebook section titles,
   captions, groups, empty hints, result labels, and footer copy through the additive
@@ -314,7 +317,7 @@ missing, `@route^block-id` for an ordinary task with an authored block
 ID, `@route^block-id #type` to type the new task, `@route^block-id@#pomodoro` for a project note (with ` :id` / ` ^id` tokens
 on its task bullets), `@route:block-id@#pomodoro` for a project note whose
 open tasks you then pick from to link,
-`s:<N>`, `$<N>`, `%`, …) at the end of any valid line configures that item even
+`%s<N>`, `%p<N>`, `%`, …) at the end of any valid line configures that item even
 when it appears on a child line. The app never parses that punctuation itself:
 highlighting and completion follow bob-cli's semantic spans. Both families complete
 their route side; only the `+` family's right-hand side offers existing tasks, `#` after
@@ -328,7 +331,7 @@ and `@route:block-id+` spellings are parse diagnostics, not supported forms.
 Prepare the launch review
 - Confirm the rollout owner
   - Send the owner the final date
-- Attach the final checklist @work $1
+- Attach the final checklist @work %p1
   - Verify the links
 
 Write release note @notes#Ideas
@@ -513,7 +516,7 @@ companion-audio request on an eligible URL-only reference, so
 **Preview** and **Capture** resolve Bob's clipboard provider.
 While the panel is key with a compatible clip directive, it watches the pasteboard
 change counter at most once per second and refreshes preview when it changes;
-the counter reads no content. A `$<N>` schedule is rolled once per draft and reused
+the counter reads no content. A `%s<N>` schedule is rolled once per draft and reused
 by previews and submission.
 
 ### Caret Go To

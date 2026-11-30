@@ -1367,6 +1367,12 @@ JSON
 JSON
     elif [[ "${draft}" == "Buy milk %" ]]; then
       cat "${fixtures_dir}/capture-parse-alias-tip-directive.json" | inject_parse_grammar
+    elif [[ "${draft}" == "Fix sink %" ]]; then
+      cat "${fixtures_dir}/directive-parse-task-groups.json" | inject_parse_grammar
+    elif [[ "${draft}" == "Fix sink %f" ]]; then
+      cat "${fixtures_dir}/directive-parse-fresh.json" | inject_parse_grammar
+    elif [[ "${draft}" == "Fix sink %z" ]]; then
+      cat "${fixtures_dir}/directive-parse-snooze.json" | inject_parse_grammar
     elif [[ "${draft}" == "jot idea %" ]]; then
       cat "${fixtures_dir}/directive-parse-bare-percent.json" | inject_parse_grammar
     elif [[ "${draft}" == "jot idea %c" ]]; then
@@ -3404,6 +3410,15 @@ JSON
       exit 0
     elif [[ "${draft}" == "jot idea #" ]]; then
       cat "${fixtures_dir}/task-type-complete-incomplete-marker.json"
+      exit 0
+    elif [[ "${draft}" == "Fix sink %" ]]; then
+      cat "${fixtures_dir}/directive-complete-task-groups.json"
+      exit 0
+    elif [[ "${draft}" == "Fix sink %f" ]]; then
+      cat "${fixtures_dir}/directive-complete-fresh.json"
+      exit 0
+    elif [[ "${draft}" == "Fix sink %z" ]]; then
+      cat "${fixtures_dir}/directive-complete-snooze.json"
       exit 0
     elif [[ "${draft}" == "jot idea %" || "${draft}" == "Buy milk %" || "${draft}" == "%" ]]; then
       cat "${fixtures_dir}/directive-complete-bare.json"

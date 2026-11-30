@@ -1178,6 +1178,50 @@ final class CaptureEditorHighlightTests: XCTestCase {
         XCTAssertEqual(String(text.characters), draft)
     }
 
+    func testFreshSpanUsesReviewedBlueDistinctFromScheduleAndDirective() throws {
+        let draft = "Fix %f %s %c"
+        let spans = [
+            CaptureSpan(start: 4, end: 6, kind: "fresh"),
+            CaptureSpan(start: 7, end: 9, kind: "schedule"),
+            CaptureSpan(start: 10, end: 12, kind: "directive"),
+        ]
+        var text = AttributedString(draft)
+        let parse = Self.parse(draft: draft, spans: spans)
+        let ranges = try XCTUnwrap(validatedSpanRanges(in: draft, spans: spans))
+
+        XCTAssertEqual(captureSemanticCategory(forSpanKind: "fresh"), .fresh)
+        XCTAssertEqual(captureSemanticCategory(forSpanKind: "schedule"), .schedule)
+        XCTAssertEqual(captureSemanticCategory(forSpanKind: "directive"), .directive)
+        XCTAssertFalse(
+            CapturePanelModel.paintHighlighting(&text, parse: parse, draft: draft, ranges: ranges)
+        )
+
+        let fresh = NSColor(CaptureEditorPalette.color(for: .fresh))
+        let schedule = NSColor(CaptureEditorPalette.color(for: .schedule))
+        let directive = NSColor(CaptureEditorPalette.color(for: .directive))
+        XCTAssertNotEqual(fresh, schedule)
+        XCTAssertNotEqual(fresh, directive)
+        XCTAssertEqual(
+            Self.strings(in: text, where: { run in
+                run.foregroundColor.map { NSColor($0) == fresh } ?? false
+            }),
+            ["%f"]
+        )
+        XCTAssertEqual(
+            Self.strings(in: text, where: { run in
+                run.foregroundColor.map { NSColor($0) == schedule } ?? false
+            }),
+            ["%s"]
+        )
+        XCTAssertEqual(
+            Self.strings(in: text, where: { run in
+                run.foregroundColor.map { NSColor($0) == directive } ?? false
+            }),
+            ["%c"]
+        )
+        XCTAssertEqual(String(text.characters), draft)
+    }
+
     func testNotebookCreateSectionUsesDottedUnderlineAndExistingClearsIt() throws {
         let draft = "@dev_nvim#Wireguard"
         let start = "@dev_nvim#".utf8.count

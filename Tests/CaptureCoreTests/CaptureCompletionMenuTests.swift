@@ -137,6 +137,29 @@ final class CaptureCompletionMenuTests: XCTestCase {
         XCTAssertEqual(CaptureCompletionMenu.directiveTitle, "CAPTURE AS")
     }
 
+    func testDirectiveMenuPresentsItemAndTaskHeadersOncePerGroup() {
+        XCTAssertEqual(
+            CaptureDirectiveMenuPresentation.sectionTitle(group: "item", previousGroup: nil),
+            "Item"
+        )
+        XCTAssertNil(
+            CaptureDirectiveMenuPresentation.sectionTitle(group: "item", previousGroup: "item")
+        )
+        XCTAssertEqual(
+            CaptureDirectiveMenuPresentation.sectionTitle(group: "task", previousGroup: "item"),
+            "Task"
+        )
+        XCTAssertNil(
+            CaptureDirectiveMenuPresentation.sectionTitle(group: "task", previousGroup: "task")
+        )
+        XCTAssertNil(
+            CaptureDirectiveMenuPresentation.sectionTitle(group: nil, previousGroup: nil)
+        )
+        XCTAssertNil(
+            CaptureDirectiveMenuPresentation.sectionTitle(group: "other", previousGroup: nil)
+        )
+    }
+
     private func response(
         context: String,
         initialSelection: String?,

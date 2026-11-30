@@ -9,6 +9,8 @@ public enum CaptureSemanticCategory: Equatable, Sendable {
     case blockID
     case schedule
     case priority
+    /// A `%f` / `%f0` freshness stamp. Blue, the same reviewed family as `[*]` Next.
+    case fresh
     case directive
     case wikilinkDelimiter
     case wikilinkTarget
@@ -134,12 +136,14 @@ public func captureSemanticCategory(forSpanKind kind: String) -> CaptureSemantic
     case "schedule":
         return .schedule
     case "snooze":
-        // Bob's `z:` snooze range rides the editor as a time marker, the
+        // Bob's `%z` snooze range rides the editor as a time marker, the
         // same schedule-family tint as `[scheduled::]` dates. Display
         // only: no regex or Swift-side time interpretation here.
         return .schedule
     case "priority":
         return .priority
+    case "fresh":
+        return .fresh
     case "directive":
         return .directive
     case "wikilink_delimiter":
@@ -338,6 +342,7 @@ public enum CaptureCompletionContext: Equatable, Sendable {
     case wikilinkTask
     case projectTaskMove
     case directive
+    case snooze
     case recordField
     case recordValue
     case recordTarget
@@ -379,6 +384,7 @@ public enum CaptureCompletionContext: Equatable, Sendable {
         case "wikilink_task": self = .wikilinkTask
         case "project_task_move": self = .projectTaskMove
         case "directive": self = .directive
+        case "snooze": self = .snooze
         case "record_field": self = .recordField
         case "record_value": self = .recordValue
         case "record_target": self = .recordTarget
@@ -1211,7 +1217,11 @@ public func completionRowContent(
         }
 
     case .directive:
-        category = .directive
+        if let kind = candidate.kind, !kind.isEmpty {
+            category = captureSemanticCategory(forSpanKind: kind)
+        } else {
+            category = .directive
+        }
         symbolName = "percent"
         contextLabel = CaptureCompletionMenu.directiveTitle
         let token = candidate.token ?? "%"
@@ -1223,6 +1233,16 @@ public func completionRowContent(
             badges = [reason]
         }
         accessibilityHint = candidate.summary ?? "Inserts this directive."
+
+    case .snooze:
+        category = .schedule
+        symbolName = "clock"
+        contextLabel = "Snooze"
+        primaryText = candidate.label ?? candidate.replacement
+        if let label = candidate.label, label != candidate.replacement {
+            secondaryText = candidate.replacement
+        }
+        accessibilityHint = "Inserts this snooze time."
 
     case .recordField:
         category = .recordFieldKey

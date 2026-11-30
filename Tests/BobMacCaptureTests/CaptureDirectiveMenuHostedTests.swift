@@ -107,6 +107,62 @@ final class CaptureDirectiveMenuHostedTests: XCTestCase {
         XCTAssertEqual(model.collapsedSelectionUTF8Offset(), start + 2)
     }
 
+    func testAcceptingFreshDirectiveContinuesToStageTwo() async throws {
+        let model = try makeModel()
+        let draft = "Fix sink %"
+        model.plainDraft = draft
+        model.editorTextDidChange(cursorUTF8Offset: draft.utf8.count)
+        await waitUntil { model.completionResponse?.context == "directive" }
+        let freshIndex = try XCTUnwrap(
+            model.completionResponse?.candidates.firstIndex { $0.token == "%f" }
+        )
+        model.selectedCompletionIndex = freshIndex
+
+        XCTAssertTrue(model.acceptSelectedCompletion())
+        XCTAssertEqual(model.plainDraft, "Fix sink %f")
+        XCTAssertEqual(model.collapsedSelectionUTF8Offset(), 11)
+
+        await waitUntil {
+            model.completionResponse?.context == "directive"
+                && model.completionResponse?.candidates.contains(where: { $0.kind == "fresh" })
+                    == true
+        }
+        XCTAssertEqual(model.completionResponse?.candidates.compactMap(\.token), ["%f", "%f0"])
+        XCTAssertTrue(model.completionResponse?.candidates.allSatisfy { $0.kind == "fresh" } == true)
+        let row = try XCTUnwrap(model.completionResponse?.candidates.first)
+        XCTAssertEqual(
+            completionRowContent(for: row, context: "directive", query: "f").category,
+            .fresh
+        )
+    }
+
+    func testAcceptingSnoozeDirectiveOpensTimeRows() async throws {
+        let model = try makeModel()
+        let draft = "Fix sink %"
+        model.plainDraft = draft
+        model.editorTextDidChange(cursorUTF8Offset: draft.utf8.count)
+        await waitUntil { model.completionResponse?.context == "directive" }
+        let snoozeIndex = try XCTUnwrap(
+            model.completionResponse?.candidates.firstIndex { $0.token == "%z" }
+        )
+        model.selectedCompletionIndex = snoozeIndex
+
+        XCTAssertTrue(model.acceptSelectedCompletion())
+        XCTAssertEqual(model.plainDraft, "Fix sink %z")
+        XCTAssertEqual(model.collapsedSelectionUTF8Offset(), 11)
+
+        await waitUntil { model.completionResponse?.context == "snooze" }
+        XCTAssertEqual(
+            model.completionResponse?.candidates.map(\.replacement),
+            ["%z1245", "%z1300"]
+        )
+        let row = try XCTUnwrap(model.completionResponse?.candidates.first)
+        let content = completionRowContent(for: row, context: "snooze", query: "")
+        XCTAssertEqual(content.category, .schedule)
+        XCTAssertEqual(content.contextLabel, "Snooze")
+        XCTAssertEqual(content.primaryText, "12:45 · after Running interview")
+    }
+
     func testCancelTaskIDPromptRestoresAnUnselectedChooser() {
         let model = CapturePanelModel()
         let draft = "note @Cash+goog"

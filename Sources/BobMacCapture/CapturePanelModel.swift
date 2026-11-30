@@ -24905,6 +24905,13 @@ final class CapturePanelModel: ObservableObject {
             "task_type",
             "task_type_marker",
             "directive",
+            // `%f` / `%s` / `%z` / `%p` Stage 2: Bob's parse uses these
+            // semantic kinds with empty `needs`. Continuation re-asks
+            // capture-complete when the caret is inside the span.
+            "fresh",
+            "schedule",
+            "snooze",
+            "priority",
             "record_field_key",
             "record_field_value",
         ])

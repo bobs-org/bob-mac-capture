@@ -11123,8 +11123,10 @@ public struct CaptureTaskTypeLead: Codable, Equatable, Sendable {
 public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifiable {
     public let replacement: String
     /// Additive `directive` row fields: the literal `%` token, a one-line `summary`,
-    /// and an optional explanatory `detail`. Directive rows have no route, kind, or
-    /// label; their `name` is the directive's display name. Bob authors every one of
+    /// and an optional explanatory `detail`. Directive rows have no route or
+    /// label; their `name` is the directive's display name. Additive `group`,
+    /// `kind`, and `continuation` describe Item/Task grouping, span-kind tint,
+    /// and Stage 2 follow-up; older Bob omits them. Bob authors every one of
     /// them, including the `disabled_reason` of a row that cannot be used here (its
     /// `replacement` is then empty). Every other context omits all three.
     public let token: String?

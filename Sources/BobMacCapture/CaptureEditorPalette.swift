@@ -94,6 +94,9 @@ enum CaptureEditorPalette {
             return .green
         case .priority:
             return .orange
+        case .fresh:
+            // Reviewed Next / keep family: the same blue as `[*]` Next.
+            return .blue
         case .directive:
             return .teal
         case .requirementMarker:

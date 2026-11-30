@@ -268,6 +268,67 @@ final class CompletionRowContentTests: XCTestCase {
         XCTAssertTrue(content.isDisabled)
     }
 
+    func testDirectiveRowTintsFromAdditiveKindAndFallsBackWithoutOne() {
+        let missingKind = CaptureCompletionCandidate(
+            replacement: "%c",
+            token: "%c",
+            summary: "Paste clipboard content",
+            name: "Clip"
+        )
+        XCTAssertEqual(
+            completionRowContent(for: missingKind, context: "directive", query: "").category,
+            .directive
+        )
+
+        let fresh = CaptureCompletionCandidate(
+            replacement: "%f",
+            token: "%f",
+            summary: "Fresh Next with today's stamp",
+            kind: "fresh",
+            name: "Fresh Next"
+        )
+        XCTAssertEqual(
+            completionRowContent(for: fresh, context: "directive", query: "").category,
+            .fresh
+        )
+
+        let schedule = CaptureCompletionCandidate(
+            replacement: "%s4",
+            token: "%s4",
+            summary: "Schedule in four days",
+            kind: "schedule",
+            name: "Schedule"
+        )
+        XCTAssertEqual(
+            completionRowContent(for: schedule, context: "directive", query: "").category,
+            .schedule
+        )
+
+        let unknown = CaptureCompletionCandidate(
+            replacement: "%x",
+            token: "%x",
+            kind: "future_kind",
+            name: "Future"
+        )
+        XCTAssertEqual(
+            completionRowContent(for: unknown, context: "directive", query: "").category,
+            .neutral
+        )
+    }
+
+    func testSnoozeContextRowsUseScheduleTintAndLabel() {
+        let candidate = CaptureCompletionCandidate(
+            replacement: "%z1245",
+            label: "12:45 · after Running interview"
+        )
+        let content = completionRowContent(for: candidate, context: "snooze", query: "")
+        XCTAssertEqual(content.category, .schedule)
+        XCTAssertEqual(content.contextLabel, "Snooze")
+        XCTAssertEqual(content.primaryText, "12:45 · after Running interview")
+        XCTAssertEqual(content.secondaryText, "%z1245")
+        XCTAssertEqual(content.symbolName, "clock")
+    }
+
     func testEnabledDirectiveRowOmitsDisabledStyling() {
         let candidate = CaptureCompletionCandidate(
             replacement: "%c",
@@ -1450,9 +1511,10 @@ final class CompletionRowContentTests: XCTestCase {
         XCTAssertEqual(captureSemanticCategory(forSpanKind: "task_toggle_block_id"), .blockID)
         XCTAssertEqual(captureSemanticCategory(forSpanKind: "active_task_block_id"), .blockID)
         XCTAssertEqual(captureSemanticCategory(forSpanKind: "schedule"), .schedule)
-        // Bob's `z:` snooze range shares the schedule time-marker tint.
+        // Bob's `%z` snooze range shares the schedule time-marker tint.
         XCTAssertEqual(captureSemanticCategory(forSpanKind: "snooze"), .schedule)
         XCTAssertEqual(captureSemanticCategory(forSpanKind: "priority"), .priority)
+        XCTAssertEqual(captureSemanticCategory(forSpanKind: "fresh"), .fresh)
         XCTAssertEqual(captureSemanticCategory(forSpanKind: "directive"), .directive)
         XCTAssertEqual(captureSemanticCategory(forSpanKind: "wikilink_delimiter"), .wikilinkDelimiter)
         XCTAssertEqual(
@@ -1692,6 +1754,8 @@ final class CompletionRowContentTests: XCTestCase {
         XCTAssertEqual(CaptureCompletionContext(rawContext: "relation_to"), .relationTo)
         XCTAssertEqual(CaptureCompletionContext(rawContext: "relation_from"), .relationFrom)
         XCTAssertEqual(CaptureCompletionContext(rawContext: "relation_label"), .relationLabel)
+        XCTAssertEqual(CaptureCompletionContext(rawContext: "directive"), .directive)
+        XCTAssertEqual(CaptureCompletionContext(rawContext: "snooze"), .snooze)
         XCTAssertNil(CaptureCompletionContext(rawContext: "now_tag"))
         XCTAssertEqual(CaptureCompletionContext(rawContext: "wikilink_note"), .wikilinkNote)
         XCTAssertEqual(CaptureCompletionContext(rawContext: "wikilink_heading"), .wikilinkHeading)

@@ -45,3 +45,21 @@ public enum CaptureCompletionMenu: Sendable {
         return candidate.refused != nil
     }
 }
+
+/// Item / Task section titles for Bob's additive directive `group` field.
+/// Older Bob omits `group`, so the list stays flat.
+public enum CaptureDirectiveMenuPresentation: Sendable {
+    public static let itemGroupTitle = "Item"
+    public static let taskGroupTitle = "Task"
+
+    public static func sectionTitle(group: String?, previousGroup: String?) -> String? {
+        switch group {
+        case "item":
+            return previousGroup == "item" ? nil : itemGroupTitle
+        case "task":
+            return previousGroup == "task" ? nil : taskGroupTitle
+        default:
+            return nil
+        }
+    }
+}

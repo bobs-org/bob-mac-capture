@@ -343,7 +343,7 @@ Absent fields decode tolerantly and hide only affected UI:
 | `req: {depth, state}` on preview block lines and agenda `items[].lines[]` | One teal requirement mark from Bob's state; indentation carries depth | Missing or malformed objects use ordinary rendering; unknown state strings use pending | Upgrade `bob` for requirement marks |
 | `drawer` object and preview annotation | Capsule, summaries, `tray` keep titles | Older Bob omits them | Upgrade `bob` for drawers |
 | Grammar 30 spans, `expand_drawer_marker` | Semibold titles, dim delimiters, true-case writes | Older Bob uses ALL-CAPS | Upgrade `bob` for true-case drawers |
-| `directive` completion context, `initial_selection: none` | `%` menu with Bob's token, name, summary, and detail; Return captures as typed; Tab takes the first row | Older bob omits the context, so `%` stays ordinary text; omitted `initial_selection` keeps first-row selection | Upgrade `bob` for `%` menus |
+| `directive` completion, `initial_selection: none`, additive `group`/`kind`/`continuation`, span `fresh`, `snooze` context | `%` menu with Bob's copy; Item/Task headers and kind tints; `%z` time rows | Older bob: no `%` menu, or a flat teal list without groups | Upgrade `bob` |
 | `block_id.owner_line`, `block_id.splice` on `project_task_block_id` | Accepted nested-line IDs land on the owning task line; caret returns to the typing point; card names the owner | Uses the typing-line `replacement` range, as before | Upgrade `bob` for nested-line prompts |
 | `list` object on `capture` results and `capture-parse` items | One capsule per list (`3 tasks → dev.md`) with the list's results stacked beneath it | Results stack with dividers and no capsule | Upgrade `bob` for list capsules |
 | `list_item` need | A lone header over no bullets shows a calm hint, and the newline key starts the first bullet | An older bob never reports it (a lone header is a literal inbox task there), so the newline key inserts a bare newline | Upgrade `bob` for lists |
@@ -365,7 +365,7 @@ Absent fields decode tolerantly and hide only affected UI:
 | `vault-sync -q` | Background Refs pull | Pull failure is logged only; list stays | Upgrade `bob` for pull |
 | `marker_id` | Copy-card `I` row | `I` asks for a newer `bob`; other copy rows still work | Upgrade `bob` for marker IDs |
 | `open_notes` | Control-Return lands on captured lines | Tabs open without landing | Upgrade `bob`; needs plugin 2.44.1+ |
-| `headline`, `snoozed`, `woke_at` / `snoozed_target`, `snooze` | Headline row; Later today band with woken accents; `z:` schedule tint | Neither row nor band; neutral `z:` | Upgrade `bob` |
+| `headline`, `snoozed`, `woke_at` / `snoozed_target`, `snooze` | Headline row; Later today band with woken accents; `%z` schedule tint | Neither row nor band; neutral `%z` | Upgrade `bob` |
 | `bob walks` | s/w/b title-row marks | No marks, nothing else changes | Upgrade `bob` |
 | `--tasks` on `capture-pomodoros` | Agenda, counts, `=name` names | Agenda hidden; counts from plain output | Upgrade `bob`, then Recheck |
 | `pomodoro_start_name` | Start list for `=name` | No rows | Upgrade `bob` |

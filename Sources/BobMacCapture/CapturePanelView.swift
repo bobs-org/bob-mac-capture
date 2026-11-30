@@ -4012,6 +4012,13 @@ struct CompletionList: View {
     }
 
     private func completionSectionTitle(for row: IndexedCompletionCandidate) -> String? {
+        if model.completionResponse?.context == "directive" {
+            let previous = row.index > 0 ? indexedCandidates[row.index - 1].candidate : nil
+            return CaptureDirectiveMenuPresentation.sectionTitle(
+                group: row.candidate.group,
+                previousGroup: previous?.group
+            )
+        }
         guard model.completionResponse?.context == "pomodoro_name"
                 || model.completionResponse?.context == "pomodoro_start_name"
                 || model.completionResponse?.context == "pomodoro_past_name"

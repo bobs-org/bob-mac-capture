@@ -262,6 +262,93 @@ final class CaptureDirectiveWireTests: XCTestCase {
         XCTAssertEqual(Set(rows.map(\.id)).count, rows.count)
     }
 
+    func testTaskDirectiveParseFixturesAdvertiseSemanticSpans() throws {
+        let chooser = try parseFixture("directive-parse-task-groups.json")
+        XCTAssertEqual(chooser.mode, "incomplete")
+        XCTAssertEqual(chooser.needs, ["directive"])
+        XCTAssertEqual(
+            chooser.spans, [CaptureSpan(start: 9, end: 10, kind: "directive")])
+
+        let fresh = try parseFixture("directive-parse-fresh.json")
+        XCTAssertEqual(fresh.mode, "task")
+        XCTAssertEqual(fresh.needs, [])
+        XCTAssertEqual(fresh.spans, [CaptureSpan(start: 9, end: 11, kind: "fresh")])
+
+        let snooze = try parseFixture("directive-parse-snooze.json")
+        XCTAssertEqual(snooze.mode, "task")
+        XCTAssertEqual(snooze.needs, [])
+        XCTAssertEqual(
+            snooze.spans, [CaptureSpan(start: 9, end: 11, kind: "snooze")])
+    }
+
+    func testTaskDirectiveMenuDecodesGroupsKindsAndContinuation() throws {
+        let response = try completionFixture("directive-complete-task-groups.json")
+
+        XCTAssertEqual(response.context, "directive")
+        XCTAssertTrue(response.opensWithoutSelection)
+        XCTAssertEqual(
+            response.candidates.compactMap(\.token),
+            ["%c", "%n", "%t", "%f", "%s", "%z", "%p"]
+        )
+        XCTAssertEqual(
+            response.candidates.compactMap(\.group),
+            ["item", "item", "item", "task", "task", "task", "task"]
+        )
+        XCTAssertEqual(
+            CaptureDirectiveMenuPresentation.sectionTitle(
+                group: response.candidates[0].group, previousGroup: nil),
+            "Item"
+        )
+        XCTAssertEqual(
+            CaptureDirectiveMenuPresentation.sectionTitle(
+                group: response.candidates[3].group,
+                previousGroup: response.candidates[2].group),
+            "Task"
+        )
+        let fresh = try XCTUnwrap(response.candidates.first { $0.token == "%f" })
+        XCTAssertEqual(fresh.kind, "directive")
+        let continuation = try XCTUnwrap(fresh.recordContinuation)
+        XCTAssertEqual(continuation.cursor, 11)
+        XCTAssertFalse(continuation.nextMissingField)
+        XCTAssertEqual(
+            completionRowContent(for: fresh, context: "directive", query: "").category,
+            .directive
+        )
+    }
+
+    func testFreshStageTwoRowsDecodeKindFresh() throws {
+        let response = try completionFixture("directive-complete-fresh.json")
+
+        XCTAssertEqual(response.context, "directive")
+        XCTAssertEqual(response.candidates.compactMap(\.token), ["%f", "%f0"])
+        XCTAssertTrue(response.candidates.allSatisfy { $0.kind == "fresh" })
+        XCTAssertTrue(response.candidates.allSatisfy { $0.group == "task" })
+        XCTAssertEqual(
+            completionRowContent(
+                for: response.candidates[0], context: "directive", query: "f"
+            ).category,
+            .fresh
+        )
+    }
+
+    func testSnoozeCompletionDecodesTimeRows() throws {
+        let response = try completionFixture("directive-complete-snooze.json")
+
+        XCTAssertEqual(response.context, "snooze")
+        XCTAssertEqual(CaptureCompletionContext(rawContext: response.context), .snooze)
+        XCTAssertTrue(response.opensWithoutSelection)
+        XCTAssertEqual(response.candidates.map(\.replacement), ["%z1245", "%z1300"])
+        XCTAssertEqual(
+            response.candidates.compactMap(\.label),
+            ["12:45 · after Running interview", "+1h · 13:00"]
+        )
+        let content = completionRowContent(
+            for: response.candidates[0], context: "snooze", query: "")
+        XCTAssertEqual(content.category, .schedule)
+        XCTAssertEqual(content.contextLabel, "Snooze")
+        XCTAssertEqual(content.primaryText, "12:45 · after Running interview")
+    }
+
     func testTypedDirectivePrefixKeepsTheDefaultSelection() throws {
         for (name, token) in [
             ("directive-complete-typed-clip.json", "%c"),
