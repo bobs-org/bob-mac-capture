@@ -295,7 +295,7 @@ struct CaptureAgendaDayRibbonView: View {
         line.addLine(to: CGPoint(x: x + max(width, 1), y: midY))
         context.stroke(
             line,
-            with: .color(.tertiary),
+            with: .color(Color(nsColor: .tertiaryLabelColor)),
             style: StrokeStyle(lineWidth: 1 + strokeBoost)
         )
         // Only Bob-labelled gaps at least 44 points wide carry

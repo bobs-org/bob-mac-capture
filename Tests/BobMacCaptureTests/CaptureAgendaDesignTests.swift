@@ -344,18 +344,10 @@ final class CaptureAgendaDesignTests: XCTestCase {
             base: "agenda-day-ribbon-partial",
             budget: 2_000
         )
-        // Reduce Motion still paints the same rows without animation.
-        try render(
-            presentation: CaptureAgendaPresentation(
-                snapshot: runningRibbon,
-                today: runningRibbon.date ?? "",
-                now: ribbonClock,
-                locale: Locale(identifier: "en_US_POSIX")
-            ),
-            base: "agenda-day-ribbon-running-reduce-motion",
-            budget: 2_000,
-            reduceMotion: true
-        )
+        // Reduce Motion only sets transaction.disablesAnimations in the
+        // ribbon view, which static render fixtures cannot observe
+        // (accessibilityReduceMotion is a get-only environment value),
+        // so no separate fixture covers it.
     }
 
     private func render(
@@ -363,8 +355,7 @@ final class CaptureAgendaDesignTests: XCTestCase {
         base: String,
         budget: Double,
         expanded: Set<CaptureAgendaUnitID> = [],
-        contrast: ColorSchemeContrast = .standard,
-        reduceMotion: Bool = false
+        contrast: ColorSchemeContrast = .standard
     ) throws {
         for width in [760, 620] as [CGFloat] {
             let rowsWidth = width - 36
@@ -382,7 +373,6 @@ final class CaptureAgendaDesignTests: XCTestCase {
                 presentation: presentation
             )
             .environment(\._colorSchemeContrast, contrast)
-            .environment(\.accessibilityReduceMotion, reduceMotion)
             for appearance in [
                 NSAppearance.Name.aqua,
                 NSAppearance.Name.darkAqua,
