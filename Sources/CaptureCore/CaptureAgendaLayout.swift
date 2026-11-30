@@ -40,6 +40,17 @@ public enum CaptureAgendaLayoutMetrics {
     public static let dailyHeadlineLineLimit = 2
     /// Gap between the run-in HEADLINE label and the headline text.
     public static let dailyHeadlineLabelSpacing: Double = 8
+    /// Day ribbon clamp: the full form's caption/totals line never
+    /// wraps; the compact form is one line.
+    public static let dayRibbonLineLimit = 1
+    /// Height of the day ribbon's 16-point track.
+    public static let dayRibbonTrackHeight: Double = 16
+    /// Pinned full-form ribbon height: caption/totals line plus the
+    /// track and consistent padding, shared by planner and renderer.
+    public static let dayRibbonFullHeight: Double = 44
+    /// Pinned compact-form ribbon height: one text line with consistent
+    /// padding, shared by planner and renderer.
+    public static let dayRibbonCompactHeight: Double = 19
     /// Height used when the measurer has no entry for a row key.
     /// Matches the acceptance row-height model (19 pt per row).
     public static let defaultRowHeight: Double = 19

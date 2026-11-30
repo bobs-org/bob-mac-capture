@@ -116,13 +116,15 @@ public enum CaptureAgendaFitPlanner {
             snoozedState: snoozedState,
             expanded: expanded
         )
+        var useCompactRibbon = false
         var current = render(
             presentation: presentation,
             states: states,
             calendarState: calendarState,
             snoozedState: snoozedState,
             heights: heights,
-            expanded: expanded
+            expanded: expanded,
+            compactRibbon: useCompactRibbon
         )
         if current.totalHeight <= budget {
             return finish(
@@ -134,6 +136,33 @@ public enum CaptureAgendaFitPlanner {
                 fullContentRows: fullContentRows,
                 overflows: false
             )
+        }
+        // If the full ribbon exceeds the budget, try the compact ribbon
+        // before entering the existing group/Calendar/Later-today fold
+        // ladder. The compact form persists through later folds.
+        if presentation.dayRibbonRow != nil, presentation.dayRibbonCompactRow != nil {
+            let compact = render(
+                presentation: presentation,
+                states: states,
+                calendarState: calendarState,
+                snoozedState: snoozedState,
+                heights: heights,
+                expanded: expanded,
+                compactRibbon: true
+            )
+            if compact.totalHeight <= budget {
+                return finish(
+                    render: compact,
+                    states: states,
+                    calendarState: calendarState,
+                    snoozedState: snoozedState,
+                    budget: budget,
+                    fullContentRows: fullContentRows,
+                    overflows: false
+                )
+            }
+            current = compact
+            useCompactRibbon = true
         }
         for step in ladder(
             groups: groups,
@@ -179,7 +208,8 @@ public enum CaptureAgendaFitPlanner {
                 calendarState: calendarState,
                 snoozedState: snoozedState,
                 heights: heights,
-                expanded: expanded
+                expanded: expanded,
+                compactRibbon: useCompactRibbon
             )
             if current.totalHeight <= budget {
                 return finish(
@@ -545,12 +575,21 @@ public enum CaptureAgendaFitPlanner {
         calendarState: CaptureAgendaCalendarState?,
         snoozedState: CaptureAgendaSnoozedFold? = nil,
         heights: [CaptureAgendaRowKey: Double],
-        expanded: Set<CaptureAgendaUnitID>
+        expanded: Set<CaptureAgendaUnitID>,
+        compactRibbon: Bool = false
     ) -> FullRender {
         func height(_ row: CaptureAgendaRow) -> Double {
             heights[row.key] ?? CaptureAgendaLayoutMetrics.defaultRowHeight
         }
         var rows = [presentation.titleRow]
+        // The day ribbon is a fixed top-level row immediately after the
+        // title and before the headline: never a group member or chip
+        // expansion.
+        if compactRibbon, let compact = presentation.dayRibbonCompactRow {
+            rows.append(compact)
+        } else if let ribbon = presentation.dayRibbonRow {
+            rows.append(ribbon)
+        }
         if let headline = presentation.headlineRow {
             rows.append(headline)
         }
@@ -566,7 +605,21 @@ public enum CaptureAgendaFitPlanner {
         var groupStates: [CaptureAgendaUnitID: CaptureAgendaGroupState] = [:]
         var taskStates: [CaptureAgendaUnitID: CaptureAgendaTaskState] = [:]
         var stripIDs: [CaptureAgendaUnitID] = []
-        var total = height(presentation.titleRow)
+        func pinnedHeight(_ row: CaptureAgendaRow) -> Double {
+            if row.kind == .dayRibbon {
+                if let compact = presentation.dayRibbonCompactRow, row == compact {
+                    return CaptureAgendaLayoutMetrics.dayRibbonCompactHeight
+                }
+                return CaptureAgendaLayoutMetrics.dayRibbonFullHeight
+            }
+            return height(row)
+        }
+        var total = pinnedHeight(presentation.titleRow)
+        if compactRibbon, presentation.dayRibbonCompactRow != nil {
+            total += CaptureAgendaLayoutMetrics.dayRibbonCompactHeight
+        } else if presentation.dayRibbonRow != nil {
+            total += CaptureAgendaLayoutMetrics.dayRibbonFullHeight
+        }
         if let headline = presentation.headlineRow {
             total += height(headline)
         }
@@ -717,7 +770,7 @@ public enum CaptureAgendaFitPlanner {
         var shown = 0
         for row in render.rows {
             switch row.kind {
-            case .title, .headline, .planBudget, .multiOpenWarning, .stateLine, .strip:
+            case .title, .headline, .dayRibbon, .planBudget, .multiOpenWarning, .stateLine, .strip:
                 break
             case .groupHeader, .sessionNote, .taskHeadline, .ledgerNote, .childLine, .logHeader,
                  .logEntry, .warning, .duplicate, .struck, .retired, .emptyGroup, .truncation,

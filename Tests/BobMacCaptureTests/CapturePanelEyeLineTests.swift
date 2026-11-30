@@ -207,4 +207,67 @@ final class CapturePanelEyeLineTests: XCTestCase {
             accuracy: 1
         )
     }
+
+    func testDayRibbonKeepsEyeLineTopStable() throws {
+        // The ribbon is a fixed row below the title: adding it grows the
+        // agenda downward from the same eye line instead of moving the
+        // editor. Title paint stays identical with and without the row.
+        let runningURL = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Fixtures", isDirectory: true)
+            .appendingPathComponent("agenda-day-ribbon-running.json")
+        let absentURL = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Fixtures", isDirectory: true)
+            .appendingPathComponent("agenda-day-ribbon-absent.json")
+        let running = try JSONDecoder().decode(
+            CaptureAgendaSnapshot.self,
+            from: Data(contentsOf: runningURL)
+        )
+        let absent = try JSONDecoder().decode(
+            CaptureAgendaSnapshot.self,
+            from: Data(contentsOf: absentURL)
+        )
+        let ribbonPresentation = CaptureAgendaPresentation(
+            snapshot: running,
+            today: running.date ?? "",
+            now: nil
+        )
+        let plainPresentation = CaptureAgendaPresentation(
+            snapshot: absent,
+            today: absent.date ?? "",
+            now: nil
+        )
+        XCTAssertNotNil(ribbonPresentation.dayRibbonRow)
+        XCTAssertNil(plainPresentation.dayRibbonRow)
+        XCTAssertEqual(ribbonPresentation.titleRow.text, plainPresentation.titleRow.text)
+
+        let model = CapturePanelModel()
+        model.footerHeight = 40
+        let controller = CapturePanelController(model: model)
+        let panel = controller.makePanelIfNeeded()
+        let policy = CapturePanelContentHeightPolicy(displayScale: 1)
+        let compact = policy.metrics(
+            editorHeight: 42,
+            auxiliaryHeight: nil,
+            footerHeight: 40
+        )
+        controller.receiveContentMetrics(compact)
+        controller.replayLatestContentMetricsForPresentation()
+        let compactTop = panel.frame.maxY
+
+        let ribbonIdeal: CGFloat = CGFloat(
+            ribbonPresentation.titleRow.text.isEmpty ? 0 : CaptureAgendaLayoutMetrics.dayRibbonFullHeight
+        ) + 300
+        let agenda = policy.metrics(
+            editorHeight: 42,
+            auxiliary: .overflow(idealHeight: ribbonIdeal),
+            footerHeight: 40
+        )
+        controller.receiveContentMetrics(agenda)
+        controller.replayLatestContentMetricsForPresentation()
+        XCTAssertEqual(panel.frame.maxY, compactTop, accuracy: 0.5)
+    }
 }

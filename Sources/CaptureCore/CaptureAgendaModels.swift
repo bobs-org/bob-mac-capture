@@ -137,6 +137,11 @@ public struct CaptureAgendaSnapshot: Decodable, Equatable, Sendable {
     /// (`capture-pomodoros --tasks` `snoozed`). Nil on an older bob
     /// and when the payload carries `null`, so the band stays hidden.
     public let snoozed: CaptureAgendaSnoozed?
+    /// The additive Gap Time day-span block for the idle agenda ribbon
+    /// (`capture-pomodoros --tasks` `day_span`). Nil on an older bob,
+    /// when the payload carries `null`, when the block is malformed,
+    /// or when its version is unsupported, so the ribbon stays hidden.
+    public let daySpan: CaptureAgendaDaySpan?
 
     public init(
         ok: Bool = false,
@@ -149,7 +154,8 @@ public struct CaptureAgendaSnapshot: Decodable, Equatable, Sendable {
         events: CaptureAgendaEvents? = nil,
         maxTaskLinkCount: Int? = nil,
         headline: String? = nil,
-        snoozed: CaptureAgendaSnoozed? = nil
+        snoozed: CaptureAgendaSnoozed? = nil,
+        daySpan: CaptureAgendaDaySpan? = nil
     ) {
         self.ok = ok
         self.schemaVersion = schemaVersion
@@ -163,6 +169,11 @@ public struct CaptureAgendaSnapshot: Decodable, Equatable, Sendable {
         let trimmed = headline?.trimmingCharacters(in: .whitespacesAndNewlines)
         self.headline = (trimmed?.isEmpty == false) ? trimmed : nil
         self.snoozed = snoozed
+        if let span = daySpan, span.isSupportedVersion {
+            self.daySpan = span
+        } else {
+            self.daySpan = nil
+        }
     }
 
     public init(from decoder: Decoder) throws {
@@ -189,6 +200,18 @@ public struct CaptureAgendaSnapshot: Decodable, Equatable, Sendable {
         let trimmedHeadline = rawHeadline?.trimmingCharacters(in: .whitespacesAndNewlines)
         headline = (trimmedHeadline?.isEmpty == false) ? trimmedHeadline : nil
         snoozed = try container.decodeIfPresent(CaptureAgendaSnoozed.self, forKey: .snoozed)
+        // A malformed optional ribbon block must not fail the agenda.
+        let decodedSpan: CaptureAgendaDaySpan?
+        do {
+            decodedSpan = try container.decodeIfPresent(CaptureAgendaDaySpan.self, forKey: .daySpan)
+        } catch {
+            decodedSpan = nil
+        }
+        if let span = decodedSpan, span.isSupportedVersion {
+            daySpan = span
+        } else {
+            daySpan = nil
+        }
     }
 
     /// The `isCurrent` entry's `taskLinkCount`, or nil when there is no
@@ -210,6 +233,7 @@ public struct CaptureAgendaSnapshot: Decodable, Equatable, Sendable {
         case maxTaskLinkCount = "max_task_link_count"
         case headline
         case snoozed
+        case daySpan = "day_span"
     }
 }
 

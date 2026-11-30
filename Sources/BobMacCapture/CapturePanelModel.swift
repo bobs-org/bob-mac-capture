@@ -1628,6 +1628,13 @@ final class CapturePanelModel: ObservableObject {
         agendaPresentation?.snoozedNeedsTick == true
     }
 
+    /// True while a present, same-day, valid live running/open-gap
+    /// ribbon should tick each minute, even when no Pomodoro, Calendar
+    /// event, or snoozed task requires ticking.
+    var agendaHasDayRibbonTick: Bool {
+        agendaPresentation?.dayRibbonNeedsTick == true
+    }
+
     private var auxiliaryOwnedByOther: Bool {
         isStashPickerPresented || isTemplateShelfPresented || inlinePromptVisible || pickerVisible
             || pickerChipVisible || completionVisible

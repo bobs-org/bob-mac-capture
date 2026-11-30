@@ -276,6 +276,86 @@ final class CaptureAgendaDesignTests: XCTestCase {
             base: "agenda-snoozed-woken",
             budget: 2_000
         )
+
+        // Day ribbon states with pinned clocks: running, open-gap, and
+        // partial all paint from the same-day fixtures. The compact base
+        // forces the one-line ribbon before the fold ladder; the
+        // high-contrast open-gap render covers the tinted live number.
+        let ribbonClock = Calendar.current.date(
+            from: DateComponents(
+                year: 2_026,
+                month: 8,
+                day: 28,
+                hour: 9,
+                minute: 15
+            )
+        )
+        let runningRibbon = try agendaSnapshot("agenda-day-ribbon-running.json")
+        try render(
+            presentation: CaptureAgendaPresentation(
+                snapshot: runningRibbon,
+                today: runningRibbon.date ?? "",
+                now: ribbonClock,
+                locale: Locale(identifier: "en_US_POSIX")
+            ),
+            base: "agenda-day-ribbon-running",
+            budget: 2_000
+        )
+        try render(
+            presentation: CaptureAgendaPresentation(
+                snapshot: runningRibbon,
+                today: runningRibbon.date ?? "",
+                now: ribbonClock,
+                locale: Locale(identifier: "en_US_POSIX")
+            ),
+            base: "agenda-day-ribbon-compact",
+            budget: 80
+        )
+        let openGapRibbon = try agendaSnapshot("agenda-day-ribbon-open-gap.json")
+        try render(
+            presentation: CaptureAgendaPresentation(
+                snapshot: openGapRibbon,
+                today: openGapRibbon.date ?? "",
+                now: ribbonClock,
+                locale: Locale(identifier: "en_US_POSIX")
+            ),
+            base: "agenda-day-ribbon-open-gap",
+            budget: 2_000
+        )
+        try render(
+            presentation: CaptureAgendaPresentation(
+                snapshot: openGapRibbon,
+                today: openGapRibbon.date ?? "",
+                now: ribbonClock,
+                locale: Locale(identifier: "en_US_POSIX")
+            ),
+            base: "agenda-day-ribbon-open-gap-high-contrast",
+            budget: 2_000,
+            contrast: .increased
+        )
+        let partialRibbon = try agendaSnapshot("agenda-day-ribbon-partial.json")
+        try render(
+            presentation: CaptureAgendaPresentation(
+                snapshot: partialRibbon,
+                today: partialRibbon.date ?? "",
+                now: ribbonClock,
+                locale: Locale(identifier: "en_US_POSIX")
+            ),
+            base: "agenda-day-ribbon-partial",
+            budget: 2_000
+        )
+        // Reduce Motion still paints the same rows without animation.
+        try render(
+            presentation: CaptureAgendaPresentation(
+                snapshot: runningRibbon,
+                today: runningRibbon.date ?? "",
+                now: ribbonClock,
+                locale: Locale(identifier: "en_US_POSIX")
+            ),
+            base: "agenda-day-ribbon-running-reduce-motion",
+            budget: 2_000,
+            reduceMotion: true
+        )
     }
 
     private func render(
@@ -283,7 +363,8 @@ final class CaptureAgendaDesignTests: XCTestCase {
         base: String,
         budget: Double,
         expanded: Set<CaptureAgendaUnitID> = [],
-        contrast: ColorSchemeContrast = .standard
+        contrast: ColorSchemeContrast = .standard,
+        reduceMotion: Bool = false
     ) throws {
         for width in [760, 620] as [CGFloat] {
             let rowsWidth = width - 36
@@ -301,6 +382,7 @@ final class CaptureAgendaDesignTests: XCTestCase {
                 presentation: presentation
             )
             .environment(\._colorSchemeContrast, contrast)
+            .environment(\.accessibilityReduceMotion, reduceMotion)
             for appearance in [
                 NSAppearance.Name.aqua,
                 NSAppearance.Name.darkAqua,
@@ -381,7 +463,8 @@ final class CaptureAgendaDesignTests: XCTestCase {
             events: snapshot.events,
             maxTaskLinkCount: snapshot.maxTaskLinkCount,
             headline: snapshot.headline,
-            snoozed: snapshot.snoozed
+            snoozed: snapshot.snoozed,
+            daySpan: snapshot.daySpan
         )
     }
 }

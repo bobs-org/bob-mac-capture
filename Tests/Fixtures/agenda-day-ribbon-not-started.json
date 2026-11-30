@@ -1,0 +1,44 @@
+{
+  "completed_summary": {
+    "count": 0,
+    "minutes": 0
+  },
+  "count": 0,
+  "date": "2026-08-28",
+  "day_file": "/Users/test/bob/vault/2026/20260828.md",
+  "ok": true,
+  "pomodoros": [],
+  "relative_day_file": "2026/20260828.md",
+  "schema_version": 1,
+  "warnings": [],
+  "day_span": {
+    "as_of": "2026-08-28T09:10:00+00:00",
+    "coverage_bp": null,
+    "date": "2026-08-28",
+    "display": {
+      "coverage": "\u2013",
+      "gaps": "\u2013",
+      "open": "\u2013",
+      "span": "\u2013",
+      "summary": "No timed Pomodoros yet on 2026-08-28.",
+      "tracked": "\u2013"
+    },
+    "gaps": {
+      "count": 0,
+      "minutes": 0,
+      "numbered": 0
+    },
+    "quality": "ok",
+    "segments": [],
+    "span": null,
+    "state": "not_started",
+    "tracked": {
+      "minutes": 0,
+      "off_clock": 0,
+      "overlap": 0,
+      "worked": 0
+    },
+    "version": 1,
+    "warnings": []
+  }
+}

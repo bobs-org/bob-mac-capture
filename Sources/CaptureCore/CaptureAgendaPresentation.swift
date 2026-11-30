@@ -19,6 +19,7 @@ public enum CaptureAgendaUnitID: Hashable, Equatable, Sendable {
 public enum CaptureAgendaRowKind: Hashable, Equatable, Sendable {
     case title
     case headline
+    case dayRibbon
     case planBudget
     case multiOpenWarning
     case stateLine
@@ -390,6 +391,20 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
     /// headline never shows. It stays on a stale-but-same-day snapshot
     /// and shows whether or not Pomodoros exist (`.noOpen` included).
     public let headlineRow: CaptureAgendaRow?
+    /// Gap Time day ribbon: today's recorded sessions and gaps
+    /// immediately beneath Today. Present only for a same-day snapshot
+    /// whose `day_span` is supported, has a span, and carries a
+    /// runnable state. A completed-only same-day snapshot can still
+    /// show a ribbon even when there are no open groups.
+    public let dayRibbon: CaptureAgendaDayRibbon?
+    /// Full ribbon row (16-point track plus one caption/totals line).
+    public let dayRibbonRow: CaptureAgendaRow?
+    /// Compact one-line text fallback, kept through later folds once
+    /// the full form exceeds the budget.
+    public let dayRibbonCompactRow: CaptureAgendaRow?
+    /// True while a present, same-day, valid live running/open-gap
+    /// ribbon should tick each minute.
+    public let dayRibbonNeedsTick: Bool
     public let summaryText: String?
     /// True when the last refresh failed but the previous snapshot is
     /// still today: the agenda paints with a "Couldn't refresh" marker
@@ -487,6 +502,10 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
         guard snapshot.date == today else {
             state = .loading
             headlineRow = nil
+            dayRibbon = nil
+            dayRibbonRow = nil
+            dayRibbonCompactRow = nil
+            dayRibbonNeedsTick = false
             planBudgetRow = nil
             groups = []
             calendar = nil
@@ -496,6 +515,21 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
             return
         }
         headlineRow = snapshot.headline.map(Self.makeHeadlineRow)
+        if let span = snapshot.daySpan,
+           let snapshotDate = snapshot.date,
+           span.isRibbonEligible(snapshotDate: snapshotDate, today: today)
+        {
+            let ribbon = CaptureAgendaDayRibbon(daySpan: span, snapshotDate: snapshotDate)
+            dayRibbon = ribbon
+            dayRibbonRow = Self.makeDayRibbonRow(ribbon)
+            dayRibbonCompactRow = Self.makeDayRibbonCompactRow(ribbon)
+            dayRibbonNeedsTick = ribbon.needsTick(today: today, now: now ?? Date())
+        } else {
+            dayRibbon = nil
+            dayRibbonRow = nil
+            dayRibbonCompactRow = nil
+            dayRibbonNeedsTick = false
+        }
         snoozed = Self.makeSnoozedBand(snoozed: snapshot.snoozed, now: now)
         let snoozedCount = snoozed?.count
         planBudgetRow = snapshot.planBudget.map { Self.makePlanBudgetRow($0, snoozedCount: snoozedCount) }
@@ -595,6 +629,10 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
             state: .loading,
             titleRow: titleRow,
             headlineRow: nil,
+            dayRibbon: nil,
+            dayRibbonRow: nil,
+            dayRibbonCompactRow: nil,
+            dayRibbonNeedsTick: false,
             summaryText: nil,
             isStale: false,
             hasLiveCountdown: false,
@@ -611,6 +649,10 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
         state: State,
         titleRow: CaptureAgendaRow,
         headlineRow: CaptureAgendaRow? = nil,
+        dayRibbon: CaptureAgendaDayRibbon? = nil,
+        dayRibbonRow: CaptureAgendaRow? = nil,
+        dayRibbonCompactRow: CaptureAgendaRow? = nil,
+        dayRibbonNeedsTick: Bool = false,
         summaryText: String?,
         isStale: Bool,
         hasLiveCountdown: Bool,
@@ -627,6 +669,10 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
         self.state = state
         self.titleRow = titleRow
         self.headlineRow = headlineRow
+        self.dayRibbon = dayRibbon
+        self.dayRibbonRow = dayRibbonRow
+        self.dayRibbonCompactRow = dayRibbonCompactRow
+        self.dayRibbonNeedsTick = dayRibbonNeedsTick
         self.summaryText = summaryText
         self.isStale = isStale
         self.hasLiveCountdown = hasLiveCountdown
@@ -739,6 +785,41 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
             depth: 0,
             lineLimit: CaptureAgendaLayoutMetrics.dailyHeadlineLineLimit,
             accessibilityLabel: "Today's headline, \(text)"
+        )
+    }
+
+    /// The full Gap Time day ribbon row: span labels plus the settled
+    /// totals, with a 16-point track. The text carries the span range,
+    /// the accessory carries Bob's settled totals; the summary is the
+    /// accessibility label verbatim.
+    static func makeDayRibbonRow(_ ribbon: CaptureAgendaDayRibbon) -> CaptureAgendaRow {
+        let spanText: String
+        if let span = ribbon.daySpan.span {
+            spanText = "\(span.start)–\(span.end)"
+        } else {
+            spanText = ""
+        }
+        return CaptureAgendaRow(
+            kind: .dayRibbon,
+            text: spanText,
+            depth: 0,
+            lineLimit: CaptureAgendaLayoutMetrics.dayRibbonLineLimit,
+            accessoryText: ribbon.totalsText,
+            accessibilityLabel: ribbon.accessibilityLabel,
+            accessoryAccessibilityLabel: ribbon.daySpan.display.openHint
+        )
+    }
+
+    /// The compact one-line text fallback, kept through later folds
+    /// once the full form exceeds the budget.
+    static func makeDayRibbonCompactRow(_ ribbon: CaptureAgendaDayRibbon) -> CaptureAgendaRow {
+        CaptureAgendaRow(
+            kind: .dayRibbon,
+            text: ribbon.totalsText,
+            depth: 0,
+            lineLimit: 1,
+            accessibilityLabel: ribbon.accessibilityLabel,
+            accessoryAccessibilityLabel: ribbon.daySpan.display.openHint
         )
     }
 

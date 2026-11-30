@@ -200,6 +200,12 @@ enum CaptureAgendaHeightResolver {
         // pathological vaults.
         var out: [(CaptureAgendaRow, CaptureAgendaRole)] = []
         out.append((presentation.titleRow, .later))
+        if let ribbon = presentation.dayRibbonRow {
+            out.append((ribbon, .later))
+        }
+        if let compact = presentation.dayRibbonCompactRow, compact != presentation.dayRibbonRow {
+            out.append((compact, .later))
+        }
         if let headline = presentation.headlineRow {
             out.append((headline, .later))
         }

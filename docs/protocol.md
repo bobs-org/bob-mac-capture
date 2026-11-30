@@ -366,6 +366,7 @@ Absent fields decode tolerantly and hide only affected UI:
 | `marker_id` | Copy-card `I` row | `I` asks for a newer `bob`; other copy rows still work | Upgrade `bob` for marker IDs |
 | `open_notes` | Control-Return lands on captured lines | Tabs open without landing | Upgrade `bob`; needs plugin 2.44.1+ |
 | `headline`, `snoozed`, `woke_at` / `snoozed_target`, `snooze` | Headline row; Later today band with woken accents; `%z` schedule tint | Neither row nor band; neutral `%z` | Upgrade `bob` |
+| `day_span` schema 1 (`version: 1`) | Gap Time day ribbon with settled totals, live edge, minute ticks, and warnings | No ribbon row; agenda otherwise unchanged | Upgrade `bob` |
 | `bob walks` | s/w/b title-row marks | No marks, nothing else changes | Upgrade `bob` |
 | `--tasks` on `capture-pomodoros` | Agenda, counts, `=name` names | Agenda hidden; counts from plain output | Upgrade `bob`, then Recheck |
 | `pomodoro_start_name` | Start list for `=name` | No rows | Upgrade `bob` |

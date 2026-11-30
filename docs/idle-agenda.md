@@ -60,7 +60,35 @@ change, and Recheck Bob refresh immediately. A failed refresh keeps the last goo
 same-day marks; Settings reports the error. Older Bob versions without `walks` show
 no marks and report "Upgrade bob for walk marks" in Settings.
 
-Directly under `Today` sits today's Daily Headline when bob supplies one: a
+Directly under `Today` sits the Gap Time day ribbon when bob supplies a
+supported same-day `day_span` block with a span: settled coverage and gap
+totals with a live edge and Bob's fill hint, immediately beneath Today. The
+full form shows start/end labels, right-aligned totals, and a 16-point
+track; the compact form is one text line. Full is `37% · 6h 00m gaps`,
+adding `· ┄ 35m open` only for `live.kind == open_gap`, with Bob's
+`display.open_hint` appended when supplied. Partial quality replaces the
+coverage portion with an orange `◆` attention indicator. Settled totals
+always come from Bob's `display`; the open gap extends beyond the settled
+span and never joins settled minutes or coverage. Live minutes and the
+live edge advance one whole minute at a time from Bob's offset-aware
+`as_of`; a backward clock never retracts below the snapshot, and
+yesterday's row hides on rollover. Missing span, `not_started`, `none`,
+missing/null `day_span`, and unsupported block versions draw no row.
+Unknown states decode neutrally without a live state. The ribbon shows
+even with no open groups, stays fixed after title and before headline,
+never joins group folds, and tries its compact form before the existing
+group/Calendar/Later-today fold ladder. It ticks each minute only for a
+present, same-day, valid live running/open-gap ribbon, without rereading
+the vault or requesting Bob. Warnings surface through help and
+accessibility; the row is one accessibility element labelled exactly with
+Bob's `display.summary`, with advancing live minutes in its value. Worked
+beads use theme colors, off-clock beads keep a dashed outline, running
+beads use Now pink preserving that distinction, and only Bob-labelled gaps
+at least 44 points wide carry duration text. An older bob without
+`day_span` draws no ribbon; Gap Time records absence of sessions, not
+idleness, and hints are read-only text with no clicks or copy actions.
+
+Below the ribbon sits today's Daily Headline when bob supplies one: a
 small-caps `HEADLINE` label leads the headline — the same word as the daily
 note's `**Headline:**` slot — followed by bob's `headline` display text from
 `capture-pomodoros --tasks`, verbatim and semibold. The text wraps under

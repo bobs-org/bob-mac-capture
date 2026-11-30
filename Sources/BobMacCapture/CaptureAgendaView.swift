@@ -144,13 +144,28 @@ struct CaptureAgendaRowsView: View {
             ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
                 switch block {
                 case .row(let index):
+                    let current = plan.rows[index]
+                    let isRibbon = current.kind == .dayRibbon
+                    let isCompactRibbon: Bool = {
+                        guard isRibbon else {
+                            return false
+                        }
+                        if let compact = presentation.dayRibbonCompactRow,
+                           current == compact
+                        {
+                            return true
+                        }
+                        return false
+                    }()
                     CaptureAgendaRowView(
-                        row: plan.rows[index],
+                        row: current,
                         role: .later,
                         expands: CaptureAgendaRowView.showsChip(
-                            for: plan.rows[index]
+                            for: current
                         ),
                         chipUnit: targets[index],
+                        dayRibbon: isRibbon ? presentation.dayRibbon : nil,
+                        dayRibbonCompact: isCompactRibbon,
                         onExpand: onExpand,
                         onJoinEvent: onJoinEvent,
                         onOpenEventNote: onOpenEventNote,
@@ -255,7 +270,7 @@ enum CaptureAgendaSectionBlock {
         case .calendarHeader, .calendarRail, .calendarAllDay, .calendarRow,
              .calendarGap, .calendarConflict, .calendarMore, .calendarClear:
             return true
-        case .title, .headline, .planBudget, .multiOpenWarning, .stateLine, .groupHeader,
+        case .title, .headline, .dayRibbon, .planBudget, .multiOpenWarning, .stateLine, .groupHeader,
              .sessionNote, .taskHeadline, .ledgerNote, .childLine, .logHeader,
              .logEntry, .warning, .duplicate, .struck, .retired, .emptyGroup,
              .truncation, .groupOneRow, .strip, .snoozedHeader, .snoozedRow, .snoozedSummary:
@@ -270,7 +285,7 @@ enum CaptureAgendaSectionBlock {
         switch kind {
         case .snoozedHeader, .snoozedRow, .snoozedSummary:
             return true
-        case .title, .headline, .planBudget, .multiOpenWarning, .stateLine, .groupHeader,
+        case .title, .headline, .dayRibbon, .planBudget, .multiOpenWarning, .stateLine, .groupHeader,
              .sessionNote, .taskHeadline, .ledgerNote, .childLine, .logHeader,
              .logEntry, .warning, .duplicate, .struck, .retired, .emptyGroup,
              .truncation, .groupOneRow, .strip, .calendarHeader, .calendarRail,
@@ -388,7 +403,7 @@ enum CaptureAgendaChipMap {
                 targets[index] = .strip
                 continue
             }
-            if row.kind == .planBudget || row.kind == .headline {
+            if row.kind == .planBudget || row.kind == .headline || row.kind == .dayRibbon {
                 continue
             }
             if let calendar = presentation.calendar {
@@ -635,6 +650,12 @@ struct CaptureAgendaRowView: View {
     let role: CaptureAgendaRole
     let expands: Bool
     let chipUnit: CaptureAgendaUnitID?
+    /// The day ribbon model for `.dayRibbon` rows; nil for every other
+    /// kind. The row's text carries the settled strings for the measure
+    /// key, while this paints the beads from Bob's segments.
+    var dayRibbon: CaptureAgendaDayRibbon? = nil
+    /// True for the compact one-line text fallback.
+    var dayRibbonCompact: Bool = false
     var onExpand: (CaptureAgendaUnitID) -> Void = { _ in }
     var onJoinEvent: (URL) -> Void = { _ in }
     var onOpenEventNote: (String?) -> Void = { _ in }
@@ -650,6 +671,11 @@ struct CaptureAgendaRowView: View {
     /// row whose presentation names an expansion action, plus the
     /// strip, truncation, and one-row rows, which always expand.
     static func showsChip(for row: CaptureAgendaRow) -> Bool {
+        // The day ribbon never expands: no clicks or copy actions in
+        // this phase, even when Bob supplies an open hint.
+        if row.kind == .dayRibbon {
+            return false
+        }
         if row.notesChip != nil {
             return true
         }
@@ -659,7 +685,7 @@ struct CaptureAgendaRowView: View {
         switch row.kind {
         case .strip, .truncation, .groupOneRow, .calendarMore, .snoozedSummary:
             return true
-        case .title, .headline, .planBudget, .multiOpenWarning, .stateLine, .groupHeader,
+        case .title, .headline, .dayRibbon, .planBudget, .multiOpenWarning, .stateLine, .groupHeader,
              .sessionNote, .taskHeadline, .ledgerNote, .childLine,
              .logHeader, .logEntry, .warning, .duplicate, .struck,
              .retired, .emptyGroup, .calendarHeader, .calendarRail,
@@ -698,7 +724,7 @@ struct CaptureAgendaRowView: View {
 
     private var bottomPad: CGFloat {
         switch row.kind {
-        case .title, .headline, .groupHeader, .planBudget, .calendarHeader, .snoozedHeader:
+        case .title, .headline, .dayRibbon, .groupHeader, .planBudget, .calendarHeader, .snoozedHeader:
             return CGFloat(CaptureAgendaLayoutMetrics.headerBottomSpacing)
         case .stateLine, .strip, .calendarRail:
             return 0
@@ -718,6 +744,16 @@ struct CaptureAgendaRowView: View {
             titleView
         case .headline:
             dailyHeadlineView
+        case .dayRibbon:
+            if let ribbon = dayRibbon {
+                CaptureAgendaDayRibbonView(ribbon: ribbon, isCompact: dayRibbonCompact)
+            } else {
+                Text(row.text)
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(row.lineLimit)
+                    .accessibilityLabel(row.accessibilityLabel ?? row.text)
+            }
         case .planBudget:
             if let budget = row.planBudget {
                 CapturePlanBudgetMeterRow(budget: budget)

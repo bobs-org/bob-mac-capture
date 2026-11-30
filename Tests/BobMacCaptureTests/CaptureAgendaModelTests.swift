@@ -708,4 +708,73 @@ final class CaptureAgendaModelTests: XCTestCase {
         XCTAssertEqual(dismissed, 1)
         XCTAssertEqual(model.plainDraft, "")
     }
+
+    // MARK: - Day ribbon (mac-day-ribbon)
+
+    func testDayRibbonRunningShowsRowAndTicks() async throws {
+        let model = try refreshModel(agendaFixture: "agenda-day-ribbon-running.json")
+        await waitUntil { model.agendaStore?.snapshot != nil }
+        await waitUntil { model.agendaPresentation?.dayRibbonRow != nil }
+        let presentation = try XCTUnwrap(model.agendaPresentation)
+        XCTAssertNotNil(presentation.dayRibbon)
+        XCTAssertNotNil(presentation.dayRibbonRow)
+        XCTAssertNotNil(presentation.dayRibbonCompactRow)
+        XCTAssertTrue(presentation.dayRibbonNeedsTick)
+        XCTAssertTrue(model.agendaHasDayRibbonTick)
+        XCTAssertTrue(model.agendaVisible)
+        // The ribbon fixtures carry no open pomodoros: a completed-only
+        // same-day snapshot still shows the ribbon.
+        XCTAssertTrue(model.agendaStore?.snapshot?.pomodoros.isEmpty == true)
+        XCTAssertEqual(presentation.dayRibbonRow?.accessibilityLabel, presentation.dayRibbon?.accessibilityLabel)
+    }
+
+    func testDayRibbonOpenGapTicksWithoutOtherTicks() async throws {
+        let model = try refreshModel(agendaFixture: "agenda-day-ribbon-open-gap.json")
+        await waitUntil { model.agendaStore?.snapshot != nil }
+        await waitUntil { model.agendaPresentation?.dayRibbonRow != nil }
+        let presentation = try XCTUnwrap(model.agendaPresentation)
+        XCTAssertTrue(presentation.dayRibbonNeedsTick)
+        XCTAssertTrue(model.agendaHasDayRibbonTick)
+        // No Pomodoro, Calendar event, or snoozed task requires ticking
+        // on this fixture; the open gap alone drives the minute tick.
+        XCTAssertFalse(presentation.hasLiveCountdown)
+        XCTAssertFalse(presentation.calendarNeedsTick)
+        XCTAssertFalse(presentation.snoozedNeedsTick)
+        XCTAssertTrue(presentation.dayRibbon?.totalsText.contains("open") == true)
+    }
+
+    func testDayRibbonHiddenForNotStartedAndAbsent() async throws {
+        let notStarted = try refreshModel(agendaFixture: "agenda-day-ribbon-not-started.json")
+        await waitUntil { notStarted.agendaStore?.snapshot != nil }
+        await waitUntil { notStarted.agendaPresentation != nil }
+        XCTAssertNil(notStarted.agendaPresentation?.dayRibbonRow)
+        XCTAssertFalse(notStarted.agendaPresentation?.dayRibbonNeedsTick == true)
+        XCTAssertFalse(notStarted.agendaHasDayRibbonTick)
+
+        let absent = try refreshModel(agendaFixture: "agenda-day-ribbon-absent.json")
+        await waitUntil { absent.agendaStore?.snapshot != nil }
+        await waitUntil { absent.agendaPresentation != nil }
+        XCTAssertNil(absent.agendaStore?.snapshot?.daySpan)
+        XCTAssertNil(absent.agendaPresentation?.dayRibbonRow)
+        XCTAssertFalse(absent.agendaHasDayRibbonTick)
+    }
+
+    func testDayRibbonRowOrderAfterTitle() async throws {
+        let model = try refreshModel(agendaFixture: "agenda-day-ribbon-running.json")
+        await waitUntil { model.agendaStore?.snapshot != nil }
+        await waitUntil { model.agendaPlan != nil }
+        guard let plan = model.agendaPlan else {
+            XCTFail("expected a plan for the ribbon fixture")
+            return
+        }
+        let kinds = plan.rows.map(\.kind)
+        XCTAssertEqual(kinds.first, .title)
+        guard let ribbonIndex = kinds.firstIndex(of: .dayRibbon) else {
+            XCTFail("missing ribbon row in plan")
+            return
+        }
+        XCTAssertEqual(ribbonIndex, 1)
+        // The decorative ribbon never counts as hidden content.
+        XCTAssertFalse(plan.overflows)
+    }
 }

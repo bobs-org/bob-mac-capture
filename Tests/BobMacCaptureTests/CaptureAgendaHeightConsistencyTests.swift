@@ -458,6 +458,99 @@ final class CaptureAgendaHeightConsistencyTests: XCTestCase {
         )
     }
 
+    func testDayRibbonPlansMatchRenderedHeight() throws {
+        for width in [724, 584] as [CGFloat] {
+            // Full form: completed-only running ribbon with no groups.
+            try assertConsistent(
+                fixture: "agenda-day-ribbon-running.json",
+                contentWidth: width,
+                budget: 2_000,
+                expanded: []
+            )
+            // Open-gap and partial variants exercise the same pinned
+            // full height through different totals text.
+            try assertConsistent(
+                fixture: "agenda-day-ribbon-open-gap.json",
+                contentWidth: width,
+                budget: 2_000,
+                expanded: []
+            )
+            try assertConsistent(
+                fixture: "agenda-day-ribbon-partial.json",
+                contentWidth: width,
+                budget: 2_000,
+                expanded: []
+            )
+            // Compact form: a tight budget forces the one-line ribbon
+            // before the existing fold ladder.
+            try assertConsistent(
+                fixture: "agenda-day-ribbon-running.json",
+                contentWidth: width,
+                budget: 80,
+                expanded: []
+            )
+            // Heavy day with a ribbon: the fixed row survives folding.
+            let heavy = try agendaSnapshot("agenda-heavy.json")
+            let ribbonSpan = try agendaSnapshot("agenda-day-ribbon-running.json").daySpan
+            let heavyWithRibbon = CaptureAgendaSnapshot(
+                ok: heavy.ok,
+                schemaVersion: heavy.schemaVersion,
+                date: heavy.date,
+                completedSummary: heavy.completedSummary,
+                pomodoros: heavy.pomodoros,
+                warnings: heavy.warnings,
+                planBudget: heavy.planBudget,
+                events: heavy.events,
+                maxTaskLinkCount: heavy.maxTaskLinkCount,
+                headline: heavy.headline,
+                snoozed: heavy.snoozed,
+                daySpan: ribbonSpan
+            )
+            try assertConsistent(
+                snapshot: heavyWithRibbon,
+                fixture: "agenda-heavy-day-ribbon",
+                contentWidth: width,
+                budget: 533,
+                expanded: []
+            )
+            // Expanded layout keeps the pinned ribbon heights.
+            try assertConsistent(
+                fixture: "agenda-day-ribbon-running.json",
+                contentWidth: width,
+                budget: 2_000,
+                expanded: [.strip]
+            )
+        }
+
+        // Pinned heights hold at both widths for both forms.
+        let snapshot = try agendaSnapshot("agenda-day-ribbon-running.json")
+        let presentation = CaptureAgendaPresentation(
+            snapshot: snapshot,
+            today: snapshot.date ?? "",
+            now: nil
+        )
+        let ribbonRow = try XCTUnwrap(presentation.dayRibbonRow)
+        let compactRow = try XCTUnwrap(presentation.dayRibbonCompactRow)
+        for contentWidth in [724, 584] as [CGFloat] {
+            let rowsWidth =
+                contentWidth
+                - 2 * CGFloat(CaptureAgendaLayoutMetrics.panePadding)
+            let measurer = CaptureAgendaRowMeasurer()
+            XCTAssertEqual(
+                Double(measurer.height(for: ribbonRow, role: .later, at: rowsWidth)),
+                CaptureAgendaLayoutMetrics.dayRibbonFullHeight,
+                accuracy: 2,
+                "full ribbon at \(Int(contentWidth)) pt"
+            )
+            XCTAssertEqual(
+                Double(measurer.height(for: compactRow, role: .later, at: rowsWidth)),
+                CaptureAgendaLayoutMetrics.dayRibbonCompactHeight,
+                accuracy: 2,
+                "compact ribbon at \(Int(contentWidth)) pt"
+            )
+        }
+    }
+
     private func budgetedSnapshot(
         _ name: String,
         links: CapturePlanBudgetMeter
@@ -477,7 +570,8 @@ final class CaptureAgendaHeightConsistencyTests: XCTestCase {
             events: snapshot.events,
             maxTaskLinkCount: snapshot.maxTaskLinkCount,
             headline: snapshot.headline,
-            snoozed: snapshot.snoozed
+            snoozed: snapshot.snoozed,
+            daySpan: snapshot.daySpan
         )
     }
 
