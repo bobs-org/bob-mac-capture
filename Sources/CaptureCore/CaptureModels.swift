@@ -274,6 +274,10 @@ public struct CaptureParseResponse: Codable, Equatable {
     public let record: CaptureRecord?
     /// Additive whole-draft `@route^id` Go To resolution. Older Bob omits it.
     public let goto: CaptureCaretGoto?
+    /// Additive editor hint for Ctrl+J. Older Bob versions omit the field,
+    /// and malformed individual edits are ignored so the rest of the parse
+    /// remains usable.
+    public let newlineEdits: [CaptureNewlineEdit]
 
     public init(
         ok: Bool,
@@ -307,7 +311,8 @@ public struct CaptureParseResponse: Codable, Equatable {
         template: CaptureParseTemplate? = nil,
         mergeIn: CaptureMergeIn? = nil,
         record: CaptureRecord? = nil,
-        goto: CaptureCaretGoto? = nil
+        goto: CaptureCaretGoto? = nil,
+        newlineEdits: [CaptureNewlineEdit] = []
     ) {
         self.ok = ok
         self.schemaVersion = schemaVersion
@@ -344,6 +349,7 @@ public struct CaptureParseResponse: Codable, Equatable {
         self.mergeIn = mergeIn
         self.record = record
         self.goto = goto
+        self.newlineEdits = newlineEdits
     }
 
     public init(from decoder: Decoder) throws {
@@ -419,6 +425,14 @@ public struct CaptureParseResponse: Codable, Equatable {
         mergeIn = (try? container.decodeIfPresent(CaptureMergeIn.self, forKey: .mergeIn)) ?? nil
         record = (try? container.decodeIfPresent(CaptureRecord.self, forKey: .record)) ?? nil
         goto = (try? container.decodeIfPresent(CaptureCaretGoto.self, forKey: .goto)) ?? nil
+        if let decoded = try? container.decode(
+            [LossyDecodable<CaptureNewlineEdit>].self,
+            forKey: .newlineEdits
+        ) {
+            newlineEdits = decoded.compactMap(\.value)
+        } else {
+            newlineEdits = []
+        }
     }
 
     private static func normalizedSubBulletDepths(
@@ -478,6 +492,17 @@ public struct CaptureParseResponse: Codable, Equatable {
         case mergeIn = "merge_in"
         case record
         case goto
+        case newlineEdits = "newline_edits"
+    }
+}
+
+/// Decode an array element without letting an unknown or malformed future
+/// element reject its well-formed siblings.
+private struct LossyDecodable<Value: Decodable>: Decodable {
+    let value: Value?
+
+    init(from decoder: Decoder) throws {
+        value = try? Value(from: decoder)
     }
 }
 
@@ -1715,6 +1740,42 @@ public struct CaptureRange: Codable, Equatable, Sendable {
     public init(start: Int, end: Int) {
         self.start = start
         self.end = end
+    }
+}
+
+/// One Bob-authorized Ctrl+J text edit. All offsets and the replacement range
+/// are UTF-8 byte offsets; `cursor` addresses the edited draft.
+public struct CaptureNewlineEdit: Codable, Equatable, Sendable {
+    public let rule: String
+    public let caretMin: Int
+    public let caretMax: Int
+    public let range: CaptureRange
+    public let replacement: String
+    public let cursor: Int
+
+    public init(
+        rule: String,
+        caretMin: Int,
+        caretMax: Int,
+        range: CaptureRange,
+        replacement: String,
+        cursor: Int
+    ) {
+        self.rule = rule
+        self.caretMin = caretMin
+        self.caretMax = caretMax
+        self.range = range
+        self.replacement = replacement
+        self.cursor = cursor
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case rule
+        case caretMin = "caret_min"
+        case caretMax = "caret_max"
+        case range
+        case replacement
+        case cursor
     }
 }
 

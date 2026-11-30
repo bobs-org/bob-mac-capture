@@ -253,3 +253,59 @@ public enum CaptureListHeaderNewline {
         return true
     }
 }
+
+/// One native editor operation resolved from a Bob-reported newline edit.
+public struct CaptureNewlineTextEdit: Equatable {
+    public let replacementRange: NSRange
+    public let replacementText: String
+    public let resultingSelection: NSRange
+
+    public init(
+        replacementRange: NSRange,
+        replacementText: String,
+        resultingSelection: NSRange
+    ) {
+        self.replacementRange = replacementRange
+        self.replacementText = replacementText
+        self.resultingSelection = resultingSelection
+    }
+}
+
+/// Resolve Bob's UTF-8 edit into the native editor's UTF-16 coordinates.
+/// This validates the reported offsets only; it never infers capture syntax
+/// or changes Bob's replacement text.
+public enum CaptureNewlineEditResolver {
+    public static func resolve(
+        parse: CaptureParseResponse,
+        draft: String,
+        caretUTF8: Int
+    ) -> CaptureNewlineTextEdit? {
+        let draftByteCount = draft.utf8.count
+        guard parse.input == draft, caretUTF8 >= 0, caretUTF8 <= draftByteCount,
+            let edit = parse.newlineEdits.first(where: {
+                $0.caretMin <= caretUTF8 && caretUTF8 <= $0.caretMax
+            }), edit.rule == "close_log_entry_bullet",
+            edit.caretMin >= 0, edit.caretMax >= edit.caretMin,
+            edit.caretMax <= draftByteCount,
+            let replacementRange = utf16Range(in: draft, byteRange: edit.range),
+            let sourceRange = stringRange(in: draft, start: edit.range.start, end: edit.range.end)
+        else {
+            return nil
+        }
+
+        let editedDraft = draft.replacingCharacters(in: sourceRange, with: edit.replacement)
+        guard let resultingSelection = utf16Range(
+            in: editedDraft,
+            start: edit.cursor,
+            end: edit.cursor
+        ) else {
+            return nil
+        }
+
+        return CaptureNewlineTextEdit(
+            replacementRange: replacementRange,
+            replacementText: edit.replacement,
+            resultingSelection: resultingSelection
+        )
+    }
+}

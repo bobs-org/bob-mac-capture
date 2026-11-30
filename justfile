@@ -67,7 +67,8 @@ docs-test:
     bash -n Scripts/docs-media.sh Scripts/docs-check.sh Scripts/snooze-accept.sh \
       Scripts/generate-task-type-fixtures.sh \
       Scripts/generate-directive-fixtures.sh Scripts/generate-drawer-fixtures.sh \
-      Scripts/generate-list-fixtures.sh Scripts/generate-move-preview-fixtures.sh \
+      Scripts/generate-list-fixtures.sh Scripts/generate-newline-edit-fixture.sh \
+      Scripts/generate-move-preview-fixtures.sh \
       Scripts/generate-transfer-preview-fixtures.sh Scripts/generate-merge-in-preview-fixtures.sh \
       Scripts/generate-move-choice-fixtures.sh Scripts/generate-record-fixtures.sh \
       Scripts/generate-pomodoro-past-fixtures.sh Scripts/generate-gmail-preview-fixtures.sh

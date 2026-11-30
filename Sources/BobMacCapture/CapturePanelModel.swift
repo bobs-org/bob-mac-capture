@@ -2648,6 +2648,23 @@ final class CapturePanelModel: ObservableObject {
         return CaptureListHeaderNewline.insertion
     }
 
+    /// Resolve Bob's close-line Work Log edit for Ctrl+J only while the latest
+    /// parse still belongs to the exact draft shown in the editor.
+    func inlineLogNewlineEdit(in text: String, caretUTF8: Int) -> CaptureNewlineTextEdit? {
+        guard picker == nil,
+            let parse = latestParse,
+            lastAppliedParseDraft == plainDraft,
+            plainDraft == text
+        else {
+            return nil
+        }
+        return CaptureNewlineEditResolver.resolve(
+            parse: parse,
+            draft: text,
+            caretUTF8: caretUTF8
+        )
+    }
+
     /// A newline after a Bob-authorized drawer title is inserted after its
     /// closing marker, with a nested note bullet at the drawer's indentation.
     /// A fresh parse or the uninterrupted title-entry session opened by Bob's
@@ -8322,6 +8339,12 @@ final class CapturePanelModel: ObservableObject {
 
     func setParsedTemplateForTests(_ template: CaptureParseTemplate?, draft: String) {
         parsedTemplate = template
+        lastAppliedParseDraft = draft
+    }
+
+    func setParsedCaptureForTests(_ parse: CaptureParseResponse, draft: String) {
+        latestParse = parse
+        parsedTemplate = parse.template
         lastAppliedParseDraft = draft
     }
 

@@ -1117,6 +1117,19 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             model.cancelDrawerTitleExpansionSession()
             return true
         }
+        if selection.length == 0,
+            !textView.hasMarkedText(),
+            let caret = utf8Offset(in: textView.string, utf16Offset: selection.location),
+            let edit = model.inlineLogNewlineEdit(in: textView.string, caretUTF8: caret)
+        {
+            model.dismissCompletion()
+            textView.breakUndoCoalescing()
+            textView.insertText(edit.replacementText, replacementRange: edit.replacementRange)
+            textView.breakUndoCoalescing()
+            textView.setSelectedRange(edit.resultingSelection)
+            textView.scrollRangeToVisible(edit.resultingSelection)
+            return true
+        }
         guard let edit = CaptureBulletNewlineEditResolver.resolve(
             in: textView.string,
                 selectedRange: selection

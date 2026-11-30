@@ -155,7 +155,8 @@ final class CaptureDrawerPipelineTests: XCTestCase {
 
     private func drawerParseFixtureURL(
         draft: String,
-        title: String?
+        title: String?,
+        newlineEdits: [CaptureNewlineEdit] = []
     ) throws -> URL {
         var spans: [CaptureSpan] = []
         if let title, let range = draft.range(of: title) {
@@ -180,7 +181,8 @@ final class CaptureDrawerPipelineTests: XCTestCase {
             input: draft,
             body: "",
             mode: "task",
-            spans: spans
+            spans: spans,
+            newlineEdits: newlineEdits
         )
         let fixtureURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("drawer-title-parse-\(UUID().uuidString).json")
@@ -470,6 +472,43 @@ final class CaptureDrawerPipelineTests: XCTestCase {
         XCTAssertNil(controller.routeKeyDown(keyEvent(keyCode: 36, characters: "\r")))
         await waitUntil { (try? String(contentsOf: recordURL))?.contains("argv=capture ") == true }
         XCTAssertTrue((try String(contentsOf: recordURL)).contains(draft))
+    }
+
+    func testDrawerTitleNewlineEditWinsOverMatchingCloseLineEdit() async throws {
+        let draft = "Prepare release\n- **Release Notes**"
+        let title = "Release Notes"
+        let titleRange = try XCTUnwrap(draft.range(of: title))
+        let caretUTF8 = draft[..<titleRange.upperBound].utf8.count
+        let recordURL = makeRecordURL()
+        let fixtureURL = try drawerParseFixtureURL(
+            draft: draft,
+            title: title,
+            newlineEdits: [
+                CaptureNewlineEdit(
+                    rule: "close_log_entry_bullet",
+                    caretMin: caretUTF8,
+                    caretMax: caretUTF8,
+                    range: CaptureRange(start: 0, end: 1),
+                    replacement: "\n- SHOULD NOT WIN\n- ",
+                    cursor: 20
+                )
+            ]
+        )
+        defer { try? FileManager.default.removeItem(at: fixtureURL) }
+        let (model, controller, textView, panel, _) = try openDrawerDraft(
+            draft,
+            extra: ["FAKE_BOB_PARSE_FIXTURE": fixtureURL.path]
+        )
+        defer { panel.orderOut(nil) }
+        model.editorTextDidChange(cursorUTF8Offset: draft.utf8.count)
+        await waitUntil { model.latestParse?.input == draft }
+        textView.setSelectedRange(
+            NSRange(location: NSMaxRange(NSRange(titleRange, in: draft)), length: 0)
+        )
+        model.editorSelectionDidChange(cursorUTF8Offset: caretUTF8)
+
+        XCTAssertNil(controller.routeKeyDown(drawerTitleNewlineEvent("Ctrl-J")))
+        XCTAssertEqual(textView.string, "\(draft)\n  - ")
     }
 
     func testDrawerTitleAssistRequiresFreshBobSpansAndAnUnmovedCaret() async throws {

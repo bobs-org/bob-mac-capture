@@ -99,7 +99,7 @@ immediately, as Command-Y L does.
 | Control-Return | Capture/open notes; caret Go To re-resolves and opens | Accept, then capture and open if no picker or prompt follows; no row, capture and open as typed. Relation picker: open the card | Same as Return; keep an open intent from a picker | Same as Return; keep an open intent from a picker |
 | Command-Return | Same as Control-Return | Same as Control-Return | Consume the key; do not capture | Consume the key; do not capture |
 | Shift-Return / Option-Return | Newline; after a lone parsed `@file` or `@file#section` header needing a bullet, start `\n- `; after a Bob-reported drawer title, nest a note after `**` | Insert a newline | Add the ID and select the task | Name the Pomodoro and select it |
-| Ctrl-J | Insert an indented `- ` row; split a populated bullet before its body; use a plain newline in Bob-parsed templates; after a Bob-reported drawer title, nest a note after `**` | Same edit, and close completion | Native text-field behavior | Native text-field behavior |
+| Ctrl-J | Insert an indented `- ` row; split a populated bullet before its body; use a plain newline in Bob-parsed templates; after a Bob-reported drawer title, nest a note after `**`; at the end of a close line with one inline Work Log entry, move it onto its own `- ` row | Same edit, and close completion | Native text-field behavior | Native text-field behavior |
 | Ctrl-Shift-O | Insert a blank physical line immediately above the current line and move the caret onto it | Same edit, and close completion | Native text-field behavior | Native text-field behavior |
 | Ctrl-U | Delete to the current physical line's start; there, delete the previous line instead, stopping on the first line | Same deletion, closing completion | Native text-field behavior | Native text-field behavior |
 | Ctrl-G, U | Toggle the current physical line to uppercase (lowercase when already all uppercase). A multi-line selection uses one direction for every touched line; the caret or selection stays put, and Command-Z restores the line | Same toggle, closing completion | Native text-field behavior | Native text-field behavior |
@@ -383,49 +383,44 @@ start types one literal `\`, so a draft can start with `\#fix`; after `#` or
 
 ## Editing the draft
 
-Ctrl-J starts the next canonical `- ` row from anywhere in the draft, copying the
-current authored row's even ASCII-space indent. From column zero
-through the first body character of a populated `- ` row, Ctrl-J replaces the
-leading whitespace and `- ` prefix with one line terminator, preserving the body;
-only a caret inside or after the body keeps the normal new-row insertion. On a line holding only whitespace plus one `-`, `*`, or `+` marker, Ctrl-J replaces the
-placeholder with one blank separator, caret at the next line's start, reusing the terminator.
-macOS smart-dash substitution is disabled in the draft editor so `--3` and `-2`
-remain ASCII hyphens; smart quotes are unchanged. Plain Tab first checks a local snippet: with a collapsed caret right after `--`, it
-replaces the hyphens with one em dash `—`, caret right after, anywhere including prose. To submit
-a one-unit earlier shift, type `--` and press Return without pressing Tab first.
-To nest a row, press Ctrl-J from an existing nested row, or Ctrl-J then Tab to indent
-two spaces deeper than the previous row. Shift-Tab steps two spaces back toward
-column zero. Tab/Shift-Tab move even-space continuation bullets in two-space steps,
-at most two spaces deeper than the previous row; odd spaces, tabs, and other lines
-stay untouched. Ctrl-G is a one-key editor leader: the next key is consumed — `u`
-toggles the physical line's case (uppercase unless already all uppercase);
-Escape, Ctrl-[, or a second Control-G cancels silently;
-any other key beeps and is swallowed. Holding Control-G
-stays armed. A click, hiding the panel, or losing key focus drops the leader;
-the footer reads `⌃G · U toggle line case · esc cancel` while it waits. The toggle
-ignores capture syntax (`x1` becomes `X1`); Bob's live parse re-reads the result.
-All five shortcuts act on the native text view, so undo, IME, and accessibility stay native,
-and Bob's live parse/preview stays the sole authority on the result.
+Ctrl-J starts a `- ` row from anywhere in the draft, using the current authored row's
+even ASCII-space indent. In a
+populated `- ` row, a caret from line start through the first body character replaces
+the prefix with one line terminator and preserves the body; inside or after the body it
+starts a new row. On a line containing only whitespace and one `-`, `*`, or `+` marker,
+Ctrl-J replaces the placeholder with a blank separator and moves the caret to the next
+line start, reusing the terminator. At a close-line end, a fresh Bob parse may move one
+inline Work Log entry into its own bullet: `x=build3 2 athena agent` becomes
+`x=build3` / `- 2 athena agent` / `- `. A stale or absent parse keeps the usual insertion.
 
-Ctrl-Shift-J and Ctrl-Shift-K move the caret to the next and previous physical line,
-keeping its column: a shorter line clamps the caret to its end, and the next press in
-the same direction restores the column on the first line long enough to hold it. Other input, clicks, or edits reset
-that remembered column. Exact Ctrl-K stays AppKit's native
-delete-to-end-of-paragraph binding.
+The editor disables smart dashes (`--3` and `-2` remain ASCII hyphens) but keeps smart
+quotes. Tab turns a preceding `--` into `—`; press Return instead for a one-unit-earlier
+shift. Otherwise Tab/Shift-Tab indent or outdent continuation bullets by two spaces, at
+most two deeper than the previous row; odd indentation, tabs, and other rows stay
+unchanged. Ctrl-G arms a one-key leader; its footer reads `⌃G · U toggle line case · esc
+cancel`. U toggles physical-line case (lowercase if already uppercase), ignoring
+capture syntax (`x1` becomes `X1`). Escape, Ctrl-[, or a second Ctrl-G cancels silently;
+other keys beep and are swallowed. Holding Control-G stays armed; click, hide, or lost
+focus drops it. These shortcuts use the native text view, so undo, IME, and accessibility
+stay native; Bob's live parse and preview remain authoritative.
 
-Word motions stop on empty lines, never whitespace-only ones. A
-selection collapses first: forward motions start from its end, backward ones
-from its start, moving only the caret — never draft text, undo history, or an IME composition. In the
-editor, Ctrl-H no longer acts as AppKit's delete-backward; Backspace and Ctrl-U
-still delete. Prompts and pickers keep their own Ctrl-H, including the relation
-card's Hidden-section toggle.
+Ctrl-Shift-J/K move one physical line down/up, preserving column; after a clamp, the next
+press in that direction restores it on the first long-enough line. They stop at the
+last/first line; input, clicks, or
+edits reset the remembered column. Exact Ctrl-K remains AppKit's delete-to-end-of-
+paragraph binding.
 
-Command-V reads only plain text: HTML/RTF would force a synchronous WebKit import
-costing seconds per browser paste. When the caret ends an otherwise empty `- `,
-`* `, or `+ ` row and the clipboard starts with a Markdown bullet with
-a body, Command-V treats that row as the first bullet: its marker is kept,
-the clipboard's first marker is consumed, and later lines rebase to
-the row's even-space indent.
+Word motions stop on empty lines, not whitespace-only ones. A selection first collapses to
+its end for forward motion or its start for backward motion; only the caret moves, leaving
+text, undo history, and IME composition untouched. In the editor, Ctrl-H moves instead of
+deleting; Backspace and Ctrl-U still delete. Prompts and pickers keep Ctrl-H for the
+relation card's Hidden-section toggle.
+
+Command-V pastes plain text only, avoiding slow synchronous WebKit HTML/RTF imports. At
+an empty `- `, `* `, or `+ ` row, a clipboard Markdown list with a body keeps that row's
+marker, consumes the clipboard's first marker, and aligns later lines to the row's
+even-space indent. Other clipboard shapes, positions, and unsupported indentation paste
+normally.
 
 ```text
 Plan rollout
