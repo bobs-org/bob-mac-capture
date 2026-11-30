@@ -48,6 +48,8 @@ The panel owns presentation, process orchestration, and hotkeys; `bob` owns gram
   Completion, destination, preview, and error details live in the auxiliary overflow
   region. When the budget binds, the editor scrolls internally, that middle region
   keeps its reserved minimum and scrolls, and the footer actions always stay visible.
+  Open menus pin the region at its top; previews and errors stay below. New errors
+  scroll only without a menu; closing one reveals existing errors.
   The canceled-draft stash picker grows the panel to show its fixed **Shift-D Delete
   All** action and up to five draft rows; longer stashes scroll only the row viewport,
   and screen-constrained layouts preserve the fixed picker action before row height.

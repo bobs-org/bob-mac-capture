@@ -375,6 +375,9 @@ struct CaptureDirectiveMenuHeightPolicy: Equatable {
     var footerHeight: CGFloat
     var safeAreaTopInset: CGFloat = 0
     var displayScale: CGFloat = 1
+    /// The alias tip is hosted inside the directive menu and shares its
+    /// screen-derived viewport ceiling.
+    var tipHeight: CGFloat = 0
 
     /// First-frame estimate until a measurement lands. Uses the named
     /// directive-row constant plus the existing header/padding values so
@@ -427,7 +430,38 @@ struct CaptureDirectiveMenuHeightPolicy: Equatable {
     /// legacy viewport); a tall menu caps at the ceiling and scrolls.
     var viewportHeight: CGFloat {
         let scale = max(displayScale, 1)
-        return (min(naturalHeight, ceilingHeight) * scale).rounded(.up) / scale
+        let requestedHeight = naturalHeight + max(0, tipHeight)
+        return (min(requestedHeight, ceilingHeight) * scale).rounded(.up) / scale
+    }
+}
+
+/// Which auxiliary section owns the initial reveal when completion or error
+/// state changes. This policy is deliberately independent of SwiftUI so its
+/// priority and anchors can be unit tested.
+struct CaptureAuxiliaryRevealPolicy: Equatable {
+    enum Target: Equatable {
+        case completionTop
+        case errorCenter
+    }
+
+    var completionVisible: Bool
+    var taskIDPromptVisible: Bool
+    var relationLabelPromptVisible: Bool
+    var pomodoroNamePromptVisible: Bool
+    var errorPresent: Bool
+
+    var target: Target? {
+        let promptShowingInPlaceOfCompletion =
+            taskIDPromptVisible
+            || relationLabelPromptVisible
+            || pomodoroNamePromptVisible
+        if completionVisible && !promptShowingInPlaceOfCompletion {
+            return .completionTop
+        }
+        if errorPresent {
+            return .errorCenter
+        }
+        return nil
     }
 }
 
@@ -600,6 +634,9 @@ struct CapturePanelView: View {
     }
 
     private var completionViewportHeight: CGFloat {
+        let includesAliasTip =
+            model.presentedAliasTip != nil
+            && !model.recordShowsGenericCompletionFallback
         let base: CGFloat
         if model.completionResponse?.context == "task_type" {
             base = CapturePanelLayout.taskTypeViewportHeight(
@@ -612,13 +649,13 @@ struct CapturePanelView: View {
                 showsEmptyHint: menu.emptyHint?.isEmpty == false
             )
         } else if model.completionResponse?.context == "directive" {
-            base = directiveViewportHeight
+            base = directiveViewportHeight(
+                tipHeight: includesAliasTip ? CapturePanelLayout.aliasTipHostHeight : 0
+            )
         } else {
             base = CapturePanelLayout.completionViewportHeight
         }
-        if model.presentedAliasTip != nil,
-            !model.recordShowsGenericCompletionFallback
-        {
+        if includesAliasTip, model.completionResponse?.context != "directive" {
             return base + CapturePanelLayout.aliasTipHostHeight
         }
         return base
@@ -628,7 +665,7 @@ struct CapturePanelView: View {
     /// height (or the row-count estimate before it lands), capped at the
     /// screen ceiling. Row content, order, tint, grouping, and the per-row
     /// "CAPTURE AS" label stay Bob's; only the viewport grows.
-    private var directiveViewportHeight: CGFloat {
+    private func directiveViewportHeight(tipHeight: CGFloat) -> CGFloat {
         let rowCount = model.completionResponse?.candidates.count ?? 0
         let measured: CGFloat? =
             measuredDirectiveMenuContentHeight > 0 ? measuredDirectiveMenuContentHeight : nil
@@ -640,8 +677,26 @@ struct CapturePanelView: View {
             editorHeight: measuredEditorHeight,
             footerHeight: measuredFooterHeight,
             safeAreaTopInset: model.titlebarSafeAreaInset,
-            displayScale: displayScale
+            displayScale: displayScale,
+            tipHeight: tipHeight
         ).viewportHeight
+    }
+
+    private var completionShowingInAuxiliaryRegion: Bool {
+        model.completionVisible
+            && !model.taskIDPromptVisible
+            && !model.relationLabelPromptVisible
+            && !model.pomodoroNamePromptVisible
+    }
+
+    private var auxiliaryRevealTarget: CaptureAuxiliaryRevealPolicy.Target? {
+        CaptureAuxiliaryRevealPolicy(
+            completionVisible: completionShowingInAuxiliaryRegion,
+            taskIDPromptVisible: model.taskIDPromptVisible,
+            relationLabelPromptVisible: model.relationLabelPromptVisible,
+            pomodoroNamePromptVisible: model.pomodoroNamePromptVisible,
+            errorPresent: model.errorMessage != nil
+        ).target
     }
 
     private var directiveHeaderCount: Int {
@@ -1164,14 +1219,31 @@ struct CapturePanelView: View {
             .scrollBounceBehavior(.basedOnSize)
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Capture details")
-            .onChange(of: model.errorMessage) { _, errorMessage in
-                guard errorMessage != nil else {
-                    return
-                }
-                proxy.scrollTo(AuxiliarySection.error, anchor: .center)
+            .onChange(of: model.errorMessage) { _, _ in
+                revealAuxiliarySection(using: proxy)
+            }
+            .onChange(of: completionShowingInAuxiliaryRegion) { _, _ in
+                revealAuxiliarySection(using: proxy)
+            }
+            .onChange(of: model.completionResponse?.context) { _, _ in
+                revealAuxiliarySection(using: proxy)
+            }
+            .onChange(of: measuredDirectiveMenuContentHeight) { _, _ in
+                revealAuxiliarySection(using: proxy)
             }
         }
         .layoutPriority(0)
+    }
+
+    private func revealAuxiliarySection(using proxy: ScrollViewProxy) {
+        switch auxiliaryRevealTarget {
+        case .completionTop:
+            proxy.scrollTo(AuxiliarySection.completion, anchor: .top)
+        case .errorCenter:
+            proxy.scrollTo(AuxiliarySection.error, anchor: .center)
+        case nil:
+            break
+        }
     }
 
     private var auxiliaryContent: some View {

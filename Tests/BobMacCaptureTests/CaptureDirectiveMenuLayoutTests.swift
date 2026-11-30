@@ -73,6 +73,70 @@ final class CaptureDirectiveMenuLayoutTests: XCTestCase {
         XCTAssertEqual(policy.viewportHeight, policy.ceilingHeight)
     }
 
+    func testDirectiveTipHeightSharesTheMenuCeiling() throws {
+        let response = try decodeCompletion("directive-complete-task-groups.json")
+        let tipHeight = CapturePanelLayout.aliasTipHostHeight
+        let natural = CaptureDirectiveMenuHeightPolicy.estimatedContentHeight(
+            rowCount: response.candidates.count,
+            headerCount: headerCount(for: response.candidates)
+        )
+        let tall = CaptureDirectiveMenuHeightPolicy(
+            rowCount: response.candidates.count,
+            headerCount: headerCount(for: response.candidates),
+            measuredContentHeight: natural,
+            availableScreenHeight: 1100,
+            editorHeight: 44,
+            footerHeight: 28,
+            tipHeight: tipHeight
+        )
+        XCTAssertGreaterThan(tall.ceilingHeight, natural + tipHeight)
+        XCTAssertEqual(tall.viewportHeight, natural + tipHeight)
+
+        let short = CaptureDirectiveMenuHeightPolicy(
+            rowCount: response.candidates.count,
+            headerCount: headerCount(for: response.candidates),
+            measuredContentHeight: natural,
+            availableScreenHeight: 500,
+            editorHeight: 44,
+            footerHeight: 28,
+            tipHeight: tipHeight
+        )
+        XCTAssertEqual(short.viewportHeight, short.ceilingHeight)
+        XCTAssertLessThanOrEqual(short.viewportHeight, short.ceilingHeight)
+    }
+
+    func testAuxiliaryRevealPolicyKeepsCompletionAtTop() {
+        XCTAssertEqual(
+            revealTarget(completionVisible: true, errorPresent: false),
+            .completionTop
+        )
+        XCTAssertEqual(
+            revealTarget(completionVisible: true, errorPresent: true),
+            .completionTop
+        )
+    }
+
+    func testAuxiliaryRevealPolicyRevealsErrorWhenNoMenuOwnsRegion() {
+        XCTAssertEqual(
+            revealTarget(completionVisible: false, errorPresent: true),
+            .errorCenter
+        )
+        XCTAssertNil(revealTarget(completionVisible: false, errorPresent: false))
+    }
+
+    func testAuxiliaryRevealPolicyTreatsPromptsAsReplacingCompletion() {
+        for prompt in [AuxiliaryPrompt.taskID, .relationLabel, .pomodoroName] {
+            XCTAssertEqual(
+                revealTarget(
+                    completionVisible: true,
+                    errorPresent: true,
+                    prompt: prompt
+                ),
+                .errorCenter
+            )
+        }
+    }
+
     func testNoScreenFallbackUsesPanelMaximum() {
         let withoutScreen = CaptureDirectiveMenuHeightPolicy(
             rowCount: 8,
@@ -212,5 +276,25 @@ final class CaptureDirectiveMenuLayoutTests: XCTestCase {
                 .appendingPathComponent(name)
         )
         return try JSONDecoder().decode(CaptureCompletionResponse.self, from: data)
+    }
+
+    private enum AuxiliaryPrompt: Equatable {
+        case taskID
+        case relationLabel
+        case pomodoroName
+    }
+
+    private func revealTarget(
+        completionVisible: Bool,
+        errorPresent: Bool,
+        prompt: AuxiliaryPrompt? = nil
+    ) -> CaptureAuxiliaryRevealPolicy.Target? {
+        CaptureAuxiliaryRevealPolicy(
+            completionVisible: completionVisible,
+            taskIDPromptVisible: prompt == .taskID,
+            relationLabelPromptVisible: prompt == .relationLabel,
+            pomodoroNamePromptVisible: prompt == .pomodoroName,
+            errorPresent: errorPresent
+        ).target
     }
 }
