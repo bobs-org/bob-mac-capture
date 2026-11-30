@@ -491,8 +491,8 @@ final class CaptureHashAliasTests: XCTestCase {
                 for: escape,
                 context: CaptureKeyRoutingContext(
                     stashPickerVisible: true,
-                    hashItemStartRestoreArmed: true,
-                    stashEntryCount: 1
+                    stashEntryCount: 1,
+                    hashItemStartRestoreArmed: true
                 )
             ),
             .restoreHashItemStartOpener("")
