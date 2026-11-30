@@ -67,6 +67,15 @@ enum CapturePanelLayout {
         return 12 + placeMenuHeaderHeight + CGFloat(groupHeaderCount) * placeMenuGroupHeaderHeight
             + CGFloat(rows) * rowHeight + placeMenuFooterHeight
     }
+    /// Directive (`%`) menu metrics. A directive row carries a token/name line,
+    /// a summary line, and a detail line, so rows are taller than the generic
+    /// five-row viewport assumes.
+    static let directiveRowHeight: CGFloat = 60
+    static let directiveTitleHeight: CGFloat = 22
+    static let directiveGroupHeaderHeight: CGFloat = 20
+    static let directiveListPadding: CGFloat = 12
+    static let directiveFooterHeight: CGFloat = 28
+    static let directiveRowSpacing: CGFloat = 2
     static let stashVisibleRows = 5
     static let stashListPadding: CGFloat = 6
     static let stashRowSpacing: CGFloat = 2
@@ -350,6 +359,78 @@ struct SavedTemplateShelfPickerHeightPolicy: Equatable {
     }
 }
 
+/// Pure, unit-testable height policy for the `%` directive (CAPTURE AS) menu.
+/// Bob authors every row; this policy only sizes the viewport so the whole
+/// menu fits. The list frame stays a `maxHeight`, so a short menu stays
+/// short and a tall menu caps at the screen ceiling and scrolls.
+struct CaptureDirectiveMenuHeightPolicy: Equatable {
+    var rowCount: Int
+    var headerCount: Int
+    /// Pixel-rounded measured height of the menu's scroll content (title,
+    /// group headers, every row, footer, and padding). Nil until SwiftUI
+    /// reports a measurement; the row-count estimate covers first frame.
+    var measuredContentHeight: CGFloat?
+    var availableScreenHeight: CGFloat?
+    var editorHeight: CGFloat
+    var footerHeight: CGFloat
+    var safeAreaTopInset: CGFloat = 0
+    var displayScale: CGFloat = 1
+
+    /// First-frame estimate until a measurement lands. Uses the named
+    /// directive-row constant plus the existing header/padding values so
+    /// the first frame does not open at the legacy 252 pt and then jump.
+    static func estimatedContentHeight(rowCount: Int, headerCount: Int) -> CGFloat {
+        let rows = CGFloat(max(rowCount, 0)) * CapturePanelLayout.directiveRowHeight
+        let headers =
+            CGFloat(max(headerCount, 0)) * CapturePanelLayout.directiveGroupHeaderHeight
+        let gaps =
+            CGFloat(max(rowCount + headerCount, 0)) * CapturePanelLayout.directiveRowSpacing
+        return CapturePanelLayout.directiveListPadding
+            + CapturePanelLayout.directiveTitleHeight + headers + rows + gaps
+            + CapturePanelLayout.directiveFooterHeight
+    }
+
+    var estimatedContentHeight: CGFloat {
+        Self.estimatedContentHeight(rowCount: rowCount, headerCount: headerCount)
+    }
+
+    var naturalHeight: CGFloat {
+        if let measured = measuredContentHeight,
+            measured.isFinite,
+            measured > 0
+        {
+            return measured
+        }
+        return estimatedContentHeight
+    }
+
+    /// Screen-derived ceiling: the menu, the measured editor, and the
+    /// panel chrome must fit the screen. Never below the legacy viewport,
+    /// so other menus' sizing is untouched. Without a known screen
+    /// (headless tests, a panel not yet placed), the panel maximum stands
+    /// in for the screen height.
+    var ceilingHeight: CGFloat {
+        let screenLimit: CGFloat
+        if let available = availableScreenHeight {
+            screenLimit = max(1, available - 2 * CapturePanelLayout.panelScreenMargin)
+        } else {
+            screenLimit = CapturePanelLayout.panelMaximumContentHeight
+        }
+        let chrome = CapturePanelContentHeightPolicy(
+            safeAreaTopInset: safeAreaTopInset,
+            displayScale: displayScale
+        ).nonEditorChromeHeight(footerHeight: footerHeight, hasAuxiliary: true)
+        return max(CapturePanelLayout.completionViewportHeight, screenLimit - chrome - editorHeight)
+    }
+
+    /// A short menu stays short (a one-row Stage-2 menu never grows to the
+    /// legacy viewport); a tall menu caps at the ceiling and scrolls.
+    var viewportHeight: CGFloat {
+        let scale = max(displayScale, 1)
+        return (min(naturalHeight, ceilingHeight) * scale).rounded(.up) / scale
+    }
+}
+
 struct CapturePanelContentHeightPolicy: Equatable {
     var titlebarDragInset: CGFloat = CapturePanelLayout.titlebarDragInset
     var rootPadding: CGFloat = CapturePanelLayout.rootPadding
@@ -501,6 +582,10 @@ struct CapturePanelView: View {
     @State private var measuredEditorHeight = CaptureEditorHeightPolicy().minimumHeight
     @State private var measuredAuxiliaryContentHeight: CGFloat = 0
     @State private var measuredFooterHeight: CGFloat = 0
+    /// Measured height of the directive menu's scroll content. Cleared when
+    /// the completion closes or leaves the `directive` context so a stale
+    /// height never sizes another menu.
+    @State private var measuredDirectiveMenuContentHeight: CGFloat = 0
 
     init(
         model: CapturePanelModel,
@@ -526,6 +611,8 @@ struct CapturePanelView: View {
                 groupHeaderCount: menu.groups.filter { $0.title != nil }.count,
                 showsEmptyHint: menu.emptyHint?.isEmpty == false
             )
+        } else if model.completionResponse?.context == "directive" {
+            base = directiveViewportHeight
         } else {
             base = CapturePanelLayout.completionViewportHeight
         }
@@ -535,6 +622,50 @@ struct CapturePanelView: View {
             return base + CapturePanelLayout.aliasTipHostHeight
         }
         return base
+    }
+
+    /// Resolved viewport for the `directive` context: the measured content
+    /// height (or the row-count estimate before it lands), capped at the
+    /// screen ceiling. Row content, order, tint, grouping, and the per-row
+    /// "CAPTURE AS" label stay Bob's; only the viewport grows.
+    private var directiveViewportHeight: CGFloat {
+        let rowCount = model.completionResponse?.candidates.count ?? 0
+        let measured: CGFloat? =
+            measuredDirectiveMenuContentHeight > 0 ? measuredDirectiveMenuContentHeight : nil
+        return CaptureDirectiveMenuHeightPolicy(
+            rowCount: rowCount,
+            headerCount: directiveHeaderCount,
+            measuredContentHeight: measured,
+            availableScreenHeight: model.availableScreenHeight,
+            editorHeight: measuredEditorHeight,
+            footerHeight: measuredFooterHeight,
+            safeAreaTopInset: model.titlebarSafeAreaInset,
+            displayScale: displayScale
+        ).viewportHeight
+    }
+
+    private var directiveHeaderCount: Int {
+        guard model.completionResponse?.context == "directive" else {
+            return 0
+        }
+        var count = 0
+        var previous: String?
+        for candidate in model.completionResponse?.candidates ?? [] {
+            if CaptureDirectiveMenuPresentation.sectionTitle(
+                group: candidate.group,
+                previousGroup: previous
+            ) != nil {
+                count += 1
+            }
+            previous = candidate.group
+        }
+        return count
+    }
+
+    private var isDirectiveMenu: Bool {
+        model.completionResponse?.context == "directive"
+            && model.taskTypeMenuPresentation() == nil
+            && model.placeMenuPresentation() == nil
     }
 
     var body: some View {
@@ -622,6 +753,16 @@ struct CapturePanelView: View {
             }
             .onChange(of: model.inboxRouteChoiceVisible) { _, _ in
                 measuredAuxiliaryContentHeight = 0
+                reportContentMetrics()
+            }
+            .onChange(of: model.completionResponse?.context) { _, _ in
+                measuredDirectiveMenuContentHeight = 0
+                reportContentMetrics()
+            }
+            .onChange(of: model.completionVisible) { _, visible in
+                if !visible {
+                    measuredDirectiveMenuContentHeight = 0
+                }
                 reportContentMetrics()
             }
     }
@@ -885,7 +1026,13 @@ struct CapturePanelView: View {
                     updateMeasuredAuxiliaryContentHeight(height)
                 }
         } else if model.recordShowsGenericCompletionFallback {
-            CompletionList(model: model)
+            // Record-only placement: a `directive` context never carries a
+            // record payload, so this keeps the legacy viewport and the
+            // directive policy need not apply here.
+            CompletionList(
+                model: model,
+                directiveContentHeight: $measuredDirectiveMenuContentHeight
+            )
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .frame(maxHeight: CapturePanelLayout.completionViewportHeight, alignment: .top)
                 .layoutPriority(0)
@@ -1052,7 +1199,10 @@ struct CapturePanelView: View {
                     .layoutPriority(0)
                     .id(AuxiliarySection.pomodoroNamePrompt)
             } else if model.completionVisible {
-                CompletionList(model: model)
+                CompletionList(
+                    model: model,
+                    directiveContentHeight: $measuredDirectiveMenuContentHeight
+                )
                     .frame(width: 430)
                     .frame(maxHeight: completionViewportHeight, alignment: .top)
                     .padding(.leading, 14)
@@ -1136,6 +1286,19 @@ struct CapturePanelView: View {
             return
         }
         measuredAuxiliaryContentHeight = height
+        reportContentMetrics()
+    }
+
+    private func updateMeasuredDirectiveMenuContentHeight(_ height: CGFloat) {
+        guard height.isFinite, height >= 0 else {
+            return
+        }
+        let scale = max(displayScale, 1)
+        let rounded = (height * scale).rounded() / scale
+        guard rounded != measuredDirectiveMenuContentHeight else {
+            return
+        }
+        measuredDirectiveMenuContentHeight = rounded
         reportContentMetrics()
     }
 
@@ -3840,6 +4003,16 @@ private struct TemplateShelfHintKeycap: View {
 @available(macOS 26.0, *)
 struct CompletionList: View {
     @ObservedObject var model: CapturePanelModel
+    /// Measured height of the directive menu's scroll content, owned by the
+    /// panel view's viewport policy. Defaults to an unbound constant so
+    /// hosted tests that render the list standalone keep working.
+    @Binding var directiveContentHeight: CGFloat
+    @Environment(\.displayScale) private var displayScale
+
+    init(model: CapturePanelModel, directiveContentHeight: Binding<CGFloat> = .constant(0)) {
+        self.model = model
+        self._directiveContentHeight = directiveContentHeight
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -3859,80 +4032,48 @@ struct CompletionList: View {
         .accessibilityLabel(listAccessibilityLabel)
     }
 
+    private var isDirectiveMenu: Bool {
+        model.completionResponse?.context == "directive"
+            && model.taskTypeMenuPresentation() == nil
+            && model.placeMenuPresentation() == nil
+    }
+
+    private var showsCompletionFooter: Bool {
+        model.taskTypeMenuPresentation() == nil
+            && model.placeMenuPresentation() == nil
+            && (model.completionResponse?.context == "directive"
+                || model.selectedCompletionIndex == nil)
+    }
+
     private var scrollBody: some View {
         ScrollViewReader { proxy in
             ScrollView(.vertical) {
-                LazyVStack(alignment: .leading, spacing: 2) {
-                    // The File-under parent picker for a bare-URL reference
-                    // draft headers its synthesized route list so the choice
-                    // reads as a filing decision, not a destination edit.
-                    if let presentation = model.taskTypeMenuPresentation() {
-                        CaptureTaskTypeMenuView(
-                            presentation: presentation,
-                            selectedIndex: model.selectedCompletionIndex
-                        ) { index in
-                            model.selectedCompletionIndex = index
-                            model.acceptSelectedCompletion()
+                if isDirectiveMenu {
+                    // Eager stack: a lazy stack may not lay out offscreen
+                    // rows, so its measured height can come up short. The
+                    // directive menu holds at most nine rows.
+                    VStack(spacing: 0) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            scrollStackContent
                         }
-                    } else if let menu = model.placeMenuPresentation() {
-                        CapturePlaceMenuView(
-                            presentation: menu,
-                            selectedIndex: model.selectedCompletionIndex
-                        ) { index in
-                            model.selectedCompletionIndex = index
-                            model.acceptSelectedCompletion()
-                        }
-                    } else if model.completionResponse?.context == "directive" {
-                        Text(CaptureCompletionMenu.directiveTitle)
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .textCase(.uppercase)
-                            .padding(.horizontal, 8)
-                            .padding(.top, 4)
-                            .accessibilityAddTraits(.isHeader)
-                    } else if model.fileUnderActive {
-                        Text("File under")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .textCase(.uppercase)
-                            .padding(.horizontal, 8)
-                            .padding(.top, 4)
-                            .accessibilityAddTraits(.isHeader)
-                    }
-                    // Ready-to-use / Needs-block-ID grouping is specific to the `task`
-                    // context. The `task_type` and place menus paint their own rows.
-                    if model.taskTypeMenuPresentation() != nil
-                        || model.placeMenuPresentation() != nil
-                    {
-                        EmptyView()
-                    } else if model.completionResponse?.context == "task" {
-                        taskGroup(title: "Ready to use", rows: taskRows(requiresBlockID: false))
-                        taskGroup(title: "Needs block ID", rows: taskRows(requiresBlockID: true))
-                    } else {
-                        if model.completionResponse?.context == "work_log" {
-                            workLogSectionHeader
-                        }
-                        ForEach(indexedCandidates) { row in
-                            if let title = completionSectionTitle(for: row) {
-                                Text(title)
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(.secondary)
-                                    .textCase(.uppercase)
-                                    .padding(.horizontal, 8)
-                                    .padding(.top, 4)
-                                    .accessibilityAddTraits(.isHeader)
-                            }
-                            completionRow(row)
+                        .padding(6)
+                        if showsCompletionFooter {
+                            completionFooter
                         }
                     }
-                }
-                .padding(6)
-                if model.taskTypeMenuPresentation() == nil,
-                    model.placeMenuPresentation() == nil,
-                    model.completionResponse?.context == "directive"
-                        || model.selectedCompletionIndex == nil
-                {
-                    completionFooter
+                    .onGeometryChange(for: CGFloat.self) { geometry in
+                        geometry.size.height
+                    } action: { height in
+                        updateDirectiveContentHeight(height)
+                    }
+                } else {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        scrollStackContent
+                    }
+                    .padding(6)
+                    if showsCompletionFooter {
+                        completionFooter
+                    }
                 }
             }
             .onChange(of: model.selectedCompletionIndex) { _, index in
@@ -3941,6 +4082,84 @@ struct CompletionList: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private var scrollStackContent: some View {
+        // The File-under parent picker for a bare-URL reference
+        // draft headers its synthesized route list so the choice
+        // reads as a filing decision, not a destination edit.
+        if let presentation = model.taskTypeMenuPresentation() {
+            CaptureTaskTypeMenuView(
+                presentation: presentation,
+                selectedIndex: model.selectedCompletionIndex
+            ) { index in
+                model.selectedCompletionIndex = index
+                model.acceptSelectedCompletion()
+            }
+        } else if let menu = model.placeMenuPresentation() {
+            CapturePlaceMenuView(
+                presentation: menu,
+                selectedIndex: model.selectedCompletionIndex
+            ) { index in
+                model.selectedCompletionIndex = index
+                model.acceptSelectedCompletion()
+            }
+        } else if model.completionResponse?.context == "directive" {
+            Text(CaptureCompletionMenu.directiveTitle)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .textCase(.uppercase)
+                .padding(.horizontal, 8)
+                .padding(.top, 4)
+                .accessibilityAddTraits(.isHeader)
+        } else if model.fileUnderActive {
+            Text("File under")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .textCase(.uppercase)
+                .padding(.horizontal, 8)
+                .padding(.top, 4)
+                .accessibilityAddTraits(.isHeader)
+        }
+        // Ready-to-use / Needs-block-ID grouping is specific to the `task`
+        // context. The `task_type` and place menus paint their own rows.
+        if model.taskTypeMenuPresentation() != nil
+            || model.placeMenuPresentation() != nil
+        {
+            EmptyView()
+        } else if model.completionResponse?.context == "task" {
+            taskGroup(title: "Ready to use", rows: taskRows(requiresBlockID: false))
+            taskGroup(title: "Needs block ID", rows: taskRows(requiresBlockID: true))
+        } else {
+            if model.completionResponse?.context == "work_log" {
+                workLogSectionHeader
+            }
+            ForEach(indexedCandidates) { row in
+                if let title = completionSectionTitle(for: row) {
+                    Text(title)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .textCase(.uppercase)
+                        .padding(.horizontal, 8)
+                        .padding(.top, 4)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                completionRow(row)
+            }
+        }
+    }
+
+    private func updateDirectiveContentHeight(_ height: CGFloat) {
+        guard height.isFinite, height >= 0 else {
+            return
+        }
+        let scale = max(displayScale, 1)
+        let rounded = (height * scale).rounded() / scale
+        guard rounded != directiveContentHeight else {
+            return
+        }
+        directiveContentHeight = rounded
     }
 
     private var completionFooter: some View {

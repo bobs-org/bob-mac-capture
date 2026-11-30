@@ -169,7 +169,10 @@ The agenda UI behind the store above is described in [Idle agenda](idle-agenda.m
   fields split Item and Task section headers and tint each row by the span
   it inserts (`fresh` blue, `schedule` green, `priority` orange, `directive`
   teal). Older bob omits those fields and keeps a flat teal list. A `%z`
-  Stage 2 menu uses the `snooze` context with schedule tint. A bare `#` opens the Task type menu the same way,
+  Stage 2 menu uses the `snooze` context with schedule tint. The menu grows
+  to show every row Bob returns, including the Item and Task groups and
+  Stage-2 menus such as `%s`'s nine presets. It scrolls only when the screen
+  cannot fit it. Other completion menus keep the five-row viewport. A bare `#` opens the Task type menu the same way,
   with nothing selected until a key highlights a row, and `@route+id#` opens the
   [place menus](#drawer-menu) unselected too. Bob supplies notebook section titles,
   captions, groups, empty hints, result labels, and footer copy through the additive

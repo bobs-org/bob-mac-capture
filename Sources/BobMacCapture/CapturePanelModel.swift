@@ -25499,8 +25499,31 @@ extension CapturePanelModel {
         } else {
             return true
         }
+        // An alias tip can show beside the directive menu, so the budget
+        // uses the same directive height the viewport policy resolves.
+        let directiveListHeight: CGFloat? = {
+            guard completionResponse?.context == "directive" else {
+                return nil
+            }
+            let candidates = completionResponse?.candidates ?? []
+            var headers = 0
+            var previous: String?
+            for candidate in candidates {
+                if CaptureDirectiveMenuPresentation.sectionTitle(
+                    group: candidate.group,
+                    previousGroup: previous
+                ) != nil {
+                    headers += 1
+                }
+                previous = candidate.group
+            }
+            return CaptureDirectiveMenuHeightPolicy.estimatedContentHeight(
+                rowCount: candidates.count,
+                headerCount: headers
+            )
+        }()
         let listHeight =
-            CapturePanelLayout.completionViewportHeight
+            (directiveListHeight ?? CapturePanelLayout.completionViewportHeight)
             + CapturePanelLayout.aliasTipHostHeight
         let chrome =
             titlebarSafeAreaInset
