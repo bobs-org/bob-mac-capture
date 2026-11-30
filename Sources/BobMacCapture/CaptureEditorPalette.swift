@@ -97,6 +97,10 @@ enum CaptureEditorPalette {
         case .fresh:
             // Reviewed Next / keep family: the same blue as `[*]` Next.
             return .blue
+        case .offClock:
+            // Off the clock: muted gray, the inactive family shared with
+            // drops. Distinct from the active schedule/priority/fresh hues.
+            return .gray
         case .directive:
             return .teal
         case .requirementMarker:

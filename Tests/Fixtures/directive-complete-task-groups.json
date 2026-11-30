@@ -1,1 +1,108 @@
-{"ok":true,"schema_version":1,"grammar":36,"cursor":10,"replacement":{"start":9,"end":10},"context":"directive","initial_selection":"none","query":"","candidates":[{"token":"%c","name":"Clip","summary":"Paste clipboard content","detail":"Add a count, such as `%c3`, to paste the last three clips.","replacement":"%c","cursor_after":11,"group":"item","kind":"directive"},{"token":"%n","name":"Pomodoro note","summary":"Add a note to a Pomodoro","detail":"→ 09:00–09:30 FIX · running","replacement":"%n","cursor_after":11,"group":"item","kind":"directive"},{"token":"%t","name":"Template","summary":"Expand this draft once per row","detail":"Put a blank line after the first item, then add one row per capture.","replacement":"%t","cursor_after":11,"group":"item","kind":"directive"},{"token":"%f","name":"Fresh","summary":"Mark this task fresh Next","detail":"`%f` is fresh Next; `%f0` is fresh Ready.","replacement":"%f","cursor_after":11,"group":"task","kind":"directive","continuation":{"cursor":11,"next_missing_field":false}},{"token":"%s","name":"Schedule","summary":"Schedule this task","replacement":"%s","cursor_after":11,"group":"task","kind":"directive","continuation":{"cursor":11,"next_missing_field":false}},{"token":"%z","name":"Snooze","summary":"Snooze this task until later today","replacement":"%z","cursor_after":11,"group":"task","kind":"directive","continuation":{"cursor":11,"next_missing_field":false}},{"token":"%p","name":"Priority","summary":"Set this task's priority","replacement":"%p","cursor_after":11,"group":"task","kind":"directive","continuation":{"cursor":11,"next_missing_field":false}}]}
+{
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 37,
+  "cursor": 10,
+  "replacement": {
+    "start": 9,
+    "end": 10
+  },
+  "context": "directive",
+  "initial_selection": "none",
+  "query": "",
+  "candidates": [
+    {
+      "token": "%c",
+      "name": "Clip",
+      "summary": "Paste clipboard content",
+      "detail": "Add a count, such as `%c3`, to paste the last three clips.",
+      "replacement": "%c",
+      "cursor_after": 11,
+      "group": "item",
+      "kind": "directive"
+    },
+    {
+      "token": "%n",
+      "name": "Pomodoro note",
+      "summary": "Add a note to a Pomodoro",
+      "detail": "\u2192 09:00\u201309:30 FIX \u00b7 running",
+      "replacement": "%n",
+      "cursor_after": 11,
+      "group": "item",
+      "kind": "directive"
+    },
+    {
+      "token": "%t",
+      "name": "Template",
+      "summary": "Expand this draft once per row",
+      "detail": "Put a blank line after the first item, then add one row per capture.",
+      "replacement": "%t",
+      "cursor_after": 11,
+      "group": "item",
+      "kind": "directive"
+    },
+    {
+      "token": "%f",
+      "name": "Fresh",
+      "summary": "Mark this task fresh Next",
+      "detail": "`%f` is fresh Next; `%f0` is fresh Ready.",
+      "replacement": "%f",
+      "cursor_after": 11,
+      "group": "task",
+      "kind": "directive",
+      "continuation": {
+        "cursor": 11,
+        "next_missing_field": false
+      }
+    },
+    {
+      "token": "%s",
+      "name": "Schedule",
+      "summary": "Schedule this task",
+      "replacement": "%s",
+      "cursor_after": 11,
+      "group": "task",
+      "kind": "directive",
+      "continuation": {
+        "cursor": 11,
+        "next_missing_field": false
+      }
+    },
+    {
+      "token": "%z",
+      "name": "Snooze",
+      "summary": "Snooze this task until later today",
+      "replacement": "%z",
+      "cursor_after": 11,
+      "group": "task",
+      "kind": "directive",
+      "continuation": {
+        "cursor": 11,
+        "next_missing_field": false
+      }
+    },
+    {
+      "token": "%p",
+      "name": "Priority",
+      "summary": "Set this task's priority",
+      "replacement": "%p",
+      "cursor_after": 11,
+      "group": "task",
+      "kind": "directive",
+      "continuation": {
+        "cursor": 11,
+        "next_missing_field": false
+      }
+    },
+    {
+      "token": "%o",
+      "name": "Off-clock",
+      "summary": "Tag this task #off",
+      "detail": "Writes `#off` after the task text \u2014 Pomodoros linked only to off-clock tasks stay off the work clock",
+      "replacement": "%o",
+      "cursor_after": 11,
+      "group": "task",
+      "kind": "off_clock"
+    }
+  ]
+}

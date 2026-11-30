@@ -24912,6 +24912,7 @@ final class CapturePanelModel: ObservableObject {
             "schedule",
             "snooze",
             "priority",
+            "off_clock",
             "record_field_key",
             "record_field_value",
         ])

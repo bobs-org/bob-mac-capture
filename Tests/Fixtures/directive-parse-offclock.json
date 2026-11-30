@@ -1,0 +1,20 @@
+{
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 37,
+  "input": "Fix sink %o",
+  "body": "Fix sink",
+  "mode": "task",
+  "route": null,
+  "section": null,
+  "block_id": null,
+  "needs": [],
+  "spans": [
+    {
+      "start": 9,
+      "end": 11,
+      "kind": "off_clock"
+    }
+  ],
+  "diagnostics": []
+}

@@ -11,6 +11,8 @@ public enum CaptureSemanticCategory: Equatable, Sendable {
     case priority
     /// A `%f` / `%f0` freshness stamp. Blue, the same reviewed family as `[*]` Next.
     case fresh
+    /// A `%o` off-clock tag. Muted gray, the inactive family: off the clock.
+    case offClock
     case directive
     case wikilinkDelimiter
     case wikilinkTarget
@@ -144,6 +146,8 @@ public func captureSemanticCategory(forSpanKind kind: String) -> CaptureSemantic
         return .priority
     case "fresh":
         return .fresh
+    case "off_clock":
+        return .offClock
     case "directive":
         return .directive
     case "wikilink_delimiter":

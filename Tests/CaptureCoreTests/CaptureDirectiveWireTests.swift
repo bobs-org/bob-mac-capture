@@ -288,11 +288,11 @@ final class CaptureDirectiveWireTests: XCTestCase {
         XCTAssertTrue(response.opensWithoutSelection)
         XCTAssertEqual(
             response.candidates.compactMap(\.token),
-            ["%c", "%n", "%t", "%f", "%s", "%z", "%p"]
+            ["%c", "%n", "%t", "%f", "%s", "%z", "%p", "%o"]
         )
         XCTAssertEqual(
             response.candidates.compactMap(\.group),
-            ["item", "item", "item", "task", "task", "task", "task"]
+            ["item", "item", "item", "task", "task", "task", "task", "task"]
         )
         XCTAssertEqual(
             CaptureDirectiveMenuPresentation.sectionTitle(
@@ -314,6 +314,13 @@ final class CaptureDirectiveWireTests: XCTestCase {
             completionRowContent(for: fresh, context: "directive", query: "").category,
             .directive
         )
+        let offClock = try XCTUnwrap(response.candidates.first { $0.token == "%o" })
+        XCTAssertEqual(offClock.kind, "off_clock")
+        XCTAssertNil(offClock.recordContinuation)
+        XCTAssertEqual(
+            completionRowContent(for: offClock, context: "directive", query: "").category,
+            .offClock
+        )
     }
 
     func testFreshStageTwoRowsDecodeKindFresh() throws {
@@ -328,6 +335,27 @@ final class CaptureDirectiveWireTests: XCTestCase {
                 for: response.candidates[0], context: "directive", query: "f"
             ).category,
             .fresh
+        )
+    }
+
+    func testOffClockSpanAndCandidateDecodeKindOffClock() throws {
+        let parsed = try parseFixture("directive-parse-offclock.json")
+        XCTAssertEqual(parsed.mode, "task")
+        XCTAssertEqual(parsed.spans, [CaptureSpan(start: 9, end: 11, kind: "off_clock")])
+        XCTAssertEqual(
+            captureSemanticCategory(forSpanKind: "off_clock"),
+            .offClock
+        )
+
+        let response = try completionFixture("directive-complete-offclock.json")
+        XCTAssertEqual(response.candidates.compactMap(\.token), ["%o"])
+        XCTAssertTrue(response.candidates.allSatisfy { $0.kind == "off_clock" })
+        XCTAssertTrue(response.candidates.allSatisfy { $0.group == "task" })
+        XCTAssertEqual(
+            completionRowContent(
+                for: response.candidates[0], context: "directive", query: "o"
+            ).category,
+            .offClock
         )
     }
 

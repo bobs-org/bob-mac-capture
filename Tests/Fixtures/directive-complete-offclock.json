@@ -1,0 +1,25 @@
+{
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 37,
+  "cursor": 7,
+  "replacement": {
+    "start": 5,
+    "end": 7
+  },
+  "context": "directive",
+  "initial_selection": "none",
+  "candidates": [
+    {
+      "token": "%o",
+      "name": "Off-clock",
+      "summary": "Tag this task #off",
+      "group": "task",
+      "kind": "off_clock",
+      "detail": "Writes `#off` after the task text \u2014 Pomodoros linked only to off-clock tasks stay off the work clock",
+      "replacement": "%o",
+      "cursor_after": 7
+    }
+  ],
+  "query": "o"
+}
