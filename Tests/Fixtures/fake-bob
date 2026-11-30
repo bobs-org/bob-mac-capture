@@ -641,6 +641,23 @@ PY
       cat "${fixtures_dir}/capture-parse-wikilink-task-query.json" | inject_parse_grammar
     elif [[ "${draft}" == "Follow up [[mac_inbox#^inbox-plain]]" ]]; then
       cat "${fixtures_dir}/capture-parse-wikilink-task-inserted.json" | inject_parse_grammar
+    elif [[ "${draft}" == "x=build1~" ]]; then
+      python3 - "${fixtures_dir}/pomodoro-past-parse-segment-tail.json" "${draft}" <<'PY'
+import json, sys
+from pathlib import Path
+
+response = json.loads(Path(sys.argv[1]).read_text())
+draft = sys.argv[2]
+response["input"] = draft
+response["body"] = draft
+cursor = len(draft.encode("utf-8"))
+response["spans"] = [
+    {"start": 0, "end": cursor - 1, "kind": "pomodoro_past"},
+    {"start": cursor - 1, "end": cursor, "kind": "pomodoro_past_segment"},
+]
+response["pomodoro_past"]["raw"] = draft
+print(json.dumps(response, separators=(",", ":")))
+PY
     elif [[ "${draft}" == "x=2~" ]]; then
       cat "${fixtures_dir}/pomodoro-past-parse-segment-tail.json"
     elif [[ "${draft}" == "x=2~3" ]]; then
@@ -660,6 +677,19 @@ PY
         cat "${fixtures_dir}/task-type-parse-midline.json" | inject_parse_grammar
       elif [[ "${draft}" == "jot idea #" ]]; then
         cat "${fixtures_dir}/task-type-parse-incomplete-marker.json" | inject_parse_grammar
+      elif [[ "${draft}" == *$'\n#' ]]; then
+        python3 - "${fixtures_dir}/task-type-parse-hash-item-start.json" "${draft}" <<'PY' | inject_parse_grammar
+import json, sys
+from pathlib import Path
+
+response = json.loads(Path(sys.argv[1]).read_text())
+draft = sys.argv[2]
+response["input"] = draft
+response["body"] = draft
+cursor = len(draft.encode("utf-8"))
+response["spans"] = [{"start": cursor - 1, "end": cursor, "kind": "task_type"}]
+print(json.dumps(response, separators=(",", ":")))
+PY
       elif [[ "${draft}" == "#" ]]; then
         cat "${fixtures_dir}/task-type-parse-hash-item-start.json" | inject_parse_grammar
       elif [[ "${draft}" == $'Parent task\n- check the lexer #fi' ]]; then
@@ -3285,7 +3315,15 @@ PY
       start=0
       end=${#draft}
       subject="new"
-      if [[ "${draft}" == '#fixs'* || "${draft}" == *' #fixs' ]]; then
+      if [[ "${draft}" == '#q' || "${draft}" == *' #q' ]]; then
+        query="q"
+        start=0
+        end=2
+        if [[ "${draft}" == *' #q' ]]; then
+          start=$(( ${#draft} - 2 ))
+          end=${#draft}
+        fi
+      elif [[ "${draft}" == '#fixs'* || "${draft}" == *' #fixs' ]]; then
         query="fixs"
         start=0
         end=5

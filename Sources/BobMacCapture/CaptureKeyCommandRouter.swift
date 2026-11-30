@@ -666,6 +666,14 @@ struct CaptureKeyCommandRouter {
             return pickerCommand(for: event, modifiers: modifiers, context: context)
         }
 
+        // An input method owns the editor's keys while marked text is active.
+        // Modal and picker routes above still get first dispatch; a completion
+        // menu must not consume Escape before the input method can cancel its
+        // composition.
+        if context.editorHasMarkedText {
+            return nil
+        }
+
         // A fast second key undoes whatever the first key did and types
         // one literal (`=` or `.`). Checked before the opener restores and
         // every other editor path.

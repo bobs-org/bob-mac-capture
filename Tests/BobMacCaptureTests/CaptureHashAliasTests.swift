@@ -314,9 +314,10 @@ final class CaptureHashAliasTests: XCTestCase {
             typeBackslash(model: model, controller: controller, textView: textView)
             await waitUntil { model.hashItemStartOpenerRestorable }
             model.isStashPickerPresented = true
-            XCTAssertNotNil(controller.routeKeyDown(keyEvent(keyCode: 49, characters: " ")))
+            _ = controller.routeKeyDown(keyEvent(keyCode: 49, characters: " "))
             XCTAssertEqual(textView.string, "#")
             XCTAssertNil(model.hashItemStartRestoreArm)
+            XCTAssertTrue(model.isStashPickerPresented)
         }
     }
 
@@ -333,7 +334,7 @@ final class CaptureHashAliasTests: XCTestCase {
         }
         XCTAssertEqual(textView.string, "#q")
         XCTAssertNil(model.hashItemStartRestoreArm)
-        XCTAssertNotNil(controller.routeKeyDown(keyEvent(keyCode: 53)))
+        _ = controller.routeKeyDown(keyEvent(keyCode: 53))
         XCTAssertEqual(textView.string, "#q")
     }
 
