@@ -665,7 +665,20 @@ PY
       # rewrite submits instead of hitting the old-bob ~ warning.
       cat "${fixtures_dir}/pomodoro-past-parse-segment-index.json"
     elif [[ "${FAKE_BOB_TASK_TYPE_CHOOSER:-}" == "1" ]]; then
-      if [[ "${draft}" == "#f" ]]; then
+      if [[ "${draft}" == "#q" ]]; then
+        python3 - "${fixtures_dir}/task-type-parse-leading-short.json" "${draft}" <<'PY' | inject_parse_grammar
+import json, sys
+from pathlib import Path
+
+response = json.loads(Path(sys.argv[1]).read_text())
+draft = sys.argv[2]
+response["input"] = draft
+response["body"] = draft
+cursor = len(draft.encode("utf-8"))
+response["spans"] = [{"start": 0, "end": cursor, "kind": "task_type"}]
+print(json.dumps(response, separators=(",", ":")))
+PY
+      elif [[ "${draft}" == "#f" ]]; then
         cat "${fixtures_dir}/task-type-parse-leading-short.json" | inject_parse_grammar
       elif [[ "${draft}" == "#fix Fix it" ]]; then
         cat "${fixtures_dir}/task-type-parse-leading.json" | inject_parse_grammar
