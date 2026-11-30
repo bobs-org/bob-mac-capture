@@ -250,7 +250,7 @@ The agenda UI behind the store above is described in [Idle agenda](idle-agenda.m
   After space or tab, `=` opens Links To; Space restores `= `, Escape restores
   `=`, and Undo restores the prior draft. Spaced `-` stays literal. At a
   first-level Work Log bullet under `x`/`x=`, `.` becomes `*` without holding
-  later edits, so fast `..` still types one literal. In past `x=` tokens,
+  later edits (or `x .` → `x *`), so fast `..` still types one literal. In past `x=` tokens,
   `-`/`.` map to
   `~` (`x=2-`, `x=build1.`). Close-slot `x`/`s` become `!`/`*`; otherwise
   literal. `=XS` starts a Pomodoro. The past-segment `-`, glued `x=` `.`, and
@@ -418,7 +418,7 @@ a leading number is always a task number, so `- 1 fixed 3 bugs` needs no escape
 (to log text that starts with a number, number every bullet). Numbered entries
 get a cyan index chip matching the card's new entry line, while positional
 entries get none. Text on the `x` line itself still takes an inline entry
-(`x wired the lexer` logs to task 1): it shows the bullet to write instead. A trailing `~<K>` drop list on a whole-item start (`=~2`, `=3~2,4`,
+(`x wired the lexer` logs to task 1; `x *` logs to all): it shows the bullet to write instead. A trailing `~<K>` drop list on a whole-item start (`=~2`, `=3~2,4`,
 `=bugs~2`) starts the next session without those numbered queued Task Links,
 using the numbers the start card shows. The
 dedicated close preview shows Bob's session timing, task transitions, Work Log entries
