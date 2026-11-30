@@ -94,6 +94,8 @@ public final class WalkAttentionStore: ObservableObject {
 
     /// The panel reports visibility through CapturePanelModel. On show,
     /// reuse a fresh cache; dirty, missing, or 60-second-old data refreshes.
+    /// Hidden vault events only mark the marks dirty; the next show refreshes
+    /// (decisions:hidden-walk-marks-refresh-on-show).
     public func panelVisibilityDidChange(_ visible: Bool) {
         guard visible != isPanelVisible else {
             return
@@ -102,19 +104,24 @@ public final class WalkAttentionStore: ObservableObject {
         if visible {
             cancelDebounce()
             refresh(reason: .show)
-        } else if dirty, debounceTask != nil {
-            // A pending event is now hidden; use the hidden trailing delay.
-            scheduleVaultRefresh()
+        } else {
+            // Lazy hidden panel: drop any pending visible trailing scan;
+            // the dirty flag survives until the next show.
+            cancelDebounce()
         }
     }
 
     /// Feeds a watcher batch to the agenda's exact relevance filter, then
-    /// applies the visible/hidden trailing debounce for this whole-vault scan.
+    /// debounces this whole-vault scan while visible. While hidden the batch
+    /// only marks the marks dirty; the next show refreshes.
     public func vaultDidChange(_ batch: VaultChangeBatch) {
         guard CaptureAgendaRefreshFilter.isRelevant(batch, vaultRoot: vaultRootPath) else {
             return
         }
         dirty = true
+        guard isPanelVisible else {
+            return
+        }
         scheduleVaultRefresh()
     }
 

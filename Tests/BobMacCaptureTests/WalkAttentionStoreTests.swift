@@ -89,6 +89,9 @@ final class WalkAttentionStoreTests: XCTestCase {
         let store = try makeStore(recordURL: recordURL, debounce: 0.3)
         store.refresh(reason: .launch)
         await waitUntil { store.status == .ready }
+        store.panelVisibilityDidChange(true)
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(recordedInvocations(recordURL).count, 1)
 
         store.vaultDidChange(VaultChangeBatch(paths: ["/vault/.git/index"]))
         try? await Task.sleep(nanoseconds: 100_000_000)
@@ -100,6 +103,33 @@ final class WalkAttentionStoreTests: XCTestCase {
         await waitUntil { self.recordedInvocations(recordURL).count == 2 }
         try? await Task.sleep(nanoseconds: 400_000_000)
         XCTAssertEqual(recordedInvocations(recordURL).count, 2)
+    }
+
+    func testHiddenVaultChangesStayDirtyUntilShow() async throws {
+        let recordURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let store = try makeStore(recordURL: recordURL, debounce: 0.05)
+        store.refresh(reason: .launch)
+        await waitUntil { store.status == .ready }
+        XCTAssertEqual(recordedInvocations(recordURL).count, 1)
+
+        // Hidden: relevant vault events mark dirty but spawn no scan.
+        store.vaultDidChange(VaultChangeBatch(paths: ["/vault/Projects/a.md"]))
+        try? await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertEqual(recordedInvocations(recordURL).count, 1)
+
+        // Show refreshes the dirty cache exactly once.
+        store.panelVisibilityDidChange(true)
+        await waitUntil { self.recordedInvocations(recordURL).count == 2 }
+        await waitUntil { store.status == .ready }
+
+        // Hiding drops a pending visible scan; the next show refreshes once.
+        store.vaultDidChange(VaultChangeBatch(paths: ["/vault/Projects/b.md"]))
+        store.panelVisibilityDidChange(false)
+        try? await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertEqual(recordedInvocations(recordURL).count, 2)
+        store.panelVisibilityDidChange(true)
+        await waitUntil { self.recordedInvocations(recordURL).count == 3 }
     }
 
     func testFailureKeepsLastGoodSameDaySnapshot() async throws {

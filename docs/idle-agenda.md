@@ -54,7 +54,8 @@ The walks request has its own Bob process lane, so it does not delay the agenda.
 The app prefetches it after the agenda request, reuses fresh cached marks on show,
 and refreshes on show when dirty, never fetched, or at least 60 seconds old. Relevant
 vault changes use the agenda's filter and a trailing delay of 2 seconds while the
-panel is visible or 10 seconds while hidden. Submit, wake, unlock, day or clock
+panel is visible; while hidden they only mark the marks dirty and the next show
+refreshes. Submit, wake, unlock, day or clock
 change, and Recheck Bob refresh immediately. A failed refresh keeps the last good
 same-day marks; Settings reports the error. Older Bob versions without `walks` show
 no marks and report "Upgrade bob for walk marks" in Settings.

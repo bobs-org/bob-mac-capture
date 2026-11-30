@@ -16,7 +16,10 @@ public enum WalkAttentionRefreshPolicy {
     public static let showStaleAfter: TimeInterval = 60
     /// Trailing debounce after a relevant vault event while visible.
     public static let visibleDebounce: TimeInterval = 2
-    /// Trailing debounce after a relevant vault event while hidden.
+    /// Retained for compatibility. `WalkAttentionStore` is lazy while hidden
+    /// (decisions:hidden-walk-marks-refresh-on-show): hidden vault events only
+    /// mark the marks dirty and the next show refreshes, so no hidden trailing
+    /// scan is scheduled.
     public static let hiddenDebounce: TimeInterval = 10
 
     /// True when showing the panel must spawn a refresh: the cache is
