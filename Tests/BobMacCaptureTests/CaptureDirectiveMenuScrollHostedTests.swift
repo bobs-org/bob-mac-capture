@@ -31,11 +31,20 @@ final class CaptureDirectiveMenuScrollHostedTests: XCTestCase {
         defer { harness.window.orderOut(nil) }
         assertMenuOwnsTop(harness)
         let outer = try XCTUnwrap(scrollPair(in: harness.window)?.outer)
+        let errorMessage = try XCTUnwrap(harness.model.errorMessage)
 
         harness.model.dismissCompletion()
+        XCTAssertNil(harness.model.completionResponse)
+        XCTAssertEqual(harness.model.errorMessage, errorMessage)
         XCTAssertTrue(
             wait(in: harness.window) {
-                return outer.documentVisibleRect.minY > 0.5
+                guard case nil = self.scrollPair(in: harness.window),
+                    let document = outer.documentView
+                else {
+                    return false
+                }
+                return outer.documentVisibleRect.minY <= 0.5
+                    && document.frame.height <= outer.contentView.bounds.height + 1
             }, diagnostics(harness, outer: outer))
     }
 
