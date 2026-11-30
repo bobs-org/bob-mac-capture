@@ -724,9 +724,10 @@ struct CaptureAgendaRowView: View {
 
     private var bottomPad: CGFloat {
         switch row.kind {
-        case .title, .headline, .dayRibbon, .groupHeader, .planBudget, .calendarHeader, .snoozedHeader:
+        case .title, .headline, .groupHeader, .planBudget, .calendarHeader, .snoozedHeader:
             return CGFloat(CaptureAgendaLayoutMetrics.headerBottomSpacing)
-        case .stateLine, .strip, .calendarRail:
+        case .dayRibbon, .stateLine, .strip, .calendarRail:
+            // The day ribbon's pinned heights are the row totals.
             return 0
         case .multiOpenWarning, .sessionNote, .taskHeadline, .ledgerNote,
              .childLine, .logHeader, .logEntry, .warning, .duplicate,

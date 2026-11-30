@@ -51,6 +51,14 @@ final class CaptureAgendaRowMeasurer {
         role: CaptureAgendaRole,
         at width: CGFloat
     ) -> CGFloat {
+        if row.kind == .dayRibbon {
+            // Pinned heights are the row totals; the measurer never
+            // sees the ribbon model, only the fallback text.
+            if row.accessoryText == nil {
+                return CGFloat(CaptureAgendaLayoutMetrics.dayRibbonCompactHeight)
+            }
+            return CGFloat(CaptureAgendaLayoutMetrics.dayRibbonFullHeight)
+        }
         // The no-op expand keeps the measured tree identical to the
         // rendered one: chips measure as buttons, never as plain text.
         let content = CaptureAgendaRowView(
