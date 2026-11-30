@@ -247,18 +247,18 @@ The agenda UI behind the store above is described in [Idle agenda](idle-agenda.m
   restores the literal post-key draft, including `.` and `,`. An unchanged key (for example bare
   `@route:` or whole-item `^`) types literally; its picker opens as usual.
   This gesture needs a bob build that implements `switch_block_id_separator`.
-  After a space or tab, `=` aliases `~` only where Bob reports the Links To
-  picker. On an empty filter, Space restores `= ` and Escape `=`; the caret
-  follows and the picker closes. Undo restores the `~` draft, then the `=`.
-  Spaced `-`/`.` stays literal; in past `x=` tokens,
-  both map to `~` (`x=2-`, `x=build1.`). Close-slot `x`/`s` become `!`/`*`; otherwise
-  literal. `=XS` starts a Pomodoro. These aliases hold later edits and Return until
-  Bob replies, then replay them. On timeout, the key
-  stays literal, edits replay, and Return drops with
+  After space or tab, `=` opens Links To; Space restores `= `, Escape restores
+  `=`, and Undo restores the prior draft. Spaced `-` stays literal. At a
+  first-level Work Log bullet under `x`/`x=`, `.` becomes `*` without holding
+  later edits, so fast `..` still types one literal. In past `x=` tokens,
+  `-`/`.` map to
+  `~` (`x=2-`, `x=build1.`). Close-slot `x`/`s` become `!`/`*`; otherwise
+  literal. `=XS` starts a Pomodoro. The past-segment `-`, glued `x=` `.`, and
+  close-slot `x`/`s` aliases hold later edits and Return until Bob replies,
+  then replay them. On timeout, the key stays literal, edits replay, and Return drops with
   “Bob did not answer; press Return again”. Old bob stays literal with update hint.
-  After bare `~`/`~~`, `=` uses this lane to flip direction and open its
-  picker. A glued `~`/`=` at a complete relation token flips in place; after a
-  label, only `~` flips (`=` is label text).
+  After bare `~`/`~~`, `=` flips direction and opens the picker. Glued `~`/`=` flips
+  a complete relation token; after a label, only `~` flips (`=` is text).
   After `@route`, `.`/`;` keep their `^`/`:` Block ID aliases; sealed
   first-level `- .`/`- ;` keeps Move, and `- ^.` makes `- ^^`. After body
   text plus space/tab, `.` gives `@` where Bob opens route completion unless
