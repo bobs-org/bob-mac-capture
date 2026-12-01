@@ -68,7 +68,7 @@ public struct BobEnvironmentBuilder: Sendable {
     ) -> [String] {
         let pathsFile = etcDirectory.appendingPathComponent("paths", isDirectory: false)
         let pathsDirectory = etcDirectory.appendingPathComponent("paths.d", isDirectory: true)
-        let pathFiles = (try? fileManager.contentsOfDirectory(
+        let pathFiles: [URL] = (try? fileManager.contentsOfDirectory(
             at: pathsDirectory,
             includingPropertiesForKeys: [.isRegularFileKey],
             options: []
@@ -81,7 +81,7 @@ public struct BobEnvironmentBuilder: Sendable {
             }
             .sorted { $0.lastPathComponent < $1.lastPathComponent } ?? []
 
-        return ([pathsFile] + pathFiles).flatMap { file in
+        return ([pathsFile] + pathFiles).flatMap { file -> [String] in
             guard let contents = try? String(contentsOf: file, encoding: .utf8) else {
                 return []
             }
