@@ -22,29 +22,26 @@ extension CapturePanelLayout {
 /// fixed at open from the full choice state, so filtering or collapsing
 /// never resizes the panel. The transient reason editor alone adds height.
 struct CapturePullInChoiceHeightPolicy: Equatable {
-    var sectionCount: Int
-    var captionSectionCount: Int
-    var foldRowCount: Int
-    var rowCount: Int
+    struct SectionLayout: Equatable {
+        var headerHeight: CGFloat
+        var hasFold: Bool
+        var rowCount: Int
+    }
+
+    var sectionLayouts: [SectionLayout]
     var hasContextLine: Bool
     var hasActiveReasonEditor = false
     var displayScale: CGFloat = 1
 
     init(
-        sectionCount: Int,
-        foldRowCount: Int,
-        rowCount: Int,
+        sectionLayouts: [SectionLayout],
         hasContextLine: Bool,
         hasActiveReasonEditor: Bool = false,
-        captionSectionCount: Int = 0,
         displayScale: CGFloat = 1,
         recallBandHeight: CGFloat = 0,
         linkBandHeight: CGFloat = 0
     ) {
-        self.sectionCount = sectionCount
-        self.captionSectionCount = captionSectionCount
-        self.foldRowCount = foldRowCount
-        self.rowCount = rowCount
+        self.sectionLayouts = sectionLayouts
         self.hasContextLine = hasContextLine
         self.hasActiveReasonEditor = hasActiveReasonEditor
         self.displayScale = displayScale
@@ -57,35 +54,45 @@ struct CapturePullInChoiceHeightPolicy: Equatable {
         recallBandHeight: CGFloat = 0,
         linkBandHeight: CGFloat = 0
     ) {
-        let sections = choice.sections
-        let folds = sections.filter { $0.foldText != nil }.count
+        let layouts = choice.sections.map { section in
+            SectionLayout(
+                headerHeight: section.headerHeight,
+                hasFold: section.foldText != nil,
+                rowCount: section.rows.count + section.requirementRows.count
+            )
+        }
         let hasContext = choice.contextText != nil || choice.planBudget != nil
         self.init(
-            sectionCount: sections.count,
-            foldRowCount: folds,
-            rowCount: choice.rows.count,
+            sectionLayouts: layouts,
             hasContextLine: hasContext,
             hasActiveReasonEditor: choice.activeReasonKey != nil,
-            captionSectionCount: sections.filter { $0.caption != nil }.count,
             displayScale: displayScale,
             recallBandHeight: recallBandHeight,
             linkBandHeight: linkBandHeight
         )
     }
 
+    var totalRowCount: Int {
+        sectionLayouts.reduce(0) { $0 + $1.rowCount }
+    }
+
+    var bandHeight: CGFloat {
+        (hasActiveReasonEditor ? CapturePanelLayout.pullInReasonFieldHeight : 0)
+            + recallBandHeight
+            + linkBandHeight
+    }
+
+    var baseContentHeight: CGFloat {
+        CapturePanelLayout.pullInListPadding * 2
+            + sectionLayouts.reduce(0) { acc, layout in
+                acc + layout.headerHeight
+                    + (layout.hasFold ? CapturePanelLayout.pullInFoldRowHeight : 0)
+                    + CGFloat(layout.rowCount) * CapturePanelLayout.pullInRowHeight
+            }
+    }
+
     var listContentHeight: CGFloat {
-        roundedToPixel(
-            CapturePanelLayout.pullInListPadding * 2
-                + CGFloat(sectionCount) * CapturePanelLayout.pullInSectionHeaderHeight
-                + CGFloat(captionSectionCount)
-                * (CapturePanelLayout.pullInKeepMovingHeaderHeight
-                    - CapturePanelLayout.pullInSectionHeaderHeight)
-                + CGFloat(foldRowCount) * CapturePanelLayout.pullInFoldRowHeight
-                + CGFloat(rowCount) * CapturePanelLayout.pullInRowHeight
-                + (hasActiveReasonEditor ? CapturePanelLayout.pullInReasonFieldHeight : 0)
-                + recallBandHeight
-                + linkBandHeight
-        )
+        roundedToPixel(baseContentHeight + bandHeight)
     }
 
     /// `USED BEFORE` recall band height, added while the band is visible.
@@ -95,30 +102,42 @@ struct CapturePullInChoiceHeightPolicy: Equatable {
     /// recall band in its slot, so the two heights never add together.
     var linkBandHeight: CGFloat = 0
 
+    /// Height of the list's leading prefix through `target` rows, in display
+    /// order: padding plus every header and fold met along the way plus rows.
+    /// When the content holds fewer rows than the target, this is the whole
+    /// base content (without bands).
+    func walkBaseHeight(through target: Int) -> CGFloat {
+        var remaining = target
+        var height = CapturePanelLayout.pullInListPadding * 2
+        for layout in sectionLayouts {
+            height += layout.headerHeight
+            if layout.hasFold {
+                height += CapturePanelLayout.pullInFoldRowHeight
+            }
+            let take = min(remaining, layout.rowCount)
+            height += CGFloat(take) * CapturePanelLayout.pullInRowHeight
+            remaining -= take
+            if remaining <= 0 {
+                break
+            }
+        }
+        return height
+    }
+
     var maxListHeight: CGFloat {
-        roundedToPixel(
-            CapturePanelLayout.pullInListPadding * 2
-                + CapturePanelLayout.pullInSectionHeaderHeight
-                + (captionSectionCount > 0
-                    ? CapturePanelLayout.pullInKeepMovingHeaderHeight
-                        - CapturePanelLayout.pullInSectionHeaderHeight
-                    : 0)
-                + CGFloat(CapturePanelLayout.pullInMaxVisibleRows)
-                * CapturePanelLayout.pullInRowHeight
-        )
+        if totalRowCount <= CapturePanelLayout.pullInMaxVisibleRows {
+            return listContentHeight
+        }
+        return roundedToPixel(
+            walkBaseHeight(through: CapturePanelLayout.pullInMaxVisibleRows))
     }
 
     var minListHeight: CGFloat {
-        roundedToPixel(
-            CapturePanelLayout.pullInListPadding * 2
-                + CapturePanelLayout.pullInSectionHeaderHeight
-                + (captionSectionCount > 0
-                    ? CapturePanelLayout.pullInKeepMovingHeaderHeight
-                        - CapturePanelLayout.pullInSectionHeaderHeight
-                    : 0)
-                + CGFloat(CapturePanelLayout.pullInMinVisibleRows)
-                * CapturePanelLayout.pullInRowHeight
-        )
+        if totalRowCount <= CapturePanelLayout.pullInMinVisibleRows {
+            return listContentHeight
+        }
+        return roundedToPixel(
+            walkBaseHeight(through: CapturePanelLayout.pullInMinVisibleRows))
     }
 
     var listViewportHeight: CGFloat {
@@ -858,15 +877,7 @@ struct CapturePullInSectionHeader: View {
     }
 
     private var headerHeight: CGFloat {
-        if section.isRequirement {
-            if section.caption != nil || section.requirementHistory != nil {
-                return CapturePanelLayout.pullInKeepMovingHeaderHeight
-            }
-            return CapturePanelLayout.pullInSectionHeaderHeight
-        }
-        return section.caption == nil
-            ? CapturePanelLayout.pullInSectionHeaderHeight
-            : CapturePanelLayout.pullInKeepMovingHeaderHeight
+        section.headerHeight
     }
 
     private var headerAccessibilityLabel: String {

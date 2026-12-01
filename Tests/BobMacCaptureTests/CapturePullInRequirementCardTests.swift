@@ -302,4 +302,205 @@ final class CapturePullInRequirementCardTests: XCTestCase {
             router.command(
                 for: event(7, [.control, .shift]), context: context), .beginPullInCancel)
     }
+
+    private func makeHandOffRow(key: String, n: Int, text: String) -> CapturePullInChoiceRow {
+        let offer = TaskCompleteUnblocked(
+            notePath: "sase.md", blockID: "task-\(n)", line: n, text: text,
+            previousStatusSymbol: "?", previousStatusName: "Blocked",
+            statusSymbol: " ", statusName: "Ready",
+            notLinked: "not_selected",
+            offer: TaskCompleteOffer(
+                key: key, n: n, group: "hand_off",
+                destination: TaskCompleteOfferDestination(dayFile: "20261013.md")))
+        return CapturePullInChoiceRow(
+            offerRow: offer, blockedRow: nil, group: "hand_off", project: nil)
+    }
+
+    func testRequirementRowsCountTowardViewportMixedCard() {
+        let padding = CapturePanelLayout.pullInListPadding
+        let tall = CapturePanelLayout.pullInKeepMovingHeaderHeight
+        let header = CapturePanelLayout.pullInSectionHeaderHeight
+        let row = CapturePanelLayout.pullInRowHeight
+        let r1 = makeReq(
+            key: "r1", n: 1, owner: Self.ownerA, path: "1", depth: 1,
+            text: "Alpha")
+        let r2 = makeReq(
+            key: "r2", n: 2, owner: Self.ownerA, path: "2", depth: 1,
+            text: "Beta")
+        let group = makeGroup(ownerKey: Self.ownerA, ownerText: "Ship", rows: [r1, r2])
+        let ordinary = [
+            makeHandOffRow(key: "h1", n: 1, text: "Task one"),
+            makeHandOffRow(key: "h2", n: 2, text: "Task two"),
+        ]
+        let state = makeState(reqRows: [r1, r2], groups: [group], ordinary: ordinary)
+        XCTAssertEqual(state.sections.count, 2)
+        let policy = CapturePullInChoiceHeightPolicy(choice: state)
+        let expected = 2 * padding + tall + header + 4 * row
+        XCTAssertEqual(policy.listContentHeight, expected, accuracy: 0.001)
+        XCTAssertEqual(policy.listViewportHeight, expected, accuracy: 0.001)
+    }
+
+    func testRequirementOnlyCardShowsEveryRow() {
+        let padding = CapturePanelLayout.pullInListPadding
+        let tall = CapturePanelLayout.pullInKeepMovingHeaderHeight
+        let row = CapturePanelLayout.pullInRowHeight
+        let rows = (1...3).map { n in
+            makeReq(
+                key: "r\(n)", n: n, owner: Self.ownerA, path: "\(n)", depth: 1,
+                text: "Task \(n)")
+        }
+        let group = makeGroup(ownerKey: Self.ownerA, ownerText: "Ship", rows: rows)
+        let state = makeState(reqRows: rows, groups: [group])
+        let policy = CapturePullInChoiceHeightPolicy(choice: state)
+        let expected = 2 * padding + tall + 3 * row
+        XCTAssertEqual(policy.listContentHeight, expected, accuracy: 0.001)
+        XCTAssertEqual(policy.listViewportHeight, expected, accuracy: 0.001)
+    }
+
+    func testHistoryOnlyRequirementHeaderIsTall() {
+        let tall = CapturePanelLayout.pullInKeepMovingHeaderHeight
+        let padding = CapturePanelLayout.pullInListPadding
+        let row = CapturePanelLayout.pullInRowHeight
+        let req = makeReq(
+            key: "r1", n: 1, owner: Self.ownerA, path: "1", depth: 1,
+            text: "Scope")
+        let group = makeGroup(
+            ownerKey: Self.ownerA, ownerText: "Ship", rows: [req],
+            why: "", history: "Filed yesterday")
+        let state = makeState(reqRows: [req], groups: [group])
+        let section = state.sections.first
+        XCTAssertNil(section?.caption)
+        XCTAssertNotNil(section?.requirementHistory)
+        XCTAssertEqual(section?.headerHeight, tall)
+        let policy = CapturePullInChoiceHeightPolicy(choice: state)
+        XCTAssertEqual(policy.listContentHeight, 2 * padding + tall + row, accuracy: 0.001)
+    }
+
+    func testWalkCapShowsFirstSixRows() {
+        let padding = CapturePanelLayout.pullInListPadding
+        let tall = CapturePanelLayout.pullInKeepMovingHeaderHeight
+        let header = CapturePanelLayout.pullInSectionHeaderHeight
+        let row = CapturePanelLayout.pullInRowHeight
+        let req3 = (1...3).map { n in
+            makeReq(
+                key: "r\(n)", n: n, owner: Self.ownerA, path: "\(n)", depth: 1,
+                text: "Req \(n)")
+        }
+        let group3 = makeGroup(ownerKey: Self.ownerA, ownerText: "Ship", rows: req3)
+        let offers3 = (1...3).map { n in
+            makeHandOffRow(key: "h\(n)", n: n, text: "Task \(n)")
+        }
+        let six = makeState(reqRows: req3, groups: [group3], ordinary: offers3)
+        let sixPolicy = CapturePullInChoiceHeightPolicy(choice: six)
+        let sixContent = 2 * padding + tall + header + 6 * row
+        XCTAssertEqual(sixPolicy.listContentHeight, sixContent, accuracy: 0.001)
+        XCTAssertEqual(sixPolicy.listViewportHeight, sixContent, accuracy: 0.001)
+
+        let req4 = (1...4).map { n in
+            makeReq(
+                key: "r\(n)", n: n, owner: Self.ownerA, path: "\(n)", depth: 1,
+                text: "Req \(n)")
+        }
+        let group4 = makeGroup(ownerKey: Self.ownerA, ownerText: "Ship", rows: req4)
+        let offers4 = (1...4).map { n in
+            makeHandOffRow(key: "h\(n)", n: n, text: "Task \(n)")
+        }
+        let eight = makeState(reqRows: req4, groups: [group4], ordinary: offers4)
+        let eightPolicy = CapturePullInChoiceHeightPolicy(choice: eight)
+        let eightViewport = 2 * padding + tall + 4 * row + header + 2 * row
+        XCTAssertEqual(eightPolicy.listViewportHeight, eightViewport, accuracy: 0.001)
+        let minPrefix = 2 * padding + tall + 2 * row
+        XCTAssertEqual(eightPolicy.minListHeight, minPrefix, accuracy: 0.001)
+    }
+
+    func testPolicyStaysFixedAcrossFilterCollapseAndFolds() {
+        let parent = makeReq(
+            key: "p", n: 1, owner: Self.ownerA, path: "1", depth: 1,
+            text: "Parent", pending: 1)
+        let child = makeReq(
+            key: "c", n: 2, owner: Self.ownerA, path: "1.1", depth: 2,
+            text: "Child")
+        let group = makeGroup(
+            ownerKey: Self.ownerA, ownerText: "Ship", rows: [parent, child])
+        let ordinary = [makeHandOffRow(key: "h1", n: 1, text: "Task one")]
+        let open = makeState(reqRows: [parent, child], groups: [group], ordinary: ordinary)
+        let openPolicy = CapturePullInChoiceHeightPolicy(choice: open)
+
+        var filtered = open
+        filtered.updateFilter("zzz")
+        XCTAssertEqual(CapturePullInChoiceHeightPolicy(choice: filtered), openPolicy)
+
+        var collapsed = open
+        if let section = collapsed.sections.first {
+            collapsed.toggleGroup(section.id)
+        }
+        XCTAssertEqual(CapturePullInChoiceHeightPolicy(choice: collapsed), openPolicy)
+
+        var dropped = open
+        dropped.beginRequirementDrop(parent.offer.key)
+        dropped.updateReasonText("No longer needed")
+        dropped.confirmRequirementDrop()
+        let droppedVisible = dropped.sections.flatMap { dropped.visibleRequirementRows(in: $0) }
+        XCTAssertEqual(Set(droppedVisible.map(\.offer.key)), [parent.offer.key])
+        XCTAssertEqual(dropped.sections.flatMap(\.requirementRows).count, 2)
+        XCTAssertEqual(CapturePullInChoiceHeightPolicy(choice: dropped), openPolicy)
+
+        var carried = open
+        carried.stageRequirementCarry(parent.offer.key)
+        let carriedVisible = carried.sections.flatMap { carried.visibleRequirementRows(in: $0) }
+        XCTAssertEqual(Set(carriedVisible.map(\.offer.key)), [parent.offer.key])
+        XCTAssertEqual(CapturePullInChoiceHeightPolicy(choice: carried), openPolicy)
+    }
+
+    func testListContentMatchesDrawnRows() {
+        let padding = CapturePanelLayout.pullInListPadding
+        let row = CapturePanelLayout.pullInRowHeight
+        let r1 = makeReq(
+            key: "r1", n: 1, owner: Self.ownerA, path: "1", depth: 1,
+            text: "Alpha")
+        let r2 = makeReq(
+            key: "r2", n: 2, owner: Self.ownerA, path: "2", depth: 1,
+            text: "Beta")
+        let group = makeGroup(ownerKey: Self.ownerA, ownerText: "Ship", rows: [r1, r2])
+        let ordinary = [
+            makeHandOffRow(key: "h1", n: 1, text: "Task one"),
+            makeHandOffRow(key: "h2", n: 2, text: "Task two"),
+        ]
+        let state = makeState(reqRows: [r1, r2], groups: [group], ordinary: ordinary)
+        let policy = CapturePullInChoiceHeightPolicy(choice: state)
+        let drawn = state.sections.reduce(0) { acc, section in
+            acc + section.headerHeight
+                + (section.foldText != nil ? CapturePanelLayout.pullInFoldRowHeight : 0)
+                + CGFloat(
+                    state.visibleRows(in: section).count
+                        + state.visibleRequirementRows(in: section).count)
+                    * row
+        }
+        XCTAssertEqual(policy.listContentHeight, 2 * padding + drawn, accuracy: 0.001)
+    }
+
+    func testRenderRequirementAndSuccessorCard() throws {
+        let r1 = makeReq(
+            key: "r1", n: 1, owner: Self.ownerA, path: "1", depth: 1,
+            text: "Handles supported input")
+        let r2 = makeReq(
+            key: "r2", n: 2, owner: Self.ownerA, path: "2", depth: 1,
+            text: "Preserves obsolete output")
+        let group = makeGroup(ownerKey: Self.ownerA, ownerText: "Ship parser", rows: [r1, r2])
+        let ordinary = [
+            makeHandOffRow(key: "h1", n: 1, text: "Hand off one"),
+            makeHandOffRow(key: "h2", n: 2, text: "Hand off two"),
+        ]
+        let choice = makeState(reqRows: [r1, r2], groups: [group], ordinary: ordinary)
+        let model = CapturePanelModel()
+        let view = CapturePullInChoiceCard(model: model, choice: choice, previewMode: true)
+            .padding(12)
+        for width in [CGFloat(420), CGFloat(760)] {
+            for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+                try RenderFixtureWriter.write(
+                    view, name: "requirement-and-successor-pull-in-\(Int(width))", width: width,
+                    appearance: appearance)
+            }
+        }
+    }
 }

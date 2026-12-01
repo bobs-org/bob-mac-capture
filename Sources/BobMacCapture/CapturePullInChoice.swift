@@ -1,4 +1,5 @@
 import CaptureCore
+import CoreGraphics
 import Foundation
 
 /// Maps Bob's pull-in glyph keys to SF Symbols. Unknown keys are a
@@ -531,6 +532,21 @@ struct CapturePullInChoiceSection: Equatable, Identifiable {
     /// requirement rows, not ordinary offers.
     var selectableRequirementCount: Int {
         requirementRows.filter(\.isSelectable).count
+    }
+
+    /// Single source of truth for the section header height. Requirement
+    /// sections are tall when `caption` or `requirementHistory` is present;
+    /// ordinary sections are tall when `caption` is present.
+    var headerHeight: CGFloat {
+        if isRequirement {
+            if caption != nil || requirementHistory != nil {
+                return CapturePanelLayout.pullInKeepMovingHeaderHeight
+            }
+            return CapturePanelLayout.pullInSectionHeaderHeight
+        }
+        return caption == nil
+            ? CapturePanelLayout.pullInSectionHeaderHeight
+            : CapturePanelLayout.pullInKeepMovingHeaderHeight
     }
 
     private var relationWhyFallback: String? {
