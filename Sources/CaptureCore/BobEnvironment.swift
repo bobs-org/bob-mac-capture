@@ -4,31 +4,40 @@ public struct BobEnvironmentBuilder: Sendable {
     public var homeDirectory: String
     public var bobDirectory: String?
     public var currentEnvironment: [String: String]
+    private var registeredSystemPathEntries: [String]
 
     public init(
         homeDirectory: String = FileManager.default.homeDirectoryForCurrentUser.path,
         bobDirectory: String? = nil,
-        currentEnvironment: [String: String] = ProcessInfo.processInfo.environment
+        currentEnvironment: [String: String] = ProcessInfo.processInfo.environment,
+        systemPathEntries: [String]? = nil
     ) {
         self.homeDirectory = homeDirectory
         self.bobDirectory = bobDirectory
         self.currentEnvironment = currentEnvironment
+        self.registeredSystemPathEntries = systemPathEntries ?? Self.systemPathEntries()
     }
 
     public func build() -> [String: String] {
+        var pathEntries = [
+            "/usr/bin",
+            "/bin",
+            "/usr/sbin",
+            "/sbin",
+            "/opt/homebrew/bin",
+            "/usr/local/bin",
+            "\(homeDirectory)/.local/bin",
+            "\(homeDirectory)/.cargo/bin",
+            "\(homeDirectory)/bin",
+        ]
+        var seenPathEntries = Set(pathEntries)
+        for entry in registeredSystemPathEntries where seenPathEntries.insert(entry).inserted {
+            pathEntries.append(entry)
+        }
+
         var environment: [String: String] = [
             "HOME": homeDirectory,
-            "PATH": [
-                "/usr/bin",
-                "/bin",
-                "/usr/sbin",
-                "/sbin",
-                "/opt/homebrew/bin",
-                "/usr/local/bin",
-                "\(homeDirectory)/.local/bin",
-                "\(homeDirectory)/.cargo/bin",
-                "\(homeDirectory)/bin",
-            ].joined(separator: ":"),
+            "PATH": pathEntries.joined(separator: ":"),
             "LANG": currentEnvironment["LANG"] ?? "en_US.UTF-8",
             "LC_CTYPE": currentEnvironment["LC_CTYPE"] ?? "UTF-8",
         ]
@@ -51,6 +60,36 @@ public struct BobEnvironmentBuilder: Sendable {
         }
 
         return environment
+    }
+
+    public static func systemPathEntries(
+        etcDirectory: URL = URL(fileURLWithPath: "/etc"),
+        fileManager: FileManager = .default
+    ) -> [String] {
+        let pathsFile = etcDirectory.appendingPathComponent("paths", isDirectory: false)
+        let pathsDirectory = etcDirectory.appendingPathComponent("paths.d", isDirectory: true)
+        let pathFiles = (try? fileManager.contentsOfDirectory(
+            at: pathsDirectory,
+            includingPropertiesForKeys: [.isRegularFileKey],
+            options: []
+        ))?
+            .filter { file in
+                guard let values = try? file.resourceValues(forKeys: [.isRegularFileKey]) else {
+                    return false
+                }
+                return values.isRegularFile == true
+            }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent } ?? []
+
+        return ([pathsFile] + pathFiles).flatMap { file in
+            guard let contents = try? String(contentsOf: file, encoding: .utf8) else {
+                return []
+            }
+            return contents
+                .components(separatedBy: .newlines)
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty && $0.hasPrefix("/") }
+        }
     }
 
     public static let preservedOverrideKeys: Set<String> = [

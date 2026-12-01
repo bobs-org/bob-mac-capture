@@ -41,8 +41,13 @@ Install a signed `Bob Mac Capture.app` bundle. Source builds (`swift run`, a raw
   - `/opt/homebrew/bin/bob`
   - `/usr/local/bin/bob`
 
-The app never invokes a login shell to find `bob`. A Settings override must be an
-absolute executable path.
+The app never invokes a login shell to find `bob`. Its subprocesses use a fixed `PATH`
+(`/usr/bin`, `/bin`, `/usr/sbin`, `/sbin`, `/opt/homebrew/bin`, `/usr/local/bin`, and
+the home directory's `.local/bin`, `.cargo/bin`, and `bin`), followed by entries from
+`/etc/paths` and regular files in `/etc/paths.d`, the registry macOS login shells read.
+This lets MacTeX and BasicTeX expose `/Library/TeX/texbin/xelatex` to Meeting Notes and
+reference rendering. Newly installed tools appear after relaunch or **Recheck Bob**. A
+Settings override must be an absolute executable path.
 
 Capability contracts for capture, completion, and Refs commands are in [Protocol](protocol.md). Point Settings › Bob › Executable override at an absolute `bob` path when the default search list does not match the install.
 
