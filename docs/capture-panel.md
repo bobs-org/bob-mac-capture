@@ -359,45 +359,46 @@ Second task @bar
 Bob's routed marker syntax works directly in the editor. `@route^block-id` captures an
 ordinary `[ ]` task with a trailing `^block-id` and no Pomodoro task link, while
 `@route:block-id` keeps the Pomodoro-linked next-task behavior. When that existing
-task is Blocked only by its own open prerequisites, Bob drops those links and then
-links; the preview shows a `dropped dependency on …` chip, or `dropped N
-dependencies` when several go. A refused drop — the task's project is blocked, the
+task is Blocked only by its own open prerequisites, Bob drops those links;
+the preview shows a `dropped dependency on …` chip (`dropped N dependencies`
+for several). A refused drop — the task's project is blocked, the
 target is a `^prj`, its Depends-On line needs repair, or several `[scheduled::]`
 fields still block it — keeps the task unlinked and the preview shows Bob's
 not-linked sentence with the promoted prerequisites. `@route:block-id#name`
 targets a named open Pomodoro by slug, and `@route:block-id=<X>` or
-`@route:block-id#name=<X>` atomically starts that session (`<X>` mirrors the
-`se<X>` snippet; empty is 25 minutes). The `=<X>` suffix highlights as its own
+`@route:block-id#name=<X>` atomically starts that session (empty is 25 minutes). The `=<X>` suffix highlights as its own
 `pomodoro_start` span, never offers completion inside the suffix, and keeps
-`#name` completion ranges ending before `=` so accepting a name never erases a
-typed duration. Preview renders Bob's resolved session — selected Pomodoro,
-5-minute-rounded start/end, duration, and created-entry state; conflicts such
-as an already-running session surface as ordinary preview errors. A whole-item `+[N]`/`-[N]` draft adjusts the current Pomodoro instead
-of capturing a task: each unit is 5 minutes (`+5` extends by 25 minutes), the
+`#name` completion ranges ending before `=`. Preview renders Bob's resolved session — selected Pomodoro,
+5-minute-rounded start/end, duration, and created-entry state; an already-running session surfaces as a preview error. A whole-item `+[N]`/`-[N]` draft adjusts the current Pomodoro instead
+of capturing a task: each unit is 5 minutes, the
 count defaults to 1 (a bare `+` is one unit), subtraction clamps at zero and
 reports requested versus applied minutes, and the item must contain only the
 signed count. The `+N` token highlights as its own `pomodoro_adjust` span and
 never offers route or task completion. Preview renders Bob's resolved
-before-to-after timing, signed minute effect, and target line, including in
-mixed drafts; a missing or ambiguous target surfaces Bob's error as an ordinary
-preview failure. A whole-item
+before-to-after timing, signed minute effect, and target line; a missing or ambiguous target surfaces Bob's error as a preview failure. A whole-item
 `++[N]`/`--[N]` draft shifts the whole running session instead of capturing a
-task: each unit is 5 minutes (`++3` moves 15 minutes later), the count defaults
+task: each unit is 5 minutes, the count defaults
 to 1 (a bare `--` is one unit earlier), the duration is unchanged, and the item
 must contain only the operator. The `++N` token highlights as its own
 `pomodoro_shift` span and never offers route or task completion. Preview renders
 Bob's resolved before-to-after timing, minute effect with later/earlier, and
-target line with a double-chevron row, including in mixed drafts; the footer
-says **Shift** and the notification summarizes the same returned shift. A whole-item `=`/`=<X>`
+target line with a double-chevron row; the footer
+says **Shift** and the notification summarizes the returned shift. A whole-item `=`/`=<X>`
 starts the next future Pomodoro instead of capturing a task: empty is 25
 minutes and `<X>` mirrors the `se<X>` snippet, the item must contain only the
 operator, and the `=` token highlights as its own `pomodoro_start` span and
 never offers route or task completion. Preview renders Bob's resolved session,
-day-file destination, and queued Task Links, including in mixed drafts. The
+day-file destination, and queued Task Links, including in mixed drafts. When a
+bare `=` would run into the next open event, Bob fits it before that event
+instead: a teal banner (`FIX fits before Swings!`, `20m, not 25m ·
+Swings! 09:30–09:45`) with a `Full 25m` chip for the escape hatch (`=fix5`),
+a teal fitted duration, and `· fits before …` on the status line and
+notification. Restart and swap cards match; a counted `=5` keeps the orange
+run-past banner. The
 same `=` token
 overrides the running Pomodoro when one is open: `=` / `=<X>` restarts it now
 with fresh `se<X>` timing, and `=name` swaps that Pomodoro in (taking over
-the running ledger unless a timing is given) while the old session returns to
+the running ledger unless timed) while the old session returns to
 first future. Preview renders an orange override banner plus Bob's resolved
 before → after range and demoted row. An override commits only after
 its warning was on screen. Claimed `==` is a retired teaching error. Type `x`, a blank
@@ -414,11 +415,11 @@ for a `- ` bullet and the entry text, numbered or positional, before the
 unchanged close writes it to that task's Work Log; `⌃J` then `Tab`
 nests a `  - …` detail under the entry, `⌃J` then `⇧Tab` starts the next entry,
 and `⌫` on a bare `- ` row deletes it. Bullets are numbered all or none, and
-a leading number is always a task number, so `- 1 fixed 3 bugs` needs no escape
-(to log text that starts with a number, number every bullet). Numbered entries
-get a cyan index chip matching the card's new entry line, while positional
+a leading number is always a task number, so `- 1 fixed 3 bugs` needs no escape.
+Numbered entries
+get a cyan index chip matching the card's entry line, while positional
 entries get none. Text on the `x` line itself still takes an inline entry
-(`x wired the lexer` logs to task 1; `x *` logs to all): it shows the bullet to write instead. A trailing `~<K>` drop list on a whole-item start (`=~2`, `=3~2,4`,
+(`x wired the lexer` logs to task 1; `x *` logs to all). A trailing `~<K>` drop list on a whole-item start (`=~2`, `=3~2,4`,
 `=bugs~2`) starts the next session without those numbered queued Task Links,
 using the numbers the start card shows. The
 dedicated close preview shows Bob's session timing, task transitions, Work Log entries
@@ -435,7 +436,7 @@ Bob matches by exact title (creating it when missing) once body text is present;
 free-standing `#` at an item edge opens the task-type menu instead, with refused names
 shown dimmed and Return a no-op. Named Pomodoros are reached with the whole-item
 `^route:id#name` link instead. The app labels Ensure Next
-versus Set Next/Open from Bob's returned `toggle_behavior`, never by parsing `#` or `!`. The `@route+` parent-task picker (and the vault-wide `+` picker) plus Add block ID prompt are still how a task
+versus Set Next/Open from Bob's `toggle_behavior`, never parsing `#` or `!`. The `@route+` parent-task picker (and the vault-wide `+` picker) plus Add block ID prompt are how a task
 without a block ID becomes selectable. The app does not duplicate those grammar rules; it
 colors the span kinds Bob reports, asks Bob for completion at the real caret, and
 submits the original draft text.

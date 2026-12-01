@@ -1224,6 +1224,213 @@ final class CapturePomodoroStartPresentationTests: XCTestCase {
         XCTAssertEqual(row.displayTitle.text, "Alias Title and code")
     }
 
+    func testDefaultFitDecodesWhenPresentAndAbsent() throws {
+        let summary = try JSONDecoder().decode(
+            PomodoroStartSummary.self,
+            from: Data(
+                """
+                {"start":"0910","end":"0930","duration_minutes":20,"offset_units":0,
+                 "pomodoro_name":"FIX","pomodoro_line":39,"created_pomodoro":false,
+                 "time_range":"(**0910-0930** [t:: 20m])","tasks":[],
+                 "default_fit":{"default_minutes":25,"minutes":20,"full":"=fix5",
+                  "event":{"title":"Swings!","time_range":"0930-0945","line":2,
+                   "off_clock":false}}}
+                """.utf8
+            )
+        )
+        XCTAssertEqual(summary.defaultFit?.defaultMinutes, 25)
+        XCTAssertEqual(summary.defaultFit?.minutes, 20)
+        XCTAssertEqual(summary.defaultFit?.full, "=fix5")
+        XCTAssertEqual(summary.defaultFit?.event.title, "Swings!")
+        XCTAssertEqual(summary.defaultFit?.event.timeRange, "0930-0945")
+
+        let legacy = try JSONDecoder().decode(
+            PomodoroStartSummary.self,
+            from: Data(
+                """
+                {"start":"0945","end":"1010","duration_minutes":25,"offset_units":0,
+                 "pomodoro_name":"CAPTURE","pomodoro_line":4,"created_pomodoro":false,
+                 "time_range":"(**0945-1010** [t:: 25m])","tasks":[]}
+                """.utf8
+            )
+        )
+        XCTAssertNil(legacy.defaultFit)
+
+        let older = try decodeFixture("pomodoro-start-next.json")
+        XCTAssertNil(older.pomodoroStart?.defaultFit)
+    }
+
+    func testDefaultFitPresentationUnbuffered() throws {
+        let success = try decodeCaptureSuccess(
+            """
+            {"ok":true,"dry_run":true,"routed":false,"route":null,"route_label":"",
+             "relative_target":"2026/20260928.md","target":"/tmp/bob/2026/20260928.md",
+             "text":"=","task_line":"- [ ] (**0910-0930** [t:: 20m]) — FIX",
+             "kind":"pomodoro_start","created":"2026-09-28","scheduled":null,
+             "placement":"started",
+             "pomodoro_start":{"start":"0910","end":"0930","duration_minutes":20,
+              "offset_units":0,"pomodoro_name":"FIX","pomodoro_line":39,
+              "created_pomodoro":false,"time_range":"(**0910-0930** [t:: 20m])",
+              "tasks":[],
+              "default_fit":{"default_minutes":25,"minutes":20,"full":"=fix5",
+               "event":{"title":"Swings!","time_range":"0930-0945","line":2,
+                "off_clock":false}}},
+             "warnings":[{"code":"pomodoro_fits_before_event",
+              "message":"⇥ FIX 0910-0930 fits before Swings! (0930-0945) · 20m, not 25m · =fix5 for the full 25m"}]}
+            """
+        )
+        let presentation = try XCTUnwrap(CapturePomodoroStartPresentation(capture: success))
+        let fit = try XCTUnwrap(presentation.defaultFit)
+        XCTAssertEqual(fit.headline, "FIX fits before Swings!")
+        XCTAssertEqual(fit.detail, "20m, not 25m · Swings! 09:30–09:45")
+        XCTAssertEqual(fit.fullLabel, "Full 25m")
+        XCTAssertEqual(fit.fullToken, "=fix5")
+        XCTAssertEqual(fit.eventTarget, "Swings!")
+        XCTAssertEqual(
+            fit.accessibilityText,
+            "FIX fits before Swings! at 9:30, 20 minutes instead of 25. Type =fix5 for the full 25 minutes."
+        )
+        XCTAssertEqual(
+            presentation.statusText,
+            "Would start FIX 0910-0930 (20m) at line 39 · fits before Swings!"
+        )
+        XCTAssertEqual(
+            presentation.notificationBody,
+            "0910-0930 (20m) · fits before Swings! · Nothing queued"
+        )
+        XCTAssertTrue(presentation.accessibilitySummary.contains(fit.accessibilityText))
+        XCTAssertEqual(presentation.notificationDetail, presentation.statusText)
+    }
+
+    func testDefaultFitPresentationLeadInBuffered() throws {
+        let summary = try JSONDecoder().decode(
+            PomodoroStartSummary.self,
+            from: Data(
+                """
+                {"start":"1110","end":"1130","duration_minutes":20,"offset_units":0,
+                 "pomodoro_name":"BOB","pomodoro_line":12,"created_pomodoro":false,
+                 "time_range":"(**1110-1130** [t:: 20m])","tasks":[],
+                 "default_fit":{"default_minutes":25,"minutes":20,"full":"=5",
+                  "event":{"title":"Lunch","time_range":"1200-1300","line":3,
+                   "off_clock":false,
+                   "buffer":{"before_minutes":30,"after_minutes":0,
+                    "time_range":"1130-1315"}}}}
+                """.utf8
+            )
+        )
+        let presentation = CapturePomodoroStartPresentation(
+            summary: summary,
+            dryRun: true,
+            relativeTarget: "2026/20260928.md",
+            captureText: "="
+        )
+        let fit = try XCTUnwrap(presentation.defaultFit)
+        XCTAssertEqual(fit.headline, "BOB fits before Lunch's \u{2212}30m buffer")
+        XCTAssertEqual(fit.detail, "20m, not 25m · Lunch 12:00–13:00 \u{2212}30m")
+        XCTAssertEqual(fit.fullLabel, "Full 25m")
+        XCTAssertEqual(fit.fullToken, "=5")
+        XCTAssertEqual(fit.eventTarget, "Lunch's \u{2212}30m buffer")
+        XCTAssertEqual(
+            fit.accessibilityText,
+            "BOB fits before Lunch's \u{2212}30m buffer at 12:00, 20 minutes instead of 25. Type =5 for the full 25 minutes."
+        )
+        XCTAssertTrue(
+            presentation.statusText.hasSuffix(" · fits before Lunch's \u{2212}30m buffer")
+        )
+        XCTAssertTrue(
+            presentation.notificationBody.contains(" · fits before Lunch's \u{2212}30m buffer · ")
+        )
+    }
+
+    func testDefaultFitRestartExtendsStatusAndNotification() throws {
+        let success = try decodeCaptureSuccess(
+            """
+            {"ok":true,"dry_run":true,"routed":false,"route":null,"route_label":"",
+             "relative_target":"2026/20261009.md","target":"/tmp/bob/2026/20261009.md",
+             "text":"=","task_line":"- [ ] (**0910-0930** [t:: 20m]) — FIX",
+             "kind":"pomodoro_start","created":"2026-10-09","scheduled":null,
+             "placement":"started",
+             "pomodoro_start":{"start":"0910","end":"0930","duration_minutes":20,
+              "offset_units":0,"pomodoro_name":"FIX","pomodoro_line":39,
+              "created_pomodoro":false,"time_range":"(**0910-0930** [t:: 20m])",
+              "tasks":[],
+              "override":{"action":"restart","ledger":"fresh",
+               "previous":{"pomodoro_name":"FIX","pomodoro_line":39,"start":"0920",
+                "end":"0945","duration_minutes":25,"time_range":"0920-0945"},
+               "close_first":"x ="},
+              "default_fit":{"default_minutes":25,"minutes":20,"full":"=fix5",
+               "event":{"title":"Swings!","time_range":"0930-0945","line":2,
+                "off_clock":false}}},
+             "warnings":[{"code":"pomodoro_fits_before_event","message":"⇥ fit"}]}
+            """
+        )
+        let presentation = try XCTUnwrap(CapturePomodoroStartPresentation(capture: success))
+        XCTAssertEqual(presentation.variant, .restart)
+        XCTAssertNotNil(presentation.defaultFit)
+        XCTAssertTrue(presentation.statusText.contains(" · fits before Swings!"))
+        XCTAssertTrue(presentation.statusText.hasPrefix("Would restart FIX"))
+        XCTAssertTrue(presentation.notificationBody.contains(" · fits before Swings! · "))
+        XCTAssertTrue(presentation.accessibilitySummary.contains("fits before Swings!"))
+    }
+
+    func testStartCardWarningRowsDedupeAndSkipBanneredWarnings() throws {
+        let success = try decodeCaptureSuccess(
+            """
+            {"ok":true,"dry_run":true,"routed":false,"route":null,"route_label":"",
+             "relative_target":"2026/20260928.md","target":"/tmp/bob/2026/20260928.md",
+             "text":"=","task_line":"- [ ] (**0910-0930** [t:: 20m]) — FIX",
+             "kind":"pomodoro_start","created":"2026-09-28","scheduled":null,
+             "placement":"started",
+             "pomodoro_start":{"start":"0910","end":"0930","duration_minutes":20,
+              "offset_units":0,"pomodoro_name":"FIX","pomodoro_line":39,
+              "created_pomodoro":false,"time_range":"(**0910-0930** [t:: 20m])",
+              "tasks":[],
+              "default_fit":{"default_minutes":25,"minutes":20,"full":"=fix5",
+               "event":{"title":"Swings!","time_range":"0930-0945","line":2,
+                "off_clock":false}}},
+             "warnings":[
+              {"code":"pomodoro_fits_before_event","message":"fits banner"},
+              {"code":"pomodoro_runs_past_event","message":"runs past"},
+              "A plain text warning",
+              {"code":"relation_cancelled_source","message":"⊘ cancels"},
+              {"code":"theme_not_configured","message":"theme"},
+              {"code":"pomodoro_starts_during_event","message":"starts during"},
+              {"code":"pomodoro_clock_mixed","message":"mixed"},
+              {"code":"pomodoro_event_run_later","message":"run later"}]}
+            """
+        )
+        var presentation = try XCTUnwrap(CapturePomodoroStartPresentation(capture: success))
+        // The capture-level init harvests clock-mixed and starts-during into
+        // dedicated banners; rebuild with them set so the skip applies.
+        presentation = CapturePomodoroStartPresentation(
+            summary: try XCTUnwrap(success.pomodoroStart),
+            dryRun: true,
+            relativeTarget: success.relativeTarget,
+            captureText: success.text,
+            pomodoroClockMixedWarning: "mixed",
+            startsDuringEventWarning: "starts during"
+        )
+        let rows = CapturePomodoroStartPresentation.startCardWarningRows(
+            for: success,
+            start: presentation
+        )
+        let texts = rows.map(\.text)
+        XCTAssertFalse(texts.contains("fits banner"))
+        XCTAssertTrue(texts.contains("runs past"))
+        XCTAssertFalse(texts.contains("starts during"))
+        XCTAssertFalse(texts.contains("mixed"))
+        XCTAssertFalse(texts.contains("run later"))
+        XCTAssertFalse(texts.contains("theme"))
+        XCTAssertEqual(texts.filter { $0 == "A plain text warning" }.count, 1)
+        XCTAssertEqual(texts.filter { $0 == "⊘ cancels" }.count, 1)
+        XCTAssertEqual(
+            rows.first(where: { $0.text == "⊘ cancels" })?.style,
+            .cancelled
+        )
+        // No warning appears twice.
+        XCTAssertEqual(texts.count, Set(texts).count)
+    }
+
     private func sessionStartJSON(dryRun: Bool, name: String?, tasks: String) -> String {
         let nameValue = name.map { "\"\($0)\"" } ?? "null"
         return """

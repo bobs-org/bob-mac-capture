@@ -6410,6 +6410,9 @@ struct PreviewPane: View {
                     conflict: conflict
                 )
             }
+            if let fit = start.defaultFit {
+                defaultFitBanner(fit: fit)
+            }
             if let warning = start.startsDuringEventWarning {
                 eventWarningBanner(
                     headline: warning,
@@ -6467,10 +6470,18 @@ struct PreviewPane: View {
                         .accessibilityHidden(true)
                 }
                 Spacer(minLength: 4)
-                Text(start.sessionText)
-                    .font(.system(.callout, design: .monospaced))
-                    .fontWeight(.semibold)
-                    .lineLimit(1)
+                if start.defaultFit != nil {
+                    (Text("\(start.start)-\(start.end) ")
+                        + Text("(\(start.durationMinutes)m)").foregroundStyle(.teal))
+                        .font(.system(.callout, design: .monospaced))
+                        .fontWeight(.semibold)
+                        .lineLimit(1)
+                } else {
+                    Text(start.sessionText)
+                        .font(.system(.callout, design: .monospaced))
+                        .fontWeight(.semibold)
+                        .lineLimit(1)
+                }
             }
 
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -6589,11 +6600,11 @@ struct PreviewPane: View {
             }
             ForEach(
                 Array(
-                    (CaptureRelationCancelPresentation.startCardWarningRows(for: success)
-                        + CaptureRelationCompletePresentation.startCardWarningRows(
-                            for: success
-                        ))
-                        .enumerated()
+                    CapturePomodoroStartPresentation.startCardWarningRows(
+                        for: success,
+                        start: start
+                    )
+                    .enumerated()
                 ),
                 id: \.offset
             ) { _, warning in
@@ -6712,6 +6723,51 @@ struct PreviewPane: View {
             fit: conflict.fit,
             accessibilityText: conflict.accessibilityText
         )
+    }
+
+    /// The calm fit banner for a default-length start Bob shortened before
+    /// the next event. Same geometry as `eventWarningBanner`, tinted teal
+    /// with the CLI's ⇥ mark (`arrow.right.to.line`).
+    private func defaultFitBanner(fit: CaptureDefaultFitPresentation) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "arrow.right.to.line")
+                    .foregroundStyle(.teal)
+                    .accessibilityHidden(true)
+                Text(fit.headline)
+                    .fontWeight(.semibold)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Text(fit.detail)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            HStack(spacing: 5) {
+                Text(fit.fullLabel)
+                Text(fit.fullToken)
+                    .font(.system(.caption, design: .monospaced).weight(.semibold))
+                    .foregroundStyle(.teal)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1)
+                    .background(
+                        Color.teal.opacity(0.12),
+                        in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    )
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Color.teal.opacity(0.12))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .stroke(Color.teal.opacity(0.4))
+        )
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(fit.accessibilityText)
     }
 
     private func eventWarningBanner(

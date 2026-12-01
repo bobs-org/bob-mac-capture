@@ -2263,6 +2263,49 @@ public struct PomodoroEventConflict: Codable, Equatable, Sendable {
     }
 }
 
+/// A default-length start fitted before the next open event, decoded from
+/// Bob's additive `pomodoro_start.default_fit` object. Omitted (decodes as
+/// nil) on every non-fitting start and on older Bob builds, so those payloads
+/// stay byte-identical. Every field decodes tolerantly so a partial object
+/// still previews instead of failing the whole capture.
+public struct PomodoroDefaultFit: Codable, Equatable, Sendable {
+    public let defaultMinutes: Int
+    public let minutes: Int
+    public let full: String
+    public let event: PomodoroEventConflictEvent
+
+    public init(
+        defaultMinutes: Int = 0,
+        minutes: Int = 0,
+        full: String = "",
+        event: PomodoroEventConflictEvent = PomodoroEventConflictEvent()
+    ) {
+        self.defaultMinutes = defaultMinutes
+        self.minutes = minutes
+        self.full = full
+        self.event = event
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        defaultMinutes = try container.decodeIfPresent(Int.self, forKey: .defaultMinutes) ?? 0
+        minutes = try container.decodeIfPresent(Int.self, forKey: .minutes) ?? 0
+        full = try container.decodeIfPresent(String.self, forKey: .full) ?? ""
+        event =
+            (try? container.decodeIfPresent(
+                PomodoroEventConflictEvent.self,
+                forKey: .event
+            )) ?? PomodoroEventConflictEvent()
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case defaultMinutes = "default_minutes"
+        case minutes
+        case full
+        case event
+    }
+}
+
 /// Resolved atomic start from `bob capture --format json`: the 5-minute-rounded
 /// `start`/`end` clock times, duration, destination ledger line, and whether Bob
 /// created the entry. Omitted when the draft carries no `=<X>` suffix, so older
@@ -2295,6 +2338,10 @@ public struct PomodoroStartSummary: Codable, Equatable, Sendable {
     public let eventRun: PomodoroEventRun?
     /// Additive conflict details for a non-MEET start that crosses an event.
     public let eventConflict: PomodoroEventConflict?
+    /// Additive fit details for a default-length start Bob shortened to end
+    /// before the next open event. Omitted (decodes as nil) on every
+    /// non-fitting start and on older Bob builds.
+    public let defaultFit: PomodoroDefaultFit?
 
     public init(
         start: String,
@@ -2310,7 +2357,8 @@ public struct PomodoroStartSummary: Codable, Equatable, Sendable {
         dropped: [PomodoroStartTask] = [],
         overrideOutcome: PomodoroStartOverride? = nil,
         eventRun: PomodoroEventRun? = nil,
-        eventConflict: PomodoroEventConflict? = nil
+        eventConflict: PomodoroEventConflict? = nil,
+        defaultFit: PomodoroDefaultFit? = nil
     ) {
         self.start = start
         self.end = end
@@ -2326,6 +2374,7 @@ public struct PomodoroStartSummary: Codable, Equatable, Sendable {
         self.overrideOutcome = overrideOutcome
         self.eventRun = eventRun
         self.eventConflict = eventConflict
+        self.defaultFit = defaultFit
     }
 
     public init(from decoder: Decoder) throws {
@@ -2354,6 +2403,11 @@ public struct PomodoroStartSummary: Codable, Equatable, Sendable {
                 PomodoroEventConflict.self,
                 forKey: .eventConflict
             )) ?? nil
+        defaultFit =
+            (try? container.decodeIfPresent(
+                PomodoroDefaultFit.self,
+                forKey: .defaultFit
+            )) ?? nil
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -2371,6 +2425,7 @@ public struct PomodoroStartSummary: Codable, Equatable, Sendable {
         case overrideOutcome = "override"
         case eventRun = "event_run"
         case eventConflict = "event_conflict"
+        case defaultFit = "default_fit"
     }
 }
 
@@ -5113,6 +5168,30 @@ public enum CaptureWarning: Codable, Equatable, Sendable {
     public var isPomodoroStartsDuringEvent: Bool {
         if case .structured(let warning) = self {
             return warning.code == "pomodoro_starts_during_event"
+        }
+        return false
+    }
+
+    /// A default-length start Bob shortened to end before the next event.
+    public var isPomodoroFitsBeforeEvent: Bool {
+        if case .structured(let warning) = self {
+            return warning.code == "pomodoro_fits_before_event"
+        }
+        return false
+    }
+
+    /// A non-MEET start, extend, or shift that newly crosses an open event.
+    public var isPomodoroRunsPastEvent: Bool {
+        if case .structured(let warning) = self {
+            return warning.code == "pomodoro_runs_past_event"
+        }
+        return false
+    }
+
+    /// A MEET run starting further out than the soon threshold.
+    public var isPomodoroEventRunLater: Bool {
+        if case .structured(let warning) = self {
+            return warning.code == "pomodoro_event_run_later"
         }
         return false
     }

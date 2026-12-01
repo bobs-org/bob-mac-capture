@@ -151,6 +151,9 @@ public struct CapturePomodoroStartPresentation: Equatable, Sendable {
     /// Compact, Bob-authored calendar context for a MEET event run.
     public let eventRunText: String?
     public let eventConflict: CaptureEventConflictPresentation?
+    /// Calm fit notice for a default-length start Bob shortened before the
+    /// next event. Nil on every non-fitting start and on older Bob builds.
+    public let defaultFit: CaptureDefaultFitPresentation?
     /// Bob's structured explanation when the kept Task Links mix clocks.
     public let pomodoroClockMixedWarning: String?
     /// Bob's mid-meeting start warning, without a leading `⚠ ` — the
@@ -271,6 +274,9 @@ public struct CapturePomodoroStartPresentation: Equatable, Sendable {
         eventConflict = summary.eventConflict.map {
             CaptureEventConflictPresentation($0, sessionName: resolvedName)
         }
+        defaultFit = summary.defaultFit.map {
+            CaptureDefaultFitPresentation($0, sessionName: resolvedName)
+        }
         self.pomodoroClockMixedWarning = pomodoroClockMixedWarning
         self.startsDuringEventWarning = startsDuringEventWarning
 
@@ -317,27 +323,28 @@ public struct CapturePomodoroStartPresentation: Equatable, Sendable {
 
         let created = summary.createdPomodoro ? " (created)" : ""
         let dropSuffix = hasDrop ? (dryRun ? " · drops \(dropNumbers)" : " · dropped \(dropNumbers)") : ""
+        let fitsStatusSuffix = defaultFit.map { " · fits before \($0.eventTarget)" } ?? ""
         switch variant {
         case .restart:
             title = "\(dryRun ? "Restart" : "Restarted") \(pomodoroName)"
             statusText =
-                "\(dryRun ? "Would restart" : "Restarted") \(pomodoroName) \(previousRange) → \(start)-\(end) (\(durationMinutes)m)\(created) at line \(pomodoroLine)\(dropSuffix)"
+                "\(dryRun ? "Would restart" : "Restarted") \(pomodoroName) \(previousRange) → \(start)-\(end) (\(durationMinutes)m)\(created) at line \(pomodoroLine)\(dropSuffix)\(fitsStatusSuffix)"
         case .swap:
             title = "\(dryRun ? "Swap in" : "Swapped in") \(pomodoroName)"
             if takesOverLedger {
                 let previousName = demotedNameText(
                   override?.previous?.pomodoroName, homes: override?.previous?.homes)
                 statusText =
-                    "\(dryRun ? "Would swap in" : "Swapped in") \(pomodoroName) \(previousRange) (takes over \(previousName))\(created) at line \(pomodoroLine)\(dropSuffix)"
+                    "\(dryRun ? "Would swap in" : "Swapped in") \(pomodoroName) \(previousRange) (takes over \(previousName))\(created) at line \(pomodoroLine)\(dropSuffix)\(fitsStatusSuffix)"
             } else {
                 statusText =
-                    "\(dryRun ? "Would swap in" : "Swapped in") \(pomodoroName) \(start)-\(end) (\(durationMinutes)m)\(created) at line \(pomodoroLine)\(dropSuffix)"
+                    "\(dryRun ? "Would swap in" : "Swapped in") \(pomodoroName) \(start)-\(end) (\(durationMinutes)m)\(created) at line \(pomodoroLine)\(dropSuffix)\(fitsStatusSuffix)"
             }
         case .start:
             title = "\(dryRun ? "Start" : "Started") \(pomodoroName)"
             let verb = dryRun ? "Would start" : "Started"
             statusText =
-                "\(verb) \(pomodoroName) \(start)-\(end) (\(durationMinutes)m)\(created) at line \(pomodoroLine)\(dropSuffix)"
+                "\(verb) \(pomodoroName) \(start)-\(end) (\(durationMinutes)m)\(created) at line \(pomodoroLine)\(dropSuffix)\(fitsStatusSuffix)"
         }
 
         // The start card only renders for whole-item starts. A `#` in the
@@ -437,6 +444,9 @@ public struct CapturePomodoroStartPresentation: Equatable, Sendable {
         if let eventConflict {
             spoken += ". \(eventConflict.accessibilityText)"
         }
+        if let defaultFit {
+            spoken += ". \(defaultFit.accessibilityText)"
+        }
         if let startsDuringEventWarning {
             spoken += ". Warning: \(startsDuringEventWarning)"
         }
@@ -447,16 +457,17 @@ public struct CapturePomodoroStartPresentation: Equatable, Sendable {
         notificationDetail = statusText
 
         let notificationDropSuffix = hasDrop ? " · dropped \(dropNumbers)" : ""
+        let fitsBodySuffix = defaultFit.map { " · fits before \($0.eventTarget)" } ?? ""
         switch variant {
         case .restart:
             notificationTitle = "Restarted \(pomodoroName)"
             let wasSuffix = restartWasText.map { " · \($0)" } ?? ""
             if let tasks = summary.tasks, !tasks.isEmpty {
                 notificationBody =
-                    "\(enDashRange(sessionText)) · \(tasks.count) queued\(notificationDropSuffix)\(wasSuffix)"
+                    "\(enDashRange(sessionText))\(fitsBodySuffix) · \(tasks.count) queued\(notificationDropSuffix)\(wasSuffix)"
             } else {
                 notificationBody =
-                    "\(enDashRange(sessionText)) · Nothing queued\(notificationDropSuffix)\(wasSuffix)"
+                    "\(enDashRange(sessionText))\(fitsBodySuffix) · Nothing queued\(notificationDropSuffix)\(wasSuffix)"
             }
         case .swap:
             notificationTitle = "Swapped in \(pomodoroName)"
@@ -464,16 +475,18 @@ public struct CapturePomodoroStartPresentation: Equatable, Sendable {
             let demotedName = demotedNameText(
               override?.demoted?.pomodoroName, homes: override?.demoted?.homes)
             notificationBody =
-                "\(enDashRange(takenRange)) · \(demotedName) back to first future\(notificationDropSuffix)"
+                "\(enDashRange(takenRange))\(fitsBodySuffix) · \(demotedName) back to first future\(notificationDropSuffix)"
         case .start:
             notificationTitle = "Started \(pomodoroName)"
             if summary.createdPomodoro {
-                notificationBody = "\(enDashRange(sessionText)) · New session\(notificationDropSuffix)"
+                let fittedSession = "\(enDashRange(sessionText))\(fitsBodySuffix)"
+                notificationBody = "\(fittedSession) · New session\(notificationDropSuffix)"
             } else if let tasks = summary.tasks, !tasks.isEmpty {
                 notificationBody =
-                    "\(sessionText) · \(tasks.count) queued task\(tasks.count == 1 ? "" : "s")\(notificationDropSuffix)"
+                    "\(sessionText)\(fitsBodySuffix) · \(tasks.count) queued task\(tasks.count == 1 ? "" : "s")\(notificationDropSuffix)"
             } else {
-                notificationBody = "\(sessionText) · Nothing queued\(notificationDropSuffix)"
+                let fittedSession = "\(sessionText)\(fitsBodySuffix)"
+                notificationBody = "\(fittedSession) · Nothing queued\(notificationDropSuffix)"
             }
         }
         switch variant {
@@ -750,6 +763,125 @@ public struct CaptureEventConflictPresentation: Equatable, Sendable {
             accessibilityText = "\(headline), \(detail), \(fit) ends at event start"
         } else {
             accessibilityText = "\(headline), \(detail)"
+        }
+    }
+}
+
+/// Calm fit notice for a default-length start Bob shortened to end before the
+/// next open event. Presentation-only: every clock and token comes from Bob's
+/// `default_fit` object, the app only words it.
+public struct CaptureDefaultFitPresentation: Equatable, Sendable {
+    /// `"FIX fits before Swings!"`, or `"BOB fits before Lunch's −30m buffer"`
+    /// when the fit ends at the event's buffered start.
+    public let headline: String
+    /// `"20m, not 25m · Swings! 09:30–09:45"`; a buffered event appends its
+    /// buffer label (`"Lunch 12:00–13:00 −30m"`).
+    public let detail: String
+    /// `"Full 25m"`, the calm chip label for the one-token escape hatch.
+    public let fullLabel: String
+    /// Bob's full-length token (`"=fix5"`, `"=5"`): what to type for 25m.
+    public let fullToken: String
+    /// The event half of the headline (`"Swings!"`, `"Lunch's −30m buffer"`),
+    /// reused for the status and notification suffix (`" · fits before …"`).
+    public let eventTarget: String
+    public let accessibilityText: String
+
+    public init(_ fit: PomodoroDefaultFit, sessionName: String) {
+        let event = fit.event
+        if event.buffer?.beforeMinutes ?? 0 > 0,
+            let side = event.buffer?.partLabel(.before)
+        {
+            eventTarget = "\(event.title)'s \(side) buffer"
+        } else {
+            eventTarget = event.title
+        }
+        headline = "\(sessionName) fits before \(eventTarget)"
+        var clock = "\(event.title) \(eventClockRange(event.timeRange))"
+        if let label = event.buffer?.label(), !label.isEmpty {
+            clock += " \(label)"
+        }
+        detail = "\(fit.minutes)m, not \(fit.defaultMinutes)m · \(clock)"
+        fullLabel = "Full \(fit.defaultMinutes)m"
+        fullToken = fit.full
+        let spokenStart = Self.spokenEventStart(event.timeRange)
+        let minuteNoun = fit.minutes == 1 ? "minute" : "minutes"
+        let defaultNoun = fit.defaultMinutes == 1 ? "minute" : "minutes"
+        accessibilityText =
+            "\(headline) at \(spokenStart), \(fit.minutes) \(minuteNoun) instead of \(fit.defaultMinutes). Type \(fit.full) for the full \(fit.defaultMinutes) \(defaultNoun)."
+    }
+
+    /// `"0930"` becomes `"9:30"` for speech; anything else stays raw.
+    private static func spokenEventStart(_ timeRange: String) -> String {
+        let start = timeRange.split(separator: "-").first.map(String.init) ?? timeRange
+        guard start.count == 4, start.allSatisfy(\.isNumber) else {
+            return start
+        }
+        let hour = Int(start.prefix(2)) ?? 0
+        return "\(hour):\(start.suffix(2))"
+    }
+}
+
+extension CapturePomodoroStartPresentation {
+    /// Start-card warning rows in one pass: cancel styling and complete
+    /// styling both apply, each warning appears at most once, and a warning
+    /// whose dedicated banner already shows on this card is skipped. Warnings
+    /// from other items still list on their own cards.
+    public static func startCardWarningRows(
+        for capture: CaptureCommandSuccess,
+        start: CapturePomodoroStartPresentation
+    ) -> [CapturePreviewWarningRow] {
+        let hasEventRunLater = capture.warnings.contains { $0.isPomodoroEventRunLater }
+        return capture.warnings.compactMap { warning in
+            if warning.isThemeNotConfigured {
+                return nil
+            }
+            if warning.isRelationCancelledSource {
+                if !capture.relationCancels.isEmpty {
+                    return nil
+                }
+                return CapturePreviewWarningRow(
+                    text: warning.message,
+                    style: .cancelled,
+                    accessibilityLabel: warning.message
+                )
+            }
+            if warning.isRelationCompletedSource {
+                if !capture.relationCompletes.isEmpty {
+                    return nil
+                }
+                return CapturePreviewWarningRow(
+                    text: warning.message,
+                    style: .completed,
+                    accessibilityLabel: warning.message
+                )
+            }
+            if warning.isRelationHideWarning {
+                return CapturePreviewWarningRow(
+                    text: warning.message,
+                    style: .amber,
+                    accessibilityLabel: "Warning: \(warning.message)"
+                )
+            }
+            if warning.isPomodoroFitsBeforeEvent, start.defaultFit != nil {
+                return nil
+            }
+            if warning.isPomodoroRunsPastEvent, start.eventConflict != nil {
+                return nil
+            }
+            if warning.isPomodoroStartsDuringEvent, start.startsDuringEventWarning != nil {
+                return nil
+            }
+            if warning.isPomodoroClockMixed, start.pomodoroClockMixedWarning != nil {
+                return nil
+            }
+            if warning.isPomodoroEventRunLater, hasEventRunLater {
+                return nil
+            }
+            return CapturePreviewWarningRow(
+                text: warning.message,
+                style: .amber,
+                accessibilityLabel: "Warning: \(warning.message)"
+            )
         }
     }
 }
