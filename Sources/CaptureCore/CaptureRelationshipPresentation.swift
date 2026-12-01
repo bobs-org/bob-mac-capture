@@ -10,17 +10,25 @@ public struct CaptureRelationshipRow: Equatable, Sendable {
     public let usesCancelledTint: Bool
     /// True for `relation_completes[]` rows that render Bob's ✓ message.
     public let usesCompletedTint: Bool
+    /// True for stayed dependent rows: muted, never "unblocked".
+    public let usesMutedTint: Bool
+    /// True when Bob's `target_verdict` is not `accepts`.
+    public let usesAmberTint: Bool
 
     public init(
         text: String,
         accessibilityLabel: String? = nil,
         usesCancelledTint: Bool = false,
-        usesCompletedTint: Bool = false
+        usesCompletedTint: Bool = false,
+        usesMutedTint: Bool = false,
+        usesAmberTint: Bool = false
     ) {
         self.text = text
         self.accessibilityLabel = accessibilityLabel ?? text
         self.usesCancelledTint = usesCancelledTint
         self.usesCompletedTint = usesCompletedTint
+        self.usesMutedTint = usesMutedTint
+        self.usesAmberTint = usesAmberTint
     }
 }
 
@@ -62,7 +70,7 @@ public struct CaptureRelationshipPresentation: Equatable, Sendable {
         let dependencyRows = capture.dependencyUpdates.flatMap { Self.rows(for: $0) }
         let absorbedRows = capture.absorbedPlainLinks.map { Self.row(for: $0) }
         let relationRows = capture.relationUpdates.map { Self.row(for: $0, capture: capture) }
-        let cancelRows = capture.relationCancels.compactMap { Self.row(for: $0) }
+        let cancelRows = capture.relationCancels.flatMap { Self.rows(for: $0) }
         let completeRows = capture.relationCompletes.flatMap {
             Self.rows(for: $0, dryRun: capture.dryRun, enclosingPullIn: capture.pullIn)
         }
@@ -226,13 +234,15 @@ public struct CaptureRelationshipPresentation: Equatable, Sendable {
     }
 
     /// One ⊘ preview row per cancelled (or already-closed) source, using
-    /// Bob's authored `message`. Swift never restates the verdict.
-    private static func row(for cancel: CaptureRelationCancel) -> CaptureRelationshipRow? {
+    /// Bob's authored `message`, then Bob's dependents summary, moved, and
+    /// stayed rows. Swift never restates the verdict.
+    private static func rows(for cancel: CaptureRelationCancel) -> [CaptureRelationshipRow] {
         let text = cancel.message.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else {
-            return nil
+            return dependentRows(for: cancel.dependents, parentMessage: "", tint: .cancel)
         }
-        return CaptureRelationshipRow(text: text, usesCancelledTint: true)
+        return [CaptureRelationshipRow(text: text, usesCancelledTint: true)]
+            + dependentRows(for: cancel.dependents, parentMessage: text, tint: .cancel)
     }
 
     /// One ✓ preview row per completed source, using Bob's authored
@@ -246,10 +256,20 @@ public struct CaptureRelationshipPresentation: Equatable, Sendable {
         enclosingPullIn: CapturePullIn? = nil
     ) -> [CaptureRelationshipRow] {
         let text = complete.message.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else {
-            return []
+        var rows: [CaptureRelationshipRow] = []
+        if !text.isEmpty {
+            rows.append(CaptureRelationshipRow(text: text, usesCompletedTint: true))
         }
-        var rows = [CaptureRelationshipRow(text: text, usesCompletedTint: true)]
+        rows.append(
+            contentsOf: dependentRows(
+                for: complete.dependents,
+                parentMessage: text,
+                tint: .complete
+            )
+        )
+        guard !text.isEmpty else {
+            return rows
+        }
         guard
             let detail = CaptureRelationCompletePresentation.detailPresentation(
                 complete: complete,
@@ -301,6 +321,59 @@ public struct CaptureRelationshipPresentation: Equatable, Sendable {
                     usesCompletedTint: true
                 )
             )
+        }
+        return rows
+    }
+
+    private enum DependentRowTint {
+        case cancel
+        case complete
+    }
+
+    /// Bob-authored dependents copy: summary, then each moved and stayed
+    /// message. Stayed rows are muted; a non-`accepts` target verdict is amber.
+    /// Skip a summary that Bob already appended to the ⊘/✓ message.
+    private static func dependentRows(
+        for dependents: CaptureRelationDependents?,
+        parentMessage: String,
+        tint: DependentRowTint
+    ) -> [CaptureRelationshipRow] {
+        guard let dependents else {
+            return []
+        }
+        var rows: [CaptureRelationshipRow] = []
+        let summary = dependents.message.trimmingCharacters(in: .whitespacesAndNewlines)
+        let alreadyShown = !summary.isEmpty && parentMessage.contains(summary)
+        if !summary.isEmpty, !alreadyShown {
+            let amber = !dependents.targetVerdict.isEmpty && dependents.targetVerdict != "accepts"
+            rows.append(
+                CaptureRelationshipRow(
+                    text: summary,
+                    usesCancelledTint: !amber && tint == .cancel,
+                    usesCompletedTint: !amber && tint == .complete,
+                    usesAmberTint: amber
+                )
+            )
+        }
+        for moved in dependents.moved {
+            let text = moved.message.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else {
+                continue
+            }
+            rows.append(
+                CaptureRelationshipRow(
+                    text: text,
+                    usesCancelledTint: tint == .cancel,
+                    usesCompletedTint: tint == .complete
+                )
+            )
+        }
+        for stayed in dependents.stayed {
+            let text = stayed.message.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else {
+                continue
+            }
+            rows.append(CaptureRelationshipRow(text: text, usesMutedTint: true))
         }
         return rows
     }

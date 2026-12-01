@@ -13,12 +13,14 @@ final class CaptureRelationCancelTests: XCTestCase {
         XCTAssertEqual(completion.candidates.count, 1)
         XCTAssertFalse(completion.candidates[0].cancelsSource)
         XCTAssertFalse(completion.candidates[0].configured)
+        XCTAssertFalse(completion.candidates[0].movesDependents)
 
         let span = try JSONDecoder().decode(
             CaptureSpan.self,
             from: Data(#"{"start":40,"end":52,"kind":"relation_label"}"#.utf8)
         )
         XCTAssertFalse(span.cancelsSource)
+        XCTAssertFalse(span.movesDependents)
         XCTAssertEqual(captureSemanticCategory(forSpan: span), .relationLabel)
 
         let capture = try decodeSuccess(oldCaptureJSON)
@@ -57,6 +59,7 @@ final class CaptureRelationCancelTests: XCTestCase {
         )
         XCTAssertTrue(overlay.cancelsSource)
         XCTAssertTrue(overlay.configured)
+        XCTAssertFalse(overlay.movesDependents)
         XCTAssertEqual(overlay.replacement, "|\"duplicate of\"")
 
         let typed = try XCTUnwrap(completion.candidates.first(where: { $0.typed }))
@@ -330,11 +333,11 @@ final class CaptureRelationCancelTests: XCTestCase {
                 )
             )
         )
-        let configured = try XCTUnwrap(
-            overlay.candidates.first(where: { $0.configured })
+        let duplicateOf = try XCTUnwrap(
+            overlay.candidates.first(where: { $0.key == "duplicate of" })
         )
-        XCTAssertTrue(configured.cancelsSource)
-        XCTAssertEqual(configured.key, "duplicate of")
+        XCTAssertTrue(duplicateOf.cancelsSource)
+        XCTAssertEqual(duplicateOf.count, 1)
 
         let inverse = try JSONDecoder().decode(
             CaptureCompletionResponse.self,

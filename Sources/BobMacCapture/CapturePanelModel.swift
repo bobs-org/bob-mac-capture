@@ -3189,6 +3189,9 @@ final class CapturePanelModel: ObservableObject {
             cancelCount: CaptureRelationCancelPresentation.cancelCount(in: previewResults),
             completeCount: CaptureRelationCompletePresentation.completeCount(
                 in: previewResults
+            ),
+            movedCount: CaptureRelationCancelPresentation.movedDependentCount(
+                in: previewResults
             )
         ) {
             return hint

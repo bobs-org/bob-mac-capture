@@ -553,31 +553,33 @@ dependency-tied pair says `🪢 Already tied by a dependency "Owner"` instead
 and counts as no link. An archived
 target appends the muted `· archived: LINKED FROM shows live only` suffix;
 the courtesy mirror is skipped. Managed `**LINKS:**` / `**LINKED FROM:**` Markdown is omitted from task
-cards while relation rows are present. Relation rows never render red,
-consumption, or status arrows. A `||` dry run that would hide a visible label
-renders the `hides_existing_relation_label` message as an amber row; the
-commit appends `· hid "label" from relation suggestions` to the notification.
+cards while relation rows are present. Relation rows never render red, consumption, or status arrows. A `||` dry run that would hide a visible label renders
+`hides_existing_relation_label` as an amber row; commit appends
+`· hid "label" from relation suggestions` to the notification.
 Cancel-label drafts add one ⊘ row per `relation_cancels[]` under the 🪢
-row, using Bob's dry-run message. The matching `relation_cancelled_source`
-warning is skipped
-with the row present and uses the ⊘ tint without `relation_cancels[]`.
-The `cancels_source` span takes the cancelled tint. With cancels in the
-latest dry run, the submit button reads `Capture & cancel 1 task`.
-Complete-label drafts add one ✓ row per `relation_completes[]` under the 🪢
-row, using Bob's dry-run message, followed by the transition, ledger, and
-unblocked rows `!` would print for that source. The matching `relation_completed_source`
-warning is skipped with those rows present and uses the ✓ tint without
-`relation_completes[]`. The `completes_source` span takes the complete
-tint, distinct from the `!` sigil. With completes in the latest dry run,
-the submit button reads `Capture & complete 1 task` (`Capture & close N
-tasks` for a mixed dry run). A complete-label commit with offers opens the
+row from Bob's dry-run message. Skip `relation_cancelled_source` when
+that row is present (⊘ tint when the warning is the only cue).
+`cancels_source` spans use the cancelled tint. Cancels make submit
+`Capture & cancel 1 task`. Complete-label drafts add one ✓ row per
+`relation_completes[]` from Bob's dry-run message, then the transition,
+ledger, and unblocked rows `!` would print. Skip
+`relation_completed_source` when those rows are present (✓ tint when the
+warning is the only cue). `completes_source` spans use the complete
+tint, distinct from `!`. Completes make submit
+`Capture & complete 1 task` (`Capture & close N tasks` when mixed). A
+moving close adds a **moves dependents** capsule
+(`arrow.turn.down.right`). Preview uses Bob's `dependents.message` unless
+it already suffixes the ⊘/✓ row, then `moved[]` (close tint), `stayed[]`
+(muted), amber if `target_verdict` is not `accepts`, and
+`· move {k} dependent(s)` on submit when anything moved. A complete-label
+commit with offers opens the
 in-panel successor choice like `!`. `offers_source` candidates and spans
-show a neutral `link` / **offers** cue with the source undimmed. The card
-renders Bob's message with released-source caveats amber and
-inverse hints muted; Swift never derives the outcome.
-Success notifications count relations separately: a single `~` reads
-`🪢 owner now links to "target"`, a single `~~` reads
-`🪢 "source" now links here`, and bigger batches read
+show a `link` / **offers** cue with the source undimmed. The card renders
+Bob's message with released-source caveats amber and inverse hints
+muted; Swift never derives the outcome.
+Success notifications count relations separately: a `~` reads
+`🪢 owner now links to "target"`, a `~~` reads
+`🪢 "source" now links here`, and batches read
 `owner · depends on D · links R`. New relation IDs render as
 `🪢 New relation ID · path ^id (source|target)` captions. Bob supplies
 the `~` editor spans; Swift never scans the sigil. With `~` but no

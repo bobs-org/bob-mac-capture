@@ -192,11 +192,40 @@ public enum CaptureRelationCancelPresentation {
         captures.flatMap(\.normalizedCaptures).reduce(0) { $0 + $1.relationCancels.count }
     }
 
-    public static func submitHint(cancelCount: Int) -> String? {
+    public static func submitHint(cancelCount: Int, movedCount: Int = 0) -> String? {
         guard cancelCount > 0 else {
             return nil
         }
         let noun = cancelCount == 1 ? "task" : "tasks"
-        return "Capture & cancel \(cancelCount) \(noun)"
+        return withMovedSuffix("Capture & cancel \(cancelCount) \(noun)", movedCount: movedCount)
+    }
+
+    /// Count of Bob-authored `dependents.moved[]` rows across cancel and complete.
+    public static func movedDependentCount(in captures: [CaptureCommandSuccess]) -> Int {
+        captures.flatMap(\.normalizedCaptures).reduce(0) { total, capture in
+            let fromCancels = capture.relationCancels.reduce(0) {
+                $0 + ($1.dependents?.moved.count ?? 0)
+            }
+            let fromCompletes = capture.relationCompletes.reduce(0) {
+                $0 + ($1.dependents?.moved.count ?? 0)
+            }
+            return total + fromCancels + fromCompletes
+        }
+    }
+
+    /// MD-P37/P38 suffix: `· move {k} dependent(s)` when moved rows exist.
+    public static func movedDependentsSuffix(movedCount: Int) -> String? {
+        guard movedCount > 0 else {
+            return nil
+        }
+        let noun = movedCount == 1 ? "dependent" : "dependents"
+        return "· move \(movedCount) \(noun)"
+    }
+
+    static func withMovedSuffix(_ hint: String, movedCount: Int) -> String {
+        guard let suffix = movedDependentsSuffix(movedCount: movedCount) else {
+            return hint
+        }
+        return "\(hint) \(suffix)"
     }
 }

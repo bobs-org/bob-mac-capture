@@ -3502,20 +3502,18 @@ private struct RelationLabelPromptCard: View {
                     .foregroundStyle(.tertiary)
             }
             if let effect = closeEffect {
-                HStack(spacing: 3) {
-                    Image(systemName: effect.symbolName)
-                        .font(.caption2.weight(.medium))
-                    Text(effect.capsuleText)
-                        .font(.caption2.weight(.medium))
-                }
-                .foregroundStyle(CaptureEditorPalette.color(for: effect.semanticCategory))
-                .padding(.horizontal, 7)
-                .padding(.vertical, 2)
-                .background(
-                    CaptureEditorPalette.color(for: effect.semanticCategory).opacity(0.12),
-                    in: Capsule()
+                relationEffectCapsule(
+                    symbolName: effect.symbolName,
+                    text: effect.capsuleText,
+                    category: effect.semanticCategory
                 )
-                .accessibilityHidden(true)
+            }
+            if candidate.movesDependents {
+                relationEffectCapsule(
+                    symbolName: "arrow.turn.down.right",
+                    text: "moves dependents",
+                    category: closeEffect?.semanticCategory ?? .relationLabel
+                )
             }
             if disabled, let reason = candidate.disabledReason,
                 !candidate.cancelsSource, !candidate.completesSource,
@@ -3572,6 +3570,9 @@ private struct RelationLabelPromptCard: View {
         } else if candidate.offersSource {
             parts.append("offers")
         }
+        if candidate.movesDependents {
+            parts.append("moves dependents")
+        }
         if let reason = candidate.disabledReason, !reason.isEmpty {
             parts.append(reason)
         }
@@ -3584,6 +3585,27 @@ private struct RelationLabelPromptCard: View {
             parts.append("selected")
         }
         return parts.joined(separator: ", ")
+    }
+
+    private func relationEffectCapsule(
+        symbolName: String,
+        text: String,
+        category: CaptureSemanticCategory
+    ) -> some View {
+        HStack(spacing: 3) {
+            Image(systemName: symbolName)
+                .font(.caption2.weight(.medium))
+            Text(text)
+                .font(.caption2.weight(.medium))
+        }
+        .foregroundStyle(CaptureEditorPalette.color(for: category))
+        .padding(.horizontal, 7)
+        .padding(.vertical, 2)
+        .background(
+            CaptureEditorPalette.color(for: category).opacity(0.12),
+            in: Capsule()
+        )
+        .accessibilityHidden(true)
     }
 
     private func relationSlotColor(for style: RelationSourceSlotStyle) -> Color {
@@ -7330,11 +7352,17 @@ struct PreviewPane: View {
                     Text(row.text)
                         .font(.system(.callout, design: .monospaced))
                         .foregroundStyle(
-                            row.usesCancelledTint
-                                ? CaptureEditorPalette.color(for: .relationCancelLabel)
-                                : row.usesCompletedTint
-                                    ? CaptureEditorPalette.color(for: .relationCompleteLabel)
-                                    : Color.primary
+                            row.usesAmberTint
+                                ? Color.orange
+                                : row.usesMutedTint
+                                    ? Color.secondary
+                                    : row.usesCancelledTint
+                                        ? CaptureEditorPalette.color(for: .relationCancelLabel)
+                                        : row.usesCompletedTint
+                                            ? CaptureEditorPalette.color(
+                                                for: .relationCompleteLabel
+                                            )
+                                            : Color.primary
                         )
                         .textSelection(.enabled)
                         .accessibilityLabel(row.accessibilityLabel)

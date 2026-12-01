@@ -393,6 +393,7 @@ Absent fields decode tolerantly and hide only affected UI:
 | `dependency_tie` / `plain_link`, `subsumed_by`, `absorbed_plain_links[]` | Tie capsules, subsumed rows that count as no link, absorbed rows under ⛓ / 🧱 rows | Untied capsules, no tie or absorbed rows | Upgrade `bob` for ties |
 | `cancels_source`, `configured`, `relation_cancel`, span `cancels_source`, `relation_cancels[]`, `cancel_effect`, `relation_cancelled_source` | ⊘ cancels capsule, dimmed source, verdict slot, cancelled span tint, ⊘ preview rows, `Capture & cancel N task(s)` | No cue; ordinary relation labels and preview rows | Upgrade `bob` for cancel labels |
 | `completes_source`, `relation_complete`, span `completes_source`, `relation_completes[]`, `complete_effect`, `relation_completed_source` | ✓ completes capsule, dimmed source, verdict slot, complete span tint, ✓ preview rows, `Capture & complete N task(s)` / `Capture & close N tasks`, in-panel successor choice | No cue; ordinary labels and preview rows, no successor offers | Upgrade `bob` for complete labels |
+| `moves_dependents`, `dependents` | **moves dependents** capsule (`arrow.turn.down.right`); Bob's moved/stayed rows; `· move {k} dependent(s)` | Missing flags false; omit extra UI without `dependents` | Upgrade `bob` for moving closes |
 | Candidate/span `offers_source`, `relation_successor` in `capture-complete` | `link` / **offers** capsule and successor-label tint; Bob's `message` verbatim, released `already_parked` / `already_closed` in amber, muted `hint` | Missing flags are false; inverse hints may omit verdicts; the app never infers verdicts | Upgrade `bob` for successor-label authoring |
 | `gcal note` schema 1 | [Event notes](event-notes.md) | Missing command hides menu; Command-E explains upgrade; missing reasons omit rail labels; schema mismatch refuses | Upgrade `bob` |
 | `capture-related` | Settled Similar tasks band beneath matching cards | Band stays hidden; preview and capture continue | Upgrade `bob` to show similar tasks |
@@ -403,22 +404,22 @@ Absent fields decode tolerantly and hide only affected UI:
 | `note_files[]`, per-item `record_note`, refusal `draft` / `missing[]` / `invalid[]` | Record commit summary, exact `note_files` Markdown, and inline refusals; malformed rows degrade to generic preview | Generic preview and result copy | Upgrade `bob` for record result details |
 | Notebook `capture-targets` and route fields, `item_kind: "note"`, `destination_kind: "notebook"`, per-item `notebook`, and notebook `note_files[]` | Notebook route and parent rows, safe notebook ID copy, note previews, and exact create Markdown | Missing optional metadata decodes away; ordinary capture remains usable | Upgrade `bob` for notebook-specific display |
 | Album `title` / `summary` / `owner` / `breadcrumb` on record `capture-targets` and route rows, per-item `album` on `record` / `record_note` / `note_files[]`, and the `album_holds_no_tasks` rewrite | Album-named record route rows, album destinations on record previews and success copy, and the one-key `@stem/` footer fix | Rows, headlines, and captions keep the legacy route/path layout; the refusal stays a plain status message | Upgrade `bob` for album display |
-| Explicit unknown block-ID `intent` | Opens the New ID composer without showing task-link candidates | Missing intent keeps the legacy Link behavior | The app treats unrecognized intent values as unsupported |
+| Explicit unknown block-ID `intent` | Opens the New ID composer without showing task-link candidates | Missing intent keeps the legacy Link behavior | Unrecognized intents stay unsupported |
 
-`capture-related` waits 350 ms; an older bob is remembered per executable identity.
+`capture-related` waits 350 ms; older bob is remembered per executable.
 
 ## Meeting notes
 
-`bob ref meet` owns matching, hashing, and vault writes. The app passes one
-opaque EVENT argv and `-c`; it never parses notes. Sheet keys and receipts:
+`bob ref meet` owns matching, hashing, and writes. The app passes one opaque EVENT argv and `-c` and never parses notes.
+Receipts:
 [Meeting notes](meeting-notes.md).
 
 Commands: `ref meet -l -f json`; `ref meet [EVENT] -c -d -f json`; `ref meet
 EVENT -c -f json --expect-sha256 HEX`. Optional `--parent NOTE`, `--status
-next|ready|wip|read`, `--overwrite`. Omit status so Bob's default wins. File
-only `would_file` with `meeting.ref` and `notes.sha256`. Schema 1; null list
-`ref`/`block_id`/`root`; `candidates[]`, `parent_candidates[]`, `existing`.
+next|ready|wip|read`, `--overwrite`. Omit status for Bob's default. File only `would_file` with
+`meeting.ref` and `notes.sha256`. Schema 1;
+null list `ref`/`block_id`/`root`; `candidates[]`, `parent_candidates[]`,
+`existing`.
 Exit-2 JSON choices decode; other failures and schema ≠ 1 error. Filed vs
-queued stay distinct; queued means `bob ref scan`. Exit 2 `unrecognized
-subcommand 'meet'` caches unsupported per executable; Recheck Bob or a new
-identity probes again.
+queued stay distinct. Exit 2 `unrecognized subcommand 'meet'` caches
+unsupported per executable.

@@ -112,4 +112,29 @@ complete 'Use this @design+ship ~verify:confirm|implements' relation-complete-co
 parse 'Use this @design+ship ~verify:confirm|"implemented by"' relation-complete-parse.json
 capture_json 'Close this @design+ship ~verify:confirm|"implemented by"' relation-complete-dry-run.json --dry-run
 capture_json 'Close this @design+ship ~verify:confirm|"implemented by"' relation-complete-commit.json -p all
+# Moving-label fixtures: recreate the open source after the free-label commit,
+# then run implemented by with dependents: move.
+cat > "$scratch_root/design.md" <<'MD'
+- [ ] #task Ship retry policy [id:: design__ship] ^ship
+  - 🧱 **BLOCKS:** [[follow#^announce]] • [[follow#^changelog]]
+- [ ] #task Weekly review 🔁 ^weekly
+- [x] #task Old idea ^old
+- [-] #task Gone idea ^gone
+MD
+cat > "$scratch_root/follow.md" <<'MD'
+- [?] #task Announce launch [dependsOn:: design__ship] [id:: follow__announce] ^announce
+  - ⛓️ **DEPENDS ON:** [[design#^ship]]
+- [?] #task Update changelog [dependsOn:: design__ship] [id:: follow__changelog] ^changelog
+  - ⛓️ **DEPENDS ON:** [[design#^ship]]
+MD
+cat > "$config_file" <<'YAML'
+relations:
+  complete_labels:
+    - label: implemented by
+      dependents: move
+    - verified by
+YAML
+complete 'Use this @design+ship ~verify:confirm|"implemented by"' relation-complete-complete-moving.json
+parse 'Use this @design+ship ~verify:confirm|"implemented by"' relation-complete-parse-moving.json
+capture_json 'Close this @design+ship ~verify:confirm|"implemented by"' relation-complete-dry-run-moving.json --dry-run
 echo "Generated relation-complete fixtures with $($bob_bin --version | head -n 1)"

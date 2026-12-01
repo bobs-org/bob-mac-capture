@@ -1075,6 +1075,9 @@ public func completionRowContent(
         } else if candidate.offersSource {
             labelBadges.append("offers")
         }
+        if candidate.movesDependents {
+            labelBadges.append("moves dependents")
+        }
         if candidate.typed {
             labelBadges.append("Typed")
         } else if let reason = candidate.disabledReason, !reason.isEmpty {

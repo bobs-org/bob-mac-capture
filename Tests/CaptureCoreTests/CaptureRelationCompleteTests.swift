@@ -13,12 +13,14 @@ final class CaptureRelationCompleteTests: XCTestCase {
         XCTAssertEqual(completion.candidates.count, 1)
         XCTAssertFalse(completion.candidates[0].completesSource)
         XCTAssertFalse(completion.candidates[0].configured)
+        XCTAssertFalse(completion.candidates[0].movesDependents)
 
         let span = try JSONDecoder().decode(
             CaptureSpan.self,
             from: Data(#"{"start":40,"end":52,"kind":"relation_label"}"#.utf8)
         )
         XCTAssertFalse(span.completesSource)
+        XCTAssertFalse(span.movesDependents)
         XCTAssertEqual(captureSemanticCategory(forSpan: span), .relationLabel)
 
         let capture = try decodeSuccess(completeOldCaptureJSON)
@@ -57,6 +59,7 @@ final class CaptureRelationCompleteTests: XCTestCase {
         )
         XCTAssertTrue(overlay.completesSource)
         XCTAssertFalse(overlay.cancelsSource)
+        XCTAssertFalse(overlay.movesDependents)
         XCTAssertEqual(overlay.replacement, "|\"implemented by\"")
 
         let typed = try XCTUnwrap(completion.candidates.first(where: { $0.typed }))

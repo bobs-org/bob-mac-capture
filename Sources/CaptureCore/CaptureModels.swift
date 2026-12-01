@@ -1473,6 +1473,9 @@ public struct CaptureSpan: Codable, Equatable, Sendable {
     /// Additive `offers_source` cue on successor relation labels. Bob omits
     /// it when false, and older Bob omits it entirely.
     public let offersSource: Bool
+    /// Additive `moves_dependents` on `relation_label` spans. Bob omits it
+    /// when false, and older Bob omits it entirely; both decode as false.
+    public let movesDependents: Bool
     /// Additive `project_note` modifier (`"create"` or `"offer"`) that Bob puts
     /// on every span of a sealed project-note marker: route, separator, block
     /// ID, seal, and any placeholder standing in for a missing piece. Bob omits
@@ -1516,6 +1519,7 @@ public struct CaptureSpan: Codable, Equatable, Sendable {
         cancelsSource: Bool = false,
         completesSource: Bool = false,
         offersSource: Bool = false,
+        movesDependents: Bool = false,
         projectNote: String? = nil,
         directive: String? = nil,
         notebook: Bool? = nil,
@@ -1534,6 +1538,7 @@ public struct CaptureSpan: Codable, Equatable, Sendable {
         self.cancelsSource = cancelsSource
         self.completesSource = completesSource
         self.offersSource = offersSource
+        self.movesDependents = movesDependents
         self.projectNote = projectNote
         self.directive = directive
         self.notebook = notebook
@@ -1559,6 +1564,7 @@ public struct CaptureSpan: Codable, Equatable, Sendable {
         cancelsSource = (try? container.decodeIfPresent(Bool.self, forKey: .cancelsSource)) ?? false
         completesSource = (try? container.decodeIfPresent(Bool.self, forKey: .completesSource)) ?? false
         offersSource = (try? container.decodeIfPresent(Bool.self, forKey: .offersSource)) ?? false
+        movesDependents = (try? container.decodeIfPresent(Bool.self, forKey: .movesDependents)) ?? false
         projectNote = (try? container.decodeIfPresent(String.self, forKey: .projectNote)) ?? nil
         directive = (try? container.decodeIfPresent(String.self, forKey: .directive)) ?? nil
         notebook = (try? container.decodeIfPresent(Bool.self, forKey: .notebook)) ?? nil
@@ -1580,6 +1586,7 @@ public struct CaptureSpan: Codable, Equatable, Sendable {
         case cancelsSource = "cancels_source"
         case completesSource = "completes_source"
         case offersSource = "offers_source"
+        case movesDependents = "moves_dependents"
         case projectNote = "project_note"
         case directive
         case notebook
@@ -7042,6 +7049,183 @@ public struct CaptureAbsorbedPlainLinkEndpoint: Codable, Equatable, Sendable {
 
 /// One cancel-label source this item retired or left closed. Bob authors
 /// `message`; Swift renders it and computes no verdict.
+/// Additive MD7 dependents report on a moving cancel or complete row.
+/// Every field decodes with `try?` so a partial or older payload never
+/// fails the capture decode. Omitted by older Bob and on ordinary free
+/// closes.
+public struct CaptureRelationDependents: Codable, Equatable, Sendable {
+    public let targetVerdict: String
+    public let moved: [CaptureRelationDependentMoved]
+    public let stayed: [CaptureRelationDependentStayed]
+    public let movedLines: [String]
+    public let message: String
+
+    public init(
+        targetVerdict: String = "",
+        moved: [CaptureRelationDependentMoved] = [],
+        stayed: [CaptureRelationDependentStayed] = [],
+        movedLines: [String] = [],
+        message: String = ""
+    ) {
+        self.targetVerdict = targetVerdict
+        self.moved = moved
+        self.stayed = stayed
+        self.movedLines = movedLines
+        self.message = message
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        targetVerdict = (try? container.decodeIfPresent(String.self, forKey: .targetVerdict)) ?? ""
+        moved =
+            (try? container.decodeIfPresent(
+                [CaptureRelationDependentMoved].self,
+                forKey: .moved
+            )) ?? []
+        stayed =
+            (try? container.decodeIfPresent(
+                [CaptureRelationDependentStayed].self,
+                forKey: .stayed
+            )) ?? []
+        movedLines = (try? container.decodeIfPresent([String].self, forKey: .movedLines)) ?? []
+        message = (try? container.decodeIfPresent(String.self, forKey: .message)) ?? ""
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case targetVerdict = "target_verdict"
+        case moved
+        case stayed
+        case movedLines = "moved_lines"
+        case message
+    }
+}
+
+/// One dependent a moving close re-pointed onto a target. All fields
+/// decode with `try?`.
+public struct CaptureRelationDependentMoved: Codable, Equatable, Sendable {
+    public let path: String
+    public let line: Int
+    public let blockID: String
+    public let text: String
+    public let target: CaptureRelationDependentTarget
+    public let mintedBlockID: Bool
+    public let message: String
+
+    public init(
+        path: String = "",
+        line: Int = 0,
+        blockID: String = "",
+        text: String = "",
+        target: CaptureRelationDependentTarget = CaptureRelationDependentTarget(),
+        mintedBlockID: Bool = false,
+        message: String = ""
+    ) {
+        self.path = path
+        self.line = line
+        self.blockID = blockID
+        self.text = text
+        self.target = target
+        self.mintedBlockID = mintedBlockID
+        self.message = message
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        path = (try? container.decodeIfPresent(String.self, forKey: .path)) ?? ""
+        line = (try? container.decodeIfPresent(Int.self, forKey: .line)) ?? 0
+        blockID = (try? container.decodeIfPresent(String.self, forKey: .blockID)) ?? ""
+        text = (try? container.decodeIfPresent(String.self, forKey: .text)) ?? ""
+        target =
+            (try? container.decodeIfPresent(
+                CaptureRelationDependentTarget.self,
+                forKey: .target
+            )) ?? CaptureRelationDependentTarget()
+        mintedBlockID = (try? container.decodeIfPresent(Bool.self, forKey: .mintedBlockID)) ?? false
+        message = (try? container.decodeIfPresent(String.self, forKey: .message)) ?? ""
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case path
+        case line
+        case blockID = "block_id"
+        case text
+        case target
+        case mintedBlockID = "minted_block_id"
+        case message
+    }
+}
+
+/// The target a moved dependent now waits on.
+public struct CaptureRelationDependentTarget: Codable, Equatable, Sendable {
+    public let path: String
+    public let blockID: String
+    public let text: String
+
+    public init(path: String = "", blockID: String = "", text: String = "") {
+        self.path = path
+        self.blockID = blockID
+        self.text = text
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        path = (try? container.decodeIfPresent(String.self, forKey: .path)) ?? ""
+        blockID = (try? container.decodeIfPresent(String.self, forKey: .blockID)) ?? ""
+        text = (try? container.decodeIfPresent(String.self, forKey: .text)) ?? ""
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case path
+        case blockID = "block_id"
+        case text
+    }
+}
+
+/// One open dependent left on the source of a moving close.
+public struct CaptureRelationDependentStayed: Codable, Equatable, Sendable {
+    public let path: String
+    public let line: Int
+    public let blockID: String
+    public let text: String
+    public let reason: String
+    public let message: String
+
+    public init(
+        path: String = "",
+        line: Int = 0,
+        blockID: String = "",
+        text: String = "",
+        reason: String = "",
+        message: String = ""
+    ) {
+        self.path = path
+        self.line = line
+        self.blockID = blockID
+        self.text = text
+        self.reason = reason
+        self.message = message
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        path = (try? container.decodeIfPresent(String.self, forKey: .path)) ?? ""
+        line = (try? container.decodeIfPresent(Int.self, forKey: .line)) ?? 0
+        blockID = (try? container.decodeIfPresent(String.self, forKey: .blockID)) ?? ""
+        text = (try? container.decodeIfPresent(String.self, forKey: .text)) ?? ""
+        reason = (try? container.decodeIfPresent(String.self, forKey: .reason)) ?? ""
+        message = (try? container.decodeIfPresent(String.self, forKey: .message)) ?? ""
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case path
+        case line
+        case blockID = "block_id"
+        case text
+        case reason
+        case message
+    }
+}
+
 public struct CaptureRelationCancel: Codable, Equatable, Sendable {
     public let source: CaptureRelationCancelEndpoint
     public let target: CaptureRelationCancelEndpoint
@@ -7054,6 +7238,9 @@ public struct CaptureRelationCancel: Codable, Equatable, Sendable {
     public let pomodoroLinksRemoved: Int
     public let recovered: [CaptureRelationCancelRecovered]
     public let message: String
+    /// Additive MD7 dependents payload. Present for a moving close even
+    /// when nothing moved; omitted on ordinary free closes and by older Bob.
+    public let dependents: CaptureRelationDependents?
 
     public init(
         source: CaptureRelationCancelEndpoint = CaptureRelationCancelEndpoint(),
@@ -7066,7 +7253,8 @@ public struct CaptureRelationCancel: Codable, Equatable, Sendable {
         cancelLog: String = "none",
         pomodoroLinksRemoved: Int = 0,
         recovered: [CaptureRelationCancelRecovered] = [],
-        message: String = ""
+        message: String = "",
+        dependents: CaptureRelationDependents? = nil
     ) {
         self.source = source
         self.target = target
@@ -7079,6 +7267,7 @@ public struct CaptureRelationCancel: Codable, Equatable, Sendable {
         self.pomodoroLinksRemoved = pomodoroLinksRemoved
         self.recovered = recovered
         self.message = message
+        self.dependents = dependents
     }
 
     public init(from decoder: Decoder) throws {
@@ -7110,6 +7299,11 @@ public struct CaptureRelationCancel: Codable, Equatable, Sendable {
                 forKey: .recovered
             )) ?? []
         message = (try? container.decodeIfPresent(String.self, forKey: .message)) ?? ""
+        dependents =
+            (try? container.decodeIfPresent(
+                CaptureRelationDependents.self,
+                forKey: .dependents
+            )) ?? nil
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -7124,6 +7318,7 @@ public struct CaptureRelationCancel: Codable, Equatable, Sendable {
         case pomodoroLinksRemoved = "pomodoro_links_removed"
         case recovered
         case message
+        case dependents
     }
 }
 
@@ -7142,6 +7337,9 @@ public struct CaptureRelationComplete: Codable, Equatable, Sendable {
     public let projectOpenTasks: Int?
     public let taskComplete: CaptureTaskComplete?
     public let message: String
+    /// Additive MD7 dependents payload. Present for a moving close even
+    /// when nothing moved; omitted on ordinary free closes and by older Bob.
+    public let dependents: CaptureRelationDependents?
 
     public init(
         source: CaptureRelationCancelEndpoint = CaptureRelationCancelEndpoint(),
@@ -7152,7 +7350,8 @@ public struct CaptureRelationComplete: Codable, Equatable, Sendable {
         previousStatusName: String = "",
         projectOpenTasks: Int? = nil,
         taskComplete: CaptureTaskComplete? = nil,
-        message: String = ""
+        message: String = "",
+        dependents: CaptureRelationDependents? = nil
     ) {
         self.source = source
         self.target = target
@@ -7163,6 +7362,7 @@ public struct CaptureRelationComplete: Codable, Equatable, Sendable {
         self.projectOpenTasks = projectOpenTasks
         self.taskComplete = taskComplete
         self.message = message
+        self.dependents = dependents
     }
 
     public init(from decoder: Decoder) throws {
@@ -7189,6 +7389,11 @@ public struct CaptureRelationComplete: Codable, Equatable, Sendable {
             (try? container.decodeIfPresent(CaptureTaskComplete.self, forKey: .taskComplete))
             ?? nil
         message = (try? container.decodeIfPresent(String.self, forKey: .message)) ?? ""
+        dependents =
+            (try? container.decodeIfPresent(
+                CaptureRelationDependents.self,
+                forKey: .dependents
+            )) ?? nil
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -7201,6 +7406,7 @@ public struct CaptureRelationComplete: Codable, Equatable, Sendable {
         case projectOpenTasks = "project_open_tasks"
         case taskComplete = "task_complete"
         case message
+        case dependents
     }
 }
 
@@ -11435,6 +11641,10 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
     public let configured: Bool
     /// Additive `offers_source` flag for successor-label candidates. Missing means false.
     public let offersSource: Bool
+    /// Additive `relation_label` move flag: true when the row's cancel or
+    /// complete key moves dependents. Omitted when false, so older Bob and
+    /// ordinary labels decode as false.
+    public let movesDependents: Bool
     /// Task-aware menu row selected by the shared PT12 preselection rule.
     /// Older Bob omits both; missing decodes as false/nil.
     public let suggested: Bool
@@ -11601,6 +11811,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         completesSource: Bool = false,
         configured: Bool = false,
         offersSource: Bool = false,
+        movesDependents: Bool = false,
         suggested: Bool = false,
         suggestionLabel: String? = nil,
         current: Bool = false,
@@ -11709,6 +11920,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         self.completesSource = completesSource
         self.configured = configured
         self.offersSource = offersSource
+        self.movesDependents = movesDependents
         self.suggested = suggested
         self.suggestionLabel = suggestionLabel
         self.current = current
@@ -11825,6 +12037,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         completesSource = (try? container.decodeIfPresent(Bool.self, forKey: .completesSource)) ?? false
         configured = (try? container.decodeIfPresent(Bool.self, forKey: .configured)) ?? false
         offersSource = (try? container.decodeIfPresent(Bool.self, forKey: .offersSource)) ?? false
+        movesDependents = (try? container.decodeIfPresent(Bool.self, forKey: .movesDependents)) ?? false
         suggested = (try? container.decodeIfPresent(Bool.self, forKey: .suggested)) ?? false
         suggestionLabel =
             (try? container.decodeIfPresent(String.self, forKey: .suggestionLabel)) ?? nil
@@ -11945,6 +12158,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         case completesSource = "completes_source"
         case configured
         case offersSource = "offers_source"
+        case movesDependents = "moves_dependents"
         case suggested
         case suggestionLabel = "suggestion_label"
         case current

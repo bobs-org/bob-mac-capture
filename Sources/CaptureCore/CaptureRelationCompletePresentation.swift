@@ -153,29 +153,40 @@ public enum CaptureRelationCompletePresentation {
         captures.flatMap(\.normalizedCaptures).reduce(0) { $0 + $1.relationCompletes.count }
     }
 
-    public static func submitHint(completeCount: Int) -> String? {
+    public static func submitHint(completeCount: Int, movedCount: Int = 0) -> String? {
         guard completeCount > 0 else {
             return nil
         }
         let noun = completeCount == 1 ? "task" : "tasks"
-        return "Capture & complete \(completeCount) \(noun)"
+        return CaptureRelationCancelPresentation.withMovedSuffix(
+            "Capture & complete \(completeCount) \(noun)",
+            movedCount: movedCount
+        )
     }
 
     /// Mixed cancel-and-complete submit hint: `Capture & close N tasks`.
     /// Prefers the specific hint when only one effect is present.
+    /// Appends `· move {k} dependent(s)` when moved rows exist.
     public static func submitHint(
         cancelCount: Int,
-        completeCount: Int
+        completeCount: Int,
+        movedCount: Int = 0
     ) -> String? {
         if cancelCount > 0, completeCount > 0 {
             let total = cancelCount + completeCount
             let noun = total == 1 ? "task" : "tasks"
-            return "Capture & close \(total) \(noun)"
+            return CaptureRelationCancelPresentation.withMovedSuffix(
+                "Capture & close \(total) \(noun)",
+                movedCount: movedCount
+            )
         }
         if completeCount > 0 {
-            return submitHint(completeCount: completeCount)
+            return submitHint(completeCount: completeCount, movedCount: movedCount)
         }
-        return CaptureRelationCancelPresentation.submitHint(cancelCount: cancelCount)
+        return CaptureRelationCancelPresentation.submitHint(
+            cancelCount: cancelCount,
+            movedCount: movedCount
+        )
     }
 
     /// The `!` detail rows for one completed source: Bob's message is

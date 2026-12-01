@@ -21,6 +21,7 @@ cat > "$scratch_root/.obsidian/plugins/obsidian-tasks-plugin/data.json" <<'JSON'
       {"symbol":"x","name":"Done","type":"DONE"}
     ],
     "customStatuses": [
+      {"symbol":"?","name":"Blocked","type":"ON_HOLD"},
       {"symbol":"-","name":"Cancelled","type":"CANCELLED"},
       {"symbol":"/","name":"In Progress","type":"IN_PROGRESS"},
       {"symbol":"*","name":"Next","type":"ON_HOLD"}
@@ -99,4 +100,24 @@ complete 'Use this @cash+sell ~invest:now|supersedes' relation-cancel-complete-i
 parse 'Use this @cash+sell ~invest:now|"duplicate of"' relation-cancel-parse.json
 capture_json 'Use this @cash+sell ~invest:now|"duplicate of"' relation-cancel-dry-run.json --dry-run
 capture_json 'Use this @cash+sell ~invest:now|"duplicate of"' relation-cancel-commit.json
+# Moving-label fixtures: S has an open dependent, and superseded by moves it.
+# Recreate S after the free-label commit closed the original sell row.
+cat > "$scratch_root/wait.md" <<'MD'
+- [?] #task Needs stocks [id:: wait__needs] [dependsOn:: sell] ^needs
+  - ⛓️ **DEPENDS ON:** [[cash#^sell]]
+MD
+cat > "$scratch_root/cash.md" <<'MD'
+- [ ] #task Sell stocks! [id:: sell] ^sell
+  - 🧱 **BLOCKS:** [[wait#^needs]]
+MD
+cat > "$config_file" <<'YAML'
+relations:
+  cancel_labels:
+    - label: superseded by
+      dependents: move
+    - duplicate of
+YAML
+complete 'Use this @cash+sell ~invest:now|"superseded by"' relation-cancel-complete-moving.json
+parse 'Use this @cash+sell ~invest:now|"superseded by"' relation-cancel-parse-moving.json
+capture_json 'Use this @cash+sell ~invest:now|"superseded by"' relation-cancel-dry-run-moving.json --dry-run
 echo "Generated relation-cancel fixtures with $($bob_bin --version | head -n 1)"
