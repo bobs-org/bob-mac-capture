@@ -44,10 +44,20 @@ final class CaptureNewlineEditsPanelTests: XCTestCase {
             candidates: []
         )
 
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 320, height: 120),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: true
+        )
+        window.isReleasedWhenClosed = false
         let textView = NSTextView()
         textView.isEditable = true
         textView.allowsUndo = true
         textView.string = draft
+        window.contentView?.addSubview(textView)
+        window.makeFirstResponder(textView)
+        XCTAssertNotNil(textView.undoManager)
         textView.setSelectedRange(NSRange(location: (draft as NSString).length, length: 0))
 
         XCTAssertTrue(

@@ -219,7 +219,7 @@ final class CaptureNoteGotoPanelTests: XCTestCase {
                 context: CaptureKeyRoutingContext(
                     pickerVisible: true,
                     pickerSourceIsTaskGoto: true,
-                    pickerFilterIsEmpty: true,
+                    pickerFilterIsEmpty: true
                 )
             ),
             .showNoteGotoUpgradeHint

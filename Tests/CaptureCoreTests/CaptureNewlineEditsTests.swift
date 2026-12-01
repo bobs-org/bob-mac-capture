@@ -188,6 +188,7 @@ final class CaptureNewlineEditsTests: XCTestCase {
             ),
             replacement: original.replacement,
             cursor: prefixBytes + original.cursor
+                + (replacement.utf8.count - original.replacement.utf8.count)
         )
 
         let resolved = try XCTUnwrap(
