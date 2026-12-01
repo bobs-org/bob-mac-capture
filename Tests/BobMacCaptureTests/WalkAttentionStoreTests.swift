@@ -108,10 +108,15 @@ final class WalkAttentionStoreTests: XCTestCase {
     func testHiddenVaultChangesStayDirtyUntilShow() async throws {
         let recordURL = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)
-        let store = try makeStore(recordURL: recordURL, debounce: 0.05)
+        let store = try makeStore(
+            environment: ["FAKE_BOB_DELAY_SECONDS": "0.4"],
+            recordURL: recordURL,
+            debounce: 0.05
+        )
         store.refresh(reason: .launch)
         await waitUntil { store.status == .ready }
         XCTAssertEqual(recordedInvocations(recordURL).count, 1)
+        let firstRefresh = store.lastRefreshedAt
 
         // Hidden: relevant vault events mark dirty but spawn no scan.
         store.vaultDidChange(VaultChangeBatch(paths: ["/vault/Projects/a.md"]))
@@ -121,12 +126,12 @@ final class WalkAttentionStoreTests: XCTestCase {
         // Show refreshes the dirty cache exactly once.
         store.panelVisibilityDidChange(true)
         await waitUntil { self.recordedInvocations(recordURL).count == 2 }
-        await waitUntil { store.status == .ready }
 
-        // Hiding drops a pending visible scan; the next show refreshes once.
+        // A newer event while that refresh is running remains dirty if hiding
+        // cancels its visible debounce. The next show refreshes it once.
         store.vaultDidChange(VaultChangeBatch(paths: ["/vault/Projects/b.md"]))
         store.panelVisibilityDidChange(false)
-        try? await Task.sleep(nanoseconds: 200_000_000)
+        await waitUntil { store.lastRefreshedAt != firstRefresh }
         XCTAssertEqual(recordedInvocations(recordURL).count, 2)
         store.panelVisibilityDidChange(true)
         await waitUntil { self.recordedInvocations(recordURL).count == 3 }

@@ -54,6 +54,8 @@ public final class WalkAttentionStore: ObservableObject {
     private var lastSuccessAt: Date?
     private var isPanelVisible = false
     private var dirty = true
+    // A scan cannot clear dirty after a newer relevant vault event.
+    private var vaultChangeGeneration: UInt64 = 0
     private var debounceTask: Task<Void, Never>?
     private let today: @Sendable () -> String
     private let now: @Sendable () -> Date
@@ -118,6 +120,7 @@ public final class WalkAttentionStore: ObservableObject {
         guard CaptureAgendaRefreshFilter.isRelevant(batch, vaultRoot: vaultRootPath) else {
             return
         }
+        vaultChangeGeneration &+= 1
         dirty = true
         guard isPanelVisible else {
             return
@@ -152,6 +155,7 @@ public final class WalkAttentionStore: ObservableObject {
         guard let generation = state.begin() else {
             return
         }
+        let requestedVaultChangeGeneration = vaultChangeGeneration
         if !hasCurrentSnapshot {
             status = .loading
         }
@@ -160,11 +164,19 @@ public final class WalkAttentionStore: ObservableObject {
             do {
                 let fetch = try await client.walkAttention(previous: previous)
                 await MainActor.run {
-                    self?.finish(fetch, generation: generation)
+                    self?.finish(
+                        fetch,
+                        generation: generation,
+                        requestedVaultChangeGeneration: requestedVaultChangeGeneration
+                    )
                 }
             } catch let error as BobClientError {
                 await MainActor.run {
-                    self?.finish(error, generation: generation)
+                    self?.finish(
+                        error,
+                        generation: generation,
+                        requestedVaultChangeGeneration: requestedVaultChangeGeneration
+                    )
                 }
             } catch {
                 await MainActor.run {
@@ -253,7 +265,11 @@ public final class WalkAttentionStore: ObservableObject {
         debounceTask = nil
     }
 
-    private func finish(_ fetch: WalkAttentionFetch, generation: UInt64) {
+    private func finish(
+        _ fetch: WalkAttentionFetch,
+        generation: UInt64,
+        requestedVaultChangeGeneration: UInt64
+    ) {
         let completion = state.end(generation: generation)
         guard completion != .discarded else {
             return
@@ -282,13 +298,19 @@ public final class WalkAttentionStore: ObservableObject {
                 status = .loading
             }
         }
-        dirty = completion == .followUp || !hasCurrentSnapshot
+        dirty = completion == .followUp
+            || !hasCurrentSnapshot
+            || requestedVaultChangeGeneration != vaultChangeGeneration
         if completion == .followUp {
             refresh(reason: .followUp)
         }
     }
 
-    private func finish(_ error: BobClientError, generation: UInt64) {
+    private func finish(
+        _ error: BobClientError,
+        generation: UInt64,
+        requestedVaultChangeGeneration: UInt64
+    ) {
         guard state.isCurrentGeneration(generation) else {
             return
         }
@@ -300,7 +322,8 @@ public final class WalkAttentionStore: ObservableObject {
             state.capability = .unsupported
             snapshot = nil
             status = .unsupported
-            dirty = false
+            dirty = completion == .followUp
+                || requestedVaultChangeGeneration != vaultChangeGeneration
             if completion == .followUp {
                 // An unsupported executable cannot satisfy a queued scan;
                 // keep it dirty for Recheck Bob instead of spinning.
