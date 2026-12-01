@@ -70,15 +70,15 @@ states, and announcements.
 ## Editor
 
 - Editor highlighting is derived from `bob capture-parse --format json` spans. The app
-  validates UTF-8 byte ranges and ignores a malformed span set instead of applying a
-  partial grammar view. Bob's `wikilink_task_delimiter` span paints `((` and `))` with
+  validates UTF-8 byte ranges and ignores malformed span sets. Bob's
+  `wikilink_task_delimiter` span paints `((` and `))` with
   the same delimiter color as Obsidian wikilinks. Any span that carries `themes` paints Bob's hue tint on each
   name sub-range (UTF-8 offsets, with malformed ranges skipped). A `task_type` span
   paints `#` and quotes in tertiary label color and the type name in normal
   foreground over the tint; an unconfigured name stays neutral while the caret is
   in it, then takes the dashed orange underline. Typing `#` plus a letter at either
   edge of a line, including a child `- #f`, opens the `task_type` menu after
-  the usual 50 ms debounce. A trailing `#` opens Bob's `task_type` menu when the current draft is an incomplete task-type marker. Every span kind — capture markers and the five Obsidian wikilink
+  the usual 50 ms debounce. A trailing `#` opens the `task_type` menu for an incomplete marker. Every span kind — capture markers and the five Obsidian wikilink
   kinds (`wikilink_delimiter`, `wikilink_target`, `wikilink_heading`, `wikilink_block_id`,
   `wikilink_alias`) — resolves through the single palette in `CaptureEditorPalette`.
   Close-list spans `pomodoro_close_in_progress` and `pomodoro_close_complete` are
@@ -121,7 +121,7 @@ states, and announcements.
   Replacing or clearing the Bob client invalidates
   in-flight counts and assist parses so a stale count never re-arms the
   assist. The decision uses bob's `capture-parse` close-list spans and item modes,
-  so the app still never recognizes close syntax itself.
+  so the app never parses close syntax.
   `global_route` reuses the destination color. `directive` spans use teal; each
   `template_placeholder` and `template_field` uses the same slot hue, selected by
   `field % 6` from orange, teal, pink, green, purple, and brown. Template diagnostics

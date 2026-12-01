@@ -5,8 +5,8 @@ description: "Bob Mac Capture subprocess commands, JSON boundaries, capability r
 
 Bob owns grammar, completion, previews, and writes ([thin client decision](https://bobs-org.github.io/develop/decisions/#mac-capture-is-a-thin-client)).
 
-Caret Go To uses `task_goto`, `goto`, and `block_id.goto`; older or unknown
-responses render neutrally.
+Caret Go To decodes `task_goto`, `goto`, and `block_id.goto`; unknown responses
+render neutrally.
 
 ## Capability requirements
 
@@ -18,7 +18,7 @@ responses render neutrally.
   `--archived-notes` for the archive catalog (`archived: true`). A bare `/` `task_goto`
   response carries its descriptor and advertises `/` as the Notes continuation. The
   app opens the selected relative `note_path` only when Bob reports `note_goto`.
-- A `bob` build that supports route-only `@@route` global destination declarations
+- Bob supports route-only `@@route` global destination declarations
   anywhere in the draft, `capture-rewrite` (including
   `switch_block_id_separator` for `^`, `:`, `+`, a glued `.`, and a glued `,`),
   `capture-complete --all-tasks`,
@@ -26,32 +26,31 @@ responses render neutrally.
   `:` picker queries (with `note_kind`, `block_id_suggestions`, `group`, `scheduled`,
   and `pulls_forward` candidate fields), the `task_goto` completion context for a
   whole-draft `/` query (`note_path` and absolute `target` candidate fields), the
-  `task_parent` completion context for leading and prose-terminal `+` (with the
-  additive `picker` descriptor, including `action_continuation_aliases`), the same descriptor on scoped `@route+` `task` responses,
+  `task_parent` completion context for leading and prose-terminal `+` (picker
+  descriptor with `action_continuation_aliases`), and that descriptor on scoped
+  `@route+` `task` responses,
   `parent_replacement` on `capture-task-id` for vault-wide ID-less picks,
   `drawer` completion for `@route+block-id#`, `pomodoro_name` completion, the
-  `task_block_id` completion context, the additive `block_id` object, the
-  additive `creates_pomodoro` action, `task_toggle` capture JSON, the additive
-  `dropped_dependencies` rows and `link_guard` object on link captures, the
+  `task_block_id` completion context, `block_id` object, `creates_pomodoro` action,
+  `task_toggle` capture JSON, `dropped_dependencies` rows and `link_guard` object on link captures, the
   `task_toggle_*` parse spans, and the current task-toggle spellings:
   plain `@route+block-id` for Ensure Next relocation to the implicit
   current/next Pomodoro, `@route+block-id#pomodoro` for named Ensure Next
   relocation or named-future creation, and suffixed `@route+block-id!` for
   the explicit two-way toggle (`toggle_behavior` and
-  `task_toggle_explicit_toggle`), plus the atomic-start `@route:block-id=<X>` and
+  `task_toggle_explicit_toggle`), the atomic-start `@route:block-id=<X>` and
   `@route:block-id#name=<X>` suffix (`pomodoro_start` parse/capture JSON and
-  span), plus whole-item `+[N]`/`-[N]` duration adjustments
-  (`pomodoro_adjust` parse/capture JSON and span), plus whole-item
+  span), whole-item `+[N]`/`-[N]` duration adjustments
+  (`pomodoro_adjust` parse/capture JSON and span), whole-item
   `++[N]`/`--[N]` session shifts (`pomodoro_shift` parse/capture JSON and
-  span), plus whole-item `=`/`=<X>` session starts (`pomodoro_start`
-  parse/capture JSON and span, with the queued Task Links in the capture
-  summary), plus whole-item `=<X>#name` named starts (the `pomodoro_name`
-  span, the `pomodoro_start_name` completion context with the additive
-  `next_up` row marker, the `=#` incomplete state with its
+  span), whole-item `=`/`=<X>` session starts (`pomodoro_start`
+  parse/capture JSON and span, with queued Task Links in the capture
+  summary), whole-item `=<X>#name` named starts (the `pomodoro_name`
+  span, the `pomodoro_start_name` completion context with a `next_up` marker, the `=#` incomplete state with its
   `interactive_placeholder` span, `x#name` close near-miss diagnostics, and
-  the additive `created_pomodoro` capture summary),
-  plus Pomodoro close `x` and its additive `pomodoro_close` capture summary,
-  plus project-note `@route^block-id@#pomodoro` (create) and
+  `created_pomodoro` summary),
+  Pomodoro close `x` and its `pomodoro_close` summary,
+  project-note `@route^block-id@#pomodoro` (create) and
   `@route:block-id@#pomodoro` (offer). Retired `@route^block-id+` and
   `@route:block-id+` forms produce diagnostics. The seal span is
   `project_note_marker` or `project_note_offer_marker`; the separator is
@@ -366,7 +365,7 @@ Absent fields decode tolerantly and hide only affected UI:
 | `marker_id` | Copy-card `I` row | `I` asks for a newer `bob`; other copy rows still work | Upgrade `bob` for marker IDs |
 | `open_notes` | Control-Return lands on captured lines | Tabs open without landing | Upgrade `bob`; needs plugin 2.44.1+ |
 | `headline`, `snoozed`, `woke_at` / `snoozed_target`, `snooze` | Headline row; Later today band with woken accents; `%z` schedule tint | Neither row nor band; neutral `%z` | Upgrade `bob` |
-| `day_span` schema 1 (`version: 1`) | Gap Time day ribbon with settled totals, live edge, minute ticks, and warnings | No ribbon row; agenda otherwise unchanged | Upgrade `bob` |
+| `day_span` schema 1 (`version: 1`) | Gap Time ribbon with totals, live edge, minute ticks, and warnings | No ribbon; agenda unchanged | Upgrade `bob` |
 | `bob walks` | s/w/b title-row marks | No marks, nothing else changes | Upgrade `bob` |
 | `--tasks` on `capture-pomodoros` | Agenda, counts, `=name` names | Agenda hidden; counts from plain output | Upgrade `bob`, then Recheck |
 | `pomodoro_start_name` | Start list for `=name` | No rows | Upgrade `bob` |
