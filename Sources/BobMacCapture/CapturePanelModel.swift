@@ -828,6 +828,19 @@ final class CapturePanelModel: ObservableObject {
     /// reported one; nil for errors without a code and when there is no
     /// error. Cleared together with `errorMessage`.
     @Published var errorCode: String?
+    /// True when a deterministic Bob refusal is already showing once in the
+    /// preview pane, so the auxiliary red block stays hidden and offers no
+    /// Retry: retrying a refusal cannot help. Transport and I/O failures
+    /// carry no code and keep the red block with Retry.
+    var codedRefusalShowsInPreviewPane: Bool {
+        guard errorCode != nil else {
+            return false
+        }
+        if case .failed = previewState {
+            return true
+        }
+        return false
+    }
     /// Shown when `capture-parse` grammar is missing or below 2. Capture
     /// stays disabled and the draft is kept.
     @Published var captureGrammarWarning: String?
@@ -7836,11 +7849,21 @@ final class CapturePanelModel: ObservableObject {
     }
 
     func copyDiagnosticToPasteboard() {
-        guard let errorMessage else {
+        // A coded refusal shows once in the preview pane with `errorMessage`
+        // hidden beside it, so fall back to that pane's sentence.
+        let text: String?
+        if let errorMessage {
+            text = errorMessage
+        } else if case .failed(let message) = previewState {
+            text = message
+        } else {
+            text = nil
+        }
+        guard let text else {
             return
         }
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(errorMessage, forType: .string)
+        NSPasteboard.general.setString(text, forType: .string)
     }
 
     /// Records a close that keeps the draft. Closing the panel is never destructive;
@@ -9073,6 +9096,22 @@ final class CapturePanelModel: ObservableObject {
     private func refuseStatus(_ message: String) {
         statusText = message
         statusIsRefusal = true
+    }
+
+    /// Shows a deterministic Bob refusal once, in the preview pane, with Copy
+    /// Diagnostic and no Retry: retrying a refusal cannot help. Transport and
+    /// I/O failures carry no code and keep the auxiliary red block with Retry,
+    /// so they never enter the preview pane here. A failed run never leaves a
+    /// stale card beside the refusal.
+    private func showCodedRefusalInPreviewPane(_ failure: CaptureCommandFailure) {
+        guard failure.code != nil else {
+            return
+        }
+        clearPreviewOutputs()
+        previewPullInSnapshot = nil
+        closePendingText = nil
+        closePendingAction = "Close"
+        previewState = .failed(failure.error)
     }
 
     func announceTypeAheadSubmitDropped() {
@@ -20609,6 +20648,7 @@ final class CapturePanelModel: ObservableObject {
                 }
             }
             previewPullInSnapshot = nil
+            showCodedRefusalInPreviewPane(failure)
             errorMessage = failure.error
             errorCode = failure.code
             refuseStatus("Capture failed")
@@ -20741,6 +20781,7 @@ final class CapturePanelModel: ObservableObject {
             // reason `failPreview` does: no stale card beside the red error.
             clearPreviewOutputs()
             previewPullInSnapshot = nil
+            showCodedRefusalInPreviewPane(failure)
             errorMessage = failure.error
             errorCode = failure.code
             refuseStatus("Preview failed")

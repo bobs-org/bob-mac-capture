@@ -47,7 +47,8 @@ final class CaptureClipPresentationTests: XCTestCase {
         XCTAssertEqual(image.headerText, "1 image")
         XCTAssertEqual(image.childLines, ["\t- ![[img/shot.png|400]]"])
         XCTAssertEqual(image.topLevelChildLines, image.childLines)
-        XCTAssertEqual(image.attachmentRows.map(\.summaryText), ["img/shot.png · image"])
+        XCTAssertEqual(
+            image.attachmentRows.map(\.summaryText), ["img/shot.png · image · 70 B"])
         XCTAssertEqual(
             image.attachmentRows.map(\.source),
             ["/tmp/bob-mac-capture-directive-fixture/clipboard/shot.png"])
@@ -58,10 +59,10 @@ final class CaptureClipPresentationTests: XCTestCase {
         XCTAssertEqual(mixed.headerText, "1 file · 1 image")
         XCTAssertEqual(
             mixed.attachmentRows.map(\.summaryText),
-            ["img/shot.png · image", "file/notes.pdf · file"])
+            ["img/shot.png · image · 70 B", "file/notes.pdf · file · 15 B"])
         XCTAssertEqual(mixed.attachmentRows.map(\.isImage), [true, false])
         XCTAssertEqual(mixed.attachmentRows.map(\.isVideo), [false, false])
-        XCTAssertTrue(mixed.attachmentRows.allSatisfy { $0.sizeBytes == nil })
+        XCTAssertEqual(mixed.attachmentRows.map(\.sizeBytes), [70, 15])
     }
 
     func testAttachmentHeadersCountVideosFromBobsKind() throws {
@@ -132,8 +133,19 @@ final class CaptureClipPresentationTests: XCTestCase {
     }
 
     func testOldBobAttachmentJSONOmitsSizeBytes() throws {
+        // An older Bob omits `size_bytes`; the summary keeps no size suffix.
         let image = try XCTUnwrap(
-            CaptureClipPresentation(capture: decodeFixture("clip-attachments-image.json")))
+            CaptureClipPresentation(
+                capture: decodeCaptureSuccess(
+                    clipCaptureJSON(
+                        mode: "attachments",
+                        lines: [#"\t- ![[img/shot.png|400]]"#],
+                        attachments: [
+                            attachmentJSON(
+                                source: "/tmp/shot.png", saved: "img/shot.png",
+                                kind: "image"),
+                        ]
+                    ))))
         XCTAssertNil(image.attachmentRows.first?.sizeBytes)
         XCTAssertEqual(image.attachmentRows.map(\.summaryText), ["img/shot.png · image"])
     }

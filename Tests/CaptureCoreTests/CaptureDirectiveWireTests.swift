@@ -230,22 +230,50 @@ final class CaptureDirectiveWireTests: XCTestCase {
         XCTAssertTrue(response.opensWithoutSelection)
         XCTAssertEqual(response.query, "")
         XCTAssertEqual(response.replacement, CaptureRange(start: 9, end: 10))
-        XCTAssertEqual(response.candidates.compactMap(\.token), ["%c", "%n", "%t"])
         XCTAssertEqual(
-            response.candidates.compactMap(\.name), ["Clip", "Pomodoro note", "Template"])
+            response.candidates.compactMap(\.token),
+            ["%c", "%n", "%t", "%f", "%s", "%z", "%p", "%o"]
+        )
+        XCTAssertEqual(
+            response.candidates.compactMap(\.name),
+            [
+                "Clip", "Pomodoro note", "Template", "Fresh", "Schedule", "Snooze",
+                "Priority", "Off-clock",
+            ]
+        )
         XCTAssertEqual(
             response.candidates.compactMap(\.summary),
             [
                 "Paste clipboard content", "Add a note to a Pomodoro",
-                "Expand this draft once per row",
-            ])
+                "Expand this draft once per row", "Fresh Next or Ready", "Defer this task",
+                "Wake later today", "Set priority and schedule", "Tag this task #off",
+            ]
+        )
         XCTAssertEqual(
             response.candidates[0].detail,
             "Add a count, such as `%c3`, to paste the last three clips.")
         XCTAssertEqual(response.candidates[1].detail, "→ 09:00–09:30 FIX · running")
-        XCTAssertEqual(response.candidates.map(\.replacement), ["%c", "%n", "%t"])
-        XCTAssertEqual(response.candidates.map(\.cursorAfter), [11, 11, 11])
-        XCTAssertEqual(response.candidates.map(\.disabledReason), [nil, nil, nil])
+        XCTAssertEqual(
+            response.candidates.map(\.replacement),
+            ["%c", "%n", "%t", "%f", "%s", "%z", "", "%o"]
+        )
+        XCTAssertEqual(
+            response.candidates.map(\.cursorAfter), [9, 9, 9, 11, 11, 11, 9, 11])
+        // Clip stays first in the Item group; only `%p` refuses, naming the
+        // missing priority property in this vault.
+        XCTAssertEqual(
+            response.candidates.compactMap(\.group),
+            ["item", "item", "item", "task", "task", "task", "task", "task"]
+        )
+        XCTAssertEqual(
+            response.candidates.map(\.disabledReason),
+            [
+                nil, nil, nil, nil, nil, nil,
+                "no priority property is configured in "
+                    + "/tmp/bob-mac-capture-directive-fixture/config.yml",
+                nil,
+            ]
+        )
     }
 
     func testDirectiveRowsDecodeWithoutTaskOrRouteFields() throws {
@@ -254,11 +282,17 @@ final class CaptureDirectiveWireTests: XCTestCase {
         for row in rows {
             XCTAssertNil(row.route)
             XCTAssertNil(row.label)
-            XCTAssertNil(row.kind)
             XCTAssertNil(row.taskRef)
             XCTAssertNil(row.blockID)
             XCTAssertFalse(row.requiresBlockID)
         }
+        XCTAssertEqual(
+            rows.compactMap(\.kind),
+            [
+                "directive", "directive", "directive", "directive", "directive",
+                "directive", "directive", "off_clock",
+            ]
+        )
         XCTAssertEqual(Set(rows.map(\.id)).count, rows.count)
     }
 
@@ -377,7 +411,7 @@ final class CaptureDirectiveWireTests: XCTestCase {
         XCTAssertEqual(content.primaryText, "12:45 · after Running interview")
     }
 
-    func testTypedDirectivePrefixKeepsTheDefaultSelection() throws {
+    func testTypedDirectivePrefixSelectsNothingByDefault() throws {
         for (name, token) in [
             ("directive-complete-typed-clip.json", "%c"),
             ("directive-complete-typed-note.json", "%n"),
@@ -385,8 +419,8 @@ final class CaptureDirectiveWireTests: XCTestCase {
         ] {
             let response = try completionFixture(name)
             XCTAssertEqual(response.context, "directive", name)
-            XCTAssertNil(response.initialSelection, name)
-            XCTAssertFalse(response.opensWithoutSelection, name)
+            XCTAssertEqual(response.initialSelection, "none", name)
+            XCTAssertTrue(response.opensWithoutSelection, name)
             XCTAssertEqual(response.candidates.compactMap(\.token), [token], name)
             XCTAssertEqual(response.replacement.end - response.replacement.start, 2, name)
         }
@@ -403,8 +437,12 @@ final class CaptureDirectiveWireTests: XCTestCase {
         XCTAssertEqual(template.disabledReason, "`%t` marks the first item as the template.")
         XCTAssertEqual(template.replacement, "")
         XCTAssertEqual(template.cursorAfter, 14)
+        // `%t` stays refused and `%p` refuses for the missing priority
+        // property; every other row stays enabled.
         XCTAssertEqual(
-            later.candidates.filter { $0.disabledReason == nil }.map(\.token), ["%c", "%n"])
+            later.candidates.filter { $0.disabledReason == nil }.map(\.token),
+            ["%c", "%n", "%f", "%s", "%z", "%o"]
+        )
 
         let templateClip = try completionFixture("directive-complete-template-clip.json")
         XCTAssertEqual(
@@ -439,7 +477,7 @@ final class CaptureDirectiveWireTests: XCTestCase {
 
         let typed = try completionFixture("directive-complete-url-listen-typed.json")
         XCTAssertEqual(typed.candidates.compactMap(\.token), ["%l"])
-        XCTAssertNil(typed.initialSelection)
+        XCTAssertEqual(typed.initialSelection, "none")
     }
 
     func testDirectiveCompletionRangesAreUTF8OffsetsPastMultibyteText() throws {
@@ -447,7 +485,8 @@ final class CaptureDirectiveWireTests: XCTestCase {
 
         XCTAssertEqual(response.replacement, CaptureRange(start: 12, end: 13))
         XCTAssertEqual(response.cursor, 13)
-        XCTAssertEqual(response.candidates.map(\.cursorAfter), [14, 14, 14])
+        XCTAssertEqual(
+            response.candidates.map(\.cursorAfter), [12, 12, 12, 14, 14, 14, 12, 14])
         XCTAssertTrue(response.opensWithoutSelection)
     }
 

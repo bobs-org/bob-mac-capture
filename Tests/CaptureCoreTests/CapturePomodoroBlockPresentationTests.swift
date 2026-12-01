@@ -388,6 +388,60 @@ final class CapturePomodoroBlockPresentationTests: XCTestCase {
             CapturePomodoroBlockPresentation.covers(success, blocks: success.pomodoroBlocks)
         )
     }
+
+    func testCoversPrefersBobsPreviewRows() throws {
+        // The stitched stack is clip-free (no `clip` object), while Bob's
+        // rows carry the staged clip line: coverage follows the rows.
+        let rows = CaptureCommandSuccess(
+            ok: true,
+            dryRun: true,
+            routed: false,
+            routeLabel: "",
+            relativeTarget: "2026/20260928.md",
+            target: "/tmp/vault/2026/20260928.md",
+            text: "jot idea",
+            taskLine: "- [ ] #task jot idea",
+            kind: "task",
+            created: "2026-09-28",
+            placement: "inserted",
+            previewRows: [
+                CapturePreviewRow(
+                    text: "- [ ] #task jot idea",
+                    depth: 0,
+                    role: "parent"
+                ),
+                CapturePreviewRow(text: "\t- hello-clip", depth: 1, role: "clip"),
+            ]
+        )
+        XCTAssertEqual(
+            rows.previewBlockLines,
+            ["- [ ] #task jot idea", "\t- hello-clip"]
+        )
+
+        let covered = CapturePomodoroBlock(
+            relativeTarget: "2026/20260928.md",
+            line: 5,
+            lines: [
+                CapturePomodoroBlockLine(text: "- [ ] #task jot idea", depth: 0),
+                CapturePomodoroBlockLine(text: "\t- hello-clip", depth: 1),
+            ]
+        )
+        XCTAssertTrue(
+            CapturePomodoroBlockPresentation.covers(rows, blocks: [covered])
+        )
+
+        let parentOnly = CapturePomodoroBlock(
+            relativeTarget: "2026/20260928.md",
+            line: 5,
+            lines: [
+                CapturePomodoroBlockLine(text: "- [ ] #task jot idea", depth: 0),
+            ]
+        )
+        XCTAssertFalse(
+            CapturePomodoroBlockPresentation.covers(rows, blocks: [parentOnly]),
+            "a block missing the staged clip row must not cover Bob's rows"
+        )
+    }
 }
 
 private enum BlockPresentationFixtureError: Error {

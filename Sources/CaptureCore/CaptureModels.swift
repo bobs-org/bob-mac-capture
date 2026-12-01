@@ -5601,6 +5601,41 @@ public struct CaptureRelationRenameLine: Decodable, Equatable, Sendable {
     }
 }
 
+/// One exact line of a newly written capture block, as Bob staged it.
+/// `text` is the verbatim written line with its indentation; `depth` is
+/// Bob's block depth; `role` is one of `parent`, `authored`, `clip`,
+/// `log`, or `managed` (a line Bob generated, such as a canonicalized
+/// `- **Notes**` header). Unknown future roles decode verbatim so they
+/// can never fail the capture decode.
+public struct CapturePreviewRow: Codable, Equatable, Sendable {
+    public let text: String
+    public let depth: Int
+    public let role: String
+
+    public var isClip: Bool { role == "clip" }
+    public var isLog: Bool { role == "log" }
+    public var isManaged: Bool { role == "managed" }
+
+    public init(text: String, depth: Int = 0, role: String = "authored") {
+        self.text = text
+        self.depth = depth
+        self.role = role
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        text = try container.decodeIfPresent(String.self, forKey: .text) ?? ""
+        depth = try container.decodeIfPresent(Int.self, forKey: .depth) ?? 0
+        role = try container.decodeIfPresent(String.self, forKey: .role) ?? "authored"
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case text
+        case depth
+        case role
+    }
+}
+
 public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
     public let ok: Bool
     public let dryRun: Bool
@@ -5622,6 +5657,10 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
     // Markdown child lines (including target-selected indentation), unlike
     // `CaptureParseResponse.subBullets`'s normalized semantic bodies.
     public let subBullets: [String]
+    /// Additive exact rows of a newly written contiguous block, in Bob's
+    /// write order. Older Bob omits the key; malformed rows are dropped
+    /// independently so the rest of capture still shows.
+    public let previewRows: [CapturePreviewRow]
     public let clip: CaptureClipOutput?
     public let scheduleLog: CaptureScheduleLog?
     public let blockID: String?
@@ -5863,6 +5902,7 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         priorityLabel: String? = nil,
         placement: String,
         subBullets: [String] = [],
+        previewRows: [CapturePreviewRow] = [],
         clip: CaptureClipOutput? = nil,
         scheduleLog: CaptureScheduleLog? = nil,
         blockID: String? = nil,
@@ -5967,6 +6007,7 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         self.priorityLabel = priorityLabel
         self.placement = placement
         self.subBullets = subBullets
+        self.previewRows = previewRows
         self.clip = clip
         self.scheduleLog = scheduleLog
         self.blockID = blockID
@@ -6074,6 +6115,10 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         priorityLabel = try container.decodeIfPresent(String.self, forKey: .priorityLabel)
         placement = try container.decode(String.self, forKey: .placement)
         subBullets = try container.decodeIfPresent([String].self, forKey: .subBullets) ?? []
+        previewRows =
+            (try? container.decodeIfPresent(
+                [CapturePreviewRow].self, forKey: .previewRows
+            )) ?? []
         clip = try container.decodeIfPresent(CaptureClipOutput.self, forKey: .clip)
         scheduleLog = try container.decodeIfPresent(CaptureScheduleLog.self, forKey: .scheduleLog)
         blockID = try container.decodeIfPresent(String.self, forKey: .blockID)
@@ -6357,6 +6402,7 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         case priorityLabel = "priority_label"
         case placement
         case subBullets = "sub_bullets"
+        case previewRows = "preview_rows"
         case clip
         case scheduleLog = "schedule_log"
         case blockID = "block_id"
@@ -6447,9 +6493,11 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
     }
 
     /// The exact Markdown block `bob capture` writes beneath the destination, in the
-    /// same order the CLI renders and prints it: the captured parent line, the authored
-    /// children, the clipboard children, then the priority-roll schedule log. Every line
-    /// already carries the target note's own child indentation, so preview must render
+    /// same order the CLI renders and prints it. Newer Bob sends the additive
+    /// `preview_rows` projection of those exact staged bytes, which this prefers;
+    /// older Bob omits it, so the stitched parent, authored children, clipboard
+    /// children, and schedule log remain the fallback. Every line already
+    /// carries the target note's own child indentation, so preview must render
     /// them verbatim rather than re-deriving nesting.
     ///
     /// Continuous live preview passes `--no-clip` unless the draft's accepted
@@ -6458,6 +6506,9 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
     /// present here. The explicit Preview and Capture paths always resolve
     /// the clipboard and therefore mirror the full block.
     public var previewBlockLines: [String] {
+        if !previewRows.isEmpty {
+            return previewRows.map(\.text)
+        }
         var lines = [taskLine]
         lines.append(contentsOf: subBullets)
         if let clip {
@@ -6467,6 +6518,19 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
             lines.append(contentsOf: scheduleLog.lines)
         }
         return lines
+    }
+
+    /// Spoken preview lines for VoiceOver: identical to `previewBlockLines`,
+    /// except each `clip`-role row is announced with a "clipboard:" prefix so
+    /// the paste stands out from authored text. The fallback stitch has no
+    /// roles, so it reads unchanged.
+    public var previewSpokenLines: [String] {
+        guard !previewRows.isEmpty else {
+            return previewBlockLines
+        }
+        return previewRows.map { row in
+            row.isClip ? "clipboard: \(row.text)" : row.text
+        }
     }
 
     /// Bob preserves the legacy top-level success fields for one capture and for the

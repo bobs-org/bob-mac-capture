@@ -636,7 +636,8 @@ final class CaptureModelTests: XCTestCase {
                     source: "/tmp/bob-mac-capture-directive-fixture/clipboard/shot.png",
                     saved: "img/shot.png",
                     kind: "image",
-                    reused: false
+                    reused: false,
+                    sizeBytes: 70
                 )
             ])
         XCTAssertEqual(image.entries, [])
@@ -645,8 +646,8 @@ final class CaptureModelTests: XCTestCase {
         XCTAssertEqual(mixed.attachments.map(\.kind), ["image", "file"])
         XCTAssertEqual(mixed.attachments.map(\.saved), ["img/shot.png", "file/notes.pdf"])
         XCTAssertEqual(mixed.lines, ["\t- ![[img/shot.png|400]]", "\t- [[file/notes.pdf]]"])
-        XCTAssertTrue(image.attachments.allSatisfy { $0.sizeBytes == nil })
-        XCTAssertTrue(mixed.attachments.allSatisfy { $0.sizeBytes == nil })
+        XCTAssertEqual(image.attachments.map(\.sizeBytes), [70])
+        XCTAssertEqual(mixed.attachments.map(\.sizeBytes), [70, 15])
     }
 
     func testCaptureCommandResponseDecodesVideoAttachmentsAndSizeBytes() throws {
@@ -4027,6 +4028,108 @@ final class CaptureModelTests: XCTestCase {
         )
 
         XCTAssertNil(parse.template)
+    }
+
+    func testPreviewRowsDecodeAndPreferOverStitch() throws {
+        let success = try decodeCaptureSuccess(
+            """
+            {"ok":true,"dry_run":true,"routed":false,"route":null,"route_label":"",
+            "relative_target":"mac_inbox.md","target":"/tmp/vault/mac_inbox.md",
+            "text":"Fix thing","task_line":"- [ ] #task Fix thing [created::2026-07-15]",
+            "kind":"task","created":"2026-07-15","scheduled":null,"placement":"inserted",
+            "sub_bullets":["- stale child"],
+            "preview_rows":[
+            {"text":"- [ ] #task Fix thing [created::2026-07-15]","depth":0,"role":"parent"},
+            {"text":"\\t- hello-clip","depth":1,"role":"clip"}],
+            "clip":{"status":"read","mode":"inline","lines":["\\t- hello-clip"],
+            "attachments":[],"entries":[]}}
+            """
+        )
+
+        XCTAssertEqual(
+            success.previewRows,
+            [
+                CapturePreviewRow(
+                    text: "- [ ] #task Fix thing [created::2026-07-15]",
+                    depth: 0,
+                    role: "parent"
+                ),
+                CapturePreviewRow(text: "\t- hello-clip", depth: 1, role: "clip"),
+            ]
+        )
+        // Bob's rows win over the stitched parent/children/clip/log stack.
+        XCTAssertEqual(
+            success.previewBlockLines,
+            ["- [ ] #task Fix thing [created::2026-07-15]", "\t- hello-clip"]
+        )
+        XCTAssertFalse(success.previewBlockLines.contains("- stale child"))
+        XCTAssertEqual(
+            success.previewSpokenLines,
+            [
+                "- [ ] #task Fix thing [created::2026-07-15]",
+                "clipboard: \t- hello-clip",
+            ]
+        )
+    }
+
+    func testPreviewRowsFallbackStitchesWithoutRows() throws {
+        let success = try decodeCaptureSuccess(
+            """
+            {"ok":true,"dry_run":true,"routed":true,"route":"cash","route_label":"cash.md",
+            "relative_target":"cash.md","target":"/tmp/vault/cash.md","text":"Plain",
+            "task_line":"- [ ] #task Plain","kind":"task","created":"2026-10-30",
+            "scheduled":null,"placement":"inserted",
+            "sub_bullets":["- child"],
+            "clip":{"status":"read","mode":"inline","lines":["\\t- hello-clip"],
+            "attachments":[],"entries":[]}}
+            """
+        )
+
+        // An older Bob omits `preview_rows`, so the stitched stack remains.
+        XCTAssertEqual(success.previewRows, [])
+        XCTAssertEqual(
+            success.previewBlockLines,
+            ["- [ ] #task Plain", "- child", "\t- hello-clip"]
+        )
+        XCTAssertEqual(success.previewSpokenLines, success.previewBlockLines)
+    }
+
+    func testPreviewRowsKeepUnknownRolesVerbatim() throws {
+        let success = try decodeCaptureSuccess(
+            """
+            {"ok":true,"dry_run":true,"routed":false,"route":null,"route_label":"",
+            "relative_target":"mac_inbox.md","target":"/tmp/vault/mac_inbox.md",
+            "text":"Fix thing","task_line":"- [ ] #task Fix thing",
+            "kind":"task","created":"2026-07-15","scheduled":null,"placement":"inserted",
+            "preview_rows":[
+            {"text":"- [ ] #task Fix thing","depth":0,"role":"parent"},
+            {"text":"\\t- future","depth":1,"role":"future-role"}]}
+            """
+        )
+
+        XCTAssertEqual(success.previewRows.map(\.role), ["parent", "future-role"])
+        XCTAssertFalse(success.previewRows[1].isClip)
+        XCTAssertFalse(success.previewRows[1].isLog)
+        XCTAssertFalse(success.previewRows[1].isManaged)
+        XCTAssertEqual(
+            success.previewSpokenLines,
+            ["- [ ] #task Fix thing", "\t- future"]
+        )
+    }
+
+    func testPreviewRowsMalformedValueDecodesAsAbsent() throws {
+        let success = try decodeCaptureSuccess(
+            """
+            {"ok":true,"dry_run":true,"routed":false,"route":null,"route_label":"",
+            "relative_target":"mac_inbox.md","target":"/tmp/vault/mac_inbox.md",
+            "text":"Fix thing","task_line":"- [ ] #task Fix thing",
+            "kind":"task","created":"2026-07-15","scheduled":null,"placement":"inserted",
+            "preview_rows":"nope"}
+            """
+        )
+
+        XCTAssertEqual(success.previewRows, [])
+        XCTAssertEqual(success.previewBlockLines, ["- [ ] #task Fix thing"])
     }
 
     private func fixtureURL(_ name: String) -> URL {

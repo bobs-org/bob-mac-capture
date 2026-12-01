@@ -115,9 +115,10 @@ public struct CaptureClipPresentation: Equatable, Sendable {
     /// `"Clipboard"` beside the quiet placeholder when unread.
     public let headerText: String
     /// Bob's exact child lines, as they will be written. The item's verbatim
-    /// `previewBlockLines` stack carries the same bytes as the write block;
-    /// the task-block dedup keeps matching them there, so this card never
-    /// feeds lines into a task block.
+    /// `previewBlockLines` stack (Bob's `preview_rows` when present, else the
+    /// stitched stack) carries the same bytes as the write block; the
+    /// task-block dedup keeps matching them there, so this card never feeds
+    /// lines into a task block.
     public let childLines: [String]
     /// Snippet-mode note destination (`snippet`), nil otherwise.
     public let snippetDestination: String?

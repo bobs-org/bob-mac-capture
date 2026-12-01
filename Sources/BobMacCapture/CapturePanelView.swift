@@ -1290,7 +1290,12 @@ struct CapturePanelView: View {
                     .id(AuxiliarySection.destination)
             }
 
-            if let errorMessage = model.errorMessage {
+            // A coded Bob refusal already shows once in the preview pane with
+            // Copy Diagnostic and no Retry, so this red block stays for
+            // transport and I/O failures, where retrying can help.
+            if let errorMessage = model.errorMessage,
+                !model.codedRefusalShowsInPreviewPane
+            {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(errorMessage)
                         .font(.callout)
@@ -4580,6 +4585,107 @@ private struct CompletionRow: View {
     }
 }
 
+/// Bob's exact staged block: one row per `preview_rows` entry, rendered
+/// verbatim at Bob's indentation, or the stitched parent/children/clip/log
+/// stack for an older Bob without rows. `clip` rows carry the Clip-card tint
+/// as a soft band with a clipboard glyph on the first row of each contiguous
+/// clip run, reusing the block diff card's gutter pattern; `log` rows read
+/// secondary; `managed` drawer headers render as headers. VoiceOver names
+/// each clip row with a "clipboard:" prefix.
+struct PreviewBlockStackView: View {
+    /// Fixed gutter carrying the clipboard glyph, mirroring the block diff
+    /// card so clip marks align down one column.
+    private static let gutterWidth: CGFloat = 12
+
+    let success: CaptureCommandSuccess
+
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if success.previewRows.isEmpty {
+                ForEach(
+                    Array(success.previewBlockLines.enumerated()),
+                    id: \.offset
+                ) { _, line in
+                    Text(line)
+                        .font(.system(.callout, design: .monospaced))
+                        .textSelection(.enabled)
+                }
+            } else {
+                let presented = CapturePreviewRowPresentation.present(
+                    rows: success.previewRows
+                )
+                let usesGutter = CapturePreviewRowPresentation.showsGutter(
+                    for: success.previewRows
+                )
+                ForEach(Array(presented.enumerated()), id: \.offset) { _, row in
+                    rowStack(row, usesGutter: usesGutter)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func rowStack(
+        _ row: CapturePreviewRowPresentation,
+        usesGutter: Bool
+    ) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 0) {
+            if row.showsClipGlyph {
+                Image(systemName: "clipboard")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .frame(width: Self.gutterWidth, alignment: .center)
+                    .accessibilityHidden(true)
+            } else if usesGutter {
+                Text("")
+                    .frame(width: Self.gutterWidth, alignment: .center)
+            }
+            rowText(row)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                .fill(isClipStyle(row.style) ? clipWash : .clear)
+        )
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(row.spokenText)
+    }
+
+    private func isClipStyle(_ style: CapturePreviewRowPresentation.Style) -> Bool {
+        if case .clip = style {
+            return true
+        }
+        return false
+    }
+
+    private var clipWash: Color {
+        Color.purple.opacity(contrast == .increased ? 0.24 : 0.14)
+    }
+
+    @ViewBuilder
+    private func rowText(_ row: CapturePreviewRowPresentation) -> some View {
+        let text = Text(row.text)
+            .font(.system(.callout, design: .monospaced))
+            .textSelection(.enabled)
+        switch row.style {
+        case .log:
+            text.foregroundStyle(.secondary)
+        case .managedHeader:
+            text
+                .fontWeight(.semibold)
+                .foregroundStyle(
+                    CaptureEditorPalette.drawerHeaderColor(empty: false))
+        case .managed:
+            text.fontWeight(.semibold)
+        case .parent, .authored, .clip:
+            text
+        }
+    }
+}
+
 @available(macOS 26.0, *)
 struct PreviewPane: View {
     @ObservedObject var model: CapturePanelModel
@@ -4628,6 +4734,19 @@ struct PreviewPane: View {
                     RecordRefusalCardView(presentation: refusal)
                 } else if let emptyPull = model.emptyNotePullPresentation {
                     CaptureNotePullEmptyCard(presentation: emptyPull)
+                } else if model.errorCode != nil {
+                    // A deterministic Bob refusal shows once, here in the
+                    // preview pane, with Copy Diagnostic and no Retry.
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(message)
+                            .foregroundStyle(.red)
+                            .lineLimit(3)
+                            .textSelection(.enabled)
+                            .accessibilityLabel("Capture error: \(message)")
+                        Button("Copy Diagnostic") {
+                            model.copyDiagnosticToPasteboard()
+                        }
+                    }
                 } else {
                     Text(message)
                         .foregroundStyle(.red)
@@ -7471,29 +7590,22 @@ struct PreviewPane: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
 
-        // `previewBlockLines` is the parent line, the authored children, the clipboard
-        // children, and the schedule log in the exact order Bob writes them, already
-        // carrying the target note's indentation. Lines the batch blocks
-        // already cover are omitted: the block view below shows them.
+        // Bob's `preview_rows` projection of the exact staged bytes, in the
+        // order Bob writes them and already carrying the target note's
+        // indentation; older Bob falls back to the stitched parent, authored
+        // children, clipboard children, and schedule log. Lines the batch
+        // blocks already cover are omitted: the block view below shows them.
         // Covered sub-bullet items omit the stack too: the task card shows
         // where the bullet landed.
         if !covered, !createdMergeTarget, !compactSubBullet, !taskDependencyCovered {
-            let blockLines = success.previewBlockLines
-            VStack(alignment: .leading, spacing: 2) {
-                ForEach(Array(blockLines.enumerated()), id: \.offset) { _, line in
-                    Text(line)
-                        .font(.system(.callout, design: .monospaced))
-                        .textSelection(.enabled)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(previewAccessibilityLabel(
-                for: success,
-                index: index,
-                total: total,
-                isLocalOverride: isLocalOverride
-            ))
+            PreviewBlockStackView(success: success)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(previewAccessibilityLabel(
+                    for: success,
+                    index: index,
+                    total: total,
+                    isLocalOverride: isLocalOverride
+                ))
         }
 
         // Covered sub-bullet items drop the trailing `relativeTarget` line:
@@ -8069,7 +8181,7 @@ struct PreviewPane: View {
         guard includeBlockLines else {
             return summary
         }
-        return "\(summary), \(success.previewBlockLines.joined(separator: ", "))"
+        return "\(summary), \(success.previewSpokenLines.joined(separator: ", "))"
     }
 
     private func subBulletAccessibilityLabel(

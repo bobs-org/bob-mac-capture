@@ -758,6 +758,52 @@ final class CaptureTaskBlockPresentationTests: XCTestCase {
             "a block missing the clip child must not cover a read clip"
         )
     }
+
+    func testCoversMatchesBobsPreviewRows() throws {
+        // Bob's rows drive coverage even when the stitched stack would say
+        // otherwise: no `clip` object here, so the stitch is clip-free while
+        // the rows carry the staged clip line.
+        let rows = CaptureCommandSuccess(
+            ok: true,
+            dryRun: true,
+            routed: true,
+            route: "sase",
+            routeLabel: "sase.md",
+            relativeTarget: "sase.md",
+            target: "/tmp/vault/sase.md",
+            text: "jot idea",
+            taskLine: "- [ ] #task jot idea",
+            kind: "task",
+            created: "2026-10-30",
+            placement: "appended",
+            previewRows: [
+                CapturePreviewRow(
+                    text: "- [ ] #task jot idea",
+                    depth: 0,
+                    role: "parent"
+                ),
+                CapturePreviewRow(text: "\t- hello-clip", depth: 1, role: "clip"),
+            ]
+        )
+        XCTAssertEqual(
+            rows.previewBlockLines,
+            ["- [ ] #task jot idea", "\t- hello-clip"]
+        )
+
+        let covered = block(lines: [
+            CaptureBlockLine(text: "- [ ] #task jot idea", depth: 0, change: .added),
+            CaptureBlockLine(text: "\t- hello-clip", depth: 1, change: .added),
+        ])
+        XCTAssertTrue(CaptureTaskBlockPresentation.covers(rows, blocks: [covered]))
+
+        let parentOnly = block(lines: [
+            CaptureBlockLine(text: "- [ ] #task jot idea", depth: 0, change: .added),
+        ])
+        XCTAssertFalse(
+            CaptureTaskBlockPresentation.covers(rows, blocks: [parentOnly]),
+            "a block missing the staged clip row must not cover Bob's rows"
+        )
+    }
 }
 
 private enum TaskBlockPresentationFixtureError: Error {
