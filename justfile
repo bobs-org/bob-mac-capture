@@ -77,3 +77,4 @@ docs-test:
 # Offline script tests, including the macOS CI precommit gate.
 check-scripts: docs-test
     python3 -B Scripts/test_macos_ci_check.py
+    python3 -B Scripts/test_capture_perf_report.py

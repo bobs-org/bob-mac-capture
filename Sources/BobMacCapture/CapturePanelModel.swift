@@ -1272,6 +1272,14 @@ final class CapturePanelModel: ObservableObject {
     private var closeAliasProbeTask: Task<Void, Never>?
     private var closeAliasProbeInFlightIdentity: String?
     private var analysisGeneration: UInt64 = 0
+    /// Latest scheduled analysis generation still awaiting its first paint
+    /// (`apply-parse-ui`, picker rows, or preview card). Cleared by the
+    /// first `keystroke-painted` event so `keystroke-to-paint` measures
+    /// edit-to-first-paint per keystroke. Main-actor confined.
+    private var pendingKeystrokePaintGeneration: UInt64?
+    /// Set when a capture commits; the next scheduled analysis wraps its
+    /// parse in a `post-submit-first-parse` span and clears the flag.
+    private var postSubmitFirstParsePending = false
     private var recordRequestSequence: UInt64 = 0
     private var recordAnalysisRequest: CaptureRecordAnalysisRequest?
     private var recordCompletionSnapshot: CaptureRecordCompletionSnapshot?
@@ -10488,6 +10496,7 @@ final class CapturePanelModel: ObservableObject {
         guard isCurrentAnalysis(generation) else {
             return
         }
+        CaptureSignpost.completionContext(completion.context, origin: "analysis")
         latestCompletionContext = completion.context
         typeExpansionResolvedGeneration = generation
         guard recordCompletionDidArrive(
@@ -10820,7 +10829,9 @@ final class CapturePanelModel: ObservableObject {
             if cursor != r.start {
                 // Fetch the unfiltered snapshot at the token start in this
                 // same analysis task; Bob answers the full list there.
-                if let snapshot = try? await processClient.captureComplete(draft, cursor: r.start),
+                if let snapshot = await captureTokenStartSnapshot(
+                    processClient, draft: draft, cursor: r.start
+                ),
                    isCurrentAnalysis(generation),
                    plainDraft == draft,
                    Self.isUsableBlockIDCompletion(snapshot),
@@ -11090,7 +11101,9 @@ final class CapturePanelModel: ObservableObject {
         if cursor != r.start {
             // Fetch the unfiltered snapshot at the token start in this same
             // analysis task; Bob answers the full list there.
-            if let snapshot = try? await processClient.captureComplete(draft, cursor: r.start),
+            if let snapshot = await captureTokenStartSnapshot(
+                processClient, draft: draft, cursor: r.start
+            ),
                isCurrentAnalysis(generation),
                plainDraft == draft,
                snapshot.context == "active_task",
@@ -11187,7 +11200,9 @@ final class CapturePanelModel: ObservableObject {
         }
         let query = Self.taskLinkPickerQuery(in: draft, range: r, cursor: cursor)
         if cursor > r.start + 1 {
-            if let snapshot = try? await processClient.captureComplete(draft, cursor: r.start),
+            if let snapshot = await captureTokenStartSnapshot(
+                processClient, draft: draft, cursor: r.start
+            ),
                isCurrentAnalysis(generation),
                plainDraft == draft,
                snapshot.context == expectedContext,
@@ -11293,7 +11308,9 @@ final class CapturePanelModel: ObservableObject {
             return
         }
         if cursor > range.start + 2 {
-            if let snapshot = try? await processClient.captureComplete(draft, cursor: range.start),
+            if let snapshot = await captureTokenStartSnapshot(
+                processClient, draft: draft, cursor: range.start
+            ),
                isCurrentAnalysis(generation),
                plainDraft == draft,
                snapshot.context == "note_goto",
@@ -11462,7 +11479,9 @@ final class CapturePanelModel: ObservableObject {
         )
         let needsRefetch = context.isVault ? cursor > r.start + 1 : cursor != r.start
         if needsRefetch {
-            if let snapshot = try? await processClient.captureComplete(draft, cursor: r.start),
+            if let snapshot = await captureTokenStartSnapshot(
+                processClient, draft: draft, cursor: r.start
+            ),
                isCurrentAnalysis(generation),
                plainDraft == draft,
                Self.isMatchingParentTaskSnapshot(snapshot, expected: completion, context: context),
@@ -11612,7 +11631,9 @@ final class CapturePanelModel: ObservableObject {
         )
         let needsRefetch = cursor != r.start
         if needsRefetch {
-            if let snapshot = try? await processClient.captureComplete(draft, cursor: r.start),
+            if let snapshot = await captureTokenStartSnapshot(
+                processClient, draft: draft, cursor: r.start
+            ),
                isCurrentAnalysis(generation),
                plainDraft == draft,
                Self.isMatchingProjectTaskMoveSnapshot(snapshot, expected: completion, context: context),
@@ -11832,7 +11853,9 @@ final class CapturePanelModel: ObservableObject {
         )
         let sigilBytes = direction.leadingSigil.utf8.count
         if cursor > r.start + sigilBytes {
-            if let snapshot = try? await processClient.captureComplete(draft, cursor: r.start),
+            if let snapshot = await captureTokenStartSnapshot(
+                processClient, draft: draft, cursor: r.start
+            ),
                isCurrentAnalysis(generation),
                plainDraft == draft,
                snapshot.context == expectedContext,
@@ -11963,7 +11986,9 @@ final class CapturePanelModel: ObservableObject {
         let source = Self.pickerSource(for: direction)
         let sigilBytes = direction.leadingSigil.utf8.count
         if cursor > r.start + sigilBytes {
-            if let snapshot = try? await processClient.captureComplete(draft, cursor: r.start),
+            if let snapshot = await captureTokenStartSnapshot(
+                processClient, draft: draft, cursor: r.start
+            ),
                isCurrentAnalysis(generation),
                plainDraft == draft,
                snapshot.context == completion.context,
@@ -12043,7 +12068,9 @@ final class CapturePanelModel: ObservableObject {
         let query = completion.query ?? Self.taskCompletePickerQuery(in: draft, range: r, cursor: cursor)
         let continuationKeys = completion.picker?.actionContinuationKeys ?? []
         if cursor > r.start + 1 {
-            if let snapshot = try? await processClient.captureComplete(draft, cursor: r.start),
+            if let snapshot = await captureTokenStartSnapshot(
+                processClient, draft: draft, cursor: r.start
+            ),
                isCurrentAnalysis(generation),
                plainDraft == draft,
                snapshot.context == "task_complete",
@@ -12158,7 +12185,9 @@ final class CapturePanelModel: ObservableObject {
             // caret-dependent by design, so only the opener must match.
             // Keep the original ranges, descriptor, and query; take only the
             // complete candidate pool from the refetch.
-            if let snapshot = try? await processClient.captureComplete(draft, cursor: r.start + 2),
+            if let snapshot = await captureTokenStartSnapshot(
+                processClient, draft: draft, cursor: r.start + 2
+            ),
                isCurrentAnalysis(generation),
                plainDraft == draft,
                snapshot.context == "wikilink_task",
@@ -12305,7 +12334,9 @@ final class CapturePanelModel: ObservableObject {
         } else {
             gotoArchivedNotesState = nil
         }
+        let indexToken = CaptureSignpost.begin(CaptureSignpost.pickerIndex)
         let presentation = index.presentation(filter: query)
+        CaptureSignpost.end(indexToken)
         pickerIndex = index
         pickerPresentation = presentation
         let markerRange = Self.pickerMarkerHighlightRange(
@@ -12384,6 +12415,7 @@ final class CapturePanelModel: ObservableObject {
         if source == .taskGoto, !pickerWasVisible, gotoScopeSwap == nil {
             refreshNoteGotoSnapshot()
         }
+        emitKeystrokePaintedIfPending(kind: "picker")
     }
 
     /// Toggle archived notes for the current Go To Notes session. Archive
@@ -21028,6 +21060,7 @@ final class CapturePanelModel: ObservableObject {
             rememberRefParent(captures: captures)
             lastSuccess = captures.first
             lastSuccessResults = captures
+            postSubmitFirstParsePending = true
             lastSuccessGlobalDestination = success.globalDestination
             previewPullInSnapshot = nil
             clearPreviewOutputs()
@@ -22003,6 +22036,10 @@ final class CapturePanelModel: ObservableObject {
 
         analysisGeneration &+= 1
         let generation = analysisGeneration
+        pendingKeystrokePaintGeneration = generation
+        CaptureSignpost.keystrokeScheduled(generation: generation)
+        let wrapPostSubmitFirstParse = postSubmitFirstParsePending
+        postSubmitFirstParsePending = false
         recordReturnTask?.cancel()
         recordReturnTask = nil
         recordRequestSequence &+= 1
@@ -22040,8 +22077,19 @@ final class CapturePanelModel: ObservableObject {
                 try await Task.sleep(nanoseconds: debounceNanoseconds)
                 try Task.checkCancellation()
 
-                let parse = try await CaptureSignpost.measure("parse") {
-                    try await processClient.captureParse(draft)
+                let parse: CaptureParseResponse
+                if wrapPostSubmitFirstParse {
+                    parse = try await CaptureSignpost.measure(
+                        CaptureSignpost.postSubmitFirstParse
+                    ) {
+                        try await CaptureSignpost.measure("parse") {
+                            try await processClient.captureParse(draft)
+                        }
+                    }
+                } else {
+                    parse = try await CaptureSignpost.measure("parse") {
+                        try await processClient.captureParse(draft)
+                    }
                 }
                 try Task.checkCancellation()
 
@@ -22063,6 +22111,7 @@ final class CapturePanelModel: ObservableObject {
                         generation: generation,
                         cursorUTF8: cursorUTF8Offset
                     )
+                    self?.emitKeystrokePaintedIfPending(kind: "parse")
                     if let need = pickerNeeded {
                         // An incomplete `^` is a state, not an error: skip the
                         // doomed live dry run and stay calm instead of flashing
@@ -23758,6 +23807,8 @@ final class CapturePanelModel: ObservableObject {
                             globalDestination: success.globalDestination,
                             previewDraft: previewDraft
                         )
+                        self?.emitKeystrokePaintedIfPending(kind: "preview")
+                        CaptureSignpost.previewSettled(generation: generation)
                         self?.errorMessage = nil
                         self?.errorCode = nil
                         // A bare URL that will queue under the default parent
@@ -23927,6 +23978,37 @@ final class CapturePanelModel: ObservableObject {
 
     private func isCurrentAnalysis(_ generation: UInt64) -> Bool {
         generation == analysisGeneration
+    }
+
+    /// Fetches the unfiltered completion pool at a token start for one of the
+    /// in-analysis picker paths. Wraps the call in a `completion-refetch`
+    /// span and tags the answer with its context (`origin: "refetch"`), so
+    /// the keystroke report can split refetch cost from the analysis lane's
+    /// own `completion` span. Nil on transport failure, like `try?`.
+    private func captureTokenStartSnapshot(
+        _ processClient: BobProcessClient,
+        draft: String,
+        cursor: Int
+    ) async -> CaptureCompletionResponse? {
+        let token = CaptureSignpost.begin(CaptureSignpost.completionRefetch)
+        defer { CaptureSignpost.end(token) }
+        guard let snapshot = try? await processClient.captureComplete(draft, cursor: cursor) else {
+            return nil
+        }
+        CaptureSignpost.completionContext(snapshot.context, origin: "refetch")
+        return snapshot
+    }
+
+    /// Emits the first `keystroke-painted` event for the pending scheduled
+    /// analysis and clears the pending generation, so `keystroke-to-paint`
+    /// measures edit-to-first-paint. Later paints for the same generation
+    /// (picker rows after the card, preview after rows) are no-ops.
+    private func emitKeystrokePaintedIfPending(kind: String) {
+        guard let generation = pendingKeystrokePaintGeneration else {
+            return
+        }
+        pendingKeystrokePaintGeneration = nil
+        CaptureSignpost.keystrokePainted(generation: generation, kind: kind)
     }
 
     /// Arms or disarms the pasteboard-counter poll from the accepted parse.
@@ -25162,6 +25244,8 @@ final class CapturePanelModel: ObservableObject {
         generation: UInt64,
         cursorUTF8: Int? = nil
     ) {
+        let applyToken = CaptureSignpost.begin(CaptureSignpost.applyParseUI)
+        defer { CaptureSignpost.end(applyToken) }
         if plainDraft == draft, parse.template == nil {
             templateOrigin = nil
         }

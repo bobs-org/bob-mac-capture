@@ -20,6 +20,7 @@ jobs:
         run: |
           python3 -B Scripts/test_docs_scripts.py
           python3 -B Scripts/test_macos_ci_check.py
+          python3 -B Scripts/test_capture_perf_report.py
 
       - name: Show toolchain
         run: |

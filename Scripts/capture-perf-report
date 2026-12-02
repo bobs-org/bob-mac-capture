@@ -1,0 +1,217 @@
+#!/usr/bin/env python3
+"""Turn `log show` signpost output for Bob Mac Capture into p50/p95 per span.
+
+Reads the `org.bobs.bob-mac-capture` signpost stream (interval begin/end rows
+plus metadata-only events) and prints one row per span with count, p50, p95,
+and max, as a table followed by JSON. Interval rows pair by (pid, thread,
+name); the `completion-context` event splits the `completion` and
+`completion-refetch` intervals by bob context and lane; the `keystroke`,
+`keystroke-painted`, and `preview-settled` events join by analysis generation
+into `keystroke-to-paint` and `preview-settled` durations. See
+`docs/diagnostics.md` §Signposts for the span catalog.
+
+Usage:
+    Scripts/capture-perf-report [--last 4h] [--format both|table|json]
+        [--input FILE] [SPAN ...]
+
+    --last WINDOW   `log show --last` window (default: 4h).
+    --input FILE    Parse saved `log show` output instead of invoking `log`.
+                    Lets athena crunch a capture pasted from the Mac.
+    SPAN            Report only these span names (completed-interval rows).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import re
+import subprocess
+import sys
+from collections import defaultdict, deque
+from datetime import datetime
+
+SUBSYSTEM = "org.bobs.bob-mac-capture"
+LOG = "/usr/bin/log"
+COMPLETION_SPANS = ("completion", "completion-refetch")
+CONTEXT_WINDOW_S = 60.0
+
+LINE_RE = re.compile(
+    r"^(?P<ts>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d+[+-]\d{4})"
+    r"\s+(?P<thread>\S+)\s+Signpost\s+\S+\s+(?P<pid>\d+)\s+\d+"
+    r"\s+\[(?P<flags>[^\]]*)\]"
+    r"\s+BobMacCapture: \[[^\]]*\] (?P<name>[^\s:]+)(?:: (?P<meta>.*))?$"
+)
+CONTEXT_RE = re.compile(r"context=(?P<ctx>\S*) origin=(?P<org>\S+)")
+GENERATION_RE = re.compile(r"generation=(?P<gen>\d+)")
+PAINTED_RE = re.compile(r"generation=(?P<gen>\d+) kind=(?P<kind>\S+)")
+
+
+def parse_ts(raw):
+    """Parse a `log show` timestamp to epoch seconds (float)."""
+    return datetime.strptime(raw, "%Y-%m-%d %H:%M:%S.%f%z").timestamp()
+
+
+def percentile(sorted_ms, pct):
+    """Nearest-rank percentile of a sorted list; None when empty."""
+    if not sorted_ms:
+        return None
+    rank = max(1, math.ceil(pct / 100.0 * len(sorted_ms)))
+    return sorted_ms[rank - 1]
+
+
+def summarize(samples_ms):
+    """Count/p50/p95/max summary for a list of durations (ms)."""
+    ordered = sorted(samples_ms)
+    return {
+        "count": len(ordered),
+        "p50_ms": percentile(ordered, 50),
+        "p95_ms": percentile(ordered, 95),
+        "max_ms": ordered[-1] if ordered else None,
+    }
+
+
+def analyze(lines):
+    """Fold parsed `log show` lines into per-span duration samples.
+
+    Returns (spans, extra) where spans maps a row name to a list of ms
+    samples and extra holds keystroke/pairing diagnostics.
+    """
+    spans = defaultdict(list)
+    pending = defaultdict(deque)  # (pid, thread, name) -> [begin epoch]
+    last_end = {}  # (pid, thread) -> (epoch, completion span name)
+    keystroke_at = {}
+    painted_first = {}
+    settled_at = {}
+    unpaired_begins = 0
+    orphan_ends = 0
+
+    for line in lines:
+        match = LINE_RE.match(line.rstrip("\n"))
+        if not match:
+            continue
+        ts = parse_ts(match.group("ts"))
+        flags = match.group("flags")
+        name = match.group("name")
+        meta = match.group("meta") or ""
+        key = (match.group("pid"), match.group("thread"), name)
+
+        if "begin" in flags.split():
+            pending[key].append(ts)
+        elif "end" in flags.split():
+            if pending[key]:
+                spans[name].append((ts - pending[key].popleft()) * 1000.0)
+                if name in COMPLETION_SPANS:
+                    last_end[key[:2]] = (ts, name)
+            else:
+                orphan_ends += 1
+        elif "event" in flags.split():
+            if name == "completion-context":
+                ctx = CONTEXT_RE.search(meta)
+                prev = last_end.get(key[:2])
+                if ctx and prev and ts - prev[0] <= CONTEXT_WINDOW_S:
+                    row = (f"{prev[1]}[context={ctx.group('ctx') or '-'} "
+                           f"origin={ctx.group('org')}]")
+                    # Move the sample from the plain span to the tagged row.
+                    if spans[prev[1]]:
+                        spans[row].append(spans[prev[1]].pop())
+            elif name == "keystroke":
+                gen = GENERATION_RE.search(meta)
+                if gen:
+                    keystroke_at[gen.group("gen")] = ts
+            elif name == "keystroke-painted":
+                painted = PAINTED_RE.search(meta)
+                if painted and painted.group("gen") not in painted_first:
+                    painted_first[painted.group("gen")] = (ts, painted.group("kind"))
+            elif name == "preview-settled":
+                gen = GENERATION_RE.search(meta)
+                if gen:
+                    settled_at[gen.group("gen")] = ts
+
+    for gen, start in keystroke_at.items():
+        if gen in painted_first:
+            end, kind = painted_first[gen]
+            spans["keystroke-to-paint"].append((end - start) * 1000.0)
+            spans[f"keystroke-to-paint[{kind}]"].append((end - start) * 1000.0)
+        if gen in settled_at:
+            spans["preview-settled"].append((settled_at[gen] - start) * 1000.0)
+    for begins in pending.values():
+        unpaired_begins += len(begins)
+
+    extra = {
+        "keystrokes": len(keystroke_at),
+        "unpainted_keystrokes": sum(1 for g in keystroke_at if g not in painted_first),
+        "unsettled_keystrokes": sum(1 for g in keystroke_at if g not in settled_at),
+        "unpaired_begins": unpaired_begins,
+        "orphan_ends": orphan_ends,
+    }
+    return spans, extra
+
+
+def fetch_log(last):
+    """Run `log show` for the capture subsystem; returns output lines."""
+    cmd = [
+        LOG, "show", "--last", last, "--signpost", "--info",
+        "--predicate", f'subsystem == "{SUBSYSTEM}"',
+    ]
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    if proc.returncode != 0:
+        sys.stderr.write(f"capture-perf-report: log show failed: {proc.stderr.strip()}\n")
+        sys.exit(1)
+    return proc.stdout.splitlines()
+
+
+def format_table(report):
+    """Fixed-width table of count/p50/p95/max per span."""
+    rows = [(span, s["count"], s["p50_ms"], s["p95_ms"], s["max_ms"])
+            for span, s in sorted(report.items())]
+    widths = [max(len(span) for span, *_ in rows + [("span", 0, 0, 0, 0)])]
+    header = ("span", "count", "p50_ms", "p95_ms", "max_ms")
+    lines = ["  ".join(h.ljust(w) if i == 0 else h.rjust(w)
+                       for i, (h, w) in enumerate(zip(header, widths + [7, 8, 8, 8])))]
+    for span, count, p50, p95, maximum in rows:
+        lines.append("  ".join([
+            span.ljust(widths[0]),
+            str(count).rjust(7),
+            f"{p50:.2f}".rjust(8),
+            f"{p95:.2f}".rjust(8),
+            f"{maximum:.2f}".rjust(8),
+        ]))
+    return "\n".join(lines)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--last", default="4h",
+                        help="`log show --last` window (default: 4h)")
+    parser.add_argument("--input", metavar="FILE",
+                        help="parse saved `log show` output instead of invoking `log`")
+    parser.add_argument("--format", choices=("both", "table", "json"), default="both")
+    parser.add_argument("spans", nargs="*", help="report only these span names")
+    args = parser.parse_args(argv)
+
+    if args.input:
+        with open(args.input, encoding="utf-8") as handle:
+            lines = handle.read().splitlines()
+    else:
+        lines = fetch_log(args.last)
+
+    spans, extra = analyze(lines)
+    if args.spans:
+        wanted = set(args.spans)
+        spans = {name: samples for name, samples in spans.items() if name in wanted}
+    report = {name: summarize(samples) for name, samples in spans.items()}
+
+    out = []
+    if args.format in ("both", "table"):
+        out.append(format_table(report) if report else "no signpost spans found")
+    if args.format in ("both", "json"):
+        if args.format == "both":
+            out.append("")
+        out.append(json.dumps({"spans": report, "extra": extra}, indent=2, sort_keys=True))
+    sys.stdout.write("\n".join(out) + "\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -12,8 +12,9 @@ requests. The `ci/**` trigger exists so `Scripts/macos-ci-check` can run the wor
 from a throwaway branch without opening a pull request. Formatting runs first, and a
 Swift parse error there skips Build, Test, Bundle, and the install gates, so a red lint
 step can hide compile errors further down. Before the Swift toolchain steps, CI runs the
-offline Python script tests (`Scripts/test_docs_scripts.py` and
-`Scripts/test_macos_ci_check.py`) with the runner's Python; those tests never invoke the
+offline Python script tests (`Scripts/test_docs_scripts.py`,
+`Scripts/test_macos_ci_check.py`, and `Scripts/test_capture_perf_report.py`)
+with the runner's Python; those tests never invoke the
 live gate. The workflow
 checks Swift formatting, `swift build`, `swift test`, bundle assembly, `plutil -lint`,
 signature verification, and the bundle identifier. It also launches the bundled app and

@@ -53,7 +53,16 @@ adds interval `templates-refresh`; the related lane adds interval
 `capture-related-failed`, `capture-related-publish` (settled response changed
 the visible rows), and `capture-related-empty` (settled response had no
 matches); a unique-prefix type expansion adds the metadata-only event
-`capture-type-expansion` with the typed-key-to-apply `latency`; the snooze wake lifecycle adds metadata-only events
+`capture-type-expansion` with the typed-key-to-apply `latency`; the keystroke
+lanes add intervals `completion-refetch` (token-start pool refetches inside an
+analysis), `apply-parse-ui` (main-thread parse application), `picker-index`
+(picker row-index construction), and `post-submit-first-parse` (the first parse
+after a capture commits, wrapping that run's `parse`), plus metadata-only
+events `completion-context` (the context bob reported and the lane that ran it:
+`origin=analysis` or `origin=refetch`), `keystroke` (one scheduled analysis,
+tagged by generation), `keystroke-painted` (its first paint, tagged by
+generation with `kind=parse`, `picker`, or `preview`), and `preview-settled`
+(the applied dry-run for that generation, tagged by generation); the snooze wake lifecycle adds metadata-only events
 `snooze-receipt-read`, `snooze-hold`, `snooze-return`, `snooze-verify`,
 `snooze-present`, `snooze-record`, `snooze-action`, and `snooze-withdraw` around receipt
 read, hold/return, verification, presentation, the Notification Center record post,
@@ -69,6 +78,22 @@ Inspect them with:
 
 ```bash
 log show --signpost --predicate 'subsystem == "org.bobs.bob-mac-capture"'
+```
+
+`Scripts/capture-perf-report` turns that output into count, p50, p95, and max
+per span, as a table and as JSON. It pairs interval begin/end rows, splits
+`completion`/`completion-refetch` by their `completion-context` tag, and joins
+each generation's `keystroke` event to its first `keystroke-painted` event
+(`keystroke-to-paint`, broken out by paint kind) and its `preview-settled`
+event:
+
+```bash
+Scripts/capture-perf-report --last 4h
+Scripts/capture-perf-report --last 24h --format json 'keystroke-to-paint' 'preview-settled'
+# Crunch a capture pasted from the Mac without invoking `log`:
+/usr/bin/log show --last 24h --signpost --info \
+  --predicate 'subsystem == "org.bobs.bob-mac-capture"' > /tmp/capture.log
+Scripts/capture-perf-report --input /tmp/capture.log
 ```
 
 Settings › Snoozed Tasks includes a `Records:` line for the Notification Center

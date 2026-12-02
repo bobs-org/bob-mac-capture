@@ -110,4 +110,43 @@ enum CaptureSignpost {
     static let snoozeHudChime: StaticString = "snooze-hud-chime"
     static let snoozeHudAnnounce: StaticString = "snooze-hud-announce"
     static let snoozeHudSave: StaticString = "snooze-hud-save"
+
+    // Keystroke-lane spans (intervals and generation-tagged events; metadata
+    // only: contexts, kinds, generations, never captured text). The report
+    // script `Scripts/capture-perf-report` pairs interval begin/end rows and
+    // matches each generation's `keystroke` event to its first
+    // `keystroke-painted` event and its `preview-settled` event; see
+    // `docs/diagnostics.md` §Signposts.
+    static let completionRefetch: StaticString = "completion-refetch"
+    static let applyParseUI: StaticString = "apply-parse-ui"
+    static let pickerIndex: StaticString = "picker-index"
+    static let postSubmitFirstParse: StaticString = "post-submit-first-parse"
+    static let keystroke: StaticString = "keystroke"
+    static let keystrokePainted: StaticString = "keystroke-painted"
+    static let previewSettled: StaticString = "preview-settled"
+
+    /// Tags one `completion` (or `completion-refetch`) run with the context
+    /// bob reported and the lane that ran it (`"analysis"` or `"refetch"`).
+    /// Metadata only: context names, never queries or candidates.
+    static func completionContext(_ context: String?, origin: String) {
+        signposter.emitEvent(
+            "completion-context",
+            "context=\(context ?? "", privacy: .public) origin=\(origin, privacy: .public)"
+        )
+    }
+
+    static func keystrokeScheduled(generation: UInt64) {
+        signposter.emitEvent(keystroke, "generation=\(generation)")
+    }
+
+    static func keystrokePainted(generation: UInt64, kind: String) {
+        signposter.emitEvent(
+            keystrokePainted,
+            "generation=\(generation) kind=\(kind, privacy: .public)"
+        )
+    }
+
+    static func previewSettled(generation: UInt64) {
+        signposter.emitEvent(previewSettled, "generation=\(generation)")
+    }
 }
