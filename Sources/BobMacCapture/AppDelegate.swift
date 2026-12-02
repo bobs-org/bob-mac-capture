@@ -63,6 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var highlightsSaveKeyMonitor: HighlightsSaveKeyMonitor?
     private var refsCancellables: Set<AnyCancellable> = []
     private var scanReceiptObserver: RefsScanReceiptObserver?
+    private var postSubmitRefreshTask: Task<Void, Never>?
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         // No nib supplies a main menu under the explicit `BobMacCaptureMain` entry point,
@@ -302,6 +303,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         highlightsTakeover?.stop()
         highlightsSaveKeyMonitor?.stop()
         scanReceiptObserver?.stop()
+        postSubmitRefreshTask?.cancel()
         refsLibrary?.stop()
         vaultWatcher?.invalidate()
         snoozeWakeScheduler?.stop()
@@ -1252,10 +1254,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// stale, so the next Refs open re-reads it. The agenda refreshes
     /// too, before the next show, so the new ledger state is cached.
     func handleCaptureSuccess() {
-        refsLibrary?.refreshToday(reason: .captureSuccess)
         refsLibrary?.markStale()
         agendaStore?.refresh(reason: .submit)
-        walkAttentionStore?.refresh(reason: .submit)
+        postSubmitRefreshTask?.cancel()
+        postSubmitRefreshTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            guard !Task.isCancelled, let self else { return }
+            self.refsLibrary?.refreshToday(reason: .captureSuccess)
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            guard !Task.isCancelled else { return }
+            self.walkAttentionStore?.refresh(reason: .submit)
+            self.postSubmitRefreshTask = nil
+        }
     }
 
     /// Recheck Bob's Refs half: re-pointing the fetcher happens in

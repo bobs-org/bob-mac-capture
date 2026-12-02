@@ -179,6 +179,7 @@ public final class RefsPanelController: NSObject {
         panel.invalidateShadow()
         installMonitorsIfNeeded()
         focusFilterField()
+        model.panelDidShow()
         onVisibilityChange()
     }
 

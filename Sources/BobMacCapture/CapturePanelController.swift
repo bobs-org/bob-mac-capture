@@ -785,7 +785,10 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             chromeHeight: chrome,
             visibleFrame: visibleFrame ?? Self.unlimitedVisibleFrame
         )
-        panel.setFrame(frame, display: true, animate: false)
+        // A show can force a replay to recenter the panel even when its
+        // measured height is unchanged. Avoid forcing AppKit to redraw the
+        // frame in that case; display only when geometry actually changed.
+        panel.setFrame(frame, display: cachedChanged || frameMismatched, animate: false)
     }
 
     private func applyLatestContentMetricsIfPossible(force: Bool = false) {

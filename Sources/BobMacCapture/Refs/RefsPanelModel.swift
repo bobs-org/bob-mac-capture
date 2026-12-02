@@ -892,6 +892,7 @@ public final class RefsPanelModel: ObservableObject {
     /// Called by the controller from `hide()`, after `orderOut`.
     /// Clears the scan notice once it has been seen.
     public func panelDidHide() {
+        library.panelVisibilityDidChange(false)
         visibleArrivalDeadline = nil
         clearPendingHighlightsCopy()
         closeCopyCard()
@@ -1484,6 +1485,12 @@ public final class RefsPanelModel: ObservableObject {
         library.requestTodayForPanelOpen()
         library.requestPullForPanelOpen()
         library.refreshIfStale(maxAge: maxAge, includeToday: false)
+    }
+
+    /// Lets the library defer relevant watcher refreshes while its window
+    /// is hidden, then refresh once when it returns.
+    public func panelDidShow() {
+        library.panelVisibilityDidChange(true)
     }
 
     private func setTabsFilter(_ enabled: Bool) {

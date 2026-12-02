@@ -1335,8 +1335,11 @@ final class CapturePanelModel: ObservableObject {
     /// In-flight warm-snapshot prefetch. Best-effort only: failures stay
     /// silent and the next trigger retries.
     private var noteGotoPrefetchTask: Task<Void, Never>?
+    private var noteGotoPrefetchFollowUp = false
     /// In-flight debounced vault invalidation for the warm snapshot.
     private var noteGotoWatcherTask: Task<Void, Never>?
+    /// Relevant vault writes only mark the warm catalog dirty while hidden.
+    private var noteGotoWatcherDirty = false
     private var relationLabelSuggestionGeneration: UInt64 = 0
     /// In-flight `relation_label` probe. Submit must not start a second
     /// request for the same prompt/draft/authored label: bumping generation
@@ -1683,6 +1686,12 @@ final class CapturePanelModel: ObservableObject {
     @Published private(set) var panelVisible = false {
         didSet {
             walkAttentionStore?.panelVisibilityDidChange(panelVisible)
+            if panelVisible {
+                noteGotoSnapshotRefreshIfNeeded()
+            } else {
+                noteGotoWatcherTask?.cancel()
+                noteGotoWatcherTask = nil
+            }
             if oldValue && !panelVisible {
                 resetCalendarBoundaryRefresh()
             }
@@ -9774,20 +9783,27 @@ final class CapturePanelModel: ObservableObject {
     /// Background `//` fetch that fills the warm snapshot. Best-effort:
     /// failures stay silent and the next trigger retries. Never presents,
     /// never announces, never touches the mounted card.
-    private func refreshNoteGotoSnapshot() {
+    private func refreshNoteGotoSnapshot(force: Bool = false) {
         guard let processClient else {
             return
         }
         let identity = processClient.identityToken
-        guard noteGotoSnapshotStore.needsRefresh(bobIdentity: identity),
-              noteGotoPrefetchTask == nil
-        else {
+        if noteGotoPrefetchTask != nil {
+            noteGotoPrefetchFollowUp = noteGotoPrefetchFollowUp || force
+            return
+        }
+        guard force || noteGotoSnapshotStore.needsRefresh(bobIdentity: identity) else {
             return
         }
         noteGotoPrefetchTask = Task { [weak self, processClient] in
             defer {
                 Task { @MainActor [weak self] in
-                    self?.noteGotoPrefetchTask = nil
+                    guard let self else { return }
+                    self.noteGotoPrefetchTask = nil
+                    if self.noteGotoPrefetchFollowUp {
+                        self.noteGotoPrefetchFollowUp = false
+                        self.refreshNoteGotoSnapshot(force: true)
+                    }
                 }
             }
             guard !Task.isCancelled else {
@@ -9832,7 +9848,9 @@ final class CapturePanelModel: ObservableObject {
         guard !noteGotoSnapshotStore.isEmpty else {
             return
         }
-        refreshNoteGotoSnapshot()
+        let watcherDirty = noteGotoWatcherDirty
+        noteGotoWatcherDirty = false
+        refreshNoteGotoSnapshot(force: watcherDirty)
     }
 
     /// Vault-watcher hook: a visible note write debounces into a
@@ -9842,6 +9860,12 @@ final class CapturePanelModel: ObservableObject {
         guard !noteGotoSnapshotStore.isEmpty,
               NoteGotoSnapshotStore.isRelevant(batch, vaultRoot: vaultRoot)
         else {
+            return
+        }
+        guard panelVisible else {
+            noteGotoWatcherDirty = true
+            noteGotoWatcherTask?.cancel()
+            noteGotoWatcherTask = nil
             return
         }
         noteGotoWatcherTask?.cancel()
@@ -9856,7 +9880,8 @@ final class CapturePanelModel: ObservableObject {
             }
             await MainActor.run { [weak self] in
                 self?.noteGotoWatcherTask = nil
-                self?.refreshNoteGotoSnapshot()
+                self?.noteGotoWatcherDirty = false
+                self?.refreshNoteGotoSnapshot(force: true)
             }
         }
     }

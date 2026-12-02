@@ -199,6 +199,8 @@ public final class RefsLibrary: ObservableObject {
     private var currentScanOrigin: RefsScanOrigin = .panelKey
     private var renameInFlight = false
     private var deferredWatcherRefresh = false
+    private var panelVisible = false
+    private var watcherRefreshDirty = false
     private var pullTask: Task<Void, Never>?
     private var lastPullStartedAt: Date?
 
@@ -294,6 +296,19 @@ public final class RefsLibrary: ObservableObject {
     /// A capture success calls this alongside `refreshToday`.
     public func markStale() {
         lastSuccessAt = nil
+    }
+
+    /// Keeps reference watcher work lazy while the panel is hidden. A
+    /// relevant hidden change is refreshed once the library is shown again.
+    public func panelVisibilityDidChange(_ visible: Bool) {
+        panelVisible = visible
+        guard visible, watcherRefreshDirty else { return }
+        if scanInFlight || renameInFlight {
+            deferredWatcherRefresh = true
+            return
+        }
+        watcherRefreshDirty = false
+        refreshSnapshot(reason: .watcher)
     }
 
     /// Refreshes the snapshot (with the git-date lane when needed) and
@@ -477,6 +492,10 @@ public final class RefsLibrary: ObservableObject {
     /// one happened; it does not refresh. The post-scan refresh covers
     /// every deferred change in one pass.
     func handleWatcherChange() {
+        guard panelVisible else {
+            watcherRefreshDirty = true
+            return
+        }
         if scanInFlight || renameInFlight {
             deferredWatcherRefresh = true
         } else {
@@ -681,6 +700,7 @@ public final class RefsLibrary: ObservableObject {
         while let current = snapshotTask {
             await current.value
         }
+        watcherRefreshDirty = false
         refreshSnapshot(reason: .manual)
         while let current = snapshotTask {
             await current.value
@@ -956,6 +976,7 @@ public final class RefsLibrary: ObservableObject {
                 break
             }
         }
+        watcherRefreshDirty = false
         refresh(reason: .scan)
         while let current = snapshotTask {
             await current.value
