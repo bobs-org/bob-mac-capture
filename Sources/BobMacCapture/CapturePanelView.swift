@@ -4568,20 +4568,11 @@ private struct CompletionRow: View {
     }
 
     private var emphasizedPrimaryText: Text {
-        guard let matchRange = content.primaryMatchRange else {
-            return Text(content.primaryText)
-        }
-
-        let characters = Array(content.primaryText)
-        guard matchRange.lowerBound >= 0, matchRange.upperBound <= characters.count else {
-            return Text(content.primaryText)
-        }
-
-        let prefix = String(characters[0..<matchRange.lowerBound])
-        let matched = String(characters[matchRange.lowerBound..<matchRange.upperBound])
-        let suffix = String(characters[matchRange.upperBound...])
-
-        return Text("\(Text(prefix))\(Text(matched).fontWeight(.semibold))\(Text(suffix))")
+        emphasizedCompletionName(
+            content.primaryText,
+            matchRange: content.primaryMatchRange,
+            acceleratorRange: content.acceleratorRange
+        )
     }
 }
 

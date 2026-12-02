@@ -357,6 +357,11 @@ final class CaptureTaskTypeTests: XCTestCase {
 
         let todayRow = try XCTUnwrap(menu.rows.first(where: { $0.name == "BUILD" }))
         XCTAssertEqual(todayRow.usageCaption, "today")
+        XCTAssertEqual(todayRow.acceleratorRange, 0..<1)
+        let fixRow = try XCTUnwrap(menu.rows.first(where: { $0.name == "FIX" }))
+        XCTAssertNil(fixRow.acceleratorRange)
+        let fixupRow = try XCTUnwrap(menu.rows.first(where: { $0.name == "FIXUP" }))
+        XCTAssertEqual(fixupRow.acceleratorRange, 0..<4)
 
         let prefix = try decodeCompletion("task-type-complete-prefix.json")
         let prefixMenu = CaptureTaskTypeMenuPresentation(response: prefix, today: today)

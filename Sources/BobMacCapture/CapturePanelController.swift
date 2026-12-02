@@ -91,11 +91,21 @@ struct TypeExpansionArm: Equatable {
     let peelText: String
     let peeledDraft: String
     let peelCaretUTF16: Int
-    let lead: CaptureTaskTypeLead?
+    var lead: CaptureTaskTypeLead?
     let overtype: String?
+    /// Remaining slug letters to absorb on `=`/`x=` only; empty on `#`.
+    var remainingOvertype: String
+    /// One immediate Space on `#` when the expansion appended a trailing space.
+    var absorbTrailingSpace: Bool
     let context: String
     let generation: UInt64
     let appliedAt: TimeInterval
+
+    func returnGraceIsActive(
+        now: TimeInterval = ProcessInfo.processInfo.systemUptime
+    ) -> Bool {
+        now - appliedAt < TypeExpansionTiming.returnGrace
+    }
 }
 
 /// The native Backspace edit that peels an armed expansion. UTF-16.
@@ -2469,6 +2479,8 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 firstResponder: panel?.firstResponder,
                 model: model
             )
+        case .typeExpansionTab:
+            return model.applyTypeExpansionTab()
         case .decreaseBulletIndentation:
             return Self.applyBulletIndentation(
                 .decrease,
@@ -3448,6 +3460,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         if absorbRequirementMarkerOvertypeIfNeeded(event) {
             return nil
         }
+        if absorbTypeExpansionOvertypeIfNeeded(event) {
+            return nil
+        }
         if absorbDrawerMarkerOvertypeIfNeeded(event) {
             return nil
         }
@@ -3756,7 +3771,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 equalsProbeFirstKey: model.pendingEqualsFirstKey?.key,
                 equalsProbeReplyPendingKey: equalsProbeReplyPendingKey,
                 editorHasMarkedText: (panel?.firstResponder as? NSTextView)?.hasMarkedText() ?? false,
-                editorLeaderPending: editorLeaderPending
+                editorLeaderPending: editorLeaderPending,
+                typeExpansionArmed: model.typeExpansionArmedForKeys,
+                typeExpansionReturnGraceActive: model.typeExpansionReturnGraceActive
             )
         ) else {
             // A focused similar-task row owns its strip keys. Any other
@@ -4406,6 +4423,33 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             typed: canAbsorb ? event.characters : nil,
             text: textView.string,
             caretUTF8: caretUTF8,
+            canAbsorb: canAbsorb
+        )
+    }
+
+    /// Absorbs remaining unique-prefix name letters on `=`/`x=`, or one
+    /// trailing Space on `#`, while Bob's expansion arm is live.
+    private func absorbTypeExpansionOvertypeIfNeeded(_ event: NSEvent) -> Bool {
+        guard event.keyCode != 51, event.keyCode != 48,
+              event.keyCode != 36, event.keyCode != 76
+        else {
+            return false
+        }
+        guard let textView = Self.editableTextView(panel?.firstResponder),
+              isDraftEditorResponder(textView)
+        else {
+            return false
+        }
+        let selection = textView.selectedRange()
+        let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let canAbsorb = !event.isARepeat
+            && !textView.hasMarkedText()
+            && selection.length == 0
+            && modifiers.intersection([.command, .control, .option]).isEmpty
+        return model.absorbTypeExpansionOvertype(
+            typed: canAbsorb ? event.characters : nil,
+            text: textView.string,
+            caretUTF16: selection.length == 0 ? selection.location : nil,
             canAbsorb: canAbsorb
         )
     }

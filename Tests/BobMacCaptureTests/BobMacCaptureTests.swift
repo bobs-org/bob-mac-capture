@@ -1564,6 +1564,52 @@ final class BobMacCaptureTests: XCTestCase {
         let router = CaptureKeyCommandRouter()
 
         XCTAssertEqual(router.command(for: keyEvent(keyCode: 48)), .tabEditorAssist)
+        XCTAssertEqual(
+            router.command(
+                for: keyEvent(keyCode: 48),
+                context: CaptureKeyRoutingContext(typeExpansionArmed: true)
+            ),
+            .typeExpansionTab
+        )
+        XCTAssertEqual(
+            router.command(
+                for: keyEvent(keyCode: 36),
+                context: CaptureKeyRoutingContext(
+                    typeExpansionArmed: true, typeExpansionReturnGraceActive: true)
+            ),
+            .typeExpansionTab
+        )
+        XCTAssertEqual(
+            router.command(
+                for: keyEvent(keyCode: 36),
+                context: CaptureKeyRoutingContext(typeExpansionArmed: true)
+            ),
+            .submit
+        )
+        XCTAssertEqual(
+            router.command(
+                for: keyEvent(keyCode: 36, modifiers: .command),
+                context: CaptureKeyRoutingContext(
+                    typeExpansionArmed: true, typeExpansionReturnGraceActive: true)
+            ),
+            .typeExpansionTab
+        )
+        XCTAssertEqual(
+            router.command(
+                for: keyEvent(keyCode: 36, modifiers: .control),
+                context: CaptureKeyRoutingContext(
+                    typeExpansionArmed: true, typeExpansionReturnGraceActive: true)
+            ),
+            .typeExpansionTab
+        )
+        XCTAssertEqual(
+            router.command(
+                for: keyEvent(keyCode: 36, modifiers: [.command, .shift]),
+                context: CaptureKeyRoutingContext(
+                    typeExpansionArmed: true, typeExpansionReturnGraceActive: true)
+            ),
+            .submitAndOpen
+        )
         XCTAssertEqual(router.command(for: keyEvent(keyCode: 48), completionVisible: true), .acceptCompletion)
         XCTAssertEqual(router.command(for: keyEvent(keyCode: 48, modifiers: .shift)), .decreaseBulletIndentation)
         XCTAssertEqual(

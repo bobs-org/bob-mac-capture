@@ -12,6 +12,17 @@ public enum CaptureTypeExpansionContext {
     public static func contains(_ context: String?) -> Bool {
         context.map(all.contains) ?? false
     }
+
+    /// Pomodoro name contexts absorb remaining slug letters after expansion.
+    public static func isPomodoroName(_ context: String) -> Bool {
+        context == "pomodoro_start_name" || context == "pomodoro_past_name"
+    }
+}
+
+/// Timing for keys pressed on an armed unique-prefix expansion.
+public enum TypeExpansionTiming {
+    /// A Return this soon after expansion acts as Tab instead of submitting.
+    public static let returnGrace: TimeInterval = 0.35
 }
 
 /// One Bob-proved unique-prefix expansion, resolved against the exact draft

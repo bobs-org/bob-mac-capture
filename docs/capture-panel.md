@@ -183,12 +183,12 @@ The agenda UI behind the store above is described in [Idle agenda](idle-agenda.m
   `#fix Fix ▌`); Backspace or Command-Z peels it; Control/Command-Return skip
   it. Space after `#fix` never adds one. At an empty item start, `\` opens the Task type menu. See
   [Typing tasks with `#<type>`](https://bobs-org.github.io/capture/#typing-tasks-with-type).
-- After one key typed live, Bob's `auto_apply` completes a unique type
-  prefix as its own undo step: `#b` → `#build ▌`, `=b` → `=build▌`,
-  `x=2b` → `x=2build▌`. Paste, IME, undo, and rewrites never expand.
-  Backspace peels to Bob's `peel` and reopens the menu; Command-Z restores
-  the typed text; neither re-expands. A Return before Bob answers waits, then
-  submits the expansion, never the typed prefix.
+- After one live key, `auto_apply` expands a unique type prefix undoably
+  (`#b` → `#build ▌`, `=b` → `=build▌`, `x=2b` → `x=2build▌`). Paste,
+  IME, undo, and rewrites never expand. Backspace peels to `peel`; ⌘Z
+  restores the typed text. Tab inserts the lead or is consumed. Return
+  within ~350 ms (held too) is Tab, then captures. `=`/`x=` absorb
+  leftover letters; `#` one Space. Rows underline `accelerator`.
 - Inline completion calls
   `bob capture-complete --all-tasks --cursor BYTE --format json -- <draft>`; accepted
   ordinary candidates apply the server-provided byte replacement range and

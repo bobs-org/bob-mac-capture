@@ -952,6 +952,26 @@ final class CompletionRowContentTests: XCTestCase {
         XCTAssertEqual(content.accessibilityHint, "Starts this Pomodoro now.")
     }
 
+    func testPomodoroStartNameUnderlinesAcceleratorPrefix() {
+        let candidate = CaptureCompletionCandidate(
+            replacement: "build",
+            name: "BUILD",
+            accelerator: "b"
+        )
+        let content = completionRowContent(
+            for: candidate, context: "pomodoro_start_name", query: "b")
+        XCTAssertEqual(content.primaryText, "BUILD")
+        XCTAssertEqual(content.primaryMatchRange, 0..<1)
+        XCTAssertEqual(content.acceleratorRange, 0..<1)
+        XCTAssertNil(
+            completionRowContent(
+                for: CaptureCompletionCandidate(replacement: "build", name: "BUILD"),
+                context: "pomodoro_start_name",
+                query: ""
+            ).acceleratorRange
+        )
+    }
+
     func testPomodoroStartNamePlannedRowUsesPluralLinks() {
         let candidate = CaptureCompletionCandidate(
             replacement: "deep-work",

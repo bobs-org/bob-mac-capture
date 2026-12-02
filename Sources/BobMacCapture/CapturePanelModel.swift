@@ -1378,6 +1378,34 @@ final class CapturePanelModel: ObservableObject {
     func typeExpansionArmForTests() -> TypeExpansionArm? { typeExpansionArm }
     var typeExpansionSuppressedDraftForTesting: String? { typeExpansionSuppressedDraft }
     var heldTypeExpansionReturnForTesting: Bool { heldTypeExpansionReturn != nil }
+    func setTypeExpansionLeadForTests(_ lead: CaptureTaskTypeLead) {
+        guard var arm = typeExpansionArm else {
+            return
+        }
+        arm.lead = lead
+        typeExpansionArm = arm
+    }
+    func setTypeExpansionAppliedAtForTests(_ appliedAt: TimeInterval) {
+        guard let arm = typeExpansionArm else {
+            return
+        }
+        typeExpansionArm = TypeExpansionArm(
+            draft: arm.draft,
+            caretUTF16: arm.caretUTF16,
+            literalDraft: arm.literalDraft,
+            peelRange: arm.peelRange,
+            peelText: arm.peelText,
+            peeledDraft: arm.peeledDraft,
+            peelCaretUTF16: arm.peelCaretUTF16,
+            lead: arm.lead,
+            overtype: arm.overtype,
+            remainingOvertype: arm.remainingOvertype,
+            absorbTrailingSpace: arm.absorbTrailingSpace,
+            context: arm.context,
+            generation: arm.generation,
+            appliedAt: appliedAt
+        )
+    }
     /// The trimmed bare-URL draft Esc dismissed the File-under list for.
     /// The list does not reopen for this URL until the draft changes to a
     /// different URL. Cleared on accept and on successful submit.
@@ -4295,6 +4323,11 @@ final class CapturePanelModel: ObservableObject {
             peelCaretUTF16: plan.peelCaretUTF16,
             lead: plan.lead,
             overtype: plan.overtype,
+            remainingOvertype: CaptureTypeExpansionContext.isPomodoroName(plan.context)
+                ? (plan.overtype ?? "")
+                : "",
+            absorbTrailingSpace: plan.context == "task_type"
+                && plan.replacementText.hasSuffix(" "),
             context: plan.context,
             generation: generation,
             appliedAt: appliedAt
@@ -4334,6 +4367,150 @@ final class CapturePanelModel: ObservableObject {
             text: arm.peelText,
             caretUTF16: arm.peelCaretUTF16
         )
+    }
+
+    /// True while the expansion arm still matches the live collapsed caret.
+    var typeExpansionArmedForKeys: Bool {
+        guard let arm = typeExpansionArm, matchesTypeExpansionArm(arm) else {
+            return false
+        }
+        return true
+    }
+
+    /// True when a Return on the armed expansion should act as Tab.
+    var typeExpansionReturnGraceActive: Bool {
+        guard let arm = typeExpansionArm, matchesTypeExpansionArm(arm) else {
+            return false
+        }
+        return arm.returnGraceIsActive()
+    }
+
+    private func matchesTypeExpansionArm(_ arm: TypeExpansionArm) -> Bool {
+        guard plainDraft == arm.draft,
+              collapsedSelectionUTF16Offset() == arm.caretUTF16
+        else {
+            return false
+        }
+        return true
+    }
+
+    private func collapsedSelectionUTF16Offset() -> Int? {
+        guard let caret = collapsedSelectionUTF8Offset() else {
+            return nil
+        }
+        return utf16Range(in: plainDraft, start: caret, end: caret)?.location
+    }
+
+    /// Absorbs remaining `=`/`x=` name letters, or one trailing Space on `#`,
+    /// while the expansion arm is untouched. Matching keys keep the caret;
+    /// any other key leaves absorption so it types normally.
+    func absorbTypeExpansionOvertype(
+        typed: String?,
+        text: String,
+        caretUTF16: Int?,
+        canAbsorb: Bool
+    ) -> Bool {
+        guard var arm = typeExpansionArm else {
+            return false
+        }
+        guard canAbsorb, text == arm.draft, caretUTF16 == arm.caretUTF16 else {
+            return false
+        }
+        guard let typed, typed.count == 1 else {
+            return false
+        }
+        if arm.absorbTrailingSpace, typed == " " {
+            arm.absorbTrailingSpace = false
+            typeExpansionArm = arm
+            return true
+        }
+        guard !arm.remainingOvertype.isEmpty else {
+            return false
+        }
+        let next = String(arm.remainingOvertype.prefix(1))
+        guard typed.compare(next, options: .caseInsensitive) == .orderedSame else {
+            return false
+        }
+        arm.remainingOvertype.removeFirst()
+        typeExpansionArm = arm
+        return true
+    }
+
+    /// Tab (or a Return inside the grace window) on an armed expansion:
+    /// insert Bob's lead as its own undoable edit and arm `TypeLeadPeel`,
+    /// or consume the key as a no-op when the row had no lead.
+    @discardableResult
+    func applyTypeExpansionTab() -> Bool {
+        guard let arm = typeExpansionArm, matchesTypeExpansionArm(arm) else {
+            return false
+        }
+        guard let lead = arm.lead else {
+            return true
+        }
+
+        let peelSuffix = lead.text + " "
+        guard lead.insertion.hasSuffix(peelSuffix) else {
+            return true
+        }
+
+        let preDraft = plainDraft
+        guard let insertIndex = stringRange(
+            in: preDraft, start: lead.insertAt, end: lead.insertAt)
+        else {
+            return true
+        }
+        var expanded = preDraft
+        expanded.replaceSubrange(insertIndex, with: lead.insertion)
+        let peelUTF8Start = lead.cursorAfter - peelSuffix.utf8.count
+        guard peelUTF8Start >= 0,
+              stringRange(in: expanded, start: lead.cursorAfter, end: lead.cursorAfter) != nil,
+              let insertUTF16 = utf16Range(
+                  in: preDraft, start: lead.insertAt, end: lead.insertAt),
+              let d1CaretUTF16 = utf16Range(
+                  in: expanded, start: lead.cursorAfter, end: lead.cursorAfter)?.location,
+              let peelUTF16 = utf16Range(
+                  in: expanded, start: peelUTF8Start, end: lead.cursorAfter),
+              (expanded as NSString).substring(with: peelUTF16) == peelSuffix
+        else {
+            return true
+        }
+
+        let leadEdit = CaptureNativeRewriteEdit(
+            replacementRange: insertUTF16,
+            replacementText: lead.insertion,
+            resultingSelection: NSRange(location: d1CaretUTF16, length: 0),
+            expectedDraft: preDraft,
+            resultingDraft: expanded,
+            expectedSelection: NSRange(location: arm.caretUTF16, length: 0)
+        )
+
+        retireAliasTipDisplayEligibility()
+        typeExpansionArm = nil
+        cancelHeldTypeExpansionReturn()
+
+        isApplyingProgrammaticDraft = true
+        suppressedCompletionAcceptanceDraft = expanded
+        let leadApplied = applyNativeRewriteEdit?(leadEdit) == true
+        isApplyingProgrammaticDraft = false
+        guard leadApplied else {
+            typeExpansionArm = arm
+            suppressedCompletionAcceptanceDraft = nil
+            return true
+        }
+
+        adoptNativeDraft(expanded, cursor: lead.cursorAfter)
+        typeLeadPeel = TypeLeadPeel(
+            draft: expanded,
+            caretUTF16: d1CaretUTF16,
+            range: peelUTF16
+        )
+        scheduleAnalysis(
+            cursorUTF8Offset: lead.cursorAfter,
+            requestCompletion: false,
+            trigger: .edit
+        )
+        requestFocus(.editor)
+        return true
     }
 
     /// True while a live typed key's analysis has not finished its completion
@@ -4401,10 +4578,11 @@ final class CapturePanelModel: ObservableObject {
     }
 
     /// An applied expansion turns the held key into a Return on the armed
-    /// state: it submits the expanded draft once that draft's own analysis
-    /// lands. Otherwise the key is replayed against the new menu, except
-    /// that a response which offered `auto_apply` never lets the unexpanded
-    /// draft submit, and a Return that landed during a parse stays dropped.
+    /// state: within the grace window that is Tab (insert the lead or
+    /// consume the key) and never submits. Otherwise the key is replayed
+    /// against the new menu, except that a response which offered
+    /// `auto_apply` never lets the unexpanded draft submit, and a Return
+    /// that landed during a parse stays dropped.
     private func resumeHeldTypeExpansionReturn(id: UInt64) {
         guard var held = heldTypeExpansionReturn, held.id == id else {
             return
@@ -4420,16 +4598,13 @@ final class CapturePanelModel: ObservableObject {
             typeExpansionTrigger = nil
         }
         if let expanded = held.expandedDraft, plainDraft == expanded {
-            // Wait once for the expanded draft's own parse and preview.
-            if !held.awaitingExpandedAnalysis, let analysisTask {
-                held.awaitingExpandedAnalysis = true
-                heldTypeExpansionReturn = held
-                waitForHeldTypeExpansionReturn(id: held.id, on: analysisTask)
-                return
-            }
             heldTypeExpansionReturn = nil
             heldTypeExpansionReturnTask = nil
-            submit(openAfterCapture: held.openAfterCapture)
+            if typeExpansionReturnGraceActive {
+                applyTypeExpansionTab()
+            } else {
+                submit(openAfterCapture: held.openAfterCapture)
+            }
             return
         }
         heldTypeExpansionReturn = nil

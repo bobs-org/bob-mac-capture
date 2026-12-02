@@ -35,6 +35,7 @@ public struct CaptureTaskTypeMenuPresentation: Equatable, Sendable {
     public struct Row: Equatable, Sendable {
         public let name: String
         public let queryMatchRange: Range<Int>?
+        public let acceleratorRange: Range<Int>?
         public let theme: CapturePomodoroThemeRef?
         public let badges: [String]
         public let usageCaption: String
@@ -242,6 +243,8 @@ public struct CaptureTaskTypeMenuPresentation: Equatable, Sendable {
         return Row(
             name: name,
             queryMatchRange: completionMatchRange(in: name, query: query),
+            acceleratorRange: completionAcceleratorRange(
+                in: name, accelerator: candidate.accelerator),
             theme: theme,
             badges: badges,
             usageCaption: usageCaption(

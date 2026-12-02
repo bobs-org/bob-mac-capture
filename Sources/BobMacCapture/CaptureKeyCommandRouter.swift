@@ -51,6 +51,9 @@ enum CaptureKeyCommand: Equatable {
     case nextCompletion
     case previousCompletion
     case tabEditorAssist
+    /// Tab (or a Return inside the expansion grace window) on an armed
+    /// unique-prefix expansion: insert the row's lead or consume the key.
+    case typeExpansionTab
     case decreaseBulletIndentation
     case submitTaskIDPrompt
     case cancelTaskIDPrompt
@@ -276,6 +279,10 @@ struct CaptureKeyRoutingContext: Equatable {
     var captureSubmitInFlight = false
     var meetingNotesKnownUnsupported = false
     var meetingNotesSurface: MeetingNotesKeySurface = .inactive
+    /// Unique-prefix expansion is armed and the caret still matches it.
+    var typeExpansionArmed = false
+    /// A Return now should act as the armed Tab instead of submitting.
+    var typeExpansionReturnGraceActive = false
 }
 
 struct CaptureKeyCommandRouter {
@@ -826,13 +833,24 @@ struct CaptureKeyCommandRouter {
                     return .recordReturn(openAfterCapture: false)
                 }
             }
+            let expansionGraceReturn =
+                context.typeExpansionArmed
+                && context.typeExpansionReturnGraceActive
+                && !keys.contains(.shift)
+                && !keys.contains(.option)
             if keys.contains(.command) {
+                if expansionGraceReturn {
+                    return .typeExpansionTab
+                }
                 if context.completionVisible, context.completionHasSelection {
                     return .acceptCompletionThenSubmitAndOpen
                 }
                 return .submitAndOpen
             }
             if keys == .control {
+                if expansionGraceReturn {
+                    return .typeExpansionTab
+                }
                 if context.completionVisible, context.completionHasSelection {
                     return .acceptCompletionThenSubmitAndOpen
                 }
@@ -840,6 +858,9 @@ struct CaptureKeyCommandRouter {
             }
             if keys.contains(.shift) || keys.contains(.option) {
                 return .insertNewline
+            }
+            if expansionGraceReturn {
+                return .typeExpansionTab
             }
             if context.completionVisible, context.completionHasSelection {
                 return .acceptCompletion
@@ -886,6 +907,9 @@ struct CaptureKeyCommandRouter {
             // stays AppKit's. While the reopen chip is visible, plain Tab reopens
             // the picker instead.
             if modifiers.isEmpty {
+                if context.typeExpansionArmed {
+                    return .typeExpansionTab
+                }
                 if context.recordCardActive, context.recordAssistAvailable {
                     if context.recordCompletionListVisible || context.recordEditorListVisible {
                         return .acceptCompletion

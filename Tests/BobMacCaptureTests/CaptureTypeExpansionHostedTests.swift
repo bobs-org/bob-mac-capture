@@ -199,7 +199,7 @@ final class CaptureTypeExpansionHostedTests: XCTestCase {
         XCTAssertNil(hosted.model.typeExpansionArmForTests())
     }
 
-    func testReturnInFlightSubmitsTheExpandedDraftNeverTheTypedOne() async throws {
+    func testReturnInFlightActsAsTabAndNeverSubmitsTheTypedPrefix() async throws {
         let hosted = try makeHostedEditor(draft: "#", completionDelay: "0.4")
         defer { hosted.panel.orderOut(nil) }
         hosted.model.installCompatibleCaptureGrammarForTests()
@@ -209,10 +209,107 @@ final class CaptureTypeExpansionHostedTests: XCTestCase {
         XCTAssertTrue(hosted.model.heldTypeExpansionReturnForTesting)
         XCTAssertEqual(hosted.textView.string, "#b")
 
+        await waitUntil(timeout: 10) { hosted.model.plainDraft == "#build " }
+        try await settle()
+        XCTAssertTrue(hosted.writes.isEmpty)
+        XCTAssertEqual(hosted.textView.string, "#build ")
+        XCTAssertFalse(hosted.model.heldTypeExpansionReturnForTesting)
+        XCTAssertNotNil(hosted.model.typeExpansionArmForTests())
+    }
+
+    func testArmedTabWithoutLeadIsConsumed() async throws {
+        let hosted = try makeHostedEditor(draft: "#")
+        defer { hosted.panel.orderOut(nil) }
+        typeKey("b", hosted)
+        await waitUntil { hosted.model.typeExpansionArmForTests() != nil }
+
+        XCTAssertNil(hosted.controller.routeKeyDown(keyEvent(keyCode: 48, characters: "\t")))
+        XCTAssertEqual(hosted.textView.string, "#build ")
+        XCTAssertEqual(hosted.model.plainDraft, "#build ")
+        XCTAssertNotNil(hosted.model.typeExpansionArmForTests())
+        XCTAssertNil(hosted.model.typeLeadPeelForTests())
+    }
+
+    func testArmedTabInsertsTheLead() async throws {
+        let hosted = try makeHostedEditor(draft: "#")
+        defer { hosted.panel.orderOut(nil) }
+        typeKey("b", hosted)
+        await waitUntil { hosted.model.typeExpansionArmForTests() != nil }
+        hosted.model.setTypeExpansionLeadForTests(
+            CaptureTaskTypeLead(
+                text: "Build", insertAt: 7, insertion: "Build ", cursorAfter: 13)
+        )
+        CapturePanelController.closeUndoGroupForNextEdit(hosted.textView)
+
+        XCTAssertNil(hosted.controller.routeKeyDown(keyEvent(keyCode: 48, characters: "\t")))
+        XCTAssertEqual(hosted.textView.string, "#build Build ")
+        XCTAssertEqual(hosted.model.plainDraft, "#build Build ")
+        XCTAssertEqual(hosted.textView.selectedRange(), NSRange(location: 13, length: 0))
+        XCTAssertNil(hosted.model.typeExpansionArmForTests())
+        XCTAssertNotNil(hosted.model.typeLeadPeelForTests())
+    }
+
+    func testReturnWithinGraceActsAsTab() async throws {
+        let hosted = try makeHostedEditor(draft: "#")
+        defer { hosted.panel.orderOut(nil) }
+        hosted.model.installCompatibleCaptureGrammarForTests()
+        typeKey("b", hosted)
+        await waitUntil { hosted.model.typeExpansionArmForTests() != nil }
+
+        XCTAssertNil(hosted.controller.routeKeyDown(keyEvent(keyCode: 36, characters: "\r")))
+        XCTAssertEqual(hosted.textView.string, "#build ")
+        XCTAssertTrue(hosted.writes.isEmpty)
+        XCTAssertNotNil(hosted.model.typeExpansionArmForTests())
+    }
+
+    func testReturnAfterGraceSubmitsTheExpandedDraft() async throws {
+        let hosted = try makeHostedEditor(draft: "#")
+        defer { hosted.panel.orderOut(nil) }
+        hosted.model.installCompatibleCaptureGrammarForTests()
+        typeKey("b", hosted)
+        await waitUntil { hosted.model.typeExpansionArmForTests() != nil }
+        hosted.model.setTypeExpansionAppliedAtForTests(
+            ProcessInfo.processInfo.systemUptime - TypeExpansionTiming.returnGrace - 0.05
+        )
+
+        XCTAssertNil(hosted.controller.routeKeyDown(keyEvent(keyCode: 36, characters: "\r")))
         await waitUntil(timeout: 10) { !hosted.writes.isEmpty }
         XCTAssertEqual(hosted.writes.count, 1)
         XCTAssertTrue(hosted.writes[0].hasSuffix("-- #build "), String(hosted.writes[0]))
-        XCTAssertFalse(hosted.model.heldTypeExpansionReturnForTesting)
+    }
+
+    func testStartNameOvertypeAbsorbsRemainingLettersCaseInsensitively() async throws {
+        let hosted = try makeHostedEditor(draft: "=")
+        defer { hosted.panel.orderOut(nil) }
+        typeKey("b", hosted)
+        await waitUntil { hosted.model.plainDraft == "=build" }
+        XCTAssertEqual(hosted.model.typeExpansionArmForTests()?.remainingOvertype, "uild")
+
+        for letter in ["U", "i", "L", "d"] {
+            XCTAssertNil(hosted.controller.routeKeyDown(keyEvent(characters: letter)), letter)
+            XCTAssertEqual(hosted.textView.string, "=build", letter)
+            XCTAssertEqual(hosted.textView.selectedRange(), NSRange(location: 6, length: 0), letter)
+        }
+        XCTAssertEqual(hosted.model.typeExpansionArmForTests()?.remainingOvertype, "")
+
+        typeKey("x", hosted)
+        XCTAssertEqual(hosted.textView.string, "=buildx")
+        XCTAssertNil(hosted.model.typeExpansionArmForTests())
+    }
+
+    func testHashAbsorbsOneTrailingSpaceAndNoLetters() async throws {
+        let hosted = try makeHostedEditor(draft: "#")
+        defer { hosted.panel.orderOut(nil) }
+        typeKey("b", hosted)
+        await waitUntil { hosted.model.plainDraft == "#build " }
+
+        XCTAssertNil(hosted.controller.routeKeyDown(keyEvent(characters: " ")))
+        XCTAssertEqual(hosted.textView.string, "#build ")
+        XCTAssertEqual(hosted.model.typeExpansionArmForTests()?.absorbTrailingSpace, false)
+
+        typeKey("x", hosted)
+        XCTAssertEqual(hosted.textView.string, "#build x")
+        XCTAssertNil(hosted.model.typeExpansionArmForTests())
     }
 
     func testReturnHeldInFlightIsDroppedWhenTheDraftChanges() async throws {

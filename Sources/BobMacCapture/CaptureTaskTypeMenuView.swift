@@ -147,17 +147,11 @@ struct CaptureTaskTypeMenuView: View {
     }
 
     private func emphasizedName(_ row: CaptureTaskTypeMenuPresentation.Row) -> Text {
-        guard let matchRange = row.queryMatchRange else {
-            return Text(row.name)
-        }
-        let characters = Array(row.name)
-        guard matchRange.lowerBound >= 0, matchRange.upperBound <= characters.count else {
-            return Text(row.name)
-        }
-        let prefix = String(characters[0..<matchRange.lowerBound])
-        let matched = String(characters[matchRange.lowerBound..<matchRange.upperBound])
-        let suffix = String(characters[matchRange.upperBound...])
-        return Text("\(Text(prefix))\(Text(matched).fontWeight(.semibold))\(Text(suffix))")
+        emphasizedCompletionName(
+            row.name,
+            matchRange: row.queryMatchRange,
+            acceleratorRange: row.acceleratorRange
+        )
     }
 
     private var footer: some View {
@@ -195,4 +189,39 @@ struct CaptureTaskTypeMenuView: View {
                 .foregroundStyle(.secondary)
         }
     }
+}
+
+/// Query-match bold plus accelerator underline on a completion name.
+func emphasizedCompletionName(
+    _ name: String,
+    matchRange: Range<Int>?,
+    acceleratorRange: Range<Int>?
+) -> Text {
+    let characters = Array(name)
+    guard !characters.isEmpty, matchRange != nil || acceleratorRange != nil else {
+        return Text(name)
+    }
+    var result = Text("")
+    var index = 0
+    while index < characters.count {
+        let bold = matchRange?.contains(index) == true
+        let underline = acceleratorRange?.contains(index) == true
+        var end = index + 1
+        while end < characters.count,
+            (matchRange?.contains(end) == true) == bold,
+            (acceleratorRange?.contains(end) == true) == underline
+        {
+            end += 1
+        }
+        var chunk = Text(String(characters[index..<end]))
+        if bold {
+            chunk = chunk.fontWeight(.semibold)
+        }
+        if underline {
+            chunk = chunk.underline()
+        }
+        result = result + chunk
+        index = end
+    }
+    return result
 }

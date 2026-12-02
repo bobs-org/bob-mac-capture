@@ -63,6 +63,13 @@ final class CaptureTypeExpansionTests: XCTestCase {
         XCTAssertEqual(leading.autoApply?.peel, .init(text: "#", cursorAfter: 1))
         XCTAssertNil(leading.autoApply?.overtype)
         XCTAssertEqual(leading.candidates.first?.accelerator, "b")
+        XCTAssertEqual(
+            completionAcceleratorRange(
+                in: leading.candidates.first?.name ?? "",
+                accelerator: leading.candidates.first?.accelerator
+            ),
+            0..<1
+        )
 
         let start = try fixture("task-type-complete-auto-apply-start.json")
         XCTAssertEqual(start.context, "pomodoro_start_name")
@@ -76,6 +83,10 @@ final class CaptureTypeExpansionTests: XCTestCase {
         XCTAssertNil(exact.candidates.first(where: { $0.name == "FIX" })?.accelerator)
         XCTAssertEqual(
             exact.candidates.first(where: { $0.name == "FIXUP" })?.accelerator, "fixu")
+        XCTAssertEqual(completionAcceleratorRange(in: "FIXUP", accelerator: "fixu"), 0..<4)
+        XCTAssertNil(completionAcceleratorRange(in: "FIX", accelerator: nil))
+        XCTAssertNil(completionAcceleratorRange(in: "BUILD", accelerator: "x"))
+        XCTAssertEqual(TypeExpansionTiming.returnGrace, 0.35)
         XCTAssertNil(try fixture("task-type-complete-leading.json").autoApply)
 
         // A no-op `=build` gets no auto_apply.

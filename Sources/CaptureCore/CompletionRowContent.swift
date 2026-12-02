@@ -409,6 +409,9 @@ public struct CompletionRowContent: Equatable, Sendable {
     /// case-insensitively, for restrained emphasis. `nil` when the query is empty or the
     /// matched field isn't the one shown as `primaryText`.
     public let primaryMatchRange: Range<Int>?
+    /// Leading characters of `primaryText` that match Bob's `accelerator`,
+    /// case-insensitively. `nil` when the field is absent or is not a prefix.
+    public let acceleratorRange: Range<Int>?
     public let secondaryText: String?
     public let badges: [String]
   /// Bob-reported hue swatches for Pomodoro-name rows, in component order.
@@ -436,6 +439,7 @@ public struct CompletionRowContent: Equatable, Sendable {
         contextLabel: String,
         primaryText: String,
         primaryMatchRange: Range<Int>?,
+        acceleratorRange: Range<Int>? = nil,
         secondaryText: String?,
         badges: [String],
         themeSwatches: [CaptureThemeSwatch] = [],
@@ -452,6 +456,7 @@ public struct CompletionRowContent: Equatable, Sendable {
         self.contextLabel = contextLabel
         self.primaryText = primaryText
         self.primaryMatchRange = primaryMatchRange
+        self.acceleratorRange = acceleratorRange
         self.secondaryText = secondaryText
         self.badges = badges
         self.themeSwatches = themeSwatches
@@ -1407,6 +1412,8 @@ public func completionRowContent(
         contextLabel: contextLabel,
         primaryText: primaryText,
         primaryMatchRange: matchRange,
+        acceleratorRange: completionAcceleratorRange(
+            in: primaryText, accelerator: candidate.accelerator),
         secondaryText: secondaryText,
         badges: badges,
         themeSwatches: themeSwatches,
@@ -1593,6 +1600,22 @@ public func completionMatchRange(in text: String, query: String) -> Range<Int>? 
     let lowerOffset = text.distance(from: text.startIndex, to: range.lowerBound)
     let upperOffset = text.distance(from: text.startIndex, to: range.upperBound)
     return lowerOffset..<upperOffset
+}
+
+/// Leading character-offset range of `text` that matches `accelerator`
+/// case-insensitively. `nil` when the field is missing, empty, or is not a
+/// prefix of the displayed name.
+public func completionAcceleratorRange(in text: String, accelerator: String?) -> Range<Int>? {
+    guard let accelerator, !accelerator.isEmpty else {
+        return nil
+    }
+    let prefix = String(text.prefix(accelerator.count))
+    guard prefix.count == accelerator.count,
+          prefix.compare(accelerator, options: .caseInsensitive) == .orderedSame
+    else {
+        return nil
+    }
+    return 0..<accelerator.count
 }
 
 /// Truncates `path` to at most `maxLength` characters, preserving the final path component
