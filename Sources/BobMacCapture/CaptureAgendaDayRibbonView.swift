@@ -298,6 +298,15 @@ struct CaptureAgendaDayRibbonView: View {
             with: .color(Color(nsColor: .tertiaryLabelColor)),
             style: StrokeStyle(lineWidth: 1 + strokeBoost)
         )
+        drawNoteRings(
+            CaptureAgendaDayRibbon.noteSlices(gap.notes, gapStart: rawStart, gapEnd: rawEnd),
+            in: &context,
+            totalWidth: totalWidth,
+            spanStart: spanStart,
+            domainEnd: domainEnd,
+            color: Color(nsColor: .tertiaryLabelColor),
+            strokeBoost: strokeBoost
+        )
         // Only Bob-labelled gaps at least 44 points wide carry
         // duration text.
         if gap.labelled, width >= 44 {
@@ -356,6 +365,20 @@ struct CaptureAgendaDayRibbonView: View {
             with: .color(.accentColor),
             style: StrokeStyle(lineWidth: 1 + strokeBoost, dash: [4, 2])
         )
+        drawNoteRings(
+            CaptureAgendaDayRibbon.noteSlices(
+                live.notes,
+                gapStart: spanEnd,
+                gapEnd: edge,
+                extendTail: true
+            ),
+            in: &context,
+            totalWidth: totalWidth,
+            spanStart: spanStart,
+            domainEnd: domainEnd,
+            color: .accentColor,
+            strokeBoost: strokeBoost
+        )
         var nowLine = Path()
         let nowX = min(x + max(width, 1), totalWidth)
         nowLine.move(to: CGPoint(x: nowX, y: 1))
@@ -365,6 +388,55 @@ struct CaptureAgendaDayRibbonView: View {
             with: .color(.primary),
             style: StrokeStyle(lineWidth: 1 + strokeBoost)
         )
+    }
+
+    /// A noted gap wears a 4.5 pt hollow ring threaded on its line,
+    /// one per note slice, only where the slice is at least 6 points
+    /// wide. Read-only: rings carry no hit target.
+    private func drawNoteRings(
+        _ slices: [Range<Int>],
+        in context: inout GraphicsContext,
+        totalWidth: Double,
+        spanStart: Int,
+        domainEnd: Int,
+        color: Color,
+        strokeBoost: Double
+    ) {
+        let domain = Double(domainEnd - spanStart)
+        guard domain > 0 else {
+            return
+        }
+        let diameter = 4.5
+        let midY = 8.0
+        for slice in slices {
+            let start = min(max(slice.lowerBound, spanStart), domainEnd)
+            let end = min(max(slice.upperBound, spanStart), domainEnd)
+            guard end > start else {
+                continue
+            }
+            let startPos = Double(start - spanStart) / domain
+            let endPos = Double(end - spanStart) / domain
+            let x = EventTimeRailGeometry.x(startPos, totalWidth: totalWidth)
+            let width = EventTimeRailGeometry.spanWidth(
+                start: startPos,
+                end: endPos,
+                totalWidth: totalWidth
+            )
+            guard width.isFinite, x.isFinite, width >= 6 else {
+                continue
+            }
+            let ring = CGRect(
+                x: x + width / 2 - diameter / 2,
+                y: midY - diameter / 2,
+                width: diameter,
+                height: diameter
+            )
+            context.stroke(
+                Path(ellipseIn: ring),
+                with: .color(color),
+                style: StrokeStyle(lineWidth: 1 + strokeBoost)
+            )
+        }
     }
 
     private func formatMinutes(_ minutes: Int) -> String {

@@ -84,9 +84,14 @@ accessibility; the row is one accessibility element labelled exactly with
 Bob's `display.summary`, with advancing live minutes in its value. Worked
 beads use theme colors, off-clock beads keep a dashed outline, running
 beads use Now pink preserving that distinction, and only Bob-labelled gaps
-at least 44 points wide carry duration text. An older bob without
-`day_span` draws no ribbon; Gap Time records absence of sessions, not
-idleness, and hints are read-only text with no clicks or copy actions.
+at least 44 points wide carry duration text. A noted gap wears a 4.5-point
+hollow ring threaded on its line, one centred on each slice of the gap that
+Bob's `notes` assigns, drawn only where that slice is at least 6 points
+wide; the open thread's latest slice follows the live edge. The compact
+totals append `· ◦ N noted` from Bob's `gap_notes.noted` when nonzero. An
+older bob without `day_span` draws no ribbon; Gap Time records absence of
+sessions, not idleness, and hints and rings are read-only, with no clicks or
+copy actions.
 
 Below the ribbon sits today's Daily Headline when bob supplies one: a
 small-caps `HEADLINE` label leads the headline — the same word as the daily

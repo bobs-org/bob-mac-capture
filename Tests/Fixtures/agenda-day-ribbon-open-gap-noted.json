@@ -1,0 +1,113 @@
+{
+  "completed_summary": {
+    "count": 0,
+    "minutes": 0
+  },
+  "count": 0,
+  "date": "2026-08-28",
+  "day_file": "/Users/test/bob/vault/2026/20260828.md",
+  "ok": true,
+  "pomodoros": [],
+  "relative_day_file": "2026/20260828.md",
+  "schema_version": 1,
+  "warnings": [],
+  "day_span": {
+    "as_of": "2026-08-28T09:10:00+00:00",
+    "coverage_bp": 6667,
+    "date": "2026-08-28",
+    "display": {
+      "coverage": "67%",
+      "gaps": "30m",
+      "open": "40m",
+      "open_hint": "x=~0830 fills it",
+      "span": "1h 30m",
+      "summary": "Day span 07:00 to 08:30, 1 hour 30 minutes: 1 hour tracked, 67 percent; 30 minutes in 1 gaps; largest 07:30 to 08:00, 30 minutes; open gap 40 minutes since 08:30; 1 gap noted.",
+      "tracked": "1h 00m"
+    },
+    "gaps": {
+      "count": 1,
+      "minutes": 30,
+      "numbered": 1
+    },
+    "live": {
+      "fill": "x=~0830",
+      "kind": "open_gap",
+      "minutes": 40,
+      "since": "08:30",
+      "notes": [
+        {
+          "at": "08:30",
+          "text": "email",
+          "line": 8,
+          "start": "08:30",
+          "end": "08:50",
+          "minutes": 20
+        },
+        {
+          "at": "08:50",
+          "text": "coffee",
+          "line": 9,
+          "start": "08:50",
+          "end": "09:10",
+          "minutes": 20
+        }
+      ]
+    },
+    "quality": "ok",
+    "segments": [
+      {
+        "clock": "off_clock",
+        "end": "07:30",
+        "hue": "magenta",
+        "kind": "session",
+        "line": 3,
+        "minutes": 30,
+        "name": "EARLY",
+        "start": "07:00"
+      },
+      {
+        "end": "08:00",
+        "fill": "x=~0730",
+        "kind": "gap",
+        "labelled": true,
+        "minutes": 30,
+        "rank": 1,
+        "segment": "~2",
+        "start": "07:30"
+      },
+      {
+        "clock": "off_clock",
+        "end": "08:30",
+        "hue": null,
+        "kind": "session",
+        "line": 4,
+        "minutes": 30,
+        "name": "LATE",
+        "start": "08:00"
+      }
+    ],
+    "span": {
+      "end": "08:30",
+      "minutes": 90,
+      "start": "07:00"
+    },
+    "state": "open_gap",
+    "tracked": {
+      "minutes": 60,
+      "off_clock": 60,
+      "overlap": 0,
+      "worked": 0
+    },
+    "version": 1,
+    "warnings": [],
+    "gap_notes": {
+      "noted": 1,
+      "noteworthy": 2,
+      "noted_minutes": 0,
+      "threshold_minutes": 15,
+      "display": {
+        "summary": "◦ 1 of 2 noted · 0m of 30m"
+      }
+    }
+  }
+}

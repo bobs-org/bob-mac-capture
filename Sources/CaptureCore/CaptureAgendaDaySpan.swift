@@ -9,6 +9,91 @@ import Foundation
 /// the snapshot decoder treats a failed block as nil, and an
 /// unsupported block version hides the feature.
 public struct CaptureAgendaDaySpan: Decodable, Equatable, Sendable {
+    /// One Gap Note Bob attached to a gap or the open tail. `start`
+    /// and `end` are the slice of the gap the note owns; Bob
+    /// partitions a gap among its notes.
+    public struct GapNote: Decodable, Equatable, Sendable {
+        public let at: String?
+        public let text: String?
+        public let line: Int?
+        public let start: String?
+        public let end: String?
+        public let minutes: Int?
+
+        public init(
+            at: String? = nil,
+            text: String? = nil,
+            line: Int? = nil,
+            start: String? = nil,
+            end: String? = nil,
+            minutes: Int? = nil
+        ) {
+            self.at = at
+            self.text = text
+            self.line = line
+            self.start = start
+            self.end = end
+            self.minutes = minutes
+        }
+
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            at = try container.decodeIfPresent(String.self, forKey: .at)
+            text = try container.decodeIfPresent(String.self, forKey: .text)
+            line = try container.decodeIfPresent(Int.self, forKey: .line)
+            start = try container.decodeIfPresent(String.self, forKey: .start)
+            end = try container.decodeIfPresent(String.self, forKey: .end)
+            minutes = try container.decodeIfPresent(Int.self, forKey: .minutes)
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case at
+            case text
+            case line
+            case start
+            case end
+            case minutes
+        }
+    }
+
+    public struct GapNotes: Decodable, Equatable, Sendable {
+        public struct Display: Decodable, Equatable, Sendable {
+            public let summary: String
+
+            public init(summary: String = "") {
+                self.summary = summary
+            }
+
+            public init(from decoder: Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                summary = try container.decodeIfPresent(String.self, forKey: .summary) ?? ""
+            }
+
+            private enum CodingKeys: String, CodingKey {
+                case summary
+            }
+        }
+
+        public let noted: Int
+        public let display: Display
+
+        public init(noted: Int = 0, display: Display = Display()) {
+            self.noted = max(0, noted)
+            self.display = display
+        }
+
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            noted = max(0, try container.decodeIfPresent(Int.self, forKey: .noted) ?? 0)
+            display = try container.decodeIfPresent(Display.self, forKey: .display) ?? Display()
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case noted
+            case display
+        }
+    }
+
     public struct Span: Decodable, Equatable, Sendable {
         public let start: String
         public let end: String
@@ -111,19 +196,22 @@ public struct CaptureAgendaDaySpan: Decodable, Equatable, Sendable {
         public let minutes: Int
         public let line: Int?
         public let fill: String?
+        public let notes: [GapNote]
 
         public init(
             kind: LiveKind = .other(""),
             since: String = "",
             minutes: Int = 0,
             line: Int? = nil,
-            fill: String? = nil
+            fill: String? = nil,
+            notes: [GapNote] = []
         ) {
             self.kind = kind
             self.since = since
             self.minutes = minutes
             self.line = line
             self.fill = fill
+            self.notes = notes
         }
 
         public init(from decoder: Decoder) throws {
@@ -134,6 +222,7 @@ public struct CaptureAgendaDaySpan: Decodable, Equatable, Sendable {
             minutes = max(0, try container.decodeIfPresent(Int.self, forKey: .minutes) ?? 0)
             line = try container.decodeIfPresent(Int.self, forKey: .line)
             fill = try container.decodeIfPresent(String.self, forKey: .fill)
+            notes = try container.decodeIfPresent([GapNote].self, forKey: .notes) ?? []
         }
 
         private enum CodingKeys: String, CodingKey {
@@ -142,6 +231,7 @@ public struct CaptureAgendaDaySpan: Decodable, Equatable, Sendable {
             case minutes
             case line
             case fill
+            case notes
         }
     }
 
@@ -242,6 +332,7 @@ public struct CaptureAgendaDaySpan: Decodable, Equatable, Sendable {
         public let segment: String?
         public let labelled: Bool
         public let fill: String?
+        public let notes: [GapNote]
 
         public init(
             start: String = "",
@@ -250,7 +341,8 @@ public struct CaptureAgendaDaySpan: Decodable, Equatable, Sendable {
             rank: Int? = nil,
             segment: String? = nil,
             labelled: Bool = false,
-            fill: String? = nil
+            fill: String? = nil,
+            notes: [GapNote] = []
         ) {
             self.start = start
             self.end = end
@@ -259,6 +351,7 @@ public struct CaptureAgendaDaySpan: Decodable, Equatable, Sendable {
             self.segment = segment
             self.labelled = labelled
             self.fill = fill
+            self.notes = notes
         }
 
         public init(from decoder: Decoder) throws {
@@ -270,6 +363,7 @@ public struct CaptureAgendaDaySpan: Decodable, Equatable, Sendable {
             segment = try container.decodeIfPresent(String.self, forKey: .segment)
             labelled = try container.decodeIfPresent(Bool.self, forKey: .labelled) ?? false
             fill = try container.decodeIfPresent(String.self, forKey: .fill)
+            notes = try container.decodeIfPresent([GapNote].self, forKey: .notes) ?? []
         }
 
         private enum CodingKeys: String, CodingKey {
@@ -280,6 +374,7 @@ public struct CaptureAgendaDaySpan: Decodable, Equatable, Sendable {
             case segment
             case labelled
             case fill
+            case notes
         }
     }
 
@@ -365,6 +460,7 @@ public struct CaptureAgendaDaySpan: Decodable, Equatable, Sendable {
     public let span: Span?
     public let tracked: Tracked
     public let gaps: Gaps
+    public let gapNotes: GapNotes?
     public let coverageBp: Int?
     public let segments: [Segment]
     public let live: Live?
@@ -380,6 +476,7 @@ public struct CaptureAgendaDaySpan: Decodable, Equatable, Sendable {
         span: Span? = nil,
         tracked: Tracked = Tracked(),
         gaps: Gaps = Gaps(),
+        gapNotes: GapNotes? = nil,
         coverageBp: Int? = nil,
         segments: [Segment] = [],
         live: Live? = nil,
@@ -394,6 +491,7 @@ public struct CaptureAgendaDaySpan: Decodable, Equatable, Sendable {
         self.span = span
         self.tracked = tracked
         self.gaps = gaps
+        self.gapNotes = gapNotes
         self.coverageBp = coverageBp
         self.segments = segments
         self.live = live
@@ -413,6 +511,7 @@ public struct CaptureAgendaDaySpan: Decodable, Equatable, Sendable {
         span = try container.decodeIfPresent(Span.self, forKey: .span)
         tracked = try container.decodeIfPresent(Tracked.self, forKey: .tracked) ?? Tracked()
         gaps = try container.decodeIfPresent(Gaps.self, forKey: .gaps) ?? Gaps()
+        gapNotes = try container.decodeIfPresent(GapNotes.self, forKey: .gapNotes)
         coverageBp = try container.decodeIfPresent(Int.self, forKey: .coverageBp)
         segments = try container.decodeIfPresent([Segment].self, forKey: .segments) ?? []
         live = try container.decodeIfPresent(Live.self, forKey: .live)
@@ -429,6 +528,7 @@ public struct CaptureAgendaDaySpan: Decodable, Equatable, Sendable {
         case span
         case tracked
         case gaps
+        case gapNotes = "gap_notes"
         case coverageBp = "coverage_bp"
         case segments
         case live
@@ -586,6 +686,41 @@ public struct CaptureAgendaDayRibbon: Equatable, Sendable {
         return hour * 60 + minute
     }
 
+    /// Minute slices that carry a Gap Note ring, one per distinct
+    /// slice, clamped to `gapStart..<gapEnd`. Bob owns the partition;
+    /// a note without a readable slice falls back to the whole gap,
+    /// and notes pinned to the same minute share one slice. With
+    /// `extendTail`, the latest slice follows the growing open tail.
+    public static func noteSlices(
+        _ notes: [CaptureAgendaDaySpan.GapNote],
+        gapStart: Int,
+        gapEnd: Int,
+        extendTail: Bool = false
+    ) -> [Range<Int>] {
+        guard gapEnd > gapStart else {
+            return []
+        }
+        let tailEnd = extendTail ? notes.compactMap { minutes($0.end) }.max() : nil
+        var slices: [Range<Int>] = []
+        for note in notes {
+            var start = minutes(note.start) ?? gapStart
+            var end = minutes(note.end) ?? gapEnd
+            if let tailEnd, end >= tailEnd {
+                end = gapEnd
+            }
+            start = min(max(start, gapStart), gapEnd)
+            end = min(max(end, gapStart), gapEnd)
+            guard end > start else {
+                continue
+            }
+            let slice = start..<end
+            if !slices.contains(slice) {
+                slices.append(slice)
+            }
+        }
+        return slices
+    }
+
     public var isPartial: Bool {
         daySpan.quality == .partial
     }
@@ -601,10 +736,14 @@ public struct CaptureAgendaDayRibbon: Equatable, Sendable {
         } else {
             base = "\(daySpan.display.coverage) · \(gapsText)"
         }
-        if let live = daySpan.live, live.kind == .openGap {
-            return "\(base) · ┄ \(daySpan.display.open) open"
+        var text = base
+        if let noted = daySpan.gapNotes?.noted, noted > 0 {
+            text += " · ◦ \(noted) noted"
         }
-        return base
+        if let live = daySpan.live, live.kind == .openGap {
+            text += " · ┄ \(daySpan.display.open) open"
+        }
+        return text
     }
 
     /// Whether the live open number warms to orange (15+ minutes).
