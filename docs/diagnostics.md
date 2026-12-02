@@ -54,8 +54,8 @@ adds interval `templates-refresh`; the related lane adds interval
 the visible rows), and `capture-related-empty` (settled response had no
 matches); a unique-prefix type expansion adds the metadata-only event
 `capture-type-expansion` with the typed-key-to-apply `latency`; the keystroke
-lanes add intervals `completion-refetch` (token-start pool refetches inside an
-analysis), `apply-parse-ui` (main-thread parse application), `picker-index`
+lanes add intervals `completion-refetch` (fallback token-start pool fetch when
+the analysis complete was not already at token start), `apply-parse-ui` (main-thread parse application), `picker-index`
 (picker row-index construction), and `post-submit-first-parse` (the first parse
 after a capture commits, wrapping that run's `parse`), plus metadata-only
 events `completion-context` (the context bob reported and the lane that ran it:

@@ -556,7 +556,7 @@ final class CaptureParentTaskPanelTests: XCTestCase {
         }
     }
 
-    func testBankQuerySeedsFilterAndRefetchesAtStart() async throws {
+    func testBankQuerySeedsFilterFromTokenStartPool() async throws {
         let recordURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let model = try parentTaskModel(recordURL: recordURL)
         model.plainDraft = "+bank"
@@ -568,7 +568,7 @@ final class CaptureParentTaskPanelTests: XCTestCase {
         XCTAssertEqual(model.picker?.candidates.count, 8)
         XCTAssertEqual(model.pickerPresentation?.mode, .filtered)
         let record = try String(contentsOf: recordURL)
-        XCTAssertEqual(record.components(separatedBy: "argv=capture-complete").count - 1, 2)
+        XCTAssertEqual(record.components(separatedBy: "argv=capture-complete").count - 1, 1)
         XCTAssertTrue(record.contains("argv=capture-complete --all-tasks --cursor 0 "))
     }
 

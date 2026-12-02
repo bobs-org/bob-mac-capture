@@ -124,7 +124,7 @@ final class BobProcessClientTests: XCTestCase {
         XCTAssertEqual(record.components(separatedBy: "argv=capture-related").count - 1, 1)
     }
 
-    func testNewCaptureRelatedCallCancelsThePreviousRelatedLaneProcess() async throws {
+    func testNewCaptureRelatedCallWaitsForTheInFlightRelatedLane() async throws {
         let recordURL = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)
         let termURL = FileManager.default.temporaryDirectory
@@ -144,26 +144,137 @@ final class BobProcessClientTests: XCTestCase {
         let firstDeadline = Date().addingTimeInterval(2)
         while Date() < firstDeadline {
             if let record = try? String(contentsOf: recordURL),
-               record.contains("argv=capture-related --format json -- first draft")
+                record.contains("argv=capture-related --format json -- first draft")
             {
                 break
             }
             try await Task.sleep(nanoseconds: 20_000_000)
         }
         let second = Task { try await client.captureRelated("second draft") }
+        let firstResponse = try await first.value
+        let secondResponse = try await second.value
 
-        do {
-            _ = try await first.value
-            XCTFail("The first related request should have been replaced")
-        } catch BobClientError.processFailed(_, let status, _) {
-            XCTAssertNotEqual(status, 0)
-        }
-        let response = try await second.value
-
-        XCTAssertTrue(response.ok)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: termURL.path))
+        XCTAssertTrue(firstResponse.ok)
+        XCTAssertTrue(secondResponse.ok)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: termURL.path))
         let record = try String(contentsOf: recordURL)
         XCTAssertEqual(record.components(separatedBy: "argv=capture-related").count - 1, 2)
+    }
+
+    func testLatestWinsParseLetsTheInFlightRequestLandThenRunsTheNewest() async throws {
+        let recordURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let termURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let client = BobProcessClient(
+            executablePath: try fakeBobPath(),
+            environment: [
+                "HOME": "/tmp",
+                "PATH": "/usr/bin:/bin",
+                "FAKE_BOB_RECORD_PATH": recordURL.path,
+                "FAKE_BOB_TERM_PATH": termURL.path,
+                "FAKE_BOB_DELAY_SECONDS": "0.35",
+            ]
+        )
+
+        let first = Task { try await client.captureParse("first") }
+        let firstDeadline = Date().addingTimeInterval(2)
+        while Date() < firstDeadline {
+            if let record = try? String(contentsOf: recordURL),
+                record.contains("argv=capture-parse --format json -- first")
+            {
+                break
+            }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        let second = Task { try await client.captureParse("second") }
+        let firstParse = try await first.value
+        let secondParse = try await second.value
+
+        XCTAssertEqual(firstParse.input, "first")
+        XCTAssertEqual(secondParse.input, "second")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: termURL.path))
+        let record = try String(contentsOf: recordURL)
+        XCTAssertEqual(record.components(separatedBy: "argv=capture-parse").count - 1, 2)
+    }
+
+    func testLatestWinsKeepsOnlyTheNewestPendingRequest() async throws {
+        let recordURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let client = BobProcessClient(
+            executablePath: try fakeBobPath(),
+            environment: [
+                "HOME": "/tmp",
+                "PATH": "/usr/bin:/bin",
+                "FAKE_BOB_RECORD_PATH": recordURL.path,
+                "FAKE_BOB_DELAY_SECONDS": "0.35",
+            ]
+        )
+
+        let first = Task { try await client.captureParse("first") }
+        let firstDeadline = Date().addingTimeInterval(2)
+        while Date() < firstDeadline {
+            if let record = try? String(contentsOf: recordURL),
+                record.contains("argv=capture-parse --format json -- first")
+            {
+                break
+            }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        let second = Task { try await client.captureParse("second") }
+        try await Task.sleep(nanoseconds: 40_000_000)
+        let third = Task { try await client.captureParse("third") }
+
+        let firstParse = try await first.value
+        XCTAssertEqual(firstParse.input, "first")
+        do {
+            _ = try await second.value
+            XCTFail("The superseded pending parse should not run")
+        } catch is CancellationError {
+            // Latest-wins dropped the middle request.
+        }
+        let thirdParse = try await third.value
+        XCTAssertEqual(thirdParse.input, "third")
+        let record = try String(contentsOf: recordURL)
+        XCTAssertFalse(record.contains("argv=capture-parse --format json -- second"))
+        XCTAssertEqual(record.components(separatedBy: "argv=capture-parse").count - 1, 2)
+    }
+
+    func testBackgroundCompletionLaneDoesNotKillKeystrokeCompletion() async throws {
+        let recordURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let termURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let client = BobProcessClient(
+            executablePath: try fakeBobPath(),
+            environment: [
+                "HOME": "/tmp",
+                "PATH": "/usr/bin:/bin",
+                "FAKE_BOB_RECORD_PATH": recordURL.path,
+                "FAKE_BOB_TERM_PATH": termURL.path,
+                "FAKE_BOB_CAPTURE_COMPLETE_DELAY_SECONDS": "0.35",
+                "FAKE_BOB_NOTE_GOTO_FIXTURES": "1",
+            ]
+        )
+
+        let background = Task {
+            try await client.captureComplete(
+                "//",
+                cursor: 0,
+                lane: BobProcessClient.completionBackgroundLane
+            )
+        }
+        let keystroke = Task {
+            try await client.captureComplete("+", cursor: 1)
+        }
+        let backgroundReply = try await background.value
+        let keystrokeReply = try await keystroke.value
+
+        XCTAssertEqual(backgroundReply.context, "note_goto")
+        XCTAssertEqual(keystrokeReply.context, "task_parent")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: termURL.path))
+        let record = try String(contentsOf: recordURL)
+        XCTAssertEqual(record.components(separatedBy: "argv=capture-complete").count - 1, 2)
     }
 
     func testCaptureParseDecodesPlusSubBulletAndCaretIdOnlyMarkers() async throws {

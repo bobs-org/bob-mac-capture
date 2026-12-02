@@ -759,7 +759,7 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
         XCTAssertEqual(record.components(separatedBy: "argv=capture-complete").count - 1, 2)
     }
 
-    func testSlashDeePresentsPartialAfterRefetchAtZero() async throws {
+    func testSlashDeeOpensPickerWithOneCaptureComplete() async throws {
         let (model, recordURL) = try gotoModel()
         model.plainDraft = "/dee"
         model.editorTextDidChange(cursorUTF8Offset: 4)
@@ -767,13 +767,12 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
 
         XCTAssertTrue(model.pickerSourceIsTaskGoto)
         XCTAssertEqual(model.picker?.filterText, "dee")
-        XCTAssertEqual(model.picker?.candidates.count, 1)
-        XCTAssertEqual(model.picker?.snapshotIsPartial, true)
-        // Two analysis fetches (seeded plus refetch at zero) plus the one
-        // background `//` prefetch from the fresh session open.
+        XCTAssertEqual(model.picker?.snapshotIsPartial, false)
+        // One analysis fetch at the token start plus the background `//`
+        // prefetch from the fresh session open.
         await waitUntil { Self.recordCount(recordURL, contains: "-- //") == 1 }
         let record = try String(contentsOf: recordURL)
-        XCTAssertEqual(record.components(separatedBy: "argv=capture-complete").count - 1, 3)
+        XCTAssertEqual(record.components(separatedBy: "argv=capture-complete").count - 1, 2)
         XCTAssertTrue(record.contains("argv=capture-complete --all-tasks --cursor 0 "))
     }
 

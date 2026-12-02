@@ -790,6 +790,23 @@ private struct PendingRewriteSubmitIntent: Equatable {
     let openAfterCapture: Bool
 }
 
+/// One queued analysis. Latest-wins keeps only the newest of these while a
+/// parse is in flight, then runs it after that parse lands.
+private struct PendingAnalysisRequest {
+    let cursorUTF8Offset: Int?
+    let requestCompletion: Bool
+    let trigger: CompletionTrigger
+    let completionGate: Task<Void, Never>?
+    let writtenRange: CaptureRange?
+    let recordField: String?
+    let nextMissingRecordField: Bool
+    let debounceNanoseconds: UInt64
+    let generation: UInt64
+    let draft: String
+    let wrapPostSubmitFirstParse: Bool
+    let processClient: BobProcessClient
+}
+
 @MainActor
 final class CapturePanelModel: ObservableObject {
     private struct PlaceMenuScope: Equatable {
@@ -1208,6 +1225,10 @@ final class CapturePanelModel: ObservableObject {
     private let similarTasksSettleNanoseconds: UInt64
     private let gmailPeekSettleNanoseconds: UInt64
     private var analysisTask: Task<Void, Never>?
+    /// Newest draft waiting for the analysis loop. Latest-wins keeps only this
+    /// request while a parse is in flight; the loop never SIGTERMs merely
+    /// because a newer draft arrived.
+    private var pendingAnalysis: PendingAnalysisRequest?
     private var pendingExplicitSubmitIntent: PendingExplicitSubmitIntent?
     private var pendingExplicitSubmitTask: Task<Void, Never>?
     private var livePreviewTask: Task<Void, Never>?
@@ -2113,7 +2134,7 @@ final class CapturePanelModel: ObservableObject {
 
     init(
         processClient: BobProcessClient? = nil,
-        debounceNanoseconds: UInt64 = 50_000_000,
+        debounceNanoseconds: UInt64 = 0,
         similarTasksSettleNanoseconds: UInt64 = 350_000_000,
         gmailPeekSettleNanoseconds: UInt64 = 350_000_000,
         canceledDraftStash: CanceledDraftStash? = nil,
@@ -5571,6 +5592,9 @@ final class CapturePanelModel: ObservableObject {
         caretGotoOnly: Bool = false
     ) {
         cancelPendingExplicitSubmit()
+        if analysisTask == nil, pendingAnalysis != nil {
+            startQueuedAnalysisIfIdle()
+        }
         guard let processClient, let analysisTask, hasDraft else {
             return
         }
@@ -5621,7 +5645,7 @@ final class CapturePanelModel: ObservableObject {
     /// start a fresh parse and preview, so keep the explicit submit attached
     /// to that final draft until its analysis completes.
     func submitAfterTypeAheadReplay(openAfterCapture: Bool) {
-        if analysisTask != nil {
+        if analysisTask != nil || pendingAnalysis != nil {
             submitAfterCurrentAnalysis(openAfterCapture: openAfterCapture)
         } else {
             submit(openAfterCapture: openAfterCapture)
@@ -5668,7 +5692,7 @@ final class CapturePanelModel: ObservableObject {
     }
 
     private func continueSubmitAfterDeferredRewrite(openAfterCapture: Bool) {
-        if analysisTask != nil {
+        if analysisTask != nil || pendingAnalysis != nil {
             submitAfterCurrentAnalysis(openAfterCapture: openAfterCapture)
         } else {
             submit(openAfterCapture: openAfterCapture)
@@ -5733,13 +5757,13 @@ final class CapturePanelModel: ObservableObject {
             acceptCaretGoto()
             return
         }
-        if !hasFreshAppliedParse, analysisTask != nil {
-            // Return during a parse is normally dropped. Wait briefly only so
-            // a just-typed caret address can resolve into its read-only path;
-            // every other parse result remains a dropped Return.
+        if !hasFreshAppliedParse, analysisTask != nil || pendingAnalysis != nil {
+            // Queue a fast Return behind the current draft's in-flight parse
+            // instead of dropping it. Caret-goto still uses the bounded wait
+            // inside `submitAfterCurrentAnalysis`.
             submitAfterCurrentAnalysis(
                 openAfterCapture: openAfterCapture,
-                caretGotoOnly: true
+                caretGotoOnly: false
             )
             return
         }
@@ -7990,13 +8014,15 @@ final class CapturePanelModel: ObservableObject {
                 do {
                     response = try await client.captureComplete(
                         text, cursor: cursor, linksOnly: true, taskLinks: wantsTasks,
-                        sourceNote: sourceNote)
+                        sourceNote: sourceNote,
+                        lane: BobProcessClient.completionBackgroundLane)
                 } catch BobClientError.unsupportedOption(let option)
                     where option == "--task-links"
                 {
                     response = try await client.captureComplete(
                         text, cursor: cursor, linksOnly: true, taskLinks: false,
-                        sourceNote: sourceNote)
+                        sourceNote: sourceNote,
+                        lane: BobProcessClient.completionBackgroundLane)
                 }
                 guard !Task.isCancelled else { return }
                 let rawContext = response.context.flatMap(
@@ -9810,7 +9836,11 @@ final class CapturePanelModel: ObservableObject {
                 return
             }
             do {
-                let snapshot = try await processClient.captureComplete("//", cursor: 0)
+                let snapshot = try await processClient.captureComplete(
+                    "//",
+                    cursor: 0,
+                    lane: BobProcessClient.completionBackgroundLane
+                )
                 guard !Task.isCancelled,
                       snapshot.context == "note_goto",
                       let noteGoto = snapshot.noteGoto,
@@ -10854,8 +10884,11 @@ final class CapturePanelModel: ObservableObject {
             if cursor != r.start {
                 // Fetch the unfiltered snapshot at the token start in this
                 // same analysis task; Bob answers the full list there.
-                if let snapshot = await captureTokenStartSnapshot(
-                    processClient, draft: draft, cursor: r.start
+                if let snapshot = await tokenStartPool(
+                    existing: completion,
+                    tokenStart: r.start,
+                    processClient: processClient,
+                    draft: draft
                 ),
                    isCurrentAnalysis(generation),
                    plainDraft == draft,
@@ -11126,8 +11159,11 @@ final class CapturePanelModel: ObservableObject {
         if cursor != r.start {
             // Fetch the unfiltered snapshot at the token start in this same
             // analysis task; Bob answers the full list there.
-            if let snapshot = await captureTokenStartSnapshot(
-                processClient, draft: draft, cursor: r.start
+            if let snapshot = await tokenStartPool(
+                existing: completion,
+                tokenStart: r.start,
+                processClient: processClient,
+                draft: draft
             ),
                isCurrentAnalysis(generation),
                plainDraft == draft,
@@ -11225,8 +11261,11 @@ final class CapturePanelModel: ObservableObject {
         }
         let query = Self.taskLinkPickerQuery(in: draft, range: r, cursor: cursor)
         if cursor > r.start + 1 {
-            if let snapshot = await captureTokenStartSnapshot(
-                processClient, draft: draft, cursor: r.start
+            if let snapshot = await tokenStartPool(
+                existing: completion,
+                tokenStart: r.start,
+                processClient: processClient,
+                draft: draft
             ),
                isCurrentAnalysis(generation),
                plainDraft == draft,
@@ -11333,8 +11372,11 @@ final class CapturePanelModel: ObservableObject {
             return
         }
         if cursor > range.start + 2 {
-            if let snapshot = await captureTokenStartSnapshot(
-                processClient, draft: draft, cursor: range.start
+            if let snapshot = await tokenStartPool(
+                existing: completion,
+                tokenStart: range.start,
+                processClient: processClient,
+                draft: draft
             ),
                isCurrentAnalysis(generation),
                plainDraft == draft,
@@ -11504,8 +11546,11 @@ final class CapturePanelModel: ObservableObject {
         )
         let needsRefetch = context.isVault ? cursor > r.start + 1 : cursor != r.start
         if needsRefetch {
-            if let snapshot = await captureTokenStartSnapshot(
-                processClient, draft: draft, cursor: r.start
+            if let snapshot = await tokenStartPool(
+                existing: completion,
+                tokenStart: r.start,
+                processClient: processClient,
+                draft: draft
             ),
                isCurrentAnalysis(generation),
                plainDraft == draft,
@@ -11656,8 +11701,11 @@ final class CapturePanelModel: ObservableObject {
         )
         let needsRefetch = cursor != r.start
         if needsRefetch {
-            if let snapshot = await captureTokenStartSnapshot(
-                processClient, draft: draft, cursor: r.start
+            if let snapshot = await tokenStartPool(
+                existing: completion,
+                tokenStart: r.start,
+                processClient: processClient,
+                draft: draft
             ),
                isCurrentAnalysis(generation),
                plainDraft == draft,
@@ -11878,8 +11926,11 @@ final class CapturePanelModel: ObservableObject {
         )
         let sigilBytes = direction.leadingSigil.utf8.count
         if cursor > r.start + sigilBytes {
-            if let snapshot = await captureTokenStartSnapshot(
-                processClient, draft: draft, cursor: r.start
+            if let snapshot = await tokenStartPool(
+                existing: completion,
+                tokenStart: r.start,
+                processClient: processClient,
+                draft: draft
             ),
                isCurrentAnalysis(generation),
                plainDraft == draft,
@@ -12011,8 +12062,11 @@ final class CapturePanelModel: ObservableObject {
         let source = Self.pickerSource(for: direction)
         let sigilBytes = direction.leadingSigil.utf8.count
         if cursor > r.start + sigilBytes {
-            if let snapshot = await captureTokenStartSnapshot(
-                processClient, draft: draft, cursor: r.start
+            if let snapshot = await tokenStartPool(
+                existing: completion,
+                tokenStart: r.start,
+                processClient: processClient,
+                draft: draft
             ),
                isCurrentAnalysis(generation),
                plainDraft == draft,
@@ -12093,8 +12147,11 @@ final class CapturePanelModel: ObservableObject {
         let query = completion.query ?? Self.taskCompletePickerQuery(in: draft, range: r, cursor: cursor)
         let continuationKeys = completion.picker?.actionContinuationKeys ?? []
         if cursor > r.start + 1 {
-            if let snapshot = await captureTokenStartSnapshot(
-                processClient, draft: draft, cursor: r.start
+            if let snapshot = await tokenStartPool(
+                existing: completion,
+                tokenStart: r.start,
+                processClient: processClient,
+                draft: draft
             ),
                isCurrentAnalysis(generation),
                plainDraft == draft,
@@ -12210,8 +12267,11 @@ final class CapturePanelModel: ObservableObject {
             // caret-dependent by design, so only the opener must match.
             // Keep the original ranges, descriptor, and query; take only the
             // complete candidate pool from the refetch.
-            if let snapshot = await captureTokenStartSnapshot(
-                processClient, draft: draft, cursor: r.start + 2
+            if let snapshot = await tokenStartPool(
+                existing: completion,
+                tokenStart: r.start + 2,
+                processClient: processClient,
+                draft: draft
             ),
                isCurrentAnalysis(generation),
                plainDraft == draft,
@@ -22086,121 +22146,267 @@ final class CapturePanelModel: ObservableObject {
             || nextMissingRecordField
         recordPresentation = nil
         let debounceNanoseconds = debounceOverride ?? self.debounceNanoseconds
-        analysisTask?.cancel()
-        mergeInPendingRevision = nil
-        previewState = .loading
-        previewPullInSnapshot = nil
-        // A changed draft can still have the prior response in these caches while
-        // the debounce is running. Clear it before calculating the next preview so
-        // the footer and preview card always describe the same draft.
-        clearPreviewOutputs()
-        closePendingText = nil
-        closePendingAction = "Close"
+        pendingAnalysis = PendingAnalysisRequest(
+            cursorUTF8Offset: cursorUTF8Offset,
+            requestCompletion: requestCompletion,
+            trigger: trigger,
+            completionGate: completionGate,
+            writtenRange: writtenRange,
+            recordField: recordField,
+            nextMissingRecordField: nextMissingRecordField,
+            debounceNanoseconds: debounceNanoseconds,
+            generation: generation,
+            draft: draft,
+            wrapPostSubmitFirstParse: wrapPostSubmitFirstParse,
+            processClient: processClient
+        )
+        startQueuedAnalysisIfIdle()
+    }
 
-        analysisTask = Task { [weak self, processClient] in
-            do {
-                try await Task.sleep(nanoseconds: debounceNanoseconds)
-                try Task.checkCancellation()
+    private func startQueuedAnalysisIfIdle() {
+        guard analysisTask == nil, pendingAnalysis != nil else {
+            return
+        }
+        analysisTask = Task { [weak self] in
+            var skipDebounce = false
+            while !Task.isCancelled {
+                let request: PendingAnalysisRequest? = await MainActor.run {
+                    self?.takePendingAnalysis()
+                }
+                guard let request else {
+                    break
+                }
+                let processClient = request.processClient
+                let draft = request.draft
+                let generation = request.generation
+                let cursorUTF8Offset = request.cursorUTF8Offset
+                let requestCompletion = request.requestCompletion
+                let trigger = request.trigger
+                let completionGate = request.completionGate
+                let writtenRange = request.writtenRange
+                let recordField = request.recordField
+                let nextMissingRecordField = request.nextMissingRecordField
+                let wrapPostSubmitFirstParse = request.wrapPostSubmitFirstParse
+                let debounceNanoseconds = skipDebounce ? 0 : request.debounceNanoseconds
+                skipDebounce = true
+                let stillCurrent = await MainActor.run { () -> Bool in
+                    guard let self, self.isCurrentAnalysis(generation) else {
+                        return false
+                    }
+                    self.mergeInPendingRevision = nil
+                    self.previewState = .loading
+                    self.previewPullInSnapshot = nil
+                    self.clearPreviewOutputs()
+                    self.closePendingText = nil
+                    self.closePendingAction = "Close"
+                    return true
+                }
+                guard stillCurrent else {
+                    continue
+                }
+                do {
+                    if debounceNanoseconds > 0 {
+                        var remaining = debounceNanoseconds
+                        while remaining > 0 {
+                            let slice = min(remaining, 5_000_000)
+                            try await Task.sleep(nanoseconds: slice)
+                            try Task.checkCancellation()
+                            remaining -= slice
+                            if await MainActor.run(body: { self?.pendingAnalysis != nil }) {
+                                break
+                            }
+                        }
+                    }
+                    guard await self?.isCurrentAnalysis(generation) == true else {
+                        continue
+                    }
 
-                let parse: CaptureParseResponse
-                if wrapPostSubmitFirstParse {
-                    parse = try await CaptureSignpost.measure(
-                        CaptureSignpost.postSubmitFirstParse
-                    ) {
-                        try await CaptureSignpost.measure("parse") {
+                    let parse: CaptureParseResponse
+                    if wrapPostSubmitFirstParse {
+                        parse = try await CaptureSignpost.measure(
+                            CaptureSignpost.postSubmitFirstParse
+                        ) {
+                            try await CaptureSignpost.measure("parse") {
+                                try await processClient.captureParse(draft)
+                            }
+                        }
+                    } else {
+                        parse = try await CaptureSignpost.measure("parse") {
                             try await processClient.captureParse(draft)
                         }
                     }
-                } else {
-                    parse = try await CaptureSignpost.measure("parse") {
-                        try await processClient.captureParse(draft)
-                    }
-                }
-                try Task.checkCancellation()
-
-                let pickerNeeded = Self.pickerNeed(in: parse)
-                let caretGotoIsPresent = parse.mode == "task_goto" && parse.goto != nil
-                // A dangling `,`/`!` is an editing state, not a mistake: the
-                // picker needs keep precedence, otherwise the live preview
-                // runs on the trimmed draft instead of the doomed real one.
-                let closePending = pickerNeeded == nil
-                    ? Self.closePendingTrim(in: parse, draft: draft) : nil
-
-                await MainActor.run {
-                    guard self?.isCurrentAnalysis(generation) == true else {
-                        return
-                    }
-                    self?.applyParse(
-                        parse,
-                        draft: draft,
-                        generation: generation,
-                        cursorUTF8: cursorUTF8Offset
-                    )
-                    self?.emitKeystrokePaintedIfPending(kind: "parse")
-                    if let need = pickerNeeded {
-                        // An incomplete `^` is a state, not an error: skip the
-                        // doomed live dry run and stay calm instead of flashing
-                        // red "incomplete Pomodoro link" errors while picking.
-                        self?.applyQuietIncompletePicker(need, parse: parse)
-                    } else if caretGotoIsPresent {
-                        self?.applyQuietCaretGoto()
-                    }
-                }
-
-                guard await self?.isCurrentAnalysis(generation) == true else {
-                    return
-                }
-
-                var previewTask: Task<Void, Never>?
-                if (pickerNeeded == nil || pickerNeeded == .mergeInSource)
-                    && !caretGotoIsPresent
-                {
-                    // A live clipboard read needs this same draft's accepted
-                    // parse: a `%c` directive span on a compatible grammar. A
-                    // bare `%`, escaped or literal `%c`, an older draft's
-                    // span, or a missing/lower grammar keeps `--no-clip`.
-                    let clipAuthorized =
-                        CaptureGrammarGate.isCompatible(parse.grammar)
-                        && parse.reportsClipDirective
-                    previewTask = await self?.startLivePreview(
-                        draft: draft,
-                        previewDraft: closePending?.trimmed ?? draft,
-                        pendingSeparator: closePending?.separator,
-                        pendingAction: closePending?.action,
-                        generation: generation,
-                        processClient: processClient,
-                        trigger: trigger,
-                        clipAuthorized: clipAuthorized
-                    )
-                }
-
-                if requestCompletion, let completionGate {
-                    await completionGate.value
                     try Task.checkCancellation()
-                    guard await self?.isCurrentAnalysis(generation) == true else {
-                        return
-                    }
-                }
 
-                let explicitRecordRequest = recordField != nil || nextMissingRecordField
-                let shouldRequestCompletion: Bool
-                if explicitRecordRequest {
-                    shouldRequestCompletion = true
-                } else if let cursorUTF8Offset, requestCompletion {
-                    shouldRequestCompletion = await self?.shouldRequestCompletion(
-                        parse: parse,
-                        cursor: cursorUTF8Offset,
-                        draft: draft
-                    ) == true
-                } else {
-                    shouldRequestCompletion = false
-                }
-                if let cursorUTF8Offset, requestCompletion, shouldRequestCompletion
-                {
-                    if explicitRecordRequest,
-                       CaptureRecordPresentation.make(parse: parse, cursor: cursorUTF8Offset)?
-                           .record.assistVersion != 1
+                    let pickerNeeded = Self.pickerNeed(in: parse)
+                    let caretGotoIsPresent = parse.mode == "task_goto" && parse.goto != nil
+                    // A dangling `,`/`!` is an editing state, not a mistake: the
+                    // picker needs keep precedence, otherwise the live preview
+                    // runs on the trimmed draft instead of the doomed real one.
+                    let closePending = pickerNeeded == nil
+                        ? Self.closePendingTrim(in: parse, draft: draft) : nil
+
+                    await MainActor.run {
+                        guard self?.isCurrentAnalysis(generation) == true else {
+                            return
+                        }
+                        self?.applyParse(
+                            parse,
+                            draft: draft,
+                            generation: generation,
+                            cursorUTF8: cursorUTF8Offset
+                        )
+                        self?.emitKeystrokePaintedIfPending(kind: "parse")
+                        if let need = pickerNeeded {
+                            // An incomplete `^` is a state, not an error: skip the
+                            // doomed live dry run and stay calm instead of flashing
+                            // red "incomplete Pomodoro link" errors while picking.
+                            self?.applyQuietIncompletePicker(need, parse: parse)
+                        } else if caretGotoIsPresent {
+                            self?.applyQuietCaretGoto()
+                        }
+                    }
+
+                    guard await self?.isCurrentAnalysis(generation) == true else {
+                        continue
+                    }
+
+                    var previewTask: Task<Void, Never>?
+                    if (pickerNeeded == nil || pickerNeeded == .mergeInSource)
+                        && !caretGotoIsPresent
                     {
+                        // A live clipboard read needs this same draft's accepted
+                        // parse: a `%c` directive span on a compatible grammar. A
+                        // bare `%`, escaped or literal `%c`, an older draft's
+                        // span, or a missing/lower grammar keeps `--no-clip`.
+                        let clipAuthorized =
+                            CaptureGrammarGate.isCompatible(parse.grammar)
+                            && parse.reportsClipDirective
+                        previewTask = await self?.startLivePreview(
+                            draft: draft,
+                            previewDraft: closePending?.trimmed ?? draft,
+                            pendingSeparator: closePending?.separator,
+                            pendingAction: closePending?.action,
+                            generation: generation,
+                            processClient: processClient,
+                            trigger: trigger,
+                            clipAuthorized: clipAuthorized
+                        )
+                    }
+
+                    if requestCompletion, let completionGate {
+                        await completionGate.value
+                        try Task.checkCancellation()
+                        guard await self?.isCurrentAnalysis(generation) == true else {
+                            continue
+                        }
+                    }
+
+                    let explicitRecordRequest = recordField != nil || nextMissingRecordField
+                    let shouldRequestCompletion: Bool
+                    if explicitRecordRequest {
+                        shouldRequestCompletion = true
+                    } else if let cursorUTF8Offset, requestCompletion {
+                        shouldRequestCompletion = await self?.shouldRequestCompletion(
+                            parse: parse,
+                            cursor: cursorUTF8Offset,
+                            draft: draft
+                        ) == true
+                    } else {
+                        shouldRequestCompletion = false
+                    }
+                    if let cursorUTF8Offset, requestCompletion, shouldRequestCompletion
+                    {
+                        if explicitRecordRequest,
+                           CaptureRecordPresentation.make(parse: parse, cursor: cursorUTF8Offset)?
+                               .record.assistVersion != 1
+                        {
+                            await MainActor.run {
+                                guard self?.isCurrentAnalysis(generation) == true else {
+                                    return
+                                }
+                                self?.handleMissingCompletion(trigger: trigger)
+                                self?.editAnalysisBaseline = draft
+                            }
+                            await previewTask?.value
+                            continue
+                        }
+                        if let cached = await self?.cachedRouteCompletion(
+                            parse: parse,
+                            cursor: cursorUTF8Offset,
+                            draft: draft
+                        ) {
+                            await MainActor.run {
+                                guard self?.isCurrentAnalysis(generation) == true else {
+                                    return
+                                }
+                                guard self?.recordCompletionDidArrive(
+                                    cached,
+                                    parse: parse,
+                                    draft: draft,
+                                    cursor: cursorUTF8Offset,
+                                    generation: generation,
+                                    processClient: processClient
+                                ) == true else {
+                                    return
+                                }
+                                self?.latestCompletionContext = cached.context
+                                self?.typeExpansionResolvedGeneration = generation
+                                self?.applyNonActiveTaskCompletion(
+                                    cached,
+                                    draft: draft,
+                                    trigger: trigger
+                                )
+                                self?.editAnalysisBaseline = draft
+                            }
+                        } else {
+                            do {
+                                let completionCursor =
+                                    explicitRecordRequest
+                                    ? cursorUTF8Offset
+                                    : (Self.tokenStartCursor(
+                                        in: parse,
+                                        caret: cursorUTF8Offset,
+                                        need: pickerNeeded
+                                    ) ?? cursorUTF8Offset)
+                                let completion = try await CaptureSignpost.measure("completion") {
+                                    try await processClient.captureComplete(
+                                        draft,
+                                        cursor: completionCursor,
+                                        nextMissingField: nextMissingRecordField,
+                                        recordField: recordField
+                                    )
+                                }
+                                await self?.handleCompletionResponse(
+                                    completion,
+                                    parse: parse,
+                                    draft: draft,
+                                    cursor: cursorUTF8Offset,
+                                    trigger: trigger,
+                                    writtenRange: writtenRange,
+                                    generation: generation,
+                                    processClient: processClient
+                                )
+                                await MainActor.run {
+                                    guard self?.isCurrentAnalysis(generation) == true else {
+                                        return
+                                    }
+                                    self?.editAnalysisBaseline = draft
+                                }
+                            } catch {
+                                await MainActor.run {
+                                    guard self?.isCurrentAnalysis(generation) == true else {
+                                        return
+                                    }
+                                    // A failed swap fetch mounts the failure card
+                                    // instead of flashing the raw error.
+                                    if self?.failGotoScopeSwapIfTarget() != true {
+                                        self?.statusText = String(describing: error)
+                                    }
+                                    self?.editAnalysisBaseline = draft
+                                }
+                            }
+                        }
+                    } else {
                         await MainActor.run {
                             guard self?.isCurrentAnalysis(generation) == true else {
                                 return
@@ -22208,107 +22414,43 @@ final class CapturePanelModel: ObservableObject {
                             self?.handleMissingCompletion(trigger: trigger)
                             self?.editAnalysisBaseline = draft
                         }
-                        await previewTask?.value
-                        return
                     }
-                    if let cached = await self?.cachedRouteCompletion(
-                        parse: parse,
-                        cursor: cursorUTF8Offset,
-                        draft: draft
-                    ) {
-                        await MainActor.run {
-                            guard self?.isCurrentAnalysis(generation) == true else {
-                                return
-                            }
-                            guard self?.recordCompletionDidArrive(
-                                cached,
-                                parse: parse,
-                                draft: draft,
-                                cursor: cursorUTF8Offset,
-                                generation: generation,
-                                processClient: processClient
-                            ) == true else {
-                                return
-                            }
-                            self?.latestCompletionContext = cached.context
-                            self?.typeExpansionResolvedGeneration = generation
-                            self?.applyNonActiveTaskCompletion(
-                                cached,
-                                draft: draft,
-                                trigger: trigger
-                            )
-                            self?.editAnalysisBaseline = draft
-                        }
-                    } else {
-                        do {
-                            let completion = try await CaptureSignpost.measure("completion") {
-                                try await processClient.captureComplete(
-                                    draft,
-                                    cursor: cursorUTF8Offset,
-                                    nextMissingField: nextMissingRecordField,
-                                    recordField: recordField
-                                )
-                            }
-                            await self?.handleCompletionResponse(
-                                completion,
-                                parse: parse,
-                                draft: draft,
-                                cursor: cursorUTF8Offset,
-                                trigger: trigger,
-                                writtenRange: writtenRange,
-                                generation: generation,
-                                processClient: processClient
-                            )
-                            await MainActor.run {
-                                guard self?.isCurrentAnalysis(generation) == true else {
-                                    return
-                                }
-                                self?.editAnalysisBaseline = draft
-                            }
-                        } catch {
-                            await MainActor.run {
-                                guard self?.isCurrentAnalysis(generation) == true else {
-                                    return
-                                }
-                                // A failed swap fetch mounts the failure card
-                                // instead of flashing the raw error.
-                                if self?.failGotoScopeSwapIfTarget() != true {
-                                    self?.statusText = String(describing: error)
-                                }
-                                self?.editAnalysisBaseline = draft
-                            }
-                        }
+
+                    await previewTask?.value
+                    try Task.checkCancellation()
+                    await MainActor.run {
+                        self?.submitDeferredRewriteAfterAnalysis(
+                            draft: draft,
+                            generation: generation,
+                            processClient: processClient
+                        )
                     }
-                } else {
+                } catch is CancellationError {
+                    break
+                } catch {
                     await MainActor.run {
                         guard self?.isCurrentAnalysis(generation) == true else {
                             return
                         }
-                        self?.handleMissingCompletion(trigger: trigger)
-                        self?.editAnalysisBaseline = draft
+                        self?.failGotoScopeSwapIfTarget()
+                        self?.previewState = .failed(String(describing: error))
                     }
                 }
-
-                await previewTask?.value
-                try Task.checkCancellation()
-                await MainActor.run {
-                    self?.submitDeferredRewriteAfterAnalysis(
-                        draft: draft,
-                        generation: generation,
-                        processClient: processClient
-                    )
-                }
-            } catch is CancellationError {
-            } catch {
-                await MainActor.run {
-                    guard self?.isCurrentAnalysis(generation) == true else {
-                        return
-                    }
-                    self?.failGotoScopeSwapIfTarget()
-                    self?.previewState = .failed(String(describing: error))
+            }
+            let cancelled = Task.isCancelled
+            await MainActor.run {
+                self?.analysisTask = nil
+                if !cancelled, self?.pendingAnalysis != nil {
+                    self?.startQueuedAnalysisIfIdle()
                 }
             }
         }
+    }
+
+    private func takePendingAnalysis() -> PendingAnalysisRequest? {
+        let next = pendingAnalysis
+        pendingAnalysis = nil
+        return next
     }
 
     @discardableResult
@@ -22617,7 +22759,8 @@ final class CapturePanelModel: ObservableObject {
         scheduleAnalysis(
             cursorUTF8Offset: probe.firstCaretUTF8,
             requestCompletion: false,
-            trigger: .edit
+            trigger: .edit,
+            debounceNanoseconds: 0
         )
     }
 
@@ -22843,7 +22986,8 @@ final class CapturePanelModel: ObservableObject {
         scheduleAnalysis(
             cursorUTF8Offset: resultingCaretUTF8,
             requestCompletion: probe.secondKey == "~",
-            trigger: .edit
+            trigger: .edit,
+            debounceNanoseconds: 0
         )
     }
 
@@ -22944,7 +23088,12 @@ final class CapturePanelModel: ObservableObject {
             if let summary = response.summary, !summary.isEmpty {
                 announceStatus(summary)
             }
-            scheduleAnalysis(cursorUTF8Offset: cursor, requestCompletion: false, trigger: .edit)
+            scheduleAnalysis(
+                cursorUTF8Offset: cursor,
+                requestCompletion: false,
+                trigger: .edit,
+                debounceNanoseconds: 0
+            )
         } else if let notice = response.notices.first {
             announceStatus(notice)
         }
@@ -23211,7 +23360,8 @@ final class CapturePanelModel: ObservableObject {
             requestCompletion: response.rule == "attach_relation_label"
                 || response.rule == "expand_sigil_alias",
             trigger: .edit,
-            writtenRange: aliasWrittenRange
+            writtenRange: aliasWrittenRange,
+            debounceNanoseconds: 0
         )
         rewriteExpectedCursorUTF8 = nil
         rewriteSawMatchingSelection = false
@@ -24003,6 +24153,45 @@ final class CapturePanelModel: ObservableObject {
 
     private func isCurrentAnalysis(_ generation: UInt64) -> Bool {
         generation == analysisGeneration
+    }
+
+    /// Byte offset of the current picker's token start: the last
+    /// `interactive_placeholder` at or before the caret. Wikilink-task
+    /// pools start two bytes after the span (`((`).
+    static func tokenStartCursor(
+        in parse: CaptureParseResponse,
+        caret: Int,
+        need: CapturePickerNeed?
+    ) -> Int? {
+        guard need != nil else {
+            return nil
+        }
+        let placeholders = parse.spans.filter { span in
+            span.kind == "interactive_placeholder" && span.start <= caret
+        }
+        guard let span = placeholders.max(by: { $0.start < $1.start }) else {
+            return nil
+        }
+        if need == .wikilinkTask {
+            return min(span.start + 2, caret)
+        }
+        return span.start
+    }
+
+    /// Reuses `existing` when that completion was already fetched at
+    /// `tokenStart`; otherwise refetches the unfiltered pool.
+    private func tokenStartPool(
+        existing: CaptureCompletionResponse,
+        tokenStart: Int,
+        processClient: BobProcessClient,
+        draft: String
+    ) async -> CaptureCompletionResponse? {
+        if existing.cursor == tokenStart {
+            return existing
+        }
+        return await captureTokenStartSnapshot(
+            processClient, draft: draft, cursor: tokenStart
+        )
     }
 
     /// Fetches the unfiltered completion pool at a token start for one of the
@@ -25057,6 +25246,7 @@ final class CapturePanelModel: ObservableObject {
 
     private func invalidateAnalysis() {
         analysisGeneration &+= 1
+        pendingAnalysis = nil
         analysisTask?.cancel()
         analysisTask = nil
         cancelPendingExplicitSubmit()

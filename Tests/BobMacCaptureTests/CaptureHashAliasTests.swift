@@ -134,6 +134,47 @@ final class CaptureHashAliasTests: XCTestCase {
         }
     }
 
+    func testAliasHandoffSchedulesAnalysisWithoutDebounceGap() async throws {
+        let recordURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let textView = NSTextView()
+        textView.isEditable = true
+        textView.string = ""
+        textView.setSelectedRange(NSRange(location: 0, length: 0))
+        let model = CapturePanelModel(
+            processClient: BobProcessClient(
+                executablePath: try fakeBobPath(),
+                environment: [
+                    "HOME": "/tmp",
+                    "PATH": "/usr/bin:/bin",
+                    "FAKE_BOB_RECORD_PATH": recordURL.path,
+                ]
+            ),
+            debounceNanoseconds: 9_000_000_000
+        )
+        model.applyNativeRewriteEdit = { edit in
+            CapturePanelController.applySeparatorToggleInEditableTextView(
+                edit,
+                firstResponder: textView
+            )
+        }
+        CapturePanelController.noteSeparatorToggleIntentIfEligible(
+            event: backslashEvent(),
+            firstResponder: textView,
+            model: model,
+            modalFieldActive: false
+        )
+        textView.insertText("\\", replacementRange: textView.selectedRange())
+        model.plainDraft = textView.string
+        model.editorTextDidChange(cursorUTF8Offset: 1)
+        await waitUntil(timeout: 2) { model.latestParse?.input == "#" }
+
+        XCTAssertEqual(model.plainDraft, "#")
+        let record = try String(contentsOf: recordURL)
+        XCTAssertTrue(record.contains("argv=capture-rewrite --cursor 1 --format json -- \\"))
+        XCTAssertTrue(record.contains("argv=capture-parse --format json -- #"))
+    }
+
     func testBlankDraftBackslashUsesBobRewriteAndDoubleTap() async throws {
         let recordURL = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)

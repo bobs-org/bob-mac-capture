@@ -573,12 +573,17 @@ final class CapturePanelModelTests: XCTestCase {
 
         model.acceptSelectedCompletionThenSubmitAndOpen()
         model.submit(openAfterCapture: false)
-        await waitUntil { model.latestParse?.input == "Call @cash" }
+        await waitUntil(timeout: 8) {
+            let record = (try? String(contentsOf: recordURL, encoding: .utf8)) ?? ""
+            return record.contains("argv=capture --format json --")
+        }
 
         XCTAssertFalse(model.isSubmitting)
-        XCTAssertFalse(
-            (try? String(contentsOf: recordURL, encoding: .utf8))?
-                .contains("argv=capture --format json --refuse-override -- Call @cash") ?? false
+        let record = try String(contentsOf: recordURL, encoding: .utf8)
+        XCTAssertEqual(record.components(separatedBy: "argv=capture --format json --").count - 1, 1)
+        XCTAssertTrue(
+            record.contains("argv=capture --format json --refuse-override -- Call @cash")
+                || record.contains("argv=capture --format json -- Call @cash")
         )
     }
 
@@ -1044,6 +1049,139 @@ final class CapturePanelModelTests: XCTestCase {
         XCTAssertEqual(record.components(separatedBy: "argv=capture-complete").count - 1, 1)
     }
 
+    func testSlowParseLandsThenNewestDraftRunsWithoutSigterm() async throws {
+        let recordURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let termURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let model = CapturePanelModel(
+            processClient: BobProcessClient(
+                executablePath: try fakeBobPath(),
+                environment: [
+                    "HOME": "/tmp",
+                    "PATH": "/usr/bin:/bin",
+                    "FAKE_BOB_RECORD_PATH": recordURL.path,
+                    "FAKE_BOB_TERM_PATH": termURL.path,
+                    "FAKE_BOB_DELAY_SECONDS": "0.35",
+                ]
+            ),
+            debounceNanoseconds: 0
+        )
+        model.plainDraft = "a"
+        model.editorTextDidChange(cursorUTF8Offset: 1)
+        await waitUntil {
+            ((try? String(contentsOf: recordURL)) ?? "").contains(
+                "argv=capture-parse --format json -- a"
+            )
+        }
+        model.plainDraft = "ab"
+        model.editorTextDidChange(cursorUTF8Offset: 2)
+        await waitUntil { model.latestParse?.input == "ab" }
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: termURL.path))
+        let record = try String(contentsOf: recordURL)
+        XCTAssertTrue(record.contains("argv=capture-parse --format json -- a"))
+        XCTAssertTrue(record.contains("argv=capture-parse --format json -- ab"))
+        XCTAssertEqual(record.components(separatedBy: "argv=capture-parse").count - 1, 2)
+    }
+
+    func testLatestWinsKeepsOnePendingParsePerLane() async throws {
+        let recordURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let termURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let model = CapturePanelModel(
+            processClient: BobProcessClient(
+                executablePath: try fakeBobPath(),
+                environment: [
+                    "HOME": "/tmp",
+                    "PATH": "/usr/bin:/bin",
+                    "FAKE_BOB_RECORD_PATH": recordURL.path,
+                    "FAKE_BOB_TERM_PATH": termURL.path,
+                    "FAKE_BOB_DELAY_SECONDS": "0.35",
+                ]
+            ),
+            debounceNanoseconds: 0
+        )
+        model.plainDraft = "a"
+        model.editorTextDidChange(cursorUTF8Offset: 1)
+        await waitUntil {
+            ((try? String(contentsOf: recordURL)) ?? "").contains(
+                "argv=capture-parse --format json -- a"
+            )
+        }
+        model.plainDraft = "ab"
+        model.editorTextDidChange(cursorUTF8Offset: 2)
+        model.plainDraft = "abc"
+        model.editorTextDidChange(cursorUTF8Offset: 3)
+        await waitUntil { model.latestParse?.input == "abc" }
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: termURL.path))
+        let record = try String(contentsOf: recordURL)
+        XCTAssertFalse(record.contains("argv=capture-parse --format json -- ab\n"))
+        XCTAssertEqual(record.components(separatedBy: "argv=capture-parse").count - 1, 2)
+    }
+
+    func testPlusFooOpensPickerWithOneCaptureComplete() async throws {
+        let recordURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let model = CapturePanelModel(
+            processClient: BobProcessClient(
+                executablePath: try fakeBobPath(),
+                environment: [
+                    "HOME": "/tmp",
+                    "PATH": "/usr/bin:/bin",
+                    "FAKE_BOB_RECORD_PATH": recordURL.path,
+                ]
+            ),
+            debounceNanoseconds: 0
+        )
+        model.plainDraft = "+bank"
+        model.editorTextDidChange(cursorUTF8Offset: 5)
+        await waitUntil { model.pickerVisible }
+
+        XCTAssertTrue(model.pickerSourceIsParentTask)
+        XCTAssertEqual(model.picker?.filterText, "bank")
+        let record = try String(contentsOf: recordURL)
+        XCTAssertEqual(record.components(separatedBy: "argv=capture-complete").count - 1, 1)
+        XCTAssertTrue(record.contains("argv=capture-complete --all-tasks --cursor 0 "))
+    }
+
+    func testFastReturnQueuesBehindInFlightParse() async throws {
+        let recordURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let termURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let model = CapturePanelModel(
+            processClient: BobProcessClient(
+                executablePath: try fakeBobPath(),
+                environment: [
+                    "HOME": "/tmp",
+                    "PATH": "/usr/bin:/bin",
+                    "FAKE_BOB_RECORD_PATH": recordURL.path,
+                    "FAKE_BOB_TERM_PATH": termURL.path,
+                    "FAKE_BOB_DELAY_SECONDS": "0.35",
+                ]
+            ),
+            debounceNanoseconds: 0
+        )
+        model.plainDraft = "Call bank @Cash"
+        model.installCompatibleCaptureGrammarForTests()
+        model.editorTextDidChange(cursorUTF8Offset: model.plainDraft.utf8.count)
+        await waitUntil {
+            ((try? String(contentsOf: recordURL)) ?? "").contains("argv=capture-parse")
+        }
+        model.submit(openAfterCapture: false)
+        await waitUntil(timeout: 8) { model.lastSuccess != nil || !model.hasDraft }
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: termURL.path))
+        let record = try String(contentsOf: recordURL)
+        XCTAssertTrue(
+            record.contains("argv=capture --format json --refuse-override -- Call bank @Cash")
+                || record.contains("argv=capture --format json -- Call bank @Cash")
+        )
+    }
+
     func testColonChipReopensWithoutRefetch() async throws {
         let recordURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let model = CapturePanelModel(
@@ -1146,25 +1284,19 @@ final class CapturePanelModelTests: XCTestCase {
         XCTAssertEqual(record.components(separatedBy: "argv=capture-complete").count - 1, 1)
     }
 
-    func testTaskLinkDeePresentsPartialAfterRefetchAtZero() async throws {
+    func testTaskLinkDeeOpensPickerWithOneCaptureComplete() async throws {
         let (model, recordURL) = try taskLinkModel()
         model.plainDraft = ":dee"
         model.editorTextDidChange(cursorUTF8Offset: 4)
         await waitUntil { model.pickerVisible }
 
-        // The caret response covers the whole `:dee` token ({0,4}), so the
-        // refetch at the token start ({0,1}) cannot match it: the picker
-        // still refetches once at cursor 0, then presents the caret's single
-        // candidate as a partial snapshot with the filter seeded to `dee`.
-        // (The common path types `dee` into the filter field after `:` opens,
-        // which never refetches at all.)
+        // The first complete asks at the token start, then the picker
+        // filters that pool locally — one capture-complete for the gesture.
         XCTAssertEqual(model.picker?.source, .taskLink)
         XCTAssertEqual(model.picker?.filterText, "dee")
-        XCTAssertEqual(model.picker?.candidates.count, 1)
-        XCTAssertEqual(model.picker?.snapshotIsPartial, true)
         XCTAssertEqual(model.pickerPresentation?.mode, .filtered)
         let record = try String(contentsOf: recordURL)
-        XCTAssertEqual(record.components(separatedBy: "argv=capture-complete").count - 1, 2)
+        XCTAssertEqual(record.components(separatedBy: "argv=capture-complete").count - 1, 1)
         XCTAssertTrue(record.contains("argv=capture-complete --all-tasks --cursor 0 "))
     }
 
@@ -1389,15 +1521,15 @@ final class CapturePanelModelTests: XCTestCase {
         model.editorTextDidChange(cursorUTF8Offset: 4)
         await waitUntil { model.pickerVisible }
 
-        // The caret response is partial (one candidate), so the picker
-        // refetches the full snapshot at the token start in the same task.
+        // The first complete asks at the token start and the picker filters
+        // that pool locally — one capture-complete for the gesture.
         XCTAssertEqual(model.picker?.filterText, "dee")
         XCTAssertEqual(model.picker?.candidates.count, 3)
         XCTAssertEqual(model.picker?.snapshotIsPartial, false)
         XCTAssertEqual(model.pickerPresentation?.mode, .filtered)
         let record = try String(contentsOf: recordURL)
-        XCTAssertEqual(record.components(separatedBy: "argv=capture-complete").count - 1, 2)
-        XCTAssertTrue(record.contains("argv=capture-complete --all-tasks --cursor 1 "))
+        XCTAssertEqual(record.components(separatedBy: "argv=capture-complete").count - 1, 1)
+        XCTAssertTrue(record.contains("argv=capture-complete --all-tasks --cursor 0 "))
     }
 
     func testZeroCandidateCaretResponseOpensFromFullSnapshot() async throws {

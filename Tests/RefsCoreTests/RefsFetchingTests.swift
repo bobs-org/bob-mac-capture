@@ -89,27 +89,25 @@ final class RefsFetchingTests: XCTestCase {
         }
     }
 
-    func testSameLaneReplacementCancelsTheFirstFetch() async throws {
-        // Lanes live on the client: two `list` calls on one client share
-        // `refs-list`, so the second terminates the delayed first.
+    func testSameLaneReplacementWaitsForTheInFlightFetch() async throws {
+        // Latest-wins keeps the in-flight `refs-list` process and runs the
+        // newest waiter after it lands, instead of SIGTERM on replacement.
+        let termURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
         let fetcher = BobRefsFetcher(
             client: try client(environment: [
-                "FAKE_BOB_DELAY_SECONDS": "3"
+                "FAKE_BOB_DELAY_SECONDS": "0.35",
+                "FAKE_BOB_TERM_PATH": termURL.path,
             ]))
 
-        let slow = Task { try await fetcher.list(gitDates: false) }
-        try await Task.sleep(nanoseconds: 500_000_000)
-        let fast = try await fetcher.list(gitDates: false)
+        let first = Task { try await fetcher.list(gitDates: false) }
+        try await Task.sleep(nanoseconds: 80_000_000)
+        let second = try await fetcher.list(gitDates: false)
+        let firstList = try await first.value
 
-        XCTAssertEqual(fast.refs.count, 6)
-        do {
-            _ = try await slow.value
-            XCTFail("expected the first fetch to be cancelled")
-        } catch let error as BobClientError {
-            guard case .processFailed = error else {
-                throw error
-            }
-        }
+        XCTAssertEqual(firstList.refs.count, 6)
+        XCTAssertEqual(second.refs.count, 6)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: termURL.path))
     }
 
     func testPlanLaneDoesNotCancelTheListLane() async throws {
@@ -386,23 +384,25 @@ final class RefsFetchingTests: XCTestCase {
         XCTAssertEqual(failure.hint, "Check today's ledger and try again.")
     }
 
-    func testTodayPreviewsCancelPreviousPreviewLaneOnly() async throws {
-        let process = try client(environment: ["FAKE_BOB_DELAY_SECONDS": "0.5"])
+    func testTodayPreviewsWaitForTheInFlightPreviewLane() async throws {
+        let termURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let process = try client(environment: [
+            "FAKE_BOB_DELAY_SECONDS": "0.35",
+            "FAKE_BOB_TERM_PATH": termURL.path,
+        ])
         let fetcher = BobRefsFetcher(client: process)
         let first = Task {
             let response: RefsTodayLinkResponse = try await process.decodeReport(
                 arguments: ["ref", "today"], expectedSchema: 1, lane: "refs-today-preview")
             return response
         }
-        try await Task.sleep(nanoseconds: 200_000_000)
+        try await Task.sleep(nanoseconds: 80_000_000)
         let second = try await fetcher.linkToToday(notePath: "ref/a.md", dryRun: true)
+        let firstPreview = try await first.value
         XCTAssertEqual(second.ok, true)
-        do {
-            _ = try await first.value
-            XCTFail("expected preview cancellation")
-        } catch let error as BobClientError {
-            guard case .processFailed = error else { throw error }
-        }
+        XCTAssertEqual(firstPreview.ok, true)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: termURL.path))
     }
 
     func testCodeRunsTheCodeArgv() async throws {

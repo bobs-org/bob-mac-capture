@@ -86,6 +86,15 @@ public final class BobProcessClient: @unchecked Sendable {
     // second; 20s is a generous bound that only fires for a genuinely wedged process
     // (missing dependency, stuck filesystem mount) so the panel can never wait forever.
     public static let defaultTimeout: TimeInterval = 20
+    /// When a newer request is waiting on a cancelling lane, terminate the
+    /// in-flight process only after this bound so a slow but live parse can
+    /// still land. Explicit hide/discard/submit cancels still terminate at
+    /// once.
+    public static let supersededLaneBound: TimeInterval = 8
+    /// Keystroke `capture-complete` work. Background prefetch uses
+    /// `completionBackgroundLane` so the two never kill each other.
+    public static let completionLane = "completion"
+    public static let completionBackgroundLane = "completion-background"
 
     private let executablePath: String
     private let environment: [String: String]
@@ -93,6 +102,7 @@ public final class BobProcessClient: @unchecked Sendable {
     private let snoozeAddLane = SnoozeAddProcessLane()
     private let stateQueue = DispatchQueue(label: "org.bobs.bob-mac-capture.process-client")
     private var activeProcesses: [String: ActiveProcess] = [:]
+    private var laneTurns: [String: LaneTurnState] = [:]
     private var activeGeneration: UInt64 = 0
     private var unsupportedGuardIdentity: String?
     private var unsupportedGuardFlags: Set<String> = []
@@ -1343,7 +1353,8 @@ public final class BobProcessClient: @unchecked Sendable {
         recordField: String? = nil,
         linksOnly: Bool = false,
         taskLinks: Bool = false,
-        sourceNote: String? = nil
+        sourceNote: String? = nil,
+        lane: String = BobProcessClient.completionLane
     ) async throws -> CaptureCompletionResponse {
         if linksOnlyKnownUnsupported, linksOnly {
             throw BobClientError.unsupportedOption("--links-only")
@@ -1379,7 +1390,7 @@ public final class BobProcessClient: @unchecked Sendable {
             return try await decode(
                 arguments: arguments,
                 expectedSchema: 1,
-                lane: "completion"
+                lane: lane
             )
         } catch let error as BobClientError {
             if case .processFailed(_, _, let stderr) = error {
@@ -2104,6 +2115,16 @@ public final class BobProcessClient: @unchecked Sendable {
         cancelsOnTaskCancellation: Bool = true,
         timeout: TimeInterval = BobProcessClient.defaultTimeout
     ) async throws -> BobProcessResult {
+        let requestID = UUID()
+        if cancelsPreviousInLane {
+            try await waitForLaneTurn(lane: lane, requestID: requestID)
+            try Task.checkCancellation()
+        }
+        defer {
+            if cancelsPreviousInLane {
+                finishLaneTurn(lane: lane, requestID: requestID)
+            }
+        }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executablePath)
         process.arguments = arguments
@@ -2207,6 +2228,7 @@ public final class BobProcessClient: @unchecked Sendable {
 
     public func cancelActiveProcess() {
         stateQueue.sync {
+            cancelAllLaneWaitersAlreadyOnStateQueue()
             for active in activeProcesses.values {
                 Self.terminateIfRunning(active.process)
             }
@@ -2219,6 +2241,7 @@ public final class BobProcessClient: @unchecked Sendable {
     public func cancelLanes(_ lanes: Set<String>) {
         stateQueue.sync {
             for lane in lanes {
+                cancelLaneWaitersAlreadyOnStateQueue(lane)
                 if let active = activeProcesses[lane] {
                     Self.terminateIfRunning(active.process)
                     activeProcesses[lane] = nil
@@ -2704,16 +2727,125 @@ public final class BobProcessClient: @unchecked Sendable {
     ) -> UInt64 {
         stateQueue.sync {
             activeGeneration += 1
-            if cancelsPreviousInLane {
-                if let active = activeProcesses[lane] {
-                    Self.terminateIfRunning(active.process)
-                }
-            }
+            // Latest-wins already waited for the previous cancelling-lane
+            // request. Concurrent lanes overwrite the tracked process without
+            // touching the previous child. Never SIGTERM merely because a
+            // newer draft arrived.
+            _ = cancelsPreviousInLane
             activeProcesses[lane] = ActiveProcess(
                 generation: activeGeneration,
                 process: process
             )
             return activeGeneration
+        }
+    }
+
+    /// Latest-wins per cancelling lane: send at once when idle, keep only the
+    /// newest waiter while a request is in flight, then run that waiter.
+    private func waitForLaneTurn(lane: String, requestID: UUID) async throws {
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                stateQueue.async {
+                    self.enqueueLaneTurn(
+                        lane: lane,
+                        requestID: requestID,
+                        continuation: continuation
+                    )
+                }
+            }
+        } onCancel: {
+            stateQueue.async {
+                self.cancelPendingLaneTurn(lane: lane, requestID: requestID)
+            }
+        }
+    }
+
+    private func enqueueLaneTurn(
+        lane: String,
+        requestID: UUID,
+        continuation: CheckedContinuation<Void, Error>
+    ) {
+        var state = laneTurns[lane] ?? LaneTurnState()
+        if state.inFlight == nil {
+            state.inFlight = requestID
+            state.inFlightStarted = Date()
+            laneTurns[lane] = state
+            continuation.resume()
+            return
+        }
+        if let pending = state.pending {
+            pending.continuation.resume(throwing: CancellationError())
+        }
+        state.pending = LaneTurnWaiter(id: requestID, continuation: continuation)
+        laneTurns[lane] = state
+        scheduleSupersededBoundCheck(lane: lane)
+    }
+
+    private func cancelPendingLaneTurn(lane: String, requestID: UUID) {
+        guard var state = laneTurns[lane],
+              let pending = state.pending,
+              pending.id == requestID
+        else {
+            return
+        }
+        state.pending = nil
+        laneTurns[lane] = state
+        pending.continuation.resume(throwing: CancellationError())
+    }
+
+    private func finishLaneTurn(lane: String, requestID: UUID) {
+        stateQueue.sync {
+            var state = laneTurns[lane] ?? LaneTurnState()
+            guard state.inFlight == requestID else {
+                return
+            }
+            if let pending = state.pending {
+                state.inFlight = pending.id
+                state.inFlightStarted = Date()
+                state.pending = nil
+                laneTurns[lane] = state
+                pending.continuation.resume()
+            } else {
+                laneTurns[lane] = nil
+            }
+        }
+    }
+
+    private func cancelLaneWaitersAlreadyOnStateQueue(_ lane: String) {
+        guard let state = laneTurns.removeValue(forKey: lane) else {
+            return
+        }
+        if let pending = state.pending {
+            pending.continuation.resume(throwing: CancellationError())
+        }
+    }
+
+    private func cancelAllLaneWaitersAlreadyOnStateQueue() {
+        let turns = laneTurns
+        laneTurns.removeAll()
+        for state in turns.values {
+            if let pending = state.pending {
+                pending.continuation.resume(throwing: CancellationError())
+            }
+        }
+    }
+
+    private func scheduleSupersededBoundCheck(lane: String) {
+        guard let state = laneTurns[lane],
+              let started = state.inFlightStarted,
+              state.pending != nil
+        else {
+            return
+        }
+        let remaining = Self.supersededLaneBound - Date().timeIntervalSince(started)
+        if remaining <= 0 {
+            if let active = activeProcesses[lane] {
+                Self.terminateIfRunning(active.process)
+            }
+            return
+        }
+        stateQueue.asyncAfter(deadline: .now() + remaining) { [weak self] in
+            self?.scheduleSupersededBoundCheck(lane: lane)
         }
     }
 
@@ -2742,6 +2874,17 @@ public final class BobProcessClient: @unchecked Sendable {
 private struct ActiveProcess {
     let generation: UInt64
     let process: Process
+}
+
+private struct LaneTurnWaiter {
+    let id: UUID
+    let continuation: CheckedContinuation<Void, Error>
+}
+
+private struct LaneTurnState {
+    var inFlight: UUID?
+    var inFlightStarted: Date?
+    var pending: LaneTurnWaiter?
 }
 
 /// Concurrent stdout/stderr drain for one child process.

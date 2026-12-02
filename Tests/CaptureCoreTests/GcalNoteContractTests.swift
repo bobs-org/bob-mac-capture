@@ -276,14 +276,16 @@ final class GcalNoteContractTests: XCTestCase {
         XCTAssertEqual(secondCount, 2)
     }
 
-    func testPreviewReplacementAndMutationLaneIsolation() async throws {
+    func testPreviewLatestWinsAndMutationLaneIsolation() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
             UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let previewRecord = directory.appendingPathComponent("preview-record")
+        let previewTerm = directory.appendingPathComponent("preview-term")
         let previewClient = client([
             "FAKE_BOB_RECORD_PATH": previewRecord.path,
+            "FAKE_BOB_TERM_PATH": previewTerm.path,
             "FAKE_BOB_GCAL_NOTE_DELAY_SECONDS": "0.3",
         ])
 
@@ -304,13 +306,11 @@ final class GcalNoteContractTests: XCTestCase {
             try await previewClient.gcalNotePreview(
                 text: "@family\nBring water", eventID: "e1", calendarID: "primary", scope: .event)
         }
-        do {
-            _ = try await preview.value
-            XCTFail("A same-lane preview should be replaced by the newer request")
-        } catch BobClientError.processFailed(_, _, _) {
-        }
+        let previewResult = try await preview.value
         let replacementResult = try await replacement.value
+        XCTAssertTrue(previewResult.ok)
         XCTAssertTrue(replacementResult.ok)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: previewTerm.path))
 
         let isolatedRecord = directory.appendingPathComponent("isolated-record")
         let isolatedClient = client([
@@ -334,9 +334,9 @@ final class GcalNoteContractTests: XCTestCase {
             try await isolatedClient.gcalNoteSave(
                 text: "@family", eventID: "e1", calendarID: "primary", scope: .event)
         }
-        let previewResult = try await independentPreview.value
+        let isolatedPreviewResult = try await independentPreview.value
         let saveResult = try await save.value
-        XCTAssertTrue(previewResult.ok)
+        XCTAssertTrue(isolatedPreviewResult.ok)
         XCTAssertTrue(saveResult.ok)
 
         let firstMutation = Task {

@@ -77,8 +77,8 @@ states, and announcements.
   paints `#` and quotes in tertiary label color and the type name in normal
   foreground over the tint; an unconfigured name stays neutral while the caret is
   in it, then takes the dashed orange underline. Typing `#` plus a letter at either
-  edge of a line, including a child `- #f`, opens the `task_type` menu after
-  the usual 50 ms debounce. A trailing `#` opens the `task_type` menu for an incomplete marker. Every span kind — capture markers and the five Obsidian wikilink
+  edge of a line, including a child `- #f`, opens the `task_type` menu on the
+  leading-edge analysis send. A trailing `#` opens the `task_type` menu for an incomplete marker. Every span kind — capture markers and the five Obsidian wikilink
   kinds (`wikilink_delimiter`, `wikilink_target`, `wikilink_heading`, `wikilink_block_id`,
   `wikilink_alias`) — resolves through the single palette in `CaptureEditorPalette`.
   Close-list spans `pomodoro_close_in_progress` and `pomodoro_close_complete` are
