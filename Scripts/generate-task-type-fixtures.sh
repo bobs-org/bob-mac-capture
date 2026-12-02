@@ -276,6 +276,22 @@ complete 'Fix the parser #f' task-type-complete-trailing-prefix.json
 complete 'jot idea #f' task-type-complete-typed-trailing.json
 complete_at '#fix Fix it' 4 task-type-complete-leading-prefix.json
 
+# A second scratch-config pass keeps every lead-free fixture above byte-stable
+# while pinning the lead-bearing auto_apply contract used by the Mac client.
+config_leads="$scratch_root/config-leads.yml"
+cp "$config" "$config_leads"
+cat >> "$config_leads" <<'EOF'
+capture:
+  type_leads:
+    WRITE: Write
+EOF
+BOB_CONFIG_FILE="$config_leads" complete '#w' task-type-complete-auto-apply-leading-write.json
+BOB_CONFIG_FILE="$config_leads" complete '@sase #w' task-type-complete-auto-apply-route-write.json
+child_write_draft=$'#w\n- check the lexer'
+BOB_CONFIG_FILE="$config_leads" complete_at \
+  "$child_write_draft" 2 task-type-complete-auto-apply-child-write.json
+BOB_CONFIG_FILE="$config_leads" complete '#b' task-type-complete-auto-apply-leading-leadless.json
+
 # Unique-prefix auto_apply. The FIX/FIXUP pair keeps `#f` and an exact
 # `#fix` a menu; `#fixu` expands to FIXUP. `=`/`x=` expand without a space
 # and carry `overtype`; an exact `=build` is a no-op with no auto_apply.

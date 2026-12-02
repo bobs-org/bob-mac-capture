@@ -75,6 +75,17 @@ private struct TypeExpansionTrigger: Equatable {
     let scheduledAt: TimeInterval
 }
 
+/// The shared native edit geometry for inserting Bob's task-type lead after
+/// its marker has landed. Menu acceptance and unique-prefix expansion use
+/// the same UTF-8 offsets and UTF-16 editor ranges.
+private struct TaskTypeLeadInsertionPlan {
+    let draft: String
+    let cursorUTF8: Int
+    let caretUTF16: Int
+    let edit: CaptureNativeRewriteEdit
+    let peel: TypeLeadPeel
+}
+
 /// A submit key held until a trigger-qualified analysis resolves. `replay`
 /// routes the original key again against the resulting state.
 private struct HeldTypeExpansionReturn {
@@ -4133,6 +4144,19 @@ final class CapturePanelModel: ObservableObject {
             return nil
         }
         typeLeadPeel = nil
+        if var arm = typeExpansionArm,
+           arm.leadApplied,
+           matchesTypeExpansionLeadState(
+               arm,
+               draft: text,
+               caretUTF16: caretLocation
+           )
+        {
+            // The native deletion returns the editor to the parked
+            // marker-only expansion state.
+            arm.leadApplied = false
+            typeExpansionArm = arm
+        }
         return peel.range
     }
 
@@ -4227,15 +4251,24 @@ final class CapturePanelModel: ObservableObject {
     }
 
     private func disarmTypeExpansionIfStale(draft: String, caretUTF8: Int?) {
-        guard let arm = typeExpansionArm else {
+        guard var arm = typeExpansionArm else {
             return
         }
-        let caretUTF16 = caretUTF8.flatMap { cursor in
+        guard let caretUTF16 = caretUTF8.flatMap({ cursor in
             utf16Range(in: draft, start: cursor, end: cursor)?.location
-        }
-        if draft != arm.draft || caretUTF16 != arm.caretUTF16 {
+        }) else {
             typeExpansionArm = nil
+            return
         }
+        if draft == arm.draft, caretUTF16 == arm.caretUTF16 {
+            arm.leadApplied = false
+            typeExpansionArm = arm
+            return
+        }
+        if matchesTypeExpansionLeadState(arm, draft: draft, caretUTF16: caretUTF16) {
+            return
+        }
+        typeExpansionArm = nil
     }
 
     /// Hide, submit, stash, restore, templates, and wholesale draft writes
@@ -4294,8 +4327,18 @@ final class CapturePanelModel: ObservableObject {
             resultingSelection: NSRange(location: plan.caretUTF16, length: 0),
             expectedDraft: draft,
             resultingDraft: plan.expandedDraft,
-            expectedSelection: NSRange(location: plan.literalCaretUTF16, length: 0)
+            expectedSelection: NSRange(location: plan.literalCaretUTF16, length: 0),
+            closeUndoGroupAfter: plan.context == "task_type" && plan.lead != nil
         )
+        let leadPlan = plan.context == "task_type"
+            ? plan.lead.flatMap {
+                makeTaskTypeLeadInsertionPlan(
+                    preDraft: plan.expandedDraft,
+                    lead: $0,
+                    expectedCaretUTF16: plan.caretUTF16
+                )
+            }
+            : nil
         isApplyingProgrammaticDraft = true
         suppressedCompletionAcceptanceDraft = plan.expandedDraft
         let applied = applyNativeRewriteEdit?(edit) == true
@@ -4313,7 +4356,7 @@ final class CapturePanelModel: ObservableObject {
         recordCardDismissedDraft = nil
         adoptNativeDraft(plan.expandedDraft, cursor: plan.caretUTF8)
         typeExpansionTrigger = nil
-        typeExpansionArm = TypeExpansionArm(
+        var arm = TypeExpansionArm(
             draft: plan.expandedDraft,
             caretUTF16: plan.caretUTF16,
             literalDraft: plan.literalDraft,
@@ -4332,13 +4375,34 @@ final class CapturePanelModel: ObservableObject {
             generation: generation,
             appliedAt: appliedAt
         )
+        var expandedDraft = plan.expandedDraft
+        var expandedCursorUTF8 = plan.caretUTF8
+        if let leadPlan {
+            isApplyingProgrammaticDraft = true
+            suppressedCompletionAcceptanceDraft = leadPlan.draft
+            let leadApplied = applyNativeRewriteEdit?(leadPlan.edit) == true
+            isApplyingProgrammaticDraft = false
+            if leadApplied {
+                adoptNativeDraft(leadPlan.draft, cursor: leadPlan.cursorUTF8)
+                typeLeadPeel = leadPlan.peel
+                arm.leadAppliedDraft = leadPlan.draft
+                arm.leadAppliedCaretUTF16 = leadPlan.caretUTF16
+                arm.leadApplied = true
+                expandedDraft = leadPlan.draft
+                expandedCursorUTF8 = leadPlan.cursorUTF8
+            } else {
+                // A native editor decline leaves the marker-only arm intact.
+                suppressedCompletionAcceptanceDraft = nil
+            }
+        }
+        typeExpansionArm = arm
         if var held = heldTypeExpansionReturn, held.generation == generation {
-            held.expandedDraft = plan.expandedDraft
+            held.expandedDraft = expandedDraft
             heldTypeExpansionReturn = held
         }
-        // Refresh parse and preview for the expanded draft; the menu stays shut.
+        // Refresh parse and preview for the final draft; the menu stays shut.
         scheduleAnalysis(
-            cursorUTF8Offset: plan.caretUTF8,
+            cursorUTF8Offset: expandedCursorUTF8,
             requestCompletion: false,
             trigger: .edit
         )
@@ -4351,9 +4415,18 @@ final class CapturePanelModel: ObservableObject {
     /// caller's native edit then re-runs analysis with completion, which
     /// reopens Bob's menu.
     func consumeTypeExpansionBackspace(caretLocation: Int, text: String) -> TypeExpansionPeelEdit? {
-        guard let arm = typeExpansionArm,
-              text == arm.draft,
-              caretLocation == arm.caretUTF16
+        guard var arm = typeExpansionArm else {
+            return nil
+        }
+        if arm.leadApplied,
+           text == arm.draft,
+           caretLocation == arm.caretUTF16
+        {
+            arm.leadApplied = false
+            typeExpansionArm = arm
+        }
+        guard !arm.leadApplied,
+              matchesTypeExpansionArm(arm, draft: text, caretUTF16: caretLocation)
         else {
             return nil
         }
@@ -4385,13 +4458,42 @@ final class CapturePanelModel: ObservableObject {
         return arm.returnGraceIsActive()
     }
 
-    private func matchesTypeExpansionArm(_ arm: TypeExpansionArm) -> Bool {
-        guard plainDraft == arm.draft,
-              collapsedSelectionUTF16Offset() == arm.caretUTF16
+    /// True when the expansion's lead edit is still untouched. Return keys
+    /// stay consumed for this state, regardless of the normal grace window.
+    var typeExpansionLeadAppliedForKeys: Bool {
+        guard let arm = typeExpansionArm,
+              arm.leadApplied,
+              matchesTypeExpansionArm(arm)
         else {
             return false
         }
         return true
+    }
+
+    private func matchesTypeExpansionArm(_ arm: TypeExpansionArm) -> Bool {
+        guard let caretUTF16 = collapsedSelectionUTF16Offset() else {
+            return false
+        }
+        return matchesTypeExpansionArm(arm, draft: plainDraft, caretUTF16: caretUTF16)
+    }
+
+    private func matchesTypeExpansionArm(
+        _ arm: TypeExpansionArm,
+        draft: String,
+        caretUTF16: Int
+    ) -> Bool {
+        (draft == arm.draft && caretUTF16 == arm.caretUTF16)
+            || matchesTypeExpansionLeadState(arm, draft: draft, caretUTF16: caretUTF16)
+    }
+
+    private func matchesTypeExpansionLeadState(
+        _ arm: TypeExpansionArm,
+        draft: String,
+        caretUTF16: Int
+    ) -> Bool {
+        arm.leadApplied
+            && arm.leadAppliedDraft == draft
+            && arm.leadAppliedCaretUTF16 == caretUTF16
     }
 
     private func collapsedSelectionUTF16Offset() -> Int? {
@@ -4413,7 +4515,10 @@ final class CapturePanelModel: ObservableObject {
         guard var arm = typeExpansionArm else {
             return false
         }
-        guard canAbsorb, text == arm.draft, caretUTF16 == arm.caretUTF16 else {
+        guard canAbsorb,
+              let caretUTF16,
+              matchesTypeExpansionArm(arm, draft: text, caretUTF16: caretUTF16)
+        else {
             return false
         }
         guard let typed, typed.count == 1 else {
@@ -4436,6 +4541,65 @@ final class CapturePanelModel: ObservableObject {
         return true
     }
 
+    private func makeTaskTypeLeadInsertionPlan(
+        preDraft: String,
+        lead: CaptureTaskTypeLead,
+        expectedCaretUTF16: Int
+    ) -> TaskTypeLeadInsertionPlan? {
+        let peelSuffix = lead.text + " "
+        guard lead.insertion.hasSuffix(peelSuffix),
+              let insertIndex = stringRange(
+                  in: preDraft,
+                  start: lead.insertAt,
+                  end: lead.insertAt
+              )
+        else {
+            return nil
+        }
+        var expanded = preDraft
+        expanded.replaceSubrange(insertIndex, with: lead.insertion)
+        let peelUTF8Start = lead.cursorAfter - peelSuffix.utf8.count
+        guard peelUTF8Start >= 0,
+              stringRange(in: expanded, start: lead.cursorAfter, end: lead.cursorAfter) != nil,
+              let insertUTF16 = utf16Range(
+                  in: preDraft,
+                  start: lead.insertAt,
+                  end: lead.insertAt
+              ),
+              let caretUTF16 = utf16Range(
+                  in: expanded,
+                  start: lead.cursorAfter,
+                  end: lead.cursorAfter
+              )?.location,
+              let peelUTF16 = utf16Range(
+                  in: expanded,
+                  start: peelUTF8Start,
+                  end: lead.cursorAfter
+              ),
+              (expanded as NSString).substring(with: peelUTF16) == peelSuffix
+        else {
+            return nil
+        }
+        return TaskTypeLeadInsertionPlan(
+            draft: expanded,
+            cursorUTF8: lead.cursorAfter,
+            caretUTF16: caretUTF16,
+            edit: CaptureNativeRewriteEdit(
+                replacementRange: insertUTF16,
+                replacementText: lead.insertion,
+                resultingSelection: NSRange(location: caretUTF16, length: 0),
+                expectedDraft: preDraft,
+                resultingDraft: expanded,
+                expectedSelection: NSRange(location: expectedCaretUTF16, length: 0)
+            ),
+            peel: TypeLeadPeel(
+                draft: expanded,
+                caretUTF16: caretUTF16,
+                range: peelUTF16
+            )
+        )
+    }
+
     /// Tab (or a Return inside the grace window) on an armed expansion:
     /// insert Bob's lead as its own undoable edit and arm `TypeLeadPeel`,
     /// or consume the key as a no-op when the row had no lead.
@@ -4444,53 +4608,28 @@ final class CapturePanelModel: ObservableObject {
         guard let arm = typeExpansionArm, matchesTypeExpansionArm(arm) else {
             return false
         }
+        if arm.leadApplied {
+            return true
+        }
         guard let lead = arm.lead else {
             return true
         }
-
-        let peelSuffix = lead.text + " "
-        guard lead.insertion.hasSuffix(peelSuffix) else {
-            return true
-        }
-
         let preDraft = plainDraft
-        guard let insertIndex = stringRange(
-            in: preDraft, start: lead.insertAt, end: lead.insertAt)
-        else {
+        guard let leadPlan = makeTaskTypeLeadInsertionPlan(
+            preDraft: preDraft,
+            lead: lead,
+            expectedCaretUTF16: arm.caretUTF16
+        ) else {
             return true
         }
-        var expanded = preDraft
-        expanded.replaceSubrange(insertIndex, with: lead.insertion)
-        let peelUTF8Start = lead.cursorAfter - peelSuffix.utf8.count
-        guard peelUTF8Start >= 0,
-              stringRange(in: expanded, start: lead.cursorAfter, end: lead.cursorAfter) != nil,
-              let insertUTF16 = utf16Range(
-                  in: preDraft, start: lead.insertAt, end: lead.insertAt),
-              let d1CaretUTF16 = utf16Range(
-                  in: expanded, start: lead.cursorAfter, end: lead.cursorAfter)?.location,
-              let peelUTF16 = utf16Range(
-                  in: expanded, start: peelUTF8Start, end: lead.cursorAfter),
-              (expanded as NSString).substring(with: peelUTF16) == peelSuffix
-        else {
-            return true
-        }
-
-        let leadEdit = CaptureNativeRewriteEdit(
-            replacementRange: insertUTF16,
-            replacementText: lead.insertion,
-            resultingSelection: NSRange(location: d1CaretUTF16, length: 0),
-            expectedDraft: preDraft,
-            resultingDraft: expanded,
-            expectedSelection: NSRange(location: arm.caretUTF16, length: 0)
-        )
 
         retireAliasTipDisplayEligibility()
         typeExpansionArm = nil
         cancelHeldTypeExpansionReturn()
 
         isApplyingProgrammaticDraft = true
-        suppressedCompletionAcceptanceDraft = expanded
-        let leadApplied = applyNativeRewriteEdit?(leadEdit) == true
+        suppressedCompletionAcceptanceDraft = leadPlan.draft
+        let leadApplied = applyNativeRewriteEdit?(leadPlan.edit) == true
         isApplyingProgrammaticDraft = false
         guard leadApplied else {
             typeExpansionArm = arm
@@ -4498,14 +4637,14 @@ final class CapturePanelModel: ObservableObject {
             return true
         }
 
-        adoptNativeDraft(expanded, cursor: lead.cursorAfter)
-        typeLeadPeel = TypeLeadPeel(
-            draft: expanded,
-            caretUTF16: d1CaretUTF16,
-            range: peelUTF16
-        )
+        adoptNativeDraft(leadPlan.draft, cursor: leadPlan.cursorUTF8)
+        typeLeadPeel = leadPlan.peel
+        arm.leadAppliedDraft = leadPlan.draft
+        arm.leadAppliedCaretUTF16 = leadPlan.caretUTF16
+        arm.leadApplied = true
+        typeExpansionArm = arm
         scheduleAnalysis(
-            cursorUTF8Offset: lead.cursorAfter,
+            cursorUTF8Offset: leadPlan.cursorUTF8,
             requestCompletion: false,
             trigger: .edit
         )
@@ -4600,7 +4739,7 @@ final class CapturePanelModel: ObservableObject {
         if let expanded = held.expandedDraft, plainDraft == expanded {
             heldTypeExpansionReturn = nil
             heldTypeExpansionReturnTask = nil
-            if typeExpansionReturnGraceActive {
+            if typeExpansionLeadAppliedForKeys || typeExpansionReturnGraceActive {
                 applyTypeExpansionTab()
             } else {
                 submit(openAfterCapture: held.openAfterCapture)
@@ -16022,43 +16161,26 @@ final class CapturePanelModel: ObservableObject {
             return false
         }
 
-        let peelSuffix = lead.text + " "
-        guard lead.insertion.hasSuffix(peelSuffix) else {
-            return false
-        }
-
         let preDraft = plainDraft
         var d0 = preDraft
         d0.replaceSubrange(range, with: candidate.replacement)
         let markerCursor = candidate.cursorAfter
             ?? completionResponse.replacement.start + candidate.replacement.utf8.count
         guard stringRange(in: d0, start: markerCursor, end: markerCursor) != nil,
-              let insertIndex = stringRange(
-                  in: d0, start: lead.insertAt, end: lead.insertAt)
-        else {
-            return false
-        }
-        var d1 = d0
-        d1.replaceSubrange(insertIndex, with: lead.insertion)
-        let peelUTF8Start = lead.cursorAfter - peelSuffix.utf8.count
-        guard peelUTF8Start >= 0,
-              stringRange(in: d1, start: lead.cursorAfter, end: lead.cursorAfter) != nil,
+              let d0CaretUTF16 = utf16Range(
+                  in: d0, start: markerCursor, end: markerCursor)?.location,
+              let insertionPlan = makeTaskTypeLeadInsertionPlan(
+                  preDraft: d0,
+                  lead: lead,
+                  expectedCaretUTF16: d0CaretUTF16
+              ),
               let markerUTF16 = utf16Range(
                   in: preDraft, byteRange: completionResponse.replacement),
               let preCaretUTF16 = utf16Range(
                   in: preDraft,
                   start: completionResponse.cursor,
                   end: completionResponse.cursor
-              )?.location,
-              let d0CaretUTF16 = utf16Range(
-                  in: d0, start: markerCursor, end: markerCursor)?.location,
-              let insertUTF16 = utf16Range(
-                  in: d0, start: lead.insertAt, end: lead.insertAt),
-              let d1CaretUTF16 = utf16Range(
-                  in: d1, start: lead.cursorAfter, end: lead.cursorAfter)?.location,
-              let peelUTF16 = utf16Range(
-                  in: d1, start: peelUTF8Start, end: lead.cursorAfter),
-              (d1 as NSString).substring(with: peelUTF16) == peelSuffix
+              )?.location
         else {
             return false
         }
@@ -16071,14 +16193,6 @@ final class CapturePanelModel: ObservableObject {
             resultingDraft: d0,
             expectedSelection: NSRange(location: preCaretUTF16, length: 0),
             closeUndoGroupAfter: true
-        )
-        let leadEdit = CaptureNativeRewriteEdit(
-            replacementRange: insertUTF16,
-            replacementText: lead.insertion,
-            resultingSelection: NSRange(location: d1CaretUTF16, length: 0),
-            expectedDraft: d0,
-            resultingDraft: d1,
-            expectedSelection: NSRange(location: d0CaretUTF16, length: 0)
         )
 
         retireAliasTipDisplayEligibility()
@@ -16102,8 +16216,8 @@ final class CapturePanelModel: ObservableObject {
         adoptNativeDraft(d0, cursor: markerCursor)
 
         isApplyingProgrammaticDraft = true
-        suppressedCompletionAcceptanceDraft = d1
-        let leadApplied = applyNativeRewriteEdit?(leadEdit) == true
+        suppressedCompletionAcceptanceDraft = insertionPlan.draft
+        let leadApplied = applyNativeRewriteEdit?(insertionPlan.edit) == true
         isApplyingProgrammaticDraft = false
         guard leadApplied else {
             suppressedCompletionAcceptanceDraft = d0
@@ -16116,14 +16230,10 @@ final class CapturePanelModel: ObservableObject {
             return true
         }
 
-        adoptNativeDraft(d1, cursor: lead.cursorAfter)
-        typeLeadPeel = TypeLeadPeel(
-            draft: d1,
-            caretUTF16: d1CaretUTF16,
-            range: peelUTF16
-        )
+        adoptNativeDraft(insertionPlan.draft, cursor: insertionPlan.cursorUTF8)
+        typeLeadPeel = insertionPlan.peel
         scheduleAnalysis(
-            cursorUTF8Offset: lead.cursorAfter,
+            cursorUTF8Offset: insertionPlan.cursorUTF8,
             requestCompletion: false,
             trigger: .edit
         )

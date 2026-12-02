@@ -230,23 +230,148 @@ final class CaptureTypeExpansionHostedTests: XCTestCase {
         XCTAssertNil(hosted.model.typeLeadPeelForTests())
     }
 
-    func testArmedTabInsertsTheLead() async throws {
+    func testLeadBearingUniquePrefixTypesItsLeadAndTabIsConsumed() async throws {
         let hosted = try makeHostedEditor(draft: "#")
         defer { hosted.panel.orderOut(nil) }
-        typeKey("b", hosted)
-        await waitUntil { hosted.model.typeExpansionArmForTests() != nil }
-        hosted.model.setTypeExpansionLeadForTests(
-            CaptureTaskTypeLead(
-                text: "Build", insertAt: 7, insertion: "Build ", cursorAfter: 13)
-        )
-        CapturePanelController.closeUndoGroupForNextEdit(hosted.textView)
+        typeKey("w", hosted)
+        await waitUntil { hosted.model.plainDraft == "#write Write " }
 
         XCTAssertNil(hosted.controller.routeKeyDown(keyEvent(keyCode: 48, characters: "\t")))
-        XCTAssertEqual(hosted.textView.string, "#build Build ")
-        XCTAssertEqual(hosted.model.plainDraft, "#build Build ")
+        XCTAssertEqual(hosted.textView.string, "#write Write ")
+        XCTAssertEqual(hosted.model.plainDraft, "#write Write ")
         XCTAssertEqual(hosted.textView.selectedRange(), NSRange(location: 13, length: 0))
-        XCTAssertNil(hosted.model.typeExpansionArmForTests())
+        XCTAssertTrue(hosted.model.typeExpansionArmForTests()?.leadApplied == true)
         XCTAssertNotNil(hosted.model.typeLeadPeelForTests())
+    }
+
+    func testLeadBackspaceThenExpansionBackspaceReopensWithoutReexpanding() async throws {
+        let hosted = try makeHostedEditor(draft: "#")
+        defer { hosted.panel.orderOut(nil) }
+        typeKey("w", hosted)
+        await waitUntil { hosted.model.plainDraft == "#write Write " }
+
+        XCTAssertTrue(hosted.controller.perform(.deleteBackward))
+        XCTAssertEqual(hosted.textView.string, "#write ")
+        XCTAssertFalse(hosted.model.typeExpansionArmForTests()?.leadApplied ?? true)
+        XCTAssertNil(hosted.model.typeLeadPeelForTests())
+
+        XCTAssertTrue(hosted.controller.perform(.deleteBackward))
+        XCTAssertEqual(hosted.textView.string, "#")
+        sync(hosted)
+        XCTAssertNil(hosted.model.typeExpansionArmForTests())
+        XCTAssertEqual(hosted.model.typeExpansionSuppressedDraftForTesting, "#")
+        await waitUntil { hosted.model.completionResponse?.context == "task_type" }
+        try await settle()
+        XCTAssertEqual(hosted.model.plainDraft, "#")
+        XCTAssertEqual(hosted.textView.string, "#")
+    }
+
+    func testCommandZUndoesLeadThenExpansionAndDoesNotReexpand() async throws {
+        let hosted = try makeHostedEditor(draft: "#")
+        defer { hosted.panel.orderOut(nil) }
+        typeKey("w", hosted)
+        await waitUntil { hosted.model.plainDraft == "#write Write " }
+
+        hosted.textView.undoManager?.undo()
+        XCTAssertEqual(hosted.textView.string, "#write ")
+        sync(hosted)
+        XCTAssertFalse(hosted.model.typeExpansionArmForTests()?.leadApplied ?? true)
+
+        hosted.textView.undoManager?.undo()
+        XCTAssertEqual(hosted.textView.string, "#w")
+        sync(hosted)
+        XCTAssertNil(hosted.model.typeExpansionArmForTests())
+        XCTAssertEqual(hosted.model.typeExpansionSuppressedDraftForTesting, "#w")
+        await waitUntil { hosted.model.completionResponse?.autoApply != nil }
+        try await settle()
+        XCTAssertEqual(hosted.model.plainDraft, "#w")
+        XCTAssertEqual(hosted.textView.string, "#w")
+    }
+
+    func testLeadExpansionAbsorbsOneSpaceAndTypesLettersNormally() async throws {
+        let hosted = try makeHostedEditor(draft: "#")
+        defer { hosted.panel.orderOut(nil) }
+        typeKey("w", hosted)
+        await waitUntil { hosted.model.plainDraft == "#write Write " }
+
+        XCTAssertNil(hosted.controller.routeKeyDown(keyEvent(characters: " ")))
+        XCTAssertEqual(hosted.textView.string, "#write Write ")
+        typeKey("x", hosted)
+        XCTAssertEqual(hosted.textView.string, "#write Write x")
+    }
+
+    func testBackspaceThenTabReinsertsTheLeadOnTheParkedArm() async throws {
+        let hosted = try makeHostedEditor(draft: "#")
+        defer { hosted.panel.orderOut(nil) }
+        typeKey("w", hosted)
+        await waitUntil { hosted.model.plainDraft == "#write Write " }
+
+        XCTAssertTrue(hosted.controller.perform(.deleteBackward))
+        sync(hosted)
+        XCTAssertEqual(hosted.textView.string, "#write ")
+        XCTAssertFalse(hosted.model.typeExpansionArmForTests()?.leadApplied ?? true)
+
+        XCTAssertNil(hosted.controller.routeKeyDown(keyEvent(keyCode: 48, characters: "\t")))
+        XCTAssertEqual(hosted.textView.string, "#write Write ")
+        XCTAssertTrue(hosted.model.typeExpansionArmForTests()?.leadApplied == true)
+    }
+
+    func testLeadReturnInsideGraceIsConsumed() async throws {
+        let hosted = try makeHostedEditor(draft: "#")
+        defer { hosted.panel.orderOut(nil) }
+        typeKey("w", hosted)
+        await waitUntil { hosted.model.plainDraft == "#write Write " }
+
+        XCTAssertNil(hosted.controller.routeKeyDown(keyEvent(keyCode: 36, characters: "\r")))
+        XCTAssertTrue(hosted.writes.isEmpty, hosted.record)
+        XCTAssertEqual(hosted.textView.string, "#write Write ")
+    }
+
+    func testRouteFirstAndChildLeadExpansionsUseBobOffsets() async throws {
+        let routed = try makeHostedEditor(draft: "@sase #")
+        defer { routed.panel.orderOut(nil) }
+        typeKey("w", routed)
+        await waitUntil { routed.model.plainDraft == "@sase #write Write " }
+        XCTAssertEqual(routed.textView.string, "@sase #write Write ")
+
+        let childDraft = "#\n- check the lexer"
+        let child = try makeHostedEditor(draft: childDraft, caretUTF16: 1)
+        defer { child.panel.orderOut(nil) }
+        typeKey("w", child)
+        await waitUntil { child.model.plainDraft == "#write Write \n- check the lexer" }
+        XCTAssertEqual(child.textView.string, "#write Write \n- check the lexer")
+    }
+
+    func testLeadReturnVariantsNeverSubmitAtAnyPace() async throws {
+        for modifiers in [NSEvent.ModifierFlags(), .control, .command] {
+            let hosted = try makeHostedEditor(draft: "#")
+            defer { hosted.panel.orderOut(nil) }
+            typeKey("w", hosted)
+            await waitUntil { hosted.model.plainDraft == "#write Write " }
+            try await Task.sleep(nanoseconds: 450_000_000)
+
+            XCTAssertNil(
+                hosted.controller.routeKeyDown(
+                    keyEvent(keyCode: 36, modifiers: modifiers, characters: "\r")
+                )
+            )
+            XCTAssertTrue(hosted.writes.isEmpty, hosted.record)
+            XCTAssertEqual(hosted.textView.string, "#write Write ")
+        }
+    }
+
+    func testHeldReturnLandsLeadAndNeverSubmits() async throws {
+        let hosted = try makeHostedEditor(draft: "#", completionDelay: "0.4")
+        defer { hosted.panel.orderOut(nil) }
+        typeKey("w", hosted)
+
+        XCTAssertNil(hosted.controller.routeKeyDown(keyEvent(keyCode: 36, characters: "\r")))
+        XCTAssertTrue(hosted.model.heldTypeExpansionReturnForTesting)
+        await waitUntil(timeout: 10) { hosted.model.plainDraft == "#write Write " }
+        try await settle()
+        XCTAssertTrue(hosted.writes.isEmpty, hosted.record)
+        XCTAssertEqual(hosted.textView.string, "#write Write ")
+        XCTAssertFalse(hosted.model.heldTypeExpansionReturnForTesting)
     }
 
     func testReturnWithinGraceActsAsTab() async throws {
@@ -353,6 +478,7 @@ final class CaptureTypeExpansionHostedTests: XCTestCase {
 
     private func makeHostedEditor(
         draft: String,
+        caretUTF16: Int? = nil,
         completionDelay: String? = nil
     ) throws -> Hosted {
         let recordURL = FileManager.default.temporaryDirectory
@@ -380,11 +506,13 @@ final class CaptureTypeExpansionHostedTests: XCTestCase {
         textView.allowsUndo = true
         textView.isAutomaticDashSubstitutionEnabled = false
         textView.string = draft
-        textView.setSelectedRange(NSRange(location: (draft as NSString).length, length: 0))
+        let selectedUTF16 = caretUTF16 ?? (draft as NSString).length
+        textView.setSelectedRange(NSRange(location: selectedUTF16, length: 0))
         model.plainDraft = draft
-        model.editorSelection = AttributedTextSelection(
-            insertionPoint: model.attributedDraft.endIndex
-        )
+        let selectedUTF8 = utf8Offset(in: draft, utf16Offset: selectedUTF16) ?? draft.utf8.count
+        if let index = attributedStringIndex(in: model.attributedDraft, utf8Offset: selectedUTF8) {
+            model.editorSelection = AttributedTextSelection(insertionPoint: index)
+        }
         panel.contentView = textView
         XCTAssertTrue(panel.makeFirstResponder(textView))
         return Hosted(

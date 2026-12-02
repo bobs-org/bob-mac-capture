@@ -178,17 +178,17 @@ The agenda UI behind the store above is described in [Idle agenda](idle-agenda.m
   `place_menu` object. First-level notebook section bullets use the
   `notebook_section_bullet` completion context; ordinary bullets under a note remain
   plain note content.
-- A type lead is the title word Bob offers after `#<type>` on an empty
-  task, previewed as `Fix…`. Tab, Return, and click type it (`#f` →
-  `#fix Fix ▌`); Backspace or Command-Z peels it; Control/Command-Return skip
-  it. Space after `#fix` never adds one. At an empty item start, `\` opens the Task type menu. See
-  [Typing tasks with `#<type>`](https://bobs-org.github.io/capture/#typing-tasks-with-type).
-- After one live key, `auto_apply` expands a unique type prefix undoably
-  (`#b` → `#build ▌`, `=b` → `=build▌`, `x=2b` → `x=2build▌`). Paste,
-  IME, undo, and rewrites never expand. Backspace peels to `peel`; ⌘Z
-  restores the typed text. Tab inserts the lead or is consumed. Return
-  within ~350 ms (held too) is Tab, then captures. `=`/`x=` absorb
-  leftover letters; `#` one Space. Rows underline `accelerator`.
+- Type leads: Bob previews configured task leads (`Fix…`). Menu
+  Tab/Return/click inserts one (`#f` → `#fix Fix ▌`); Backspace/⌘Z removes
+  it; Control/Command-Return skips it. Space after `#fix` adds none; `\`
+  opens the menu. See [Typing tasks with `#<type>`](https://bobs-org.github.io/capture/#typing-tasks-with-type).
+- One live key expands unique prefixes with `auto_apply` (`#b` → `#build ▌`,
+  `=b` → `=build▌`, `x=2b` → `x=2build▌`). A `task_type` row with `lead`
+  also inserts it as a second undo edit (`#w` → `#write Write ▌`).
+  Backspace/⌘Z remove lead, then marker. Tab and Return variants are consumed
+  while the lead is untouched; lead-free expansion keeps the ~350 ms Return
+  grace. Paste, IME, undo, rewrites never expand; `=`/`x=` absorb letters,
+  `#` one Space. Rows underline `accelerator`.
 - Inline completion calls
   `bob capture-complete --all-tasks --cursor BYTE --format json -- <draft>`; accepted
   ordinary candidates apply the server-provided byte replacement range and

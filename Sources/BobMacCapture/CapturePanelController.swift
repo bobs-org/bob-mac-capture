@@ -92,6 +92,11 @@ struct TypeExpansionArm: Equatable {
     let peeledDraft: String
     let peelCaretUTF16: Int
     var lead: CaptureTaskTypeLead?
+    /// The state after the expansion's own lead edit. The marker-only
+    /// draft remains parked so Backspace or Undo can return to it.
+    var leadAppliedDraft: String?
+    var leadAppliedCaretUTF16: Int?
+    var leadApplied = false
     let overtype: String?
     /// Remaining slug letters to absorb on `=`/`x=` only; empty on `#`.
     var remainingOvertype: String
@@ -3773,7 +3778,8 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 editorHasMarkedText: (panel?.firstResponder as? NSTextView)?.hasMarkedText() ?? false,
                 editorLeaderPending: editorLeaderPending,
                 typeExpansionArmed: model.typeExpansionArmedForKeys,
-                typeExpansionReturnGraceActive: model.typeExpansionReturnGraceActive
+                typeExpansionReturnGraceActive: model.typeExpansionReturnGraceActive,
+                typeExpansionLeadApplied: model.typeExpansionLeadAppliedForKeys
             )
         ) else {
             // A focused similar-task row owns its strip keys. Any other

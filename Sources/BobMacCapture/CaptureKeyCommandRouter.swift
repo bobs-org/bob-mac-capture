@@ -283,6 +283,9 @@ struct CaptureKeyRoutingContext: Equatable {
     var typeExpansionArmed = false
     /// A Return now should act as the armed Tab instead of submitting.
     var typeExpansionReturnGraceActive = false
+    /// The expansion already applied its lead, so eligible Return keys stay
+    /// consumed until the user edits or moves the caret.
+    var typeExpansionLeadApplied = false
 }
 
 struct CaptureKeyCommandRouter {
@@ -833,13 +836,18 @@ struct CaptureKeyCommandRouter {
                     return .recordReturn(openAfterCapture: false)
                 }
             }
+            let expansionLeadReturn =
+                context.typeExpansionArmed
+                && context.typeExpansionLeadApplied
+                && !keys.contains(.shift)
+                && !keys.contains(.option)
             let expansionGraceReturn =
                 context.typeExpansionArmed
                 && context.typeExpansionReturnGraceActive
                 && !keys.contains(.shift)
                 && !keys.contains(.option)
             if keys.contains(.command) {
-                if expansionGraceReturn {
+                if expansionLeadReturn || expansionGraceReturn {
                     return .typeExpansionTab
                 }
                 if context.completionVisible, context.completionHasSelection {
@@ -848,7 +856,7 @@ struct CaptureKeyCommandRouter {
                 return .submitAndOpen
             }
             if keys == .control {
-                if expansionGraceReturn {
+                if expansionLeadReturn || expansionGraceReturn {
                     return .typeExpansionTab
                 }
                 if context.completionVisible, context.completionHasSelection {
@@ -859,7 +867,7 @@ struct CaptureKeyCommandRouter {
             if keys.contains(.shift) || keys.contains(.option) {
                 return .insertNewline
             }
-            if expansionGraceReturn {
+            if expansionLeadReturn || expansionGraceReturn {
                 return .typeExpansionTab
             }
             if context.completionVisible, context.completionHasSelection {
