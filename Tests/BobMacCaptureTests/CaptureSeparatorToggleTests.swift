@@ -1126,7 +1126,8 @@ final class CaptureSeparatorToggleTests: XCTestCase {
         XCTAssertTrue(model.pickerSourceIsTaskLink)
         let record = try String(contentsOf: recordURL)
         XCTAssertTrue(record.contains("argv=capture-rewrite --cursor 1 --format json -- ;"))
-        XCTAssertTrue(record.contains("capture-complete --all-tasks --cursor 1 --format json -- :"))
+        // Token-start pool: the `:` placeholder starts at 0.
+        XCTAssertTrue(record.contains("capture-complete --all-tasks --cursor 0 --format json -- :"))
     }
 
     func testNativeUndoRestoresLiteralSigilAliasWithoutRetriggering() async throws {
@@ -1199,8 +1200,9 @@ final class CaptureSeparatorToggleTests: XCTestCase {
         XCTAssertFalse(context.isLinkMove)
         let record = try String(contentsOf: recordURL)
         XCTAssertTrue(record.contains("argv=capture-rewrite --cursor 20 --format json -- "))
+        // Token-start pool: the `^` placeholder starts at 19.
         XCTAssertTrue(
-            record.contains("capture-complete --all-tasks --cursor 20 --format json -- ")
+            record.contains("capture-complete --all-tasks --cursor 19 --format json -- ")
         )
         XCTAssertTrue(record.contains("- ^"))
     }
@@ -1227,8 +1229,9 @@ final class CaptureSeparatorToggleTests: XCTestCase {
         XCTAssertEqual(context.pickerTitle, "Move & link into cash_goog_exit.md")
         let record = try String(contentsOf: recordURL)
         XCTAssertTrue(record.contains("argv=capture-rewrite --cursor 20 --format json -- "))
+        // Token-start pool: the `:` placeholder starts at 19.
         XCTAssertTrue(
-            record.contains("capture-complete --all-tasks --cursor 20 --format json -- ")
+            record.contains("capture-complete --all-tasks --cursor 19 --format json -- ")
         )
     }
 
@@ -1463,9 +1466,10 @@ final class CaptureSeparatorToggleTests: XCTestCase {
                 "argv=capture-rewrite --cursor 16 --format json -- @cash+goog-exit,"
             )
         )
+        // Token-start pool: the trailing ` +` placeholder starts at 16.
         XCTAssertTrue(
             record.contains(
-                "argv=capture-complete --all-tasks --cursor 17 --format json -- @cash+goog-exit +"
+                "argv=capture-complete --all-tasks --cursor 16 --format json -- @cash+goog-exit +"
             )
         )
     }

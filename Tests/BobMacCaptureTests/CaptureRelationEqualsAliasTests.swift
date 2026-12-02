@@ -251,7 +251,8 @@ final class CaptureRelationEqualsAliasTests: XCTestCase {
         XCTAssertEqual(model.picker?.replacementRange.start, 7)
         let record = try String(contentsOf: recordURL)
         let rewrite = try XCTUnwrap(record.range(of: "argv=capture-rewrite --cursor 8 --format json -- Fix it ="))
-        let complete = try XCTUnwrap(record.range(of: "argv=capture-complete --all-tasks --cursor 8 --format json -- Fix it ~"))
+        // Token-start pool: the `~` placeholder starts at 7.
+        let complete = try XCTUnwrap(record.range(of: "argv=capture-complete --all-tasks --cursor 7 --format json -- Fix it ~"))
         XCTAssertLessThan(rewrite.lowerBound, complete.lowerBound)
     }
 

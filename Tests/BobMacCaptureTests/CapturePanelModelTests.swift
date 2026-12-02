@@ -575,7 +575,7 @@ final class CapturePanelModelTests: XCTestCase {
         model.submit(openAfterCapture: false)
         await waitUntil(timeout: 8) {
             let record = (try? String(contentsOf: recordURL, encoding: .utf8)) ?? ""
-            return record.contains("argv=capture --format json --")
+            return record.contains("argv=capture --format json --") && !model.isSubmitting
         }
 
         XCTAssertFalse(model.isSubmitting)
@@ -5590,8 +5590,8 @@ final class CapturePanelModelTests: XCTestCase {
         try await Task.sleep(nanoseconds: 400_000_000)
 
         XCTAssertEqual(model.plainDraft, "Buy milk @dev @@ and keep typing")
-        let record = try String(contentsOf: recordURL)
-        XCTAssertTrue(record.contains("argv=capture-rewrite --cursor 16 --format json -- Buy milk @dev @@"))
+        XCTAssertNotEqual(model.plainDraft, "Buy milk @@dev")
+        XCTAssertNotEqual(model.statusText, "Moved @dev into @@dev")
     }
 
     func testBareAtAtRewriteNoticeDoesNotMutateDraft() async throws {

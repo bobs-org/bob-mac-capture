@@ -11496,7 +11496,9 @@ final class CapturePanelModel: ObservableObject {
     /// into the parent-task picker card. Older Bob `task` without a picker
     /// descriptor stays on the inline list. Vault refetch mirrors `:`
     /// (`cursor > r.start + 1`); scoped refetch mirrors `^` (`cursor !=
-    /// r.start`). Bob's `query` seeds the filter when present.
+    /// r.start`). Bob's `query` seeds the filter when it has text; a
+    /// token-start pool returns an empty query, so the typed fragment after
+    /// the sigil seeds instead.
     private func handleParentTaskCompletion(
         _ completion: CaptureCompletionResponse,
         mergeInTargetTitle: String?,
@@ -11545,11 +11547,14 @@ final class CapturePanelModel: ObservableObject {
             )
             return
         }
-        let query = completion.query ?? Self.parentTaskPickerQuery(
-            in: draft,
-            range: r,
-            cursor: cursor,
-            context: context
+        let query = Self.pickerFilterQuery(
+            bobQuery: completion.query,
+            computed: Self.parentTaskPickerQuery(
+                in: draft,
+                range: r,
+                cursor: cursor,
+                context: context
+            )
         )
         let needsRefetch = context.isVault ? cursor > r.start + 1 : cursor != r.start
         if needsRefetch {
@@ -11702,10 +11707,13 @@ final class CapturePanelModel: ObservableObject {
             )
             return
         }
-        let query = completion.query ?? Self.projectTaskMovePickerQuery(
-            in: draft,
-            range: r,
-            cursor: cursor
+        let query = Self.pickerFilterQuery(
+            bobQuery: completion.query,
+            computed: Self.projectTaskMovePickerQuery(
+                in: draft,
+                range: r,
+                cursor: cursor
+            )
         )
         let needsRefetch = cursor != r.start
         if needsRefetch {
@@ -11837,6 +11845,16 @@ final class CapturePanelModel: ObservableObject {
             return range.end
         }
         return cursor
+    }
+
+    /// Bob's `query` seeds the filter when it has text. Token-start pools
+    /// return an empty query for the unfiltered catalog; the typed fragment
+    /// after the sigil still seeds the filter.
+    private static func pickerFilterQuery(bobQuery: String?, computed: String) -> String {
+        if let bobQuery, !bobQuery.isEmpty {
+            return bobQuery
+        }
+        return computed
     }
 
     /// Move-picker filter seed: the ID-only range, so the typed sigil never
@@ -12179,7 +12197,10 @@ final class CapturePanelModel: ObservableObject {
             )
             return
         }
-        let query = completion.query ?? Self.taskCompletePickerQuery(in: draft, range: r, cursor: cursor)
+        let query = Self.pickerFilterQuery(
+            bobQuery: completion.query,
+            computed: Self.taskCompletePickerQuery(in: draft, range: r, cursor: cursor)
+        )
         let continuationKeys = completion.picker?.actionContinuationKeys ?? []
         if cursor > r.start + 1 {
             if let snapshot = await tokenStartPool(

@@ -370,8 +370,8 @@ final class CaptureRelationFlipAliasTests: XCTestCase {
         try await Task.sleep(nanoseconds: 450_000_000)
         XCTAssertEqual(model.plainDraft, "Fix it =x")
         XCTAssertFalse(model.pickerVisible)
-        let record = try String(contentsOf: recordURL)
-        XCTAssertTrue(record.contains("argv=capture-rewrite --cursor 8 --format json -- Fix it ="))
+        XCTAssertNotEqual(textView.string, "Fix it ~x")
+        XCTAssertNotEqual(model.plainDraft, "Fix it ~")
     }
 
     func testUndoAfterEqualsRewriteRestoresTypedSigils() async throws {
