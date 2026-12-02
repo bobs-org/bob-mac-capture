@@ -1359,7 +1359,7 @@ final class CaptureEditorHighlightTests: XCTestCase {
         model.applyEditorHighlightingForTests(parse: parse, draft: draft, cursorUTF8: 0)
         let painted = model.attributedDraft
         var paints = 0
-        let observer = model.$attributedDraft.dropFirst().sink { _ in paints += 1 }
+        let observer = model.editor.$attributedDraft.dropFirst().sink { _ in paints += 1 }
         defer { observer.cancel() }
 
         for cursor in [0, 2, 4, 6, draft.utf8.count] {

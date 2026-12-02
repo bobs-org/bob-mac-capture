@@ -840,8 +840,19 @@ final class CapturePanelModel: ObservableObject {
 
     private var placeMenuSelectionWasExplicit = false
 
-    @Published var attributedDraft = AttributedString()
-    @Published var editorSelection = AttributedTextSelection()
+    /// Observable owner of draft text, selection, and parse presentation.
+    /// The coordinator forwards these values for command and test call sites
+    /// but does not republish them or forward `objectWillChange`.
+    let editor = CaptureEditorState()
+
+    var attributedDraft: AttributedString {
+        get { editor.attributedDraft }
+        set { editor.attributedDraft = newValue }
+    }
+    var editorSelection: AttributedTextSelection {
+        get { editor.editorSelection }
+        set { editor.editorSelection = newValue }
+    }
     @Published var statusText = "" {
         didSet {
             statusIsRefusal = false
@@ -869,15 +880,24 @@ final class CapturePanelModel: ObservableObject {
     /// and the header shows a progress glyph. Fast answers swap with this
     /// still false, so they never flash.
     @Published private(set) var previewUpdatingCueVisible = false
-    @Published var parseDiagnostics: [CaptureDiagnostic] = []
+    var parseDiagnostics: [CaptureDiagnostic] {
+        get { editor.parseDiagnostics }
+        set { editor.parseDiagnostics = newValue }
+    }
     /// Latest applied parse, used to suppress unconfigured-theme flicker
     /// while the caret sits at the end of a prefix of a configured name.
-    @Published var latestParse: CaptureParseResponse?
+    var latestParse: CaptureParseResponse? {
+        get { editor.latestParse }
+        set { editor.latestParse = newValue }
+    }
     /// Bob's `configured_themes` from the last themes-list response that
     /// included the field. Empty when no vocabulary is configured.
     var configuredThemes: [CaptureConfiguredTheme] = []
     /// Bob's additive template parse object for the current draft, if any.
-    @Published var parsedTemplate: CaptureParseTemplate?
+    var parsedTemplate: CaptureParseTemplate? {
+        get { editor.parsedTemplate }
+        set { editor.parsedTemplate = newValue }
+    }
     @Published var completionResponse: CaptureCompletionResponse?
     @Published var selectedCompletionIndex: Int?
     /// Fresh Bob-authored record metadata for the caret's item. The surface
@@ -2233,7 +2253,7 @@ final class CapturePanelModel: ObservableObject {
     }
 
     var plainDraft: String {
-        get { String(attributedDraft.characters) }
+        get { editor.plainDraft }
         set { setPlainDraft(newValue) }
     }
 
@@ -3573,7 +3593,7 @@ final class CapturePanelModel: ObservableObject {
         }
         transferOwnedStatusText = nil
         if statusText == owned {
-            statusText = ""
+            assignIfChanged(\.statusText, "")
         }
     }
 
@@ -5306,7 +5326,7 @@ final class CapturePanelModel: ObservableObject {
             resetAnalysisState()
             if !draft.isEmpty {
                 isApplyingProgrammaticDraft = true
-                attributedDraft.transform(updating: &editorSelection) { text in
+                editor.transformAttributes { text in
                     Self.clearEditorHighlightAttributes(&text)
                 }
                 isApplyingProgrammaticDraft = false
@@ -9541,9 +9561,7 @@ final class CapturePanelModel: ObservableObject {
         editAnalysisBaseline = plainDraft
         invalidateRewrite()
         cancelInFlightExplicitPreview()
-        latestParse = nil
-        parseDiagnostics = []
-        parsedTemplate = nil
+        editor.clearParsePresentation()
         lastAppliedParseDraft = nil
         lastAppliedParseGeneration = nil
         lastAppliedParseItemCount = nil
@@ -10073,8 +10091,8 @@ final class CapturePanelModel: ObservableObject {
     /// Assigns panel status and then marks it as a Record Card refusal.
     /// Callers that assign `statusText` directly stay informational.
     private func refuseStatus(_ message: String) {
-        statusText = message
-        statusIsRefusal = true
+        assignIfChanged(\.statusText, message)
+        assignIfChanged(\.statusIsRefusal, true)
     }
 
     /// Shows a deterministic Bob refusal once, in the preview pane, with Copy
@@ -13330,11 +13348,7 @@ final class CapturePanelModel: ObservableObject {
             suppressedCompletionAcceptanceDraft = nil
             return false
         }
-        if plainDraft != edit.resultingDraft {
-            isApplyingProgrammaticDraft = true
-            attributedDraft = AttributedString(edit.resultingDraft)
-            isApplyingProgrammaticDraft = false
-        }
+        adoptEditorPlainTextIfChanged(edit.resultingDraft)
         restoreSelection(cursorUTF8Offset: caretUTF8, suppressEditorCallbacks: true)
         return true
     }
@@ -13385,7 +13399,7 @@ final class CapturePanelModel: ObservableObject {
         }
         let fillsStrengthened = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
         isApplyingProgrammaticDraft = true
-        attributedDraft.transform(updating: &editorSelection) { text in
+        editor.transformAttributes { text in
             guard let lower = AttributedString.Index(stringRange.lowerBound, within: text),
                   let upper = AttributedString.Index(stringRange.upperBound, within: text)
             else {
@@ -13413,13 +13427,12 @@ final class CapturePanelModel: ObservableObject {
             return
         }
         // Restore any semantic chip the picker's accent wash replaced. Resolved
-        // before the transform: `plainDraft` reads `attributedDraft`, which the
-        // transform holds for writing.
+        // before the transform so the mutation never overlaps a characters read.
         let chipRanges = paintedSpanRanges.flatMap { painted in
             painted.draft == draftSnapshot ? painted.ranges : nil
         }
         isApplyingProgrammaticDraft = true
-        attributedDraft.transform(updating: &editorSelection) { text in
+        editor.transformAttributes { text in
             guard let lower = AttributedString.Index(stringRange.lowerBound, within: text),
                   let upper = AttributedString.Index(stringRange.upperBound, within: text)
             else {
@@ -16306,11 +16319,7 @@ final class CapturePanelModel: ObservableObject {
         }
         suppressedCompletionAcceptanceDraft = text
         if let nativeEdit, applyNativeRewriteEdit?(nativeEdit) == true {
-            if plainDraft != text {
-                isApplyingProgrammaticDraft = true
-                attributedDraft = AttributedString(text)
-                isApplyingProgrammaticDraft = false
-            }
+            adoptEditorPlainTextIfChanged(text)
             restoreSelection(cursorUTF8Offset: cursor, suppressEditorCallbacks: true)
         } else {
             suppressedCompletionAcceptanceDraft = nil
@@ -16575,11 +16584,7 @@ final class CapturePanelModel: ObservableObject {
     }
 
     private func adoptNativeDraft(_ text: String, cursor: Int) {
-        if plainDraft != text {
-            isApplyingProgrammaticDraft = true
-            attributedDraft = AttributedString(text)
-            isApplyingProgrammaticDraft = false
-        }
+        adoptEditorPlainTextIfChanged(text)
         restoreSelection(cursorUTF8Offset: cursor, suppressEditorCallbacks: true)
     }
 
@@ -19047,11 +19052,7 @@ final class CapturePanelModel: ObservableObject {
         )
         suppressedCompletionAcceptanceDraft = resultingDraft
         if applyNativeRewriteEdit?(edit) == true {
-            if plainDraft != resultingDraft {
-                isApplyingProgrammaticDraft = true
-                attributedDraft = AttributedString(resultingDraft)
-                isApplyingProgrammaticDraft = false
-            }
+            adoptEditorPlainTextIfChanged(resultingDraft)
             restoreSelection(cursorUTF8Offset: cursor, suppressEditorCallbacks: true)
             return
         }
@@ -19089,11 +19090,7 @@ final class CapturePanelModel: ObservableObject {
             resultingDraft: text
         )
         if applyNativeRewriteEdit?(edit) == true {
-            if plainDraft != text {
-                isApplyingProgrammaticDraft = true
-                attributedDraft = AttributedString(text)
-                isApplyingProgrammaticDraft = false
-            }
+            adoptEditorPlainTextIfChanged(text)
             restoreSelection(cursorUTF8Offset: cursor, suppressEditorCallbacks: true)
             return
         }
@@ -22279,13 +22276,34 @@ final class CapturePanelModel: ObservableObject {
         disarmTypeLeadPeel()
         clearTypeExpansionState()
         isApplyingProgrammaticDraft = true
-        attributedDraft = AttributedString(text)
+        editor.replacePlainText(text)
         restoreSelection(
             cursorUTF8Offset: cursorUTF8Offset ?? text.utf8.count,
             suppressEditorCallbacks: suppressSelectionCallbacks
         )
         isApplyingProgrammaticDraft = false
         refreshCaptureGrammarGate()
+    }
+
+    /// Mirrors a native rewrite into the editor owner when the cached draft
+    /// actually changed, without reconstructing characters or publishing
+    /// through the coordinator.
+    private func adoptEditorPlainTextIfChanged(_ text: String) {
+        guard editor.plainDraft != text else {
+            return
+        }
+        isApplyingProgrammaticDraft = true
+        editor.replacePlainText(text)
+        isApplyingProgrammaticDraft = false
+    }
+
+    private func assignIfChanged<Value: Equatable>(
+        _ keyPath: ReferenceWritableKeyPath<CapturePanelModel, Value>,
+        _ value: Value
+    ) {
+        if self[keyPath: keyPath] != value {
+            self[keyPath: keyPath] = value
+        }
     }
 
     private func refreshCaptureGrammarGate() {
@@ -22298,9 +22316,9 @@ final class CapturePanelModel: ObservableObject {
         let parseMatchesCurrentDraft =
             lastAppliedParseDraft == plainDraft && identityMatches
         if parseMatchesCurrentDraft, !CaptureGrammarGate.isCompatible(lastAppliedParseGrammar) {
-            captureGrammarWarning = CaptureGrammarGate.blockedMessage
+            assignIfChanged(\.captureGrammarWarning, CaptureGrammarGate.blockedMessage)
         } else {
-            captureGrammarWarning = nil
+            assignIfChanged(\.captureGrammarWarning, nil)
         }
     }
 
@@ -22977,11 +22995,7 @@ final class CapturePanelModel: ObservableObject {
         pendingEqualsFirstKey = nil
         equalsProbe = nil
         relationFlipAliasOpen = nil
-        if plainDraft != probe.firstDraft {
-            isApplyingProgrammaticDraft = true
-            attributedDraft = AttributedString(probe.firstDraft)
-            isApplyingProgrammaticDraft = false
-        }
+        adoptEditorPlainTextIfChanged(probe.firstDraft)
         restoreSelection(
             cursorUTF8Offset: probe.firstCaretUTF8,
             suppressEditorCallbacks: true
@@ -23188,11 +23202,7 @@ final class CapturePanelModel: ObservableObject {
             suppressedCompletionAcceptanceDraft = nil
             return
         }
-        if plainDraft != resultingDraft {
-            isApplyingProgrammaticDraft = true
-            attributedDraft = AttributedString(resultingDraft)
-            isApplyingProgrammaticDraft = false
-        }
+        adoptEditorPlainTextIfChanged(resultingDraft)
         restoreSelection(
             cursorUTF8Offset: resultingCaretUTF8,
             suppressEditorCallbacks: true
@@ -23393,11 +23403,7 @@ final class CapturePanelModel: ObservableObject {
             preDraft: nativeEdit.expectedDraft,
             postDraft: response.text
         )
-        if plainDraft != response.text {
-            isApplyingProgrammaticDraft = true
-            attributedDraft = AttributedString(response.text)
-            isApplyingProgrammaticDraft = false
-        }
+        adoptEditorPlainTextIfChanged(response.text)
         restoreSelection(cursorUTF8Offset: cursorUTF8Offset, suppressEditorCallbacks: true)
         if response.rule == "expand_req_marker",
            cursorUTF8Offset >= 4,
@@ -23643,11 +23649,7 @@ final class CapturePanelModel: ObservableObject {
         }
         hashItemStartRestoreArm = nil
         withdrawLastAliasHit()
-        if plainDraft != newDraft {
-            isApplyingProgrammaticDraft = true
-            attributedDraft = AttributedString(newDraft)
-            isApplyingProgrammaticDraft = false
-        }
+        adoptEditorPlainTextIfChanged(newDraft)
         restoreSelection(
             cursorUTF8Offset: newCaretUTF8,
             suppressEditorCallbacks: true
@@ -23735,11 +23737,7 @@ final class CapturePanelModel: ObservableObject {
         hashItemStartRestoreArm = nil
         hashAliasLiteralArm = nil
         withdrawLastAliasHit()
-        if plainDraft != newDraft {
-            isApplyingProgrammaticDraft = true
-            attributedDraft = AttributedString(newDraft)
-            isApplyingProgrammaticDraft = false
-        }
+        adoptEditorPlainTextIfChanged(newDraft)
         restoreSelection(
             cursorUTF8Offset: newCaretUTF8,
             suppressEditorCallbacks: true
@@ -23838,11 +23836,7 @@ final class CapturePanelModel: ObservableObject {
             return false
         }
         withdrawLastAliasHit()
-        if plainDraft != newDraft {
-            isApplyingProgrammaticDraft = true
-            attributedDraft = AttributedString(newDraft)
-            isApplyingProgrammaticDraft = false
-        }
+        adoptEditorPlainTextIfChanged(newDraft)
         restoreSelection(
             cursorUTF8Offset: newCaretUTF8,
             suppressEditorCallbacks: true
@@ -24074,11 +24068,7 @@ final class CapturePanelModel: ObservableObject {
         if picker != nil {
             closePickerForAccept()
         }
-        if plainDraft != newDraft {
-            isApplyingProgrammaticDraft = true
-            attributedDraft = AttributedString(newDraft)
-            isApplyingProgrammaticDraft = false
-        }
+        adoptEditorPlainTextIfChanged(newDraft)
         restoreSelection(
             cursorUTF8Offset: newCaretUTF8,
             suppressEditorCallbacks: true
@@ -25384,11 +25374,7 @@ final class CapturePanelModel: ObservableObject {
         )
         let announcement = SimilarTasksBandEdits.announcement(for: action, title: row.match.title)
         if applyNativeRewriteEdit?(nativeEdit) == true {
-            if plainDraft != edited.text {
-                isApplyingProgrammaticDraft = true
-                attributedDraft = AttributedString(edited.text)
-                isApplyingProgrammaticDraft = false
-            }
+            adoptEditorPlainTextIfChanged(edited.text)
             restoreSelection(cursorUTF8Offset: edited.cursorUTF8, suppressEditorCallbacks: true)
         } else {
             setPlainDraft(edited.text, cursorUTF8Offset: edited.cursorUTF8, suppressSelectionCallbacks: true)
@@ -25653,7 +25639,7 @@ final class CapturePanelModel: ObservableObject {
                   showsMore: false
               )
         else {
-            recordPresentation = nil
+            assignIfChanged(\.recordPresentation, nil)
             recordFocusState = nil
             recordAssistVersion = nil
             return
@@ -25677,13 +25663,16 @@ final class CapturePanelModel: ObservableObject {
             selectedRowKey: base.selectedRowKey
         )
         recordFocusState = focus
-        recordPresentation = CaptureRecordPresentation(
-            record: base.record,
-            itemIndex: base.itemIndex,
-            rows: base.rows,
-            activeFieldKey: focus.fieldKey,
-            selectedRowKey: focus.selectedRowKey,
-            showsMore: focus.showsMore
+        assignIfChanged(
+            \.recordPresentation,
+            CaptureRecordPresentation(
+                record: base.record,
+                itemIndex: base.itemIndex,
+                rows: base.rows,
+                activeFieldKey: focus.fieldKey,
+                selectedRowKey: focus.selectedRowKey,
+                showsMore: focus.showsMore
+            )
         )
     }
 
@@ -25703,7 +25692,7 @@ final class CapturePanelModel: ObservableObject {
         let applyToken = CaptureSignpost.begin(CaptureSignpost.applyParseUI)
         defer { CaptureSignpost.end(applyToken) }
         if plainDraft == draft, parse.template == nil {
-            templateOrigin = nil
+            assignIfChanged(\.templateOrigin, nil)
         }
         let need = Self.pickerNeed(in: parse)
         lastAnalysisNeedsTaskGoto = need == .taskGoto
@@ -25725,25 +25714,29 @@ final class CapturePanelModel: ObservableObject {
         lastAppliedParseItemCount = parse.items.isEmpty
           ? (draft.isEmpty ? 0 : 1)
           : parse.items.count
+        let nextSimilarItems: [SimilarTasksParseItem]
         if parse.items.isEmpty {
-            similarTasksParseItems = draft.isEmpty
+            nextSimilarItems = draft.isEmpty
                 ? []
                 : [SimilarTasksParseItem(index: 0, mode: parse.mode)]
         } else {
-            similarTasksParseItems = parse.items.map {
+            nextSimilarItems = parse.items.map {
                 SimilarTasksParseItem(index: $0.index, mode: $0.mode)
             }
         }
+        assignIfChanged(\.similarTasksParseItems, nextSimilarItems)
         lastRelationGrammar = parse.relationGrammar
         refreshCaptureGrammarGate()
         if draft.contains("~") && parse.relationGrammar == nil {
-            relationCapabilityWarning =
+            assignIfChanged(
+                \.relationCapabilityWarning,
                 "This bob predates ~ links; ~ text would be captured literally · update bob"
+            )
             if relationCapabilityAcknowledgedDraft != draft {
                 // A new draft needing acknowledgement stays unacknowledged.
             }
         } else {
-            relationCapabilityWarning = nil
+            assignIfChanged(\.relationCapabilityWarning, nil)
             if lastAppliedParseDraft != relationCapabilityAcknowledgedDraft {
                 // Keep the acknowledgement only for its own draft; a draft
                 // without the warning never needs one.
@@ -25763,13 +25756,22 @@ final class CapturePanelModel: ObservableObject {
             if diagnostic.severity == "error" {
                 refuseStatus(diagnostic.message)
             } else {
-                statusText = diagnostic.message
+                assignIfChanged(\.statusText, diagnostic.message)
             }
         } else if CaptureRecordFooterMessage.isSupersedable(statusText) {
-            statusText = "Ready"
+            assignIfChanged(\.statusText, "Ready")
         } else {
             consumeTransferOwnedStatus()
         }
+    }
+
+    func applyParseForTests(
+        _ parse: CaptureParseResponse,
+        draft: String,
+        generation: UInt64 = 0,
+        cursorUTF8: Int? = nil
+    ) {
+        applyParse(parse, draft: draft, generation: generation, cursorUTF8: cursorUTF8)
     }
 
     /// Applies one Bob-authored diagnostic rewrite as a single explicit,
@@ -25826,7 +25828,7 @@ final class CapturePanelModel: ObservableObject {
     ) {
         let ranges = validatedSpanRanges(in: draft, spans: parse.spans)
         if ranges == nil {
-            statusText = "Ignored malformed parse spans"
+            assignIfChanged(\.statusText, "Ignored malformed parse spans")
         }
         guard plainDraft == draft else {
             return
@@ -25839,7 +25841,7 @@ final class CapturePanelModel: ObservableObject {
         let resolvedCursor = cursorUTF8 ?? collapsedSelectionUTF8Offset()
         var ignoredMalformedSpan = false
         isApplyingProgrammaticDraft = true
-        attributedDraft.transform(updating: &editorSelection) { text in
+        editor.transformAttributes { text in
             ignoredMalformedSpan = Self.applyEditorHighlighting(
                 &text,
                 parse: parse,
@@ -25851,7 +25853,7 @@ final class CapturePanelModel: ObservableObject {
         }
         isApplyingProgrammaticDraft = false
         if ignoredMalformedSpan {
-            statusText = "Ignored malformed parse spans"
+            assignIfChanged(\.statusText, "Ignored malformed parse spans")
         }
         // Repainting clears every editor-owned background, so restore the
         // marker wash in the same parse application while the picker is open.

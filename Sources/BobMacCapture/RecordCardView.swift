@@ -128,11 +128,24 @@ struct RecordCardHeightPolicy: Equatable {
 @available(macOS 26.0, *)
 struct RecordCardView: View {
     @ObservedObject var model: CapturePanelModel
+    @ObservedObject var editor: CaptureEditorState
     let presentation: CaptureRecordPresentation
     var previewMode = false
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+
+    init(
+        model: CapturePanelModel,
+        editor: CaptureEditorState? = nil,
+        presentation: CaptureRecordPresentation,
+        previewMode: Bool = false
+    ) {
+        self.model = model
+        self.editor = editor ?? model.editor
+        self.presentation = presentation
+        self.previewMode = previewMode
+    }
 
     private var policy: RecordCardHeightPolicy {
         let fields = fieldCandidates
@@ -157,7 +170,7 @@ struct RecordCardView: View {
         return CaptureRecordPreviewPresentation.liveUpdateChangedLines(
             path: presentation.headerPath,
             previewDraft: model.previewOutputsDraft,
-            plainDraft: model.plainDraft,
+            plainDraft: editor.plainDraft,
             isPreviewing: model.isPreviewing,
             preview: preview
         )
@@ -436,7 +449,7 @@ struct RecordCardView: View {
         CaptureRecordFooterMessage.copy(
             statusText: model.statusText,
             statusIsRefusal: model.statusIsRefusal,
-            errorDiagnostic: model.latestParse?.diagnostics.first {
+            errorDiagnostic: editor.latestParse?.diagnostics.first {
                 $0.severity == "error"
             }?.message,
             footerHint: presentation.footerHint
@@ -482,7 +495,7 @@ struct RecordCardView: View {
     }
 
     private func diagnostic(for row: CaptureRecordRow) -> String? {
-        guard let parse = model.latestParse else {
+        guard let parse = editor.latestParse else {
             return nil
         }
         let field = presentation.record.fields.first { $0.key == row.key }

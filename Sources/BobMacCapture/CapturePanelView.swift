@@ -898,7 +898,6 @@ struct CapturePanelView: View {
             ZStack(alignment: .topLeading) {
                 AutosizingCaptureEditor(
                     model: model,
-                    selection: $model.editorSelection,
                     focus: $focusedControl,
                     heightPolicy: editorHeightPolicy
                 )
@@ -992,7 +991,7 @@ struct CapturePanelView: View {
                     updateMeasuredFooterHeight(height)
                 }
         } else {
-            CapturePanelFooter(model: model)
+            CapturePanelFooter(model: model, editor: model.editor)
                 .fixedSize(horizontal: false, vertical: true)
                 .layoutPriority(2)
                 .overlay(alignment: .topTrailing) {
@@ -1100,7 +1099,11 @@ struct CapturePanelView: View {
                 }
         } else if let presentation = model.recordPresentation, !model.recordCardYieldsToEditorAssist
         {
-            RecordCardView(model: model, presentation: presentation)
+            RecordCardView(
+                model: model,
+                editor: model.editor,
+                presentation: presentation
+            )
                 .layoutPriority(0)
                 .onGeometryChange(for: CGFloat.self) { geometry in
                     geometry.size.height
@@ -1938,6 +1941,7 @@ private struct SimilarTasksFooterHints: View {
 
 private struct CapturePanelFooter: View {
     @ObservedObject var model: CapturePanelModel
+    @ObservedObject var editor: CaptureEditorState
     @AccessibilityFocusState private var statusIsFocused: Bool
 
     private var statusLine: String {
@@ -2144,12 +2148,23 @@ private struct CaptureOpenHintCapsule: View {
 @available(macOS 26.0, *)
 private struct AutosizingCaptureEditor: View {
     @ObservedObject var model: CapturePanelModel
-    @Binding var selection: AttributedTextSelection
+    @ObservedObject var editor: CaptureEditorState
     var focus: FocusState<CapturePanelFocusTarget?>.Binding
     var heightPolicy: CaptureEditorHeightPolicy
     @State private var editorHeight = CaptureEditorHeightPolicy().minimumHeight
     @State private var measuredTextHeight: CGFloat = 0
     @State private var monoCharWidth: CGFloat = 0
+
+    init(
+        model: CapturePanelModel,
+        focus: FocusState<CapturePanelFocusTarget?>.Binding,
+        heightPolicy: CaptureEditorHeightPolicy
+    ) {
+        self.model = model
+        self.editor = model.editor
+        self.focus = focus
+        self.heightPolicy = heightPolicy
+    }
 
     private var textInset: CGFloat {
         CapturePanelLayout.editorContentPadding
@@ -2164,7 +2179,7 @@ private struct AutosizingCaptureEditor: View {
             let wrapWidth = CapturePanelLayout.editorTextWrapWidth(editorWidth: proxy.size.width)
 
             ZStack(alignment: .topLeading) {
-                TextEditor(text: $model.attributedDraft, selection: $selection)
+                TextEditor(text: $editor.attributedDraft, selection: $editor.editorSelection)
                     .font(editorFont)
                     .textEditorStyle(.plain)
                     .scrollContentBackground(.hidden)
@@ -2184,10 +2199,10 @@ private struct AutosizingCaptureEditor: View {
                     .accessibilityLabel("Capture draft")
                     .accessibilityHint(model.notebookSectionEditorHelp ?? "")
                     .help(model.notebookSectionEditorHelp ?? "")
-                    .onChange(of: String(model.attributedDraft.characters)) { _, _ in
+                    .onChange(of: editor.plainDraft) { _, _ in
                         model.editorTextDidChange(cursorUTF8Offset: model.collapsedSelectionUTF8Offset())
                     }
-                    .onReceive(model.$editorSelection.dropFirst()) { selection in
+                    .onReceive(editor.$editorSelection.dropFirst()) { selection in
                         model.editorSelectionDidChange(to: selection)
                     }
 
@@ -2212,7 +2227,7 @@ private struct AutosizingCaptureEditor: View {
                     ? [] : model.moveGhostTitles()
                 if !ghosts.isEmpty, monoCharWidth > 0 {
                     ghostMirrorText(
-                        draft: String(model.attributedDraft.characters),
+                        draft: editor.plainDraft,
                         ghosts: ghosts,
                         wrapWidth: wrapWidth
                     )
@@ -2228,7 +2243,7 @@ private struct AutosizingCaptureEditor: View {
                 let routeAdornments = model.recordRouteAdornments()
                 if !routeAdornments.isEmpty, monoCharWidth > 0 {
                     RecordRouteEmojiOverlay(
-                        draft: String(model.attributedDraft.characters),
+                        draft: editor.plainDraft,
                         adornments: routeAdornments,
                         wrapWidth: wrapWidth,
                         monoCharWidth: monoCharWidth,
@@ -2281,7 +2296,7 @@ private struct AutosizingCaptureEditor: View {
     }
 
     private var sizingString: String {
-        String(model.attributedDraft.characters) + "\u{200B}"
+        editor.plainDraft + "\u{200B}"
     }
 
     private func sizingText(width: CGFloat) -> some View {

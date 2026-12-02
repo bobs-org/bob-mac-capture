@@ -7786,10 +7786,10 @@ final class CapturePanelModelTests: XCTestCase {
         var draftEmissions = 0
         var selectionEmissions = 0
         var cancellables = Set<AnyCancellable>()
-        model.$attributedDraft.dropFirst().sink { _ in
+        model.editor.$attributedDraft.dropFirst().sink { _ in
             draftEmissions += 1
         }.store(in: &cancellables)
-        model.$editorSelection.dropFirst().sink { _ in
+        model.editor.$editorSelection.dropFirst().sink { _ in
             selectionEmissions += 1
         }.store(in: &cancellables)
 
@@ -8679,7 +8679,7 @@ final class CapturePanelModelTests: XCTestCase {
         _ model: CapturePanelModel,
         to textView: NSTextView
     ) -> AnyCancellable {
-        model.$attributedDraft.sink { attributed in
+        model.editor.$attributedDraft.sink { attributed in
             let text = String(attributed.characters)
             guard textView.string != text else {
                 return

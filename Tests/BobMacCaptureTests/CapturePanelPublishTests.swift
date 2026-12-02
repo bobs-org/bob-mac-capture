@@ -89,6 +89,60 @@ final class CapturePanelPublishTests: XCTestCase {
         XCTAssertNotNil(cancellable)
     }
 
+    func testHighlightPublishesEditorWithoutParentBroadcast() {
+        let model = CapturePanelModel()
+        let draft = "buy milk"
+        let parse = CaptureParseResponse(
+            ok: true,
+            schemaVersion: 1,
+            input: draft,
+            body: draft,
+            mode: "task",
+            spans: [CaptureSpan(start: 0, end: draft.utf8.count, kind: "task_text")]
+        )
+        model.plainDraft = draft
+        var parentPublished = 0
+        var editorPublished = 0
+        let parent = model.objectWillChange.sink { parentPublished += 1 }
+        let editor = model.editor.objectWillChange.sink { editorPublished += 1 }
+
+        model.applyEditorHighlightingForTests(parse: parse, draft: draft, cursorUTF8: 0)
+
+        XCTAssertEqual(parentPublished, 0)
+        XCTAssertGreaterThan(editorPublished, 0)
+        XCTAssertEqual(model.plainDraft, draft)
+        XCTAssertNotNil(parent)
+        XCTAssertNotNil(editor)
+    }
+
+    func testUnchangedParseDoesNotPublishParent() {
+        let model = CapturePanelModel()
+        let draft = "buy milk"
+        let parse = CaptureParseResponse(
+            ok: true,
+            schemaVersion: 1,
+            input: draft,
+            body: draft,
+            mode: "task",
+            spans: [CaptureSpan(start: 0, end: draft.utf8.count, kind: "task_text")]
+        )
+        model.plainDraft = draft
+        model.applyParseForTests(parse, draft: draft)
+
+        var parentPublished = 0
+        var editorPublished = 0
+        let parent = model.objectWillChange.sink { parentPublished += 1 }
+        let editor = model.editor.objectWillChange.sink { editorPublished += 1 }
+
+        model.applyParseForTests(parse, draft: draft)
+
+        XCTAssertEqual(parentPublished, 0)
+        XCTAssertGreaterThan(editorPublished, 0)
+        XCTAssertEqual(model.latestParse, parse)
+        XCTAssertNotNil(parent)
+        XCTAssertNotNil(editor)
+    }
+
     private func waitUntil(
         timeout: TimeInterval = 5,
         file: StaticString = #filePath,
