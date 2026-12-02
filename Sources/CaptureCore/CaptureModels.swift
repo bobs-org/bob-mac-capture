@@ -10188,7 +10188,7 @@ public struct CapturePlaceMenu: Codable, Equatable, Sendable {
     }
 }
 
-public struct CaptureCompletionResponse: Codable, Equatable {
+public struct CaptureCompletionResponse: Codable, Equatable, Sendable {
     public let ok: Bool
     public let schemaVersion: Int
     /// Top-level capture-language revision; see `CaptureParseResponse.grammar`. A Bob that

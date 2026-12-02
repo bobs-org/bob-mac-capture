@@ -3,7 +3,7 @@ import Foundation
 /// Local grouped and fuzzy presentation of Bob's read-only `note_goto`
 /// snapshot. Bob supplies the catalog, row names, search keys, ranks, and
 /// grouping; this index only sorts and presents those values.
-public struct NoteGotoPickerIndex {
+public struct NoteGotoPickerIndex: Sendable {
     private let entries: [NoteGotoPickerEntry]
     private let noteGoto: CaptureCompletionNoteGoto
     private let recentNotePaths: [String]
@@ -473,7 +473,7 @@ public struct NoteGotoPickerIndex {
     }
 }
 
-private struct NoteGotoPickerEntry {
+private struct NoteGotoPickerEntry: Sendable {
     let candidate: CaptureCompletionCandidate
     let bobIndex: Int
     let notePath: String

@@ -248,6 +248,333 @@ final class CapturePanelPublishTests: XCTestCase {
         XCTAssertNotNil(preview)
     }
 
+    func testEveryPickerSourceKeepsSynchronousPresentationParity() async {
+        let marker = CaptureRange(start: 0, end: 1)
+        let candidate = CaptureCompletionCandidate(
+            replacement: "sase|1:abc12345",
+            route: "sase",
+            notePath: "sase.md",
+            title: "Fix capture worker",
+            taskRef: "1:abc12345",
+            text: "Fix capture worker",
+            group: "next",
+            status: "open"
+        )
+        let candidates = [candidate]
+        let noteGoto = CaptureCompletionNoteGoto(vaultRoot: "/vault", listed: 1)
+        let parentContext = ParentTaskPickerContext(
+            scope: .vault,
+            scopeToken: "+",
+            markerRange: marker,
+            triggerRemovalRange: marker
+        )
+        let moveContext = ProjectTaskMovePickerContext(
+            scopeToken: "^",
+            markerRange: marker,
+            triggerRemovalRange: marker
+        )
+        let requests: [CapturePickerIndexRequest] = [
+            .activeTask(candidates),
+            .taskLink(candidates),
+            .taskGoto(candidates, includesClosedTasks: false),
+            .noteGoto(candidates, noteGoto: noteGoto, recentNotePaths: []),
+            .dependency(candidates),
+            .blockedTask(candidates),
+            .linksTo(candidates),
+            .linkedFrom(candidates),
+            .taskComplete(candidates),
+            .wikilinkTask(candidates),
+            .blockID(
+                field: nil,
+                candidates: candidates,
+                route: "sase.md",
+                scope: .note,
+                markerLine: 1
+            ),
+            .parentTask(candidates, context: parentContext),
+            .projectTaskMove(candidates, context: moveContext),
+        ]
+        let worker = CapturePresentationWorker()
+
+        for request in requests {
+            let expectedIndex = request.makeIndex()
+            let expected = expectedIndex.presentation(filter: "fix")
+            let actual = await worker.preparePicker(request: request, filter: "fix")
+
+            XCTAssertEqual(actual?.index.count, expectedIndex.count)
+            XCTAssertEqual(actual?.presentation, expected)
+        }
+
+        let parse = await worker.prepareParse(
+            input: CaptureParsePresentationInput(
+                needs: ["task_complete"],
+                itemNeeds: [["active_task"]],
+                hasTransferSource: false,
+                scopes: []
+            )
+        )
+        XCTAssertEqual(parse?.pickerNeed, .activeTask)
+    }
+
+    func testPreparationRunsOffMainAndMainActorRemainsAvailable() async {
+        let worker = CapturePresentationWorker()
+        let observation = WorkerThreadObservation()
+        await worker.setTestPreparationHook {
+            await observation.record(isMainThread: Thread.isMainThread)
+        }
+        let candidate = CaptureCompletionCandidate(
+            replacement: "sase|1:abc12345",
+            route: "sase",
+            title: "Fix capture worker",
+            taskRef: "1:abc12345",
+            text: "Fix capture worker"
+        )
+        let request = CapturePickerIndexRequest.taskLink([candidate])
+        let preparation = Task {
+            await worker.preparePicker(request: request, filter: "fix")
+        }
+
+        // This synchronous MainActor work runs while the worker owns the job.
+        let model = CapturePanelModel(presentationWorker: worker)
+        model.statusText = "Main actor is responsive"
+        XCTAssertEqual(model.statusText, "Main actor is responsive")
+
+        let result = await preparation.value
+        XCTAssertNotNil(result)
+        let ranOnMain = await observation.wasMainThread
+        XCTAssertEqual(ranOnMain, false)
+    }
+
+    func testNewPickerRequestReplacesThePendingRequest() async {
+        let worker = CapturePresentationWorker()
+        let barrier = PickerPreparationBarrier()
+        await worker.setTestPreparationHook { await barrier.holdFirstPreparation() }
+        let candidate = CaptureCompletionCandidate(
+            replacement: "sase|1:abc12345",
+            route: "sase",
+            title: "Fix capture worker",
+            taskRef: "1:abc12345",
+            text: "Fix capture worker"
+        )
+        let request = CapturePickerIndexRequest.taskLink([candidate])
+        let first = Task {
+            await worker.preparePicker(request: request, filter: "")
+        }
+
+        guard await barrier.waitUntilEntered() else {
+            await barrier.release()
+            _ = await first.value
+            XCTFail("picker preparation did not reach its barrier")
+            return
+        }
+
+        let replaced = Task {
+            await worker.preparePicker(request: request, filter: "obsolete")
+        }
+        guard await workerWaitUntil({ await worker.pendingLanesForTests.contains(.picker) }) else {
+            await barrier.release()
+            _ = await first.value
+            _ = await replaced.value
+            XCTFail("picker request did not enter the pending slot")
+            return
+        }
+        let latest = Task {
+            await worker.preparePicker(request: request, filter: "fix")
+        }
+        guard await workerWaitUntil({ await worker.submittedCountForTests == 3 }) else {
+            await barrier.release()
+            _ = await first.value
+            _ = await replaced.value
+            _ = await latest.value
+            XCTFail("latest picker request did not replace the pending slot")
+            return
+        }
+
+        // Releasing the active job lets the current request and only the
+        // newest pending request settle. The replaced waiter must be nil.
+        await barrier.release()
+        _ = await first.value
+        let replacedResult = await replaced.value
+        let latestResult = await latest.value
+        XCTAssertNil(replacedResult)
+        XCTAssertNotNil(latestResult)
+        guard await workerWaitUntil({ await worker.isIdleForTests }) else {
+            XCTFail("picker worker did not drain its bounded queue")
+            return
+        }
+    }
+
+    func testStaleDraftRejectsFinishedPickerPreparation() async {
+        let worker = CapturePresentationWorker()
+        let barrier = PickerPreparationBarrier()
+        await worker.setTestPreparationHook { await barrier.holdFirstPreparation() }
+        let model = CapturePanelModel(presentationWorker: worker)
+        model.plainDraft = "+"
+        let candidate = CaptureCompletionCandidate(
+            replacement: "sase|1:abc12345",
+            route: "sase",
+            title: "Fix capture worker",
+            taskRef: "1:abc12345",
+            text: "Fix capture worker"
+        )
+        let request = CapturePickerIndexRequest.taskLink([candidate])
+        model.presentPicker(
+            source: .taskLink,
+            index: request.makeIndex(),
+            candidates: [candidate],
+            warnings: [],
+            draft: "+",
+            range: CaptureRange(start: 0, end: 1),
+            restoreCursor: 1,
+            query: "",
+            snapshotIsPartial: false
+        )
+        guard await barrier.waitUntilEntered() else {
+            await barrier.release()
+            XCTFail("picker preparation did not reach its barrier")
+            return
+        }
+        model.plainDraft = "changed"
+        await barrier.release()
+        guard await workerWaitUntil({ await worker.isIdleForTests }) else {
+            XCTFail("stale picker worker did not settle")
+            return
+        }
+        try? await Task.sleep(for: .milliseconds(30))
+        XCTAssertNil(model.pickerPresentation)
+    }
+
+    func testClosedAndReopenedPickerAcceptsOnlyTheNewPreparation() async {
+        let worker = CapturePresentationWorker()
+        let barrier = PickerPreparationBarrier()
+        await worker.setTestPreparationHook { await barrier.holdFirstPreparation() }
+        let model = CapturePanelModel(presentationWorker: worker)
+        model.plainDraft = "+"
+        let oldCandidate = CaptureCompletionCandidate(
+            replacement: "old",
+            route: "sase",
+            title: "Old picker result",
+            taskRef: "1:old00001",
+            text: "Old picker result"
+        )
+        let newCandidate = CaptureCompletionCandidate(
+            replacement: "new",
+            route: "sase",
+            title: "New picker result",
+            taskRef: "1:new00001",
+            text: "New picker result"
+        )
+        let oldRequest = CapturePickerIndexRequest.taskLink([oldCandidate])
+        model.presentPicker(
+            source: .taskLink,
+            index: oldRequest.makeIndex(),
+            candidates: [oldCandidate],
+            warnings: [],
+            draft: "+",
+            range: CaptureRange(start: 0, end: 1),
+            restoreCursor: 1,
+            query: "",
+            snapshotIsPartial: false
+        )
+        guard await barrier.waitUntilEntered() else {
+            await barrier.release()
+            XCTFail("picker preparation did not reach its barrier")
+            return
+        }
+
+        model.picker = nil
+        let newRequest = CapturePickerIndexRequest.activeTask([newCandidate])
+        model.presentPicker(
+            source: .activeTask,
+            index: newRequest.makeIndex(),
+            candidates: [newCandidate],
+            warnings: [],
+            draft: "+",
+            range: CaptureRange(start: 0, end: 1),
+            restoreCursor: 1,
+            query: "",
+            snapshotIsPartial: false
+        )
+        await barrier.release()
+
+        guard await workerWaitUntil({ await worker.isIdleForTests }) else {
+            XCTFail("reopened picker worker did not settle")
+            return
+        }
+        await waitUntil {
+            model.picker?.source == .activeTask
+                && model.pickerPresentation?.orderedRowIDs == [newCandidate.replacement]
+        }
+        XCTAssertEqual(model.picker?.source, .activeTask)
+        XCTAssertEqual(model.picker?.selectedRowID, newCandidate.replacement)
+        XCTAssertEqual(model.pickerPresentation?.orderedRowIDs, [newCandidate.replacement])
+    }
+
+    func testBobIdentityChangeRejectsFinishedPickerPreparation() async throws {
+        let worker = CapturePresentationWorker()
+        let barrier = PickerPreparationBarrier()
+        await worker.setTestPreparationHook { await barrier.holdFirstPreparation() }
+        let processClient = BobProcessClient(
+            executablePath: try fakeBobPath(),
+            environment: ["HOME": "/tmp", "PATH": "/usr/bin:/bin"]
+        )
+        var bobIdentity = "bob-before"
+        processClient.identityTokenProvider = { bobIdentity }
+        let model = CapturePanelModel(
+            processClient: processClient,
+            presentationWorker: worker
+        )
+        model.plainDraft = "+"
+        let candidate = CaptureCompletionCandidate(
+            replacement: "sase|1:abc12345",
+            route: "sase",
+            title: "Fix capture worker",
+            taskRef: "1:abc12345",
+            text: "Fix capture worker"
+        )
+        let request = CapturePickerIndexRequest.taskLink([candidate])
+        model.presentPicker(
+            source: .taskLink,
+            index: request.makeIndex(),
+            candidates: [candidate],
+            warnings: [],
+            draft: "+",
+            range: CaptureRange(start: 0, end: 1),
+            restoreCursor: 1,
+            query: "",
+            snapshotIsPartial: false
+        )
+        guard await barrier.waitUntilEntered() else {
+            await barrier.release()
+            XCTFail("picker preparation did not reach its barrier")
+            return
+        }
+
+        bobIdentity = "bob-after"
+        await barrier.release()
+        guard await workerWaitUntil({ await worker.isIdleForTests }) else {
+            XCTFail("picker worker did not settle after the Bob identity change")
+            return
+        }
+        try? await Task.sleep(for: .milliseconds(30))
+        XCTAssertNil(model.pickerPresentation)
+    }
+
+    private func workerWaitUntil(
+        timeout: Duration = .seconds(3),
+        _ predicate: @escaping @Sendable () async -> Bool
+    ) async -> Bool {
+        let clock = ContinuousClock()
+        let deadline = clock.now + timeout
+        while clock.now < deadline {
+            if await predicate() {
+                return true
+            }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        return await predicate()
+    }
+
     private func waitUntil(
         timeout: TimeInterval = 5,
         file: StaticString = #filePath,
@@ -273,5 +600,45 @@ final class CapturePanelPublishTests: XCTestCase {
         return packageRoot
             .appendingPathComponent("Tests/Fixtures/fake-bob")
             .path
+    }
+}
+
+private actor WorkerThreadObservation {
+    private(set) var wasMainThread: Bool?
+
+    func record(isMainThread: Bool) {
+        wasMainThread = isMainThread
+    }
+}
+
+private actor PickerPreparationBarrier {
+    private var firstEntered = false
+    private var released = false
+    private var waiter: CheckedContinuation<Void, Never>?
+
+    func holdFirstPreparation() async {
+        guard !released, !firstEntered else {
+            return
+        }
+        firstEntered = true
+        await withCheckedContinuation { waiter = $0 }
+    }
+
+    func waitUntilEntered(timeout: Duration = .seconds(3)) async -> Bool {
+        let clock = ContinuousClock()
+        let deadline = clock.now + timeout
+        while clock.now < deadline {
+            if firstEntered {
+                return true
+            }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        return firstEntered
+    }
+
+    func release() {
+        released = true
+        waiter?.resume()
+        waiter = nil
     }
 }

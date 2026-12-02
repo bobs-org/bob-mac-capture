@@ -106,7 +106,7 @@ enum CompletionTrigger {
 }
 
 /// The picker's local fuzzy index, wrapping the per-source index.
-enum CapturePickerIndex {
+enum CapturePickerIndex: Sendable {
     case activeTask(ActiveTaskPickerIndex)
     case taskLink(TaskLinkPickerIndex)
     case taskGoto(TaskLinkPickerIndex)
@@ -120,6 +120,21 @@ enum CapturePickerIndex {
     case blockID(BlockIDPickerIndex)
     case parentTask(ParentTaskPickerIndex)
     case projectTaskMove(ProjectTaskMovePickerIndex)
+
+    var count: Int {
+        switch self {
+        case .activeTask(let index): return index.count
+        case .taskLink(let index), .taskGoto(let index): return index.count
+        case .noteGoto(let index): return index.count
+        case .dependency(let index), .blockedTask(let index), .linksTo(let index),
+            .linkedFrom(let index): return index.count
+        case .taskComplete(let index): return index.count
+        case .wikilinkTask(let index): return index.count
+        case .blockID(let index): return index.count
+        case .parentTask(let index): return index.count
+        case .projectTaskMove(let index): return index.count
+        }
+    }
 
     func presentation(filter: String) -> CapturePickerPresentation {
         switch self {
@@ -169,6 +184,96 @@ enum CapturePickerIndex {
             return index.actionLine(for: row)
         default:
             return nil
+        }
+    }
+}
+
+/// Immutable source data from which a picker index can be built away from
+/// the main actor. Bob's candidates and the source-specific metadata are the
+/// only values crossing the worker boundary.
+enum CapturePickerIndexRequest: Sendable {
+    case activeTask([CaptureCompletionCandidate])
+    case taskLink([CaptureCompletionCandidate])
+    case taskGoto([CaptureCompletionCandidate], includesClosedTasks: Bool)
+    case noteGoto(
+        [CaptureCompletionCandidate],
+        noteGoto: CaptureCompletionNoteGoto,
+        recentNotePaths: [String]
+    )
+    case dependency([CaptureCompletionCandidate])
+    case blockedTask([CaptureCompletionCandidate])
+    case linksTo([CaptureCompletionCandidate])
+    case linkedFrom([CaptureCompletionCandidate])
+    case taskComplete([CaptureCompletionCandidate])
+    case wikilinkTask([CaptureCompletionCandidate])
+    case blockID(
+        field: CaptureBlockIDField?,
+        candidates: [CaptureCompletionCandidate],
+        route: String,
+        scope: CaptureBlockIDScope,
+        markerLine: Int?
+    )
+    case parentTask([CaptureCompletionCandidate], context: ParentTaskPickerContext)
+    case projectTaskMove([CaptureCompletionCandidate], context: ProjectTaskMovePickerContext)
+
+    func makeIndex() -> CapturePickerIndex {
+        switch self {
+        case .activeTask(let candidates):
+            return .activeTask(ActiveTaskPickerIndex(candidates: candidates))
+        case .taskLink(let candidates):
+            return .taskLink(TaskLinkPickerIndex(candidates: candidates))
+        case .taskGoto(let candidates, let includesClosedTasks):
+            return .taskGoto(
+                TaskLinkPickerIndex(
+                    candidates: candidates,
+                    mode: .taskGoto,
+                    includesClosedTasks: includesClosedTasks
+                )
+            )
+        case .noteGoto(let candidates, let noteGoto, let recentNotePaths):
+            return .noteGoto(
+                NoteGotoPickerIndex(
+                    candidates: candidates,
+                    noteGoto: noteGoto,
+                    recentNotePaths: recentNotePaths
+                )
+            )
+        case .dependency(let candidates):
+            return .dependency(DependencyPickerIndex(candidates: candidates))
+        case .blockedTask(let candidates):
+            return .blockedTask(
+                DependencyPickerIndex(candidates: candidates, direction: .blocks)
+            )
+        case .linksTo(let candidates):
+            return .linksTo(
+                DependencyPickerIndex(candidates: candidates, direction: .linksTo)
+            )
+        case .linkedFrom(let candidates):
+            return .linkedFrom(
+                DependencyPickerIndex(candidates: candidates, direction: .linkedFrom)
+            )
+        case .taskComplete(let candidates):
+            return .taskComplete(TaskCompletePickerIndex(candidates: candidates))
+        case .wikilinkTask(let candidates):
+            return .wikilinkTask(WikilinkTaskPickerIndex(candidates: candidates))
+        case .blockID(let field, let candidates, let route, let scope, let markerLine):
+            return .blockID(
+                BlockIDPickerIndex(
+                    field: field,
+                    candidates: candidates,
+                    route: route,
+                    scope: scope,
+                    markerLine: markerLine
+                )
+            )
+        case .parentTask(let candidates, let context):
+            return .parentTask(
+                ParentTaskPickerIndex(candidates: candidates, context: context)
+            )
+        case .projectTaskMove(let candidates, let context):
+            return .projectTaskMove(
+                ProjectTaskMovePickerIndex(candidates: candidates, context: context)
+            )
         }
     }
 }

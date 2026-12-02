@@ -799,6 +799,7 @@ private struct PendingAnalysisRequest {
     let nextMissingRecordField: Bool
     let debounceNanoseconds: UInt64
     let generation: UInt64
+    let presentationWorkerRevision: UInt64
     let draft: String
     let wrapPostSubmitFirstParse: Bool
     let processClient: BobProcessClient
@@ -806,6 +807,9 @@ private struct PendingAnalysisRequest {
 
 @MainActor
 final class CapturePanelModel: ObservableObject {
+    /// Small lists stay synchronous so field edits publish within the same
+    /// event turn; larger snapshots use the bounded picker worker.
+    static let localPickerFilterCandidateLimit = 80
     private struct PlaceMenuScope: Equatable {
         let context: String?
         let kind: String
@@ -1180,12 +1184,38 @@ final class CapturePanelModel: ObservableObject {
     }
     var picker: CapturePickerState? {
         get { completion.picker }
-        set { completion.picker = newValue }
+        set {
+            let previous = completion.picker
+            let sessionChanged = previous?.source != newValue?.source
+                || previous?.draftSnapshot != newValue?.draftSnapshot
+                || previous?.replacementRange != newValue?.replacementRange
+            if sessionChanged {
+                pickerPreparationRevision &+= 1
+                pickerPresentedFilterText = completion.pickerPresentation == nil
+                    ? nil
+                    : newValue?.filterText
+                if newValue == nil {
+                    pickerIndexBuilder = nil
+                    presentationWorkerRevision &+= 1
+                    let workerRevision = presentationWorkerRevision
+                    Task { [presentationWorker] in
+                        await presentationWorker.cancelPending(
+                            .picker,
+                            before: workerRevision
+                        )
+                    }
+                }
+            }
+            completion.picker = newValue
+        }
     }
     /// Recomputed only when the picker snapshot or the filter text changes.
     var pickerPresentation: CapturePickerPresentation? {
         get { completion.pickerPresentation }
-        set { completion.pickerPresentation = newValue }
+        set {
+            completion.pickerPresentation = newValue
+            pickerPresentedFilterText = newValue == nil ? nil : picker?.filterText
+        }
     }
     var pickerChip: CapturePickerChipState? {
         get { completion.pickerChip }
@@ -1607,6 +1637,11 @@ final class CapturePanelModel: ObservableObject {
     /// Local fuzzy index for the picker's snapshot. Kept private; the view only
     /// sees the derived `pickerPresentation`.
     private var pickerIndex: CapturePickerIndex?
+    private let presentationWorker: CapturePresentationWorker
+    private var pickerPreparationRevision: UInt64 = 0
+    private var presentationWorkerRevision: UInt64 = 0
+    private var pickerIndexBuilder: (@Sendable () -> CapturePickerIndex)?
+    private var pickerPresentedFilterText: String?
     /// True while a Go To `NSWorkspace` open is in flight. Picker keys are
     /// swallowed until the opener reports, so a double Return cannot dispatch
     /// twice.
@@ -2281,7 +2316,8 @@ final class CapturePanelModel: ObservableObject {
         previewUpdatingCueNanoseconds: UInt64 = CapturePreviewHold.cueGraceNanoseconds,
         canceledDraftStash: CanceledDraftStash? = nil,
         savedTemplateShelf: SavedTemplateShelf? = nil,
-        noteGotoOpenLogStore: NoteGotoOpenLogStore? = nil
+        noteGotoOpenLogStore: NoteGotoOpenLogStore? = nil,
+        presentationWorker: CapturePresentationWorker = .shared
     ) {
         self.preview = CapturePreviewPresentationState(
             cueGraceNanoseconds: previewUpdatingCueNanoseconds
@@ -2295,6 +2331,7 @@ final class CapturePanelModel: ObservableObject {
         let savedTemplateShelf = savedTemplateShelf ?? SavedTemplateShelf(processClient: processClient)
         self.savedTemplateShelf = savedTemplateShelf
         self.noteGotoOpenLogStore = noteGotoOpenLogStore
+        self.presentationWorker = presentationWorker
         preview.stateDidChange = { [weak self] state in
             self?.previewStateDidChange(state)
         }
@@ -2559,7 +2596,9 @@ final class CapturePanelModel: ObservableObject {
     }
 
     var selectedPickerRow: CapturePickerRow? {
-        guard let selectedRowID = picker?.selectedRowID else {
+        guard pickerPresentedFilterText == picker?.filterText,
+              let selectedRowID = picker?.selectedRowID
+        else {
             return nil
         }
         return pickerPresentation?.row(id: selectedRowID)
@@ -9912,11 +9951,16 @@ final class CapturePanelModel: ObservableObject {
         budget: Int?
     ) {
         let query = Self.noteGotoPickerQuery(in: draft, range: markerRange, cursor: restoreCursor)
+        let indexRequest = CapturePickerIndexRequest.noteGoto(
+            snapshot.candidates,
+            noteGoto: snapshot.noteGoto,
+            recentNotePaths: snapshot.noteGoto.archived
+                ? []
+                : recentNotePaths(for: snapshot.noteGoto.vaultRoot)
+        )
         presentPicker(
             source: .noteGoto,
-            index: .noteGoto(
-                makeNoteGotoIndex(candidates: snapshot.candidates, noteGoto: snapshot.noteGoto)
-            ),
+            index: indexRequest.makeIndex(),
             candidates: snapshot.candidates,
             warnings: [],
             draft: draft,
@@ -11236,18 +11280,17 @@ final class CapturePanelModel: ObservableObject {
         guard case .blockID(let context) = source else {
             return
         }
-        let index = CapturePickerIndex.blockID(
-            BlockIDPickerIndex(
-                field: completion.blockID,
-                candidates: completion.candidates,
-                route: context.route,
-                scope: context.scope,
-                markerLine: completion.blockID?.markerLine(in: draft)
-            )
-        )
         presentPicker(
             source: source,
-            index: index,
+            index: .blockID(
+                BlockIDPickerIndex(
+                    field: completion.blockID,
+                    candidates: completion.candidates,
+                    route: context.route,
+                    scope: context.scope,
+                    markerLine: completion.blockID?.markerLine(in: draft)
+                )
+            ),
             candidates: completion.candidates,
             warnings: completion.warnings,
             draft: draft,
@@ -11654,11 +11697,16 @@ final class CapturePanelModel: ObservableObject {
                         bobIdentity: processClient.identityToken
                     )
                 }
+                let indexRequest = CapturePickerIndexRequest.noteGoto(
+                    fullCandidates,
+                    noteGoto: fullNoteGoto,
+                    recentNotePaths: fullNoteGoto.archived
+                        ? []
+                        : recentNotePaths(for: fullNoteGoto.vaultRoot)
+                )
                 presentPicker(
                     source: .noteGoto,
-                    index: .noteGoto(
-                        makeNoteGotoIndex(candidates: fullCandidates, noteGoto: fullNoteGoto)
-                    ),
+                    index: indexRequest.makeIndex(),
                     candidates: fullCandidates,
                     warnings: snapshot.warnings,
                     draft: draft,
@@ -11683,9 +11731,16 @@ final class CapturePanelModel: ObservableObject {
                     bobIdentity: processClient.identityToken
                 )
             }
+            let indexRequest = CapturePickerIndexRequest.noteGoto(
+                candidates,
+                noteGoto: noteGoto,
+                recentNotePaths: noteGoto.archived
+                    ? []
+                    : recentNotePaths(for: noteGoto.vaultRoot)
+            )
             presentPicker(
                 source: .noteGoto,
-                index: .noteGoto(makeNoteGotoIndex(candidates: candidates, noteGoto: noteGoto)),
+                index: indexRequest.makeIndex(),
                 candidates: candidates,
                 warnings: completion.warnings,
                 draft: draft,
@@ -11707,9 +11762,16 @@ final class CapturePanelModel: ObservableObject {
                 bobIdentity: processClient.identityToken
             )
         }
+        let indexRequest = CapturePickerIndexRequest.noteGoto(
+            candidates,
+            noteGoto: noteGoto,
+            recentNotePaths: noteGoto.archived
+                ? []
+                : recentNotePaths(for: noteGoto.vaultRoot)
+        )
         presentPicker(
             source: .noteGoto,
-            index: .noteGoto(makeNoteGotoIndex(candidates: candidates, noteGoto: noteGoto)),
+            index: indexRequest.makeIndex(),
             candidates: candidates,
             warnings: completion.warnings,
             draft: draft,
@@ -12676,9 +12738,58 @@ final class CapturePanelModel: ObservableObject {
         return String(draft[queryRange])
     }
 
+    private func pickerIndexRequest(
+        for picker: CapturePickerState
+    ) -> CapturePickerIndexRequest? {
+        let candidates = picker.candidates
+        switch picker.source {
+        case .activeTask:
+            return .activeTask(candidates)
+        case .taskLink:
+            return .taskLink(candidates)
+        case .taskGoto:
+            return .taskGoto(candidates, includesClosedTasks: picker.includesClosedTasks)
+        case .noteGoto:
+            guard let noteGoto = picker.noteGoto else {
+                return nil
+            }
+            return .noteGoto(
+                candidates,
+                noteGoto: noteGoto,
+                recentNotePaths: noteGoto.archived
+                    ? []
+                    : recentNotePaths(for: noteGoto.vaultRoot)
+            )
+        case .dependency:
+            return .dependency(candidates)
+        case .blockedTask:
+            return .blockedTask(candidates)
+        case .linksTo:
+            return .linksTo(candidates)
+        case .linkedFrom:
+            return .linkedFrom(candidates)
+        case .taskComplete:
+            return .taskComplete(candidates)
+        case .wikilinkTask:
+            return .wikilinkTask(candidates)
+        case .blockID(let context):
+            return .blockID(
+                field: context.field,
+                candidates: candidates,
+                route: context.route,
+                scope: context.scope,
+                markerLine: context.field?.markerLine(in: picker.draftSnapshot)
+            )
+        case .parentTask(let context):
+            return .parentTask(candidates, context: context)
+        case .projectTaskMove(let context):
+            return .projectTaskMove(candidates, context: context)
+        }
+    }
+
     func presentPicker(
         source: CapturePickerSource,
-        index: CapturePickerIndex,
+        index: @autoclosure @Sendable () -> CapturePickerIndex,
         candidates: [CaptureCompletionCandidate],
         warnings: [String],
         draft: String,
@@ -12697,6 +12808,8 @@ final class CapturePanelModel: ObservableObject {
         includesArchivedNotes: Bool = false,
         gotoDesiredIncludesArchivedNotes: Bool? = nil,
         preservingBudget: Int? = nil,
+        preservingSelection: Bool = false,
+        preparedStatusText: String? = nil,
         completingSwap: Bool = false
     ) {
         let range = CaptureRange(
@@ -12709,6 +12822,14 @@ final class CapturePanelModel: ObservableObject {
             gotoScopeSwap = nil
         }
         let pickerWasVisible = picker != nil
+        let mountedSelection = picker?.selectedRowID
+        let mountedBudget = picker?.visibleRowBudget
+        let caretAtRequest = collapsedSelectionUTF8Offset()
+        let processIdentity = processClient?.identityToken
+        pickerIndexBuilder = index
+        pickerIndex = nil
+        pickerPresentation = nil
+        pickerPresentedFilterText = nil
         if source == .taskGoto {
             var state = CaptureTaskGotoScopeState()
             state.beginSession(
@@ -12731,11 +12852,6 @@ final class CapturePanelModel: ObservableObject {
         } else {
             gotoArchivedNotesState = nil
         }
-        let indexToken = CaptureSignpost.begin(CaptureSignpost.pickerIndex)
-        let presentation = index.presentation(filter: query)
-        CaptureSignpost.end(indexToken)
-        pickerIndex = index
-        pickerPresentation = presentation
         let markerRange = Self.pickerMarkerHighlightRange(
             source: source,
             replacementRange: range,
@@ -12745,26 +12861,6 @@ final class CapturePanelModel: ObservableObject {
         if case .blockID = source, let marker = markerRange {
             scopeLine = Self.scopeLineNumber(draft: draft, markerStart: marker.start)
         }
-        // A scope swap keeps the panel height (the carried budget) and the
-        // live selection on the same row ID when it survives the refresh;
-        // any other present keeps the existing first-row behavior. The real
-        // swap response carries the mounted budget forward, so the height
-        // never changes even when the new scope would budget differently.
-        let selectedRowID: String? = if opensWithoutSelection {
-            nil
-        } else if completingSwap {
-            CapturePickerNavigation.resolvedSelection(
-                preferred: picker?.selectedRowID,
-                in: presentation.orderedRowIDs
-            )
-        } else {
-            CapturePickerNavigation.first(in: presentation.orderedRowIDs)
-        }
-        let budget: Int = if completingSwap, let mounted = picker?.visibleRowBudget {
-            mounted
-        } else {
-            preservingBudget ?? presentation.visibleRowBudget
-        }
         picker = CapturePickerState(
             source: source,
             draftSnapshot: draft,
@@ -12773,8 +12869,10 @@ final class CapturePanelModel: ObservableObject {
             candidates: candidates,
             warnings: warnings,
             filterText: query,
-            selectedRowID: selectedRowID,
-            visibleRowBudget: budget,
+            selectedRowID: nil,
+            visibleRowBudget: completingSwap
+                ? mountedBudget ?? preservingBudget ?? 4
+                : preservingBudget ?? mountedBudget ?? 4,
             snapshotIsPartial: snapshotIsPartial,
             scopeLineNumber: scopeLine,
             dependencyOwner: dependencyOwner,
@@ -12785,25 +12883,22 @@ final class CapturePanelModel: ObservableObject {
             noteGoto: noteGoto,
             triggerRemovalRange: triggerRemovalRange
         )
+        pickerPreparationRevision &+= 1
+        let preparationRevision = pickerPreparationRevision
+        presentationWorkerRevision &+= 1
+        let workerRevision = presentationWorkerRevision
+        let preparationGeneration = analysisGeneration
         pickerMarkerHighlight = markerRange
         applyPickerMarkerHighlight()
         dismissCompletion(
             preservePendingAliasTip: true,
             preservePresentedAliasTip: pickerWasVisible
         )
-        consumePendingAliasTipOnPickerOpen(
-            draft: draft,
-            range: range,
-            visibleRowBudget: presentation.visibleRowBudget
-        )
         relationFlipAliasOpen = nil
         pickerChip = nil
         editorInputLocked = true
         applyOwnerModeParentStatus(source: source)
         requestFocus(.pickerFilter)
-        if completingSwap {
-            completeGotoScopeSwapIfTarget(source: source, presentation: presentation)
-        }
         // A fresh `/` session (no card mounted, no swap running) fills the
         // warm Notes snapshot in the background so the next continuation
         // renders instantly. Refetches, chip reopens for a mounted card,
@@ -12812,7 +12907,71 @@ final class CapturePanelModel: ObservableObject {
         if source == .taskGoto, !pickerWasVisible, gotoScopeSwap == nil {
             refreshNoteGotoSnapshot()
         }
-        emitKeystrokePaintedIfPending(kind: "picker")
+        Task { [weak self, presentationWorker] in
+            let result = await presentationWorker.preparePicker(
+                makeIndex: index,
+                filter: query,
+                revision: workerRevision
+            )
+            guard let self,
+                  let result,
+                  !Task.isCancelled,
+                  self.pickerPreparationRevision == preparationRevision,
+                  self.analysisGeneration == preparationGeneration,
+                  self.plainDraft == draft,
+                  self.collapsedSelectionUTF8Offset() == caretAtRequest,
+                  self.processClient?.identityToken == processIdentity,
+                  self.picker?.source == source,
+                  self.picker?.draftSnapshot == draft,
+                  self.picker?.replacementRange == range,
+                  self.picker?.filterText == query,
+                  self.picker?.snapshotIsPartial == snapshotIsPartial,
+                  self.picker?.includesClosedTasks == includesClosedTasks,
+                  self.picker?.includesArchivedNotes == includesArchivedNotes,
+                  self.picker?.dependencyOwner == dependencyOwner,
+                  self.picker?.taskCompleteContinuationKeys == taskCompleteContinuationKeys,
+                  self.picker?.taskGotoContinuationKeys == taskGotoContinuationKeys,
+                  self.picker?.noteGoto == noteGoto,
+                  self.picker?.triggerRemovalRange == triggerRemovalRange,
+                  self.picker?.scopeLineNumber == scopeLine
+            else {
+                return
+            }
+            let presentation = result.presentation
+            let selectedRowID: String? = if opensWithoutSelection {
+                nil
+            } else if completingSwap || preservingSelection {
+                CapturePickerNavigation.resolvedSelection(
+                    preferred: mountedSelection,
+                    in: presentation.orderedRowIDs
+                )
+            } else {
+                CapturePickerNavigation.first(in: presentation.orderedRowIDs)
+            }
+            let budget: Int = if completingSwap, let mountedBudget {
+                mountedBudget
+            } else {
+                preservingBudget ?? presentation.visibleRowBudget
+            }
+            self.pickerIndex = result.index
+            self.pickerPresentation = presentation
+            self.pickerPresentedFilterText = query
+            self.pickerIndexBuilder = nil
+            self.picker?.selectedRowID = selectedRowID
+            self.picker?.visibleRowBudget = budget
+            self.consumePendingAliasTipOnPickerOpen(
+                draft: draft,
+                range: range,
+                visibleRowBudget: presentation.visibleRowBudget
+            )
+            if completingSwap {
+                self.completeGotoScopeSwapIfTarget(source: source, presentation: presentation)
+            }
+            if let preparedStatusText {
+                self.announceStatus(preparedStatusText)
+            }
+            self.emitKeystrokePaintedIfPending(kind: "picker")
+        }
     }
 
     /// Toggle archived notes for the current Go To Notes session. Archive
@@ -12829,6 +12988,7 @@ final class CapturePanelModel: ObservableObject {
             return
         }
         gotoArchivedNotesState = state
+        pickerPreparationRevision &+= 1
         let draft = openPicker.draftSnapshot
         let range = openPicker.replacementRange
         if !request.includesArchivedNotes,
@@ -12871,6 +13031,7 @@ final class CapturePanelModel: ObservableObject {
             return
         }
         gotoClosedTasksState = state
+        pickerPreparationRevision &+= 1
         let draft = openPicker.draftSnapshot
         let range = openPicker.replacementRange
         startGotoClosedTasksFetch(
@@ -13019,36 +13180,40 @@ final class CapturePanelModel: ObservableObject {
         _ snapshot: CaptureCompletionResponse,
         state: CaptureTaskGotoScopeState
     ) {
-        guard var openPicker = picker else {
+        guard let openPicker = picker else {
             return
         }
-        let index = TaskLinkPickerIndex(
-            candidates: snapshot.candidates,
-            mode: .taskGoto,
-            includesClosedTasks: state.appliedIncludesClosedTasks
-        )
-        let presentation = index.presentation(filter: openPicker.filterText)
-        let selectedID =
-            openPicker.selectedRowID.flatMap {
-                presentation.rowsByID[$0] == nil ? nil : $0
-            } ?? CapturePickerNavigation.first(in: presentation.orderedRowIDs)
-
-        pickerIndex = .taskGoto(index)
-        pickerPresentation = presentation
-        openPicker.candidates = state.candidates
-        openPicker.warnings = snapshot.warnings
-        openPicker.includesClosedTasks = state.appliedIncludesClosedTasks
-        openPicker.selectedRowID = selectedID
-        openPicker.visibleRowBudget = presentation.visibleRowBudget
-        openPicker.snapshotIsPartial = false
-        picker = openPicker
-
         let countText =
             state.candidates.count == 1
             ? "1 task"
             : "\(state.candidates.count) tasks"
         let scope = state.appliedIncludesClosedTasks ? "completed" : "open"
-        announceStatus("Showing \(scope) tasks, \(countText)")
+        let candidates = state.candidates
+        let includesClosedTasks = state.appliedIncludesClosedTasks
+        let desiredIncludesClosedTasks = state.desiredIncludesClosedTasks
+        presentPicker(
+            source: .taskGoto,
+            index: .taskGoto(
+                TaskLinkPickerIndex(
+                    candidates: candidates,
+                    mode: .taskGoto,
+                    includesClosedTasks: includesClosedTasks
+                )
+            ),
+            candidates: candidates,
+            warnings: snapshot.warnings,
+            draft: openPicker.draftSnapshot,
+            range: openPicker.replacementRange,
+            restoreCursor: openPicker.restoreCursor,
+            query: openPicker.filterText,
+            snapshotIsPartial: false,
+            taskGotoContinuationKeys: openPicker.taskGotoContinuationKeys,
+            includesClosedTasks: includesClosedTasks,
+            gotoDesiredIncludesClosedTasks: desiredIncludesClosedTasks,
+            preservingBudget: openPicker.visibleRowBudget,
+            preservingSelection: true,
+            preparedStatusText: "Showing \(scope) tasks, \(countText)"
+        )
     }
 
     private func startGotoArchivedNotesFetch(
@@ -13225,20 +13390,33 @@ final class CapturePanelModel: ObservableObject {
     }
 
     private func restoreGotoArchivedNotesPresentation(state: CaptureNoteGotoScopeState) {
-        guard var openPicker = picker, openPicker.source == .noteGoto else {
+        guard let openPicker = picker, openPicker.source == .noteGoto else {
             return
         }
         let noteGoto = openPicker.noteGoto ?? CaptureCompletionNoteGoto(vaultRoot: "", listed: 0)
-        let index = makeNoteGotoIndex(candidates: state.candidates, noteGoto: noteGoto)
-        let presentation = index.presentation(filter: openPicker.filterText)
-        pickerIndex = .noteGoto(index)
-        pickerPresentation = presentation
-        openPicker.candidates = state.candidates
-        openPicker.includesArchivedNotes = state.appliedIncludesArchivedNotes
-        openPicker.selectedRowID = CapturePickerNavigation.first(
-            in: presentation.orderedRowIDs
+        let candidates = state.candidates
+        let includesArchivedNotes = state.appliedIncludesArchivedNotes
+        let indexRequest = CapturePickerIndexRequest.noteGoto(
+            candidates,
+            noteGoto: noteGoto,
+            recentNotePaths: noteGoto.archived ? [] : recentNotePaths(for: noteGoto.vaultRoot)
         )
-        picker = openPicker
+        presentPicker(
+            source: .noteGoto,
+            index: indexRequest.makeIndex(),
+            candidates: candidates,
+            warnings: openPicker.warnings,
+            draft: openPicker.draftSnapshot,
+            range: openPicker.replacementRange,
+            restoreCursor: openPicker.restoreCursor,
+            query: openPicker.filterText,
+            snapshotIsPartial: openPicker.snapshotIsPartial,
+            noteGoto: noteGoto,
+            triggerRemovalRange: openPicker.triggerRemovalRange,
+            includesArchivedNotes: includesArchivedNotes,
+            gotoDesiredIncludesArchivedNotes: state.desiredIncludesArchivedNotes,
+            preservingBudget: openPicker.visibleRowBudget
+        )
     }
 
     private func applyGotoArchivedNotesSnapshot(
@@ -13248,7 +13426,7 @@ final class CapturePanelModel: ObservableObject {
         triggerRemovalRange: CaptureRange?,
         state: CaptureNoteGotoScopeState
     ) {
-        guard var openPicker = picker else {
+        guard let openPicker = picker else {
             return
         }
         if !noteGoto.archived {
@@ -13260,36 +13438,37 @@ final class CapturePanelModel: ObservableObject {
                 )
             }
         }
-        let index = makeNoteGotoIndex(candidates: candidates, noteGoto: noteGoto)
-        let presentation = index.presentation(filter: openPicker.filterText)
-        let selectedID =
-            openPicker.selectedRowID.flatMap {
-                presentation.rowsByID[$0] == nil ? nil : $0
-            } ?? CapturePickerNavigation.first(in: presentation.orderedRowIDs)
-
-        pickerIndex = .noteGoto(index)
-        pickerPresentation = presentation
-        openPicker.candidates = state.candidates
-        openPicker.warnings = warnings
-        openPicker.includesArchivedNotes = state.appliedIncludesArchivedNotes
-        openPicker.noteGoto = noteGoto
-        if let triggerRemovalRange {
-            openPicker.triggerRemovalRange = triggerRemovalRange
-        }
-        openPicker.selectedRowID = selectedID
-        openPicker.visibleRowBudget = presentation.visibleRowBudget
-        openPicker.snapshotIsPartial = false
-        picker = openPicker
-
+        let candidates = state.candidates
+        let includesArchivedNotes = state.appliedIncludesArchivedNotes
+        let desiredIncludesArchivedNotes = state.desiredIncludesArchivedNotes
+        let indexRequest = CapturePickerIndexRequest.noteGoto(
+            candidates,
+            noteGoto: noteGoto,
+            recentNotePaths: noteGoto.archived ? [] : recentNotePaths(for: noteGoto.vaultRoot)
+        )
         let countText =
             state.candidates.count == 1
             ? "1 note"
             : "\(state.candidates.count) notes"
-        if state.appliedIncludesArchivedNotes {
-            announceStatus("Showing archived notes, \(countText)")
-        } else {
-            announceStatus("Showing notes, \(countText)")
-        }
+        let scopeText = includesArchivedNotes ? "archived notes" : "notes"
+        presentPicker(
+            source: .noteGoto,
+            index: indexRequest.makeIndex(),
+            candidates: candidates,
+            warnings: warnings,
+            draft: openPicker.draftSnapshot,
+            range: openPicker.replacementRange,
+            restoreCursor: openPicker.restoreCursor,
+            query: openPicker.filterText,
+            snapshotIsPartial: false,
+            noteGoto: noteGoto,
+            triggerRemovalRange: triggerRemovalRange ?? openPicker.triggerRemovalRange,
+            includesArchivedNotes: includesArchivedNotes,
+            gotoDesiredIncludesArchivedNotes: desiredIncludesArchivedNotes,
+            preservingBudget: openPicker.visibleRowBudget,
+            preservingSelection: true,
+            preparedStatusText: "Showing \(scopeText), \(countText)"
+        )
     }
 
     private func applyOwnerModeParentStatus(source: CapturePickerSource) {
@@ -13553,9 +13732,7 @@ final class CapturePanelModel: ObservableObject {
     }
 
     func updatePickerFilter(_ text: String) {
-        guard var updated = picker,
-              let index = pickerIndex
-        else {
+        guard var updated = picker else {
             return
         }
         if updated.filterText != text {
@@ -13575,12 +13752,96 @@ final class CapturePanelModel: ObservableObject {
             commitBlockIDTypeThrough(id: split.id, remainder: split.remainder)
             return
         }
+        if let index = pickerIndex,
+           index.count <= Self.localPickerFilterCandidateLimit
+        {
+            updated.filterText = text
+            let presentation = index.presentation(filter: text)
+            updated.selectedRowID = CapturePickerNavigation.first(
+                in: presentation.orderedRowIDs
+            )
+            announceBlockIDAvailabilityIfChanged(state: &updated, presentation: presentation)
+            picker = updated
+            pickerPresentation = presentation
+            pickerPresentedFilterText = text
+            return
+        }
         updated.filterText = text
-        let presentation = index.presentation(filter: text)
-        updated.selectedRowID = CapturePickerNavigation.first(in: presentation.orderedRowIDs)
-        announceBlockIDAvailabilityIfChanged(state: &updated, presentation: presentation)
+        updated.selectedRowID = nil
         picker = updated
-        pickerPresentation = presentation
+        pickerPresentation = nil
+        pickerPresentedFilterText = nil
+
+        pickerPreparationRevision &+= 1
+        let preparationRevision = pickerPreparationRevision
+        presentationWorkerRevision &+= 1
+        let workerRevision = presentationWorkerRevision
+        let preparationGeneration = analysisGeneration
+        let caretAtRequest = collapsedSelectionUTF8Offset()
+        let draft = updated.draftSnapshot
+        let source = updated.source
+        let processIdentity = processClient?.identityToken
+        let index = pickerIndex
+        let makeIndex = pickerIndexBuilder
+        guard index != nil || makeIndex != nil else {
+            return
+        }
+        Task { [weak self, presentationWorker] in
+            let result: PreparedCapturePicker?
+            if let index {
+                result = await presentationWorker.preparePicker(
+                    index: index,
+                    filter: text,
+                    revision: workerRevision
+                )
+            } else if let makeIndex {
+                result = await presentationWorker.preparePicker(
+                    makeIndex: makeIndex,
+                    filter: text,
+                    revision: workerRevision
+                )
+            } else {
+                result = nil
+            }
+            guard let self,
+                  let result,
+                  !Task.isCancelled,
+                  self.pickerPreparationRevision == preparationRevision,
+                  self.analysisGeneration == preparationGeneration,
+                  self.plainDraft == draft,
+                  self.collapsedSelectionUTF8Offset() == caretAtRequest,
+                  self.processClient?.identityToken == processIdentity,
+                  self.picker?.source == source,
+                  self.picker?.draftSnapshot == draft,
+                  self.picker?.replacementRange == updated.replacementRange,
+                  self.picker?.filterText == text,
+                  self.picker?.snapshotIsPartial == updated.snapshotIsPartial,
+                  self.picker?.includesClosedTasks == updated.includesClosedTasks,
+                  self.picker?.includesArchivedNotes == updated.includesArchivedNotes,
+                  self.picker?.dependencyOwner == updated.dependencyOwner,
+                  self.picker?.taskCompleteContinuationKeys == updated.taskCompleteContinuationKeys,
+                  self.picker?.taskGotoContinuationKeys == updated.taskGotoContinuationKeys,
+                  self.picker?.noteGoto == updated.noteGoto,
+                  self.picker?.triggerRemovalRange == updated.triggerRemovalRange,
+                  self.picker?.scopeLineNumber == updated.scopeLineNumber
+            else {
+                return
+            }
+            self.pickerIndex = result.index
+            self.pickerPresentation = result.presentation
+            self.pickerPresentedFilterText = text
+            self.pickerIndexBuilder = nil
+            self.picker?.selectedRowID = CapturePickerNavigation.first(
+                in: result.presentation.orderedRowIDs
+            )
+            if var latest = self.picker {
+                self.announceBlockIDAvailabilityIfChanged(
+                    state: &latest,
+                    presentation: result.presentation
+                )
+                self.picker = latest
+            }
+        }
     }
 
     /// Announces New ID availability only when its category changes, so typing
@@ -13773,6 +14034,7 @@ final class CapturePanelModel: ObservableObject {
 
     func selectPickerRow(id: String) {
         guard picker != nil,
+              pickerPresentedFilterText == picker?.filterText,
               let presentation = pickerPresentation,
               presentation.orderedRowIDs.contains(id)
         else {
@@ -13879,6 +14141,9 @@ final class CapturePanelModel: ObservableObject {
     }
 
     private func acceptPickerRow(id: String, followUp: CaptureTaskLinkFollowUp) {
+        guard pickerPresentedFilterText == picker?.filterText else {
+            return
+        }
         if picker?.source == .taskGoto {
             acceptTaskGotoRow(id: id)
             return
@@ -14459,6 +14724,9 @@ final class CapturePanelModel: ObservableObject {
     /// shows the start before Return captures. Only the task-link source maps
     /// here; other sources keep Shift-Return consumed.
     func acceptPickerRowAndStart(id: String) {
+        guard pickerPresentedFilterText == picker?.filterText else {
+            return
+        }
         guard let picker = picker,
               picker.source == .taskLink
         else {
@@ -14505,6 +14773,9 @@ final class CapturePanelModel: ObservableObject {
     /// "Already in this draft". The move picker also maps here: it inserts
     /// the ID plus Bob's continuation (for example `"\n- ^"`).
     func acceptPickerRowAndContinue(id: String) {
+        guard pickerPresentedFilterText == picker?.filterText else {
+            return
+        }
         if case .parentTask = picker?.source {
             acceptParentTaskRowAndContinue(id: id)
             return
@@ -15206,11 +15477,14 @@ final class CapturePanelModel: ObservableObject {
                 announceStatus("Update bob to search notes")
                 return
             }
+            let indexRequest = CapturePickerIndexRequest.noteGoto(
+                chip.candidates,
+                noteGoto: noteGoto,
+                recentNotePaths: noteGoto.archived ? [] : recentNotePaths(for: noteGoto.vaultRoot)
+            )
             presentPicker(
                 source: .noteGoto,
-                index: .noteGoto(
-                    makeNoteGotoIndex(candidates: chip.candidates, noteGoto: noteGoto)
-                ),
+                index: indexRequest.makeIndex(),
                 candidates: chip.candidates,
                 warnings: chip.warnings,
                 draft: draft,
@@ -15337,11 +15611,16 @@ final class CapturePanelModel: ObservableObject {
                             return
                         }
                         let candidates = snapshot.candidates
+                        let indexRequest = CapturePickerIndexRequest.noteGoto(
+                            candidates,
+                            noteGoto: noteGoto,
+                            recentNotePaths: noteGoto.archived
+                                ? []
+                                : self.recentNotePaths(for: noteGoto.vaultRoot)
+                        )
                         self.presentPicker(
                             source: .noteGoto,
-                            index: .noteGoto(
-                                makeNoteGotoIndex(candidates: candidates, noteGoto: noteGoto)
-                            ),
+                            index: indexRequest.makeIndex(),
                             candidates: candidates,
                             warnings: snapshot.warnings,
                             draft: draft,
@@ -15605,107 +15884,44 @@ final class CapturePanelModel: ObservableObject {
     /// Suffix-only states such as `@sase:x#` (`pomodoro_name` without a
     /// `pomodoro_start` object) keep today's behavior.
     static func pickerNeed(in parse: CaptureParseResponse) -> CapturePickerNeed? {
-        let itemNeeds = parse.items.flatMap { $0.needs }
-        func needs(_ need: String) -> Bool {
-            parse.needs.contains(need) || itemNeeds.contains(need)
-        }
-        let hasTransferSource = parse.spans.contains { $0.kind == "transfer_source" }
-        if needs("active_task") {
-            return .activeTask
-        }
-        if needs("task_link") {
-            return .taskLink
-        }
-        if needs("task_goto") {
-            return .taskGoto
-        }
-        if needs("note_goto") {
-            return .noteGoto
-        }
-        if needs("merge_in_source") {
-            return .mergeInSource
-        }
-        if needs("task_parent") {
-            return .taskParent
-        }
-        if needs("task_dependency") {
-            return .dependency
-        }
-        if needs("blocked_task") {
-            return .blockedTask
-        }
-        if needs("relation_target") || needs("relation_to") || needs("relation_from") {
-            return .relationTarget
-        }
-        if needs("relation_label") {
-            return .relationLabel
-        }
-        if needs("task_complete") {
-            return .taskComplete
-        }
-        if needs("wikilink_task") {
-            return .wikilinkTask
-        }
-        if needs("dependency_target") {
-            return .dependencyTarget
-        }
-        if needs("pomodoro_id") {
-            return .pomodoroID
-        }
-        if needs("pomodoro_split_type") {
-            return .pomodoroSplitType
-        }
-        if needs("pomodoro_merge_dest") {
-            return .pomodoroMergeDestination
-        }
-        // Transfer destination needs run Bob's read-only dry run so the panel
-        // can show resolved sources and destination forms. Ordinary block-ID
-        // and section pickers retain their existing quiet behavior.
-        if needs("block_id"), !hasTransferSource {
-            return .blockID
-        }
-        if needs("project_task_move") {
-            return .projectTaskMove
-        }
-        if needs("template_row") {
-            return .templateRow
-        }
-        // A lone `@file` or `@file#section` header has no bullet to file yet:
-        // a state to finish, not a refusal to flash.
-        if needs("list_item") {
-            return .listItem
-        }
-        // An unterminated quoted section selector (`@route#"…`) is an
-        // editing state with a `section` need, never a mistake: keep the
-        // preview calm like `list_item`, never a flashed refusal.
-        if needs("section"), !hasTransferSource {
-            return .section
-        }
-        // A `=<X>#` draft (or chain token) is `incomplete` with a
-        // `pomodoro_name` need and a partial `pomodoro_start` spec. It keeps
-        // the completion list open while the preview stays calm. An `x=#`
-        // past draft is the same calm state with a partial `pomodoro_past`
-        // spec; Bob's `pomodoro_past_name` menu applies where the name menu does.
-        let scopes: [(mode: String, needs: [String], hasStart: Bool, hasPast: Bool)] =
-            if parse.items.isEmpty {
-                [(
-                    parse.mode,
-                    parse.needs,
-                    parse.pomodoroStart != nil,
-                    parse.pomodoroPast != nil
-                )]
-            } else {
-                parse.items.map {
-                    ($0.mode, $0.needs, $0.pomodoroStart != nil, $0.pomodoroPast != nil)
-                }
+        let input = parsePresentationInput(parse)
+        return CapturePickerNeedRules.resolve(
+            needs: input.needs,
+            itemNeeds: input.itemNeeds,
+            hasTransferSource: input.hasTransferSource,
+            scopes: input.scopes
+        )
+    }
+
+    private static func parsePresentationInput(
+        _ parse: CaptureParseResponse
+    ) -> CaptureParsePresentationInput {
+        let scopes: [IncompleteParseScope]
+        if parse.items.isEmpty {
+            scopes = [
+                IncompleteParseScope(
+                    mode: parse.mode,
+                    needs: parse.needs,
+                    hasStart: parse.pomodoroStart != nil,
+                    hasPast: parse.pomodoroPast != nil
+                )
+            ]
+        } else {
+            scopes = parse.items.map {
+                IncompleteParseScope(
+                    mode: $0.mode,
+                    needs: $0.needs,
+                    hasStart: $0.pomodoroStart != nil,
+                    hasPast: $0.pomodoroPast != nil
+                )
             }
-        if scopes.contains(where: {
-            $0.mode == "incomplete" && $0.needs.contains("pomodoro_name")
-                && ($0.hasStart || $0.hasPast)
-        }) {
-            return .pomodoroStart
         }
-        return nil
+        return CaptureParsePresentationInput(
+            needs: parse.needs,
+            itemNeeds: parse.items.map(\.needs),
+            hasTransferSource: parse.spans.contains { $0.kind == "transfer_source" },
+            scopes: scopes
+        )
     }
 
     private func applyQuietIncompletePicker(_ need: CapturePickerNeed, parse: CaptureParseResponse) {
@@ -16778,60 +16994,30 @@ final class CapturePanelModel: ObservableObject {
             // without a refetch.
             clearTaskIDPrompt()
             selectedCompletionIndex = prompt.selectedCompletionIndex
-            let index: CapturePickerIndex
-            switch returnPicker.source {
-            case .dependency:
-                index = .dependency(DependencyPickerIndex(candidates: returnPicker.candidates))
-            case .blockedTask:
-                index = .blockedTask(
-                    DependencyPickerIndex(candidates: returnPicker.candidates, direction: .blocks)
-                )
-            case .linksTo:
-                index = .linksTo(
-                    DependencyPickerIndex(candidates: returnPicker.candidates, direction: .linksTo)
-                )
-            case .linkedFrom:
-                index = .linkedFrom(
-                    DependencyPickerIndex(candidates: returnPicker.candidates, direction: .linkedFrom)
-                )
-            case .taskLink:
-                index = .taskLink(TaskLinkPickerIndex(candidates: returnPicker.candidates))
-            case .taskGoto:
-                index = .taskGoto(
-                    TaskLinkPickerIndex(candidates: returnPicker.candidates, mode: .taskGoto)
-                )
-            case .noteGoto:
+            guard let indexRequest = pickerIndexRequest(for: returnPicker) else {
                 return
-            case .taskComplete:
-                index = .taskComplete(TaskCompletePickerIndex(candidates: returnPicker.candidates))
-            case .wikilinkTask(_):
-                index = .wikilinkTask(WikilinkTaskPickerIndex(candidates: returnPicker.candidates))
-            case .activeTask:
-                index = .activeTask(ActiveTaskPickerIndex(candidates: returnPicker.candidates))
-            case .blockID:
-                index = .taskLink(TaskLinkPickerIndex(candidates: returnPicker.candidates))
-            case .parentTask(let context):
-                index = .parentTask(
-                    ParentTaskPickerIndex(candidates: returnPicker.candidates, context: context)
-                )
-            case .projectTaskMove(let context):
-                index = .projectTaskMove(
-                    ProjectTaskMovePickerIndex(candidates: returnPicker.candidates, context: context)
-                )
             }
-            let presentation = index.presentation(filter: returnPicker.filterText)
-            pickerIndex = index
-            pickerPresentation = presentation
-            picker = returnPicker
-            pickerMarkerHighlight = Self.pickerMarkerHighlightRange(
+            presentPicker(
                 source: returnPicker.source,
-                replacementRange: returnPicker.replacementRange,
-                markerRange: Self.blockIDMarkerRange(for: returnPicker.source)
+                index: indexRequest.makeIndex(),
+                candidates: returnPicker.candidates,
+                warnings: returnPicker.warnings,
+                draft: returnPicker.draftSnapshot,
+                range: returnPicker.replacementRange,
+                restoreCursor: returnPicker.restoreCursor,
+                query: returnPicker.filterText,
+                snapshotIsPartial: returnPicker.snapshotIsPartial,
+                dependencyOwner: returnPicker.dependencyOwner,
+                taskCompleteContinuationKeys: returnPicker.taskCompleteContinuationKeys,
+                taskGotoContinuationKeys: returnPicker.taskGotoContinuationKeys,
+                noteGoto: returnPicker.noteGoto,
+                triggerRemovalRange: returnPicker.triggerRemovalRange,
+                opensWithoutSelection: returnPicker.selectedRowID == nil,
+                includesClosedTasks: returnPicker.includesClosedTasks,
+                includesArchivedNotes: returnPicker.includesArchivedNotes,
+                preservingBudget: returnPicker.visibleRowBudget,
+                preservingSelection: true
             )
-            applyPickerMarkerHighlight()
-            dismissCompletion()
-            pickerChip = nil
-            editorInputLocked = true
             if case .parentTask(let context) = returnPicker.source {
                 if context.mergeInTargetTitle != nil {
                     statusText = CapturePickerNeed.mergeInSource.statusText
@@ -16855,7 +17041,6 @@ final class CapturePanelModel: ObservableObject {
             } else {
                 statusText = "Pick any open task — press Tab to browse"
             }
-            requestFocus(.pickerFilter)
             return
         }
         clearTaskIDPrompt()
@@ -18939,36 +19124,30 @@ final class CapturePanelModel: ObservableObject {
                 returnPicker.draftSnapshot,
                 cursor: returnPicker.restoreCursor
             )
-            let direction: DependencyPickerDirection =
-                returnPicker.source == .linkedFrom ? .linkedFrom : .linksTo
-            let index: CapturePickerIndex =
-                direction == .linkedFrom
-                ? .linkedFrom(
-                    DependencyPickerIndex(
-                        candidates: returnPicker.candidates,
-                        direction: .linkedFrom
-                    )
-                )
-                : .linksTo(
-                    DependencyPickerIndex(
-                        candidates: returnPicker.candidates,
-                        direction: .linksTo
-                    )
-                )
-            let presentation = index.presentation(filter: returnPicker.filterText)
-            pickerIndex = index
-            pickerPresentation = presentation
-            picker = returnPicker
-            pickerMarkerHighlight = Self.pickerMarkerHighlightRange(
+            guard let indexRequest = pickerIndexRequest(for: returnPicker) else {
+                return
+            }
+            presentPicker(
                 source: returnPicker.source,
-                replacementRange: returnPicker.replacementRange,
-                markerRange: nil
+                index: indexRequest.makeIndex(),
+                candidates: returnPicker.candidates,
+                warnings: returnPicker.warnings,
+                draft: returnPicker.draftSnapshot,
+                range: returnPicker.replacementRange,
+                restoreCursor: returnPicker.restoreCursor,
+                query: returnPicker.filterText,
+                snapshotIsPartial: returnPicker.snapshotIsPartial,
+                dependencyOwner: returnPicker.dependencyOwner,
+                taskCompleteContinuationKeys: returnPicker.taskCompleteContinuationKeys,
+                taskGotoContinuationKeys: returnPicker.taskGotoContinuationKeys,
+                noteGoto: returnPicker.noteGoto,
+                triggerRemovalRange: returnPicker.triggerRemovalRange,
+                opensWithoutSelection: returnPicker.selectedRowID == nil,
+                includesClosedTasks: returnPicker.includesClosedTasks,
+                includesArchivedNotes: returnPicker.includesArchivedNotes,
+                preservingBudget: returnPicker.visibleRowBudget,
+                preservingSelection: true
             )
-            applyPickerMarkerHighlight()
-            dismissCompletion()
-            pickerChip = nil
-            editorInputLocked = true
-            requestFocus(.pickerFilter)
             statusText = CapturePickerNeed.relationTarget.statusText
         } else {
             if stringRange(in: plainDraft, start: restoreCursor, end: restoreCursor) != nil {
@@ -22455,6 +22634,12 @@ final class CapturePanelModel: ObservableObject {
 
         analysisGeneration &+= 1
         let generation = analysisGeneration
+        presentationWorkerRevision &+= 1
+        let workerRevision = presentationWorkerRevision
+        Task { [presentationWorker] in
+            await presentationWorker.cancelPending(.analysis, before: workerRevision)
+            await presentationWorker.cancelPending(.picker, before: workerRevision)
+        }
         pendingKeystrokePaintGeneration = generation
         CaptureSignpost.keystrokeScheduled(generation: generation)
         mergeInPendingRevision = nil
@@ -22492,6 +22677,7 @@ final class CapturePanelModel: ObservableObject {
             nextMissingRecordField: nextMissingRecordField,
             debounceNanoseconds: debounceNanoseconds,
             generation: generation,
+            presentationWorkerRevision: workerRevision,
             draft: draft,
             wrapPostSubmitFirstParse: wrapPostSubmitFirstParse,
             processClient: processClient
@@ -22515,6 +22701,7 @@ final class CapturePanelModel: ObservableObject {
                 let processClient = request.processClient
                 let draft = request.draft
                 let generation = request.generation
+                let workerRevision = request.presentationWorkerRevision
                 let cursorUTF8Offset = request.cursorUTF8Offset
                 let requestCompletion = request.requestCompletion
                 let trigger = request.trigger
@@ -22567,7 +22754,15 @@ final class CapturePanelModel: ObservableObject {
                     }
                     try Task.checkCancellation()
 
-                    let pickerNeeded = Self.pickerNeed(in: parse)
+                    let parseInput = Self.parsePresentationInput(parse)
+                    guard let parsePresentation = await self?.presentationWorker.prepareParse(
+                        input: parseInput,
+                        revision: workerRevision
+                    ) else {
+                        continue
+                    }
+                    try Task.checkCancellation()
+                    let pickerNeeded = parsePresentation.pickerNeed
                     let caretGotoIsPresent = parse.mode == "task_goto" && parse.goto != nil
                     // A dangling `,`/`!` is an editing state, not a mistake: the
                     // picker needs keep precedence, otherwise the live preview
@@ -25554,6 +25749,11 @@ final class CapturePanelModel: ObservableObject {
 
     private func invalidateAnalysis() {
         analysisGeneration &+= 1
+        presentationWorkerRevision &+= 1
+        let workerRevision = presentationWorkerRevision
+        Task { [presentationWorker] in
+            await presentationWorker.cancelPendingWork(before: workerRevision)
+        }
         pendingAnalysis = nil
         analysisTask?.cancel()
         analysisTask = nil
