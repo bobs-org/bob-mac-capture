@@ -12,32 +12,29 @@ Transfer cards: [Task transfers](capture-transfers.md).
 
 ## Start overrides
 
-A `=` override restart or swap previews on the same start card with an orange
-  warning banner as the first row, reworded titles, status, badges, footer
-  action, and notifications, built only from Bob's additive
-  `pomodoro_start.override` object (`action` restart/swap, leftover `"start"`
-  as a plain start, `ledger` kept/fresh, `previous` including `overdue`,
-  `demoted`, `close_first`). An older Bob that omits the object, or an unknown
-  override action, decodes as a plain `=` start; the app never computes ledger
-  ranges itself. The footer's primary Return tints orange whenever the
-  on-screen preview contains an override. An override commits only after its
-  warning was on screen: every real submit passes hidden `--refuse-override`
-  unless that preview belongs to this exact draft, analysis generation, and
-  bob client and shows the override. A `pomodoro_override_refused` answer
-  keeps the draft, re-previews, and asks for Return again; a flag rejection
-  retries without it per the [protocol gate](protocol.md#timeouts-and-guards).
+A `=` restart or swap previews on the same start card with an orange banner
+  first, reworded titles, status, badges, footer, and notifications, from Bob's
+  additive `pomodoro_start.override` (`action` restart/swap, leftover `"start"`
+  as plain start, `ledger` kept/fresh, `previous` with `overdue`, `demoted`,
+  `close_first`). Without the object, or with an unknown action, it decodes as
+  plain `=` start; the app never computes ledger ranges. Return tints orange
+  whenever the preview contains an override. An override commits only after its
+  warning showed: every submit passes hidden `--refuse-override` unless that
+  preview belongs to this draft and shows the override. A
+  `pomodoro_override_refused` answer keeps the draft, re-previews, and asks for
+  Return again; a flag rejection retries without it per the
+  [protocol gate](protocol.md#timeouts-and-guards).
 
 ## Email task closes
 
-With `mail_close`, the first row is a banner and Return tints orange in
-  warning. Guarded submits keep the draft on the card; `Y` resubmits. Older Bob
-  omits it.
+With `mail_close`, the first row is a banner and Return tints orange.
+  Guarded submits keep the draft; `Y` resubmits. Older Bob omits it.
 
 ## Calendar-aware start previews
 
-Bob supplies buffered MEET runs, far-run warnings, event-conflict fit
-drafts, and a start-card `pomodoro_starts_during_event` orange banner.
-Both cards show `pomodoro_clock_mixed` in orange and VoiceOver.
+Bob supplies buffered MEET runs, far-run warnings, event-conflict fits,
+  and a `pomodoro_starts_during_event` banner. Both cards show
+  `pomodoro_clock_mixed` in orange and VoiceOver.
 
 ## Templates
 
@@ -48,155 +45,134 @@ Templates: [Saved templates](saved-templates.md).
 ## Live preview
 
 Live preview calls `bob capture --dry-run [--no-clip] --format json -- <draft>`,
-  omitting `--no-clip` only when the accepted `capture-parse` reported a clip
-  `directive` span on a compatible grammar; a bare `%`, escaped or literal
-  `%c`, a stale span, or an incompatible grammar keeps `--no-clip`
-  (counter behavior in [panel](capture-panel.md#live-preview-and-clipboard-semantics)). Template previews show a `Template · N rows` capsule beside the
-  capture count. When Bob reports the `template_row` need, the panel keeps the
-  preview calm and shows Bob's `template_missing_rows` message. Non-info
-  template diagnostics underline the matching typed text.
+  omitting `--no-clip` only when `capture-parse` reported a clip `directive`
+  span on a compatible grammar; a bare `%`, escaped `%c`, a stale span, or an
+  incompatible grammar keeps `--no-clip` (counter behavior in
+  [panel](capture-panel.md#live-preview-and-clipboard-semantics)). Templates show
+  a `Template · N rows` capsule. On `template_row`, the panel shows Bob's
+  `template_missing_rows` message. Non-info diagnostics underline the typed text.
 
-Showing the panel refreshes previews. With a clip-directive parse, pasteboard
-  changes trigger debounced previews. Polling stops on hide, focus loss, draft
-  removal, or lapsed evidence. Past previews refresh every five minutes.
-  Refreshes never write; failures show refusals.
+Showing the panel refreshes previews. With a clip parse, pasteboard changes
+  trigger debounced previews. Polling stops on hide, focus loss, draft removal,
+  or lapsed evidence. Past previews refresh every five minutes. Refreshes never
+  write; failures show refusals.
 
-Submit passes Bob's `clip_sha256` from the preview of the same draft and
-  executable as hidden `--expect-clip-sha256`, so the capture files exactly the
-  clipboard you previewed. A preview without `clip_sha256` (no clipboard read,
-  or an older Bob) submits without it. If the clipboard changed since the
-  preview, Bob refuses `clip_changed` and writes nothing: the panel stays open
-  with the draft intact, refreshes the preview, and shows a quiet notice,
-  "Clipboard changed since the preview — review and capture again", until
+Submit passes the preview's `clip_sha256` as hidden `--expect-clip-sha256`,
+  so the capture files exactly the previewed clipboard. Without `clip_sha256`
+  it submits without it. On a clipboard change, Bob refuses `clip_changed`
+  and writes nothing: the panel stays open, refreshes, and shows
+  "Clipboard changed since the preview — review and capture again" until
   the draft changes or the next submit.
 
 ## Clip card
 
-Each `%c` item renders its own Clip card beneath its preview card, built only
-  from that item's `clip` and `clips[]` objects: a kind header, Bob's exact
-  child lines, the snippet destination, one summary row per attachment, and
-  entry dividers for `%c<N>` history. When Bob reports `clips[]`, the header
-  names where the clip lands with Bob's `target` label verbatim
-  (`Clipboard · 1 image → under “Fix issue”`); the Mac never derives a
-  destination. Several `%c` lines on one item share one grouped card
-  (`Clipboard · 2 places`) listing each target with its count
-  (`1 line → under “detail”`). Thumbnails and video posters dedupe by Bob's
-  saved path, so a file several sites share shows once. When the item's
-  `preview_rows` stack is on screen with `clip` rows, or a task, Pomodoro, or
-  section block row names the item in its `clip` provenance, the card keeps
-  the header, destinations, snippet destination, media, and history dividers
-  but drops the text list the rows already show. An older Bob without
-  `clips[]` keeps today's headers and lines. The header counts files, then
-  images, then videos (`1 image · 1 video`) from Bob's `kind`. Readable images get a thumbnail;
-  `kind: "video"` rows get a cancellable cached poster with a play glyph and
-  duration badge. Summaries append `size_bytes` in Bob's one-decimal binary
-  units when present (`vid/x.mp4 · video · 242.8 KiB`). A history
-  card names the manager Bob read and appends each entry's age and app
-  (`command` for a history command, verbatim otherwise); without
-  `clip.history` it keeps the header and dividers. A missing or unreadable
-  image or video source keeps its summary row. Unknown structured capture
-  warnings (for example `attachment_large`) render Bob's `message`. A `clip`
-  Bob did not read (`status: "not_read"`) shows a quiet placeholder. Clip
-  lines never enter a task block; dedup matches them through the item's
-  verbatim `previewBlockLines` (Bob's `preview_rows` when present, else the
-  stitched stack).
+Each `%c` item renders its own Clip card from that item's `clip` and `clips[]`:
+  a kind header, Bob's exact child lines, the snippet destination, one row per
+  attachment, and entry dividers for `%c<N>` history. With `clips[]`, the header
+  names the destination with Bob's `target` verbatim
+  (`Clipboard · 1 image → under “Fix issue”`); the Mac never derives one.
+  Several `%c` lines share one grouped card (`Clipboard · 2 places`) listing
+  each target with its count (`1 line → under “detail”`). Thumbnails and posters
+  dedupe by Bob's saved path, so a shared file shows once. When `preview_rows`
+  or a task, Pomodoro, or section block row already shows the text via `clip`
+  provenance, the card keeps header, destinations, snippet, media, and dividers
+  but drops the repeated text. Without `clips[]` it keeps headers and
+  lines. The header counts files, images, videos (`1 image · 1 video`) from
+  `kind`. Images get a thumbnail; `kind: "video"` rows get a cached poster with
+  play glyph and duration. Summaries append `size_bytes` in Bob's binary units
+  when present (`vid/x.mp4 · video · 242.8 KiB`). History cards name the manager
+  Bob read plus each entry's age and app (`command` for a command, verbatim
+  otherwise); without `clip.history` they keep header and dividers. Missing
+  sources keep their row. Unknown warnings (for example `attachment_large`)
+  render Bob's `message`. Unread `clip` (`status: "not_read"`) shows a placeholder.
+  Clip lines never enter a task block; dedup matches them through
+  `previewBlockLines` (`preview_rows` when present, else the stitched stack).
 
-A coded Bob refusal (a preview or submit failure carrying Bob's `code`) shows
+A coded Bob refusal (a preview or submit failure with Bob's `code`) shows
   once, in the preview pane, with Copy Diagnostic and no Retry; codeless
-  transport and I/O failures keep the red block with Retry.
+  failures keep the red block with Retry.
 
 ## Record Card
 
 A record draft occupies the picker-card slot. Header: Bob's emoji, title,
 path, note count (`+N notes` on an `@dir/stem` update). Rows keep labels
-and Bob's state: set choices show Bob's display, else capsules. Value
-lists accept candidates and keep the selected row visible. Unset optionals hide
-under More, which expands automatically while one of those fields is active,
-so an empty `key:: ` shows its value list. More stays open while that field is
-active; moving the caret away folds it again unless you explicitly expanded it.
-An update card shows Bob's current values and each changed
-field as `before → after` with the same VoiceOver text. Existing-record
-`record_target` rows use the generic completion list with status plus up
-to two field values (for example `Ninja Sushi — Liked · Sushi · Clark`).
+and Bob's state: set choices show Bob's display, else capsules. Value lists
+accept candidates and keep the selected row visible. Unset optionals hide
+under More, which auto-expands while one of those fields is active. An update
+card shows current values and each changed field as `before → after` with the
+same VoiceOver text. `record_target` rows use the generic list with status
+plus up to two values (for example `Ninja Sushi — Liked · Sushi · Clark`).
 
 Editor assists replace the card: completion lists, pickers, reopen chips,
 and Add block ID, relation-label, or Pomodoro-name prompts. In titles and
 note bullets, `[[` completes notes/headings/blocks; `((` opens the Task
 Wikilink picker, including Add block ID for ID-less tasks. Accepting or
 dismissing restores the unsaved card; canceling a picker leaves its reopen
-chip until dismissed. Lists stay mounted during refresh. Record field
-values retain their menus.
+chip until dismissed. Lists stay mounted during refresh. Field values keep
+their menus.
 
 Type emoji replaces the `@` and never enters the draft. Footer red is
 refusals and diagnostics.
 
-A committed record uses Bob's per-item `record_note` summary, not the
-cleared editor: headline `emoji new label  destination` (for example
+A committed record uses Bob's `record_note` summary, not the cleared editor:
+headline `emoji new label  destination` (for example
 `🍽️ new restaurant  Restaurants · body` for album-backed records, else the
-path as before), the album destination caption with the path kept in the
-accessibility label, ordered nonempty property
-displays (`with` prefixes `companions`), and note count (`no notes`,
+path), the album caption with the path in the accessibility label, ordered
+nonempty displays (`with` prefixes `companions`), and note count (`no notes`,
 `1 note`, `N notes`). Defaults carry a `default` badge; values without a
-display fall back to canonical form; absent optionals stay out. Exact
-Markdown comes from the matching `note_files` entry (paired by
-path/action, each consumed once), including YAML, indentation, Unicode,
-blanks, and the trailing newline. An update preview shows only properties
-whose before display differs from the after (`before → after`), omits an
-empty sheet, and renders changed `note_files[].lines` with `+` /
-`~` / `−` gutters, skipping blank spacer rows
+display fall back to canonical form; absent optionals stay out. Exact Markdown
+comes from the matching `note_files` entry (paired by path/action, each used
+once), including YAML, indentation, Unicode, blanks, and trailing newline. An
+update preview shows only properties whose before differs from after
+(`before → after`), omits an empty sheet, and renders changed
+`note_files[].lines` with `+` / `~` / `−` gutters, skipping blank spacers
 (or **No changes**). Without `lines`, today's body stays.
-**View Markdown** still shows the exact bytes. While the
-Record Card is open, a live matching update adds a display-only
-**Changes** section (up to three non-blank lines, then `+N more`; VoiceOver
-`Changes, N lines`) between the rows and the footer; loading, stale, or
+**View Markdown** shows the exact bytes. While open, a live matching update
+adds a display-only **Changes** section (up to three lines, then `+N more`;
+VoiceOver `Changes, N lines`) between rows and footer; loading, stale, or
 empty diffs stay hidden. An incomplete record refuses inline with Bob's
-message, missing/invalid field details, and a selectable copyable draft
-that is never applied; mixed captures keep the other items. A bare album
-route (`Blaze @eat`) refuses as a teaching footer with Bob's text and a
-one-key `@eat/` rewrite button: no red callout, no Retry, and no
-preview-pane duplicate. The rewrite offer lives only while the parse
-still describes the draft. JSON names
-and older-Bob fallbacks are in [Protocol](protocol.md#compatibility).
+message, field details, and a copyable draft that is never applied; mixed
+captures keep the other items. A bare album route (`Blaze @eat`) refuses as a
+teaching footer with Bob's text and a one-key `@eat/` rewrite button: no red
+callout, no Retry, no preview-pane duplicate. The offer lives only while the
+parse still describes the draft. JSON names and older-Bob fallbacks are in
+[Protocol](protocol.md#compatibility).
 
 ## Notebook notes
 
-Notebook results use Bob's per-item `notebook` metadata for the title,
-breadcrumb, section, and block ID. Note rows show their body and authored
-children without task status or task controls; creating a section adds a
-**New section** badge. Notebook creation pairs the `action: "create"`
-`note_files` entry with its item by path and action, then shows Bob's
-summary and seed notes. **View Markdown** reveals and copies the exact bytes
-Bob plans to write. Mixed captures keep item order, and success copy and
-notifications use the same notebook headline.
+Notebook results use Bob's `notebook` metadata for title, breadcrumb,
+section, and block ID. Rows show body and children without task status or
+controls; creating a section adds a **New section** badge. Creation pairs the
+`action: "create"` `note_files` entry with its item by path and action, then
+shows Bob's summary and seed notes. **View Markdown** reveals and copies the
+exact bytes. Mixed captures keep order, and success copy and notifications use
+the same headline.
 
-Consecutive `notebook_note` items for the same route group under `📓 N notes → Title`.
-Each row keeps `› Section` or `· top`, its block ID, body, children, and any
-**New section** badge. Sub-notes, creation, ordinary items, missing metadata, or a
-route change end the group.
+Consecutive `notebook_note` items for the same route group under
+`📓 N notes → Title`. Each row keeps `› Section` or `· top`, block ID, body,
+children, and any badge. Sub-notes, creation, ordinary items, missing metadata,
+or a route change end the group.
 
 ## Drawer captures
 
-A sub-bullet filed in a task drawer (`Text @foo+bar#notes`) shows
+A sub-bullet in a drawer (`Text @foo+bar#notes`) shows
 `Sub-bullet under ^bar › Requirements` above the task card, keeping Bob's
-case. `created` adds a dashed **new drawer** capsule. A `#type` on the same
-item retypes the task, so Bob's `Type` row renders beneath the header.
-A header Bob annotates as a drawer shows the outline `tray` plus the
-verbatim title, semibold, with no `**`; `empty` mutes both and removed
-keeps the strike and dim. VoiceOver names drawer, title, change, and
-`empty`; copy keeps the title. Unknown markers render the same; badge
-rows keep theirs. Legacy ALL-CAPS keeps its spelling everywhere.
+case. `created` adds a dashed **new drawer** capsule. A `#type` retypes the
+task, so Bob's `Type` row renders beneath the header. A drawer header shows
+the `tray` plus verbatim title, semibold, with no `**`; `empty` mutes both and
+removed keeps strike and dim. VoiceOver names drawer, title, change, and
+`empty`; copy keeps the title. Unknown markers render the same; badge rows
+keep theirs. Legacy ALL-CAPS keeps its spelling.
 
 ## Batch drafts and authored children
 
-The additive `sub_bullets` field on `capture` output is the exact rendered
-  authored child lines (omitted without authored bullets). `capture-parse`
-  keeps them as normalized bodies with aligned `sub_bullet_depths` (1-based,
-  may exceed 2; missing or invalid decode as `1`), and also decodes the
-  additive `items` array and `global_destination` object. Template parsing
-  adds `template.directive`, range/field/row data, and per-row items;
-  template rows never open pickers, a row-incomplete need keeps the dry run
-  idle, and capture responses add a template summary with per-capture row
-  numbers.
+The additive `sub_bullets` on `capture` output is the exact rendered child
+  lines (omitted without bullets). `capture-parse` keeps them as normalized
+  bodies with `sub_bullet_depths` (1-based, may exceed 2; missing or invalid as
+  `1`), plus the `items` array and `global_destination`. Template parsing adds
+  `template.directive`, range/field/row data, and per-row items; template rows
+  never open pickers, a row-incomplete need keeps the dry run idle, and capture
+  responses add a template summary with per-capture row numbers.
 
 ## Capture results
 
