@@ -1014,6 +1014,7 @@ struct CapturePanelView: View {
             || model.previewHasContent
             || model.caretGoto != nil
             || model.agendaVisible
+            || model.gapNoteCardVisible
             || model.relationCapabilityWarning != nil || model.moveChoiceCapabilityWarning != nil
             || model.captureGrammarWarning != nil
             || model.inboxRouteChoiceVisible
@@ -1022,7 +1023,15 @@ struct CapturePanelView: View {
 
     @ViewBuilder
     private var auxiliaryRegion: some View {
-        if let report = model.mailCloseReport {
+        if model.gapNoteCardVisible {
+            CaptureGapNoteCard(model: model)
+                .layoutPriority(0)
+                .onGeometryChange(for: CGFloat.self) { geometry in
+                    geometry.size.height
+                } action: { height in
+                    updateMeasuredAuxiliaryContentHeight(height)
+                }
+        } else if let report = model.mailCloseReport {
             CaptureMailCloseCard(
                 report: report,
                 message: model.mailCloseMessage,
@@ -1515,6 +1524,13 @@ struct CapturePanelView: View {
     private var currentAuxiliaryHeight: CapturePanelAuxiliaryHeight? {
         guard hasAuxiliaryContent else {
             return nil
+        }
+
+        if model.gapNoteCardVisible {
+            return CapturePanelAuxiliaryHeight(
+                idealHeight: max(180, measuredAuxiliaryContentHeight),
+                minimumVisibleHeight: 180
+            )
         }
 
         if model.moveChoiceVisible {

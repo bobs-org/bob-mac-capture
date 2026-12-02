@@ -656,6 +656,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         flushTypeAheadHoldBeforeFocusOrDismissal()
         model.clearEditorLeader()
         eventNotes.clearCalendarFocus()
+        if model.gapNoteCardVisible {
+            model.skipGapNoteCard()
+        }
         editorLeaderAnchor = nil
         // Focus loss stops the pasteboard-counter poll; the counter is only
         // observed while the panel is key.
@@ -2969,6 +2972,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
     private func hidePanel() {
         if meetingNotes.isWriting { return }
         if eventNotes.session?.navigationDeferred == true { return }
+        if model.gapNoteSession?.isWriting == true { return }
         let token = CaptureSignpost.begin(CaptureSignpost.captureDismiss)
         defer { CaptureSignpost.end(token) }
         CaptureSignpost.event("panel-dismiss")
@@ -3458,6 +3462,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 replayedKeyTimestampsForTesting.append(event.timestamp)
             }
         #endif
+        if model.gapNoteCardVisible {
+            return routeGapNoteKeyDown(event)
+        }
         if eventNotes.isPresented {
             return routeEventNoteKeyDown(event)
         }
@@ -3900,6 +3907,102 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             return event
         }
         return perform(command) ? nil : event
+    }
+
+    private func routeGapNoteKeyDown(_ event: NSEvent) -> NSEvent? {
+        if (panel?.firstResponder as? NSTextView)?.hasMarkedText() == true {
+            return event
+        }
+        let modifiers = event.modifierFlags
+            .intersection(.deviceIndependentFlagsMask)
+            .subtracting(.capsLock)
+        let repeated = event.isARepeat
+        let textFocused = Self.gapNoteTextFieldIsFocused(
+            firstResponder: panel?.firstResponder,
+            in: panel?.contentView
+        )
+
+        if event.keyCode == 53, modifiers.isEmpty {
+            if !repeated { model.escapeGapNoteCard() }
+            return nil
+        }
+        if event.keyCode == 33, modifiers == .control {
+            if !repeated { model.escapeGapNoteCard() }
+            return nil
+        }
+        if event.keyCode == 3, modifiers == .command {
+            if !repeated { model.fillInsteadOfGapNote() }
+            return nil
+        }
+        if event.keyCode == 45, modifiers == .control {
+            model.moveGapNoteRecallNext()
+            return nil
+        }
+        if event.keyCode == 35, modifiers == .control {
+            model.moveGapNoteRecallPrevious()
+            return nil
+        }
+        if event.keyCode == 36 || event.keyCode == 76 {
+            if repeated { return nil }
+            model.commitGapNoteOrSkip()
+            return nil
+        }
+        if !textFocused, modifiers.isEmpty,
+           event.characters == "q" || event.characters == "Q"
+        {
+            if !repeated { model.escapeGapNoteCard() }
+            return nil
+        }
+        if model.gapNoteSession?.isWriting == true {
+            return nil
+        }
+        return event
+    }
+
+    static func gapNoteTextFieldIsFocused(
+        firstResponder: NSResponder?,
+        in view: NSView?
+    ) -> Bool {
+        if let field = firstResponder as? NSTextField,
+           field.accessibilityIdentifier() == gapNoteTextFieldAccessibilityIdentifier
+        {
+            return true
+        }
+        if let editor = firstResponder as? NSTextView,
+           editor.isFieldEditor,
+           let field = editor.delegate as? NSTextField,
+           field.accessibilityIdentifier() == gapNoteTextFieldAccessibilityIdentifier
+        {
+            return true
+        }
+        // SwiftUI may not make the field the delegate's direct owner during
+        // the first focus transition. Once found, the field's current editor
+        // is the authoritative focus check.
+        guard let field = findAnyTextField(
+            in: view,
+            identifier: gapNoteTextFieldAccessibilityIdentifier
+        ) else {
+            return false
+        }
+        return field === firstResponder || field.currentEditor() === firstResponder
+    }
+
+    private static func findAnyTextField(
+        in view: NSView?,
+        identifier: String
+    ) -> NSTextField? {
+        guard let view else { return nil }
+        if let field = view as? NSTextField,
+           field.accessibilityIdentifier() == identifier
+        {
+            return field
+        }
+        for subview in view.subviews {
+            if let field = findAnyTextField(in: subview, identifier: identifier) {
+                return field
+            }
+        }
+        return nil
     }
 
     private func routeEventNoteKeyDown(_ event: NSEvent) -> NSEvent? {

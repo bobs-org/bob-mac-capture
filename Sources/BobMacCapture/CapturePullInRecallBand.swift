@@ -15,19 +15,19 @@ import SwiftUI
 /// never confirm. Hovering never selects.
 @available(macOS 26.0, *)
 struct CapturePullInRecallBand: View {
-    @ObservedObject var model: CapturePanelModel
+    let recall: LogRecallState
+    let kind: String
+    let bumpSeed: Int
+    let onSelect: (String) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        let recall = model.pullInRecall
         let rows = recall.visibleRows
         guard !rows.isEmpty else {
             return AnyView(EmptyView())
         }
-        let header = LogRecallBandPresentation.header(
-            draft: recall.draft, selectedIndex: recall.selectedIndex,
-            total: recall.ranked.count)
+        let header = LogRecallBandPresentation.header(recall: recall, kind: kind)
         return AnyView(
             VStack(alignment: .leading, spacing: 0) {
                 Color.clear
@@ -90,7 +90,7 @@ struct CapturePullInRecallBand: View {
                     .frame(width: 2)
                     .accessibilityHidden(true)
             }
-            phraseText(row, isSelected: isSelected)
+            phraseText(row, recall: recall, isSelected: isSelected)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .layoutPriority(1)
@@ -117,7 +117,7 @@ struct CapturePullInRecallBand: View {
         .offset(x: isSelected ? bumpOffset : 0)
         .animation(
             reduceMotion ? nil : .easeOut(duration: 0.12),
-            value: model.pullInRecallBumpSeed
+            value: bumpSeed
         )
         .help(
             LogRecallBandPresentation.tooltip(
@@ -129,7 +129,7 @@ struct CapturePullInRecallBand: View {
         )
         .contentShape(Rectangle())
         .onTapGesture {
-            model.selectPullInRecallRow(key: row.phrase.key)
+            onSelect(row.phrase.key)
         }
     }
 
@@ -138,14 +138,16 @@ struct CapturePullInRecallBand: View {
         // for 120 ms, no wrap. Reduce Motion replaces motion with a 120 ms
         // opacity dip (handled by the row transition below).
         if reduceMotion { return 0 }
-        return model.pullInRecallBumpSeed % 2 == 1 ? 2 : 0
+        return bumpSeed % 2 == 1 ? 2 : 0
     }
 
     private func phraseText(
-        _ row: LogRecallRanking.Ranked, isSelected: Bool
+        _ row: LogRecallRanking.Ranked,
+        recall: LogRecallState,
+        isSelected: Bool
     ) -> Text {
         let phrase = row.phrase.text
-        let query = model.pullInRecall.draft.trimmingCharacters(
+        let query = recall.draft.trimmingCharacters(
             in: .whitespacesAndNewlines)
         guard !query.isEmpty,
             let range = phrase.range(

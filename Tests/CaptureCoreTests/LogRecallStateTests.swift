@@ -136,6 +136,9 @@ final class LogRecallStateTests: XCTestCase {
         let recalling = LogRecallBandPresentation.header(
             draft: "du", selectedIndex: 1, total: 3)
         XCTAssertTrue(recalling.title.contains("1 of 3"))
+        let gap = LogRecallBandPresentation.header(
+            draft: "", selectedIndex: nil, total: 2, kind: "gap")
+        XCTAssertEqual(gap.title, "◦ USED BEFORE")
     }
 
     func testDayAges() {

@@ -13,6 +13,14 @@ public enum LogRecallBandPresentation {
     public static let kindEmoji = "❌"
     public static let bandTitle = "USED BEFORE"
 
+    public static func kindEmoji(for kind: String) -> String {
+        switch kind {
+        case "cancel": "❌"
+        case "gap": "◦"
+        default: "◦"
+        }
+    }
+
     public static func trimmedLength(_ text: String) -> Int {
         text.trimmingCharacters(in: .whitespacesAndNewlines).count
     }
@@ -32,21 +40,22 @@ public enum LogRecallBandPresentation {
     /// Header copy per Design §4. RECALLING shows `… · k of n`; DRAFT with
     /// no match shows `… · no match for "q"` without keycaps.
     public static func header(
-        draft: String, selectedIndex: Int?, total: Int
+        draft: String, selectedIndex: Int?, total: Int, kind: String = "cancel"
     ) -> Header {
         let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let emoji = kindEmoji(for: kind)
         if let selectedIndex {
             let restore =
                 trimmed.isEmpty ? "esc clears" : "esc restores “\(trimmed)”"
             return Header(
-                title: "\(kindEmoji) \(bandTitle) · \(selectedIndex) of \(total)",
+                title: "\(emoji) \(bandTitle) · \(selectedIndex) of \(total)",
                 trailing: restore,
                 showsKeycaps: false
             )
         }
         if trimmed.isEmpty {
             return Header(
-                title: "\(kindEmoji) \(bandTitle)",
+                title: "\(emoji) \(bandTitle)",
                 trailing: "⌃N ⌃P",
                 showsKeycaps: true
             )
@@ -54,15 +63,24 @@ public enum LogRecallBandPresentation {
         if total == 0 {
             return Header(
                 title:
-                    "\(kindEmoji) \(bandTitle) · no match for “\(trimmed)”",
+                    "\(emoji) \(bandTitle) · no match for “\(trimmed)”",
                 trailing: "",
                 showsKeycaps: false
             )
         }
         return Header(
-            title: "\(kindEmoji) \(bandTitle) · matching “\(trimmed)”",
+            title: "\(emoji) \(bandTitle) · matching “\(trimmed)”",
             trailing: "⌃N ⌃P",
             showsKeycaps: true
+        )
+    }
+
+    public static func header(recall: LogRecallState, kind: String) -> Header {
+        header(
+            draft: recall.draft,
+            selectedIndex: recall.selectedIndex,
+            total: recall.ranked.count,
+            kind: kind
         )
     }
 

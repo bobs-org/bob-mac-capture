@@ -5420,6 +5420,37 @@ JSON
 }
 JSON
     ;;
+  gaps)
+    gaps_subcommand="${1:-}"
+    shift || true
+    if [[ "${gaps_subcommand}" != "note" ]]; then
+      printf "error: unrecognized subcommand '%s'\n" "${gaps_subcommand}" >&2
+      exit 2
+    fi
+    if [[ "${FAKE_BOB_GAPS_NOTE_UNSUPPORTED:-}" == "1" ]]; then
+      printf "error: unrecognized subcommand 'note'\n\nUsage: bob gaps [COMMAND]\n" >&2
+      exit 2
+    fi
+    if [[ -n "${FAKE_BOB_GAPS_NOTE_DELAY_SECONDS:-}" ]]; then
+      sleep "${FAKE_BOB_GAPS_NOTE_DELAY_SECONDS}" &
+      wait $!
+    fi
+    if [[ -n "${FAKE_BOB_GAPS_NOTE_STDERR:-}" ]]; then
+      printf '%s\n' "${FAKE_BOB_GAPS_NOTE_STDERR}" >&2
+      exit "${FAKE_BOB_GAPS_NOTE_EXIT:-1}"
+    fi
+    if [[ -n "${FAKE_BOB_GAPS_NOTE_STDOUT:-}" ]]; then
+      printf '%s\n' "${FAKE_BOB_GAPS_NOTE_STDOUT}"
+      exit "${FAKE_BOB_GAPS_NOTE_EXIT:-0}"
+    fi
+    gaps_note_fixture="${FAKE_BOB_GAPS_NOTE_FIXTURE:-gap-note/saved.json}"
+    if [[ "${gaps_note_fixture}" == /* ]]; then
+      cat "${gaps_note_fixture}"
+    else
+      cat "${fixtures_dir}/${gaps_note_fixture}"
+    fi
+    exit "${FAKE_BOB_GAPS_NOTE_EXIT:-0}"
+    ;;
   capture)
     dry_run="false"
     for arg in "$@"; do

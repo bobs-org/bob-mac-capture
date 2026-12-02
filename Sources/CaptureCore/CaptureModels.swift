@@ -5919,6 +5919,9 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
     /// still succeeds. Malformed values decode as nil so they can never
     /// fail the capture decode.
     public let jump: CaptureJump?
+    /// Additive offer for the optional post-write Gap Note card. Older Bob
+    /// omits it, and malformed new data degrades to nil.
+    public let gapNote: CaptureGapNote?
 
     public init(
         ok: Bool,
@@ -6026,7 +6029,8 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         taskTheme: CaptureTaskThemeChange? = nil,
         typeRelocation: CaptureTypeRelocation? = nil,
         list: CaptureListContext? = nil,
-        jump: CaptureJump? = nil
+        jump: CaptureJump? = nil,
+        gapNote: CaptureGapNote? = nil
     ) {
         self.ok = ok
         self.dryRun = dryRun
@@ -6134,6 +6138,7 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         self.typeRelocation = typeRelocation
         self.list = list
         self.jump = jump
+        self.gapNote = gapNote
     }
 
     public init(from decoder: Decoder) throws {
@@ -6410,6 +6415,7 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
             ?? nil
         list = (try? container.decodeIfPresent(CaptureListContext.self, forKey: .list)) ?? nil
         jump = (try? container.decodeIfPresent(CaptureJump.self, forKey: .jump)) ?? nil
+        gapNote = (try? container.decodeIfPresent(CaptureGapNote.self, forKey: .gapNote)) ?? nil
         if container.contains(.openNotes) {
             if try container.decodeNil(forKey: .openNotes) {
                 openNotes = []
@@ -6536,6 +6542,7 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         case typeRelocation = "type_relocation"
         case list
         case jump
+        case gapNote = "gap_note"
     }
 
     /// The exact Markdown block `bob capture` writes beneath the destination, in the

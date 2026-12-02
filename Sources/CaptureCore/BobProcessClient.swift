@@ -1298,6 +1298,21 @@ public final class BobProcessClient: @unchecked Sendable {
         }
     }
 
+    /// Writes an offered Gap Note by its stable day and clock pin. Bob
+    /// re-resolves that pin at write time; the client never computes a range.
+    public func gapNoteSave(
+        text: String,
+        date: String,
+        pin: String
+    ) async throws -> GapNoteWriteResponse {
+        try await decodeReport(
+            arguments: ["gaps", "note", "-D", date, "-a", pin, "-f", "json", "--", text],
+            expectedSchema: 1,
+            lane: "gap-note-write",
+            cancelsPreviousInLane: false
+        )
+    }
+
     static func isUnsupportedLogsFailure(stderr: String) -> Bool {
         guard stderr.contains("unrecognized subcommand") else {
             return false

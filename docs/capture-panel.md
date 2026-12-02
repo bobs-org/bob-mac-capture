@@ -556,6 +556,7 @@ A successful aggregate capture hides the panel automatically only after Bob retu
   A successful reopen starts clean; a retained draft (Escape or failure) reopens
   as left. Escape retains a nonempty draft.
   A Ctrl+Tab switch retains the draft and caret exactly like Escape.
+  See [Gap Notes](gap-notes.md) for `gap_note.offer` behavior.
   **Discard** permanently clears the draft without stashing, while Control-C
   stashes a semantically nonempty draft first (with the Task Go-To and
   capacity-0 exceptions [below](#canceled-drafts)) and then clears it. A

@@ -1468,7 +1468,12 @@ struct CapturePullInReasonField: View {
                 CapturePullInLinkBand(model: model)
                     .padding(.leading, 30)
             } else if !previewMode, model.pullInRecall.shouldShowBand {
-                CapturePullInRecallBand(model: model)
+                CapturePullInRecallBand(
+                    recall: model.pullInRecall,
+                    kind: "cancel",
+                    bumpSeed: model.pullInRecallBumpSeed,
+                    onSelect: model.selectPullInRecallRow
+                )
                     .padding(.leading, 30)
             }
         }

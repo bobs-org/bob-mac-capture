@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "ok": true,
+  "date": "2026-12-02",
+  "note": {
+    "at": "1115",
+    "text": "lunch + school pickup",
+    "line": 38,
+    "start": "11:15",
+    "end": "13:15",
+    "minutes": 120,
+    "open": false
+  },
+  "replaced": false,
+  "cleared": false,
+  "dry_run": false
+}

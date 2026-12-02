@@ -267,13 +267,14 @@ Optional commands stay hidden when absent:
 
 - `capture-related --format json -- DRAFT` (settled similar-task matches and draft anchors, schema 1)
 - `gcal note` JSON: list/show/preview/save/clear; [Event notes](event-notes.md)
+- [Gap Notes](gap-notes.md)
 - `walks --format json` (s/w/b title-row attention, schema 1)
 - `bob snooze -f json`; `bob snooze add <route:block-id> +15m -f json`.
 - Wake uses latest-only `last-wake.json`, Darwin `org.bobs.bob.snooze.woken`, and a live `notifier.json` claim: `auto` selects `mac_capture` or desktop fallback; older Bob stays on desktop. See [Wake notice protocol](snooze-wake-notices.md).
 
 ## Optional fields
 
-Absent fields decode tolerantly and hide only affected UI:
+Absent fields decode tolerantly; affected UI stays hidden:
 
 - `creates_pomodoro`, `pomodoro_start`, `pomodoro_adjust`, `pomodoro_shift`, `pomodoro_close` (plus `log`, `details`, `typed_work_log`, `typed_work_log_details`)
 - `pomodoro_start.override`, `toggle_behavior`, `toggle_direction` with `status_changed`

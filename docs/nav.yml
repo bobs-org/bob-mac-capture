@@ -28,6 +28,8 @@
   path: event-notes.md
 - title: Meeting notes
   path: meeting-notes.md
+- title: Gap Notes
+  path: gap-notes.md
 - title: Saved templates
   path: saved-templates.md
 - title: Wikilink completion

@@ -869,6 +869,13 @@ final class CapturePanelModel: ObservableObject {
     /// Shell visibility projection. It changes only when the preview enters
     /// or leaves the auxiliary region; card refreshes stay local to consumers.
     @Published private(set) var previewHasContent = false
+    @Published private(set) var gapNoteSession: GapNoteSession?
+    private var dismissedGapNoteOfferKeys: Set<String> = []
+    private var gapNoteReceiptDismissTask: Task<Void, Never>?
+    var gapNoteCardVisible: Bool {
+        guard let gapNoteSession else { return false }
+        return gapNoteSession.phase != .inactive
+    }
     var parseDiagnostics: [CaptureDiagnostic] {
         get { editor.parseDiagnostics }
         set { editor.parseDiagnostics = newValue }
@@ -1291,6 +1298,14 @@ final class CapturePanelModel: ObservableObject {
                 startCloseAliasProbeIfNeeded()
                 return
             }
+            if let gapNoteSession, !gapNoteSession.isWriting {
+                gapNoteReceiptDismissTask?.cancel()
+                gapNoteReceiptDismissTask = nil
+                gapNoteSession.onChange = nil
+                gapNoteSession.leave()
+                self.gapNoteSession = nil
+            }
+            dismissedGapNoteOfferKeys.removeAll()
             // A replacement can have the same executable identity while the
             // previous client's probe is still pending. Retire that task first.
             closeAliasProbeTask?.cancel()
@@ -9600,6 +9615,14 @@ final class CapturePanelModel: ObservableObject {
 
     func prepareForDismissal() {
         panelVisible = false
+        if let gapNoteSession, !gapNoteSession.isWriting {
+            gapNoteReceiptDismissTask?.cancel()
+            gapNoteReceiptDismissTask = nil
+            dismissedGapNoteOfferKeys.insert(gapNoteSession.offer.key)
+            gapNoteSession.onChange = nil
+            gapNoteSession.leave()
+            self.gapNoteSession = nil
+        }
         clipChangedNotice = nil
         disarmTypeLeadPeel()
         clearTypeExpansionState()
@@ -21700,7 +21723,8 @@ final class CapturePanelModel: ObservableObject {
                 jump: jump,
                 jumpLost: jumpLost
             )
-            if let landing = jumpedLanding {
+            let gapNotePresented = presentGapNoteOffer(success.gapNote?.offer)
+            if !gapNotePresented, let landing = jumpedLanding {
                 let jumpPlan = CaptureOpenPlan(openNotes: [landing], captures: [])
                 if let url = ObsidianOpenURL.openNotesURL(for: jumpPlan) {
                     noteOpener(url) { [weak self] error in
@@ -21708,7 +21732,7 @@ final class CapturePanelModel: ObservableObject {
                         self.postCaptureOpenFailure(message: error.localizedDescription)
                     }
                 }
-            } else if openAfterCapture,
+            } else if !gapNotePresented, openAfterCapture,
                       let url = ObsidianOpenURL.openNotesURL(for: openPlan)
             {
                 noteOpener(url) { [weak self] error in
@@ -21716,7 +21740,9 @@ final class CapturePanelModel: ObservableObject {
                     self.postCaptureOpenFailure(message: error.localizedDescription)
                 }
             }
-            panelDismisser()
+            if !gapNotePresented {
+                panelDismisser()
+            }
         case .failure(let failure):
             if showRecordRefusal(failure) {
                 return
@@ -22021,6 +22047,100 @@ final class CapturePanelModel: ObservableObject {
                 jumpLost: jumpLost
             )
         }
+    }
+
+    @discardableResult
+    func presentGapNoteOffer(_ offer: CaptureGapNoteOffer?) -> Bool {
+        guard let offer,
+              !dismissedGapNoteOfferKeys.contains(offer.key),
+              let processClient
+        else {
+            return false
+        }
+        let session = GapNoteSession(offer: offer, process: processClient)
+        gapNoteReceiptDismissTask?.cancel()
+        gapNoteReceiptDismissTask = nil
+        session.onChange = { [weak self, weak session] in
+            guard let self, let session else { return }
+            self.objectWillChange.send()
+            guard session.phase == .saved, let receipt = session.receipt else { return }
+            self.statusText =
+                "◦ Noted \(receipt.start)–\(receipt.end) · \(receipt.text)"
+            self.dismissedGapNoteOfferKeys.insert(session.offer.key)
+            self.gapNoteReceiptDismissTask?.cancel()
+            self.gapNoteReceiptDismissTask = Task { @MainActor [weak self, weak session] in
+                try? await Task.sleep(nanoseconds: 700_000_000)
+                guard let self, let session, self.gapNoteSession === session else { return }
+                session.onChange = nil
+                self.gapNoteSession = nil
+                self.panelDismisser()
+            }
+        }
+        gapNoteSession = session
+        session.open()
+        return true
+    }
+
+    func updateGapNoteDraft(_ text: String) {
+        gapNoteSession?.setDraft(text)
+    }
+
+    func saveGapNote() {
+        gapNoteSession?.save()
+    }
+
+    func commitGapNoteOrSkip() {
+        guard let session = gapNoteSession, session.isEditing else { return }
+        if session.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            skipGapNoteCard()
+        } else {
+            session.save()
+        }
+    }
+
+    func moveGapNoteRecallNext() {
+        _ = gapNoteSession?.moveRecallNext()
+    }
+
+    func moveGapNoteRecallPrevious() {
+        _ = gapNoteSession?.moveRecallPrevious()
+    }
+
+    func selectGapNoteRecallRow(key: String) {
+        gapNoteSession?.selectRecallRow(key: key)
+    }
+
+    /// Esc, Ctrl+[ and a blank Enter back out of USED BEFORE before they skip
+    /// the whole card, matching the recall band's layered interaction.
+    func escapeGapNoteCard() {
+        guard let session = gapNoteSession, !session.isWriting else { return }
+        if session.backOutRecall() { return }
+        skipGapNoteCard()
+    }
+
+    func skipGapNoteCard() {
+        guard let session = gapNoteSession, !session.isWriting else { return }
+        gapNoteReceiptDismissTask?.cancel()
+        gapNoteReceiptDismissTask = nil
+        dismissedGapNoteOfferKeys.insert(session.offer.key)
+        session.onChange = nil
+        session.leave()
+        gapNoteSession = nil
+        panelDismisser()
+    }
+
+    func fillInsteadOfGapNote() {
+        guard let session = gapNoteSession, !session.isWriting else { return }
+        gapNoteReceiptDismissTask?.cancel()
+        gapNoteReceiptDismissTask = nil
+        dismissedGapNoteOfferKeys.insert(session.offer.key)
+        let token = "x=~\(session.offer.pin) "
+        session.onChange = nil
+        session.leave()
+        gapNoteSession = nil
+        setPlainDraft(token)
+        editorTextDidChange()
+        requestFocus(.editor)
     }
 
     private func postCaptureOpenFailure(message: String) {

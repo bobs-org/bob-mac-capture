@@ -34,6 +34,21 @@ final class CapturePanelModelTests: XCTestCase {
         }
     }
 
+    private let gapNoteCaptureSuccessJSON = #"""
+        {"ok":true,"dry_run":false,"routed":false,"route_label":"inbox.md",
+         "relative_target":"inbox.md","target":"/tmp/bob/inbox.md","text":"= Build",
+         "task_line":"- [ ] Build","kind":"pomodoro_start","created":"2026-12-02",
+         "placement":"append","gap_note":{"threshold_minutes":15,"offer":{
+           "key":"2026-12-02@1115","date":"2026-12-02","pin":"1115",
+           "start":"11:15","end":"13:15","open":false,"minutes":120,
+           "fill":"x=~1115","before":{"name":"MEET","start":"10:45",
+             "end":"11:15","clock":"worked","running":false},
+           "after":{"name":"BUILD","start":"13:15","end":"13:15",
+             "clock":"worked","running":true},
+           "display":{"kicker":"GAP · 11:15–13:15 · 2h 00m",
+             "prompt":"What filled it?","hint":"note it"}},"written":null}}
+        """#
+
     func testSubmitClearsDraftAndRecordsDestinationOnSuccess() async throws {
         let model = CapturePanelModel()
         model.processClient = BobProcessClient(
@@ -67,6 +82,64 @@ final class CapturePanelModelTests: XCTestCase {
 
         XCTAssertEqual(dismissCount, 1)
         XCTAssertEqual(model.plainDraft, "")
+    }
+
+    func testGapNoteOfferKeepsCapturePanelOpenUntilSkipped() async throws {
+        let model = CapturePanelModel()
+        model.processClient = BobProcessClient(
+            executablePath: try fakeBobPath(),
+            environment: [
+                "HOME": "/tmp",
+                "PATH": "/usr/bin:/bin",
+                "FAKE_BOB_CAPTURE_WRITE_STDOUT": gapNoteCaptureSuccessJSON,
+                "FAKE_BOB_LOGS_FIXTURE": "log-recall-gap.json",
+            ]
+        )
+        model.plainDraft = "= Build"
+        var dismissCount = 0
+        var openCount = 0
+        model.panelDismisser = { dismissCount += 1 }
+        model.noteOpener = { _, completion in
+            openCount += 1
+            completion(nil)
+        }
+
+        model.installCompatibleCaptureGrammarForTests()
+        model.submit(openAfterCapture: true)
+        await waitUntil { !model.isSubmitting }
+
+        let session = try XCTUnwrap(model.gapNoteSession)
+        XCTAssertTrue(model.gapNoteCardVisible)
+        XCTAssertEqual(session.offer.pin, "1115")
+        XCTAssertEqual(dismissCount, 0)
+        XCTAssertEqual(openCount, 0)
+
+        model.escapeGapNoteCard()
+
+        XCTAssertNil(model.gapNoteSession)
+        XCTAssertEqual(dismissCount, 1)
+        XCTAssertFalse(model.presentGapNoteOffer(session.offer))
+    }
+
+    func testFillInsteadPrefillsPinnedCaptureWithoutClosingPanel() throws {
+        let model = CapturePanelModel()
+        model.processClient = BobProcessClient(
+            executablePath: try fakeBobPath(),
+            environment: ["HOME": "/tmp", "PATH": "/usr/bin:/bin"]
+        )
+        var dismissCount = 0
+        model.panelDismisser = { dismissCount += 1 }
+        let success = try JSONDecoder().decode(
+            CaptureCommandSuccess.self,
+            from: Data(gapNoteCaptureSuccessJSON.utf8)
+        )
+
+        XCTAssertTrue(model.presentGapNoteOffer(success.gapNote?.offer))
+        model.fillInsteadOfGapNote()
+
+        XCTAssertEqual(model.plainDraft, "x=~1115 ")
+        XCTAssertNil(model.gapNoteSession)
+        XCTAssertEqual(dismissCount, 0)
     }
 
     func testSubmitDecodesRenderedNestedSubBulletsForMultilineDraft() async throws {

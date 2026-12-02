@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "ok": true,
+  "query": null,
+  "half_life_days": 7.0,
+  "logs": [
+    {
+      "kind": "gap",
+      "label": "Gap Notes",
+      "emoji": "◦",
+      "recency_precision": "day",
+      "phrases_total": 2,
+      "truncated": false,
+      "excluded": {
+        "machine": 0,
+        "blank": 0,
+        "too_long": 0,
+        "copies": 0,
+        "unparsed": 0
+      },
+      "phrases": [
+        {
+          "text": "lunch + school pickup",
+          "key": "lunch + school pickup",
+          "uses": 14,
+          "last_used": "2026-12-01",
+          "score": 3.1,
+          "recency_rank": 0,
+          "match": null
+        },
+        {
+          "text": "Slack rabbit hole",
+          "key": "slack rabbit hole",
+          "uses": 6,
+          "last_used": "2026-11-30",
+          "score": 1.8,
+          "recency_rank": 1,
+          "match": null
+        }
+      ]
+    }
+  ],
+  "warnings": []
+}
