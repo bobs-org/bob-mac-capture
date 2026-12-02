@@ -265,17 +265,24 @@ final class CaptureTypeExpansionHostedTests: XCTestCase {
     func testReturnAfterGraceSubmitsTheExpandedDraft() async throws {
         let hosted = try makeHostedEditor(draft: "#")
         defer { hosted.panel.orderOut(nil) }
-        hosted.model.installCompatibleCaptureGrammarForTests()
         typeKey("b", hosted)
-        await waitUntil { hosted.model.typeExpansionArmForTests() != nil }
+        // Submit needs a fresh parse of the expanded draft and a matching grammar stamp.
+        await waitUntil {
+            hosted.model.typeExpansionArmForTests() != nil
+                && hosted.model.latestParse?.input == hosted.model.plainDraft
+                && !hosted.model.isPreviewing
+        }
+        hosted.model.installCompatibleCaptureGrammarForTests()
         hosted.model.setTypeExpansionAppliedAtForTests(
             ProcessInfo.processInfo.systemUptime - TypeExpansionTiming.returnGrace - 0.05
         )
 
+        XCTAssertFalse(hosted.model.typeExpansionReturnGraceActive)
         XCTAssertNil(hosted.controller.routeKeyDown(keyEvent(keyCode: 36, characters: "\r")))
-        await waitUntil(timeout: 10) { !hosted.writes.isEmpty }
-        XCTAssertEqual(hosted.writes.count, 1)
-        XCTAssertTrue(hosted.writes[0].hasSuffix("-- #build "), String(hosted.writes[0]))
+        await waitUntil(timeout: 10) { !hosted.writes.isEmpty && !hosted.model.isSubmitting }
+        XCTAssertEqual(hosted.writes.count, 1, hosted.record)
+        XCTAssertTrue(
+            hosted.writes.first?.hasSuffix("-- #build ") == true, hosted.record)
     }
 
     func testStartNameOvertypeAbsorbsRemainingLettersCaseInsensitively() async throws {
