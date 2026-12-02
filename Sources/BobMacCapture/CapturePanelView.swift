@@ -898,6 +898,7 @@ struct CapturePanelView: View {
             ZStack(alignment: .topLeading) {
                 AutosizingCaptureEditor(
                     model: model,
+                    preview: model.preview,
                     focus: $focusedControl,
                     heightPolicy: editorHeightPolicy
                 )
@@ -991,11 +992,11 @@ struct CapturePanelView: View {
                     updateMeasuredFooterHeight(height)
                 }
         } else {
-            CapturePanelFooter(model: model, editor: model.editor)
+            CapturePanelFooter(model: model, editor: model.editor, preview: model.preview)
                 .fixedSize(horizontal: false, vertical: true)
                 .layoutPriority(2)
                 .overlay(alignment: .topTrailing) {
-                    CaptureOpenHintCapsule(model: model)
+                    CaptureOpenHintCapsule(model: model, preview: model.preview)
                 }
                 .onGeometryChange(for: CGFloat.self) { geometry in
                     geometry.size.height
@@ -1015,7 +1016,7 @@ struct CapturePanelView: View {
             || model.completionVisible
             || model.destinationSummary != nil
             || model.errorMessage != nil
-            || model.previewState != .idle
+            || model.previewHasContent
             || model.caretGoto != nil
             || model.agendaVisible
             || model.relationCapabilityWarning != nil || model.moveChoiceCapabilityWarning != nil
@@ -1102,6 +1103,7 @@ struct CapturePanelView: View {
             RecordCardView(
                 model: model,
                 editor: model.editor,
+                preview: model.preview,
                 presentation: presentation
             )
                 .layoutPriority(0)
@@ -1324,8 +1326,8 @@ struct CapturePanelView: View {
             if let caretGoto = model.caretGoto {
                 CaptureCaretGotoCard(model: model, goto: caretGoto)
                     .id(AuxiliarySection.caretGoto)
-            } else if model.previewState != .idle {
-                PreviewPane(model: model)
+            } else if model.previewHasContent {
+                PreviewPane(model: model, preview: model.preview)
                     .id(AuxiliarySection.preview)
             }
             relationCapabilityNotice
@@ -1942,6 +1944,7 @@ private struct SimilarTasksFooterHints: View {
 private struct CapturePanelFooter: View {
     @ObservedObject var model: CapturePanelModel
     @ObservedObject var editor: CaptureEditorState
+    @ObservedObject var preview: CapturePreviewPresentationState
     @AccessibilityFocusState private var statusIsFocused: Bool
 
     private var statusLine: String {
@@ -2040,7 +2043,7 @@ private struct CapturePanelFooter: View {
                 )
             }
             if includeOpenChip, model.openHintChipVisible {
-                CaptureOpenHintChip(model: model)
+                CaptureOpenHintChip(model: model, preview: preview)
             }
             Button(model.primaryActionTitle) {
                 model.submit(openAfterCapture: false)
@@ -2055,6 +2058,7 @@ private struct CapturePanelFooter: View {
 @available(macOS 26.0, *)
 private struct CaptureOpenHintChip: View {
     @ObservedObject var model: CapturePanelModel
+    @ObservedObject var preview: CapturePreviewPresentationState
 
     private var presentation: CaptureOpenHintPresentation {
         model.openHintPresentation
@@ -2095,6 +2099,7 @@ private struct CaptureOpenHintChip: View {
 @available(macOS 26.0, *)
 private struct CaptureOpenHintCapsule: View {
     @ObservedObject var model: CapturePanelModel
+    @ObservedObject var preview: CapturePreviewPresentationState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var presentation: CaptureOpenHintPresentation {
@@ -2149,6 +2154,7 @@ private struct CaptureOpenHintCapsule: View {
 private struct AutosizingCaptureEditor: View {
     @ObservedObject var model: CapturePanelModel
     @ObservedObject var editor: CaptureEditorState
+    @ObservedObject var preview: CapturePreviewPresentationState
     var focus: FocusState<CapturePanelFocusTarget?>.Binding
     var heightPolicy: CaptureEditorHeightPolicy
     @State private var editorHeight = CaptureEditorHeightPolicy().minimumHeight
@@ -2157,11 +2163,13 @@ private struct AutosizingCaptureEditor: View {
 
     init(
         model: CapturePanelModel,
+        preview: CapturePreviewPresentationState,
         focus: FocusState<CapturePanelFocusTarget?>.Binding,
         heightPolicy: CaptureEditorHeightPolicy
     ) {
         self.model = model
         self.editor = model.editor
+        self.preview = preview
         self.focus = focus
         self.heightPolicy = heightPolicy
     }
@@ -4697,13 +4705,14 @@ struct PreviewBlockStackView: View {
 @available(macOS 26.0, *)
 struct PreviewPane: View {
     @ObservedObject var model: CapturePanelModel
+    @ObservedObject var preview: CapturePreviewPresentationState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var settledPaneHeight: CGFloat?
     @State private var lastAnnouncedSimilarKeys: [String] = []
 
     private var paneMinimumHeight: CGFloat {
         CapturePreviewPaneHeightPolicy.minimumHeight(
-            for: model.previewState,
+            for: preview.state,
             settledHeight: settledPaneHeight
         )
     }
@@ -4726,7 +4735,7 @@ struct PreviewPane: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(notice)
             }
-            switch model.previewState {
+            switch preview.state {
             case .idle:
                 if let pending = model.currentMergeInPending.flatMap({ pending in
                     CaptureMergeInPendingPresentation(
@@ -4752,15 +4761,15 @@ struct PreviewPane: View {
                     previewContent(response)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .opacity(model.previewUpdatingCueVisible ? CapturePreviewHold.dimmedOpacity : 1)
+                .opacity(preview.updatingCueVisible ? CapturePreviewHold.dimmedOpacity : 1)
                 .overlay(alignment: .topTrailing) {
-                    if model.previewUpdatingCueVisible {
+                    if preview.updatingCueVisible {
                         ProgressView()
                             .controlSize(.mini)
                             .accessibilityLabel("Updating preview")
                     }
                 }
-                .animation(previewHoldDimAnimation, value: model.previewUpdatingCueVisible)
+                .animation(previewHoldDimAnimation, value: preview.updatingCueVisible)
             case .failed(let message):
                 if let pending = model.transferPendingPresentation {
                     CaptureTransferPendingCardView(presentation: pending)
@@ -4808,7 +4817,7 @@ struct PreviewPane: View {
             guard height.isFinite, height > 0 else {
                 return
             }
-            switch model.previewState {
+            switch preview.state {
             case .ready, .updating, .failed:
                 settledPaneHeight = height
             case .idle, .loading:

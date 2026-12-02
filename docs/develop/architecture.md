@@ -15,9 +15,11 @@ Subprocess work stays off the hotkey path, which uses a pre-warmed non-activatin
 
 ## Observation
 
-`CaptureEditorState` owns the draft text, selection, parse diagnostics, latest parse, and parsed template. `CapturePanelModel` remains the action facade and forwards those values without republishing them or forwarding the child's `objectWillChange`. The editor, record-route overlays, ghost titles, and parse-dependent footer/record copy observe `CaptureEditorState` directly; the panel shell keeps only real visibility, focus, and geometry inputs.
+`CaptureEditorState` owns the draft text, selection, parse diagnostics, latest parse, and parsed template. `CapturePanelModel` remains the action facade and forwards those values without republishing them or forwarding the child's `objectWillChange`. The editor, record-route overlays, and parse-dependent footer/record copy observe `CaptureEditorState` directly. The move-ghost overlay observes both editor and preview owners because its draft text comes from one and its freshness comes from the other; the panel shell keeps only real visibility, focus, and geometry inputs.
 
 `plainDraft` is the exact cached character string. Every text-changing write (`setPlainDraft`, SwiftUI `TextEditor` assignments, native rewrites, undo/redo, and test assignments) stores it before an action can read the new draft. Highlight-only transforms and selection changes keep that cache and never reconstruct `AttributedString.characters`.
+
+`CapturePreviewPresentationState` owns the live preview state, held card and delayed dim cue, output draft and results, destination/open plan, pending-close copy, and preview refusal cards. `CapturePanelModel` forwards these values for actions and tests without forwarding the child's `objectWillChange`; freshness and submit authorization remain in the coordinator and always check the current draft and analysis generation. The preview pane, footer/open-hint views, and record card observe the preview owner directly. The panel shell receives only a deduplicated preview-visible projection for auxiliary-region layout. Similar-task and Gmail-peek display data keep their existing model ownership and remain preview inputs.
 
 ## Caches
 

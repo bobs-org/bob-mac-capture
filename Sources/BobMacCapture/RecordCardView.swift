@@ -129,6 +129,7 @@ struct RecordCardHeightPolicy: Equatable {
 struct RecordCardView: View {
     @ObservedObject var model: CapturePanelModel
     @ObservedObject var editor: CaptureEditorState
+    @ObservedObject var preview: CapturePreviewPresentationState
     let presentation: CaptureRecordPresentation
     var previewMode = false
     @Environment(\.displayScale) private var displayScale
@@ -138,11 +139,13 @@ struct RecordCardView: View {
     init(
         model: CapturePanelModel,
         editor: CaptureEditorState? = nil,
+        preview: CapturePreviewPresentationState? = nil,
         presentation: CaptureRecordPresentation,
         previewMode: Bool = false
     ) {
         self.model = model
         self.editor = editor ?? model.editor
+        self.preview = preview ?? model.preview
         self.presentation = presentation
         self.previewMode = previewMode
     }

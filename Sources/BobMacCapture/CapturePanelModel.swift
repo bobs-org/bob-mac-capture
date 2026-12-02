@@ -4,25 +4,6 @@ import CaptureCore
 import Foundation
 import SwiftUI
 
-enum CapturePreviewState: Equatable {
-    case idle
-    case loading
-    /// Last-good card kept on screen while a newer draft's answer computes.
-    case updating(CaptureCommandSuccess)
-    case ready(CaptureCommandSuccess)
-    case failed(String)
-
-    /// The on-screen card payload, whether settled or held.
-    var heldSuccess: CaptureCommandSuccess? {
-        switch self {
-        case .ready(let success), .updating(let success):
-            return success
-        case .idle, .loading, .failed:
-            return nil
-        }
-    }
-}
-
 /// Relation-card row identity comes from Bob's canonical label key. Refused cancel rows
 /// can share an empty replacement, so candidate identity is not unique.
 struct CaptureRelationLabelRowEntry: Identifiable {
@@ -845,6 +826,11 @@ final class CapturePanelModel: ObservableObject {
     /// but does not republish them or forward `objectWillChange`.
     let editor = CaptureEditorState()
 
+    /// Observable owner of preview presentation and held output state. The
+    /// coordinator forwards values for existing actions and tests without
+    /// publishing preview-only changes through the panel shell.
+    let preview: CapturePreviewPresentationState
+
     var attributedDraft: AttributedString {
         get { editor.attributedDraft }
         set { editor.attributedDraft = newValue }
@@ -862,24 +848,17 @@ final class CapturePanelModel: ObservableObject {
     /// `statusText` assignment clears it, so informational status cannot
     /// keep painting the footer red.
     @Published private(set) var statusIsRefusal = false
-    @Published var previewState: CapturePreviewState = .idle {
-        didSet {
-            switch previewState {
-            case .ready, .failed:
-                releaseAgendaHold(event: .previewSettled)
-            case .idle, .loading, .updating:
-                break
-            }
-            if case .updating = previewState {
-                return
-            }
-            settlePreviewHold()
-        }
+    var previewState: CapturePreviewState {
+        get { preview.state }
+        set { preview.state = newValue }
     }
     /// True once the updating cue's grace has elapsed: the held card dims
     /// and the header shows a progress glyph. Fast answers swap with this
     /// still false, so they never flash.
-    @Published private(set) var previewUpdatingCueVisible = false
+    var previewUpdatingCueVisible: Bool { preview.updatingCueVisible }
+    /// Shell visibility projection. It changes only when the preview enters
+    /// or leaves the auxiliary region; card refreshes stay local to consumers.
+    @Published private(set) var previewHasContent = false
     var parseDiagnostics: [CaptureDiagnostic] {
         get { editor.parseDiagnostics }
         set { editor.parseDiagnostics = newValue }
@@ -930,11 +909,17 @@ final class CapturePanelModel: ObservableObject {
     /// Non-nil exactly while the visible card previews the trimmed draft: the
     /// card renders dimmed and the footer action named by `closePendingAction`
     /// is disabled. Nil for every other draft, including a valid list.
-    @Published var closePendingText: String?
+    var closePendingText: String? {
+        get { preview.closePendingText }
+        set { preview.closePendingText = newValue }
+    }
     /// The footer action the pending card disables: `"Start"` when every
     /// pending scope is a start list, else `"Close"`. Meaningful only while
     /// `closePendingText` is non-nil; reset to `"Close"` with it.
-    @Published var closePendingAction = "Close"
+    var closePendingAction: String {
+        get { preview.closePendingAction }
+        set { preview.closePendingAction = newValue }
+    }
     @Published var errorMessage: String?
     /// Machine-readable failure code for the current error callout, when Bob
     /// reported one; nil for errors without a code and when there is no
@@ -976,31 +961,58 @@ final class CapturePanelModel: ObservableObject {
     /// understands relations. Rendered as secondary text, never red.
     @Published var relationCapabilityWarning: String?
     @Published var lastSuccess: CaptureCommandSuccess?
-    @Published var previewResult: CaptureCommandSuccess?
+    var previewResult: CaptureCommandSuccess? {
+        get { preview.result }
+        set { preview.result = newValue }
+    }
     @Published var lastSuccessResults: [CaptureCommandSuccess] = []
-    @Published var previewResults: [CaptureCommandSuccess] = []
+    var previewResults: [CaptureCommandSuccess] {
+        get { preview.results }
+        set { preview.results = newValue }
+    }
     /// Calm-card state for Bob's `nothing_to_pull_in` refusal.
-    @Published var emptyNotePullPresentation: CaptureNotePullEmptyPresentation?
+    var emptyNotePullPresentation: CaptureNotePullEmptyPresentation? {
+        get { preview.emptyNotePullPresentation }
+        set { preview.emptyNotePullPresentation = newValue }
+    }
     /// Calm in-progress transfer context returned by Bob's `transfer_pending` payload.
-    @Published var transferPendingPresentation: CaptureTransferPendingPresentation?
+    var transferPendingPresentation: CaptureTransferPendingPresentation? {
+        get { preview.transferPendingPresentation }
+        set { preview.transferPendingPresentation = newValue }
+    }
     /// Designed refusal content for a failed live transfer preview.
-    @Published var transferRefusalPresentation: CaptureTransferRefusalPresentation?
+    var transferRefusalPresentation: CaptureTransferRefusalPresentation? {
+        get { preview.transferRefusalPresentation }
+        set { preview.transferRefusalPresentation = newValue }
+    }
     /// Designed refusal content for a failed live merge-in preview, with
     /// explicit rewrite buttons. Return never rewrites; only a button does.
-    @Published var mergeInRefusalPresentation: CaptureMergeInRefusalPresentation?
+    var mergeInRefusalPresentation: CaptureMergeInRefusalPresentation? {
+        get { preview.mergeInRefusalPresentation }
+        set { preview.mergeInRefusalPresentation = newValue }
+    }
     /// Inline record refusal from Bob's structured failure payload: the
     /// message, missing/invalid field details, and the ready-to-copy
     /// draft. The draft is never applied; the user keeps the original.
-    @Published var recordRefusalPresentation: CaptureRecordRefusalPresentation?
+    var recordRefusalPresentation: CaptureRecordRefusalPresentation? {
+        get { preview.recordRefusalPresentation }
+        set { preview.recordRefusalPresentation = newValue }
+    }
     /// Revision-bound Bob context while a `<` source is being completed.
     @Published private(set) var mergeInPendingRevision: CaptureMergeInPendingRevision?
     /// The exact draft string the current preview outputs were computed
     /// for. The move ghost titles render only while this still equals the
     /// current draft; any keystroke hides them until the next preview lands.
     /// Nil when there is no preview.
-    @Published var previewOutputsDraft: String?
+    var previewOutputsDraft: String? {
+        get { preview.outputsDraft }
+        set { preview.outputsDraft = newValue }
+    }
     @Published var lastSuccessGlobalDestination: CaptureGlobalDestination?
-    @Published var previewGlobalDestination: CaptureGlobalDestination?
+    var previewGlobalDestination: CaptureGlobalDestination? {
+        get { preview.globalDestination }
+        set { preview.globalDestination = newValue }
+    }
     /// The latest settled related-task response, shaped for the band renderer.
     /// Pending edits retain these rows until Bob returns for the new draft.
     @Published var similarTasks = SimilarTasksBandState.empty
@@ -1026,7 +1038,9 @@ final class CapturePanelModel: ObservableObject {
 #if DEBUG
     var similarPendingActionForTesting: CaptureRelatedAction? { similarPendingAction }
     var hasSimilarPendingResponseForTesting: Bool { similarPendingResponse != nil }
-    var previewHoldStateForTesting: CapturePreviewHold.State { previewHold }
+    var previewHoldStateForTesting: CapturePreviewHold.State {
+        preview.holdStateForTesting
+    }
 #endif
     /// Settled `bob gmail peek` messages keyed by Gmail URL. The item
     /// preview shows the peek line in place of the dry-run offline line
@@ -1040,7 +1054,10 @@ final class CapturePanelModel: ObservableObject {
     @Published var gmailPeekDraft: String?
     /// Latest live-preview open plan, built from bob's `open_notes` or the
     /// legacy fallback. Nil means this draft has no preview yet.
-    @Published var previewOpenPlan: CaptureOpenPlan?
+    var previewOpenPlan: CaptureOpenPlan? {
+        get { preview.openPlan }
+        set { preview.openPlan = newValue }
+    }
     /// True after Control has been held alone for the reveal delay.
     @Published var openHintRevealed = false
     var openHintRevealDelayNanoseconds: UInt64 = 400_000_000
@@ -1283,7 +1300,6 @@ final class CapturePanelModel: ObservableObject {
     private let debounceNanoseconds: UInt64
     private let similarTasksSettleNanoseconds: UInt64
     private let gmailPeekSettleNanoseconds: UInt64
-    private let previewUpdatingCueNanoseconds: UInt64
     private var analysisTask: Task<Void, Never>?
     /// Newest draft waiting for the analysis loop. Latest-wins keeps only this
     /// request while a parse is in flight; the loop never SIGTERMs merely
@@ -1716,9 +1732,6 @@ final class CapturePanelModel: ObservableObject {
     private var agendaHold: CaptureAgendaHold.State = .idle
     private var agendaHoldTask: Task<Void, Never>?
     private var agendaHoldGeneration: UInt64 = 0
-    private var previewHold: CapturePreviewHold.State = .idle
-    private var previewHoldTask: Task<Void, Never>?
-    private var previewHoldGeneration: UInt64 = 0
     /// The pending `.eventBoundary` refresh sleep. Re-armed on every
     /// agenda plan; cancelled by the next arm.
     private var agendaBoundaryTask: Task<Void, Never>?
@@ -2209,16 +2222,21 @@ final class CapturePanelModel: ObservableObject {
         savedTemplateShelf: SavedTemplateShelf? = nil,
         noteGotoOpenLogStore: NoteGotoOpenLogStore? = nil
     ) {
+        self.preview = CapturePreviewPresentationState(
+            cueGraceNanoseconds: previewUpdatingCueNanoseconds
+        )
         self.processClient = processClient
         self.debounceNanoseconds = debounceNanoseconds
         self.similarTasksSettleNanoseconds = similarTasksSettleNanoseconds
         self.gmailPeekSettleNanoseconds = gmailPeekSettleNanoseconds
-        self.previewUpdatingCueNanoseconds = previewUpdatingCueNanoseconds
         let canceledDraftStash = canceledDraftStash ?? CanceledDraftStash()
         self.canceledDraftStash = canceledDraftStash
         let savedTemplateShelf = savedTemplateShelf ?? SavedTemplateShelf(processClient: processClient)
         self.savedTemplateShelf = savedTemplateShelf
         self.noteGotoOpenLogStore = noteGotoOpenLogStore
+        preview.stateDidChange = { [weak self] state in
+            self?.previewStateDidChange(state)
+        }
         stashCancellable = canceledDraftStash.$entries.sink { [weak self] entries in
             guard let self else {
                 return
@@ -2234,6 +2252,19 @@ final class CapturePanelModel: ObservableObject {
             self.clampTemplateSelection(templates: self.visibleTemplateEntries(from: templates))
         }
         startCloseAliasProbeIfNeeded()
+    }
+
+    private func previewStateDidChange(_ state: CapturePreviewState) {
+        switch state {
+        case .ready, .failed:
+            releaseAgendaHold(event: .previewSettled)
+        case .idle, .loading, .updating:
+            break
+        }
+        let hasContent = preview.hasContent
+        if previewHasContent != hasContent {
+            previewHasContent = hasContent
+        }
     }
 
     deinit {
@@ -3639,55 +3670,7 @@ final class CapturePanelModel: ObservableObject {
     }
 
     private func beginPreviewHold(holding success: CaptureCommandSuccess) {
-        if case .updating(let current) = previewState, current == success {
-            // Same payload is already held; still refresh the hold machine
-            // so a later keystroke during grace restarts the cue timer.
-        } else {
-            previewState = .updating(success)
-        }
-        previewHold = CapturePreviewHold.next(state: previewHold, event: .holdBegan)
-        switch previewHold {
-        case .holding:
-            previewUpdatingCueVisible = false
-            startPreviewCueTimer()
-        case .cueVisible:
-            previewUpdatingCueVisible = true
-        case .idle:
-            break
-        }
-    }
-
-    private func startPreviewCueTimer() {
-        previewHoldTask?.cancel()
-        previewHoldGeneration &+= 1
-        let generation = previewHoldGeneration
-        let delay = previewUpdatingCueNanoseconds
-        previewHoldTask = Task { [weak self] in
-            do {
-                try await Task.sleep(nanoseconds: delay)
-            } catch {
-                return
-            }
-            await MainActor.run {
-                self?.revealPreviewUpdatingCue(generation: generation)
-            }
-        }
-    }
-
-    private func revealPreviewUpdatingCue(generation: UInt64) {
-        guard generation == previewHoldGeneration else {
-            return
-        }
-        previewHold = CapturePreviewHold.next(state: previewHold, event: .cueGraceElapsed)
-        previewUpdatingCueVisible = previewHold == .cueVisible
-    }
-
-    private func settlePreviewHold() {
-        previewHoldTask?.cancel()
-        previewHoldTask = nil
-        previewHoldGeneration &+= 1
-        previewHold = CapturePreviewHold.next(state: previewHold, event: .settled)
-        previewUpdatingCueVisible = false
+        preview.beginHold(holding: success)
     }
 
     /// Follows both close-list gates from the agenda store. The store

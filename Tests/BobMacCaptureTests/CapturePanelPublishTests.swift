@@ -143,6 +143,37 @@ final class CapturePanelPublishTests: XCTestCase {
         XCTAssertNotNil(editor)
     }
 
+    func testPreviewUpdatesStayInPreviewOwnerExceptForShellVisibility() {
+        let model = CapturePanelModel()
+
+        var parentPublished = 0
+        var previewPublished = 0
+        var editorPublished = 0
+        let parent = model.objectWillChange.sink { parentPublished += 1 }
+        let preview = model.preview.objectWillChange.sink { previewPublished += 1 }
+        let editor = model.editor.objectWillChange.sink { editorPublished += 1 }
+
+        model.previewState = .loading
+        XCTAssertEqual(parentPublished, 1)
+        parentPublished = 0
+        previewPublished = 0
+
+        model.previewState = .failed("preview refused")
+        model.previewOutputsDraft = "current draft"
+        model.closePendingText = "Type a task number after ,"
+        model.transferRefusalPresentation = nil
+
+        XCTAssertEqual(parentPublished, 0)
+        XCTAssertGreaterThan(previewPublished, 0)
+        XCTAssertEqual(editorPublished, 0)
+        XCTAssertTrue(model.previewHasContent)
+        XCTAssertEqual(model.previewOutputsDraft, "current draft")
+        XCTAssertEqual(model.closePendingText, "Type a task number after ,")
+        XCTAssertNotNil(parent)
+        XCTAssertNotNil(preview)
+        XCTAssertNotNil(editor)
+    }
+
     private func waitUntil(
         timeout: TimeInterval = 5,
         file: StaticString = #filePath,
