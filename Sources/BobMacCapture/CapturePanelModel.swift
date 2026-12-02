@@ -1389,13 +1389,6 @@ final class CapturePanelModel: ObservableObject {
     func typeExpansionArmForTests() -> TypeExpansionArm? { typeExpansionArm }
     var typeExpansionSuppressedDraftForTesting: String? { typeExpansionSuppressedDraft }
     var heldTypeExpansionReturnForTesting: Bool { heldTypeExpansionReturn != nil }
-    func setTypeExpansionLeadForTests(_ lead: CaptureTaskTypeLead) {
-        guard var arm = typeExpansionArm else {
-            return
-        }
-        arm.lead = lead
-        typeExpansionArm = arm
-    }
     func setTypeExpansionAppliedAtForTests(_ appliedAt: TimeInterval) {
         guard let arm = typeExpansionArm else {
             return
@@ -1409,6 +1402,11 @@ final class CapturePanelModel: ObservableObject {
             peeledDraft: arm.peeledDraft,
             peelCaretUTF16: arm.peelCaretUTF16,
             lead: arm.lead,
+            leadAppliedDraft: arm.leadAppliedDraft,
+            leadAppliedCaretUTF16: arm.leadAppliedCaretUTF16,
+            leadApplied: arm.leadApplied,
+            absorbLeadSpace: arm.absorbLeadSpace,
+            returnGraceSpent: arm.returnGraceSpent,
             overtype: arm.overtype,
             remainingOvertype: arm.remainingOvertype,
             absorbTrailingSpace: arm.absorbTrailingSpace,
@@ -4321,15 +4319,8 @@ final class CapturePanelModel: ObservableObject {
             return
         }
 
-        let edit = CaptureNativeRewriteEdit(
-            replacementRange: plan.replacementUTF16,
-            replacementText: plan.replacementText,
-            resultingSelection: NSRange(location: plan.caretUTF16, length: 0),
-            expectedDraft: draft,
-            resultingDraft: plan.expandedDraft,
-            expectedSelection: NSRange(location: plan.literalCaretUTF16, length: 0),
-            closeUndoGroupAfter: plan.context == "task_type" && plan.lead != nil
-        )
+        // A lead-bearing `#` row lands its lead as a second edit, so ⌘Z and
+        // Backspace can peel the lead before the marker.
         let leadPlan = plan.context == "task_type"
             ? plan.lead.flatMap {
                 makeTaskTypeLeadInsertionPlan(
@@ -4339,6 +4330,15 @@ final class CapturePanelModel: ObservableObject {
                 )
             }
             : nil
+        let edit = CaptureNativeRewriteEdit(
+            replacementRange: plan.replacementUTF16,
+            replacementText: plan.replacementText,
+            resultingSelection: NSRange(location: plan.caretUTF16, length: 0),
+            expectedDraft: draft,
+            resultingDraft: plan.expandedDraft,
+            expectedSelection: NSRange(location: plan.literalCaretUTF16, length: 0),
+            closeUndoGroupAfter: leadPlan != nil
+        )
         isApplyingProgrammaticDraft = true
         suppressedCompletionAcceptanceDraft = plan.expandedDraft
         let applied = applyNativeRewriteEdit?(edit) == true
@@ -4385,9 +4385,7 @@ final class CapturePanelModel: ObservableObject {
             if leadApplied {
                 adoptNativeDraft(leadPlan.draft, cursor: leadPlan.cursorUTF8)
                 typeLeadPeel = leadPlan.peel
-                arm.leadAppliedDraft = leadPlan.draft
-                arm.leadAppliedCaretUTF16 = leadPlan.caretUTF16
-                arm.leadApplied = true
+                arm.landLead(draft: leadPlan.draft, caretUTF16: leadPlan.caretUTF16)
                 expandedDraft = leadPlan.draft
                 expandedCursorUTF8 = leadPlan.cursorUTF8
             } else {
@@ -4524,6 +4522,15 @@ final class CapturePanelModel: ObservableObject {
         guard let typed, typed.count == 1 else {
             return false
         }
+        if matchesTypeExpansionLeadState(arm, draft: text, caretUTF16: caretUTF16) {
+            // The lead already ends in a space; letters type normally.
+            guard arm.absorbLeadSpace, typed == " " else {
+                return false
+            }
+            arm.absorbLeadSpace = false
+            typeExpansionArm = arm
+            return true
+        }
         if arm.absorbTrailingSpace, typed == " " {
             arm.absorbTrailingSpace = false
             typeExpansionArm = arm
@@ -4605,7 +4612,7 @@ final class CapturePanelModel: ObservableObject {
     /// or consume the key as a no-op when the row had no lead.
     @discardableResult
     func applyTypeExpansionTab() -> Bool {
-        guard let arm = typeExpansionArm, matchesTypeExpansionArm(arm) else {
+        guard var arm = typeExpansionArm, matchesTypeExpansionArm(arm) else {
             return false
         }
         if arm.leadApplied {
@@ -4639,9 +4646,7 @@ final class CapturePanelModel: ObservableObject {
 
         adoptNativeDraft(leadPlan.draft, cursor: leadPlan.cursorUTF8)
         typeLeadPeel = leadPlan.peel
-        arm.leadAppliedDraft = leadPlan.draft
-        arm.leadAppliedCaretUTF16 = leadPlan.caretUTF16
-        arm.leadApplied = true
+        arm.landLead(draft: leadPlan.draft, caretUTF16: leadPlan.caretUTF16)
         typeExpansionArm = arm
         scheduleAnalysis(
             cursorUTF8Offset: leadPlan.cursorUTF8,

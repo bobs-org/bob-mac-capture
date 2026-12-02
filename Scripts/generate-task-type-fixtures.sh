@@ -291,6 +291,15 @@ child_write_draft=$'#w\n- check the lexer'
 BOB_CONFIG_FILE="$config_leads" complete_at \
   "$child_write_draft" 2 task-type-complete-auto-apply-child-write.json
 BOB_CONFIG_FILE="$config_leads" complete '#b' task-type-complete-auto-apply-leading-leadless.json
+# The hosted tests' parses: the typed prefixes (whose `needs` request the
+# completion that expands them), the lead draft, and its lead-peeled marker.
+BOB_CONFIG_FILE="$config_leads" parse '#w' task-type-parse-auto-apply-leading-write.json
+BOB_CONFIG_FILE="$config_leads" parse '@sase #w' task-type-parse-auto-apply-route-write.json
+BOB_CONFIG_FILE="$config_leads" parse \
+  "$child_write_draft" task-type-parse-auto-apply-child-write.json
+BOB_CONFIG_FILE="$config_leads" parse \
+  '#write Write ' task-type-parse-auto-apply-leading-write-expanded.json
+BOB_CONFIG_FILE="$config_leads" parse '#write ' task-type-parse-auto-apply-leading-write-peeled.json
 
 # Unique-prefix auto_apply. The FIX/FIXUP pair keeps `#f` and an exact
 # `#fix` a menu; `#fixu` expands to FIXUP. `=`/`x=` expand without a space

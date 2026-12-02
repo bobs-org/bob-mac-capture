@@ -183,12 +183,13 @@ The agenda UI behind the store above is described in [Idle agenda](idle-agenda.m
   it; Control/Command-Return skips it. Space after `#fix` adds none; `\`
   opens the menu. See [Typing tasks with `#<type>`](https://bobs-org.github.io/capture/#typing-tasks-with-type).
 - One live key expands unique prefixes with `auto_apply` (`#b` → `#build ▌`,
-  `=b` → `=build▌`, `x=2b` → `x=2build▌`). A `task_type` row with `lead`
-  also inserts it as a second undo edit (`#w` → `#write Write ▌`).
-  Backspace/⌘Z remove lead, then marker. Tab and Return variants are consumed
-  while the lead is untouched; lead-free expansion keeps the ~350 ms Return
-  grace. Paste, IME, undo, rewrites never expand; `=`/`x=` absorb letters,
-  `#` one Space. Rows underline `accelerator`.
+  `=b` → `=build▌`, `x=2b` → `x=2build▌`); a `task_type` row's `lead` lands
+  as a second undo edit (`#w` → `#write Write ▌`). Backspace/⌘Z remove lead,
+  then marker; after Ctrl-B, Backspace deletes it per character. Tab and
+  Return variants are consumed while the lead is untouched; lead-free
+  expansion keeps the ~350 ms Return grace. Paste, IME, undo, rewrites never
+  expand; `=`/`x=` absorb letters, `#` or a lead one Space. Rows underline
+  `accelerator`.
 - Inline completion calls
   `bob capture-complete --all-tasks --cursor BYTE --format json -- <draft>`; accepted
   ordinary candidates apply the server-provided byte replacement range and

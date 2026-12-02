@@ -97,6 +97,11 @@ struct TypeExpansionArm: Equatable {
     var leadAppliedDraft: String?
     var leadAppliedCaretUTF16: Int?
     var leadApplied = false
+    /// One immediate Space on the untouched lead, which already ends in one.
+    var absorbLeadSpace = false
+    /// A landed lead retires the Return grace: once Backspace or ⌘Z peels
+    /// the lead, Return on the marker-only draft submits as usual.
+    var returnGraceSpent = false
     let overtype: String?
     /// Remaining slug letters to absorb on `=`/`x=` only; empty on `#`.
     var remainingOvertype: String
@@ -109,7 +114,16 @@ struct TypeExpansionArm: Equatable {
     func returnGraceIsActive(
         now: TimeInterval = ProcessInfo.processInfo.systemUptime
     ) -> Bool {
-        now - appliedAt < TypeExpansionTiming.returnGrace
+        !returnGraceSpent && now - appliedAt < TypeExpansionTiming.returnGrace
+    }
+
+    /// Records the expansion's lead edit as the arm's live state.
+    mutating func landLead(draft: String, caretUTF16: Int) {
+        leadAppliedDraft = draft
+        leadAppliedCaretUTF16 = caretUTF16
+        leadApplied = true
+        absorbLeadSpace = true
+        returnGraceSpent = true
     }
 }
 

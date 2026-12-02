@@ -528,6 +528,14 @@ PY
         "x=") type_expansion_parse="task-type-parse-auto-apply-past-bare.json" ;;
         "x=b") type_expansion_parse="task-type-parse-auto-apply-past.json" ;;
         "x=build") type_expansion_parse="task-type-parse-auto-apply-past-expanded.json" ;;
+        # The lead-bearing WRITE pass (`capture.type_leads: {WRITE: Write}`).
+        "#w") type_expansion_parse="task-type-parse-auto-apply-leading-write.json" ;;
+        "@sase #w") type_expansion_parse="task-type-parse-auto-apply-route-write.json" ;;
+        $'#w\n- check the lexer')
+          type_expansion_parse="task-type-parse-auto-apply-child-write.json" ;;
+        "#write Write ")
+          type_expansion_parse="task-type-parse-auto-apply-leading-write-expanded.json" ;;
+        "#write ") type_expansion_parse="task-type-parse-auto-apply-leading-write-peeled.json" ;;
       esac
       if [[ -n "${type_expansion_parse}" ]]; then
         cat "${fixtures_dir}/${type_expansion_parse}" | inject_parse_grammar
@@ -3025,6 +3033,10 @@ JSON
         "=b") type_expansion_complete="task-type-complete-auto-apply-start.json" ;;
         "x=") type_expansion_complete="task-type-complete-auto-apply-past-bare.json" ;;
         "x=b") type_expansion_complete="task-type-complete-auto-apply-past.json" ;;
+        "#w") type_expansion_complete="task-type-complete-auto-apply-leading-write.json" ;;
+        "@sase #w") type_expansion_complete="task-type-complete-auto-apply-route-write.json" ;;
+        $'#w\n- check the lexer')
+          type_expansion_complete="task-type-complete-auto-apply-child-write.json" ;;
       esac
       if [[ -n "${type_expansion_complete}" ]]; then
         cat "${fixtures_dir}/${type_expansion_complete}"

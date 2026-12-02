@@ -29,6 +29,10 @@ final class CaptureTypeExpansionHostedTests: XCTestCase {
         XCTAssertEqual(arm.peelText, "#")
         XCTAssertEqual(arm.peelRange, NSRange(location: 0, length: 7))
         XCTAssertNil(arm.overtype)
+        // BUILD has no configured lead: the expansion stays marker-only.
+        XCTAssertNil(arm.lead)
+        XCTAssertFalse(arm.leadApplied)
+        XCTAssertNil(hosted.model.typeLeadPeelForTests())
         XCTAssertFalse(hosted.record.contains("argv=capture --format json"))
     }
 
@@ -236,6 +240,22 @@ final class CaptureTypeExpansionHostedTests: XCTestCase {
         typeKey("w", hosted)
         await waitUntil { hosted.model.plainDraft == "#write Write " }
 
+        // One typed key lands the marker and Bob's lead; the caret follows the lead.
+        XCTAssertEqual(hosted.textView.string, "#write Write ")
+        XCTAssertEqual(hosted.textView.selectedRange(), NSRange(location: 13, length: 0))
+        let arm = try XCTUnwrap(hosted.model.typeExpansionArmForTests())
+        XCTAssertTrue(arm.leadApplied)
+        XCTAssertEqual(arm.draft, "#write ")
+        XCTAssertEqual(arm.literalDraft, "#w")
+        XCTAssertEqual(arm.leadAppliedDraft, "#write Write ")
+        XCTAssertEqual(arm.leadAppliedCaretUTF16, 13)
+        XCTAssertEqual(
+            hosted.model.typeLeadPeelForTests()?.range, NSRange(location: 7, length: 6))
+        XCTAssertNil(hosted.model.completionResponse)
+        XCTAssertTrue(hosted.model.typeExpansionArmedForKeys)
+        XCTAssertTrue(hosted.model.typeExpansionLeadAppliedForKeys)
+        XCTAssertTrue(hosted.writes.isEmpty, hosted.record)
+
         XCTAssertNil(hosted.controller.routeKeyDown(keyEvent(keyCode: 48, characters: "\t")))
         XCTAssertEqual(hosted.textView.string, "#write Write ")
         XCTAssertEqual(hosted.model.plainDraft, "#write Write ")
@@ -252,8 +272,15 @@ final class CaptureTypeExpansionHostedTests: XCTestCase {
 
         XCTAssertTrue(hosted.controller.perform(.deleteBackward))
         XCTAssertEqual(hosted.textView.string, "#write ")
+        XCTAssertEqual(hosted.textView.selectedRange(), NSRange(location: 7, length: 0))
         XCTAssertFalse(hosted.model.typeExpansionArmForTests()?.leadApplied ?? true)
         XCTAssertNil(hosted.model.typeLeadPeelForTests())
+        sync(hosted)
+        // The marker-only arm is live again, but the landed lead spent the
+        // Return grace: Return on `#write ` submits as usual.
+        XCTAssertTrue(hosted.model.typeExpansionArmedForKeys)
+        XCTAssertFalse(hosted.model.typeExpansionLeadAppliedForKeys)
+        XCTAssertFalse(hosted.model.typeExpansionReturnGraceActive)
 
         XCTAssertTrue(hosted.controller.perform(.deleteBackward))
         XCTAssertEqual(hosted.textView.string, "#")
@@ -296,8 +323,39 @@ final class CaptureTypeExpansionHostedTests: XCTestCase {
 
         XCTAssertNil(hosted.controller.routeKeyDown(keyEvent(characters: " ")))
         XCTAssertEqual(hosted.textView.string, "#write Write ")
+        XCTAssertEqual(hosted.model.typeExpansionArmForTests()?.absorbLeadSpace, false)
         typeKey("x", hosted)
         XCTAssertEqual(hosted.textView.string, "#write Write x")
+        XCTAssertNil(hosted.model.typeExpansionArmForTests())
+        XCTAssertNil(hosted.model.typeLeadPeelForTests())
+    }
+
+    /// ⌃B (AppKit's `moveBackward:`) steps off the untouched lead, so later
+    /// Backspaces delete the lead one character at a time instead of peeling it.
+    func testControlBThenBackspaceDeletesTheLeadOneCharacterAtATime() async throws {
+        let hosted = try makeHostedEditor(draft: "#")
+        defer { hosted.panel.orderOut(nil) }
+        typeKey("w", hosted)
+        await waitUntil { hosted.model.plainDraft == "#write Write " }
+
+        let controlB = keyEvent(keyCode: 11, modifiers: .control, characters: "\u{02}")
+        XCTAssertNotNil(hosted.controller.routeKeyDown(controlB))
+        hosted.textView.moveBackward(nil)
+        syncSelection(hosted)
+        XCTAssertEqual(hosted.textView.selectedRange(), NSRange(location: 12, length: 0))
+        XCTAssertNil(hosted.model.typeExpansionArmForTests())
+        XCTAssertNil(hosted.model.typeLeadPeelForTests())
+
+        for expected in ["#write Writ ", "#write Wri ", "#write Wr ", "#write W ", "#write  "] {
+            XCTAssertFalse(hosted.controller.perform(.deleteBackward), expected)
+            hosted.textView.deleteBackward(nil)
+            sync(hosted)
+            XCTAssertEqual(hosted.textView.string, expected)
+        }
+        XCTAssertEqual(hosted.textView.selectedRange(), NSRange(location: 7, length: 0))
+        try await settle()
+        XCTAssertEqual(hosted.textView.string, "#write  ")
+        XCTAssertTrue(hosted.writes.isEmpty, hosted.record)
     }
 
     func testBackspaceThenTabReinsertsTheLeadOnTheParkedArm() async throws {
@@ -340,6 +398,15 @@ final class CaptureTypeExpansionHostedTests: XCTestCase {
         typeKey("w", child)
         await waitUntil { child.model.plainDraft == "#write Write \n- check the lexer" }
         XCTAssertEqual(child.textView.string, "#write Write \n- check the lexer")
+        XCTAssertEqual(child.textView.selectedRange(), NSRange(location: 13, length: 0))
+        // The marker carried no trailing space, but the lead ends in one.
+        XCTAssertNil(child.controller.routeKeyDown(keyEvent(characters: " ")))
+        XCTAssertEqual(child.textView.string, "#write Write \n- check the lexer")
+        // Backspace peels the lead word and its trailing space in one edit,
+        // the same span the menu's lead peel removes.
+        XCTAssertTrue(child.controller.perform(.deleteBackward))
+        XCTAssertEqual(child.textView.string, "#write \n- check the lexer")
+        XCTAssertEqual(child.textView.selectedRange(), NSRange(location: 7, length: 0))
     }
 
     func testLeadReturnVariantsNeverSubmitAtAnyPace() async throws {
@@ -347,8 +414,16 @@ final class CaptureTypeExpansionHostedTests: XCTestCase {
             let hosted = try makeHostedEditor(draft: "#")
             defer { hosted.panel.orderOut(nil) }
             typeKey("w", hosted)
-            await waitUntil { hosted.model.plainDraft == "#write Write " }
+            // A fresh parse and a matching grammar stamp would let a routed
+            // submit write, so only the lead arm can keep `writes` empty.
+            await waitUntil {
+                hosted.model.plainDraft == "#write Write "
+                    && hosted.model.latestParse?.input == hosted.model.plainDraft
+                    && !hosted.model.isPreviewing
+            }
+            hosted.model.installCompatibleCaptureGrammarForTests()
             try await Task.sleep(nanoseconds: 450_000_000)
+            XCTAssertFalse(hosted.model.typeExpansionReturnGraceActive)
 
             XCTAssertNil(
                 hosted.controller.routeKeyDown(
@@ -363,6 +438,7 @@ final class CaptureTypeExpansionHostedTests: XCTestCase {
     func testHeldReturnLandsLeadAndNeverSubmits() async throws {
         let hosted = try makeHostedEditor(draft: "#", completionDelay: "0.4")
         defer { hosted.panel.orderOut(nil) }
+        hosted.model.installCompatibleCaptureGrammarForTests()
         typeKey("w", hosted)
 
         XCTAssertNil(hosted.controller.routeKeyDown(keyEvent(keyCode: 36, characters: "\r")))
@@ -542,6 +618,17 @@ final class CaptureTypeExpansionHostedTests: XCTestCase {
             hosted.model.editorSelection = AttributedTextSelection(insertionPoint: index)
         }
         hosted.model.editorTextDidChange(cursorUTF8Offset: caret)
+    }
+
+    /// Mirrors a native caret move (no text change) into the model.
+    private func syncSelection(_ hosted: Hosted) {
+        let text = hosted.textView.string
+        let location = hosted.textView.selectedRange().location
+        let caret = utf8Offset(in: text, utf16Offset: location) ?? text.utf8.count
+        if let index = attributedStringIndex(in: hosted.model.attributedDraft, utf8Offset: caret) {
+            hosted.model.editorSelection = AttributedTextSelection(insertionPoint: index)
+        }
+        hosted.model.editorSelectionDidChange(cursorUTF8Offset: caret)
     }
 
     private func keyEvent(
