@@ -43,7 +43,7 @@ final class PomodoroPastDesignTests: XCTestCase {
                     model.previewResult = success
                     model.previewResults = success.normalizedCaptures
                     model.previewState = .ready(success)
-                    let pane = PreviewPane(model: model)
+                    let pane = PreviewPane(model: model, preview: model.previewPresentation)
                         .frame(width: width)
                         .environment(
                             \.colorScheme,

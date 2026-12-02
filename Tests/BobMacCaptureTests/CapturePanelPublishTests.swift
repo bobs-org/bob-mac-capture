@@ -1,4 +1,4 @@
-import CaptureCore
+@testable import CaptureCore
 import Combine
 import Foundation
 import XCTest
@@ -150,7 +150,7 @@ final class CapturePanelPublishTests: XCTestCase {
         var previewPublished = 0
         var editorPublished = 0
         let parent = model.objectWillChange.sink { parentPublished += 1 }
-        let preview = model.preview.objectWillChange.sink { previewPublished += 1 }
+        let preview = model.previewPresentation.objectWillChange.sink { previewPublished += 1 }
         let editor = model.editor.objectWillChange.sink { editorPublished += 1 }
 
         model.previewState = .loading
@@ -184,7 +184,7 @@ final class CapturePanelPublishTests: XCTestCase {
         let parent = model.objectWillChange.sink { parentPublished += 1 }
         let completion = model.completion.objectWillChange.sink { completionPublished += 1 }
         let editor = model.editor.objectWillChange.sink { editorPublished += 1 }
-        let preview = model.preview.objectWillChange.sink { previewPublished += 1 }
+        let preview = model.previewPresentation.objectWillChange.sink { previewPublished += 1 }
 
         // Establish a visible inline menu and an open picker. Shell
         // projections publish while visibility changes.
@@ -253,12 +253,12 @@ final class CapturePanelPublishTests: XCTestCase {
         let candidate = CaptureCompletionCandidate(
             replacement: "sase|1:abc12345",
             route: "sase",
-            notePath: "sase.md",
+            status: "open",
             title: "Fix capture worker",
             taskRef: "1:abc12345",
             text: "Fix capture worker",
             group: "next",
-            status: "open"
+            notePath: "sase.md"
         )
         let candidates = [candidate]
         let noteGoto = CaptureCompletionNoteGoto(vaultRoot: "/vault", listed: 1)

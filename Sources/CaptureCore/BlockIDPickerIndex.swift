@@ -128,6 +128,10 @@ public struct BlockIDPickerIndex: Sendable {
         field?.goto?.eligible == true
     }
 
+    public var count: Int {
+        entries.count
+    }
+
     /// Presents the snapshot for `filter`: grouped sections for an empty
     /// query, one ranked flat section otherwise (Link), or the composer rows
     /// (New ID).

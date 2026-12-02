@@ -77,7 +77,7 @@ final class CaptureTemplatePresentationTests: XCTestCase {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(8)
                 .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 8))
-            PreviewPane(model: model)
+            PreviewPane(model: model, preview: model.previewPresentation)
         }
         for appearance in [NSAppearance.Name.aqua, NSAppearance.Name.darkAqua] {
             try RenderFixtureWriter.write(

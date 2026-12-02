@@ -19,7 +19,10 @@ final class CaptureMergeInDesignTests: XCTestCase {
             model.previewResult = success
             model.previewResults = [success]
             model.previewState = .ready(success)
-            try render(PreviewPane(model: model), name: "complete-\(name)")
+            try render(
+                PreviewPane(model: model, preview: model.previewPresentation),
+                name: "complete-\(name)"
+            )
             if name == "five" {
                 let presentation = try XCTUnwrap(CaptureMergeInPresentation(capture: success))
                 try render(

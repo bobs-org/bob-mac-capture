@@ -833,7 +833,7 @@ final class CapturePanelModel: ObservableObject {
     /// Observable owner of preview presentation and held output state. The
     /// coordinator forwards values for existing actions and tests without
     /// publishing preview-only changes through the panel shell.
-    let preview: CapturePreviewPresentationState
+    let previewPresentation: CapturePreviewPresentationState
 
     /// Observable owner of inline completion and picker presentation. The
     /// coordinator forwards these values for actions and tests without
@@ -859,13 +859,13 @@ final class CapturePanelModel: ObservableObject {
     /// keep painting the footer red.
     @Published private(set) var statusIsRefusal = false
     var previewState: CapturePreviewState {
-        get { preview.state }
-        set { preview.state = newValue }
+        get { previewPresentation.state }
+        set { previewPresentation.state = newValue }
     }
     /// True once the updating cue's grace has elapsed: the held card dims
     /// and the header shows a progress glyph. Fast answers swap with this
     /// still false, so they never flash.
-    var previewUpdatingCueVisible: Bool { preview.updatingCueVisible }
+    var previewUpdatingCueVisible: Bool { previewPresentation.updatingCueVisible }
     /// Shell visibility projection. It changes only when the preview enters
     /// or leaves the auxiliary region; card refreshes stay local to consumers.
     @Published private(set) var previewHasContent = false
@@ -931,15 +931,15 @@ final class CapturePanelModel: ObservableObject {
     /// card renders dimmed and the footer action named by `closePendingAction`
     /// is disabled. Nil for every other draft, including a valid list.
     var closePendingText: String? {
-        get { preview.closePendingText }
-        set { preview.closePendingText = newValue }
+        get { previewPresentation.closePendingText }
+        set { previewPresentation.closePendingText = newValue }
     }
     /// The footer action the pending card disables: `"Start"` when every
     /// pending scope is a start list, else `"Close"`. Meaningful only while
     /// `closePendingText` is non-nil; reset to `"Close"` with it.
     var closePendingAction: String {
-        get { preview.closePendingAction }
-        set { preview.closePendingAction = newValue }
+        get { previewPresentation.closePendingAction }
+        set { previewPresentation.closePendingAction = newValue }
     }
     @Published var errorMessage: String?
     /// Machine-readable failure code for the current error callout, when Bob
@@ -983,41 +983,41 @@ final class CapturePanelModel: ObservableObject {
     @Published var relationCapabilityWarning: String?
     @Published var lastSuccess: CaptureCommandSuccess?
     var previewResult: CaptureCommandSuccess? {
-        get { preview.result }
-        set { preview.result = newValue }
+        get { previewPresentation.result }
+        set { previewPresentation.result = newValue }
     }
     @Published var lastSuccessResults: [CaptureCommandSuccess] = []
     var previewResults: [CaptureCommandSuccess] {
-        get { preview.results }
-        set { preview.results = newValue }
+        get { previewPresentation.results }
+        set { previewPresentation.results = newValue }
     }
     /// Calm-card state for Bob's `nothing_to_pull_in` refusal.
     var emptyNotePullPresentation: CaptureNotePullEmptyPresentation? {
-        get { preview.emptyNotePullPresentation }
-        set { preview.emptyNotePullPresentation = newValue }
+        get { previewPresentation.emptyNotePullPresentation }
+        set { previewPresentation.emptyNotePullPresentation = newValue }
     }
     /// Calm in-progress transfer context returned by Bob's `transfer_pending` payload.
     var transferPendingPresentation: CaptureTransferPendingPresentation? {
-        get { preview.transferPendingPresentation }
-        set { preview.transferPendingPresentation = newValue }
+        get { previewPresentation.transferPendingPresentation }
+        set { previewPresentation.transferPendingPresentation = newValue }
     }
     /// Designed refusal content for a failed live transfer preview.
     var transferRefusalPresentation: CaptureTransferRefusalPresentation? {
-        get { preview.transferRefusalPresentation }
-        set { preview.transferRefusalPresentation = newValue }
+        get { previewPresentation.transferRefusalPresentation }
+        set { previewPresentation.transferRefusalPresentation = newValue }
     }
     /// Designed refusal content for a failed live merge-in preview, with
     /// explicit rewrite buttons. Return never rewrites; only a button does.
     var mergeInRefusalPresentation: CaptureMergeInRefusalPresentation? {
-        get { preview.mergeInRefusalPresentation }
-        set { preview.mergeInRefusalPresentation = newValue }
+        get { previewPresentation.mergeInRefusalPresentation }
+        set { previewPresentation.mergeInRefusalPresentation = newValue }
     }
     /// Inline record refusal from Bob's structured failure payload: the
     /// message, missing/invalid field details, and the ready-to-copy
     /// draft. The draft is never applied; the user keeps the original.
     var recordRefusalPresentation: CaptureRecordRefusalPresentation? {
-        get { preview.recordRefusalPresentation }
-        set { preview.recordRefusalPresentation = newValue }
+        get { previewPresentation.recordRefusalPresentation }
+        set { previewPresentation.recordRefusalPresentation = newValue }
     }
     /// Revision-bound Bob context while a `<` source is being completed.
     @Published private(set) var mergeInPendingRevision: CaptureMergeInPendingRevision?
@@ -1026,13 +1026,13 @@ final class CapturePanelModel: ObservableObject {
     /// current draft; any keystroke hides them until the next preview lands.
     /// Nil when there is no preview.
     var previewOutputsDraft: String? {
-        get { preview.outputsDraft }
-        set { preview.outputsDraft = newValue }
+        get { previewPresentation.outputsDraft }
+        set { previewPresentation.outputsDraft = newValue }
     }
     @Published var lastSuccessGlobalDestination: CaptureGlobalDestination?
     var previewGlobalDestination: CaptureGlobalDestination? {
-        get { preview.globalDestination }
-        set { preview.globalDestination = newValue }
+        get { previewPresentation.globalDestination }
+        set { previewPresentation.globalDestination = newValue }
     }
     /// The latest settled related-task response, shaped for the band renderer.
     /// Pending edits retain these rows until Bob returns for the new draft.
@@ -1060,7 +1060,7 @@ final class CapturePanelModel: ObservableObject {
     var similarPendingActionForTesting: CaptureRelatedAction? { similarPendingAction }
     var hasSimilarPendingResponseForTesting: Bool { similarPendingResponse != nil }
     var previewHoldStateForTesting: CapturePreviewHold.State {
-        preview.holdStateForTesting
+        previewPresentation.holdStateForTesting
     }
 #endif
     /// Settled `bob gmail peek` messages keyed by Gmail URL. The item
@@ -1076,8 +1076,8 @@ final class CapturePanelModel: ObservableObject {
     /// Latest live-preview open plan, built from bob's `open_notes` or the
     /// legacy fallback. Nil means this draft has no preview yet.
     var previewOpenPlan: CaptureOpenPlan? {
-        get { preview.openPlan }
-        set { preview.openPlan = newValue }
+        get { previewPresentation.openPlan }
+        set { previewPresentation.openPlan = newValue }
     }
     /// True after Control has been held alone for the reveal delay.
     @Published var openHintRevealed = false
@@ -2319,7 +2319,7 @@ final class CapturePanelModel: ObservableObject {
         noteGotoOpenLogStore: NoteGotoOpenLogStore? = nil,
         presentationWorker: CapturePresentationWorker = .shared
     ) {
-        self.preview = CapturePreviewPresentationState(
+        self.previewPresentation = CapturePreviewPresentationState(
             cueGraceNanoseconds: previewUpdatingCueNanoseconds
         )
         self.processClient = processClient
@@ -2332,7 +2332,7 @@ final class CapturePanelModel: ObservableObject {
         self.savedTemplateShelf = savedTemplateShelf
         self.noteGotoOpenLogStore = noteGotoOpenLogStore
         self.presentationWorker = presentationWorker
-        preview.stateDidChange = { [weak self] state in
+        previewPresentation.stateDidChange = { [weak self] state in
             self?.previewStateDidChange(state)
         }
         completion.visibilityDidChange = { [weak self] in
@@ -2362,7 +2362,7 @@ final class CapturePanelModel: ObservableObject {
         case .idle, .loading, .updating:
             break
         }
-        let hasContent = preview.hasContent
+        let hasContent = previewPresentation.hasContent
         if previewHasContent != hasContent {
             previewHasContent = hasContent
         }
@@ -3807,7 +3807,7 @@ final class CapturePanelModel: ObservableObject {
     }
 
     private func beginPreviewHold(holding success: CaptureCommandSuccess) {
-        preview.beginHold(holding: success)
+        previewPresentation.beginHold(holding: success)
     }
 
     /// Follows both close-list gates from the agenda store. The store
@@ -11786,7 +11786,7 @@ final class CapturePanelModel: ObservableObject {
         )
     }
 
-    private static func taskCatalogIndex(
+    nonisolated private static func taskCatalogIndex(
         source: CapturePickerSource,
         candidates: [CaptureCompletionCandidate],
         includesClosedTasks: Bool = false
@@ -12367,7 +12367,7 @@ final class CapturePanelModel: ObservableObject {
         return String(draft[queryRange])
     }
 
-    private static func dependencyPickerIndex(
+    nonisolated private static func dependencyPickerIndex(
         _ candidates: [CaptureCompletionCandidate],
         direction: DependencyPickerDirection
     ) -> CapturePickerIndex {
@@ -12789,7 +12789,7 @@ final class CapturePanelModel: ObservableObject {
 
     func presentPicker(
         source: CapturePickerSource,
-        index: @autoclosure @Sendable () -> CapturePickerIndex,
+        index: @autoclosure @escaping @Sendable () -> CapturePickerIndex,
         candidates: [CaptureCompletionCandidate],
         warnings: [String],
         draft: String,

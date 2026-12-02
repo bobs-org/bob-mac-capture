@@ -147,7 +147,7 @@ struct RecordCardView: View {
     ) {
         self.model = model
         self.editor = editor ?? model.editor
-        self.preview = preview ?? model.preview
+        self.preview = preview ?? model.previewPresentation
         self.completion = completion ?? model.completion
         self.presentation = presentation
         self.previewMode = previewMode

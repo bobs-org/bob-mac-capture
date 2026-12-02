@@ -18,7 +18,9 @@ work there; `typecheck-tests` type-checks every test target against a stub, and 
 still runs the tests.
 
 If the mac is offline, say in the final report that the macOS targets are
-unverified.
+unverified. An offline mac skips only the scratch typecheck; it never waives
+`Scripts/macos-ci-check` before landing or the exact-SHA watch after pushing. Never
+close a phase while its macOS Build is unverified.
 
 ## After you push
 

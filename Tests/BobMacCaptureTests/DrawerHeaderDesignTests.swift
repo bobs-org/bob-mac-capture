@@ -72,7 +72,7 @@ final class DrawerHeaderDesignTests: XCTestCase {
         model.previewResult = real
         model.previewResults = [real]
         model.previewState = .ready(real)
-        let realPane = PreviewPane(model: model)
+        let realPane = PreviewPane(model: model, preview: model.previewPresentation)
 
         for width in [760, 620] as [CGFloat] {
             for contrast in [ColorSchemeContrast.standard, .increased] {

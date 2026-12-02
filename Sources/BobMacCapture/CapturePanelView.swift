@@ -898,7 +898,7 @@ struct CapturePanelView: View {
             ZStack(alignment: .topLeading) {
                 AutosizingCaptureEditor(
                     model: model,
-                    preview: model.preview,
+                    preview: model.previewPresentation,
                     focus: $focusedControl,
                     heightPolicy: editorHeightPolicy
                 )
@@ -986,11 +986,12 @@ struct CapturePanelView: View {
                     updateMeasuredFooterHeight(height)
                 }
         } else {
-            CapturePanelFooter(model: model, editor: model.editor, preview: model.preview)
+            CapturePanelFooter(
+                model: model, editor: model.editor, preview: model.previewPresentation)
                 .fixedSize(horizontal: false, vertical: true)
                 .layoutPriority(2)
                 .overlay(alignment: .topTrailing) {
-                    CaptureOpenHintCapsule(model: model, preview: model.preview)
+                    CaptureOpenHintCapsule(model: model, preview: model.previewPresentation)
                 }
                 .onGeometryChange(for: CGFloat.self) { geometry in
                     geometry.size.height
@@ -1097,7 +1098,7 @@ struct CapturePanelView: View {
             RecordCardView(
                 model: model,
                 editor: model.editor,
-                preview: model.preview,
+                preview: model.previewPresentation,
                 completion: model.completion,
                 presentation: presentation
             )
@@ -1322,7 +1323,7 @@ struct CapturePanelView: View {
                 CaptureCaretGotoCard(model: model, goto: caretGoto)
                     .id(AuxiliarySection.caretGoto)
             } else if model.previewHasContent {
-                PreviewPane(model: model, preview: model.preview)
+                PreviewPane(model: model, preview: model.previewPresentation)
                     .id(AuxiliarySection.preview)
             }
             relationCapabilityNotice

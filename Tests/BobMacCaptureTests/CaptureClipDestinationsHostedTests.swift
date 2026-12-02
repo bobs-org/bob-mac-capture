@@ -99,7 +99,7 @@ final class CaptureClipDestinationsHostedTests: XCTestCase {
             XCTAssertEqual(model.visibleClipChangedNotice, CaptureClipChangedNotice.text)
 
             for appearance in [NSAppearance.Name.aqua, NSAppearance.Name.darkAqua] {
-                let pane = PreviewPane(model: model)
+                let pane = PreviewPane(model: model, preview: model.previewPresentation)
                     .frame(width: 760)
                     .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
                 let renderer = ImageRenderer(content: pane)

@@ -117,7 +117,7 @@ final class CapturePreviewRowsHostedTests: XCTestCase {
 
         for model in [rowsModel, refusalModel] {
             for appearance in [NSAppearance.Name.aqua, NSAppearance.Name.darkAqua] {
-                let pane = PreviewPane(model: model)
+                let pane = PreviewPane(model: model, preview: model.previewPresentation)
                     .frame(width: 760)
                     .environment(
                         \.colorScheme,

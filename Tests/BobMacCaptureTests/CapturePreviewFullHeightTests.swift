@@ -314,7 +314,8 @@ final class CapturePreviewFullHeightTests: XCTestCase {
         model.previewResults = [close]
         model.previewState = .ready(close)
 
-        let hostingView = NSHostingView(rootView: PreviewPane(model: model).frame(width: 724))
+        let pane = PreviewPane(model: model, preview: model.previewPresentation)
+        let hostingView = NSHostingView(rootView: pane.frame(width: 724))
         hostingView.layoutSubtreeIfNeeded()
         RunLoop.current.run(until: Date().addingTimeInterval(0.2))
         hostingView.layoutSubtreeIfNeeded()
@@ -424,7 +425,8 @@ final class CapturePreviewFullHeightTests: XCTestCase {
     @MainActor
     @available(macOS 26.0, *)
     private func hostedPreviewHeight(for model: CapturePanelModel, width: CGFloat) -> CGFloat {
-        let hostingView = NSHostingView(rootView: PreviewPane(model: model).frame(width: width))
+        let pane = PreviewPane(model: model, preview: model.previewPresentation)
+        let hostingView = NSHostingView(rootView: pane.frame(width: width))
         hostingView.layoutSubtreeIfNeeded()
         RunLoop.current.run(until: Date().addingTimeInterval(0.2))
         hostingView.layoutSubtreeIfNeeded()

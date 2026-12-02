@@ -37,7 +37,7 @@ final class CaptureTransferCardDesignTests: XCTestCase {
                     model.previewResult = success
                     model.previewResults = [success]
                     model.previewState = .ready(success)
-                    let pane = PreviewPane(model: model)
+                    let pane = PreviewPane(model: model, preview: model.previewPresentation)
                         .frame(width: width)
                         .environment(
                             \.colorScheme,
@@ -106,7 +106,7 @@ final class CaptureTransferCardDesignTests: XCTestCase {
             let name = fixture.replacingOccurrences(of: ".json", with: "")
             for width in [760, 620] as [CGFloat] {
                 for appearance in [NSAppearance.Name.aqua, NSAppearance.Name.darkAqua] {
-                    let pane = PreviewPane(model: model)
+                    let pane = PreviewPane(model: model, preview: model.previewPresentation)
                         .frame(width: width)
                         .environment(
                             \.colorScheme,

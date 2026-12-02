@@ -45,7 +45,7 @@ final class TaskBlockDesignTests: XCTestCase {
                     model.previewResult = success
                     model.previewResults = [success]
                     model.previewState = .ready(success)
-                    let pane = PreviewPane(model: model)
+                    let pane = PreviewPane(model: model, preview: model.previewPresentation)
                         .frame(width: width)
                         .environment(
                             \.colorScheme,

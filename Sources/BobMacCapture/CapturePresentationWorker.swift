@@ -204,33 +204,33 @@ enum CapturePickerNeedRules {
         scopes: [IncompleteParseScope]
     ) -> CapturePickerNeed? {
         let allNeeds = Set(needs).union(itemNeeds.joined())
-        func needs(_ need: String) -> Bool {
+        func has(_ need: String) -> Bool {
             allNeeds.contains(need)
         }
 
-        if needs("active_task") { return .activeTask }
-        if needs("task_link") { return .taskLink }
-        if needs("task_goto") { return .taskGoto }
-        if needs("note_goto") { return .noteGoto }
-        if needs("merge_in_source") { return .mergeInSource }
-        if needs("task_parent") { return .taskParent }
-        if needs("task_dependency") { return .dependency }
-        if needs("blocked_task") { return .blockedTask }
-        if needs("relation_target") || needs("relation_to") || needs("relation_from") {
+        if has("active_task") { return .activeTask }
+        if has("task_link") { return .taskLink }
+        if has("task_goto") { return .taskGoto }
+        if has("note_goto") { return .noteGoto }
+        if has("merge_in_source") { return .mergeInSource }
+        if has("task_parent") { return .taskParent }
+        if has("task_dependency") { return .dependency }
+        if has("blocked_task") { return .blockedTask }
+        if has("relation_target") || has("relation_to") || has("relation_from") {
             return .relationTarget
         }
-        if needs("relation_label") { return .relationLabel }
-        if needs("task_complete") { return .taskComplete }
-        if needs("wikilink_task") { return .wikilinkTask }
-        if needs("dependency_target") { return .dependencyTarget }
-        if needs("pomodoro_id") { return .pomodoroID }
-        if needs("pomodoro_split_type") { return .pomodoroSplitType }
-        if needs("pomodoro_merge_dest") { return .pomodoroMergeDestination }
-        if needs("block_id"), !hasTransferSource { return .blockID }
-        if needs("project_task_move") { return .projectTaskMove }
-        if needs("template_row") { return .templateRow }
-        if needs("list_item") { return .listItem }
-        if needs("section"), !hasTransferSource { return .section }
+        if has("relation_label") { return .relationLabel }
+        if has("task_complete") { return .taskComplete }
+        if has("wikilink_task") { return .wikilinkTask }
+        if has("dependency_target") { return .dependencyTarget }
+        if has("pomodoro_id") { return .pomodoroID }
+        if has("pomodoro_split_type") { return .pomodoroSplitType }
+        if has("pomodoro_merge_dest") { return .pomodoroMergeDestination }
+        if has("block_id"), !hasTransferSource { return .blockID }
+        if has("project_task_move") { return .projectTaskMove }
+        if has("template_row") { return .templateRow }
+        if has("list_item") { return .listItem }
+        if has("section"), !hasTransferSource { return .section }
         if scopes.contains(where: {
             $0.mode == "incomplete" && $0.needs.contains("pomodoro_name")
                 && ($0.hasStart || $0.hasPast)
