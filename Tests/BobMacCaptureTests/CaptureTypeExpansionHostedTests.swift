@@ -104,8 +104,10 @@ final class CaptureTypeExpansionHostedTests: XCTestCase {
         defer { hosted.panel.orderOut(nil) }
         typeKey("b", hosted)
         await waitUntil { hosted.model.plainDraft == "#build " }
-        CapturePanelController.closeUndoGroupForNextEdit(hosted.textView)
 
+        // No manual group close: when the reply shared this wake-up's
+        // run-loop pass, closing and reopening the open event group would
+        // leave an empty group on top for undo() to pop as a no-op.
         hosted.textView.undoManager?.undo()
         XCTAssertEqual(hosted.textView.string, "#b")
         sync(hosted)
