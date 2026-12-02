@@ -99,7 +99,7 @@ render neutrally.
   itself (logging to task 1, or to the first eligible top-level worked link
   with wildcard intent): an explicit number adds a cyan
   `pomodoro_close_log_index` span while the default adds none, and a
-  dangling inline number reports mode `incomplete` with a
+  dangling inline number or bullet reports mode `incomplete` with a
   `pomodoro_close_log_text` need and an `interactive_placeholder` span.
   Further entries use ⌃J bullets with optional `  - …` detail lines, adding
   a `log` parse spec with the typed entries in order, each carrying its
@@ -110,13 +110,10 @@ render neutrally.
   positional entries get none; `capture-parse` omits `log[].index` for
   entries `bob capture` resolves against the running session, and the
   app decodes a missing index as nil. Entry and detail text keeps wikilink
-  spans but is neutral prose, and a dangling bullet reports mode
-  `incomplete` with a `pomodoro_close_log_text` need and an
-  `interactive_placeholder` span instead of an error.
-  Inline entries require a bob that understands them; an older bob reports
-  `invalid_pomodoro_close` on the entry. An older Bob that omits `log`,
-  `details`, `typed_work_log`, or `typed_work_log_details` decodes as
-  without them, so the card shows only the capped `work_log` previews. A
+  spans but is neutral prose.
+  An older bob reports `invalid_pomodoro_close` on inline entries; omitted
+  `log`, `details`, `typed_work_log`, or `typed_work_log_details` decode
+  empty, so the card shows only the capped `work_log` previews. A
   parked (`*<P>`) close records normal In Progress work without carrying
   those links forward; parked rows keep readable, unstruck, undimmed text
   with their transition, a `pause.circle` accent, and VoiceOver
@@ -125,11 +122,10 @@ render neutrally.
   worked links carried onward and never names a task status. A dropped
   (`~<K>`) close removes those links from today without carrying or
   starting them; the card strikes and dims dropped rows and adds a
-  "stays <status>" caption naming the lane each task keeps. The
-  `x*`/`x!` all-task selection behavior requires an updated
-  Bob executable. With an older Bob, the app displays Bob's
-  preview and submits the untouched draft through one Bob capture call; it
-  never parses selection lists in Swift or simulates the new behavior. The
+  "stays <status>" caption naming the lane each task keeps.
+  `x*`/`x!` all-task selection needs an updated Bob; with an older Bob, the
+  app shows Bob's preview and submits the untouched draft in one capture
+  call, never parsing selection lists or simulating the behavior. The
   app keeps schema-version rejection unchanged. A whole-item `=`/`=<X>`
   start reports the numbered lineup: per-row `index` in the capture
   summary, a `drop` list on the parse spec and capture summary, and removed
@@ -332,6 +328,7 @@ Absent fields decode tolerantly and hide only affected UI:
 | `task_theme` on `capture --format json` items | `type → X · <inherited>` / `type cleared · <inherited>` / `type X · <source>` (`kept`) line in new-task, link, toggle, and relationship previews, VoiceOver summaries, and notifications (`type FIX` on set/kept) | No type line | Upgrade `bob` for type writes |
 | `type_relocation` on `capture --format json` items | Ledger line (`BUILD → FIX · running entry renamed`, `moved under FIX`, …) beside the type row | No ledger line | Upgrade `bob` for typed relocation |
 | `task_type` completion context, `subject`, candidate `current` / `inherited` / `effect` / `refused` / optional `lead` | Compact type menu with header, consequence footer, Ctrl+D hide/show, refused typed rows as no-ops; `lead` adds a hint, footer, VoiceOver, and typing (`#f` → `#fix Fix ▌`) | No type menu; older responses omit `lead` | Upgrade `bob` for `#` completion and leads |
+| `auto_apply` (`index`, `peel`, `overtype`), candidate `accelerator` | One live typed key applies row `index` as one undo step; Backspace restores `peel` | No expansion | Upgrade `bob` for type expansion |
 | Grammar 26 `notebook_section_bullet`, notebook `section` completion, `place_menu` | Notebook section menus for glued `@route#` and first-level bullets, using Bob's chrome | Older Bob: ordinary section completion and the legacy drawer menu | Upgrade `bob` for notebook section menus |
 | `grammar` ≥ 5 on `capture-parse` | Capture with whole-item `=/` split and `=*` merge syntax, along with earlier capture grammar | Capture disabled; "Update bob to use Pomodoro split and merge syntax"; the draft stays | Upgrade `bob` for split and merge |
 | `grammar` 12 / 14, `pomodoro_past` / `pomodoro_past_segment`, `--expect-past-windows` / `pomodoro_past_windows_changed` | Past stacks/windows/trims; segment picker/card; stale preview refresh | Older Bob omits past cards and the stale guard | Upgrade `bob` for past segments |

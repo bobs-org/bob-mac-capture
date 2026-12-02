@@ -21,6 +21,14 @@ enum CaptureSignpost {
         signposter.emitEvent(name)
     }
 
+    /// Typed key to applied unique-prefix expansion, metadata only.
+    static func typeExpansionApplied(latency: TimeInterval) {
+        signposter.emitEvent(
+            "capture-type-expansion",
+            "latency=\(latency, format: .fixed(precision: 3))"
+        )
+    }
+
     static func typeAheadHoldEnded(duration: TimeInterval, keyCount: Int) {
         signposter.emitEvent(
             "capture-type-ahead-hold",

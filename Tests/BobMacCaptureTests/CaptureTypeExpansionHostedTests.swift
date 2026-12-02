@@ -1,0 +1,365 @@
+import AppKit
+import CaptureCore
+import SwiftUI
+import XCTest
+
+@testable import BobMacCapture
+
+/// Hosted unique-prefix expansion: Bob's `auto_apply` lands only after one
+/// live typed key, Backspace peels it and reopens the menu, ⌘Z restores the
+/// literal, and a Return in flight never submits the unexpanded draft.
+/// `fake-bob` serves real fixtures from `generate-task-type-fixtures.sh`
+/// (types BUILD, FIX, FIXUP, PREFIX, DEEP WORK, WRITE).
+@MainActor
+final class CaptureTypeExpansionHostedTests: XCTestCase {
+    func testHashUniquePrefixExpandsAfterOneTypedKey() async throws {
+        let hosted = try makeHostedEditor(draft: "#")
+        defer { hosted.panel.orderOut(nil) }
+
+        typeKey("b", hosted)
+
+        await waitUntil { hosted.model.plainDraft == "#build " }
+        XCTAssertEqual(hosted.textView.string, "#build ")
+        XCTAssertEqual(hosted.textView.selectedRange(), NSRange(location: 7, length: 0))
+        XCTAssertEqual(hosted.model.collapsedSelectionUTF8Offset(), 7)
+        XCTAssertNil(hosted.model.completionResponse)
+        let arm = try XCTUnwrap(hosted.model.typeExpansionArmForTests())
+        XCTAssertEqual(arm.context, "task_type")
+        XCTAssertEqual(arm.literalDraft, "#b")
+        XCTAssertEqual(arm.peelText, "#")
+        XCTAssertEqual(arm.peelRange, NSRange(location: 0, length: 7))
+        XCTAssertNil(arm.overtype)
+        XCTAssertFalse(hosted.record.contains("argv=capture --format json"))
+    }
+
+    func testStartAndPastNamesExpandWithoutASpace() async throws {
+        for (draft, expanded, peel) in [("=", "=build", ""), ("x=", "x=build", "")] {
+            let hosted = try makeHostedEditor(draft: draft)
+            defer { hosted.panel.orderOut(nil) }
+
+            typeKey("b", hosted)
+
+            await waitUntil { hosted.model.plainDraft == expanded }
+            XCTAssertEqual(hosted.textView.string, expanded, draft)
+            XCTAssertEqual(
+                hosted.textView.selectedRange(),
+                NSRange(location: (expanded as NSString).length, length: 0),
+                draft
+            )
+            let arm = try XCTUnwrap(hosted.model.typeExpansionArmForTests(), draft)
+            XCTAssertEqual(arm.overtype, "uild", draft)
+            XCTAssertEqual(arm.peelText, peel, draft)
+            XCTAssertEqual(arm.peeledDraft, draft, draft)
+        }
+    }
+
+    func testBackspacePeelsAndReopensTheMenu() async throws {
+        let hosted = try makeHostedEditor(draft: "#")
+        defer { hosted.panel.orderOut(nil) }
+        typeKey("b", hosted)
+        await waitUntil { hosted.model.typeExpansionArmForTests() != nil }
+        CapturePanelController.closeUndoGroupForNextEdit(hosted.textView)
+
+        XCTAssertTrue(hosted.controller.perform(.deleteBackward))
+        XCTAssertEqual(hosted.textView.string, "#")
+        XCTAssertEqual(hosted.textView.selectedRange(), NSRange(location: 1, length: 0))
+        XCTAssertNil(hosted.model.typeExpansionArmForTests())
+        XCTAssertEqual(hosted.model.typeExpansionSuppressedDraftForTesting, "#")
+        sync(hosted)
+
+        await waitUntil { hosted.model.completionResponse?.context == "task_type" }
+        XCTAssertEqual(hosted.model.plainDraft, "#")
+        XCTAssertEqual(hosted.model.completionResponse?.candidates.first?.name, "BUILD")
+
+        // The peel is one native edit: Undo puts the expansion back.
+        hosted.textView.undoManager?.undo()
+        XCTAssertEqual(hosted.textView.string, "#build ")
+    }
+
+    func testPeelNeverReExpands() async throws {
+        // `#bu` expands to BUILD and peels to `#b`, which Bob would expand
+        // again for a typed key. The peel is no typed key, and it suppresses
+        // the restored draft besides.
+        let hosted = try makeHostedEditor(draft: "#b")
+        defer { hosted.panel.orderOut(nil) }
+        typeKey("u", hosted)
+        await waitUntil { hosted.model.plainDraft == "#build " }
+        XCTAssertEqual(hosted.model.typeExpansionArmForTests()?.peelText, "#b")
+        CapturePanelController.closeUndoGroupForNextEdit(hosted.textView)
+
+        XCTAssertTrue(hosted.controller.perform(.deleteBackward))
+        XCTAssertEqual(hosted.textView.string, "#b")
+        sync(hosted)
+
+        await waitUntil { hosted.model.completionResponse?.autoApply != nil }
+        try await settle()
+        XCTAssertEqual(hosted.model.plainDraft, "#b")
+        XCTAssertEqual(hosted.textView.string, "#b")
+        XCTAssertNil(hosted.model.typeExpansionArmForTests())
+        XCTAssertEqual(hosted.model.completionResponse?.candidates.first?.name, "BUILD")
+    }
+
+    func testCommandZRestoresTheLiteralWithoutReExpanding() async throws {
+        let hosted = try makeHostedEditor(draft: "#")
+        defer { hosted.panel.orderOut(nil) }
+        typeKey("b", hosted)
+        await waitUntil { hosted.model.plainDraft == "#build " }
+        CapturePanelController.closeUndoGroupForNextEdit(hosted.textView)
+
+        hosted.textView.undoManager?.undo()
+        XCTAssertEqual(hosted.textView.string, "#b")
+        sync(hosted)
+        XCTAssertNil(hosted.model.typeExpansionArmForTests())
+        XCTAssertEqual(hosted.model.typeExpansionSuppressedDraftForTesting, "#b")
+
+        await waitUntil { hosted.model.completionResponse?.autoApply != nil }
+        try await settle()
+        XCTAssertEqual(hosted.model.plainDraft, "#b")
+        XCTAssertEqual(hosted.textView.string, "#b")
+    }
+
+    func testPasteAndMarkedTextDoNotExpand() async throws {
+        // Paste: the edit has no live key-down behind it.
+        let pasted = try makeHostedEditor(draft: "#")
+        defer { pasted.panel.orderOut(nil) }
+        pasted.textView.insertText("b", replacementRange: pasted.textView.selectedRange())
+        sync(pasted)
+        await waitUntil { pasted.model.completionResponse?.autoApply != nil }
+        try await settle()
+        XCTAssertEqual(pasted.model.plainDraft, "#b")
+        XCTAssertNil(pasted.model.typeExpansionArmForTests())
+
+        // IME: the key-down records, but the editor is composing when Bob
+        // answers, so the native splice declines and the menu stays.
+        let composing = try makeHostedEditor(draft: "#")
+        defer { composing.panel.orderOut(nil) }
+        XCTAssertNotNil(composing.controller.routeKeyDown(keyEvent(characters: "b")))
+        composing.textView.setMarkedText(
+            "b",
+            selectedRange: NSRange(location: 1, length: 0),
+            replacementRange: composing.textView.selectedRange()
+        )
+        XCTAssertTrue(composing.textView.hasMarkedText())
+        sync(composing)
+        await waitUntil { composing.model.completionResponse?.autoApply != nil }
+        try await settle()
+        XCTAssertEqual(composing.textView.string, "#b")
+        XCTAssertNil(composing.model.typeExpansionArmForTests())
+
+        // A key-down whose edit differs (a selection replaced) records nothing.
+        let replaced = try makeHostedEditor(draft: "#x")
+        defer { replaced.panel.orderOut(nil) }
+        replaced.textView.setSelectedRange(NSRange(location: 1, length: 1))
+        XCTAssertNotNil(replaced.controller.routeKeyDown(keyEvent(characters: "b")))
+        replaced.textView.insertText("b", replacementRange: NSRange(location: 1, length: 1))
+        sync(replaced)
+        await waitUntil { replaced.model.completionResponse?.autoApply != nil }
+        try await settle()
+        XCTAssertEqual(replaced.model.plainDraft, "#b")
+    }
+
+    func testCaretMoveBeforeTheReplyDoesNotExpand() async throws {
+        let hosted = try makeHostedEditor(draft: "#", completionDelay: "0.4")
+        defer { hosted.panel.orderOut(nil) }
+        typeKey("b", hosted)
+
+        hosted.textView.setSelectedRange(NSRange(location: 0, length: 0))
+        hosted.model.editorSelection = AttributedTextSelection(
+            insertionPoint: hosted.model.attributedDraft.startIndex)
+        hosted.model.editorSelectionDidChange(cursorUTF8Offset: 0)
+
+        try await Task.sleep(nanoseconds: 1_200_000_000)
+        XCTAssertEqual(hosted.model.plainDraft, "#b")
+        XCTAssertEqual(hosted.textView.string, "#b")
+        XCTAssertNil(hosted.model.typeExpansionArmForTests())
+    }
+
+    func testStaleReplyYieldsToTheLatestTypedKey() async throws {
+        let hosted = try makeHostedEditor(draft: "#", completionDelay: "0.3")
+        defer { hosted.panel.orderOut(nil) }
+        typeKey("b", hosted)
+        typeKey("u", hosted)
+
+        await waitUntil { hosted.model.plainDraft == "#build " }
+        XCTAssertEqual(hosted.model.typeExpansionArmForTests()?.literalDraft, "#bu")
+        XCTAssertEqual(hosted.model.typeExpansionArmForTests()?.peelText, "#b")
+    }
+
+    func testHideMidFlightDropsTheExpansion() async throws {
+        let hosted = try makeHostedEditor(draft: "#", completionDelay: "0.4")
+        defer { hosted.panel.orderOut(nil) }
+        typeKey("b", hosted)
+
+        hosted.model.prepareForDismissal()
+
+        try await Task.sleep(nanoseconds: 1_200_000_000)
+        XCTAssertEqual(hosted.textView.string, "#b")
+        XCTAssertNil(hosted.model.typeExpansionArmForTests())
+    }
+
+    func testReturnInFlightSubmitsTheExpandedDraftNeverTheTypedOne() async throws {
+        let hosted = try makeHostedEditor(draft: "#", completionDelay: "0.4")
+        defer { hosted.panel.orderOut(nil) }
+        hosted.model.installCompatibleCaptureGrammarForTests()
+        typeKey("b", hosted)
+
+        XCTAssertNil(hosted.controller.routeKeyDown(keyEvent(keyCode: 36, characters: "\r")))
+        XCTAssertTrue(hosted.model.heldTypeExpansionReturnForTesting)
+        XCTAssertEqual(hosted.textView.string, "#b")
+
+        await waitUntil(timeout: 10) { !hosted.writes.isEmpty }
+        XCTAssertEqual(hosted.writes.count, 1)
+        XCTAssertTrue(hosted.writes[0].hasSuffix("-- #build "), String(hosted.writes[0]))
+        XCTAssertFalse(hosted.model.heldTypeExpansionReturnForTesting)
+    }
+
+    func testReturnHeldInFlightIsDroppedWhenTheDraftChanges() async throws {
+        let hosted = try makeHostedEditor(draft: "#", completionDelay: "0.4")
+        defer { hosted.panel.orderOut(nil) }
+        typeKey("b", hosted)
+        XCTAssertNil(hosted.controller.routeKeyDown(keyEvent(keyCode: 36, characters: "\r")))
+        XCTAssertTrue(hosted.model.heldTypeExpansionReturnForTesting)
+
+        hosted.textView.insertText(" ", replacementRange: hosted.textView.selectedRange())
+        sync(hosted)
+        XCTAssertFalse(hosted.model.heldTypeExpansionReturnForTesting)
+
+        try await Task.sleep(nanoseconds: 1_200_000_000)
+        XCTAssertTrue(hosted.writes.isEmpty)
+    }
+
+    // MARK: - Helpers
+
+    private struct Hosted {
+        let model: CapturePanelModel
+        let controller: CapturePanelController
+        let textView: NSTextView
+        let panel: NSPanel
+        let recordURL: URL
+
+        var record: String { (try? String(contentsOf: recordURL)) ?? "" }
+        var writes: [Substring] {
+            record.split(separator: "\n").filter {
+                $0.hasPrefix("argv=capture --format json") && !$0.contains("--dry-run")
+            }
+        }
+    }
+
+    private func makeHostedEditor(
+        draft: String,
+        completionDelay: String? = nil
+    ) throws -> Hosted {
+        let recordURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        var environment = [
+            "HOME": "/tmp",
+            "PATH": "/usr/bin:/bin",
+            "FAKE_BOB_RECORD_PATH": recordURL.path,
+            "FAKE_BOB_TYPE_EXPANSION": "1",
+        ]
+        if let completionDelay {
+            environment["FAKE_BOB_CAPTURE_COMPLETE_DELAY_SECONDS"] = completionDelay
+        }
+        let model = CapturePanelModel(
+            processClient: BobProcessClient(
+                executablePath: try fakeBobPath(),
+                environment: environment
+            ),
+            debounceNanoseconds: 0
+        )
+        let controller = CapturePanelController(model: model)
+        let panel = controller.makePanelIfNeeded()
+        let textView = NSTextView()
+        textView.isEditable = true
+        textView.allowsUndo = true
+        textView.isAutomaticDashSubstitutionEnabled = false
+        textView.string = draft
+        textView.setSelectedRange(NSRange(location: (draft as NSString).length, length: 0))
+        model.plainDraft = draft
+        model.editorSelection = AttributedTextSelection(
+            insertionPoint: model.attributedDraft.endIndex
+        )
+        panel.contentView = textView
+        XCTAssertTrue(panel.makeFirstResponder(textView))
+        return Hosted(
+            model: model,
+            controller: controller,
+            textView: textView,
+            panel: panel,
+            recordURL: recordURL
+        )
+    }
+
+    /// One physical key: the key-down passes through routing, AppKit inserts
+    /// it, and the editor binding mirrors the text (never `setPlainDraft`,
+    /// which is a programmatic write).
+    private func typeKey(_ key: String, _ hosted: Hosted) {
+        XCTAssertNotNil(hosted.controller.routeKeyDown(keyEvent(characters: key)), key)
+        hosted.textView.insertText(key, replacementRange: hosted.textView.selectedRange())
+        sync(hosted)
+    }
+
+    private func sync(_ hosted: Hosted) {
+        let text = hosted.textView.string
+        let location = hosted.textView.selectedRange().location
+        let caret = utf8Offset(in: text, utf16Offset: location) ?? text.utf8.count
+        hosted.model.attributedDraft = AttributedString(text)
+        if let index = attributedStringIndex(in: hosted.model.attributedDraft, utf8Offset: caret) {
+            hosted.model.editorSelection = AttributedTextSelection(insertionPoint: index)
+        }
+        hosted.model.editorTextDidChange(cursorUTF8Offset: caret)
+    }
+
+    private func keyEvent(
+        keyCode: UInt16 = 11,
+        modifiers: NSEvent.ModifierFlags = [],
+        characters: String
+    ) -> NSEvent {
+        NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: modifiers,
+            timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: 0,
+            context: nil,
+            characters: characters,
+            charactersIgnoringModifiers: characters,
+            isARepeat: false,
+            keyCode: keyCode
+        )!
+    }
+
+    /// Lets any late reply land before asserting that nothing expanded.
+    private func settle() async throws {
+        try await Task.sleep(nanoseconds: 300_000_000)
+    }
+
+    private func fakeBobPath() throws -> String {
+        let source = URL(fileURLWithPath: #filePath)
+        let packageRoot =
+            source
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        return
+            packageRoot
+            .appendingPathComponent("Tests/Fixtures/fake-bob")
+            .path
+    }
+
+    private func waitUntil(
+        timeout: TimeInterval = 5,
+        file: StaticString = #filePath,
+        line: UInt = #line,
+        _ condition: @escaping () -> Bool
+    ) async {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !condition() {
+            if Date() > deadline {
+                XCTFail("Condition not met before timeout", file: file, line: line)
+                return
+            }
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+    }
+}

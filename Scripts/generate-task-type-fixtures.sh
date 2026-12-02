@@ -276,6 +276,35 @@ complete 'Fix the parser #f' task-type-complete-trailing-prefix.json
 complete 'jot idea #f' task-type-complete-typed-trailing.json
 complete_at '#fix Fix it' 4 task-type-complete-leading-prefix.json
 
+# Unique-prefix auto_apply. The FIX/FIXUP pair keeps `#f` and an exact
+# `#fix` a menu; `#fixu` expands to FIXUP. `=`/`x=` expand without a space
+# and carry `overtype`; an exact `=build` is a no-op with no auto_apply.
+complete '#b' task-type-complete-auto-apply-leading.json
+complete 'Fix the parser #w' task-type-complete-auto-apply-trailing.json
+complete '#fixu' task-type-complete-auto-apply-nested.json
+complete '#fix' task-type-complete-auto-apply-exact-nested.json
+complete '=b' task-type-complete-auto-apply-start.json
+complete '=3b' task-type-complete-auto-apply-start-count.json
+complete '=#b' task-type-complete-auto-apply-start-hashed.json
+complete '=fixu' task-type-complete-auto-apply-start-nested.json
+complete '=build' task-type-complete-auto-apply-start-noop.json
+complete 'x=b' task-type-complete-auto-apply-past.json
+complete 'x=2b' task-type-complete-auto-apply-past-count.json
+# Hosted-test drafts: the bare menus a peel reopens, a two-key prefix whose
+# peel (`#b`) Bob would expand again, and the expanded drafts' parses.
+complete '#' task-type-complete-auto-apply-bare.json
+complete '#bu' task-type-complete-auto-apply-leading-two.json
+complete 'x=' task-type-complete-auto-apply-past-bare.json
+parse '#b' task-type-parse-auto-apply-leading.json
+parse '#bu' task-type-parse-auto-apply-leading-two.json
+parse '#build ' task-type-parse-auto-apply-leading-expanded.json
+parse '=' task-type-parse-auto-apply-start-bare.json
+parse '=b' task-type-parse-auto-apply-start.json
+parse '=build' task-type-parse-auto-apply-start-expanded.json
+parse 'x=' task-type-parse-auto-apply-past-bare.json
+parse 'x=b' task-type-parse-auto-apply-past.json
+parse 'x=build' task-type-parse-auto-apply-past-expanded.json
+
 # Hidden-exact: hide FIX from Recent, then complete empty vs exact.
 "$bob_bin" themes hide FIX --via fixture --format json >/dev/null
 complete 'Fix the parser @dev^parser #' task-type-complete-empty-hidden.json

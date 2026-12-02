@@ -126,20 +126,17 @@ states, and announcements.
   `template_placeholder` and `template_field` uses the same slot hue, selected by
   `field % 6` from orange, teal, pink, green, purple, and brown. Template diagnostics
   underline their typed ranges in red; ordinary drafts keep their existing highlighting.
-- A sealed project-note marker paints as one manila chip, a folder tab sitting in the
-  sentence. Bob adds a `project_note` value (`create` or `offer`) to every span of the
-  marker (route, separator, block ID, `@` seal, and any placeholder standing in for a
-  missing piece), and the app lays a soft brown wash behind each of them. The spans are
-  contiguous, so the wash reads as one chip; the `#name` after the seal is a separate
-  span and keeps its own theme-tinted pill. Inside the chip the route keeps the route
-  blue, while the new note's name (the block ID), the separator, and the seal are brown
-  for the create form `@route^id@`. In the offer form `@route:id@` the name stays brown
-  and the `:` and `@` go green, the Pull-In card's "will be linked" color, to say a
-  choice card follows. The wash is about 16% brown and rises to about 26% under Increase
-  Contrast. An older bob sends no modifier, so no chip appears and the seal paints
-  brown with no wash; an unknown modifier value still gets the wash but
-  recolors nothing. Typing the `@` seal right after `@route^id` or `@route:id` opens no
-  picker or completion and is never sent to `capture-rewrite`.
+- A sealed project-note marker paints as one manila chip. Bob adds a `project_note`
+  value (`create` or `offer`) to every marker span (route, separator, block ID, `@`
+  seal, and placeholders), and the app washes each soft brown, so the contiguous
+  spans read as one chip; the `#name` after the seal keeps its own pill. The route
+  stays blue. In the create form `@route^id@` the name, separator, and seal are
+  brown; in the offer form `@route:id@` the name stays brown and `:` and `@` go green,
+  the Pull-In card's "will be linked" color. The wash is about 16% brown (26% under
+  Increase Contrast). Older bob sends no modifier: no chip, and the seal paints brown
+  without a wash; an unknown value keeps the wash but recolors nothing. Typing the
+  seal right after `@route^id` or `@route:id` opens no picker or completion and skips
+  `capture-rewrite`.
 - A depth-bearing requirement marker shows the real `[ ]` bytes as a teal chip, with a
   16% teal wash (28% with Increase Contrast). The leading `- ` and trailing space stay
   unstyled. The chip stays visible while typing, selecting, wrapping, and scrolling;
@@ -186,6 +183,12 @@ The agenda UI behind the store above is described in [Idle agenda](idle-agenda.m
   `#fix Fix ▌`); Backspace or Command-Z peels it; Control/Command-Return skip
   it. Space after `#fix` never adds one. At an empty item start, `\` opens the Task type menu. See
   [Typing tasks with `#<type>`](https://bobs-org.github.io/capture/#typing-tasks-with-type).
+- After one key typed live, Bob's `auto_apply` completes a unique type
+  prefix as its own undo step: `#b` → `#build ▌`, `=b` → `=build▌`,
+  `x=2b` → `x=2build▌`. Paste, IME, undo, and rewrites never expand.
+  Backspace peels to Bob's `peel` and reopens the menu; Command-Z restores
+  the typed text; neither re-expands. A Return before Bob answers waits, then
+  submits the expansion, never the typed prefix.
 - Inline completion calls
   `bob capture-complete --all-tasks --cursor BYTE --format json -- <draft>`; accepted
   ordinary candidates apply the server-provided byte replacement range and

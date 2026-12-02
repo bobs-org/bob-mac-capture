@@ -52,7 +52,8 @@ adds interval `templates-refresh`; the related lane adds interval
 `capture-related` and metadata-only events `capture-related-unsupported`,
 `capture-related-failed`, `capture-related-publish` (settled response changed
 the visible rows), and `capture-related-empty` (settled response had no
-matches); the snooze wake lifecycle adds metadata-only events
+matches); a unique-prefix type expansion adds the metadata-only event
+`capture-type-expansion` with the typed-key-to-apply `latency`; the snooze wake lifecycle adds metadata-only events
 `snooze-receipt-read`, `snooze-hold`, `snooze-return`, `snooze-verify`,
 `snooze-present`, `snooze-record`, `snooze-action`, and `snooze-withdraw` around receipt
 read, hold/return, verification, presentation, the Notification Center record post,

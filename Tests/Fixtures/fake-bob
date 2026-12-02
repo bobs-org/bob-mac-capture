@@ -513,6 +513,27 @@ PY
     ;;
   capture-parse)
     draft="${*: -1}"
+    if [[ "${FAKE_BOB_TYPE_EXPANSION:-}" == "1" ]]; then
+      # Unique-prefix auto_apply drafts recorded from a real Bob by
+      # Scripts/generate-task-type-fixtures.sh.
+      type_expansion_parse=""
+      case "${draft}" in
+        "#") type_expansion_parse="task-type-parse-empty.json" ;;
+        "#b") type_expansion_parse="task-type-parse-auto-apply-leading.json" ;;
+        "#bu") type_expansion_parse="task-type-parse-auto-apply-leading-two.json" ;;
+        "#build ") type_expansion_parse="task-type-parse-auto-apply-leading-expanded.json" ;;
+        "=") type_expansion_parse="task-type-parse-auto-apply-start-bare.json" ;;
+        "=b") type_expansion_parse="task-type-parse-auto-apply-start.json" ;;
+        "=build") type_expansion_parse="task-type-parse-auto-apply-start-expanded.json" ;;
+        "x=") type_expansion_parse="task-type-parse-auto-apply-past-bare.json" ;;
+        "x=b") type_expansion_parse="task-type-parse-auto-apply-past.json" ;;
+        "x=build") type_expansion_parse="task-type-parse-auto-apply-past-expanded.json" ;;
+      esac
+      if [[ -n "${type_expansion_parse}" ]]; then
+        cat "${fixtures_dir}/${type_expansion_parse}" | inject_parse_grammar
+        exit 0
+      fi
+    fi
     if [[ "${FAKE_BOB_CARET_GOTO_FIXTURES:-}" == "1" ]]; then
       caret_fixture="$(caret_goto_parse_fixture "$draft" || true)"
       if [[ -n "${FAKE_BOB_CARET_GOTO_REFRESH_FIXTURE:-}" \
@@ -2994,6 +3015,24 @@ JSON
     done
     if [[ -n "${FAKE_BOB_CAPTURE_COMPLETE_DELAY_SECONDS:-}" ]]; then
       sleep "${FAKE_BOB_CAPTURE_COMPLETE_DELAY_SECONDS}"
+    fi
+    if [[ "${FAKE_BOB_TYPE_EXPANSION:-}" == "1" ]]; then
+      type_expansion_complete=""
+      case "${draft}" in
+        "#") type_expansion_complete="task-type-complete-auto-apply-bare.json" ;;
+        "#b") type_expansion_complete="task-type-complete-auto-apply-leading.json" ;;
+        "#bu") type_expansion_complete="task-type-complete-auto-apply-leading-two.json" ;;
+        "=b") type_expansion_complete="task-type-complete-auto-apply-start.json" ;;
+        "x=") type_expansion_complete="task-type-complete-auto-apply-past-bare.json" ;;
+        "x=b") type_expansion_complete="task-type-complete-auto-apply-past.json" ;;
+      esac
+      if [[ -n "${type_expansion_complete}" ]]; then
+        cat "${fixtures_dir}/${type_expansion_complete}"
+      else
+        printf '{"ok":true,"schema_version":1,"cursor":%s,"replacement":{"start":%s,"end":%s},"context":null,"candidates":[]}\n' \
+          "${cursor}" "${cursor}" "${cursor}"
+      fi
+      exit 0
     fi
     if [[ "${links_only}" == "true" ]]; then
       # Plain-prose wikilink completion for the Pull-In reason field: only

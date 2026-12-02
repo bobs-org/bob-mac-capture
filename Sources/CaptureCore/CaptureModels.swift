@@ -10070,6 +10070,10 @@ public struct CaptureCompletionResponse: Codable, Equatable {
     public let context: String?
     public let candidates: [CaptureCompletionCandidate]
     public let warnings: [String]
+    /// Additive Bob-proved unique-prefix expansion on `task_type`,
+    /// `pomodoro_start_name`, and `pomodoro_past_name` responses. Older Bob
+    /// omits it; malformed metadata decodes as nil so the menu still opens.
+    public let autoApply: CaptureCompletionAutoApply?
     /// Additive `initial_selection`. Bob sends `none` for a bare `%` or `#` menu that opens
     /// with nothing selected, in every completion context. Omission keeps the existing
     /// first-row, best-match, or suggested-row selection; see `opensWithoutSelection`.
@@ -10153,6 +10157,7 @@ public struct CaptureCompletionResponse: Codable, Equatable {
         context: String?,
         candidates: [CaptureCompletionCandidate],
         warnings: [String] = [],
+        autoApply: CaptureCompletionAutoApply? = nil,
         initialSelection: String? = nil,
         blockID: CaptureBlockIDField? = nil,
         query: String? = nil,
@@ -10181,6 +10186,7 @@ public struct CaptureCompletionResponse: Codable, Equatable {
         self.context = context
         self.candidates = candidates
         self.warnings = warnings
+        self.autoApply = autoApply
         self.initialSelection = initialSelection
         self.blockID = blockID
         self.query = query
@@ -10213,6 +10219,9 @@ public struct CaptureCompletionResponse: Codable, Equatable {
         candidates =
             try container.decodeIfPresent([CaptureCompletionCandidate].self, forKey: .candidates) ?? []
         warnings = try container.decodeIfPresent([String].self, forKey: .warnings) ?? []
+        autoApply =
+            (try? container.decodeIfPresent(CaptureCompletionAutoApply.self, forKey: .autoApply))
+            ?? nil
         initialSelection =
             (try? container.decodeIfPresent(String.self, forKey: .initialSelection)) ?? nil
         blockID = try container.decodeIfPresent(CaptureBlockIDField.self, forKey: .blockID)
@@ -10265,6 +10274,7 @@ public struct CaptureCompletionResponse: Codable, Equatable {
         case context
         case candidates
         case warnings
+        case autoApply = "auto_apply"
         case initialSelection = "initial_selection"
         case blockID = "block_id"
         case query
@@ -10286,6 +10296,51 @@ public struct CaptureCompletionResponse: Codable, Equatable {
         case noteGoto = "note_goto"
     }
 
+}
+
+/// Bob's unique-prefix expansion for one completion response. `index` names
+/// the row whose `replacement`, `cursor_after`, and `lead` apply verbatim.
+/// `peel` replaces the applied span of the expanded draft; its
+/// `cursorAfter` is an absolute UTF-8 offset into the peeled draft.
+/// `overtype` is the target slug after the typed query on `=`/`x=` only.
+public struct CaptureCompletionAutoApply: Codable, Equatable, Sendable {
+    public struct Peel: Codable, Equatable, Sendable {
+        public let text: String
+        public let cursorAfter: Int
+
+        public init(text: String, cursorAfter: Int) {
+            self.text = text
+            self.cursorAfter = cursorAfter
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case text
+            case cursorAfter = "cursor_after"
+        }
+    }
+
+    public let index: Int
+    public let peel: Peel
+    public let overtype: String?
+
+    public init(index: Int, peel: Peel, overtype: String? = nil) {
+        self.index = index
+        self.peel = peel
+        self.overtype = overtype
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        index = try container.decode(Int.self, forKey: .index)
+        peel = try container.decode(Peel.self, forKey: .peel)
+        overtype = (try? container.decodeIfPresent(String.self, forKey: .overtype)) ?? nil
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case index
+        case peel
+        case overtype
+    }
 }
 
 /// Bob's read-only Go To Notes catalog metadata. Paths in rows are relative
@@ -11724,6 +11779,10 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
     /// Additive `task_type` lead preview. Older Bob omits it; malformed lead
     /// metadata is ignored without rejecting the completion response.
     public let lead: CaptureTaskTypeLead?
+    /// Additive shortest typed slug prefix that would auto-apply this row
+    /// (`task_type`, `pomodoro_start_name`, `pomodoro_past_name`). Older Bob
+    /// and rows that can never be expansion targets omit it.
+    public let accelerator: String?
     /// Additive `task_type` refusal: `type_not_configured` when the typed
     /// row is refused. Warn-policy rows and older Bob omit it. On a `drawer`
     /// row it is Bob's one-line reason the commit would refuse (a reserved
@@ -11882,6 +11941,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         inherited: Bool = false,
         effect: String? = nil,
         lead: CaptureTaskTypeLead? = nil,
+        accelerator: String? = nil,
         refused: String? = nil,
         entryCount: Int? = nil,
         noteCount: Int? = nil,
@@ -11991,6 +12051,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         self.inherited = inherited
         self.effect = effect
         self.lead = lead
+        self.accelerator = accelerator
         self.refused = refused
         self.entryCount = entryCount
         self.noteCount = noteCount
@@ -12109,6 +12170,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         inherited = (try? container.decodeIfPresent(Bool.self, forKey: .inherited)) ?? false
         effect = (try? container.decodeIfPresent(String.self, forKey: .effect)) ?? nil
         lead = (try? container.decodeIfPresent(CaptureTaskTypeLead.self, forKey: .lead)) ?? nil
+        accelerator = (try? container.decodeIfPresent(String.self, forKey: .accelerator)) ?? nil
         refused = (try? container.decodeIfPresent(String.self, forKey: .refused)) ?? nil
         entryCount = (try? container.decodeIfPresent(Int.self, forKey: .entryCount)) ?? nil
         noteCount = (try? container.decodeIfPresent(Int.self, forKey: .noteCount)) ?? nil
@@ -12229,6 +12291,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         case inherited
         case effect
         case lead
+        case accelerator
         case refused
         case entryCount = "entry_count"
         case noteCount = "note_count"

@@ -54,6 +54,46 @@ private struct TypedSigilIntent: Equatable {
     let expectedCaretUTF8: Int
 }
 
+/// One physical character typed live at a collapsed caret, recorded at
+/// key-down. `editorTextDidChange` consumes it once; only an edit that is
+/// exactly this insertion can let Bob's `auto_apply` expand the draft.
+private struct TypedCharacterIntent: Equatable {
+    let expectedDraft: String
+    let expectedCaretUTF8: Int
+    let typedByteCount: Int
+}
+
+/// The analysis a live single-character edit scheduled. Only that
+/// analysis's completion may apply Bob's `auto_apply`, and a submit key
+/// pressed while it is in flight waits for it.
+private struct TypeExpansionTrigger: Equatable {
+    let generation: UInt64
+    let draft: String
+    let caretUTF8: Int
+    let processClientIdentity: String
+    /// `ProcessInfo.systemUptime` when the typed key's analysis started.
+    let scheduledAt: TimeInterval
+}
+
+/// A submit key held until a trigger-qualified analysis resolves. `replay`
+/// routes the original key again against the resulting state.
+private struct HeldTypeExpansionReturn {
+    let id: UInt64
+    let draft: String
+    let generation: UInt64
+    let processClientIdentity: String
+    let openAfterCapture: Bool
+    /// Whether the press found a fresh parse. A Return during a parse is
+    /// dropped today; an unexpanded result keeps that rule.
+    let parseWasFresh: Bool
+    let replay: @MainActor () -> Void
+    /// The draft Bob's expansion produced for this key's analysis, if any.
+    var expandedDraft: String? = nil
+    /// Set once the hold starts waiting for the expanded draft's own
+    /// analysis, so a failed analysis cannot hold the key forever.
+    var awaitingExpandedAnalysis = false
+}
+
 /// A physical space at an authored `- [` start. Bob still decides whether
 /// the checkbox is an eligible requirement; this intent only avoids asking
 /// on paste or on unrelated edits.
@@ -1335,6 +1375,9 @@ final class CapturePanelModel: ObservableObject {
         completionDraftSnapshot = draft
     }
     func typeLeadPeelForTests() -> TypeLeadPeel? { typeLeadPeel }
+    func typeExpansionArmForTests() -> TypeExpansionArm? { typeExpansionArm }
+    var typeExpansionSuppressedDraftForTesting: String? { typeExpansionSuppressedDraft }
+    var heldTypeExpansionReturnForTesting: Bool { heldTypeExpansionReturn != nil }
     /// The trimmed bare-URL draft Esc dismissed the File-under list for.
     /// The list does not reopen for this URL until the draft changes to a
     /// different URL. Cleared on accept and on successful submit.
@@ -1957,6 +2000,24 @@ final class CapturePanelModel: ObservableObject {
     /// Armed after a successful two-step type-lead accept. One Backspace
     /// whose caret and draft still match deletes the trailing `text + " "`.
     private var typeLeadPeel: TypeLeadPeel?
+    /// Key-down record of one live typed character; consumed by the next edit.
+    private var pendingTypedCharacterIntent: TypedCharacterIntent?
+    /// The analysis that may apply Bob's `auto_apply` for a live typed key.
+    private var typeExpansionTrigger: TypeExpansionTrigger?
+    /// Generation whose completion step finished (a response or none).
+    private var typeExpansionResolvedGeneration: UInt64?
+    /// Generation whose response offered `auto_apply` to a live trigger.
+    private var typeExpansionOfferedGeneration: UInt64?
+    /// Armed after Bob's expansion applies; one Backspace peels it.
+    private var typeExpansionArm: TypeExpansionArm?
+    /// One-shot: the draft a peel or ⌘Z restored, which must not re-expand.
+    private var typeExpansionSuppressedDraft: String?
+    /// Context of the latest applied completion step, or nil when the last
+    /// analysis asked for none. Gates the zero-debounce analysis.
+    private var latestCompletionContext: String?
+    private var heldTypeExpansionReturn: HeldTypeExpansionReturn?
+    private var heldTypeExpansionReturnTask: Task<Void, Never>?
+    private var heldTypeExpansionReturnSequence: UInt64 = 0
 
     func setCurrentPomodoroTaskLinkCountForTests(_ count: Int?) {
         currentPomodoroTaskLinkCount = count
@@ -4047,6 +4108,346 @@ final class CapturePanelModel: ObservableObject {
         return peel.range
     }
 
+    // MARK: - Unique-prefix type expansion
+
+    /// Records one physical character typed at a collapsed caret of the
+    /// draft editor. Only the edit that is exactly this insertion can let
+    /// Bob's `auto_apply` expand the draft; paste, deletion, marked text,
+    /// undo, and programmatic rewrites never record one.
+    func noteTypedCharacterIntent(
+        typed: String,
+        text: String,
+        selectedRange: NSRange,
+        hasMarkedText: Bool
+    ) {
+        pendingTypedCharacterIntent = nil
+        guard typed.count == 1,
+              !hasMarkedText,
+              selectedRange.length == 0,
+              selectedRange.location >= 0,
+              typed.unicodeScalars.allSatisfy({ scalar in
+                  // AppKit reports arrows and other function keys as
+                  // private-use scalars; they insert nothing.
+                  !CharacterSet.controlCharacters.contains(scalar)
+                      && !(0xF700...0xF8FF).contains(scalar.value)
+              })
+        else {
+            return
+        }
+        let nsText = text as NSString
+        guard selectedRange.location <= nsText.length else {
+            return
+        }
+        let expectedDraft = nsText.replacingCharacters(in: selectedRange, with: typed)
+        let expectedUTF16 = selectedRange.location + (typed as NSString).length
+        guard let expectedCaretUTF8 = utf8Offset(in: expectedDraft, utf16Offset: expectedUTF16)
+        else {
+            return
+        }
+        pendingTypedCharacterIntent = TypedCharacterIntent(
+            expectedDraft: expectedDraft,
+            expectedCaretUTF8: expectedCaretUTF8,
+            typedByteCount: typed.utf8.count
+        )
+    }
+
+    /// Consumes the key-down record. Returns the typed key's caret when
+    /// `draft` is exactly that insertion. SwiftUI can report the caret one
+    /// edit behind, so the pre-insert caret also matches.
+    private func consumeTypedCharacterIntent(draft: String, cursorUTF8Offset: Int?) -> Int? {
+        guard let intent = pendingTypedCharacterIntent else {
+            return nil
+        }
+        pendingTypedCharacterIntent = nil
+        guard draft == intent.expectedDraft, let cursorUTF8Offset else {
+            return nil
+        }
+        if cursorUTF8Offset == intent.expectedCaretUTF8
+            || cursorUTF8Offset + intent.typedByteCount == intent.expectedCaretUTF8
+        {
+            return intent.expectedCaretUTF8
+        }
+        return nil
+    }
+
+    /// Every user edit retires state keyed to an older draft. Undo landing
+    /// on the typed text the expansion replaced is ⌘Z of the expansion's own
+    /// group: that draft may never re-expand.
+    private func reconcileTypeExpansionForEdit(draft: String, caretUTF8: Int?) {
+        if let suppressed = typeExpansionSuppressedDraft, suppressed != draft {
+            typeExpansionSuppressedDraft = nil
+        }
+        if let trigger = typeExpansionTrigger, trigger.draft != draft {
+            typeExpansionTrigger = nil
+        }
+        if let held = heldTypeExpansionReturn,
+           draft != held.draft,
+           draft != held.expandedDraft
+        {
+            cancelHeldTypeExpansionReturn()
+        }
+        if let arm = typeExpansionArm, draft == arm.literalDraft {
+            typeExpansionArm = nil
+            typeExpansionSuppressedDraft = draft
+            return
+        }
+        disarmTypeExpansionIfStale(draft: draft, caretUTF8: caretUTF8)
+    }
+
+    func disarmTypeExpansion() {
+        typeExpansionArm = nil
+    }
+
+    private func disarmTypeExpansionIfStale(draft: String, caretUTF8: Int?) {
+        guard let arm = typeExpansionArm else {
+            return
+        }
+        let caretUTF16 = caretUTF8.flatMap { cursor in
+            utf16Range(in: draft, start: cursor, end: cursor)?.location
+        }
+        if draft != arm.draft || caretUTF16 != arm.caretUTF16 {
+            typeExpansionArm = nil
+        }
+    }
+
+    /// Hide, submit, stash, restore, templates, and wholesale draft writes
+    /// retire every expansion record at once.
+    private func clearTypeExpansionState() {
+        pendingTypedCharacterIntent = nil
+        typeExpansionTrigger = nil
+        typeExpansionArm = nil
+        typeExpansionSuppressedDraft = nil
+        cancelHeldTypeExpansionReturn()
+    }
+
+    /// Applies Bob's `auto_apply` row when this response answers the live
+    /// typed key's own analysis and nothing moved since: the draft equals
+    /// the request draft and the completion snapshot, the caret equals the
+    /// response cursor, and no one-shot suppression is pending. The row's
+    /// replacement lands as one native edit in its own undo group, so ⌘Z
+    /// restores the literal typed text. Expansion never submits anything.
+    private func applyTypeExpansionIfEligible(
+        _ completion: CaptureCompletionResponse,
+        draft: String,
+        generation: UInt64
+    ) {
+        guard completion.autoApply != nil,
+              let trigger = typeExpansionTrigger,
+              trigger.generation == generation,
+              trigger.draft == draft,
+              trigger.caretUTF8 == completion.cursor,
+              let processClient,
+              processClient.identityToken == trigger.processClientIdentity
+        else {
+            return
+        }
+        typeExpansionOfferedGeneration = generation
+        if typeExpansionSuppressedDraft == draft {
+            typeExpansionSuppressedDraft = nil
+            return
+        }
+        guard plainDraft == draft,
+              completionDraftSnapshot == draft,
+              collapsedSelectionUTF8Offset() == completion.cursor,
+              picker == nil,
+              !inlinePromptVisible,
+              !isSubmitting,
+              let plan = CaptureTypeExpansionPlan.make(
+                  draft: draft,
+                  response: completion
+              )
+        else {
+            return
+        }
+
+        let edit = CaptureNativeRewriteEdit(
+            replacementRange: plan.replacementUTF16,
+            replacementText: plan.replacementText,
+            resultingSelection: NSRange(location: plan.caretUTF16, length: 0),
+            expectedDraft: draft,
+            resultingDraft: plan.expandedDraft,
+            expectedSelection: NSRange(location: plan.literalCaretUTF16, length: 0)
+        )
+        isApplyingProgrammaticDraft = true
+        suppressedCompletionAcceptanceDraft = plan.expandedDraft
+        let applied = applyNativeRewriteEdit?(edit) == true
+        isApplyingProgrammaticDraft = false
+        guard applied else {
+            // Composing or moved editors decline; the menu stays as Bob sent it.
+            suppressedCompletionAcceptanceDraft = nil
+            return
+        }
+
+        let appliedAt = ProcessInfo.processInfo.systemUptime
+        CaptureSignpost.typeExpansionApplied(latency: appliedAt - trigger.scheduledAt)
+        retireAliasTipDisplayEligibility()
+        dismissCompletion()
+        recordCardDismissedDraft = nil
+        adoptNativeDraft(plan.expandedDraft, cursor: plan.caretUTF8)
+        typeExpansionTrigger = nil
+        typeExpansionArm = TypeExpansionArm(
+            draft: plan.expandedDraft,
+            caretUTF16: plan.caretUTF16,
+            literalDraft: plan.literalDraft,
+            peelRange: plan.appliedSpanUTF16,
+            peelText: plan.peelText,
+            peeledDraft: plan.peeledDraft,
+            peelCaretUTF16: plan.peelCaretUTF16,
+            lead: plan.lead,
+            overtype: plan.overtype,
+            context: plan.context,
+            generation: generation,
+            appliedAt: appliedAt
+        )
+        if var held = heldTypeExpansionReturn, held.generation == generation {
+            held.expandedDraft = plan.expandedDraft
+            heldTypeExpansionReturn = held
+        }
+        // Refresh parse and preview for the expanded draft; the menu stays shut.
+        scheduleAnalysis(
+            cursorUTF8Offset: plan.caretUTF8,
+            requestCompletion: false,
+            trigger: .edit
+        )
+        requestFocus(.editor)
+    }
+
+    /// Returns the native Backspace edit when the collapsed caret still sits
+    /// on an armed, untouched expansion, else nil. A match consumes the arm
+    /// and suppresses the restored draft so it can never re-expand; the
+    /// caller's native edit then re-runs analysis with completion, which
+    /// reopens Bob's menu.
+    func consumeTypeExpansionBackspace(caretLocation: Int, text: String) -> TypeExpansionPeelEdit? {
+        guard let arm = typeExpansionArm,
+              text == arm.draft,
+              caretLocation == arm.caretUTF16
+        else {
+            return nil
+        }
+        typeExpansionArm = nil
+        typeExpansionTrigger = nil
+        pendingTypedCharacterIntent = nil
+        cancelHeldTypeExpansionReturn()
+        typeExpansionSuppressedDraft = arm.peeledDraft
+        return TypeExpansionPeelEdit(
+            range: arm.peelRange,
+            text: arm.peelText,
+            caretUTF16: arm.peelCaretUTF16
+        )
+    }
+
+    /// True while a live typed key's analysis has not finished its completion
+    /// step: a submit key now could submit a draft Bob is about to expand.
+    var typeExpansionAnalysisInFlight: Bool {
+        guard let trigger = typeExpansionTrigger,
+              trigger.generation == analysisGeneration,
+              trigger.draft == plainDraft,
+              typeExpansionResolvedGeneration != trigger.generation,
+              analysisTask != nil,
+              let processClient,
+              processClient.identityToken == trigger.processClientIdentity,
+              !isSubmitting
+        else {
+            return false
+        }
+        return true
+    }
+
+    /// Holds a submit key until the live typed key's analysis resolves, then
+    /// handles it against the resulting state. Returns false when nothing is
+    /// in flight, so the caller routes the key as usual.
+    func holdSubmitKeyForTypeExpansion(
+        openAfterCapture: Bool,
+        replay: @escaping @MainActor () -> Void
+    ) -> Bool {
+        guard typeExpansionAnalysisInFlight,
+              let trigger = typeExpansionTrigger,
+              let analysisTask,
+              let processClient
+        else {
+            return false
+        }
+        cancelHeldTypeExpansionReturn()
+        heldTypeExpansionReturnSequence &+= 1
+        let held = HeldTypeExpansionReturn(
+            id: heldTypeExpansionReturnSequence,
+            draft: plainDraft,
+            generation: trigger.generation,
+            processClientIdentity: processClient.identityToken,
+            openAfterCapture: openAfterCapture,
+            parseWasFresh: hasFreshAppliedParse,
+            replay: replay
+        )
+        heldTypeExpansionReturn = held
+        waitForHeldTypeExpansionReturn(id: held.id, on: analysisTask)
+        return true
+    }
+
+    private func waitForHeldTypeExpansionReturn(id: UInt64, on task: Task<Void, Never>) {
+        heldTypeExpansionReturnTask?.cancel()
+        heldTypeExpansionReturnTask = Task { [weak self, task] in
+            await task.value
+            guard !Task.isCancelled else {
+                return
+            }
+            self?.resumeHeldTypeExpansionReturn(id: id)
+        }
+    }
+
+    private func cancelHeldTypeExpansionReturn() {
+        heldTypeExpansionReturnTask?.cancel()
+        heldTypeExpansionReturnTask = nil
+        heldTypeExpansionReturn = nil
+    }
+
+    /// An applied expansion turns the held key into a Return on the armed
+    /// state: it submits the expanded draft once that draft's own analysis
+    /// lands. Otherwise the key is replayed against the new menu, except
+    /// that a response which offered `auto_apply` never lets the unexpanded
+    /// draft submit, and a Return that landed during a parse stays dropped.
+    private func resumeHeldTypeExpansionReturn(id: UInt64) {
+        guard var held = heldTypeExpansionReturn, held.id == id else {
+            return
+        }
+        guard let processClient,
+              processClient.identityToken == held.processClientIdentity,
+              !isSubmitting
+        else {
+            cancelHeldTypeExpansionReturn()
+            return
+        }
+        if typeExpansionTrigger?.generation == held.generation {
+            typeExpansionTrigger = nil
+        }
+        if let expanded = held.expandedDraft, plainDraft == expanded {
+            // Wait once for the expanded draft's own parse and preview.
+            if !held.awaitingExpandedAnalysis, let analysisTask {
+                held.awaitingExpandedAnalysis = true
+                heldTypeExpansionReturn = held
+                waitForHeldTypeExpansionReturn(id: held.id, on: analysisTask)
+                return
+            }
+            heldTypeExpansionReturn = nil
+            heldTypeExpansionReturnTask = nil
+            submit(openAfterCapture: held.openAfterCapture)
+            return
+        }
+        heldTypeExpansionReturn = nil
+        heldTypeExpansionReturnTask = nil
+        guard plainDraft == held.draft else {
+            return
+        }
+        if typeExpansionOfferedGeneration == held.generation {
+            if completionVisible, selectedCompletionIndex != nil {
+                held.replay()
+            }
+            return
+        }
+        if completionVisible || held.parseWasFresh || caretGoto != nil {
+            held.replay()
+        }
+    }
+
     /// The four `*` bytes around a caret parked between Bob's expanded pairs,
     /// or nil when the caret is not at `**|**`.
     private static func drawerExpansionStarRange(
@@ -4294,6 +4695,14 @@ final class CapturePanelModel: ObservableObject {
         }
 
         let draft = plainDraft
+        let typedCharacterCaretUTF8 = consumeTypedCharacterIntent(
+            draft: draft,
+            cursorUTF8Offset: cursorUTF8Offset ?? collapsedSelectionUTF8Offset()
+        )
+        reconcileTypeExpansionForEdit(
+            draft: draft,
+            caretUTF8: cursorUTF8Offset ?? collapsedSelectionUTF8Offset()
+        )
         if hashItemStartRestoreArm?.draft != draft {
             clearHashItemStartRestoreArm()
         }
@@ -4495,12 +4904,40 @@ final class CapturePanelModel: ObservableObject {
                 startCloseListAssistParse(draft: draft)
             }
         }
+        // One live typed key that no rewrite lane claimed may let Bob's
+        // `auto_apply` expand this draft. Bob's own last context, never the
+        // draft's syntax, decides whether to skip the debounce.
+        let typedLive = typedCharacterCaretUTF8 != nil
+            && completionGate == nil
+            && rewriteTask == nil
+        if typedLive, let typedCharacterCaretUTF8 {
+            analysisCursor = typedCharacterCaretUTF8
+        }
+        let skipsDebounce = typedLive
+            && CaptureTypeExpansionContext.contains(latestCompletionContext)
+        let generationBefore = analysisGeneration
         scheduleAnalysis(
             cursorUTF8Offset: analysisCursor,
             requestCompletion: requestCompletion,
             trigger: .edit,
-            completionGate: completionGate
+            completionGate: completionGate,
+            debounceNanoseconds: skipsDebounce ? 0 : nil
         )
+        if typedLive,
+           analysisGeneration != generationBefore,
+           let analysisCursor,
+           let processClient
+        {
+            typeExpansionTrigger = TypeExpansionTrigger(
+                generation: analysisGeneration,
+                draft: draft,
+                caretUTF8: analysisCursor,
+                processClientIdentity: processClient.identityToken,
+                scheduledAt: ProcessInfo.processInfo.systemUptime
+            )
+        } else {
+            typeExpansionTrigger = nil
+        }
     }
 
     /// Immediate un-debounced parse feeding the close-comma snapshot.
@@ -4589,6 +5026,7 @@ final class CapturePanelModel: ObservableObject {
             drawerMarkerOvertypeArm = nil
         }
         disarmTypeLeadPeelIfStale(draft: plainDraft, caretUTF8: insertionOffset)
+        disarmTypeExpansionIfStale(draft: plainDraft, caretUTF8: insertionOffset)
         if let intent = pendingRewriteSubmitIntent,
            intent.inputDraft == plainDraft,
            let expected = rewriteExpectedCursorUTF8,
@@ -4947,6 +5385,8 @@ final class CapturePanelModel: ObservableObject {
 
     func submit(openAfterCapture: Bool) {
         disarmTypeLeadPeel()
+        disarmTypeExpansion()
+        cancelHeldTypeExpansionReturn()
         cancelPendingExplicitSubmit()
         cancelPastBoundaryRefresh()
         clearOpenHintReveal()
@@ -8197,6 +8637,7 @@ final class CapturePanelModel: ObservableObject {
         dismissTemplateShelf()
         suppressedCompletionAcceptanceDraft = nil
         disarmTypeLeadPeel()
+        clearTypeExpansionState()
         if applyTemplateInsert?(edit) == true {
             templateOrigin = template.id
             requestFocus(.editor)
@@ -8505,6 +8946,7 @@ final class CapturePanelModel: ObservableObject {
     func prepareForDismissal() {
         panelVisible = false
         disarmTypeLeadPeel()
+        clearTypeExpansionState()
         invalidateRecordInteraction(clearPresentation: true)
         cancelPendingExplicitSubmit()
         stopClipboardPolling()
@@ -8575,6 +9017,7 @@ final class CapturePanelModel: ObservableObject {
 
     private func resetAnalysisState() {
         invalidateAnalysis()
+        latestCompletionContext = nil
         stopClipboardPolling()
         lastPreviewTransferVerb = nil
         transferOwnedStatusText = nil
@@ -9726,6 +10169,8 @@ final class CapturePanelModel: ObservableObject {
         guard isCurrentAnalysis(generation) else {
             return
         }
+        latestCompletionContext = completion.context
+        typeExpansionResolvedGeneration = generation
         guard recordCompletionDidArrive(
             completion,
             parse: parse,
@@ -9913,6 +10358,7 @@ final class CapturePanelModel: ObservableObject {
                 return
             }
             applyNonActiveTaskCompletion(completion, draft: draft, trigger: trigger)
+            applyTypeExpansionIfEligible(completion, draft: draft, generation: generation)
             return
         }
         await handleActiveTaskCompletion(
@@ -10245,6 +10691,8 @@ final class CapturePanelModel: ObservableObject {
     /// An analysis that ends with no completion at all (nothing requested, or
     /// nothing offered) still retires the `^` affordances per trigger.
     private func handleMissingCompletion(trigger: CompletionTrigger) {
+        latestCompletionContext = nil
+        typeExpansionResolvedGeneration = analysisGeneration
         if picker != nil {
             deferAliasTipOpportunity(reason: .unanchored)
             dismissCompletion(
@@ -15268,6 +15716,7 @@ final class CapturePanelModel: ObservableObject {
     @discardableResult
     func acceptSelectedCompletion(includeLead: Bool = true) -> Bool {
         disarmTypeLeadPeel()
+        disarmTypeExpansion()
         guard let completionResponse else {
             statusText = "Completion range is stale"
             dismissCompletion()
@@ -17997,6 +18446,7 @@ final class CapturePanelModel: ObservableObject {
 
     private func restoreDraftUndoably(_ text: String, cursor: Int) {
         disarmTypeLeadPeel()
+        clearTypeExpansionState()
         guard text != plainDraft else {
             if stringRange(in: plainDraft, start: cursor, end: cursor) != nil {
                 setPlainDraft(plainDraft, cursorUTF8Offset: cursor, suppressSelectionCallbacks: true)
@@ -21184,6 +21634,7 @@ final class CapturePanelModel: ObservableObject {
         closeCommaProvenance.clear()
         lastProvenanceDraft = text
         disarmTypeLeadPeel()
+        clearTypeExpansionState()
         isApplyingProgrammaticDraft = true
         attributedDraft = AttributedString(text)
         restoreSelection(
@@ -21224,7 +21675,8 @@ final class CapturePanelModel: ObservableObject {
         writtenRange rewriteWrittenRange: CaptureRange? = nil,
         recordField: String? = nil,
         nextMissingRecordField: Bool = false,
-        recordItemIndex: Int? = nil
+        recordItemIndex: Int? = nil,
+        debounceNanoseconds debounceOverride: UInt64? = nil
     ) {
         if pullInChoice != nil {
             cancelPullInChoiceFromKeyboard()
@@ -21281,7 +21733,7 @@ final class CapturePanelModel: ObservableObject {
             || recordField != nil
             || nextMissingRecordField
         recordPresentation = nil
-        let debounceNanoseconds = self.debounceNanoseconds
+        let debounceNanoseconds = debounceOverride ?? self.debounceNanoseconds
         analysisTask?.cancel()
         mergeInPendingRevision = nil
         previewState = .loading
@@ -21414,6 +21866,8 @@ final class CapturePanelModel: ObservableObject {
                             ) == true else {
                                 return
                             }
+                            self?.latestCompletionContext = cached.context
+                            self?.typeExpansionResolvedGeneration = generation
                             self?.applyNonActiveTaskCompletion(
                                 cached,
                                 draft: draft,

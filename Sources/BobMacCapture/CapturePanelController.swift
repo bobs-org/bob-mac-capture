@@ -75,6 +75,36 @@ struct TypeLeadPeel: Equatable {
     let range: NSRange
 }
 
+/// Armed after Bob's unique-prefix `auto_apply` lands. Ranges and carets
+/// are UTF-16, like `TypeLeadPeel`. `draft`/`caretUTF16` are the expanded
+/// state; `peelRange` is the applied span of `draft` that one Backspace
+/// replaces with `peelText`, leaving `peeledDraft` with the caret at
+/// `peelCaretUTF16`. `literalDraft` is the typed text the expansion
+/// replaced (⌘Z lands there). `lead`, `overtype`, `context`, and
+/// `appliedAt` (`ProcessInfo.systemUptime`, the `NSEvent.timestamp` clock)
+/// carry Bob's row data for keys pressed on the armed state.
+struct TypeExpansionArm: Equatable {
+    let draft: String
+    let caretUTF16: Int
+    let literalDraft: String
+    let peelRange: NSRange
+    let peelText: String
+    let peeledDraft: String
+    let peelCaretUTF16: Int
+    let lead: CaptureTaskTypeLead?
+    let overtype: String?
+    let context: String
+    let generation: UInt64
+    let appliedAt: TimeInterval
+}
+
+/// The native Backspace edit that peels an armed expansion. UTF-16.
+struct TypeExpansionPeelEdit: Equatable {
+    let range: NSRange
+    let text: String
+    let caretUTF16: Int
+}
+
 /// One native `NSTextView` insert of a saved template block. Ranges are
 /// UTF-16; `cursorUTF8Offset` is bob's caret after the insert.
 struct CaptureTemplateInsertEdit: Equatable {
@@ -2212,8 +2242,41 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         return true
     }
 
+    /// Backspace: peel an untouched unique-prefix expansion back to Bob's
+    /// `peel` text in one undoable native edit. First in the
+    /// `.deleteBackward` chain; the edit's own analysis reopens the menu.
+    static func peelTypeExpansionInEditableTextView(
+        firstResponder: NSResponder?,
+        model: CapturePanelModel
+    ) -> Bool {
+        guard let textView = editableTextView(firstResponder),
+              textView.isEditable,
+              !textView.hasMarkedText()
+        else {
+            return false
+        }
+        let selection = textView.selectedRange()
+        guard selection.length == 0,
+              let peel = model.consumeTypeExpansionBackspace(
+                  caretLocation: selection.location,
+                  text: textView.string
+              )
+        else {
+            return false
+        }
+
+        model.dismissCompletion()
+        textView.breakUndoCoalescing()
+        textView.insertText(peel.text, replacementRange: peel.range)
+        let caret = NSRange(location: peel.caretUTF16, length: 0)
+        textView.setSelectedRange(caret)
+        textView.scrollRangeToVisible(caret)
+        textView.breakUndoCoalescing()
+        return true
+    }
+
     /// Backspace: delete an untouched type lead in one native edit so Undo
-    /// restores the lead. First in the `.deleteBackward` chain.
+    /// restores the lead. Runs right after the expansion peel.
     static func deleteTypeLeadInEditableTextView(
         firstResponder: NSResponder?,
         model: CapturePanelModel
@@ -2367,6 +2430,12 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             verticalMovementGoal = nil
             return Self.moveByWord(direction, unit, firstResponder: panel?.firstResponder)
         case .deleteBackward:
+            if Self.peelTypeExpansionInEditableTextView(
+                firstResponder: panel?.firstResponder,
+                model: model
+            ) {
+                return true
+            }
             if Self.deleteTypeLeadInEditableTextView(
                 firstResponder: panel?.firstResponder,
                 model: model
@@ -3595,6 +3664,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 equalsGestureFastSecond = false
             }
         }
+        if holdSubmitKeyForTypeExpansionIfNeeded(event) {
+            return nil
+        }
         guard let command = keyRouter.command(
             for: event,
             context: CaptureKeyRoutingContext(
@@ -3702,6 +3774,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             noteDrawerMarkerExpansionIntentFromEvent(event)
             noteSeparatorToggleIntentFromEvent(event)
             noteTypedSigilIntentFromEvent(event)
+            noteTypedCharacterIntentFromEvent(event)
             return event
         }
 
@@ -4385,6 +4458,74 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 || model.isTemplateShelfPresented
                 || model.editorInputLocked
         )
+    }
+
+    /// Records one physical character typed live into the draft editor at a
+    /// collapsed caret, the only edit that may let Bob's `auto_apply`
+    /// expand the draft. Repeats, Command/Control chords, marked text,
+    /// selections, and modal fields record nothing (and clear any record).
+    private func noteTypedCharacterIntentFromEvent(_ event: NSEvent) {
+        let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let modalFieldActive = model.pickerVisible
+            || model.taskIDPromptVisible
+            || model.pomodoroNamePromptVisible
+            || model.isStashPickerPresented
+            || model.isTemplateShelfPresented
+            || model.editorInputLocked
+        guard !modalFieldActive,
+              !event.isARepeat,
+              modifiers.intersection([.command, .control]).isEmpty,
+              let typed = event.characters,
+              let textView = Self.editableTextView(panel?.firstResponder),
+              isDraftEditorResponder(textView)
+        else {
+            model.noteTypedCharacterIntent(
+                typed: "",
+                text: "",
+                selectedRange: NSRange(location: 0, length: 0),
+                hasMarkedText: true
+            )
+            return
+        }
+        model.noteTypedCharacterIntent(
+            typed: typed,
+            text: textView.string,
+            selectedRange: textView.selectedRange(),
+            hasMarkedText: textView.hasMarkedText()
+        )
+    }
+
+    /// Return (plain, Command, or Control; never Shift/Option newlines)
+    /// pressed while a live typed key's analysis is still in flight waits
+    /// for it, so the unexpanded draft never submits under Bob's expansion.
+    /// The model replays the key against the resulting state.
+    private func holdSubmitKeyForTypeExpansionIfNeeded(_ event: NSEvent) -> Bool {
+        // A type-ahead Return already waits for its replayed edits' analysis.
+        guard event.keyCode == 36 || event.keyCode == 76,
+              !isDispatchingReplayedKey,
+              !isReplayingTypeAheadKeys
+        else {
+            return false
+        }
+        let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        guard modifiers.intersection([.shift, .option]).isEmpty,
+              !model.recordCardActive,
+              !model.pickerVisible,
+              !model.inlinePromptVisible,
+              !model.isStashPickerPresented,
+              !model.isTemplateShelfPresented,
+              let textView = Self.editableTextView(panel?.firstResponder),
+              isDraftEditorResponder(textView),
+              !textView.hasMarkedText()
+        else {
+            return false
+        }
+        let openAfterCapture = !modifiers.intersection([.command, .control]).isEmpty
+        return model.holdSubmitKeyForTypeExpansion(
+            openAfterCapture: openAfterCapture
+        ) { [weak self] in
+            _ = self?.routeKeyDown(event)
+        }
     }
 
     /// While an inline naming prompt is open, a key event with no control holding first
