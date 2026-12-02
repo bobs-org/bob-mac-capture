@@ -248,6 +248,65 @@ final class CapturePreviewFullHeightTests: XCTestCase {
 
     @MainActor
     @available(macOS 26.0, *)
+    func testPreviewPaneStacksCloseCardAndPomodoroBlocksWhenReadyAndHeld() throws {
+        let s0 = try closeSuccessMutatingPomodoroBlocks { $0 = [] }
+        let s1 = try closeSuccessMutatingPomodoroBlocks { _ in }
+        let s2 = try closeSuccessMutatingPomodoroBlocks { blocks in
+            blocks.append(contentsOf: blocks)
+        }
+        XCTAssertEqual(s0.pomodoroBlocks, [])
+        XCTAssertEqual(s1.pomodoroBlocks.count, 2)
+        XCTAssertEqual(s2.pomodoroBlocks.count, 4)
+
+        for width in [620, 760] as [CGFloat] {
+            let ready0 = hostedPreviewHeight(for: readyModel(for: s0), width: width)
+            let ready1 = hostedPreviewHeight(for: readyModel(for: s1), width: width)
+            let ready2 = hostedPreviewHeight(for: readyModel(for: s2), width: width)
+            XCTAssertGreaterThan(
+                ready1 - ready0,
+                40,
+                "ready close card plus blocks should stack at width \(width)"
+            )
+            XCTAssertGreaterThan(
+                ready2 - ready1,
+                40,
+                "ready doubled blocks should add the same stack at width \(width)"
+            )
+            XCTAssertEqual(
+                ready1 - ready0,
+                ready2 - ready1,
+                accuracy: 2,
+                "ready block-pair height should be additive at width \(width)"
+            )
+
+            let held0 = hostedPreviewHeight(for: heldModel(for: s0), width: width)
+            let held1 = hostedPreviewHeight(for: heldModel(for: s1), width: width)
+            let held2 = hostedPreviewHeight(for: heldModel(for: s2), width: width)
+            XCTAssertGreaterThan(
+                held1 - held0,
+                40,
+                "held close card plus blocks should stack at width \(width)"
+            )
+            XCTAssertGreaterThan(
+                held2 - held1,
+                40,
+                "held doubled blocks should add the same stack at width \(width)"
+            )
+            XCTAssertEqual(
+                held1 - held0,
+                held2 - held1,
+                accuracy: 2,
+                "held block-pair height should be additive at width \(width)"
+            )
+
+            XCTAssertEqual(held0, ready0, accuracy: 1)
+            XCTAssertEqual(held1, ready1, accuracy: 1)
+            XCTAssertEqual(held2, ready2, accuracy: 1)
+        }
+    }
+
+    @MainActor
+    @available(macOS 26.0, *)
     func testPreviewPaneHoldsHeightWhileReloading() throws {
         let close = try closeSuccessFixture("pomodoro-close-worked.json")
         let model = CapturePanelModel()
@@ -308,6 +367,30 @@ final class CapturePreviewFullHeightTests: XCTestCase {
         }
     }
 
+    private func closeSuccessMutatingPomodoroBlocks(
+        _ mutate: (inout [[String: Any]]) -> Void
+    ) throws -> CaptureCommandSuccess {
+        let fixtures = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Fixtures", isDirectory: true)
+        let data = try Data(
+            contentsOf: fixtures.appendingPathComponent("pomodoro-close-blocks.json")
+        )
+        guard var object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw NSError(domain: "CapturePreviewFullHeightTests", code: 8)
+        }
+        var blocks = object["pomodoro_blocks"] as? [[String: Any]] ?? []
+        mutate(&blocks)
+        object["pomodoro_blocks"] = blocks
+        let mutated = try JSONSerialization.data(withJSONObject: object)
+        let response = try JSONDecoder().decode(CaptureCommandResponse.self, from: mutated)
+        guard case .success(let success) = response else {
+            throw NSError(domain: "CapturePreviewFullHeightTests", code: 9)
+        }
+        return success
+    }
+
     private func closeSuccessLengtheningTaskText(
         in fixture: String,
         matching matches: ([String: Any]) -> Bool
@@ -354,6 +437,15 @@ final class CapturePreviewFullHeightTests: XCTestCase {
         model.previewResult = success
         model.previewResults = [success]
         model.previewState = .ready(success)
+        return model
+    }
+
+    @MainActor
+    private func heldModel(for success: CaptureCommandSuccess) -> CapturePanelModel {
+        let model = CapturePanelModel()
+        model.previewResult = success
+        model.previewResults = [success]
+        model.previewState = .updating(success)
         return model
     }
 

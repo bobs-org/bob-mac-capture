@@ -4731,12 +4731,14 @@ struct PreviewPane: View {
                 ProgressView()
                     .controlSize(.small)
             case .ready(let response), .updating(let response):
-                ZStack(alignment: .topTrailing) {
+                // `previewContent` emits sibling views; stack them like the pane's
+                // VStack always did. A ZStack would paint every part on top of the others.
+                VStack(alignment: .leading, spacing: 6) {
                     previewContent(response)
-                        .opacity(
-                            model.previewUpdatingCueVisible
-                                ? CapturePreviewHold.dimmedOpacity : 1
-                        )
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .opacity(model.previewUpdatingCueVisible ? CapturePreviewHold.dimmedOpacity : 1)
+                .overlay(alignment: .topTrailing) {
                     if model.previewUpdatingCueVisible {
                         ProgressView()
                             .controlSize(.mini)
@@ -4843,6 +4845,8 @@ struct PreviewPane: View {
         reduceMotion ? nil : .easeOut(duration: CapturePreviewHold.dimFadeSeconds)
     }
 
+    /// Sibling views with no container of their own; callers must host this
+    /// in a vertical stack, never a `ZStack`.
     @ViewBuilder
     private func previewContent(_ success: CaptureCommandSuccess) -> some View {
         let captures = success.normalizedCaptures
