@@ -987,7 +987,10 @@ struct CapturePanelView: View {
                 }
         } else {
             CapturePanelFooter(
-                model: model, editor: model.editor, preview: model.previewPresentation)
+                model: model,
+                editor: model.editor,
+                preview: model.previewPresentation
+            )
                 .fixedSize(horizontal: false, vertical: true)
                 .layoutPriority(2)
                 .overlay(alignment: .topTrailing) {

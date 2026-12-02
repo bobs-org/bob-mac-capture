@@ -12812,7 +12812,7 @@ final class CapturePanelModel: ObservableObject {
 
     func presentPicker(
         source: CapturePickerSource,
-        index: @autoclosure @escaping @Sendable () -> CapturePickerIndex,
+        index: @escaping @autoclosure @Sendable () -> CapturePickerIndex,
         candidates: [CaptureCompletionCandidate],
         warnings: [String],
         draft: String,
