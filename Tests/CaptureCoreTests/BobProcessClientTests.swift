@@ -240,6 +240,71 @@ final class BobProcessClientTests: XCTestCase {
         XCTAssertEqual(record.components(separatedBy: "argv=capture-parse").count - 1, 2)
     }
 
+    func testCancelledTaskBeforeStartDoesNotBlockTheLane() async throws {
+        let recordURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let client = BobProcessClient(
+            executablePath: try fakeBobPath(),
+            environment: [
+                "HOME": "/tmp",
+                "PATH": "/usr/bin:/bin",
+                "FAKE_BOB_RECORD_PATH": recordURL.path,
+            ]
+        )
+
+        let cancelled = Task { try await client.captureParse("cancelled") }
+        cancelled.cancel()
+        do {
+            _ = try await cancelled.value
+            XCTFail("The cancelled parse should not return a value")
+        } catch is CancellationError {
+        } catch {
+            XCTFail("Expected CancellationError, got \(error)")
+        }
+
+        let next = try await client.captureParse("next")
+        XCTAssertEqual(next.input, "next")
+        let record = try String(contentsOf: recordURL)
+        XCTAssertFalse(record.contains("argv=capture-parse --format json -- cancelled"))
+        XCTAssertTrue(record.contains("argv=capture-parse --format json -- next"))
+    }
+
+    func testCancellingAnInFlightRewriteLetsTheProbeRun() async throws {
+        let recordURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let client = BobProcessClient(
+            executablePath: try fakeBobPath(),
+            environment: [
+                "HOME": "/tmp",
+                "PATH": "/usr/bin:/bin",
+                "FAKE_BOB_RECORD_PATH": recordURL.path,
+                "FAKE_BOB_REWRITE_DELAY_SECONDS": "0.35",
+            ]
+        )
+
+        let first = Task { try await client.captureRewrite("first", cursor: 5) }
+        let firstDeadline = Date().addingTimeInterval(2)
+        while Date() < firstDeadline {
+            if let record = try? String(contentsOf: recordURL),
+                record.contains("argv=capture-rewrite")
+            {
+                break
+            }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        first.cancel()
+        let probe = try await client.captureRewrite("probe", cursor: 5)
+        XCTAssertEqual(probe.input, "probe")
+        do {
+            _ = try await first.value
+        } catch is CancellationError {
+        } catch {
+            // SIGTERM can also surface as a failed process; the probe must still land.
+        }
+        let record = try String(contentsOf: recordURL)
+        XCTAssertTrue(record.contains("argv=capture-rewrite --cursor 5 --format json -- probe"))
+    }
+
     func testBackgroundCompletionLaneDoesNotKillKeystrokeCompletion() async throws {
         let recordURL = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)

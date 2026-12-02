@@ -2090,6 +2090,10 @@ final class CapturePanelModel: ObservableObject {
     /// Context of the latest applied completion step, or nil when the last
     /// analysis asked for none. Gates the zero-debounce analysis.
     private var latestCompletionContext: String?
+    /// Cursor this analysis actually passed to `capture-complete`. Token-start
+    /// reuse keys off the request, not Bob's response `cursor` (often the
+    /// sigil caret even when we asked at the token start).
+    private var analysisCompletionRequestCursor: Int?
     private var heldTypeExpansionReturn: HeldTypeExpansionReturn?
     private var heldTypeExpansionReturnTask: Task<Void, Never>?
     private var heldTypeExpansionReturnSequence: UInt64 = 0
@@ -10543,11 +10547,14 @@ final class CapturePanelModel: ObservableObject {
         parse: CaptureParseResponse,
         draft: String,
         cursor: Int,
+        requestedCursor: Int,
         trigger: CompletionTrigger,
         writtenRange: CaptureRange?,
         generation: UInt64,
         processClient: BobProcessClient
     ) async {
+        analysisCompletionRequestCursor = requestedCursor
+        defer { analysisCompletionRequestCursor = nil }
         guard isCurrentAnalysis(generation) else {
             return
         }
@@ -10893,7 +10900,7 @@ final class CapturePanelModel: ObservableObject {
                    isCurrentAnalysis(generation),
                    plainDraft == draft,
                    Self.isUsableBlockIDCompletion(snapshot),
-                   snapshot.replacement == r
+                   snapshot.replacement.start == r.start
                 {
                     presentBlockIDPicker(
                         snapshot,
@@ -11168,7 +11175,7 @@ final class CapturePanelModel: ObservableObject {
                isCurrentAnalysis(generation),
                plainDraft == draft,
                snapshot.context == "active_task",
-               snapshot.replacement == r
+               snapshot.replacement.start == r.start
             {
                 presentPicker(
                     source: .activeTask,
@@ -11270,7 +11277,7 @@ final class CapturePanelModel: ObservableObject {
                isCurrentAnalysis(generation),
                plainDraft == draft,
                snapshot.context == expectedContext,
-               snapshot.replacement == r
+               snapshot.replacement.start == r.start
             {
                 presentPicker(
                     source: source,
@@ -11381,7 +11388,7 @@ final class CapturePanelModel: ObservableObject {
                isCurrentAnalysis(generation),
                plainDraft == draft,
                snapshot.context == "note_goto",
-               snapshot.replacement == range,
+               snapshot.replacement.start == range.start,
                let fullNoteGoto = snapshot.noteGoto,
                let fullDescriptor = snapshot.picker,
                fullDescriptor.kind == "note_goto",
@@ -11555,7 +11562,7 @@ final class CapturePanelModel: ObservableObject {
                isCurrentAnalysis(generation),
                plainDraft == draft,
                Self.isMatchingParentTaskSnapshot(snapshot, expected: completion, context: context),
-               snapshot.replacement == r
+               snapshot.replacement.start == r.start
             {
                 if !context.isVault {
                     let snapshotPart = stringRange(in: draft, byteRange: r).map { String(draft[$0]) } ?? part
@@ -11646,8 +11653,9 @@ final class CapturePanelModel: ObservableObject {
         context: ParentTaskPickerContext
     ) -> String {
         let start = context.isVault ? range.start + 1 : range.start
-        guard start <= range.end,
-              let queryRange = stringRange(in: draft, start: start, end: min(cursor, range.end))
+        let queryEnd = pickerQueryEnd(in: draft, range: range, cursor: cursor)
+        guard start <= queryEnd,
+              let queryRange = stringRange(in: draft, start: start, end: queryEnd)
         else {
             return ""
         }
@@ -11710,7 +11718,7 @@ final class CapturePanelModel: ObservableObject {
                isCurrentAnalysis(generation),
                plainDraft == draft,
                Self.isMatchingProjectTaskMoveSnapshot(snapshot, expected: completion, context: context),
-               snapshot.replacement == r
+               snapshot.replacement.start == r.start
             {
                 presentProjectTaskMovePicker(
                     snapshot,
@@ -11808,6 +11816,29 @@ final class CapturePanelModel: ObservableObject {
         )
     }
 
+    /// Byte end for a picker filter: the caret when it sits in the same
+    /// token as `range` (no whitespace between `range.end` and the caret),
+    /// otherwise `min(cursor, range.end)`. Token-start completions report
+    /// only the sigil (`:`, `+`, `^`); the typed fragment after it still
+    /// seeds the filter and is part of the replacement.
+    private static func pickerQueryEnd(
+        in draft: String,
+        range: CaptureRange,
+        cursor: Int
+    ) -> Int {
+        if cursor <= range.end {
+            return cursor
+        }
+        guard let extra = stringRange(in: draft, start: range.end, end: cursor) else {
+            return range.end
+        }
+        let extraText = String(draft[extra])
+        if extraText.contains(where: { $0.isWhitespace || $0.isNewline }) {
+            return range.end
+        }
+        return cursor
+    }
+
     /// Move-picker filter seed: the ID-only range, so the typed sigil never
     /// enters the filter.
     private static func projectTaskMovePickerQuery(
@@ -11815,7 +11846,8 @@ final class CapturePanelModel: ObservableObject {
         range: CaptureRange,
         cursor: Int
     ) -> String {
-        guard let queryRange = stringRange(in: draft, start: range.start, end: min(cursor, range.end)) else {
+        let queryEnd = pickerQueryEnd(in: draft, range: range, cursor: cursor)
+        guard let queryRange = stringRange(in: draft, start: range.start, end: queryEnd) else {
             return ""
         }
         return String(draft[queryRange])
@@ -11830,7 +11862,8 @@ final class CapturePanelModel: ObservableObject {
     /// The filter seed: the draft text typed after `^` so far, by UTF-8 byte
     /// range. Text typed before the picker appears seeds the filter.
     private static func pickerQuery(in draft: String, range: CaptureRange, cursor: Int) -> String {
-        guard let queryRange = stringRange(in: draft, start: range.start, end: min(cursor, range.end)) else {
+        let queryEnd = pickerQueryEnd(in: draft, range: range, cursor: cursor)
+        guard let queryRange = stringRange(in: draft, start: range.start, end: queryEnd) else {
             return ""
         }
         return String(draft[queryRange])
@@ -11840,8 +11873,9 @@ final class CapturePanelModel: ObservableObject {
     /// itself never filters. The index also strips a leading `:` defensively.
     private static func taskLinkPickerQuery(in draft: String, range: CaptureRange, cursor: Int) -> String {
         let start = range.start + 1
-        guard start <= range.end,
-              let queryRange = stringRange(in: draft, start: start, end: min(cursor, range.end))
+        let queryEnd = pickerQueryEnd(in: draft, range: range, cursor: cursor)
+        guard start <= queryEnd,
+              let queryRange = stringRange(in: draft, start: start, end: queryEnd)
         else {
             return ""
         }
@@ -11935,7 +11969,7 @@ final class CapturePanelModel: ObservableObject {
                isCurrentAnalysis(generation),
                plainDraft == draft,
                snapshot.context == expectedContext,
-               snapshot.replacement == r
+               snapshot.replacement.start == r.start
             {
                 presentPicker(
                     source: source,
@@ -11995,8 +12029,9 @@ final class CapturePanelModel: ObservableObject {
         leadingSigil: String = "&"
     ) -> String {
         let start = range.start + leadingSigil.utf8.count
-        guard start <= range.end,
-              let queryRange = stringRange(in: draft, start: start, end: min(cursor, range.end))
+        let queryEnd = pickerQueryEnd(in: draft, range: range, cursor: cursor)
+        guard start <= queryEnd,
+              let queryRange = stringRange(in: draft, start: start, end: queryEnd)
         else {
             return ""
         }
@@ -12156,7 +12191,7 @@ final class CapturePanelModel: ObservableObject {
                isCurrentAnalysis(generation),
                plainDraft == draft,
                snapshot.context == "task_complete",
-               snapshot.replacement == r
+               snapshot.replacement.start == r.start
             {
                 presentPicker(
                     source: .taskComplete,
@@ -12336,8 +12371,9 @@ final class CapturePanelModel: ObservableObject {
     /// defensively.
     private static func wikilinkTaskPickerQuery(in draft: String, range: CaptureRange, cursor: Int) -> String {
         let start = range.start + 2
-        guard start <= range.end,
-              let queryRange = stringRange(in: draft, start: start, end: min(cursor, range.end))
+        let queryEnd = pickerQueryEnd(in: draft, range: range, cursor: cursor)
+        guard start <= queryEnd,
+              let queryRange = stringRange(in: draft, start: start, end: queryEnd)
         else {
             return ""
         }
@@ -12347,8 +12383,9 @@ final class CapturePanelModel: ObservableObject {
     /// The `//` filter seed: draft bytes `(r.start + 2)..<caret`.
     private static func noteGotoPickerQuery(in draft: String, range: CaptureRange, cursor: Int) -> String {
         let start = range.start + 2
-        guard start <= range.end,
-              let queryRange = stringRange(in: draft, start: start, end: min(cursor, range.end))
+        let queryEnd = pickerQueryEnd(in: draft, range: range, cursor: cursor)
+        guard start <= queryEnd,
+              let queryRange = stringRange(in: draft, start: start, end: queryEnd)
         else {
             return ""
         }
@@ -12360,8 +12397,9 @@ final class CapturePanelModel: ObservableObject {
     /// defensively.
     private static func taskCompletePickerQuery(in draft: String, range: CaptureRange, cursor: Int) -> String {
         let start = range.start + 1
-        guard start <= range.end,
-              let queryRange = stringRange(in: draft, start: start, end: min(cursor, range.end))
+        let queryEnd = pickerQueryEnd(in: draft, range: range, cursor: cursor)
+        guard start <= queryEnd,
+              let queryRange = stringRange(in: draft, start: start, end: queryEnd)
         else {
             return ""
         }
@@ -12391,6 +12429,10 @@ final class CapturePanelModel: ObservableObject {
         preservingBudget: Int? = nil,
         completingSwap: Bool = false
     ) {
+        let range = CaptureRange(
+            start: range.start,
+            end: Self.pickerQueryEnd(in: draft, range: range, cursor: restoreCursor)
+        )
         // A present for any other draft retires a stale swap: the card
         // moved on, so a late target response must not complete it.
         if !completingSwap, let swap = gotoScopeSwap, draft != swap.targetDraft {
@@ -14966,9 +15008,7 @@ final class CapturePanelModel: ObservableObject {
                     guard let self,
                           self.pickerChip?.draftSnapshot == draft,
                           self.plainDraft == draft,
-                          chip.source.isWikilinkTask
-                            ? snapshot.replacement.start == r.start
-                            : snapshot.replacement == r
+                          snapshot.replacement.start == r.start
                     else {
                         return
                     }
@@ -22123,6 +22163,15 @@ final class CapturePanelModel: ObservableObject {
         let generation = analysisGeneration
         pendingKeystrokePaintGeneration = generation
         CaptureSignpost.keystrokeScheduled(generation: generation)
+        mergeInPendingRevision = nil
+        previewState = .loading
+        previewPullInSnapshot = nil
+        // A changed draft can still have the prior response in these caches
+        // while the newest parse is queued. Clear it here so the footer and
+        // preview card always describe the same draft; mac-hold stops this.
+        clearPreviewOutputs()
+        closePendingText = nil
+        closePendingAction = "Close"
         let wrapPostSubmitFirstParse = postSubmitFirstParsePending
         postSubmitFirstParsePending = false
         recordReturnTask?.cancel()
@@ -22193,12 +22242,6 @@ final class CapturePanelModel: ObservableObject {
                     guard let self, self.isCurrentAnalysis(generation) else {
                         return false
                     }
-                    self.mergeInPendingRevision = nil
-                    self.previewState = .loading
-                    self.previewPullInSnapshot = nil
-                    self.clearPreviewOutputs()
-                    self.closePendingText = nil
-                    self.closePendingAction = "Close"
                     return true
                 }
                 guard stillCurrent else {
@@ -22381,6 +22424,7 @@ final class CapturePanelModel: ObservableObject {
                                     parse: parse,
                                     draft: draft,
                                     cursor: cursorUTF8Offset,
+                                    requestedCursor: completionCursor,
                                     trigger: trigger,
                                     writtenRange: writtenRange,
                                     generation: generation,
@@ -24163,7 +24207,7 @@ final class CapturePanelModel: ObservableObject {
         caret: Int,
         need: CapturePickerNeed?
     ) -> Int? {
-        guard need != nil else {
+        guard let need, need.usesTokenStartPool else {
             return nil
         }
         let placeholders = parse.spans.filter { span in
@@ -24175,17 +24219,26 @@ final class CapturePanelModel: ObservableObject {
         if need == .wikilinkTask {
             return min(span.start + 2, caret)
         }
+        if need == .activeTask {
+            // `^` pools live one byte after the caret sigil.
+            return min(span.start + 1, caret)
+        }
         return span.start
     }
 
-    /// Reuses `existing` when that completion was already fetched at
-    /// `tokenStart`; otherwise refetches the unfiltered pool.
+    /// Reuses `existing` when this analysis already asked at `tokenStart`.
+    /// Bob's response `cursor` is not the request cursor: token-start
+    /// fixtures often echo the sigil caret (`1` for `:`) even when we
+    /// asked at `0`.
     private func tokenStartPool(
         existing: CaptureCompletionResponse,
         tokenStart: Int,
         processClient: BobProcessClient,
         draft: String
     ) async -> CaptureCompletionResponse? {
+        if analysisCompletionRequestCursor == tokenStart {
+            return existing
+        }
         if existing.cursor == tokenStart {
             return existing
         }

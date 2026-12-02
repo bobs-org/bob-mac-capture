@@ -1239,7 +1239,7 @@ final class CapturePanelModelTests: XCTestCase {
         XCTAssertEqual(model.picker?.candidates.count, 8)
         XCTAssertNil(model.completionResponse)
         let record = try String(contentsOf: recordURL)
-        XCTAssertTrue(record.contains("argv=capture-complete --all-tasks --cursor 11 --format json -- "))
+        XCTAssertTrue(record.contains("argv=capture-complete --all-tasks --cursor 10 --format json -- "))
     }
 
     func testTaskLinkBatchSelectionShowsChipNotPicker() async throws {
@@ -1529,7 +1529,7 @@ final class CapturePanelModelTests: XCTestCase {
         XCTAssertEqual(model.pickerPresentation?.mode, .filtered)
         let record = try String(contentsOf: recordURL)
         XCTAssertEqual(record.components(separatedBy: "argv=capture-complete").count - 1, 1)
-        XCTAssertTrue(record.contains("argv=capture-complete --all-tasks --cursor 0 "))
+        XCTAssertTrue(record.contains("argv=capture-complete --all-tasks --cursor 1 "))
     }
 
     func testZeroCandidateCaretResponseOpensFromFullSnapshot() async throws {

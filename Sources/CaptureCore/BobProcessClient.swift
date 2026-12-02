@@ -2742,20 +2742,26 @@ public final class BobProcessClient: @unchecked Sendable {
 
     /// Latest-wins per cancelling lane: send at once when idle, keep only the
     /// newest waiter while a request is in flight, then run that waiter.
+    ///
+    /// Cancellation and enqueue share one resume-once box so an already-
+    /// cancelled task cannot take the lane (or leak the continuation) when
+    /// `onCancel` races the async enqueue.
     private func waitForLaneTurn(lane: String, requestID: UUID) async throws {
+        let resume = LaneTurnResume()
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
+                resume.attach(continuation)
                 stateQueue.async {
                     self.enqueueLaneTurn(
                         lane: lane,
                         requestID: requestID,
-                        continuation: continuation
+                        resume: resume
                     )
                 }
             }
         } onCancel: {
             stateQueue.async {
-                self.cancelPendingLaneTurn(lane: lane, requestID: requestID)
+                self.cancelLaneTurn(lane: lane, requestID: requestID, resume: resume)
             }
         }
     }
@@ -2763,34 +2769,36 @@ public final class BobProcessClient: @unchecked Sendable {
     private func enqueueLaneTurn(
         lane: String,
         requestID: UUID,
-        continuation: CheckedContinuation<Void, Error>
+        resume: LaneTurnResume
     ) {
+        if resume.isResumed {
+            return
+        }
         var state = laneTurns[lane] ?? LaneTurnState()
         if state.inFlight == nil {
             state.inFlight = requestID
             state.inFlightStarted = Date()
             laneTurns[lane] = state
-            continuation.resume()
+            resume.resumeSuccess()
             return
         }
         if let pending = state.pending {
-            pending.continuation.resume(throwing: CancellationError())
+            pending.resume.resumeCancelled()
         }
-        state.pending = LaneTurnWaiter(id: requestID, continuation: continuation)
+        state.pending = LaneTurnWaiter(id: requestID, resume: resume)
         laneTurns[lane] = state
         scheduleSupersededBoundCheck(lane: lane)
     }
 
-    private func cancelPendingLaneTurn(lane: String, requestID: UUID) {
-        guard var state = laneTurns[lane],
-              let pending = state.pending,
-              pending.id == requestID
-        else {
-            return
+    private func cancelLaneTurn(lane: String, requestID: UUID, resume: LaneTurnResume) {
+        if var state = laneTurns[lane],
+            let pending = state.pending,
+            pending.id == requestID
+        {
+            state.pending = nil
+            laneTurns[lane] = state
         }
-        state.pending = nil
-        laneTurns[lane] = state
-        pending.continuation.resume(throwing: CancellationError())
+        resume.resumeCancelled()
     }
 
     private func finishLaneTurn(lane: String, requestID: UUID) {
@@ -2800,11 +2808,15 @@ public final class BobProcessClient: @unchecked Sendable {
                 return
             }
             if let pending = state.pending {
-                state.inFlight = pending.id
-                state.inFlightStarted = Date()
                 state.pending = nil
-                laneTurns[lane] = state
-                pending.continuation.resume()
+                if pending.resume.isResumed {
+                    laneTurns[lane] = nil
+                } else {
+                    state.inFlight = pending.id
+                    state.inFlightStarted = Date()
+                    laneTurns[lane] = state
+                    pending.resume.resumeSuccess()
+                }
             } else {
                 laneTurns[lane] = nil
             }
@@ -2816,7 +2828,7 @@ public final class BobProcessClient: @unchecked Sendable {
             return
         }
         if let pending = state.pending {
-            pending.continuation.resume(throwing: CancellationError())
+            pending.resume.resumeCancelled()
         }
     }
 
@@ -2825,7 +2837,7 @@ public final class BobProcessClient: @unchecked Sendable {
         laneTurns.removeAll()
         for state in turns.values {
             if let pending = state.pending {
-                pending.continuation.resume(throwing: CancellationError())
+                pending.resume.resumeCancelled()
             }
         }
     }
@@ -2876,9 +2888,56 @@ private struct ActiveProcess {
     let process: Process
 }
 
+/// One resume-once box for a lane waiter. `attach` and `onCancel` race on
+/// `stateQueue`; only the first resume wins, so a cancelled task never
+/// leaks the continuation or occupies `inFlight`.
+private final class LaneTurnResume: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Void, Error>?
+    private var resumed = false
+
+    var isResumed: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return resumed
+    }
+
+    func attach(_ continuation: CheckedContinuation<Void, Error>) {
+        lock.lock()
+        if resumed {
+            lock.unlock()
+            continuation.resume(throwing: CancellationError())
+            return
+        }
+        self.continuation = continuation
+        lock.unlock()
+    }
+
+    func resumeSuccess() {
+        resume(with: .success(()))
+    }
+
+    func resumeCancelled() {
+        resume(with: .failure(CancellationError()))
+    }
+
+    private func resume(with result: Result<Void, Error>) {
+        lock.lock()
+        guard !resumed else {
+            lock.unlock()
+            return
+        }
+        resumed = true
+        let continuation = self.continuation
+        self.continuation = nil
+        lock.unlock()
+        continuation?.resume(with: result)
+    }
+}
+
 private struct LaneTurnWaiter {
     let id: UUID
-    let continuation: CheckedContinuation<Void, Error>
+    let resume: LaneTurnResume
 }
 
 private struct LaneTurnState {

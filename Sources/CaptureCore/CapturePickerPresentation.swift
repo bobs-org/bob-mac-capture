@@ -1002,6 +1002,22 @@ public enum CapturePickerNeed: Equatable, Sendable {
     /// A lone `^` / `:` move bullet in a sealed project-note item.
     case projectTaskMove
 
+    /// True when analysis should fetch the unfiltered pool at the token
+    /// start and filter locally. Inline lists (section, `=#` names,
+    /// list-item, templates, Pomodoro id/split/merge) keep the caret.
+    public var usesTokenStartPool: Bool {
+        switch self {
+        case .activeTask, .taskLink, .taskGoto, .noteGoto, .taskParent,
+            .mergeInSource, .dependency, .blockedTask, .relationTarget,
+            .taskComplete, .wikilinkTask, .dependencyTarget, .blockID,
+            .projectTaskMove:
+            return true
+        case .relationLabel, .pomodoroID, .pomodoroStart, .pomodoroSplitType,
+            .pomodoroMergeDestination, .templateRow, .listItem, .section:
+            return false
+        }
+    }
+
     public var statusText: String {
         switch self {
         case .activeTask:
