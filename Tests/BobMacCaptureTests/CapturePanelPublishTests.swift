@@ -174,6 +174,80 @@ final class CapturePanelPublishTests: XCTestCase {
         XCTAssertNotNil(editor)
     }
 
+    func testCompletionSelectionAndPickerFilterStayInCompletionOwner() {
+        let model = CapturePanelModel()
+
+        var parentPublished = 0
+        var completionPublished = 0
+        var editorPublished = 0
+        var previewPublished = 0
+        let parent = model.objectWillChange.sink { parentPublished += 1 }
+        let completion = model.completion.objectWillChange.sink { completionPublished += 1 }
+        let editor = model.editor.objectWillChange.sink { editorPublished += 1 }
+        let preview = model.preview.objectWillChange.sink { previewPublished += 1 }
+
+        // Establish a visible inline menu and an open picker. Shell
+        // projections publish while visibility changes.
+        model.completionResponse = CaptureCompletionResponse(
+            ok: true,
+            cursor: 8,
+            replacement: CaptureRange(start: 6, end: 8),
+            context: "route",
+            candidates: [CaptureCompletionCandidate(replacement: "cash", route: "cash")]
+        )
+        model.picker = CapturePickerState(
+            source: .activeTask,
+            draftSnapshot: "buy milk",
+            replacementRange: CaptureRange(start: 0, end: 8),
+            restoreCursor: 8,
+            candidates: [CaptureCompletionCandidate(replacement: "milk")],
+            warnings: [],
+            filterText: "",
+            selectedRowID: "milk",
+            visibleRowBudget: 4,
+            snapshotIsPartial: false
+        )
+        XCTAssertTrue(model.completionShellVisible)
+        XCTAssertTrue(model.pickerShellVisible)
+        XCTAssertEqual(model.completionContextForShell, "route")
+        XCTAssertEqual(model.completionCountForShell, 1)
+        parentPublished = 0
+        completionPublished = 0
+        editorPublished = 0
+        previewPublished = 0
+
+        // Hot traffic: completion selection, picker filter text, and
+        // presentation refreshes. None of these change shell visibility.
+        model.selectedCompletionIndex = 0
+        model.selectedCompletionIndex = nil
+        if var picker = model.picker {
+            picker.filterText = "mi"
+            model.picker = picker
+        }
+        model.pickerPresentation = CapturePickerPresentation(
+            mode: .grouped,
+            sections: [],
+            orderedRowIDs: [],
+            rowsByID: [:],
+            totalCount: 0,
+            matchCount: 0,
+            countText: "0 tasks",
+            emptyState: nil,
+            visibleRowBudget: 4
+        )
+
+        XCTAssertEqual(parentPublished, 0)
+        XCTAssertGreaterThan(completionPublished, 0)
+        XCTAssertEqual(editorPublished, 0)
+        XCTAssertEqual(previewPublished, 0)
+        XCTAssertEqual(model.picker?.filterText, "mi")
+        XCTAssertTrue(model.pickerShellVisible)
+        XCTAssertNotNil(parent)
+        XCTAssertNotNil(completion)
+        XCTAssertNotNil(editor)
+        XCTAssertNotNil(preview)
+    }
+
     private func waitUntil(
         timeout: TimeInterval = 5,
         file: StaticString = #filePath,

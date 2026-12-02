@@ -130,6 +130,7 @@ struct RecordCardView: View {
     @ObservedObject var model: CapturePanelModel
     @ObservedObject var editor: CaptureEditorState
     @ObservedObject var preview: CapturePreviewPresentationState
+    @ObservedObject var completion: CaptureCompletionState
     let presentation: CaptureRecordPresentation
     var previewMode = false
     @Environment(\.displayScale) private var displayScale
@@ -140,12 +141,14 @@ struct RecordCardView: View {
         model: CapturePanelModel,
         editor: CaptureEditorState? = nil,
         preview: CapturePreviewPresentationState? = nil,
+        completion: CaptureCompletionState? = nil,
         presentation: CaptureRecordPresentation,
         previewMode: Bool = false
     ) {
         self.model = model
         self.editor = editor ?? model.editor
         self.preview = preview ?? model.preview
+        self.completion = completion ?? model.completion
         self.presentation = presentation
         self.previewMode = previewMode
     }
@@ -300,7 +303,7 @@ struct RecordCardView: View {
             isActive: row.key == presentation.activeFieldKey
                 || row.key == presentation.selectedRowKey,
             candidates: candidates(for: row),
-            selectedCandidateIndex: model.selectedCompletionIndex,
+            selectedCandidateIndex: completion.selectedCompletionIndex,
             editAvailable: editAvailable(for: row),
             diagnostic: diagnostic(for: row),
             increaseContrast: increaseContrast,
@@ -313,7 +316,7 @@ struct RecordCardView: View {
 
     @ViewBuilder
     private func candidateList(_ candidates: [CaptureCompletionCandidate]) -> some View {
-        let selected = model.selectedCompletionIndex
+        let selected = completion.selectedCompletionIndex
         if previewMode {
             VStack(spacing: 0) {
                 ForEach(Array(candidates.enumerated()), id: \.element.id) { index, candidate in
@@ -470,7 +473,7 @@ struct RecordCardView: View {
     private var fieldCandidates: [CaptureCompletionCandidate] {
         let live = previewMode || model.recordCompletionListVisible
         guard live,
-            let response = model.completionResponse,
+            let response = completion.completionResponse,
             response.context == "record_field",
             !response.candidates.isEmpty
         else {
@@ -481,7 +484,7 @@ struct RecordCardView: View {
 
     private func candidates(for row: CaptureRecordRow) -> [CaptureCompletionCandidate] {
         let live = previewMode || model.recordCompletionListVisible
-        guard live, let response = model.completionResponse else {
+        guard live, let response = completion.completionResponse else {
             return []
         }
         let field = response.record?.field ?? presentation.activeFieldKey
@@ -492,9 +495,9 @@ struct RecordCardView: View {
     }
 
     private func editAvailable(for row: CaptureRecordRow) -> Bool {
-        let field = model.completionResponse?.record?.field ?? presentation.activeFieldKey
+        let field = completion.completionResponse?.record?.field ?? presentation.activeFieldKey
         let live = previewMode || model.recordEditAvailable
-        return live && field == row.key && model.completionResponse?.record?.edit != nil
+        return live && field == row.key && completion.completionResponse?.record?.edit != nil
     }
 
     private func diagnostic(for row: CaptureRecordRow) -> String? {

@@ -637,12 +637,12 @@ struct CapturePanelView: View {
 
     private var completionViewportHeight: CGFloat {
         let includesAliasTip =
-            model.presentedAliasTip != nil
+            model.completionAliasTipForShell
             && !model.recordShowsGenericCompletionFallback
         let base: CGFloat
-        if model.completionResponse?.context == "task_type" {
+        if model.completionContextForShell == "task_type" {
             base = CapturePanelLayout.taskTypeViewportHeight(
-                rowCount: model.completionResponse?.candidates.count ?? 0
+                rowCount: model.completionCountForShell
             )
         } else if let menu = model.placeMenuPresentation() {
             base = CapturePanelLayout.placeMenuViewportHeight(
@@ -650,14 +650,14 @@ struct CapturePanelView: View {
                 groupHeaderCount: menu.groups.filter { $0.title != nil }.count,
                 showsEmptyHint: menu.emptyHint?.isEmpty == false
             )
-        } else if model.completionResponse?.context == "directive" {
+        } else if model.completionContextForShell == "directive" {
             base = directiveViewportHeight(
                 tipHeight: includesAliasTip ? CapturePanelLayout.aliasTipHostHeight : 0
             )
         } else {
             base = CapturePanelLayout.completionViewportHeight
         }
-        if includesAliasTip, model.completionResponse?.context != "directive" {
+        if includesAliasTip, model.completionContextForShell != "directive" {
             return base + CapturePanelLayout.aliasTipHostHeight
         }
         return base
@@ -668,7 +668,7 @@ struct CapturePanelView: View {
     /// screen ceiling. Row content, order, tint, grouping, and the per-row
     /// "CAPTURE AS" label stay Bob's; only the viewport grows.
     private func directiveViewportHeight(tipHeight: CGFloat) -> CGFloat {
-        let rowCount = model.completionResponse?.candidates.count ?? 0
+        let rowCount = model.completionCountForShell
         let measured: CGFloat? =
             measuredDirectiveMenuContentHeight > 0 ? measuredDirectiveMenuContentHeight : nil
         return CaptureDirectiveMenuHeightPolicy(
@@ -685,7 +685,7 @@ struct CapturePanelView: View {
     }
 
     private var completionShowingInAuxiliaryRegion: Bool {
-        model.completionVisible
+        model.completionShellVisible
             && !model.taskIDPromptVisible
             && !model.relationLabelPromptVisible
             && !model.pomodoroNamePromptVisible
@@ -702,7 +702,7 @@ struct CapturePanelView: View {
     }
 
     private var directiveHeaderCount: Int {
-        guard model.completionResponse?.context == "directive" else {
+        guard model.completionContextForShell == "directive" else {
             return 0
         }
         var count = 0
@@ -720,7 +720,7 @@ struct CapturePanelView: View {
     }
 
     private var isDirectiveMenu: Bool {
-        model.completionResponse?.context == "directive"
+        model.completionContextForShell == "directive"
             && model.taskTypeMenuPresentation() == nil
             && model.placeMenuPresentation() == nil
     }
@@ -796,7 +796,7 @@ struct CapturePanelView: View {
                 measuredAuxiliaryContentHeight = 0
                 reportContentMetrics()
             }
-            .onChange(of: model.pickerVisible) { _, _ in
+            .onChange(of: model.pickerShellVisible) { _, _ in
                 measuredAuxiliaryContentHeight = 0
                 reportContentMetrics()
             }
@@ -812,11 +812,11 @@ struct CapturePanelView: View {
                 measuredAuxiliaryContentHeight = 0
                 reportContentMetrics()
             }
-            .onChange(of: model.completionResponse?.context) { _, _ in
+            .onChange(of: model.completionContextForShell) { _, _ in
                 measuredDirectiveMenuContentHeight = 0
                 reportContentMetrics()
             }
-            .onChange(of: model.completionVisible) { _, visible in
+            .onChange(of: model.completionShellVisible) { _, visible in
                 if !visible {
                     measuredDirectiveMenuContentHeight = 0
                 }
@@ -902,9 +902,9 @@ struct CapturePanelView: View {
                     focus: $focusedControl,
                     heightPolicy: editorHeightPolicy
                 )
-                .opacity(model.pickerVisible ? 0.5 : 1)
-                .allowsHitTesting(!model.pickerVisible)
-                if model.pickerVisible {
+                .opacity(model.pickerShellVisible ? 0.5 : 1)
+                .allowsHitTesting(!model.pickerShellVisible)
+                if model.pickerShellVisible {
                     Color.clear
                         .contentShape(Rectangle())
                         .onTapGesture {
@@ -967,14 +967,8 @@ struct CapturePanelView: View {
                 } action: { height in
                     updateMeasuredFooterHeight(height)
                 }
-        } else if model.pickerVisible {
-            CapturePickerKeyHints(
-                source: model.picker?.source ?? .activeTask,
-                showOperatorHint: model.pickerFilterIsEmpty,
-                noteGotoContinuationAvailable: model.pickerOperatorContinuationKeys.contains("/"),
-                includesClosedTasks: model.picker?.includesClosedTasks ?? false,
-                includesArchivedNotes: model.picker?.includesArchivedNotes ?? false
-            )
+        } else if model.pickerShellVisible {
+            PickerFooterHints(model: model, completion: model.completion)
                 .fixedSize(horizontal: false, vertical: true)
                 .layoutPriority(2)
                 .onGeometryChange(for: CGFloat.self) { geometry in
@@ -1010,10 +1004,10 @@ struct CapturePanelView: View {
         model.isStashPickerPresented
             || model.isTemplateShelfPresented
             || model.inlinePromptVisible
-            || model.pickerVisible
+            || model.pickerShellVisible
             || model.recordCardActive
-            || model.pickerChipVisible
-            || model.completionVisible
+            || model.pickerChipShellVisible
+            || model.completionShellVisible
             || model.destinationSummary != nil
             || model.errorMessage != nil
             || model.previewHasContent
@@ -1074,7 +1068,7 @@ struct CapturePanelView: View {
                 } action: { height in
                     updateMeasuredAuxiliaryContentHeight(height)
                 }
-        } else if model.pickerVisible {
+        } else if model.pickerShellVisible {
             CapturePickerCard(model: model)
                 .layoutPriority(0)
                 .onGeometryChange(for: CGFloat.self) { geometry in
@@ -1104,6 +1098,7 @@ struct CapturePanelView: View {
                 model: model,
                 editor: model.editor,
                 preview: model.preview,
+                completion: model.completion,
                 presentation: presentation
             )
                 .layoutPriority(0)
@@ -1232,7 +1227,7 @@ struct CapturePanelView: View {
             .onChange(of: completionShowingInAuxiliaryRegion) { _, _ in
                 revealAuxiliarySection(using: proxy)
             }
-            .onChange(of: model.completionResponse?.context) { _, _ in
+            .onChange(of: model.completionContextForShell) { _, _ in
                 revealAuxiliarySection(using: proxy)
             }
             .onChange(of: measuredDirectiveMenuContentHeight) { _, _ in
@@ -1255,7 +1250,7 @@ struct CapturePanelView: View {
 
     private var auxiliaryContent: some View {
         VStack(alignment: .leading, spacing: CapturePanelLayout.sectionSpacing) {
-            if model.pickerChipVisible {
+            if model.pickerChipShellVisible {
                 CapturePickerChip(model: model)
                     .id(AuxiliarySection.pickerChip)
             }
@@ -1277,7 +1272,7 @@ struct CapturePanelView: View {
                     .padding(.leading, 14)
                     .layoutPriority(0)
                     .id(AuxiliarySection.pomodoroNamePrompt)
-            } else if model.completionVisible {
+            } else if model.completionShellVisible {
                 CompletionList(
                     model: model,
                     directiveContentHeight: $measuredDirectiveMenuContentHeight
@@ -1578,10 +1573,10 @@ struct CapturePanelView: View {
             )
         }
 
-        if model.pickerVisible {
+        if model.pickerShellVisible {
             let explicit = CapturePickerHeightPolicy(
-                visibleRowBudget: model.picker?.visibleRowBudget ?? 4,
-                tipRowHeight: model.presentedAliasTip == nil
+                visibleRowBudget: model.pickerBudgetForShell,
+                tipRowHeight: !model.completionAliasTipForShell
                     ? 0
                     : CapturePanelLayout.aliasTipRowHeight,
                 displayScale: displayScale
@@ -1602,9 +1597,9 @@ struct CapturePanelView: View {
 
         if let presentation = model.recordPresentation, !model.recordCardYieldsToEditorAssist {
             let fieldListVisible = model.recordCompletionListVisible
-                && model.completionResponse?.context == "record_field"
+                && model.completionContextForShell == "record_field"
             let fieldCount = fieldListVisible
-                ? (model.completionResponse?.candidates.count ?? 0)
+                ? (model.completionCountForShell)
                 : 0
             let changeCount = recordCardChangeLineCount(for: presentation)
             let explicit: CapturePanelAuxiliaryHeight
@@ -1918,6 +1913,22 @@ private struct CaptureCaretGotoCard: View {
 }
 
 @available(macOS 26.0, *)
+private struct PickerFooterHints: View {
+    @ObservedObject var model: CapturePanelModel
+    @ObservedObject var completion: CaptureCompletionState
+
+    var body: some View {
+        CapturePickerKeyHints(
+            source: completion.picker?.source ?? .activeTask,
+            showOperatorHint: model.pickerFilterIsEmpty,
+            noteGotoContinuationAvailable: model.pickerOperatorContinuationKeys.contains("/"),
+            includesClosedTasks: completion.picker?.includesClosedTasks ?? false,
+            includesArchivedNotes: completion.picker?.includesArchivedNotes ?? false
+        )
+    }
+}
+
+@available(macOS 26.0, *)
 private struct SimilarTasksFooterHints: View {
     @ObservedObject var model: CapturePanelModel
 
@@ -2012,7 +2023,7 @@ private struct CapturePanelFooter: View {
                         ? "Reuse a saved %t draft (Control-T). Add %t to the first item to start a new one."
                         : "1 template is in this draft; it returns when you capture or discard"
                 )
-                .disabled(model.isSubmitting || model.inlinePromptVisible || model.pickerVisible)
+                .disabled(model.isSubmitting || model.inlinePromptVisible || model.pickerShellVisible)
             }
             Button {
                 model.toggleStashPicker()
@@ -2020,7 +2031,7 @@ private struct CapturePanelFooter: View {
                 Label("Stash \(model.stashCount)", systemImage: "tray")
             }
             .help("Restore a draft canceled with Control-C or left unsent at quit (Control-S).")
-            .disabled(model.isSubmitting || model.inlinePromptVisible || model.pickerVisible)
+            .disabled(model.isSubmitting || model.inlinePromptVisible || model.pickerShellVisible)
             Button("Discard") {
                 model.discardDraftAndClose()
             }
@@ -2030,7 +2041,7 @@ private struct CapturePanelFooter: View {
                     || model.isSubmitting
                     || model.taskIDPrompt?.isSaving == true
                     || model.pomodoroNamePrompt?.isSaving == true
-                    || model.pickerVisible
+                    || model.pickerShellVisible
             )
             if model.caretGoto == nil {
                 Button("Preview") {
@@ -2039,7 +2050,7 @@ private struct CapturePanelFooter: View {
                 .help("Resolves the current clipboard/history and shows the exact destination without writing anything.")
                 .disabled(
                     !model.hasDraft || model.isSubmitting || model.isPreviewing || model.inlinePromptVisible
-                        || model.pickerVisible
+                        || model.pickerShellVisible
                 )
             }
             if includeOpenChip, model.openHintChipVisible {
@@ -4127,6 +4138,7 @@ private struct TemplateShelfHintKeycap: View {
 @available(macOS 26.0, *)
 struct CompletionList: View {
     @ObservedObject var model: CapturePanelModel
+    @ObservedObject var completion: CaptureCompletionState
     /// Measured height of the directive menu's scroll content, owned by the
     /// panel view's viewport policy. Defaults to an unbound constant so
     /// hosted tests that render the list standalone keep working.
@@ -4135,13 +4147,14 @@ struct CompletionList: View {
 
     init(model: CapturePanelModel, directiveContentHeight: Binding<CGFloat> = .constant(0)) {
         self.model = model
+        self.completion = model.completion
         self._directiveContentHeight = directiveContentHeight
     }
 
     var body: some View {
         VStack(spacing: 0) {
             scrollBody
-            if let tip = model.presentedAliasTip, !model.recordShowsGenericCompletionFallback {
+            if let tip = completion.presentedAliasTip, !model.recordShowsGenericCompletionFallback {
                 Divider()
                 CaptureAliasTipRow(
                     presentation: CaptureAliasTipPresentation(tip: tip),
@@ -4157,7 +4170,7 @@ struct CompletionList: View {
     }
 
     private var isDirectiveMenu: Bool {
-        model.completionResponse?.context == "directive"
+        completion.completionResponse?.context == "directive"
             && model.taskTypeMenuPresentation() == nil
             && model.placeMenuPresentation() == nil
     }
@@ -4165,8 +4178,8 @@ struct CompletionList: View {
     private var showsCompletionFooter: Bool {
         model.taskTypeMenuPresentation() == nil
             && model.placeMenuPresentation() == nil
-            && (model.completionResponse?.context == "directive"
-                || model.selectedCompletionIndex == nil)
+            && (completion.completionResponse?.context == "directive"
+                || completion.selectedCompletionIndex == nil)
     }
 
     private var scrollBody: some View {
@@ -4200,7 +4213,7 @@ struct CompletionList: View {
                     }
                 }
             }
-            .onChange(of: model.selectedCompletionIndex) { _, index in
+            .onChange(of: completion.selectedCompletionIndex) { _, index in
                 if let index {
                     proxy.scrollTo(index, anchor: .center)
                 }
@@ -4216,20 +4229,20 @@ struct CompletionList: View {
         if let presentation = model.taskTypeMenuPresentation() {
             CaptureTaskTypeMenuView(
                 presentation: presentation,
-                selectedIndex: model.selectedCompletionIndex
+                selectedIndex: completion.selectedCompletionIndex
             ) { index in
-                model.selectedCompletionIndex = index
+                completion.selectedCompletionIndex = index
                 model.acceptSelectedCompletion()
             }
         } else if let menu = model.placeMenuPresentation() {
             CapturePlaceMenuView(
                 presentation: menu,
-                selectedIndex: model.selectedCompletionIndex
+                selectedIndex: completion.selectedCompletionIndex
             ) { index in
-                model.selectedCompletionIndex = index
+                completion.selectedCompletionIndex = index
                 model.acceptSelectedCompletion()
             }
-        } else if model.completionResponse?.context == "directive" {
+        } else if completion.completionResponse?.context == "directive" {
             Text(CaptureCompletionMenu.directiveTitle)
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(.secondary)
@@ -4237,7 +4250,7 @@ struct CompletionList: View {
                 .padding(.horizontal, 8)
                 .padding(.top, 4)
                 .accessibilityAddTraits(.isHeader)
-        } else if model.fileUnderActive {
+        } else if completion.fileUnderActive {
             Text("File under")
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(.secondary)
@@ -4252,11 +4265,11 @@ struct CompletionList: View {
             || model.placeMenuPresentation() != nil
         {
             EmptyView()
-        } else if model.completionResponse?.context == "task" {
+        } else if completion.completionResponse?.context == "task" {
             taskGroup(title: "Ready to use", rows: taskRows(requiresBlockID: false))
             taskGroup(title: "Needs block ID", rows: taskRows(requiresBlockID: true))
         } else {
-            if model.completionResponse?.context == "work_log" {
+            if completion.completionResponse?.context == "work_log" {
                 workLogSectionHeader
             }
             ForEach(indexedCandidates) { row in
@@ -4308,7 +4321,7 @@ struct CompletionList: View {
             base = presentation.listAccessibilityLabel
         } else if let presentation = model.placeMenuPresentation() {
             base = presentation.listAccessibilityLabel
-        } else if let response = model.completionResponse, !response.candidates.isEmpty {
+        } else if let response = completion.completionResponse, !response.candidates.isEmpty {
             // Work Log rows carry no per-row label (the `USED BEFORE`
             // header names the list), so the list names its own noun.
             let contextLabel = response.context == "work_log"
@@ -4320,14 +4333,14 @@ struct CompletionList: View {
         } else {
             base = "Completion suggestions"
         }
-        if let tip = model.presentedAliasTip, !model.recordShowsGenericCompletionFallback {
+        if let tip = completion.presentedAliasTip, !model.recordShowsGenericCompletionFallback {
             return base + " " + CaptureAliasTipPresentation(tip: tip).accessibilityLabel
         }
         return base
     }
 
     private var indexedCandidates: [IndexedCompletionCandidate] {
-        (model.completionResponse?.candidates ?? []).enumerated().map {
+        (completion.completionResponse?.candidates ?? []).enumerated().map {
             IndexedCompletionCandidate(index: $0.offset, candidate: $0.element)
         }
     }
@@ -4355,16 +4368,16 @@ struct CompletionList: View {
     }
 
     private func completionSectionTitle(for row: IndexedCompletionCandidate) -> String? {
-        if model.completionResponse?.context == "directive" {
+        if completion.completionResponse?.context == "directive" {
             let previous = row.index > 0 ? indexedCandidates[row.index - 1].candidate : nil
             return CaptureDirectiveMenuPresentation.sectionTitle(
                 group: row.candidate.group,
                 previousGroup: previous?.group
             )
         }
-        guard model.completionResponse?.context == "pomodoro_name"
-                || model.completionResponse?.context == "pomodoro_start_name"
-                || model.completionResponse?.context == "pomodoro_past_name"
+        guard completion.completionResponse?.context == "pomodoro_name"
+                || completion.completionResponse?.context == "pomodoro_start_name"
+                || completion.completionResponse?.context == "pomodoro_past_name"
         else {
             return nil
         }
@@ -4413,11 +4426,11 @@ struct CompletionList: View {
     private func completionRow(_ row: IndexedCompletionCandidate) -> some View {
         CompletionRow(
             content: model.rowContent(for: row.candidate),
-            selected: row.index == model.selectedCompletionIndex
+            selected: row.index == completion.selectedCompletionIndex
         )
         .id(row.index)
         .onTapGesture {
-            model.selectedCompletionIndex = row.index
+            completion.selectedCompletionIndex = row.index
             model.acceptSelectedCompletion()
         }
     }

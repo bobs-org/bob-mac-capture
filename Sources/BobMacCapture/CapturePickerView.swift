@@ -156,17 +156,24 @@ enum CapturePickerRichText {
 @available(macOS 26.0, *)
 struct CapturePickerCard: View {
     @ObservedObject var model: CapturePanelModel
+
+    @ObservedObject var completion: CaptureCompletionState
+
+    init(model: CapturePanelModel) {
+        self.model = model
+        self.completion = model.completion
+    }
     @Environment(\.displayScale) private var displayScale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var budget: Int {
-        model.picker?.visibleRowBudget ?? 4
+        completion.picker?.visibleRowBudget ?? 4
     }
 
     private var policy: CapturePickerHeightPolicy {
         CapturePickerHeightPolicy(
             visibleRowBudget: budget,
-            tipRowHeight: model.presentedAliasTip == nil
+            tipRowHeight: completion.presentedAliasTip == nil
                 ? 0
                 : CapturePanelLayout.aliasTipRowHeight,
             displayScale: displayScale
@@ -174,11 +181,11 @@ struct CapturePickerCard: View {
     }
 
     private var presentation: CapturePickerPresentation? {
-        model.pickerPresentation
+        completion.pickerPresentation
     }
 
     private var source: CapturePickerSource {
-        model.picker?.source ?? .activeTask
+        completion.picker?.source ?? .activeTask
     }
 
     var body: some View {
@@ -218,7 +225,7 @@ struct CapturePickerCard: View {
                                             model: model,
                                             row: row,
                                             showsChip: presentation.mode == .filtered
-                                                || model.picker?.source.isWikilinkTask == true,
+                                                || completion.picker?.source.isWikilinkTask == true,
                                             isInfoRow: section.kind == .usedIDs
                                                 || section.kind == .noteGotoHint
                                         )
@@ -240,7 +247,7 @@ struct CapturePickerCard: View {
                     .padding(CapturePanelLayout.pickerListPadding)
                 }
                 .frame(height: policy.listViewportHeight)
-                .onChange(of: model.picker?.selectedRowID) { _, selectedID in
+                .onChange(of: completion.picker?.selectedRowID) { _, selectedID in
                     if let selectedID {
                         proxy.scrollTo(selectedID, anchor: nil)
                     }
@@ -257,7 +264,7 @@ struct CapturePickerCard: View {
             CapturePickerDetailStrip(model: model)
                 .frame(height: CapturePanelLayout.pickerDetailStripHeight, alignment: .top)
 
-            if let tip = model.presentedAliasTip {
+            if let tip = completion.presentedAliasTip {
                 Divider()
                 CaptureAliasTipRow(
                     presentation: CaptureAliasTipPresentation(tip: tip),
@@ -289,7 +296,7 @@ struct CapturePickerCard: View {
             }
             postAnnouncement(matchCount == 1 ? "1 match" : "\(matchCount) matches")
         }
-        .onChange(of: model.picker?.selectedRowID) { oldID, newID in
+        .onChange(of: completion.picker?.selectedRowID) { oldID, newID in
             guard oldID != nil,
                   let newID,
                   let row = presentation?.row(id: newID)
@@ -303,7 +310,7 @@ struct CapturePickerCard: View {
     /// Direction-aware header for dependency and blocks picks.
     @ViewBuilder
     private var dependencyHeader: some View {
-        let owner = model.picker?.dependencyOwner
+        let owner = completion.picker?.dependencyOwner
         let direction = source.dependencyDirection ?? .prerequisite
         VStack(alignment: .leading, spacing: 1) {
             HStack(spacing: 6) {
@@ -442,8 +449,8 @@ struct CapturePickerCard: View {
 
     @ViewBuilder
     private var listFooter: some View {
-        let warnings = model.picker?.warnings ?? []
-        if let picker = model.picker, picker.snapshotIsPartial {
+        let warnings = completion.picker?.warnings ?? []
+        if let picker = completion.picker, picker.snapshotIsPartial {
             Text("Showing Bob's matches only")
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -498,7 +505,7 @@ struct CapturePickerCard: View {
     }
 
     private var pickerTipAccessibilitySentence: String? {
-        guard let tip = model.presentedAliasTip,
+        guard let tip = completion.presentedAliasTip,
             CaptureAliasLesson.host(for: tip.id) == .picker
         else {
             return nil
@@ -521,16 +528,23 @@ struct CapturePickerCard: View {
 private struct CapturePickerFilterBar: View {
     @ObservedObject var model: CapturePanelModel
 
+    @ObservedObject var completion: CaptureCompletionState
+
+    init(model: CapturePanelModel) {
+        self.model = model
+        self.completion = model.completion
+    }
+
     private var source: CapturePickerSource {
-        model.picker?.source ?? .activeTask
+        completion.picker?.source ?? .activeTask
     }
 
     private var includesClosedTasks: Bool {
-        model.picker?.includesClosedTasks ?? false
+        completion.picker?.includesClosedTasks ?? false
     }
 
     private var includesArchivedNotes: Bool {
-        model.picker?.includesArchivedNotes ?? false
+        completion.picker?.includesArchivedNotes ?? false
     }
 
     var body: some View {
@@ -552,7 +566,7 @@ private struct CapturePickerFilterBar: View {
                             ? CaptureEditorPalette.color(for: .projectNoteName)
                             : Color.primary
                     )
-                if case .blockID = source, let line = model.picker?.scopeLineNumber {
+                if case .blockID = source, let line = completion.picker?.scopeLineNumber {
                     Text("· line \(line)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -567,7 +581,7 @@ private struct CapturePickerFilterBar: View {
             .background(.background.opacity(0.45), in: Capsule())
 
             CapturePickerFilterField(
-                text: model.picker?.filterText ?? "",
+                text: completion.picker?.filterText ?? "",
                 placeholder: source.filterPlaceholder,
                 accessibilityLabel: source.filterAccessibilityLabel,
                 focusRequest: model.focusRequest,
@@ -575,7 +589,7 @@ private struct CapturePickerFilterBar: View {
             )
             .frame(maxWidth: .infinity)
 
-            if model.picker != nil, model.pickerPresentation == nil {
+            if completion.picker != nil, completion.pickerPresentation == nil {
                 ProgressView()
                     .controlSize(.small)
             }
@@ -592,11 +606,11 @@ private struct CapturePickerFilterBar: View {
     private var filterBarTrailing: some View {
         if case .blockID(let context) = source,
            context.isNewIDMode,
-           let status = model.pickerPresentation?.blockIDStatus
+           let status = completion.pickerPresentation?.blockIDStatus
         {
             blockIDAvailabilityBadge(status: status)
         } else {
-            Text(model.pickerPresentation?.countText ?? "")
+            Text(completion.pickerPresentation?.countText ?? "")
                 .font(.callout.monospacedDigit())
                 .foregroundStyle(.secondary)
         }
@@ -626,7 +640,7 @@ private struct CapturePickerFilterBar: View {
     private func badgeContent(status: CapturePickerBlockIDStatus) -> (
         text: String, icon: String?, color: Color, accessibilityLabel: String
     ) {
-        let filter = model.picker?.filterText ?? ""
+        let filter = completion.picker?.filterText ?? ""
         if status.isProjectNote {
             return ("Checked on capture", "questionmark.circle", .secondary, "ID checked on capture")
         }
@@ -848,6 +862,21 @@ private struct CapturePickerSectionHeader: View {
 @available(macOS 26.0, *)
 private struct CapturePickerRowView: View {
     @ObservedObject var model: CapturePanelModel
+
+    @ObservedObject var completion: CaptureCompletionState
+
+    init(
+        model: CapturePanelModel,
+        row: CapturePickerRow,
+        showsChip: Bool = false,
+        isInfoRow: Bool = false
+    ) {
+        self.model = model
+        self.completion = model.completion
+        self.row = row
+        self.showsChip = showsChip
+        self.isInfoRow = isInfoRow
+    }
     let row: CapturePickerRow
     var showsChip: Bool = false
     /// True for dim 28pt "In use" info rows, which are never selectable.
@@ -857,7 +886,7 @@ private struct CapturePickerRowView: View {
     @State private var isHovered = false
 
     private var isSelected: Bool {
-        model.picker?.selectedRowID == row.id
+        completion.picker?.selectedRowID == row.id
     }
 
     var body: some View {
@@ -865,7 +894,7 @@ private struct CapturePickerRowView: View {
             if row.isSelectable {
                 Button {
                     model.selectPickerRow(id: row.id)
-                    CapturePickerUsageDidInsert(source: model.picker?.source ?? .activeTask)
+                    CapturePickerUsageDidInsert(source: completion.picker?.source ?? .activeTask)
                     model.acceptPickerRow(id: row.id, submitAfterInsert: false)
                 } label: {
                     rowContent
@@ -904,7 +933,7 @@ private struct CapturePickerRowView: View {
                     .layoutPriority(1)
                 if showsChip, let chip = row.chipText {
                     let isQuietWikilinkChip =
-                        model.picker?.source.isWikilinkTask == true
+                        completion.picker?.source.isWikilinkTask == true
                         && (chip == "Hidden" || chip == "Done" || chip == "Cancelled")
                     Text(chip)
                         .font(.caption2)
@@ -1105,7 +1134,7 @@ private struct CapturePickerRowView: View {
     /// reads `route^id`, a parent-task session reads `route+id`, and a
     /// project-task session reads the bare `:id` / `^id`.
     private var locatorMarker: String {
-        model.picker?.source.locatorMarker ?? ":"
+        completion.picker?.source.locatorMarker ?? ":"
     }
 
     private var locatorText: some View {
@@ -1115,7 +1144,7 @@ private struct CapturePickerRowView: View {
         // is Bob's exact note path, used only for the ID assignment.
         // The Task Wikilink picker renders the link it will insert: the
         // target in the wikilink target color, `#^` in the delimiter color.
-        let isWikilink = model.picker?.source.isWikilinkTask == true
+        let isWikilink = completion.picker?.source.isWikilinkTask == true
         let routeColor = isWikilink ? CaptureEditorPalette.color(for: .wikilinkTarget) : CaptureEditorPalette.color(for: .route)
         let markerColor = isWikilink ? CaptureEditorPalette.color(for: .wikilinkDelimiter) : .secondary
         if let pending = row.pendingBlockID {
@@ -1182,8 +1211,15 @@ private struct CapturePickerRowView: View {
 private struct CapturePickerDetailStrip: View {
     @ObservedObject var model: CapturePanelModel
 
+    @ObservedObject var completion: CaptureCompletionState
+
+    init(model: CapturePanelModel) {
+        self.model = model
+        self.completion = model.completion
+    }
+
     private var source: CapturePickerSource {
-        model.picker?.source ?? .activeTask
+        completion.picker?.source ?? .activeTask
     }
 
     /// Whether an insert already happened for this source. Read from the
@@ -1224,7 +1260,7 @@ private struct CapturePickerDetailStrip: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
-            } else if let emptyState = model.pickerPresentation?.emptyState {
+            } else if let emptyState = completion.pickerPresentation?.emptyState {
                 Text(emptyState.title)
                     .font(.callout.weight(.semibold))
                 Text(emptyState.message)
@@ -1468,8 +1504,15 @@ private struct CapturePickerEmptyStateView: View {
 struct CapturePickerChip: View {
     @ObservedObject var model: CapturePanelModel
 
+    @ObservedObject var completion: CaptureCompletionState
+
+    init(model: CapturePanelModel) {
+        self.model = model
+        self.completion = model.completion
+    }
+
     private var source: CapturePickerSource {
-        model.pickerChip?.source ?? .activeTask
+        completion.pickerChip?.source ?? .activeTask
     }
 
     var body: some View {

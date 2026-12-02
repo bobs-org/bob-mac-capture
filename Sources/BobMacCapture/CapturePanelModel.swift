@@ -831,6 +831,12 @@ final class CapturePanelModel: ObservableObject {
     /// publishing preview-only changes through the panel shell.
     let preview: CapturePreviewPresentationState
 
+    /// Observable owner of inline completion and picker presentation. The
+    /// coordinator forwards these values for actions and tests without
+    /// republishing hot completion, selection, and filter traffic through
+    /// the panel shell.
+    let completion = CaptureCompletionState()
+
     var attributedDraft: AttributedString {
         get { editor.attributedDraft }
         set { editor.attributedDraft = newValue }
@@ -877,17 +883,28 @@ final class CapturePanelModel: ObservableObject {
         get { editor.parsedTemplate }
         set { editor.parsedTemplate = newValue }
     }
-    @Published var completionResponse: CaptureCompletionResponse?
-    @Published var selectedCompletionIndex: Int?
+    var completionResponse: CaptureCompletionResponse? {
+        get { completion.completionResponse }
+        set { completion.completionResponse = newValue }
+    }
+    var selectedCompletionIndex: Int? {
+        get { completion.selectedCompletionIndex }
+        set { completion.selectedCompletionIndex = newValue }
+    }
     /// Fresh Bob-authored record metadata for the caret's item. The surface
     /// renders this state; only Bob supplies edits and value candidates.
-    @Published private(set) var recordPresentation: CaptureRecordPresentation?
+    @Published private(set) var recordPresentation: CaptureRecordPresentation? {
+        didSet { completionVisibilityDidChange() }
+    }
     /// True while the visible inline completion list is the File-under
     /// parent picker for a bare-URL reference draft (a synthesized route
     /// list, not a server completion). The view headers it `File under`;
     /// accepting splices ` @<route>` at the end of the draft, and Esc
     /// dismisses it without reopening until the URL changes.
-    @Published var fileUnderActive = false
+    var fileUnderActive: Bool {
+        get { completion.fileUnderActive }
+        set { completion.fileUnderActive = newValue }
+    }
     @Published var targetCacheSnapshot = CaptureTargetsSnapshot(
         targets: nil,
         refreshedAt: nil,
@@ -1082,9 +1099,13 @@ final class CapturePanelModel: ObservableObject {
     /// or non-transfer parse resets the footer to Ready only while it still
     /// shows this text, never clobbering unrelated notices.
     private var transferOwnedStatusText: String?
-    @Published var isStashPickerPresented = false
+    @Published var isStashPickerPresented = false {
+        didSet { completionVisibilityDidChange() }
+    }
     @Published var selectedStashIndex = 0
-    @Published var isTemplateShelfPresented = false
+    @Published var isTemplateShelfPresented = false {
+        didSet { completionVisibilityDidChange() }
+    }
     @Published var selectedTemplateIndex = 0
     @Published var armedDeleteTemplateID: String?
     @Published var templateOrigin: String? {
@@ -1096,21 +1117,33 @@ final class CapturePanelModel: ObservableObject {
         }
     }
     @Published private(set) var isSavingTemplate = false
-    @Published var taskIDPrompt: CaptureTaskIDPromptState?
-    @Published var pomodoroNamePrompt: CapturePomodoroNamePromptState?
+    @Published var taskIDPrompt: CaptureTaskIDPromptState? {
+        didSet { completionVisibilityDidChange() }
+    }
+    @Published var pomodoroNamePrompt: CapturePomodoroNamePromptState? {
+        didSet { completionVisibilityDidChange() }
+    }
   @Published private(set) var temporarilyHiddenThemeKey: String?
   @Published private(set) var isWritingThemeVisibility = false
-    @Published var relationLabelPrompt: CaptureRelationLabelPromptState?
-    @Published var moveChoice: CaptureMoveChoiceState?
+    @Published var relationLabelPrompt: CaptureRelationLabelPromptState? {
+        didSet { completionVisibilityDidChange() }
+    }
+    @Published var moveChoice: CaptureMoveChoiceState? {
+        didSet { completionVisibilityDidChange() }
+    }
     @Published var moveChoiceMessage: String?
     @Published var moveChoiceCapabilityWarning: String?
     private var moveChoiceAcknowledgedDraft: String?
     private var moveChoiceContext: CaptureMoveChoiceSubmitContext?
     private var rememberedMoveChoice: CaptureMoveChoiceState?
-    @Published var mailCloseReport: CaptureMailCloseReport?
+    @Published var mailCloseReport: CaptureMailCloseReport? {
+        didSet { completionVisibilityDidChange() }
+    }
     @Published var mailCloseMessage: String?
     private var mailCloseContext: CaptureMailCloseSubmitContext?
-    @Published var pullInChoice: CapturePullInChoiceState?
+    @Published var pullInChoice: CapturePullInChoiceState? {
+        didSet { completionVisibilityDidChange() }
+    }
     /// Cancel `USED BEFORE` recall for the pull-in reason field. The band
     /// never owns focus; the field stays first responder throughout.
     @Published var pullInRecall = LogRecallState()
@@ -1142,11 +1175,35 @@ final class CapturePanelModel: ObservableObject {
     /// ID field holds focus while the write runs, so the controller hands
     /// focus back first. Nil in tests; the model then adopts the text itself.
     var applyPullInLinkEdit: ((PullInReasonLinkEdit) -> Bool)?
-    @Published var inboxRouteChoice: CaptureInboxRouteChoiceState?
-    @Published var picker: CapturePickerState?
+    @Published var inboxRouteChoice: CaptureInboxRouteChoiceState? {
+        didSet { completionVisibilityDidChange() }
+    }
+    var picker: CapturePickerState? {
+        get { completion.picker }
+        set { completion.picker = newValue }
+    }
     /// Recomputed only when the picker snapshot or the filter text changes.
-    @Published var pickerPresentation: CapturePickerPresentation?
-    @Published var pickerChip: CapturePickerChipState?
+    var pickerPresentation: CapturePickerPresentation? {
+        get { completion.pickerPresentation }
+        set { completion.pickerPresentation = newValue }
+    }
+    var pickerChip: CapturePickerChipState? {
+        get { completion.pickerChip }
+        set { completion.pickerChip = newValue }
+    }
+    /// Shell visibility projections. They change only when a menu, picker,
+    /// or chip enters or leaves the auxiliary region; hot selection and
+    /// filter traffic stays local to completion consumers.
+    @Published private(set) var completionShellVisible = false
+    @Published private(set) var pickerShellVisible = false
+    @Published private(set) var pickerChipShellVisible = false
+    /// Shell layout inputs. They change only when the menu context, row
+    /// count, alias-tip presence, or picker budget changes; selection and
+    /// filter text stay local to completion consumers.
+    @Published private(set) var completionContextForShell: String?
+    @Published private(set) var completionCountForShell = 0
+    @Published private(set) var completionAliasTipForShell = false
+    @Published private(set) var pickerBudgetForShell = 4
     @Published private(set) var focusRequest = CapturePanelFocusRequest(sequence: 0, target: .editor)
     @Published private(set) var editorInputLocked = false {
         didSet {
@@ -1651,10 +1708,14 @@ final class CapturePanelModel: ObservableObject {
         }
     }
 
-    /// Pinned completion-list tip. Nil while the list is closed.
-    @Published private(set) var presentedAliasTip: CaptureSigilAliasTip? {
-        didSet {
-            if presentedAliasTip == nil {
+    /// Pinned completion-list tip. Nil while the list is closed. Stored in
+    /// the completion owner; the anchor below clears when the forwarded
+    /// setter receives nil so tip presentation stays a single source.
+    private(set) var presentedAliasTip: CaptureSigilAliasTip? {
+        get { completion.presentedAliasTip }
+        set {
+            completion.presentedAliasTip = newValue
+            if newValue == nil {
                 presentedAliasTipAnchor = nil
             }
         }
@@ -2237,6 +2298,9 @@ final class CapturePanelModel: ObservableObject {
         preview.stateDidChange = { [weak self] state in
             self?.previewStateDidChange(state)
         }
+        completion.visibilityDidChange = { [weak self] in
+            self?.completionVisibilityDidChange()
+        }
         stashCancellable = canceledDraftStash.$entries.sink { [weak self] entries in
             guard let self else {
                 return
@@ -2264,6 +2328,40 @@ final class CapturePanelModel: ObservableObject {
         let hasContent = preview.hasContent
         if previewHasContent != hasContent {
             previewHasContent = hasContent
+        }
+    }
+
+    /// Updates deduplicated shell projections for completion visibility
+    /// and layout. Hot selection, filter, and presentation refreshes leave
+    /// these unchanged so the panel shell does not rebroadcast them.
+    private func completionVisibilityDidChange() {
+        let completionVisibleNow = completionVisible
+        if completionShellVisible != completionVisibleNow {
+            completionShellVisible = completionVisibleNow
+        }
+        let pickerVisibleNow = completion.picker != nil
+        if pickerShellVisible != pickerVisibleNow {
+            pickerShellVisible = pickerVisibleNow
+        }
+        let chipVisibleNow = pickerChipVisible
+        if pickerChipShellVisible != chipVisibleNow {
+            pickerChipShellVisible = chipVisibleNow
+        }
+        let contextNow = completion.completionResponse?.context
+        if completionContextForShell != contextNow {
+            completionContextForShell = contextNow
+        }
+        let countNow = completion.completionResponse?.candidates.count ?? 0
+        if completionCountForShell != countNow {
+            completionCountForShell = countNow
+        }
+        let tipNow = completion.presentedAliasTip != nil
+        if completionAliasTipForShell != tipNow {
+            completionAliasTipForShell = tipNow
+        }
+        let budgetNow = completion.picker?.visibleRowBudget ?? 4
+        if pickerBudgetForShell != budgetNow {
+            pickerBudgetForShell = budgetNow
         }
     }
 
