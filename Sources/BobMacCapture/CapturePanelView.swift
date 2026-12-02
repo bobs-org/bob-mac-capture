@@ -103,7 +103,7 @@ enum CapturePanelLayout {
     static let templateShelfHintKeyHeight: CGFloat = 22
     static let templateShelfSlotDotSize: CGFloat = 7
     /// Floor for the live-preview card. The pane always takes its natural height;
-    /// this only keeps a tiny preview or the loading spinner from collapsing.
+    /// this only keeps a tiny preview or the first-session spinner from collapsing.
     static let previewMinimumHeight: CGFloat = 92
 
     /// First-frame fallback used only until SwiftUI reports rendered editor/footer
@@ -578,14 +578,16 @@ struct CaptureEditorHeightBudget: Equatable {
     }
 }
 
-/// Steady-height policy for the live-preview card. Every keystroke replaces the
-/// rendered card with a spinner; without a hold the pane would collapse to its
-/// floor and regrow on each keystroke, visibly resizing the window. While
-/// loading, the pane keeps its last settled height so the window stays steady.
+/// Steady-height policy for the live-preview card. A first-session spinner
+/// would collapse the pane to its floor and regrow when the answer lands,
+/// visibly resizing the window. While loading, the pane keeps its last
+/// settled height so the window stays steady. A held `.updating` card keeps
+/// its natural height like `.ready`.
 struct CapturePreviewPaneHeightPolicy: Equatable {
     /// Returns the pane's minimum height for the given preview state and the
-    /// last settled pane height. `.ready` and `.failed` always return the
-    /// floor; `.loading` holds the settled height when it exceeds the floor.
+    /// last settled pane height. `.ready`, `.updating`, and `.failed` always
+    /// return the floor; `.loading` holds the settled height when it exceeds
+    /// the floor.
     static func minimumHeight(
         for state: CapturePreviewState,
         settledHeight: CGFloat?
@@ -597,7 +599,7 @@ struct CapturePreviewPaneHeightPolicy: Equatable {
                 return floor
             }
             return max(floor, settledHeight)
-        case .idle, .ready, .failed:
+        case .idle, .ready, .updating, .failed:
             return floor
         }
     }
@@ -1652,7 +1654,7 @@ struct CapturePanelView: View {
         for presentation: CaptureRecordPresentation
     ) -> Int {
         let preview: CaptureCommandSuccess?
-        if case .ready(let success) = model.previewState {
+        if let success = model.previewState.heldSuccess {
             preview = success
         } else {
             preview = nil
@@ -4680,6 +4682,7 @@ struct PreviewBlockStackView: View {
 @available(macOS 26.0, *)
 struct PreviewPane: View {
     @ObservedObject var model: CapturePanelModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var settledPaneHeight: CGFloat?
     @State private var lastAnnouncedSimilarKeys: [String] = []
 
@@ -4708,10 +4711,23 @@ struct PreviewPane: View {
                         .foregroundStyle(.secondary)
                 }
             case .loading:
+                // First-session spinner: a held card uses `.updating` instead.
                 ProgressView()
                     .controlSize(.small)
-            case .ready(let response):
-                previewContent(response)
+            case .ready(let response), .updating(let response):
+                ZStack(alignment: .topTrailing) {
+                    previewContent(response)
+                        .opacity(
+                            model.previewUpdatingCueVisible
+                                ? CapturePreviewHold.dimmedOpacity : 1
+                        )
+                    if model.previewUpdatingCueVisible {
+                        ProgressView()
+                            .controlSize(.mini)
+                            .accessibilityLabel("Updating preview")
+                    }
+                }
+                .animation(previewHoldDimAnimation, value: model.previewUpdatingCueVisible)
             case .failed(let message):
                 if let pending = model.transferPendingPresentation {
                     CaptureTransferPendingCardView(presentation: pending)
@@ -4760,7 +4776,7 @@ struct PreviewPane: View {
                 return
             }
             switch model.previewState {
-            case .ready, .failed:
+            case .ready, .updating, .failed:
                 settledPaneHeight = height
             case .idle, .loading:
                 break
@@ -4805,6 +4821,10 @@ struct PreviewPane: View {
             return
         }
         AccessibilityNotification.Announcement(text).post()
+    }
+
+    private var previewHoldDimAnimation: Animation? {
+        reduceMotion ? nil : .easeOut(duration: CapturePreviewHold.dimFadeSeconds)
     }
 
     @ViewBuilder

@@ -102,6 +102,13 @@ final class CapturePreviewFullHeightTests: XCTestCase {
             floor
         )
         XCTAssertEqual(
+            CapturePreviewPaneHeightPolicy.minimumHeight(
+                for: .updating(success),
+                settledHeight: 180
+            ),
+            floor
+        )
+        XCTAssertEqual(
             CapturePreviewPaneHeightPolicy.minimumHeight(for: .failed("boom"), settledHeight: 180),
             floor
         )

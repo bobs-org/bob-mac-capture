@@ -7,8 +7,20 @@ import SwiftUI
 enum CapturePreviewState: Equatable {
     case idle
     case loading
+    /// Last-good card kept on screen while a newer draft's answer computes.
+    case updating(CaptureCommandSuccess)
     case ready(CaptureCommandSuccess)
     case failed(String)
+
+    /// The on-screen card payload, whether settled or held.
+    var heldSuccess: CaptureCommandSuccess? {
+        switch self {
+        case .ready(let success), .updating(let success):
+            return success
+        case .idle, .loading, .failed:
+            return nil
+        }
+    }
 }
 
 /// Relation-card row identity comes from Bob's canonical label key. Refused cancel rows
@@ -840,11 +852,19 @@ final class CapturePanelModel: ObservableObject {
             switch previewState {
             case .ready, .failed:
                 releaseAgendaHold(event: .previewSettled)
-            case .idle, .loading:
+            case .idle, .loading, .updating:
                 break
             }
+            if case .updating = previewState {
+                return
+            }
+            settlePreviewHold()
         }
     }
+    /// True once the updating cue's grace has elapsed: the held card dims
+    /// and the header shows a progress glyph. Fast answers swap with this
+    /// still false, so they never flash.
+    @Published private(set) var previewUpdatingCueVisible = false
     @Published var parseDiagnostics: [CaptureDiagnostic] = []
     /// Latest applied parse, used to suppress unconfigured-theme flicker
     /// while the caret sits at the end of a prefix of a configured name.
@@ -968,6 +988,7 @@ final class CapturePanelModel: ObservableObject {
 #if DEBUG
     var similarPendingActionForTesting: CaptureRelatedAction? { similarPendingAction }
     var hasSimilarPendingResponseForTesting: Bool { similarPendingResponse != nil }
+    var previewHoldStateForTesting: CapturePreviewHold.State { previewHold }
 #endif
     /// Settled `bob gmail peek` messages keyed by Gmail URL. The item
     /// preview shows the peek line in place of the dry-run offline line
@@ -1224,6 +1245,7 @@ final class CapturePanelModel: ObservableObject {
     private let debounceNanoseconds: UInt64
     private let similarTasksSettleNanoseconds: UInt64
     private let gmailPeekSettleNanoseconds: UInt64
+    private let previewUpdatingCueNanoseconds: UInt64
     private var analysisTask: Task<Void, Never>?
     /// Newest draft waiting for the analysis loop. Latest-wins keeps only this
     /// request while a parse is in flight; the loop never SIGTERMs merely
@@ -1656,6 +1678,9 @@ final class CapturePanelModel: ObservableObject {
     private var agendaHold: CaptureAgendaHold.State = .idle
     private var agendaHoldTask: Task<Void, Never>?
     private var agendaHoldGeneration: UInt64 = 0
+    private var previewHold: CapturePreviewHold.State = .idle
+    private var previewHoldTask: Task<Void, Never>?
+    private var previewHoldGeneration: UInt64 = 0
     /// The pending `.eventBoundary` refresh sleep. Re-armed on every
     /// agenda plan; cancelled by the next arm.
     private var agendaBoundaryTask: Task<Void, Never>?
@@ -2141,6 +2166,7 @@ final class CapturePanelModel: ObservableObject {
         debounceNanoseconds: UInt64 = 0,
         similarTasksSettleNanoseconds: UInt64 = 350_000_000,
         gmailPeekSettleNanoseconds: UInt64 = 350_000_000,
+        previewUpdatingCueNanoseconds: UInt64 = CapturePreviewHold.cueGraceNanoseconds,
         canceledDraftStash: CanceledDraftStash? = nil,
         savedTemplateShelf: SavedTemplateShelf? = nil,
         noteGotoOpenLogStore: NoteGotoOpenLogStore? = nil
@@ -2149,6 +2175,7 @@ final class CapturePanelModel: ObservableObject {
         self.debounceNanoseconds = debounceNanoseconds
         self.similarTasksSettleNanoseconds = similarTasksSettleNanoseconds
         self.gmailPeekSettleNanoseconds = gmailPeekSettleNanoseconds
+        self.previewUpdatingCueNanoseconds = previewUpdatingCueNanoseconds
         let canceledDraftStash = canceledDraftStash ?? CanceledDraftStash()
         self.canceledDraftStash = canceledDraftStash
         let savedTemplateShelf = savedTemplateShelf ?? SavedTemplateShelf(processClient: processClient)
@@ -3279,9 +3306,24 @@ final class CapturePanelModel: ObservableObject {
     /// or guards an email-task close in the warning tone,
     /// so the footer's primary Return tints orange.
     var primaryActionIsOverride: Bool {
-        previewResults.contains { capture in
+        guard previewAuthorizesActions else {
+            return false
+        }
+        return previewResults.contains { capture in
             CapturePomodoroStartPresentation(capture: capture)?.isOverride == true
         } || mailClosePreview?.isWarning == true
+    }
+
+    /// True when the on-screen preview is this draft's answer, so footer
+    /// verbs, the open hint, and Return may read it. A held card from an
+    /// earlier draft never authorizes a write or names the primary action.
+    var previewAuthorizesActions: Bool {
+        switch previewState {
+        case .updating, .loading, .failed:
+            return false
+        case .idle, .ready:
+            return previewOutputsDraft == nil || previewOutputsDraft == plainDraft
+        }
     }
 
     /// The footer's primary action verb. Single close, start, toggle, link,
@@ -3292,6 +3334,9 @@ final class CapturePanelModel: ObservableObject {
     var primaryActionTitle: String {
         if caretGoto != nil {
             return "Go To ↗"
+        }
+        guard previewAuthorizesActions else {
+            return "Capture"
         }
         if !previewResults.isEmpty, previewResults.allSatisfy({ $0.kind == "note_pull" }) {
             return "Pull In"
@@ -3375,6 +3420,9 @@ final class CapturePanelModel: ObservableObject {
     /// Plan used by the footer chip: the stored preview plan, else a
     /// legacy plan from `previewResults` when tests assign those directly.
     var previewOpenHintPlan: CaptureOpenPlan? {
+        guard previewAuthorizesActions else {
+            return nil
+        }
         if let previewOpenPlan {
             return previewOpenPlan
         }
@@ -3526,6 +3574,82 @@ final class CapturePanelModel: ObservableObject {
         previewOutputsDraft = nil
         cancelPastBoundaryRefresh()
         cancelGmailPeek(clear: true)
+    }
+
+    /// Caret-only moves keep the last good card as-is: it still describes
+    /// this draft. Edits keep that card in `.updating` until the current
+    /// draft's answer lands. A spinner appears only when nothing valid has
+    /// been shown yet for this session.
+    private func holdOrSpinnerPreview(trigger: CompletionTrigger) {
+        let sameDraft = previewOutputsDraft == nil || previewOutputsDraft == plainDraft
+        let keepingFailed: Bool = {
+            if case .failed = previewState { return true }
+            return false
+        }()
+        if trigger == .selection, sameDraft, previewState.heldSuccess != nil || keepingFailed {
+            return
+        }
+        if let success = previewState.heldSuccess {
+            beginPreviewHold(holding: success)
+            return
+        }
+        previewState = .loading
+        previewPullInSnapshot = nil
+        clearPreviewOutputs()
+        closePendingText = nil
+        closePendingAction = "Close"
+    }
+
+    private func beginPreviewHold(holding success: CaptureCommandSuccess) {
+        if case .updating(let current) = previewState, current == success {
+            // Same payload is already held; still refresh the hold machine
+            // so a later keystroke during grace restarts the cue timer.
+        } else {
+            previewState = .updating(success)
+        }
+        previewHold = CapturePreviewHold.next(state: previewHold, event: .holdBegan)
+        switch previewHold {
+        case .holding:
+            previewUpdatingCueVisible = false
+            startPreviewCueTimer()
+        case .cueVisible:
+            previewUpdatingCueVisible = true
+        case .idle:
+            break
+        }
+    }
+
+    private func startPreviewCueTimer() {
+        previewHoldTask?.cancel()
+        previewHoldGeneration &+= 1
+        let generation = previewHoldGeneration
+        let delay = previewUpdatingCueNanoseconds
+        previewHoldTask = Task { [weak self] in
+            do {
+                try await Task.sleep(nanoseconds: delay)
+            } catch {
+                return
+            }
+            await MainActor.run {
+                self?.revealPreviewUpdatingCue(generation: generation)
+            }
+        }
+    }
+
+    private func revealPreviewUpdatingCue(generation: UInt64) {
+        guard generation == previewHoldGeneration else {
+            return
+        }
+        previewHold = CapturePreviewHold.next(state: previewHold, event: .cueGraceElapsed)
+        previewUpdatingCueVisible = previewHold == .cueVisible
+    }
+
+    private func settlePreviewHold() {
+        previewHoldTask?.cancel()
+        previewHoldTask = nil
+        previewHoldGeneration &+= 1
+        previewHold = CapturePreviewHold.next(state: previewHold, event: .settled)
+        previewUpdatingCueVisible = false
     }
 
     /// Follows both close-list gates from the agenda store. The store
@@ -21683,6 +21807,7 @@ final class CapturePanelModel: ObservableObject {
                 )
             }
             consumeTransferOwnedStatus()
+            previewState = .ready(success)
         case .failure(let failure):
             if showTransferFailure(failure, parseMode: latestParse?.mode) {
                 return
@@ -21915,6 +22040,7 @@ final class CapturePanelModel: ObservableObject {
         previewPullInSnapshot = nil
         errorMessage = String(describing: error)
         errorCode = nil
+        previewState = .failed(String(describing: error))
         refuseStatus("Preview failed")
     }
 
@@ -22185,14 +22311,7 @@ final class CapturePanelModel: ObservableObject {
         pendingKeystrokePaintGeneration = generation
         CaptureSignpost.keystrokeScheduled(generation: generation)
         mergeInPendingRevision = nil
-        previewState = .loading
-        previewPullInSnapshot = nil
-        // A changed draft can still have the prior response in these caches
-        // while the newest parse is queued. Clear it here so the footer and
-        // preview card always describe the same draft; mac-hold stops this.
-        clearPreviewOutputs()
-        closePendingText = nil
-        closePendingAction = "Close"
+        holdOrSpinnerPreview(trigger: trigger)
         let wrapPostSubmitFirstParse = postSubmitFirstParsePending
         postSubmitFirstParsePending = false
         recordReturnTask?.cancel()

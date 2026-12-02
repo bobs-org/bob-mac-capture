@@ -153,12 +153,7 @@ struct RecordCardView: View {
     }
 
     private var liveChangeLines: [CaptureNoteFileLine]? {
-        let preview: CaptureCommandSuccess?
-        if case .ready(let success) = model.previewState {
-            preview = success
-        } else {
-            preview = nil
-        }
+        let preview: CaptureCommandSuccess? = model.previewState.heldSuccess
         return CaptureRecordPreviewPresentation.liveUpdateChangedLines(
             path: presentation.headerPath,
             previewDraft: model.previewOutputsDraft,

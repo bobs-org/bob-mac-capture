@@ -3055,7 +3055,8 @@ final class CapturePanelModelTests: XCTestCase {
             model.errorMessage,
             "your timeline changed since the preview: x=2~1! now means 0830-0840"
         )
-        XCTAssertEqual(model.previewState, .loading)
+        XCTAssertNotNil(model.previewState.heldSuccess)
+        XCTAssertNotEqual(model.previewState, .loading)
 
         await waitUntil {
             model.previewOutputsDraft == draft && !model.isPreviewing
@@ -4580,7 +4581,7 @@ final class CapturePanelModelTests: XCTestCase {
         XCTAssertTrue(model.statusText.contains("sase.md"))
     }
 
-    func testEditingDraftClearsStaleClosePreviewAndFooterAction() throws {
+    func testEditingDraftHoldsStaleClosePreviewAndFooterStaysCapture() throws {
         let close = try closeSuccessFixture("pomodoro-close-worked.json")
         let model = CapturePanelModel(debounceNanoseconds: 10_000_000_000)
         model.processClient = BobProcessClient(
@@ -4594,11 +4595,44 @@ final class CapturePanelModelTests: XCTestCase {
 
         model.editorTextDidChange()
 
-        XCTAssertNil(model.closePresentation)
-        XCTAssertNil(model.previewResult)
-        XCTAssertTrue(model.previewResults.isEmpty)
+        XCTAssertNotNil(model.closePresentation)
+        XCTAssertEqual(model.previewResult?.kind, close.kind)
+        XCTAssertEqual(model.previewResults.count, 1)
         XCTAssertEqual(model.primaryActionTitle, "Capture")
-        XCTAssertEqual(model.previewState, .loading)
+        XCTAssertFalse(model.previewAuthorizesActions)
+        if case .updating(let held) = model.previewState {
+            XCTAssertEqual(held.kind, close.kind)
+        } else {
+            XCTFail("edit must hold the last good card in .updating")
+        }
+        XCTAssertFalse(model.previewUpdatingCueVisible)
+    }
+
+    func testCaretMoveKeepsSettledCardAtFullStrength() throws {
+        let close = try closeSuccessFixture("pomodoro-close-worked.json")
+        let draft = "Call bank @cash"
+        let model = CapturePanelModel(debounceNanoseconds: 10_000_000_000)
+        model.processClient = BobProcessClient(
+            executablePath: try fakeBobPath(),
+            environment: ["HOME": "/tmp", "PATH": "/usr/bin:/bin"]
+        )
+        model.previewResult = close
+        model.previewResults = [close]
+        model.previewState = .ready(close)
+        model.previewOutputsDraft = draft
+        model.plainDraft = draft
+
+        model.editorSelectionDidChange(cursorUTF8Offset: 0)
+
+        if case .ready(let held) = model.previewState {
+            XCTAssertEqual(held.kind, close.kind)
+        } else {
+            XCTFail("caret-only must keep the settled card")
+        }
+        XCTAssertEqual(model.primaryActionTitle, "Close")
+        XCTAssertTrue(model.previewAuthorizesActions)
+        XCTAssertFalse(model.previewUpdatingCueVisible)
+        XCTAssertEqual(model.previewHoldStateForTesting, .idle)
     }
 
     func testLinkStartPreviewUsesStartFooter() async throws {

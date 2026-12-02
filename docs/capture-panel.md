@@ -517,17 +517,19 @@ whether the drawer is new.
 ## Live Preview and Clipboard Semantics
 
 The live preview calls `bob capture --dry-run [--no-clip] --format json` after
-debounced edits. It omits `--no-clip` only when that draft's accepted, compatible
-parse reports `%c`; opening the `%` menu never reads the clipboard.
+debounced edits. The last good card stays until the current answer lands;
+after ~120 ms it dims with a header glyph. A spinner shows only before the
+first card, and caret moves never blank it. It omits `--no-clip` only when that
+draft's accepted, compatible parse reports `%c`; opening the `%` menu never
+reads the clipboard.
 Each `%c` item shows Bob's exact clipboard content
 (see [Clip card](capture-previews.md#clip-card)). Bob treats `%l` as a
 companion-audio request on an eligible URL-only reference, so
 `https://arxiv.org/pdf/2609.12039 %l` stays a reference while you type.
 **Preview** and **Capture** resolve Bob's clipboard provider.
-While the panel is key with a compatible clip directive, it watches the pasteboard
-change counter at most once per second and refreshes preview when it changes;
-the counter reads no content. A `%s<N>` schedule is rolled once per draft and reused
-by previews and submission.
+While key with a compatible clip directive, it watches the pasteboard change
+counter at most once per second and refreshes when it changes, reading no
+content. A `%s<N>` schedule is rolled once per draft and reused.
 
 ### Caret Go To
 
@@ -551,9 +553,8 @@ A successful aggregate capture hides the panel automatically only after Bob retu
   still opens the notes as tabs, but without landing. A staged jump pin wins over
   this landing: the app opens the one-entry jump URL instead, so Control-Return
   behaves like Return while a pin is staged (see [Successor offers](capture-previews.md#successor-offers)).
-  Reopening the panel after a success starts from a clean slate — the prior
-  "Captured → …" summary and status text are cleared, while a retained draft (from Escape
-  or a failure) reopens exactly as it was left. Escape retains a nonempty draft.
+  A successful reopen starts clean; a retained draft (Escape or failure) reopens
+  as left. Escape retains a nonempty draft.
   A Ctrl+Tab switch retains the draft and caret exactly like Escape.
   **Discard** permanently clears the draft without stashing, while Control-C
   stashes a semantically nonempty draft first (with the Task Go-To and

@@ -331,7 +331,8 @@ A whole-item `=`/`=<X>` start instead shows its own card
   transition rows. When Bob reports a global route, preview and the destination
   detail show one compact line (`All items → foo.md`) and mark item-level deviations as
   local overrides instead of repeating the shared route on every item. The outer auxiliary
-  region owns scrolling, and the card keeps its height while a live preview reloads.
+  region owns scrolling. The last good card stays until the current answer
+  lands (dim + glyph after grace).
 
 ### Merge card
 
