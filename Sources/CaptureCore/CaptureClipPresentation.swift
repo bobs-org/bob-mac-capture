@@ -110,18 +110,50 @@ public struct CaptureClipPresentation: Equatable, Sendable {
         }
     }
 
+    /// One clip site's destination row on a grouped card: Bob's verbatim
+    /// `target` label plus what the site holds
+    /// (`"2 lines → under “Fix issue”"`).
+    public struct Destination: Equatable, Sendable {
+        /// Bob's site ordinal (`clips[].site`).
+        public let site: Int
+        /// Bob's display label for where the clip lands, verbatim; empty when
+        /// Bob named no destination.
+        public let target: String
+        /// What the site holds: `"2 lines"`, `"1 image"`, `"Snippet · 3 lines"`,
+        /// `"Last 3 clips"`, or `"3 clips"` while unread.
+        public let summaryText: String
+        /// `"2 lines → under “Fix issue”"`, or the summary alone without a target.
+        public let text: String
+        /// VoiceOver wording without the arrow (`"2 lines, under “Fix issue”"`).
+        public let spokenText: String
+
+        public init(site: Int, target: String, summaryText: String) {
+            self.site = site
+            self.target = target
+            self.summaryText = summaryText
+            text = target.isEmpty ? summaryText : "\(summaryText) → \(target)"
+            spokenText = target.isEmpty ? summaryText : "\(summaryText), \(target)"
+        }
+    }
+
     /// Kind header: `"Clipboard · 3 lines"`, `"2 files · 1 image"`,
     /// `"Snippet · 42 lines → file/clip-…md"`, `"Last 3 clips"`, or
-    /// `"Clipboard"` beside the quiet placeholder when unread.
+    /// `"Clipboard"` beside the quiet placeholder when unread. When Bob names
+    /// the site's destination (`clips[].target`) the header names it too
+    /// (`"Clipboard · 1 image → under “Fix issue”"`), and several sites share
+    /// one grouped header (`"Clipboard · 2 places"`).
     public let headerText: String
     /// Bob's exact child lines, as they will be written. The item's verbatim
     /// `previewBlockLines` stack (Bob's `preview_rows` when present, else the
     /// stitched stack) carries the same bytes as the write block; the
     /// task-block dedup keeps matching them there, so this card never feeds
-    /// lines into a task block.
+    /// lines into a task block. Empty when Bob's preview or block rows
+    /// already show the text in place.
     public let childLines: [String]
     /// Snippet-mode note destination (`snippet`), nil otherwise.
     public let snippetDestination: String?
+    /// One summary row per saved clipboard file, deduped by Bob's saved vault
+    /// path so a file several sites share shows one thumbnail or poster.
     public let attachmentRows: [AttachmentRow]
     /// History-mode entries in Bob's newest-first order; empty otherwise.
     public let historyEntries: [HistoryEntry]
@@ -129,6 +161,10 @@ public struct CaptureClipPresentation: Equatable, Sendable {
     /// True when Bob did not read the clipboard (`status == "not_read"` or
     /// an unknown status): the card shows only the quiet placeholder.
     public let showsPlaceholder: Bool
+    /// One row per `%c` site when several lines carry `%c`, in draft order;
+    /// empty for a single site (its header names the target) and for an
+    /// older Bob without `clips[]`.
+    public let destinations: [Destination]
     /// Lines shown above the card's attachment and history sections. History
     /// lines appear only inside their entry dividers.
     public var topLevelChildLines: [String] {
@@ -138,29 +174,94 @@ public struct CaptureClipPresentation: Equatable, Sendable {
     public let placeholderText: String?
     public let accessibilitySummary: String
 
+    /// The card for one capture item, listing its text as well.
     public init?(capture: CaptureCommandSuccess) {
-        guard let clip = capture.clip else {
+        self.init(capture: capture, textShownInPlace: false)
+    }
+
+    /// The card for one capture item. `textShownInPlace` is true when Bob's
+    /// `preview_rows` or block rows already show this item's clip text where
+    /// it lands (see `textShownInPlace(capture:itemIndex:previewStackShown:blockClipItems:)`):
+    /// the card then keeps the provenance and media but drops the repeated
+    /// text list.
+    public init?(capture: CaptureCommandSuccess, textShownInPlace: Bool) {
+        if capture.clips.count > 1 {
+            self.init(
+                sites: capture.clips, aggregate: capture.clip,
+                textShownInPlace: textShownInPlace)
+            return
+        }
+        let site = capture.clips.first
+        guard let clip = capture.clip ?? site?.clip else {
             return nil
         }
+        self.init(clip: clip, target: site?.target, textShownInPlace: textShownInPlace)
+    }
+
+    /// True when Bob's exact rows already show this item's clip text where it
+    /// lands: the item's own `preview_rows` carry `clip` rows and the panel
+    /// renders that stack (`previewStackShown`), or a batch-level task,
+    /// Pomodoro, or section block row names this item in its `clip`
+    /// provenance. An older Bob without either keeps the text on the card.
+    public static func textShownInPlace(
+        capture: CaptureCommandSuccess,
+        itemIndex: Int,
+        previewStackShown: Bool,
+        blockClipItems: Set<Int>
+    ) -> Bool {
+        if blockClipItems.contains(itemIndex) {
+            return true
+        }
+        return previewStackShown && capture.previewRows.contains(where: \.isClip)
+    }
+
+    /// Batch items (indexes into `captures[]`) whose clip rows the
+    /// batch-level task, Pomodoro, and section blocks show in place.
+    public static func blockClipItems(in batch: CaptureCommandSuccess) -> Set<Int> {
+        var items = Set<Int>()
+        for block in batch.taskBlocks {
+            items.formUnion(block.lines.compactMap { $0.clip?.item })
+        }
+        for block in batch.pomodoroBlocks {
+            items.formUnion(block.lines.compactMap { $0.clip?.item })
+        }
+        for block in batch.sectionBlocks {
+            items.formUnion(block.lines.compactMap { $0.clip?.item })
+        }
+        return items
+    }
+
+    /// One clip object: the legacy card, or a single `%c` site whose header
+    /// names Bob's target.
+    private init(clip: CaptureClipOutput, target: String?, textShownInPlace: Bool) {
+        let arrow = target.flatMap { $0.isEmpty ? nil : " → \($0)" } ?? ""
+        let spokenTarget = target.flatMap { $0.isEmpty ? nil : ", \($0)" } ?? ""
+        let targeted = !arrow.isEmpty
         guard clip.wasRead else {
             self.init(
-                headerText: "Clipboard",
+                headerText: "Clipboard" + arrow,
                 childLines: [],
                 snippetDestination: nil,
                 attachmentRows: [],
                 historyEntries: [],
                 isHistory: false,
                 showsPlaceholder: true,
+                destinations: [],
                 placeholderText: "Clipboard not read",
                 accessibilitySummary: "Clipboard not read"
-                    + (clip.count.map { ", \($0) requested" } ?? "")
+                    + (clip.count.map { ", \($0) requested" } ?? "") + spokenTarget
             )
             return
         }
         let mode = clip.mode ?? "clip"
-        let attachmentRows = clip.attachments.map(Self.attachmentRow(for:))
+        var seenSaved = Set<String>()
+        let attachmentRows = Self.dedupedRows(clip.attachments, seen: &seenSaved)
+        let childLines = textShownInPlace ? [] : clip.lines
         switch mode {
         case "history":
+            // History flattens its entries' files onto the top-level list,
+            // which this card never shows; dedupe across the entries alone.
+            seenSaved.removeAll()
             let total = clip.entries.count
             let history = clip.history
             let entries = clip.entries.enumerated().map { index, entry in
@@ -168,104 +269,155 @@ public struct CaptureClipPresentation: Equatable, Sendable {
                     dividerText: Self.historyDividerText(
                         index: index, total: total, history: history),
                     modeText: entry.mode ?? "clip",
-                    lines: entry.lines,
+                    lines: textShownInPlace ? [] : entry.lines,
                     snippetDestination: entry.snippet,
-                    attachmentRows: entry.attachments.map(Self.attachmentRow(for:))
+                    attachmentRows: Self.dedupedRows(entry.attachments, seen: &seenSaved)
                 )
             }
-            var header = total == 1 ? "Last 1 clip" : "Last \(total) clips"
-            if let history {
-                header += " · \(Self.providerDisplayName(history.provider))"
-                if let newest = history.entries.first?.ageSeconds,
-                    let oldest = history.entries.last?.ageSeconds
-                {
-                    header +=
-                        " · newest \(Self.clipAgeText(newest)) · oldest \(Self.clipAgeText(oldest))"
-                }
-            }
+            let count = total == 1 ? "Last 1 clip" : "Last \(total) clips"
+            let provenance = Self.historyProvenanceText(history)
+            let header = count + arrow + provenance
             self.init(
                 headerText: header,
-                childLines: clip.lines,
+                childLines: childLines,
                 snippetDestination: nil,
                 attachmentRows: [],
                 historyEntries: entries,
                 isHistory: true,
                 showsPlaceholder: false,
+                destinations: [],
                 placeholderText: nil,
-                accessibilitySummary: "\(header): \(pluralCount(clip.lines.count, unit: "line"))"
+                accessibilitySummary: targeted
+                    ? "\(count)\(spokenTarget)\(provenance): \(pluralCount(clip.lines.count, unit: "line"))"
+                    : "\(header): \(pluralCount(clip.lines.count, unit: "line"))"
             )
         case "attachments":
-            let images = clip.attachments.filter { $0.kind == "image" }.count
-            let videos = clip.attachments.filter { $0.kind == "video" }.count
-            let files = clip.attachments.count - images - videos
-            var parts: [String] = []
-            if files > 0 {
-                parts.append(pluralCount(files, unit: "file"))
+            let parts = Self.attachmentKindText(clip.attachments)
+            let header: String
+            if targeted {
+                header = "Clipboard · " + (parts ?? "attachments") + arrow
+            } else {
+                header = parts ?? "Clipboard · attachments"
             }
-            if images > 0 {
-                parts.append(pluralCount(images, unit: "image"))
-            }
-            if videos > 0 {
-                parts.append(pluralCount(videos, unit: "video"))
-            }
-            let header = parts.isEmpty ? "Clipboard · attachments" : parts.joined(separator: " · ")
             self.init(
                 headerText: header,
-                childLines: clip.lines,
+                childLines: childLines,
                 snippetDestination: nil,
                 attachmentRows: attachmentRows,
                 historyEntries: [],
                 isHistory: false,
                 showsPlaceholder: false,
+                destinations: [],
                 placeholderText: nil,
-                accessibilitySummary: "Clipboard, \(header)"
+                accessibilitySummary: targeted
+                    ? "Clipboard, \(parts ?? "attachments")\(spokenTarget)"
+                    : "Clipboard, \(header)"
             )
         case "snippet":
             let count = pluralCount(clip.lines.count, unit: "line")
             let header: String
-            if let destination = clip.snippet {
+            if targeted {
+                header = "Snippet · \(count)" + arrow
+            } else if let destination = clip.snippet {
                 header = "Snippet · \(count) → \(destination)"
             } else {
                 header = "Snippet · \(count)"
             }
             self.init(
                 headerText: header,
-                childLines: clip.lines,
+                childLines: childLines,
                 snippetDestination: clip.snippet,
                 attachmentRows: attachmentRows,
                 historyEntries: [],
                 isHistory: false,
                 showsPlaceholder: false,
+                destinations: [],
                 placeholderText: nil,
                 accessibilitySummary: "Clipboard snippet\(clip.snippet.map { " to \($0)" } ?? "")"
+                    + spokenTarget
             )
         case "inline", "lines":
-            let header = "Clipboard · \(pluralCount(clip.lines.count, unit: "line"))"
+            let kind = "Clipboard · \(pluralCount(clip.lines.count, unit: "line"))"
             self.init(
-                headerText: header,
-                childLines: clip.lines,
+                headerText: kind + arrow,
+                childLines: childLines,
                 snippetDestination: nil,
                 attachmentRows: attachmentRows,
                 historyEntries: [],
                 isHistory: false,
                 showsPlaceholder: false,
+                destinations: [],
                 placeholderText: nil,
-                accessibilitySummary: "\(header)"
+                accessibilitySummary: kind + spokenTarget
             )
         default:
-            let header = "Clipboard · \(mode)"
+            let kind = "Clipboard · \(mode)"
             self.init(
-                headerText: header,
-                childLines: clip.lines,
+                headerText: kind + arrow,
+                childLines: childLines,
                 snippetDestination: clip.snippet,
                 attachmentRows: attachmentRows,
                 historyEntries: [],
                 isHistory: false,
                 showsPlaceholder: false,
+                destinations: [],
                 placeholderText: nil,
-                accessibilitySummary: header
+                accessibilitySummary: kind + spokenTarget
             )
         }
+    }
+
+    /// Several `%c` sites on one item: one grouped card listing each target
+    /// with its count, the text once in draft order (Bob's aggregate), and
+    /// every saved file once.
+    private init(
+        sites: [CaptureClipSite], aggregate: CaptureClipOutput?, textShownInPlace: Bool
+    ) {
+        let destinations = sites.map { site in
+            Destination(
+                site: site.site, target: site.target,
+                summaryText: Self.siteSummaryText(site.clip))
+        }
+        let provenance = Self.historyProvenanceText(
+            sites.lazy.compactMap(\.clip.history).first)
+        let header = "Clipboard · \(sites.count) places" + provenance
+        let spoken = "\(header): " + destinations.map(\.spokenText).joined(separator: "; ")
+        guard sites.contains(where: \.clip.wasRead) else {
+            self.init(
+                headerText: header,
+                childLines: [],
+                snippetDestination: nil,
+                attachmentRows: [],
+                historyEntries: [],
+                isHistory: false,
+                showsPlaceholder: true,
+                destinations: destinations,
+                placeholderText: "Clipboard not read",
+                accessibilitySummary: "Clipboard not read. " + spoken
+            )
+            return
+        }
+        var seenSaved = Set<String>()
+        var attachmentRows: [AttachmentRow] = []
+        for site in sites {
+            attachmentRows += Self.dedupedRows(site.clip.attachments, seen: &seenSaved)
+            for entry in site.clip.entries {
+                attachmentRows += Self.dedupedRows(entry.attachments, seen: &seenSaved)
+            }
+        }
+        let lines = aggregate?.lines ?? sites.flatMap(\.clip.lines)
+        self.init(
+            headerText: header,
+            childLines: textShownInPlace ? [] : lines,
+            snippetDestination: nil,
+            attachmentRows: attachmentRows,
+            historyEntries: [],
+            isHistory: false,
+            showsPlaceholder: false,
+            destinations: destinations,
+            placeholderText: nil,
+            accessibilitySummary: spoken
+        )
     }
 
     private init(
@@ -276,6 +428,7 @@ public struct CaptureClipPresentation: Equatable, Sendable {
         historyEntries: [HistoryEntry],
         isHistory: Bool,
         showsPlaceholder: Bool,
+        destinations: [Destination],
         placeholderText: String?,
         accessibilitySummary: String
     ) {
@@ -286,8 +439,70 @@ public struct CaptureClipPresentation: Equatable, Sendable {
         self.historyEntries = historyEntries
         self.isHistory = isHistory
         self.showsPlaceholder = showsPlaceholder
+        self.destinations = destinations
         self.placeholderText = placeholderText
         self.accessibilitySummary = accessibilitySummary
+    }
+
+    /// What one site holds, for its grouped-card destination row.
+    private static func siteSummaryText(_ clip: CaptureClipOutput) -> String {
+        guard clip.wasRead else {
+            return pluralCount(clip.count ?? 1, unit: "clip")
+        }
+        switch clip.mode ?? "clip" {
+        case "history":
+            return clip.entries.count == 1 ? "Last 1 clip" : "Last \(clip.entries.count) clips"
+        case "attachments":
+            return attachmentKindText(clip.attachments) ?? "attachments"
+        case "snippet":
+            return "Snippet · \(pluralCount(clip.lines.count, unit: "line"))"
+        case "inline", "lines":
+            return pluralCount(clip.lines.count, unit: "line")
+        case let mode:
+            return mode
+        }
+    }
+
+    /// `"1 file · 1 image"`, `"2 videos"`; nil when Bob listed no file.
+    private static func attachmentKindText(_ attachments: [CaptureAttachmentOutput]) -> String? {
+        let images = attachments.filter { $0.kind == "image" }.count
+        let videos = attachments.filter { $0.kind == "video" }.count
+        let files = attachments.count - images - videos
+        var parts: [String] = []
+        if files > 0 {
+            parts.append(pluralCount(files, unit: "file"))
+        }
+        if images > 0 {
+            parts.append(pluralCount(images, unit: "image"))
+        }
+        if videos > 0 {
+            parts.append(pluralCount(videos, unit: "video"))
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// `" · Alfred · newest 3s · oldest 2h"` for a `%c<N>` read, or `""`.
+    private static func historyProvenanceText(_ history: CaptureClipHistory?) -> String {
+        guard let history else {
+            return ""
+        }
+        var text = " · \(providerDisplayName(history.provider))"
+        if let newest = history.entries.first?.ageSeconds,
+            let oldest = history.entries.last?.ageSeconds
+        {
+            text += " · newest \(clipAgeText(newest)) · oldest \(clipAgeText(oldest))"
+        }
+        return text
+    }
+
+    /// Attachment rows for files not yet shown on this card, keyed by Bob's
+    /// saved vault path (first wins), so one saved image shows one thumbnail.
+    private static func dedupedRows(
+        _ attachments: [CaptureAttachmentOutput], seen: inout Set<String>
+    ) -> [AttachmentRow] {
+        attachments.compactMap { attachment in
+            seen.insert(attachment.saved).inserted ? attachmentRow(for: attachment) : nil
+        }
     }
 
     /// `%c<N>` provider key as Bob reports it (`alfred`, `clipy`,
@@ -387,4 +602,21 @@ public struct CaptureClipPresentation: Equatable, Sendable {
 /// House pluralization: `"1 line"`, `"3 lines"`.
 private func pluralCount(_ count: Int, unit: String) -> String {
     count == 1 ? "1 \(unit)" : "\(count) \(unit)s"
+}
+
+/// The quiet notice after Bob refuses a submit with `clip_changed`: the
+/// clipboard moved since the preview the user saw, so Bob wrote nothing. The
+/// panel keeps the draft, refreshes the preview against the new clipboard,
+/// and shows this notice while the draft is unchanged.
+public struct CaptureClipChangedNotice: Equatable, Sendable {
+    /// Bob's refusal code for a stale clipboard preview.
+    public static let code = "clip_changed"
+    public static let text = "Clipboard changed since the preview — review and capture again"
+
+    /// The draft the refused submit carried; the notice hides once it changes.
+    public let draft: String
+
+    public init(draft: String) {
+        self.draft = draft
+    }
 }

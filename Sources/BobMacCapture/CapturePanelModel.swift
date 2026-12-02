@@ -707,6 +707,10 @@ private struct CapturePullInPreviewSnapshot {
     let stillBlocked: [TaskCompleteStillBlocked]
     let hasOverride: Bool
     var moveChoice: CaptureMoveChoice? = nil
+    /// Bob's `clip_sha256` for this preview: the digest of the clipboard
+    /// values the user saw. Nil when the preview did not read the clipboard
+    /// or an older Bob omitted it.
+    var clipSHA256: String? = nil
 }
 
 private struct CaptureInboxRouteSubmitContext {
@@ -920,6 +924,20 @@ final class CapturePanelModel: ObservableObject {
     /// preview pane, so the auxiliary red block stays hidden and offers no
     /// Retry: retrying a refusal cannot help. Transport and I/O failures
     /// carry no code and keep the red block with Retry.
+    /// Quiet notice after Bob refused `clip_changed`: the clipboard moved
+    /// since the preview, so nothing was written and the preview refreshed.
+    /// It shows only while the draft is unchanged and clears on the next
+    /// submit or when the panel hides.
+    @Published var clipChangedNotice: CaptureClipChangedNotice?
+
+    /// The notice text while it still describes the current draft.
+    var visibleClipChangedNotice: String? {
+        guard let clipChangedNotice, clipChangedNotice.draft == plainDraft else {
+            return nil
+        }
+        return CaptureClipChangedNotice.text
+    }
+
     var codedRefusalShowsInPreviewPane: Bool {
         guard errorCode != nil else {
             return false
@@ -6299,6 +6317,12 @@ final class CapturePanelModel: ObservableObject {
         retireAliasTipDisplayEligibility()
         invalidateRewrite()
         let expectPastWindows = expectedPastWindows(for: draft, processClient: processClient)
+        // The digest of the clipboard the user previewed, for this exact
+        // draft from this executable. Bob refuses `clip_changed` before
+        // writing anything when the clipboard moved since.
+        let expectClipSHA256 = currentPullInPreview(for: draft, processClient: processClient)?
+            .clipSHA256
+        clipChangedNotice = nil
         let requestID = UUID()
         let processClientIdentity = processClient.identityToken
         activeRequestID = requestID
@@ -6333,6 +6357,7 @@ final class CapturePanelModel: ObservableObject {
                         inboxRouteCapabilityAdvertised: submitContext.inboxRouteCapabilityAdvertised,
                         templateOrigin: currentDraftHasTemplate ? templateOrigin : nil,
                         expectPastWindows: expectPastWindows,
+                        expectClipSHA256: expectClipSHA256,
                         mailCloseDigest: mailCloseDigest
                     )
                 }
@@ -9435,6 +9460,7 @@ final class CapturePanelModel: ObservableObject {
 
     func prepareForDismissal() {
         panelVisible = false
+        clipChangedNotice = nil
         disarmTypeLeadPeel()
         clearTypeExpansionState()
         invalidateRecordInteraction(clearPresentation: true)
@@ -21461,6 +21487,27 @@ final class CapturePanelModel: ObservableObject {
                 announceStatus(failure.error)
                 return
             }
+            if failure.code == CaptureClipChangedNotice.code {
+                // The clipboard moved after the preview. Nothing was written:
+                // keep the panel and the draft, refresh the preview against
+                // the new clipboard, and say so quietly instead of in red.
+                guard plainDraft == draft,
+                    processClient?.identityToken == processClientIdentity
+                else {
+                    return
+                }
+                errorMessage = nil
+                errorCode = nil
+                clipChangedNotice = CaptureClipChangedNotice(draft: draft)
+                scheduleAnalysis(
+                    cursorUTF8Offset: nil,
+                    requestCompletion: false,
+                    trigger: .selection
+                )
+                statusText = CaptureClipChangedNotice.text
+                announceStatus(CaptureClipChangedNotice.text)
+                return
+            }
             if failure.code == "pomodoro_override_refused" {
                 errorMessage = nil
                 errorCode = nil
@@ -21870,7 +21917,8 @@ final class CapturePanelModel: ObservableObject {
             hasOverride: captures.contains { capture in
                 CapturePomodoroStartPresentation(capture: capture)?.isOverride == true
             },
-            moveChoice: success.moveChoice
+            moveChoice: success.moveChoice,
+            clipSHA256: success.clipSHA256
         )
     }
 

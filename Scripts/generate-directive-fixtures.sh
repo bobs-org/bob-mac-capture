@@ -206,6 +206,7 @@ setup() {
   local notes=()
   [[ "$bob_config" == "$config_listen" ]] && notes+=("\`highlights.listen_command\` configured")
   [[ "$bob_day" == "$empty_day_file" ]] && notes+=("no Pomodoro today")
+  [[ -n "$dev_task" ]] && notes+=("\`dev.md\` holds \`$(describe "$dev_task")\`")
   if [[ "${1:-}" == "clip" ]]; then
     notes+=("clipboard: $clip_desc")
     [[ -n "$history_desc" ]] && notes+=("history: $history_desc")
@@ -291,6 +292,7 @@ template_save() {
 
 clip_desc=""
 history_desc=""
+dev_task=""
 
 # Mock the current clipboard ($1, described as $2 when given) and drop any history.
 set_clip() {
@@ -429,6 +431,22 @@ set_clip $'## Heading\nbody'
 capture clip-snippet-heading.json 0 -- 'jot idea %c'
 set_clip "$(python3 -c "print('long ' * 300)")" "'long ' repeated 300 times"
 capture clip-snippet-long.json 0 -- 'jot idea %c'
+
+# --- clip sites: per-site anchors and targets, one shared read, block-row provenance ---
+set_clip 'hello-clip'
+capture clip-sites-lines.json 0 -- $'Fix issue %c\n- detail %c'
+set_clip "$clip_dir/shot.png"
+capture clip-sites-image.json 0 -- $'Fix issue %c\n- detail %c'
+capture clip-sites-not-read.json 0 --no-clip -- $'Fix issue %c\n- detail %c3'
+# An existing task for the screenshot draft; restored right after so no other
+# fixture sees it.
+dev_task='- [ ] #task Gap time [created::2026-10-01] ^gap-time'
+cp "$vault/dev.md" "$scratch_root/dev.md.orig"
+printf '%s\n' "$dev_task" >> "$vault/dev.md"
+set_clip $'line a\nline b'
+capture clip-block-rows.json 0 -- $'@dev+gap-time\n- [ ] Fix issue %c'
+mv "$scratch_root/dev.md.orig" "$vault/dev.md"
+dev_task=""
 set_clip 'first newest'
 set_history '["first clipboard","first older clipboard","first oldest clipboard"]'
 capture clip-history-one.json 0 -- 'jot idea %c3'
@@ -637,6 +655,30 @@ assert [c["clip"] for c in batch_unread] == [
     {"status": "not_read", "count": 1},
     {"status": "not_read", "count": 3},
 ]
+
+# Clip sites: one `clips[]` entry per site in draft order, Bob's target label,
+# one batch digest per read, attachments reserved once, and block-row provenance.
+for name in ("clip-inline", "clip-sites-lines", "clip-sites-image", "clip-block-rows"):
+    reply = load(f"{name}.json")
+    assert len(reply["clip_sha256"]) == 64, name
+    assert all(site["target"] for site in reply["clips"]), name
+for name in ("clip-not-read", "clip-sites-not-read"):
+    assert "clip_sha256" not in load(f"{name}.json"), name
+sites = load("clip-sites-lines.json")
+assert [(c["site"], c["anchor"]["kind"]) for c in sites["clips"]] == [(0, "task"), (1, "note")]
+assert [r["role"] for r in sites["preview_rows"]].count("clip") == 2
+image_sites = load("clip-sites-image.json")
+saved = {a["saved"] for c in image_sites["clips"] for a in c["clip"]["attachments"]}
+assert len(saved) == 1 and len(image_sites["clip"]["attachments"]) == 1, image_sites["clip"]
+assert [c["clip"] for c in load("clip-sites-not-read.json")["clips"]] == [
+    {"status": "not_read", "count": 1},
+    {"status": "not_read", "count": 3},
+]
+block = load("clip-block-rows.json")
+assert [c["anchor"]["kind"] for c in block["clips"]] == ["requirement"]
+clip_rows = [line for b in block["task_blocks"] for line in b["lines"] if "clip" in line]
+assert len(clip_rows) == 2, clip_rows
+assert all(r["clip"] == {"item": 0, "site": block["clips"][0]["site"]} for r in clip_rows)
 PY
 
 # --- record the provenance and inputs ---

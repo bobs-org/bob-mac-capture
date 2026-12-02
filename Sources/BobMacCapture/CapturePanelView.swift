@@ -4655,7 +4655,7 @@ struct PreviewBlockStackView: View {
     }
 
     private var clipWash: Color {
-        Color.purple.opacity(contrast == .increased ? 0.24 : 0.14)
+        ClipCardView.rowWash(contrast: contrast)
     }
 
     @ViewBuilder
@@ -4695,6 +4695,22 @@ struct PreviewPane: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
+            // After Bob refused `clip_changed`, the refreshed preview says so
+            // quietly; the draft is kept and nothing was written.
+            if let notice = model.visibleClipChangedNotice {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: "clipboard")
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                    Text(notice)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(notice)
+            }
             switch model.previewState {
             case .idle:
                 if let pending = model.currentMergeInPending.flatMap({ pending in
@@ -4926,6 +4942,8 @@ struct PreviewPane: View {
             items: captures
         )
         let notebookRuns = CaptureNotebookPresentation.groupedNoteRuns(items: captures)
+        // Items whose clip rows a batch-level block shows in place.
+        let blockClipItems = CaptureClipPresentation.blockClipItems(in: success)
         let notebookStartIndices = Set(notebookRuns.compactMap(\.itemIndexes.first))
         let notebookCoveredIndices = Set(notebookRuns.flatMap(\.itemIndexes))
         let notebookGroupByStart = Dictionary(
@@ -4982,7 +5000,8 @@ struct PreviewPane: View {
                         planBudget: success.planBudget,
                         pullIn: success.pullIn,
                         moveChoice: success.moveChoice,
-                        noteFile: noteFilesByIndex[index]
+                        noteFile: noteFilesByIndex[index],
+                        blockClipItems: blockClipItems
                     )
                 }
             }
@@ -5099,7 +5118,8 @@ struct PreviewPane: View {
         planBudget: CapturePlanBudget? = nil,
         pullIn: CapturePullIn? = nil,
         moveChoice: CaptureMoveChoice? = nil,
-        noteFile: CaptureNoteFile? = nil
+        noteFile: CaptureNoteFile? = nil,
+        blockClipItems: Set<Int> = []
     ) -> some View {
         let isLocalOverride =
             globalDestination.map {
@@ -5269,8 +5289,23 @@ struct PreviewPane: View {
             }
 
             // The Clip card belongs to this item, so every `%c` in a batch
-            // renders its own clipboard content beneath its own card.
-            if let clip = CaptureClipPresentation(capture: success) {
+            // renders its own clipboard provenance beneath its own card. When
+            // Bob's preview or block rows already show the clip text where it
+            // lands, the card keeps the target and media but not the text.
+            if let clip = CaptureClipPresentation(
+                capture: success,
+                textShownInPlace: CaptureClipPresentation.textShownInPlace(
+                    capture: success,
+                    itemIndex: index,
+                    previewStackShown: standardStackShowsPreviewRows(
+                        success,
+                        blocks: blocks,
+                        taskBlocks: taskBlocks,
+                        noteFile: noteFile
+                    ),
+                    blockClipItems: blockClipItems
+                )
+            ) {
                 ClipCardView(clip: clip)
             }
         }
@@ -7290,6 +7325,30 @@ struct PreviewPane: View {
         }
     }
 
+    /// True when this item renders through the standard preview item and
+    /// that item shows Bob's verbatim stack. Notebook notes and usable record
+    /// files render their own previews, so their clip text stays on the card.
+    private func standardStackShowsPreviewRows(
+        _ success: CaptureCommandSuccess,
+        blocks: [CapturePomodoroBlock],
+        taskBlocks: [CaptureTaskBlock],
+        noteFile: CaptureNoteFile?
+    ) -> Bool {
+        if CaptureNotebookPresentation.isNotebook(success) {
+            return false
+        }
+        if success.kind == "record_note" || success.kind == "record_update",
+            noteFile?.isUsable == true
+        {
+            return false
+        }
+        return CaptureStandardPreviewCoverage(
+            capture: success,
+            blocks: blocks,
+            taskBlocks: taskBlocks
+        ).showsStack
+    }
+
     @ViewBuilder
     private func standardPreviewItem(
         _ success: CaptureCommandSuccess,
@@ -7300,22 +7359,26 @@ struct PreviewPane: View {
         taskBlocks: [CaptureTaskBlock] = []
     ) -> some View {
         let relationship = CaptureRelationshipPresentation(capture: success)
+        let subBullet = CaptureSubBulletPresentation(capture: success)
         // When the batch blocks already show every verbatim preview line,
         // the item omits its `previewBlockLines` stack so the headline never
         // prints twice. VoiceOver still announces the item summary once,
-        // from the header row.
-        let covered = CapturePomodoroBlockPresentation.covers(success, blocks: blocks)
-        // A covered sub-bullet item switches to the compact header and drops
-        // both the verbatim stack and the trailing `relativeTarget` line;
-        // the task card below shows where it landed.
-        let taskCovered = CaptureTaskBlockPresentation.covers(success, blocks: taskBlocks)
-        let createdMergeTarget = CaptureTaskBlockPresentation.isCreatedMergeTarget(
-            success,
-            blocks: taskBlocks
+        // from the header row. A covered sub-bullet item switches to the
+        // compact header and drops both the verbatim stack and the trailing
+        // `relativeTarget` line; the task card below shows where it landed.
+        // The Clip card reads the same coverage to decide whether Bob's rows
+        // already show the clip text in place.
+        let coverage = CaptureStandardPreviewCoverage(
+            capture: success,
+            blocks: blocks,
+            taskBlocks: taskBlocks,
+            hasSubBullet: subBullet != nil,
+            hasOwnerHeader: relationship.ownerHeader != nil
         )
-        let subBullet = CaptureSubBulletPresentation(capture: success)
-        let compactSubBullet = taskCovered && subBullet != nil
-        let taskDependencyCovered = relationship.ownerHeader != nil && taskCovered
+        let covered = coverage.covered
+        let createdMergeTarget = coverage.createdMergeTarget
+        let compactSubBullet = coverage.compactSubBullet
+        let taskDependencyCovered = coverage.taskDependencyCovered
         if let owner = relationship.ownerHeader {
             taskDependencyHeader(
                 owner,
@@ -7608,7 +7671,7 @@ struct PreviewPane: View {
         // blocks already cover are omitted: the block view below shows them.
         // Covered sub-bullet items omit the stack too: the task card shows
         // where the bullet landed.
-        if !covered, !createdMergeTarget, !compactSubBullet, !taskDependencyCovered {
+        if coverage.showsStack {
             PreviewBlockStackView(success: success)
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(previewAccessibilityLabel(

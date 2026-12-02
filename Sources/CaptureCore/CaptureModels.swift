@@ -2759,6 +2759,11 @@ public struct CapturePomodoroBlockLine: Codable, Equatable, Sendable {
     /// `>` merge in this capture wrote; omitted elsewhere. Older Bob omits
     /// it entirely.
     public let origin: String?
+    /// Additive clip provenance: the batch item and `%c` site whose
+    /// clipboard rows this capture wrote on this line. Older Bob omits it,
+    /// and a malformed value decodes as nil so one bad line cannot wipe
+    /// every block.
+    public let clip: CaptureBlockLineClip?
     public let req: CaptureRequirementAnnotation?
     public let drawer: CaptureDrawerAnnotation?
 
@@ -2769,6 +2774,7 @@ public struct CapturePomodoroBlockLine: Codable, Equatable, Sendable {
         before: String? = nil,
         reason: String? = nil,
         origin: String? = nil,
+        clip: CaptureBlockLineClip? = nil,
         req: CaptureRequirementAnnotation? = nil,
         drawer: CaptureDrawerAnnotation? = nil
     ) {
@@ -2778,6 +2784,7 @@ public struct CapturePomodoroBlockLine: Codable, Equatable, Sendable {
         self.before = before
         self.reason = reason
         self.origin = origin
+        self.clip = clip
         self.req = req
         self.drawer = drawer
     }
@@ -2794,6 +2801,7 @@ public struct CapturePomodoroBlockLine: Codable, Equatable, Sendable {
         before = try container.decodeIfPresent(String.self, forKey: .before)
         reason = (try? container.decodeIfPresent(String.self, forKey: .reason)) ?? nil
         origin = (try? container.decodeIfPresent(String.self, forKey: .origin)) ?? nil
+        clip = (try? container.decodeIfPresent(CaptureBlockLineClip.self, forKey: .clip)) ?? nil
         req = try? container.decodeIfPresent(CaptureRequirementAnnotation.self, forKey: .req)
         drawer = try? container.decodeIfPresent(CaptureDrawerAnnotation.self, forKey: .drawer)
     }
@@ -2805,8 +2813,23 @@ public struct CapturePomodoroBlockLine: Codable, Equatable, Sendable {
         case before
         case reason
         case origin
+        case clip
         case req
         case drawer
+    }
+}
+
+/// Which `%c` site wrote one block row (`clip` on a `task_blocks`,
+/// `pomodoro_blocks`, or `section_blocks` line): `item` is the 0-based index
+/// into the batch's `captures[]` (item 0 is also the top-level result) and
+/// `site` matches that item's `clips[].site`.
+public struct CaptureBlockLineClip: Codable, Hashable, Sendable {
+    public let item: Int
+    public let site: Int
+
+    public init(item: Int, site: Int) {
+        self.item = item
+        self.site = site
     }
 }
 
@@ -5661,7 +5684,19 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
     /// write order. Older Bob omits the key; malformed rows are dropped
     /// independently so the rest of capture still shows.
     public let previewRows: [CapturePreviewRow]
+    /// Legacy aggregate clip: byte-identical to the one site's clip for a
+    /// single `%c`, and a truthful aggregate (lines in draft order,
+    /// attachments deduped by saved path) when several lines carry `%c`.
     public let clip: CaptureClipOutput?
+    /// Additive per-site clip results in draft order, one per `%c` line.
+    /// Older Bob omits the key; malformed sites are dropped independently.
+    public let clips: [CaptureClipSite]
+    /// Additive batch-level digest of the clipboard values this run
+    /// selected (top-level only). Present only when the run read the
+    /// clipboard; submit passes it back so Bob refuses `clip_changed` when
+    /// the clipboard moved after the preview. Anything other than 64 hex
+    /// digits decodes as nil, so a malformed value never reaches argv.
+    public let clipSHA256: String?
     public let scheduleLog: CaptureScheduleLog?
     public let blockID: String?
     public let dayFile: String?
@@ -5904,6 +5939,8 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         subBullets: [String] = [],
         previewRows: [CapturePreviewRow] = [],
         clip: CaptureClipOutput? = nil,
+        clips: [CaptureClipSite] = [],
+        clipSHA256: String? = nil,
         scheduleLog: CaptureScheduleLog? = nil,
         blockID: String? = nil,
         dayFile: String? = nil,
@@ -6009,6 +6046,8 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         self.subBullets = subBullets
         self.previewRows = previewRows
         self.clip = clip
+        self.clips = clips
+        self.clipSHA256 = clipSHA256
         self.scheduleLog = scheduleLog
         self.blockID = blockID
         self.dayFile = dayFile
@@ -6120,6 +6159,11 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
                 [CapturePreviewRow].self, forKey: .previewRows
             )) ?? []
         clip = try container.decodeIfPresent(CaptureClipOutput.self, forKey: .clip)
+        clips =
+            (try? container.decode(CaptureLossyArray<CaptureClipSite>.self, forKey: .clips))?
+            .values ?? []
+        clipSHA256 = CaptureClipSite.validDigest(
+            (try? container.decodeIfPresent(String.self, forKey: .clipSHA256)) ?? nil)
         scheduleLog = try container.decodeIfPresent(CaptureScheduleLog.self, forKey: .scheduleLog)
         blockID = try container.decodeIfPresent(String.self, forKey: .blockID)
         dayFile = try container.decodeIfPresent(String.self, forKey: .dayFile)
@@ -6404,6 +6448,8 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         case subBullets = "sub_bullets"
         case previewRows = "preview_rows"
         case clip
+        case clips
+        case clipSHA256 = "clip_sha256"
         case scheduleLog = "schedule_log"
         case blockID = "block_id"
         case dayFile = "day_file"
@@ -9616,6 +9662,89 @@ public struct CaptureClipOutput: Codable, Equatable, Sendable {
         case snippet
         case entries
         case history
+    }
+}
+
+/// One `%c` site in an item's additive `clips[]`, in draft order. `site` is
+/// Bob's site ordinal (block rows name it in `clip.site`), `anchor` the draft
+/// line that owns the site, `target` Bob's display label for where the clip
+/// lands (`under “Fix issue”`, `notes on dev`), and `clip` the site's own
+/// clip object. The Mac never derives a destination: it renders `target`
+/// verbatim, and an empty `target` simply names no destination.
+public struct CaptureClipSite: Codable, Equatable, Sendable {
+    public let site: Int
+    public let anchor: CaptureClipAnchor?
+    public let target: String
+    public let clip: CaptureClipOutput
+
+    public init(
+        site: Int,
+        anchor: CaptureClipAnchor? = nil,
+        target: String = "",
+        clip: CaptureClipOutput
+    ) {
+        self.site = site
+        self.anchor = anchor
+        self.target = target
+        self.clip = clip
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        site = try container.decode(Int.self, forKey: .site)
+        anchor = (try? container.decodeIfPresent(CaptureClipAnchor.self, forKey: .anchor)) ?? nil
+        target = (try? container.decodeIfPresent(String.self, forKey: .target)) ?? ""
+        clip = try container.decode(CaptureClipOutput.self, forKey: .clip)
+    }
+
+    /// Bob's `clip_sha256` is lowercase hex SHA-256. Anything else is not a
+    /// digest this client may echo back on submit.
+    static func validDigest(_ value: String?) -> String? {
+        guard let value, value.utf8.count == 64,
+            value.utf8.allSatisfy({ byte in
+                (byte >= 0x30 && byte <= 0x39) || (byte >= 0x61 && byte <= 0x66)
+                    || (byte >= 0x41 && byte <= 0x46)
+            })
+        else {
+            return nil
+        }
+        return value
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case site
+        case anchor
+        case target
+        case clip
+    }
+}
+
+/// The draft line that owns one `%c` site: capture-parse's 1-based `line`,
+/// Bob's anchor `kind` (`task`, `note`, `requirement`, `drawer`,
+/// `existing_task`, `slot`, `work_log`, or a future kind, kept verbatim), and
+/// the line's authored `text`.
+public struct CaptureClipAnchor: Codable, Equatable, Sendable {
+    public let line: Int
+    public let kind: String
+    public let text: String
+
+    public init(line: Int, kind: String, text: String) {
+        self.line = line
+        self.kind = kind
+        self.text = text
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        line = (try? container.decodeIfPresent(Int.self, forKey: .line)) ?? 0
+        kind = (try? container.decodeIfPresent(String.self, forKey: .kind)) ?? ""
+        text = (try? container.decodeIfPresent(String.self, forKey: .text)) ?? ""
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case line
+        case kind
+        case text
     }
 }
 

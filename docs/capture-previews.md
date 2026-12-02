@@ -61,13 +61,33 @@ Showing the panel refreshes previews. With a clip-directive parse, pasteboard
   removal, or lapsed evidence. Past previews refresh every five minutes.
   Refreshes never write; failures show refusals.
 
+Submit passes Bob's `clip_sha256` from the preview of the same draft and
+  executable as hidden `--expect-clip-sha256`, so the capture files exactly the
+  clipboard you previewed. A preview without `clip_sha256` (no clipboard read,
+  or an older Bob) submits without it. If the clipboard changed since the
+  preview, Bob refuses `clip_changed` and writes nothing: the panel stays open
+  with the draft intact, refreshes the preview, and shows a quiet notice,
+  "Clipboard changed since the preview — review and capture again", until
+  the draft changes or the next submit.
+
 ## Clip card
 
 Each `%c` item renders its own Clip card beneath its preview card, built only
-  from that item's `clip` object: a kind header, Bob's exact child lines,
-  the snippet destination, one summary row per attachment, and entry dividers
-  for `%c<N>` history. The header counts files, then images, then videos
-  (`1 image · 1 video`) from Bob's `kind`. Readable images get a thumbnail;
+  from that item's `clip` and `clips[]` objects: a kind header, Bob's exact
+  child lines, the snippet destination, one summary row per attachment, and
+  entry dividers for `%c<N>` history. When Bob reports `clips[]`, the header
+  names where the clip lands with Bob's `target` label verbatim
+  (`Clipboard · 1 image → under “Fix issue”`); the Mac never derives a
+  destination. Several `%c` lines on one item share one grouped card
+  (`Clipboard · 2 places`) listing each target with its count
+  (`1 line → under “detail”`). Thumbnails and video posters dedupe by Bob's
+  saved path, so a file several sites share shows once. When the item's
+  `preview_rows` stack is on screen with `clip` rows, or a task, Pomodoro, or
+  section block row names the item in its `clip` provenance, the card keeps
+  the header, destinations, snippet destination, media, and history dividers
+  but drops the text list the rows already show. An older Bob without
+  `clips[]` keeps today's headers and lines. The header counts files, then
+  images, then videos (`1 image · 1 video`) from Bob's `kind`. Readable images get a thumbnail;
   `kind: "video"` rows get a cancellable cached poster with a play glyph and
   duration badge. Summaries append `size_bytes` in Bob's one-decimal binary
   units when present (`vid/x.mp4 · video · 242.8 KiB`). A history
@@ -377,7 +397,10 @@ Every reported `pomodoro_blocks` entry renders once below the item stack as a fu
   `−` red removed), indent guides per depth, and Bob's verbatim lines —
   editor-tinted with no truncation. A surviving successor link carries a
   trailing `lock.open.fill` badge (`Unblocked successor` on hover and to
-  VoiceOver). Covered items omit the duplicated stack; blocks dim to 0.6 while
+  VoiceOver). Rows carrying Bob's `clip: {item, site}` provenance wear the
+  Clip-card band, and the first row of each site's run shows the clipboard
+  glyph in the gutter, exactly like preview-stack clip rows; VoiceOver says
+  "clipboard:" before them. Covered items omit the duplicated stack; blocks dim to 0.6 while
   a close-list selection dangles. An older Bob that omits
   `pomodoro_blocks` previews exactly as before.
   Every reported `task_blocks` parent renders once below the item stack as a full

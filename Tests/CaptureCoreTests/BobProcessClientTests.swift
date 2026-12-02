@@ -1252,6 +1252,37 @@ final class BobProcessClientTests: XCTestCase {
         XCTAssertEqual(record.components(separatedBy: "--expect-past-windows").count - 1, 1)
     }
 
+    func testCaptureAddsExpectedClipDigestOnlyWhenWellFormed() async throws {
+        let recordURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let client = BobProcessClient(
+            executablePath: try fakeBobPath(),
+            environment: [
+                "HOME": "/tmp",
+                "PATH": "/usr/bin:/bin",
+                "FAKE_BOB_RECORD_PATH": recordURL.path,
+                "FAKE_BOB_STDOUT": #"{"ok":false,"error":"test refusal","code":"test"}"#,
+                "FAKE_BOB_EXIT": "1",
+            ]
+        )
+        let digest = "9d89b7c4f41b58fa0a24e8d3a8a4b3fa5ef2fb872800752b9096d16c69a0c431"
+
+        _ = try await client.capture("jot idea %c", expectClipSHA256: digest)
+        _ = try await client.capture("jot idea %c")
+        _ = try await client.capture("jot idea %c", expectClipSHA256: "--dry-run")
+
+        let record = try String(contentsOf: recordURL)
+        XCTAssertTrue(
+            record.contains(
+                "argv=capture --format json --expect-clip-sha256 \(digest) -- jot idea %c"),
+            record)
+        XCTAssertTrue(record.contains("argv=capture --format json -- jot idea %c"), record)
+        XCTAssertEqual(
+            record.components(separatedBy: "--expect-clip-sha256").count - 1, 1,
+            "a missing or malformed digest never reaches argv")
+        XCTAssertFalse(record.contains("--dry-run"), record)
+    }
+
     func testWildcardCloseDraftPassesUnchangedToPreviewAndSubmit() async throws {
         let recordURL = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)

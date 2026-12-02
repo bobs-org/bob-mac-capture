@@ -230,6 +230,9 @@ public struct CaptureTaskBlockPresentation: Equatable, Sendable {
                     rows: keepMovingRows
                 ),
                 origin: line.origin,
+                clip: line.clip,
+                clipRunStart: CaptureBlockDiffRow.startsClipRun(
+                    line.clip, after: index > 0 ? visibleLines[index - 1].clip : nil),
                 req: line.req,
                 drawer: line.drawer
             )
@@ -251,7 +254,7 @@ public struct CaptureTaskBlockPresentation: Equatable, Sendable {
                 if row.isKeepMoving {
                     return "added \(row.content), keep-moving offer"
                 }
-                return "added \(row.content)"
+                return "added \(row.spokenContent)"
             case .removed:
                 return "removed \(row.content)"
             case .changed:
@@ -588,6 +591,9 @@ public struct CaptureSectionBlockPresentation: Equatable, Sendable {
                 tokens: line.req == nil
                     ? CapturePomodoroLineTokens.tokenize(content, isHeadline: false)
                     : CapturePomodoroLineTokens.tokenizeTaskRow(content, isHeadline: false),
+                clip: line.clip,
+                clipRunStart: CaptureBlockDiffRow.startsClipRun(
+                    line.clip, after: index > 0 ? block.lines[index - 1].clip : nil),
                 req: line.req,
                 drawer: line.drawer
             )
@@ -599,7 +605,7 @@ public struct CaptureSectionBlockPresentation: Equatable, Sendable {
         let spokenRows = rows.map { row -> String in
             switch row.change {
             case .added:
-                return "added \(row.content)"
+                return "added \(row.spokenContent)"
             case .removed:
                 return "removed \(row.content)"
             case .changed:

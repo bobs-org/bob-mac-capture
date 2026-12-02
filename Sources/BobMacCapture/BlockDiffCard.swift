@@ -131,8 +131,19 @@ struct BlockDiffCard: View {
 
     private func rowStack(_ row: CaptureBlockDiffRow) -> some View {
         HStack(alignment: .top, spacing: 0) {
-            gutterGlyph(for: row.change)
-                .frame(width: Self.gutterWidth, alignment: .center)
+            Group {
+                if row.clipRunStart {
+                    // The first row of each clip run carries the clipboard
+                    // glyph, exactly like the preview stack's clip runs.
+                    Image(systemName: "clipboard")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                } else {
+                    gutterGlyph(for: row.change)
+                }
+            }
+            .frame(width: Self.gutterWidth, alignment: .center)
             ForEach(0..<row.depth, id: \.self) { _ in
                 Rectangle()
                     .fill(.separator)
@@ -147,8 +158,18 @@ struct BlockDiffCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 3, style: .continuous)
-                .fill(changeTint(for: row.change) ?? .clear)
+                .fill(rowTint(for: row) ?? .clear)
         )
+    }
+
+    /// Rows a `%c` site wrote wear the Clip-card band (the preview stack's
+    /// clip wash) instead of the added wash; every other row keeps its
+    /// change tint.
+    private func rowTint(for row: CaptureBlockDiffRow) -> Color? {
+        if row.isClip, row.change != .removed {
+            return ClipCardView.rowWash(contrast: contrast)
+        }
+        return changeTint(for: row.change)
     }
 
     @ViewBuilder

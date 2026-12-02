@@ -30,8 +30,34 @@ public struct CaptureBlockDiffRow: Equatable, Sendable {
     /// Older Bob omits it; presentation folds only when a matching merge
     /// descriptor is also available.
     public let origin: String?
+    /// Bob's clip provenance: the batch item and `%c` site whose clipboard
+    /// rows this capture wrote on this line. Older Bob omits it.
+    public let clip: CaptureBlockLineClip?
+    /// True on the first row of each contiguous run of rows one clip site
+    /// wrote; that row carries the clipboard glyph in the diff gutter, like
+    /// the preview stack's clip runs.
+    public let clipRunStart: Bool
     public let req: CaptureRequirementAnnotation?
     public let drawer: CaptureDrawerAnnotation?
+
+    /// True for a row a `%c` site wrote: the card paints it with the
+    /// Clip-card band.
+    public var isClip: Bool { clip != nil }
+
+    /// Row content as VoiceOver reads it: clip rows gain the same
+    /// "clipboard:" prefix as the preview stack.
+    public var spokenContent: String {
+        isClip ? "clipboard: \(content)" : content
+    }
+
+    /// True on the first row of each contiguous run of rows from one clip
+    /// site, given the previous visible row's provenance.
+    public static func startsClipRun(
+        _ clip: CaptureBlockLineClip?, after previous: CaptureBlockLineClip?
+    ) -> Bool {
+        guard let clip else { return false }
+        return clip != previous
+    }
 
     /// Only an annotated row may replace its checkbox with a requirement mark.
     /// The original tokens remain untouched for copy, diffs, and compatibility.
@@ -72,6 +98,8 @@ public struct CaptureBlockDiffRow: Equatable, Sendable {
         isRelationSuccessor: Bool = false,
         keepMovingProjectName: String? = nil,
         origin: String? = nil,
+        clip: CaptureBlockLineClip? = nil,
+        clipRunStart: Bool = false,
         req: CaptureRequirementAnnotation? = nil,
         drawer: CaptureDrawerAnnotation? = nil
     ) {
@@ -86,6 +114,8 @@ public struct CaptureBlockDiffRow: Equatable, Sendable {
         self.isRelationSuccessor = isRelationSuccessor
         self.keepMovingProjectName = keepMovingProjectName
         self.origin = origin
+        self.clip = clip
+        self.clipRunStart = clip != nil && clipRunStart
         self.req = req
         self.drawer = drawer
     }

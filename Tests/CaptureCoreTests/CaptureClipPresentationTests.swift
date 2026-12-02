@@ -24,7 +24,7 @@ final class CaptureClipPresentationTests: XCTestCase {
     func testInlineAndLinesHeadersCarryBobsExactLines() throws {
         let inline = try XCTUnwrap(
             CaptureClipPresentation(capture: decodeFixture("clip-inline.json")))
-        XCTAssertEqual(inline.headerText, "Clipboard · 1 line")
+        XCTAssertEqual(inline.headerText, "Clipboard · 1 line → under “jot idea”")
         XCTAssertEqual(inline.childLines, ["\t- hello-clip"])
         XCTAssertEqual(inline.topLevelChildLines, inline.childLines)
         XCTAssertFalse(inline.isHistory)
@@ -32,11 +32,12 @@ final class CaptureClipPresentationTests: XCTestCase {
         XCTAssertNil(inline.snippetDestination)
         XCTAssertTrue(inline.attachmentRows.isEmpty)
         XCTAssertTrue(inline.historyEntries.isEmpty)
-        XCTAssertEqual(inline.accessibilitySummary, "Clipboard · 1 line")
+        XCTAssertEqual(inline.accessibilitySummary, "Clipboard · 1 line, under “jot idea”")
+        XCTAssertTrue(inline.destinations.isEmpty, "one site names its target in the header")
 
         let list = try XCTUnwrap(
             CaptureClipPresentation(capture: decodeFixture("clip-lines-list.json")))
-        XCTAssertEqual(list.headerText, "Clipboard · 2 lines")
+        XCTAssertEqual(list.headerText, "Clipboard · 2 lines → under “jot idea”")
         XCTAssertEqual(list.childLines, ["\t- one", "\t- two"])
         XCTAssertEqual(list.topLevelChildLines, list.childLines)
     }
@@ -44,7 +45,7 @@ final class CaptureClipPresentationTests: XCTestCase {
     func testAttachmentHeadersCountFilesAndImages() throws {
         let image = try XCTUnwrap(
             CaptureClipPresentation(capture: decodeFixture("clip-attachments-image.json")))
-        XCTAssertEqual(image.headerText, "1 image")
+        XCTAssertEqual(image.headerText, "Clipboard · 1 image → under “jot idea”")
         XCTAssertEqual(image.childLines, ["\t- ![[img/shot.png|400]]"])
         XCTAssertEqual(image.topLevelChildLines, image.childLines)
         XCTAssertEqual(
@@ -56,7 +57,7 @@ final class CaptureClipPresentationTests: XCTestCase {
 
         let mixed = try XCTUnwrap(
             CaptureClipPresentation(capture: decodeFixture("clip-attachments-mixed.json")))
-        XCTAssertEqual(mixed.headerText, "1 file · 1 image")
+        XCTAssertEqual(mixed.headerText, "Clipboard · 1 file · 1 image → under “jot idea”")
         XCTAssertEqual(
             mixed.attachmentRows.map(\.summaryText),
             ["img/shot.png · image · 70 B", "file/notes.pdf · file · 15 B"])
@@ -205,8 +206,9 @@ final class CaptureClipPresentationTests: XCTestCase {
     func testSnippetHeaderNamesTheDestination() throws {
         let heading = try XCTUnwrap(
             CaptureClipPresentation(capture: decodeFixture("clip-snippet-heading.json")))
-        XCTAssertEqual(
-            heading.headerText, "Snippet · 1 line → file/clip-20261030-091500-heading.md")
+        // The header names where the link lands; the card's own row names
+        // the snippet note.
+        XCTAssertEqual(heading.headerText, "Snippet · 1 line → under “jot idea”")
         XCTAssertEqual(heading.snippetDestination, "file/clip-20261030-091500-heading.md")
         XCTAssertEqual(heading.childLines, ["\t- [[file/clip-20261030-091500-heading]]"])
         XCTAssertEqual(heading.topLevelChildLines, heading.childLines)
@@ -280,14 +282,16 @@ final class CaptureClipPresentationTests: XCTestCase {
             CaptureClipPresentation(capture: decodeFixture("clip-not-read.json")))
         XCTAssertTrue(one.showsPlaceholder)
         XCTAssertEqual(one.placeholderText, "Clipboard not read")
-        XCTAssertEqual(one.headerText, "Clipboard")
+        XCTAssertEqual(one.headerText, "Clipboard → under “jot idea”")
         XCTAssertTrue(one.childLines.isEmpty)
-        XCTAssertEqual(one.accessibilitySummary, "Clipboard not read, 1 requested")
+        XCTAssertEqual(
+            one.accessibilitySummary, "Clipboard not read, 1 requested, under “jot idea”")
 
         let counted = try XCTUnwrap(
             CaptureClipPresentation(capture: decodeFixture("clip-not-read-count.json")))
         XCTAssertTrue(counted.showsPlaceholder)
-        XCTAssertEqual(counted.accessibilitySummary, "Clipboard not read, 3 requested")
+        XCTAssertEqual(
+            counted.accessibilitySummary, "Clipboard not read, 3 requested, under “jot idea”")
     }
 
     func testBatchItemsEachCarryTheirOwnClip() throws {
@@ -296,11 +300,40 @@ final class CaptureClipPresentationTests: XCTestCase {
         XCTAssertEqual(captures.count, 3)
 
         let presentations = captures.map(CaptureClipPresentation.init(capture:))
-        XCTAssertEqual(presentations[0]?.headerText, "Clipboard · 1 line")
+        XCTAssertEqual(presentations[0]?.headerText, "Clipboard · 1 line → under “first”")
         XCTAssertEqual(presentations[0]?.childLines, ["\t- hello-clip"])
         XCTAssertNil(presentations[1], "the middle item has no %c and no clip")
-        XCTAssertEqual(presentations[2]?.headerText, "Clipboard · 1 line")
+        XCTAssertEqual(presentations[2]?.headerText, "Clipboard · 1 line → under “third”")
         XCTAssertEqual(presentations[2]?.childLines, ["\t- hello-clip"])
+    }
+
+    func testOlderBobWithoutClipSitesKeepsTodaysHeaders() throws {
+        // An older Bob sends only the legacy `clip`: every header and
+        // VoiceOver string stays exactly as before, with no destination.
+        let inline = try XCTUnwrap(
+            CaptureClipPresentation(
+                capture: decodeFixture("clip-inline.json", dropping: ["clips", "clip_sha256"])))
+        XCTAssertEqual(inline.headerText, "Clipboard · 1 line")
+        XCTAssertEqual(inline.accessibilitySummary, "Clipboard · 1 line")
+        XCTAssertTrue(inline.destinations.isEmpty)
+
+        let image = try XCTUnwrap(
+            CaptureClipPresentation(
+                capture: decodeFixture("clip-attachments-image.json", dropping: ["clips"])))
+        XCTAssertEqual(image.headerText, "1 image")
+        XCTAssertEqual(image.accessibilitySummary, "Clipboard, 1 image")
+
+        let snippet = try XCTUnwrap(
+            CaptureClipPresentation(
+                capture: decodeFixture("clip-snippet-heading.json", dropping: ["clips"])))
+        XCTAssertEqual(
+            snippet.headerText, "Snippet · 1 line → file/clip-20261030-091500-heading.md")
+
+        let unread = try XCTUnwrap(
+            CaptureClipPresentation(
+                capture: decodeFixture("clip-not-read.json", dropping: ["clips"])))
+        XCTAssertEqual(unread.headerText, "Clipboard")
+        XCTAssertEqual(unread.accessibilitySummary, "Clipboard not read, 1 requested")
     }
 
     func testReportsClipDirectiveFollowsBobsSpans() throws {
@@ -328,13 +361,25 @@ final class CaptureClipPresentationTests: XCTestCase {
         return success
     }
 
-    private func decodeFixture(_ name: String) throws -> CaptureCommandSuccess {
+    private func decodeFixture(
+        _ name: String, dropping keys: Set<String> = []
+    ) throws -> CaptureCommandSuccess {
         let fixtures = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .appendingPathComponent("Fixtures", isDirectory: true)
         let text = try String(contentsOf: fixtures.appendingPathComponent(name), encoding: .utf8)
-        return try decodeCaptureSuccess(text)
+        guard !keys.isEmpty else {
+            return try decodeCaptureSuccess(text)
+        }
+        // Simulate an older Bob by removing additive top-level keys.
+        var object = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
+        for key in keys {
+            object.removeValue(forKey: key)
+        }
+        let data = try JSONSerialization.data(withJSONObject: object)
+        return try decodeCaptureSuccess(String(decoding: data, as: UTF8.self))
     }
 
     private func parseFixture(_ name: String) throws -> CaptureParseResponse {

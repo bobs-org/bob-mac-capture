@@ -3,15 +3,24 @@ import AppKit
 import CaptureCore
 import SwiftUI
 
-/// Hosted Clip card: one `%c` item's clipboard content beneath its preview
-/// item. Every string comes from `CaptureClipPresentation`, which itself
-/// renders only Bob's `clip` object — kind/count header, Bob's exact child
-/// lines, snippet destination, attachment summaries, and entry dividers for
-/// `%c<N>` history. `not_read` shows a quiet placeholder. Swift never reads
-/// the pasteboard here: image thumbnails and video posters decode from the
-/// `source` paths Bob already saved, using Bob's `kind` (never the
-/// extension). A missing or unreadable source keeps its summary row.
+/// Hosted Clip card: one `%c` item's clipboard provenance and media beneath
+/// its preview item. Every string comes from `CaptureClipPresentation`, which
+/// itself renders only Bob's `clip` and `clips[]` objects — a kind/count
+/// header naming Bob's target, one destination row per site when several
+/// lines carry `%c`, Bob's exact child lines unless the preview or block rows
+/// already show them in place, snippet destination, attachment summaries
+/// deduped by saved path, and entry dividers for `%c<N>` history. `not_read`
+/// shows a quiet placeholder. Swift never reads the pasteboard here: image
+/// thumbnails and video posters decode from the `source` paths Bob already
+/// saved, using Bob's `kind` (never the extension). A missing or unreadable
+/// source keeps its summary row.
 struct ClipCardView: View {
+    /// The Clip-card band behind every row a `%c` site wrote, shared by the
+    /// preview stack and the block diff card so both read as one clip.
+    static func rowWash(contrast: ColorSchemeContrast) -> Color {
+        Color.purple.opacity(contrast == .increased ? 0.24 : 0.14)
+    }
+
     let clip: CaptureClipPresentation
 
     var body: some View {
@@ -23,6 +32,12 @@ struct ClipCardView: View {
                 Text(clip.headerText)
                     .font(.caption)
                     .fontWeight(.semibold)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+            }
+            ForEach(Array(clip.destinations.enumerated()), id: \.offset) { _, destination in
+                Text(destination.text)
+                    .font(.caption)
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
             }

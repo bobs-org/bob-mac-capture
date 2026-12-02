@@ -34,7 +34,7 @@ final class CaptureClipPreviewHostedTests: XCTestCase {
         XCTAssertEqual(clip.mode, "inline")
         XCTAssertEqual(clip.lines, ["\t- hello-clip"])
         let card = try XCTUnwrap(CaptureClipPresentation(capture: success))
-        XCTAssertEqual(card.headerText, "Clipboard · 1 line")
+        XCTAssertEqual(card.headerText, "Clipboard · 1 line → under “jot idea”")
         XCTAssertEqual(card.childLines, ["\t- hello-clip"])
     }
 

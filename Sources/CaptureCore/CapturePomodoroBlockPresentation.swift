@@ -61,7 +61,7 @@ public struct CapturePomodoroBlockPresentation: Equatable, Sendable {
         }
         captionText = "\(statusText) · line \(block.line)"
         badgeText = block.created ? (dryRun ? "New" : "Created") : nil
-        rows = block.lines.map { line in
+        rows = block.lines.enumerated().map { index, line in
             let content = Self.stripped(line.text)
             let depth = min(max(line.depth, 0), Self.maxDepth)
             let isHeadline = depth == 0 && !content.isEmpty
@@ -81,6 +81,9 @@ public struct CapturePomodoroBlockPresentation: Equatable, Sendable {
                     in: line,
                     rows: keepMovingRows
                 ),
+                clip: line.clip,
+                clipRunStart: CaptureBlockDiffRow.startsClipRun(
+                    line.clip, after: index > 0 ? block.lines[index - 1].clip : nil),
                 req: line.req,
                 drawer: line.drawer
             )
@@ -99,7 +102,7 @@ public struct CapturePomodoroBlockPresentation: Equatable, Sendable {
                 if row.isKeepMoving {
                     return "added \(row.content), keep-moving offer"
                 }
-                return "added \(row.content)"
+                return "added \(row.spokenContent)"
             case .removed:
                 return "removed \(row.content)"
             case .changed:

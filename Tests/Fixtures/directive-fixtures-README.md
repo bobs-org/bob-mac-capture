@@ -13,6 +13,12 @@ built from bob-cli revision `b70a8fbffd809aed3aae33f4183de93d99ce3bf9`
 below the Mac gate (`CaptureGrammarGate.minimumRevision` 15), a bob-cli checkout without
 `e660c8d8`, or a dirty checkout.
 
+The `clip-sites-*` and `clip-block-rows` fixtures were generated whole with `bob 0.6.0`
+built from bob-cli revision `c45aaa5fe34de84b31478c3730e01fe123da1b63`. From the same
+build, the other non-history `clip-*` capture fixtures gained only Bob's additive
+`clips[]` and `clip_sha256` keys, copied verbatim; their remaining bytes keep their
+earlier generation so unrelated capability fields do not move.
+
 The `clip-history-*` fixtures retain their earlier generation from `b8688d9e`:
 their live-pasteboard validation requires a Mac and cannot be regenerated on Linux.
 
@@ -108,6 +114,10 @@ below stands for `/tmp/bob-mac-capture-directive-fixture/clipboard`.
 | `clip-attachments-mixed.json` | `capture --dry-run` | `jot idea %c` | clipboard: `CLIPBOARD_DIR/shot.png\nCLIPBOARD_DIR/notes.pdf` |
 | `clip-snippet-heading.json` | `capture --dry-run` | `jot idea %c` | clipboard: `## Heading\nbody` |
 | `clip-snippet-long.json` | `capture --dry-run` | `jot idea %c` | clipboard: `'long ' repeated 300 times` |
+| `clip-sites-lines.json` | `capture --dry-run` | `Fix issue %c\n- detail %c` | clipboard: `hello-clip` |
+| `clip-sites-image.json` | `capture --dry-run` | `Fix issue %c\n- detail %c` | clipboard: `CLIPBOARD_DIR/shot.png` |
+| `clip-sites-not-read.json` | `capture --dry-run --no-clip` | `Fix issue %c\n- detail %c3` | - |
+| `clip-block-rows.json` | `capture --dry-run` | `@dev+gap-time\n- [ ] Fix issue %c` | `dev.md` holds `- [ ] #task Gap time [created::2026-10-01] ^gap-time`; clipboard: `line a\nline b` |
 | `clip-history-one.json` | `capture --dry-run` | `jot idea %c3` | clipboard: `first newest`; history: `["first clipboard","first older clipboard","first oldest clipboard"]` |
 | `clip-history-two.json` | `capture --dry-run` | `jot idea %c3` | clipboard: `second newest`; history: `["second clipboard","second older clipboard","second oldest clipboard"]` |
 | `clip-history.json` | `capture --dry-run` | `jot idea %c3` | clipboard: `newest`; history: `["newest","older","oldest"]` |

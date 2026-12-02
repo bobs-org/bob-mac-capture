@@ -1826,6 +1826,7 @@ public final class BobProcessClient: @unchecked Sendable {
         inboxRouteCapabilityAdvertised: Bool = false,
         templateOrigin: String? = nil,
         expectPastWindows: String? = nil,
+        expectClipSHA256: String? = nil,
         mailCloseDigest: String? = nil
     ) async throws -> CaptureCommandResponse {
         let requestIdentity = identityToken
@@ -1884,6 +1885,12 @@ public final class BobProcessClient: @unchecked Sendable {
         }
         if let expectPastWindows, !expectPastWindows.isEmpty {
             arguments += ["--expect-past-windows", expectPastWindows]
+        }
+        // Bob's hidden stale-clipboard guard: the digest of the preview the
+        // user saw. Only a Bob that reported `clip_sha256` knows the flag, and
+        // only a well-formed digest is echoed back.
+        if let digest = CaptureClipSite.validDigest(expectClipSHA256) {
+            arguments += ["--expect-clip-sha256", digest]
         }
         if let moveInSelection {
             guard !moveInSelection.isEmpty else {

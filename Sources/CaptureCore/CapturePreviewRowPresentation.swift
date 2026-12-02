@@ -82,3 +82,50 @@ public struct CapturePreviewRowPresentation: Equatable, Sendable {
         return trimmed.hasPrefix("- #")
     }
 }
+
+/// Which parts of the standard preview item the batch blocks already show,
+/// built once per item so the item's verbatim stack and its Clip card agree
+/// on whether Bob's rows are on screen. `showsStack` is false when the
+/// Pomodoro or task blocks cover every preview line, the item is a created
+/// merge target, a covered sub-bullet switches to the compact header, or a
+/// task-dependency owner header stands in for the stack.
+public struct CaptureStandardPreviewCoverage: Equatable, Sendable {
+    public let covered: Bool
+    public let taskCovered: Bool
+    public let createdMergeTarget: Bool
+    public let compactSubBullet: Bool
+    public let taskDependencyCovered: Bool
+
+    public var showsStack: Bool {
+        !covered && !createdMergeTarget && !compactSubBullet && !taskDependencyCovered
+    }
+
+    public init(
+        capture: CaptureCommandSuccess,
+        blocks: [CapturePomodoroBlock],
+        taskBlocks: [CaptureTaskBlock],
+        hasSubBullet: Bool,
+        hasOwnerHeader: Bool
+    ) {
+        covered = CapturePomodoroBlockPresentation.covers(capture, blocks: blocks)
+        taskCovered = CaptureTaskBlockPresentation.covers(capture, blocks: taskBlocks)
+        createdMergeTarget = CaptureTaskBlockPresentation.isCreatedMergeTarget(
+            capture, blocks: taskBlocks)
+        compactSubBullet = taskCovered && hasSubBullet
+        taskDependencyCovered = hasOwnerHeader && taskCovered
+    }
+
+    public init(
+        capture: CaptureCommandSuccess,
+        blocks: [CapturePomodoroBlock],
+        taskBlocks: [CaptureTaskBlock]
+    ) {
+        self.init(
+            capture: capture,
+            blocks: blocks,
+            taskBlocks: taskBlocks,
+            hasSubBullet: CaptureSubBulletPresentation(capture: capture) != nil,
+            hasOwnerHeader: CaptureRelationshipPresentation(capture: capture).ownerHeader != nil
+        )
+    }
+}
