@@ -59,6 +59,116 @@ final class CaptureAgendaDayRibbonTests: XCTestCase {
         XCTAssertEqual(ribbon.accessibilityLabel, ribbon.daySpan.display.summary)
     }
 
+    func testStartNowFixtureSelectsBobStepAtInclusiveBoundary() throws {
+        let ribbon = try ribbonFixture("agenda-day-ribbon-start-now.json")
+        let projection = try XCTUnwrap(ribbon.daySpan.startNow)
+        XCTAssertEqual(projection.gesture, "=")
+        XCTAssertGreaterThanOrEqual(projection.steps.count, 2)
+        let first = try XCTUnwrap(projection.steps.first)
+        let second = try XCTUnwrap(projection.steps.dropFirst().first)
+        let asOf = try XCTUnwrap(ribbon.asOfDate)
+        let asOfMinute = try XCTUnwrap(ribbon.asOfWallMinutes)
+        let firstThrough = try XCTUnwrap(CaptureAgendaDayRibbon.minutes(first.through))
+        let boundary = asOf.addingTimeInterval(Double(firstThrough - asOfMinute) * 60)
+
+        XCTAssertEqual(ribbon.startNowStep(now: asOf), first)
+        XCTAssertEqual(ribbon.startNowStep(now: boundary), first)
+        XCTAssertEqual(ribbon.startNowStep(now: boundary.addingTimeInterval(60)), second)
+    }
+
+    func testStartNowCopyAddsBobDisplayToCompactHelpAndAccessibility() throws {
+        let ribbon = try ribbonFixture("agenda-day-ribbon-start-now.json")
+        let now = try XCTUnwrap(ribbon.asOfDate)
+        let step = try XCTUnwrap(ribbon.startNowStep(now: now))
+        let display = try XCTUnwrap(step.display)
+
+        XCTAssertEqual(
+            ribbon.compactText(now: now),
+            "\(ribbon.settledTotalsText) · = now \(try XCTUnwrap(display.adds)) → "
+                + "\(try XCTUnwrap(display.gaps))"
+        )
+        XCTAssertTrue(ribbon.helpText(now: now).contains(try XCTUnwrap(display.tooltip)))
+        XCTAssertTrue(
+            ribbon.accessibilityValue(now: now).contains(try XCTUnwrap(display.spoken))
+        )
+    }
+
+    func testStartNowFallbacksForMissingNullAndExpiredSteps() throws {
+        let oldBob = try ribbonFixture("agenda-day-ribbon-open-gap.json")
+        let oldBobNow = try XCTUnwrap(oldBob.asOfDate)
+        XCTAssertNil(oldBob.startNowStep(now: oldBobNow))
+        XCTAssertEqual(
+            oldBob.compactText(now: oldBobNow),
+            "\(oldBob.totalsText) · \(try XCTUnwrap(oldBob.daySpan.display.openHint))"
+        )
+
+        let data = try fixture("agenda-day-ribbon-start-now.json")
+        var payload = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        var span = try XCTUnwrap(payload["day_span"] as? [String: Any])
+        var startNow = try XCTUnwrap(span["start_now"] as? [String: Any])
+        var steps = try XCTUnwrap(startNow["steps"] as? [[String: Any]])
+        let last = try XCTUnwrap(steps.last)
+        let lastThrough = try XCTUnwrap(
+            CaptureAgendaDayRibbon.minutes(last["through"] as? String)
+        )
+        let asOf = try XCTUnwrap(
+            CaptureAgendaDayRibbon.parseAsOf(span["as_of"] as? String ?? "")
+        )
+        let asOfMinute = try XCTUnwrap(
+            CaptureAgendaDayRibbon.wallMinutes(fromRFC3339: span["as_of"] as? String ?? "")
+        )
+        let afterLast = asOf.addingTimeInterval(Double(lastThrough - asOfMinute + 1) * 60)
+        let snapshot = try JSONDecoder().decode(CaptureAgendaSnapshot.self, from: data)
+        let ribbon = CaptureAgendaDayRibbon(
+            daySpan: try XCTUnwrap(snapshot.daySpan),
+            snapshotDate: snapshot.date ?? ""
+        )
+        XCTAssertNil(ribbon.startNowStep(now: afterLast))
+
+        steps[0]["start"] = NSNull()
+        startNow["steps"] = steps
+        span["start_now"] = startNow
+        payload["day_span"] = span
+        let nullStartData = try JSONSerialization.data(withJSONObject: payload)
+        let nullStartSnapshot = try JSONDecoder().decode(
+            CaptureAgendaSnapshot.self,
+            from: nullStartData
+        )
+        let nullStartRibbon = CaptureAgendaDayRibbon(
+            daySpan: try XCTUnwrap(nullStartSnapshot.daySpan),
+            snapshotDate: nullStartSnapshot.date ?? ""
+        )
+        XCTAssertNil(nullStartRibbon.startNowStep(now: asOf))
+    }
+
+    func testMalformedStartNowHidesOnlyProjectionAndRunningNeverShowsIt() throws {
+        let data = try fixture("agenda-day-ribbon-start-now.json")
+        var payload = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        var span = try XCTUnwrap(payload["day_span"] as? [String: Any])
+        span["start_now"] = ["gesture": "=", "steps": "malformed"]
+        payload["day_span"] = span
+        let malformedData = try JSONSerialization.data(withJSONObject: payload)
+        let malformed = try JSONDecoder().decode(CaptureAgendaSnapshot.self, from: malformedData)
+        XCTAssertNotNil(malformed.daySpan)
+        XCTAssertNil(malformed.daySpan?.startNow)
+
+        var runningPayload = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        var runningSpan = try XCTUnwrap(runningPayload["day_span"] as? [String: Any])
+        runningSpan["state"] = "running"
+        var live = try XCTUnwrap(runningSpan["live"] as? [String: Any])
+        live["kind"] = "running"
+        runningSpan["live"] = live
+        runningPayload["day_span"] = runningSpan
+        let runningData = try JSONSerialization.data(withJSONObject: runningPayload)
+        let runningSnapshot = try JSONDecoder().decode(CaptureAgendaSnapshot.self, from: runningData)
+        let running = CaptureAgendaDayRibbon(
+            daySpan: try XCTUnwrap(runningSnapshot.daySpan),
+            snapshotDate: runningSnapshot.date ?? ""
+        )
+        XCTAssertNotNil(running.daySpan.startNow)
+        XCTAssertNil(running.startNowStep(now: try XCTUnwrap(running.asOfDate)))
+    }
+
     private func gapSegments(
         _ ribbon: CaptureAgendaDayRibbon
     ) -> [CaptureAgendaDaySpan.GapSegment] {
@@ -113,6 +223,10 @@ final class CaptureAgendaDayRibbonTests: XCTestCase {
         XCTAssertEqual(ribbon.daySpan.live?.notes, [])
         XCTAssertTrue(gapSegments(ribbon).allSatisfy { $0.notes.isEmpty })
         XCTAssertEqual(ribbon.totalsText, "Gaps 30m · 67% tracked · ┄ 40m open")
+        XCTAssertEqual(
+            ribbon.compactText(now: try XCTUnwrap(ribbon.asOfDate)),
+            "Gaps 30m · 67% tracked · ┄ 40m open · x=~0830 fills it"
+        )
     }
 
     func testZeroNotedCountAddsNothingToTotals() throws {

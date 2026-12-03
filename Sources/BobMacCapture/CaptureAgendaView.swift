@@ -166,6 +166,7 @@ struct CaptureAgendaRowsView: View {
                         chipUnit: targets[index],
                         dayRibbon: isRibbon ? presentation.dayRibbon : nil,
                         dayRibbonCompact: isCompactRibbon,
+                        dayRibbonNow: isRibbon ? presentation.ribbonNow : nil,
                         onExpand: onExpand,
                         onJoinEvent: onJoinEvent,
                         onOpenEventNote: onOpenEventNote,
@@ -656,6 +657,8 @@ struct CaptureAgendaRowView: View {
     var dayRibbon: CaptureAgendaDayRibbon? = nil
     /// True for the compact one-line text fallback.
     var dayRibbonCompact: Bool = false
+    /// Optional fixed wall clock used by render fixtures.
+    var dayRibbonNow: Date? = nil
     var onExpand: (CaptureAgendaUnitID) -> Void = { _ in }
     var onJoinEvent: (URL) -> Void = { _ in }
     var onOpenEventNote: (String?) -> Void = { _ in }
@@ -747,7 +750,11 @@ struct CaptureAgendaRowView: View {
             dailyHeadlineView
         case .dayRibbon:
             if let ribbon = dayRibbon {
-                CaptureAgendaDayRibbonView(ribbon: ribbon, isCompact: dayRibbonCompact)
+                CaptureAgendaDayRibbonView(
+                    ribbon: ribbon,
+                    isCompact: dayRibbonCompact,
+                    nowOverride: dayRibbonNow
+                )
             } else {
                 Text(row.text)
                     .font(.caption.monospacedDigit())

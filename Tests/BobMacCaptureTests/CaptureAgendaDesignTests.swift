@@ -333,6 +333,23 @@ final class CaptureAgendaDesignTests: XCTestCase {
             budget: 2_000,
             contrast: .increased
         )
+        let startNowRibbon = try agendaSnapshot("agenda-day-ribbon-start-now.json")
+        let startNowAsOf = try XCTUnwrap(
+            startNowRibbon.daySpan?.asOf.flatMap(CaptureAgendaDayRibbon.parseAsOf)
+        )
+        let startNowClock = startNowAsOf.addingTimeInterval(5 * 60)
+        try render(
+            presentation: CaptureAgendaPresentation(
+                snapshot: startNowRibbon,
+                today: startNowRibbon.date ?? "",
+                now: startNowClock,
+                ribbonNow: startNowClock,
+                locale: Locale(identifier: "en_US_POSIX")
+            ),
+            base: "agenda-day-ribbon-start-now",
+            budget: 2_000,
+            widths: [533, 760]
+        )
         let partialRibbon = try agendaSnapshot("agenda-day-ribbon-partial.json")
         try render(
             presentation: CaptureAgendaPresentation(

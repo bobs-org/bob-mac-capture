@@ -10,11 +10,14 @@ struct CaptureAgendaDayRibbonView: View {
     /// True for the one-line text fallback; false for the hero, channel,
     /// and time-axis form.
     let isCompact: Bool
+    /// Render fixtures can pin the live wall clock; the app leaves this
+    /// nil and reads `Date()` as the minute timeline advances.
+    var nowOverride: Date? = nil
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var colorContrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var now: Date { Date() }
+    private var now: Date { nowOverride ?? Date() }
 
     var body: some View {
         Group {
@@ -27,8 +30,8 @@ struct CaptureAgendaDayRibbonView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(ribbon.accessibilityLabel)
         .accessibilityValue(ribbon.accessibilityValue(now: now))
-        .accessibilityHint(ribbon.helpText)
-        .help(ribbon.helpText)
+        .accessibilityHint(ribbon.helpText(now: now))
+        .help(ribbon.helpText(now: now))
         .animation(.none, value: ribbon.advancedLiveMinutes(now: now))
         .transaction { transaction in
             if reduceMotion {
@@ -48,11 +51,7 @@ struct CaptureAgendaDayRibbonView: View {
     }
 
     private var compactText: String {
-        var text = ribbon.totalsText
-        if let hint = ribbon.daySpan.display.openHint, !hint.isEmpty {
-            text += " · \(hint)"
-        }
-        return text
+        ribbon.compactText(now: now)
     }
 
     private var fullView: some View {
@@ -77,6 +76,34 @@ struct CaptureAgendaDayRibbonView: View {
 
     private var heroLine: some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
+            settledHero
+            Spacer(minLength: 4)
+            if let step = ribbon.startNowStep(now: now) {
+                ViewThatFits(in: .horizontal) {
+                    startNowProjection(step, showHint: true, showNow: true)
+                    startNowProjection(step, showHint: false, showNow: true)
+                    startNowProjection(step, showHint: false, showNow: false)
+                }
+                .fixedSize(horizontal: true, vertical: false)
+            } else if ribbon.daySpan.live?.kind == .openGap {
+                Text("┄ \(ribbon.daySpan.display.open) open")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                if let hint = ribbon.daySpan.display.openHint, !hint.isEmpty {
+                    Text(hint)
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+            }
+        }
+        .lineLimit(1)
+        .accessibilityHidden(true)
+    }
+
+    private var settledHero: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
             Text("Gaps")
                 .font(.caption.weight(.medium))
                 .foregroundStyle(.secondary)
@@ -98,22 +125,43 @@ struct CaptureAgendaDayRibbonView: View {
                     .font(.caption)
                     .foregroundStyle(.tertiary)
             }
-            Spacer(minLength: 4)
-            if ribbon.daySpan.live?.kind == .openGap {
-                Text("┄ \(ribbon.daySpan.display.open) open")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                if let hint = ribbon.daySpan.display.openHint, !hint.isEmpty {
-                    Text(hint)
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                }
-            }
         }
         .lineLimit(1)
-        .accessibilityHidden(true)
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private func startNowProjection(
+        _ step: CaptureAgendaDaySpan.StartNow.Step,
+        showHint: Bool,
+        showNow: Bool
+    ) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text("=")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(CaptureEditorPalette.color(for: .pomodoroStart))
+            if showNow {
+                Text("now")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Text(step.display?.adds ?? "")
+                .font(.caption.weight(.semibold).monospacedDigit())
+                .foregroundStyle(.primary)
+            Text("→ \(step.display?.gaps ?? "")")
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+            if showHint,
+               let hint = ribbon.daySpan.display.openHint,
+               !hint.isEmpty
+            {
+                Text("· \(hint)")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+        }
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     private func drawTrack(in context: inout GraphicsContext, size: CGSize) {

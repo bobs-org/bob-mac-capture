@@ -427,6 +427,108 @@ public struct CaptureAgendaDaySpan: Decodable, Equatable, Sendable {
         }
     }
 
+    /// Bob's writer-exact projection for a bare `=` while today's gap
+    /// is open. Its nested display strings stay Bob-owned; the client
+    /// only selects the row that applies to the live wall minute.
+    public struct StartNow: Decodable, Equatable, Sendable {
+        public struct Step: Decodable, Equatable, Sendable {
+            public struct Display: Decodable, Equatable, Sendable {
+                public let adds: String?
+                public let gaps: String?
+                public let tooltip: String?
+                public let spoken: String?
+
+                public init(
+                    adds: String? = nil,
+                    gaps: String? = nil,
+                    tooltip: String? = nil,
+                    spoken: String? = nil
+                ) {
+                    self.adds = adds
+                    self.gaps = gaps
+                    self.tooltip = tooltip
+                    self.spoken = spoken
+                }
+
+                public init(from decoder: Decoder) throws {
+                    let container = try decoder.container(keyedBy: CodingKeys.self)
+                    adds = try container.decodeIfPresent(String.self, forKey: .adds)
+                    gaps = try container.decodeIfPresent(String.self, forKey: .gaps)
+                    tooltip = try container.decodeIfPresent(String.self, forKey: .tooltip)
+                    spoken = try container.decodeIfPresent(String.self, forKey: .spoken)
+                }
+
+                private enum CodingKeys: String, CodingKey {
+                    case adds
+                    case gaps
+                    case tooltip
+                    case spoken
+                }
+            }
+
+            public let through: String?
+            public let start: String?
+            public let from: String?
+            public let addsMinutes: Int?
+            public let gapsMinutes: Int?
+            public let display: Display?
+
+            public init(
+                through: String? = nil,
+                start: String? = nil,
+                from: String? = nil,
+                addsMinutes: Int? = nil,
+                gapsMinutes: Int? = nil,
+                display: Display? = nil
+            ) {
+                self.through = through
+                self.start = start
+                self.from = from
+                self.addsMinutes = addsMinutes
+                self.gapsMinutes = gapsMinutes
+                self.display = display
+            }
+
+            public init(from decoder: Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                through = try container.decodeIfPresent(String.self, forKey: .through)
+                start = try container.decodeIfPresent(String.self, forKey: .start)
+                from = try container.decodeIfPresent(String.self, forKey: .from)
+                addsMinutes = try container.decodeIfPresent(Int.self, forKey: .addsMinutes)
+                gapsMinutes = try container.decodeIfPresent(Int.self, forKey: .gapsMinutes)
+                display = try container.decodeIfPresent(Display.self, forKey: .display)
+            }
+
+            private enum CodingKeys: String, CodingKey {
+                case through
+                case start
+                case from
+                case addsMinutes = "adds_minutes"
+                case gapsMinutes = "gaps_minutes"
+                case display
+            }
+        }
+
+        public let gesture: String?
+        public let steps: [Step]
+
+        public init(gesture: String? = nil, steps: [Step] = []) {
+            self.gesture = gesture
+            self.steps = steps
+        }
+
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            gesture = try container.decodeIfPresent(String.self, forKey: .gesture)
+            steps = try container.decodeIfPresent([Step].self, forKey: .steps) ?? []
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case gesture
+            case steps
+        }
+    }
+
     public struct Warning: Decodable, Equatable, Sendable {
         public let code: String
         public let line: Int?
@@ -466,6 +568,7 @@ public struct CaptureAgendaDaySpan: Decodable, Equatable, Sendable {
     public let live: Live?
     public let display: Display
     public let warnings: [Warning]
+    public let startNow: StartNow?
 
     public init(
         version: Int = 0,
@@ -481,7 +584,8 @@ public struct CaptureAgendaDaySpan: Decodable, Equatable, Sendable {
         segments: [Segment] = [],
         live: Live? = nil,
         display: Display = Display(),
-        warnings: [Warning] = []
+        warnings: [Warning] = [],
+        startNow: StartNow? = nil
     ) {
         self.version = version
         self.date = date
@@ -497,6 +601,7 @@ public struct CaptureAgendaDaySpan: Decodable, Equatable, Sendable {
         self.live = live
         self.display = display
         self.warnings = warnings
+        self.startNow = startNow
     }
 
     public init(from decoder: Decoder) throws {
@@ -517,6 +622,9 @@ public struct CaptureAgendaDaySpan: Decodable, Equatable, Sendable {
         live = try container.decodeIfPresent(Live.self, forKey: .live)
         display = try container.decodeIfPresent(Display.self, forKey: .display) ?? Display()
         warnings = try container.decodeIfPresent([Warning].self, forKey: .warnings) ?? []
+        // A malformed additive projection must not hide the supported
+        // day ribbon that older Bob versions already provide.
+        startNow = (try? container.decodeIfPresent(StartNow.self, forKey: .startNow)) ?? nil
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -534,6 +642,7 @@ public struct CaptureAgendaDaySpan: Decodable, Equatable, Sendable {
         case live
         case display
         case warnings
+        case startNow = "start_now"
     }
 
     /// Only schema 1 carries the supported contract.
@@ -729,6 +838,20 @@ public struct CaptureAgendaDayRibbon: Equatable, Sendable {
     /// count as tracked; they are not gaps. An open gap never joins the
     /// settled gap minutes or coverage.
     public var totalsText: String {
+        var parts = settledTotalsParts
+        if let live = daySpan.live, live.kind == .openGap {
+            parts.append("┄ \(daySpan.display.open) open")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    /// The settled left side of the hero line, without its older-Bob
+    /// open-gap fallback.
+    public var settledTotalsText: String {
+        settledTotalsParts.joined(separator: " · ")
+    }
+
+    private var settledTotalsParts: [String] {
         var parts = ["Gaps \(daySpan.display.gaps)"]
         if isPartial {
             parts.append("◆")
@@ -738,10 +861,60 @@ public struct CaptureAgendaDayRibbon: Equatable, Sendable {
         if let noted = daySpan.gapNotes?.noted, noted > 0 {
             parts.append("◦ \(noted) noted")
         }
-        if let live = daySpan.live, live.kind == .openGap {
-            parts.append("┄ \(daySpan.display.open) open")
+        return parts
+    }
+
+    /// Bob's step that applies to the current wall minute. Selection
+    /// advances from Bob's `as_of` just like the live edge; it never
+    /// computes a start time or Gap Time value.
+    public func startNowStep(now: Date) -> CaptureAgendaDaySpan.StartNow.Step? {
+        guard
+            daySpan.state == .openGap,
+            daySpan.live?.kind == .openGap,
+            let projection = daySpan.startNow,
+            projection.gesture == "=",
+            let liveMinute = liveEdgeMinutes(now: now)
+        else {
+            return nil
         }
-        return parts.joined(separator: " · ")
+
+        guard
+            let step = projection.steps.first(where: { step in
+                guard let through = Self.minutes(step.through) else {
+                    return false
+                }
+                return through >= liveMinute
+            }),
+            let start = step.start,
+            Self.minutes(start) != nil,
+            let display = step.display,
+            let adds = display.adds,
+            !adds.isEmpty,
+            let gaps = display.gaps,
+            !gaps.isEmpty,
+            let tooltip = display.tooltip,
+            !tooltip.isEmpty,
+            let spoken = display.spoken,
+            !spoken.isEmpty
+        else {
+            return nil
+        }
+
+        return step
+    }
+
+    /// Compact ribbon copy. When Bob supplies an applicable step, it
+    /// replaces the older-Bob open-gap text; otherwise that text stays
+    /// byte-for-byte unchanged.
+    public func compactText(now: Date) -> String {
+        if let step = startNowStep(now: now), let display = step.display {
+            return "\(settledTotalsText) · = now \(display.adds ?? "") → \(display.gaps ?? "")"
+        }
+        var text = totalsText
+        if let hint = daySpan.display.openHint, !hint.isEmpty {
+            text += " · \(hint)"
+        }
+        return text
     }
 
     /// Stable accessibility label: exactly Bob's `display.summary`.
@@ -758,7 +931,14 @@ public struct CaptureAgendaDayRibbon: Equatable, Sendable {
             case .running:
                 return "Running \(minutes) minutes"
             case .openGap:
-                return "Open gap \(minutes) minutes"
+                let value = "Open gap \(minutes) minutes"
+                guard
+                    let step = startNowStep(now: now),
+                    let spoken = step.display?.spoken
+                else {
+                    return value
+                }
+                return "\(value). \(spoken)"
             case .other:
                 return "\(minutes) minutes"
             }
@@ -768,13 +948,30 @@ public struct CaptureAgendaDayRibbon: Equatable, Sendable {
 
     /// Non-color clock/gap descriptions for help text.
     public var helpText: String {
+        helpText(projection: nil)
+    }
+
+    /// Help text for the live minute. The projection tooltip is appended
+    /// only while its Bob-authored step applies.
+    public func helpText(now: Date) -> String {
+        helpText(projection: startNowStep(now: now))
+    }
+
+    private func helpText(projection: CaptureAgendaDaySpan.StartNow.Step?) -> String {
         var parts: [String] = []
         if let span = daySpan.span {
             parts.append("Day span \(span.start) to \(span.end).")
         }
-        parts.append(totalsText + ".")
-        if let hint = daySpan.display.openHint {
-            parts.append(hint + ".")
+        if let projection, let display = projection.display {
+            parts.append(settledTotalsText + ".")
+            if let tooltip = display.tooltip, !tooltip.isEmpty {
+                parts.append(tooltip + ".")
+            }
+        } else {
+            parts.append(totalsText + ".")
+            if let hint = daySpan.display.openHint {
+                parts.append(hint + ".")
+            }
         }
         if !daySpan.warnings.isEmpty {
             parts.append(daySpan.warnings.map(\.message).joined(separator: " "))

@@ -66,6 +66,13 @@ Bob's settled total (`Gaps 1h 35m`), followed by tracked coverage and the
 number of noted gaps. Partial quality replaces coverage with the orange
 diamond. While a gap is open, the right side keeps the neutral `┄ 23m open`
 fallback and Bob's `display.open_hint`; the live gap never turns orange.
+When Bob supplies `day_span.start_now`, that right side shows the bare-start
+cost, such as `= now +27m → 2h 02m`. The app selects the first step whose
+`through` minute covers the live wall minute; Bob remains the source of the
+start and Gap Time values. The full row's `ViewThatFits` ladder drops the fill
+hint, then `now`; the compact row omits the hint. Help includes Bob's tooltip
+and the accessibility value includes Bob's spoken step. A missing, malformed,
+refused, or expired step keeps the older-Bob open-gap fallback.
 Settled totals always come from Bob's `display`; the open gap extends beyond
 the settled span and never joins settled minutes or coverage. Live minutes
 and the live edge advance one whole minute at a time from Bob's offset-aware

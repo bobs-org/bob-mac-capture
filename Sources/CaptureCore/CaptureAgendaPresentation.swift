@@ -402,6 +402,9 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
     /// Compact one-line text fallback, kept through later folds once
     /// the full form exceeds the budget.
     public let dayRibbonCompactRow: CaptureAgendaRow?
+    /// Optional fixed clock for deterministic ribbon render fixtures.
+    /// Live app rows leave this nil and read the wall clock while ticking.
+    public let ribbonNow: Date?
     /// True while a present, same-day, valid live running/open-gap
     /// ribbon should tick each minute.
     public let dayRibbonNeedsTick: Bool
@@ -466,11 +469,13 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
         snapshot: CaptureAgendaSnapshot,
         today: String,
         now: Date? = nil,
+        ribbonNow: Date? = nil,
         locale: Locale = Locale.current,
         isStale: Bool = false,
         walks: WalkAttentionSnapshot? = nil
     ) {
         self.isStale = isStale
+        self.ribbonNow = ribbonNow
         walkMarks = Self.makeWalkMarks(walks: walks, today: today)
         summaryText = CaptureAgendaClock.summaryText(
             count: snapshot.completedSummary.count,
@@ -522,7 +527,7 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
             let ribbon = CaptureAgendaDayRibbon(daySpan: span, snapshotDate: snapshotDate)
             dayRibbon = ribbon
             dayRibbonRow = Self.makeDayRibbonRow(ribbon)
-            dayRibbonCompactRow = Self.makeDayRibbonCompactRow(ribbon)
+            dayRibbonCompactRow = Self.makeDayRibbonCompactRow(ribbon, now: now ?? Date())
             dayRibbonNeedsTick = ribbon.needsTick(today: today, now: now ?? Date())
         } else {
             dayRibbon = nil
@@ -632,6 +637,7 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
             dayRibbon: nil,
             dayRibbonRow: nil,
             dayRibbonCompactRow: nil,
+            ribbonNow: nil,
             dayRibbonNeedsTick: false,
             summaryText: nil,
             isStale: false,
@@ -652,6 +658,7 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
         dayRibbon: CaptureAgendaDayRibbon? = nil,
         dayRibbonRow: CaptureAgendaRow? = nil,
         dayRibbonCompactRow: CaptureAgendaRow? = nil,
+        ribbonNow: Date? = nil,
         dayRibbonNeedsTick: Bool = false,
         summaryText: String?,
         isStale: Bool,
@@ -672,6 +679,7 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
         self.dayRibbon = dayRibbon
         self.dayRibbonRow = dayRibbonRow
         self.dayRibbonCompactRow = dayRibbonCompactRow
+        self.ribbonNow = ribbonNow
         self.dayRibbonNeedsTick = dayRibbonNeedsTick
         self.summaryText = summaryText
         self.isStale = isStale
@@ -812,10 +820,13 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
 
     /// The compact one-line text fallback, kept through later folds
     /// once the full form exceeds the budget.
-    static func makeDayRibbonCompactRow(_ ribbon: CaptureAgendaDayRibbon) -> CaptureAgendaRow {
+    static func makeDayRibbonCompactRow(
+        _ ribbon: CaptureAgendaDayRibbon,
+        now: Date
+    ) -> CaptureAgendaRow {
         CaptureAgendaRow(
             kind: .dayRibbon,
-            text: ribbon.totalsText,
+            text: ribbon.compactText(now: now),
             depth: 0,
             lineLimit: 1,
             accessibilityLabel: ribbon.accessibilityLabel,
