@@ -265,6 +265,7 @@ final class CaptureCaretGotoBrowsePanelTests: XCTestCase {
             completeFixture: "block-id-goto-empty.json"
         )
         await waitUntil { model.pickerVisible }
+        await model.waitForPickerPresentationForTests()
 
         let presentation = try XCTUnwrap(model.pickerPresentation)
         XCTAssertEqual(presentation.sections.map { $0.title }, ["Go To · bob.md"])

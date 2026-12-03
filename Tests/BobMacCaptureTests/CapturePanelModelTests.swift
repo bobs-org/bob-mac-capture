@@ -2131,6 +2131,7 @@ final class CapturePanelModelTests: XCTestCase {
         model.plainDraft = "Follow up @file^"
         model.editorTextDidChange(cursorUTF8Offset: 16)
         await waitUntil { model.pickerVisible }
+        await model.waitForPickerPresentationForTests()
 
         XCTAssertNil(model.completionResponse)
         XCTAssertFalse(model.completionVisible)
@@ -2181,6 +2182,7 @@ final class CapturePanelModelTests: XCTestCase {
         model.plainDraft = "Finish it @cash^goog-exit@\n- Draft the memo :"
         model.editorTextDidChange(cursorUTF8Offset: 45)
         await waitUntil { model.pickerVisible }
+        await model.waitForPickerPresentationForTests()
 
         guard case .blockID(let context) = model.picker?.source else {
             XCTFail("expected a block-ID picker source")
