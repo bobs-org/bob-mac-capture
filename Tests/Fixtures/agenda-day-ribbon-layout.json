@@ -1,0 +1,58 @@
+{
+  "completed_summary": {"count": 0, "minutes": 0},
+  "count": 0,
+  "date": "2026-08-28",
+  "day_file": "/Users/test/bob/vault/2026/20260828.md",
+  "ok": true,
+  "pomodoros": [],
+  "relative_day_file": "2026/20260828.md",
+  "schema_version": 1,
+  "warnings": [],
+  "day_span": {
+    "as_of": "2026-08-28T09:10:00+00:00",
+    "coverage_bp": 6452,
+    "date": "2026-08-28",
+    "display": {
+      "coverage": "65%",
+      "gaps": "55m",
+      "open": "10m",
+      "open_hint": "x=~0845 fills it",
+      "span": "2h 35m",
+      "summary": "Day span 06:25 to 09:00, 2 hours 35 minutes: 1 hour 40 minutes tracked, 65 percent; 55 minutes in 3 gaps; open gap 10 minutes since 09:00; 2 gaps noted.",
+      "tracked": "1h 40m"
+    },
+    "gap_notes": {
+      "display": {"summary": "◦ 2 of 3 noted · 40m of 55m"},
+      "noted": 2,
+      "noted_minutes": 40,
+      "noteworthy": 3,
+      "threshold_minutes": 15
+    },
+    "gaps": {"count": 3, "minutes": 55, "numbered": 3},
+    "live": {
+      "fill": "x=~0845",
+      "kind": "open_gap",
+      "minutes": 10,
+      "since": "09:00",
+      "notes": [
+        {"at": "09:00", "text": "mail", "line": 17, "start": "09:00", "end": "09:10", "minutes": 10}
+      ]
+    },
+    "quality": "ok",
+    "segments": [
+      {"clock": "worked", "end": "06:50", "hue": "aqua", "kind": "session", "line": 3, "minutes": 25, "name": "SETUP", "start": "06:25"},
+      {"clock": "worked", "end": "07:00", "hue": "blue", "kind": "session", "line": 4, "minutes": 10, "name": "NOTES", "start": "06:50"},
+      {"end": "07:25", "fill": "x=~0650", "kind": "gap", "labelled": true, "minutes": 25, "notes": [{"at": "07:00", "text": "email", "line": 8, "start": "07:00", "end": "07:25", "minutes": 25}], "rank": 1, "segment": "~2", "start": "07:00"},
+      {"clock": "off_clock", "end": "07:45", "hue": "magenta", "kind": "session", "line": 9, "minutes": 20, "name": "WALK", "start": "07:25"},
+      {"end": "08:00", "fill": "x=~0745", "kind": "gap", "labelled": true, "minutes": 15, "rank": 2, "segment": "~3", "start": "07:45"},
+      {"clock": "worked", "end": "08:30", "hue": "aqua", "kind": "session", "line": 11, "minutes": 30, "name": "WRITE", "start": "08:00"},
+      {"end": "08:45", "fill": "x=~0830", "kind": "gap", "labelled": true, "minutes": 15, "notes": [{"at": "08:30", "text": "walk", "line": 14, "start": "08:30", "end": "08:45", "minutes": 15}], "rank": 3, "segment": "~4", "start": "08:30"},
+      {"clock": "worked", "end": "09:00", "hue": "blue", "kind": "session", "line": 15, "minutes": 15, "name": "REVIEW", "start": "08:45"}
+    ],
+    "span": {"end": "09:00", "minutes": 155, "start": "06:25"},
+    "state": "open_gap",
+    "tracked": {"minutes": 100, "off_clock": 20, "overlap": 0, "worked": 80},
+    "version": 1,
+    "warnings": []
+  }
+}

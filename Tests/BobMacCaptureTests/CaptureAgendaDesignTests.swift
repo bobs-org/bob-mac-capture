@@ -278,9 +278,9 @@ final class CaptureAgendaDesignTests: XCTestCase {
         )
 
         // Day ribbon states with pinned clocks: running, open-gap, and
-        // partial all paint from the same-day fixtures. The compact base
-        // forces the one-line ribbon before the fold ladder; the
-        // high-contrast open-gap render covers the tinted live number.
+        // partial all paint from same-day fixtures. The layout fixture
+        // combines touching sessions, off-clock time, three labelled gaps,
+        // a noted label, and the narrow panel width.
         let ribbonClock = Calendar.current.date(
             from: DateComponents(
                 year: 2_026,
@@ -344,6 +344,30 @@ final class CaptureAgendaDesignTests: XCTestCase {
             base: "agenda-day-ribbon-partial",
             budget: 2_000
         )
+        let layoutRibbon = try agendaSnapshot("agenda-day-ribbon-layout.json")
+        let layoutPresentation = CaptureAgendaPresentation(
+            snapshot: layoutRibbon,
+            today: layoutRibbon.date ?? "",
+            now: ribbonClock,
+            locale: Locale(identifier: "en_US_POSIX")
+        )
+        try render(
+            presentation: layoutPresentation,
+            base: "agenda-day-ribbon-layout",
+            budget: 2_000
+        )
+        try render(
+            presentation: layoutPresentation,
+            base: "agenda-day-ribbon-layout-high-contrast",
+            budget: 2_000,
+            contrast: .increased
+        )
+        try render(
+            presentation: layoutPresentation,
+            base: "agenda-day-ribbon-layout-narrow-533",
+            budget: 533,
+            widths: [533]
+        )
         // Reduce Motion only sets transaction.disablesAnimations in the
         // ribbon view, which static render fixtures cannot observe
         // (accessibilityReduceMotion is a get-only environment value),
@@ -355,9 +379,10 @@ final class CaptureAgendaDesignTests: XCTestCase {
         base: String,
         budget: Double,
         expanded: Set<CaptureAgendaUnitID> = [],
-        contrast: ColorSchemeContrast = .standard
+        contrast: ColorSchemeContrast = .standard,
+        widths: [CGFloat] = [760, 620]
     ) throws {
-        for width in [760, 620] as [CGFloat] {
+        for width in widths {
             let rowsWidth = width - 36
                 - 2 * CGFloat(CaptureAgendaLayoutMetrics.panePadding)
             let measurer = CaptureAgendaRowMeasurer()

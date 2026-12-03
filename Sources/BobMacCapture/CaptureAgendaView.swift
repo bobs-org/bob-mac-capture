@@ -1399,18 +1399,6 @@ struct CaptureAgendaRowView: View {
                     .frame(height: 2)
                     .offset(y: 10)
                 if let rail = row.calendarRail {
-                    ForEach(Array(rail.ticks.enumerated()), id: \.offset) { _, tick in
-                        let x = railX(tick.position, width: width)
-                        Text(tick.label)
-                            .font(.system(size: 7, weight: .regular, design: .monospaced))
-                            .foregroundStyle(.tertiary)
-                            .fixedSize()
-                            .position(x: x, y: 3.5)
-                        Rectangle()
-                            .fill(Color.secondary.opacity(0.45))
-                            .frame(width: 1, height: 4)
-                            .position(x: x, y: 10)
-                    }
                     ForEach(Array(rail.events.enumerated()), id: \.offset) { _, event in
                         if let leading = event.leadingWing, leading.end - leading.start > 0.004
                         {
@@ -1423,17 +1411,6 @@ struct CaptureAgendaRowView: View {
                             railWingView(trailing, event: event, width: width)
                         }
                     }
-                    if let gap = rail.firstGap, gap.end - gap.start > 0.08 {
-                        Text("\(gap.minutes)m")
-                            .font(.system(size: 8, weight: .medium, design: .monospaced))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .fixedSize()
-                            .position(
-                                x: railX((gap.start + gap.end) / 2, width: width),
-                                y: 8
-                            )
-                    }
                     if let session = rail.runningSession {
                         RoundedRectangle(cornerRadius: 1)
                             .fill(CaptureEditorPalette.color(for: .pomodoroStart))
@@ -1443,6 +1420,90 @@ struct CaptureAgendaRowView: View {
                                 y: 14
                             )
                     }
+                    Canvas { context, size in
+                        let measuringContext = context
+                        var candidates: [TimelineLabelLayout.Input] = rail.ticks.enumerated().map {
+                            index, tick in
+                            let text = Text(tick.label)
+                                .font(.system(size: 7, weight: .regular, design: .monospaced))
+                                .foregroundColor(Color(nsColor: .tertiaryLabelColor))
+                            let measured = measuringContext.resolve(text).measure(
+                                in: CGSize(width: size.width, height: size.height)
+                            )
+                            return TimelineLabelLayout.Input(
+                                id: "tick-\(index)",
+                                text: tick.label,
+                                centerX: EventTimeRailGeometry.x(
+                                    tick.position,
+                                    totalWidth: Double(size.width)
+                                ),
+                                width: Double(measured.width),
+                                priority: 20,
+                                edgeAlignment: tick.position <= 0
+                                    ? .leading
+                                    : (tick.position >= 1 ? .trailing : .center)
+                            )
+                        }
+                        if let gap = rail.firstGap, gap.end - gap.start > 0.08 {
+                            let text = "\(gap.minutes)m"
+                            let measured = measuringContext.resolve(
+                                Text(text)
+                                    .font(.system(size: 8, weight: .medium, design: .monospaced))
+                                    .foregroundColor(.secondary)
+                            ).measure(in: CGSize(width: size.width, height: size.height))
+                            candidates.append(
+                                TimelineLabelLayout.Input(
+                                    id: "free-gap",
+                                    text: text,
+                                    centerX: EventTimeRailGeometry.x(
+                                        (gap.start + gap.end) / 2,
+                                        totalWidth: Double(size.width)
+                                    ),
+                                    width: Double(measured.width),
+                                    priority: 1_000
+                                )
+                            )
+                        }
+                        let placements = TimelineLabelLayout.layout(
+                            candidates,
+                            width: Double(size.width),
+                            spacing: 6
+                        )
+                        for tick in rail.ticks {
+                            let x = EventTimeRailGeometry.x(
+                                tick.position,
+                                totalWidth: Double(size.width)
+                            )
+                            context.fill(
+                                Path(CGRect(x: x - 0.5, y: 8, width: 1, height: 4)),
+                                with: .color(Color.secondary.opacity(0.45))
+                            )
+                        }
+                        for placement in placements {
+                            let isGap = placement.id == "free-gap"
+                            let text = Text(placement.text)
+                                .font(
+                                    .system(
+                                        size: isGap ? 8 : 7,
+                                        weight: isGap ? .medium : .regular,
+                                        design: .monospaced
+                                    )
+                                )
+                                .foregroundColor(
+                                    Color(
+                                        nsColor: isGap
+                                            ? .secondaryLabelColor
+                                            : .tertiaryLabelColor
+                                    )
+                                )
+                            context.draw(
+                                context.resolve(text),
+                                at: CGPoint(x: placement.x, y: 0),
+                                anchor: .topLeading
+                            )
+                        }
+                    }
+                    .accessibilityHidden(true)
                     Rectangle()
                         .fill(Color.primary.opacity(0.8))
                         .frame(

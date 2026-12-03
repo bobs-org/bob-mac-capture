@@ -729,30 +729,19 @@ public struct CaptureAgendaDayRibbon: Equatable, Sendable {
     /// count as tracked; they are not gaps. An open gap never joins the
     /// settled gap minutes or coverage.
     public var totalsText: String {
-        let gapsText = "\(daySpan.display.gaps) gaps"
-        let base: String
+        var parts = ["Gaps \(daySpan.display.gaps)"]
         if isPartial {
-            base = "◆ · \(gapsText)"
+            parts.append("◆")
         } else {
-            base = "\(daySpan.display.coverage) · \(gapsText)"
+            parts.append("\(daySpan.display.coverage) tracked")
         }
-        var text = base
         if let noted = daySpan.gapNotes?.noted, noted > 0 {
-            text += " · ◦ \(noted) noted"
+            parts.append("◦ \(noted) noted")
         }
         if let live = daySpan.live, live.kind == .openGap {
-            text += " · ┄ \(daySpan.display.open) open"
+            parts.append("┄ \(daySpan.display.open) open")
         }
-        return text
-    }
-
-    /// Whether the live open number warms to orange (15+ minutes).
-    public var isOpenTinted: Bool {
-        guard let live = daySpan.live, live.kind == .openGap else {
-            return false
-        }
-        let advanced = advancedLiveMinutes(now: Date())
-        return advanced >= 15
+        return parts.joined(separator: " · ")
     }
 
     /// Stable accessibility label: exactly Bob's `display.summary`.

@@ -61,37 +61,42 @@ same-day marks; Settings reports the error. Older Bob versions without `walks` s
 no marks and report "Upgrade bob for walk marks" in Settings.
 
 Directly under `Today` sits the Gap Time day ribbon when bob supplies a
-supported same-day `day_span` block with a span: settled coverage and gap
-totals with a live edge and Bob's fill hint, immediately beneath Today. The
-full form shows start/end labels, right-aligned totals, and a 16-point
-track; the compact form is one text line. Full is `37% · 6h 00m gaps`,
-adding `· ┄ 35m open` only for `live.kind == open_gap`, with Bob's
-`display.open_hint` appended when supplied. Partial quality replaces the
-coverage portion with an orange `◆` attention indicator. Settled totals
-always come from Bob's `display`; the open gap extends beyond the settled
-span and never joins settled minutes or coverage. Live minutes and the
-live edge advance one whole minute at a time from Bob's offset-aware
-`as_of`; a backward clock never retracts below the snapshot, and
-yesterday's row hides on rollover. Missing span, `not_started`, `none`,
-missing/null `day_span`, and unsupported block versions draw no row.
-Unknown states decode neutrally without a live state. The ribbon shows
-even with no open groups, stays fixed after title and before headline,
-never joins group folds, and tries its compact form before the existing
-group/Calendar/Later-today fold ladder. It ticks each minute only for a
-present, same-day, valid live running/open-gap ribbon, without rereading
+supported same-day `day_span` block with a span. Its hero line leads with
+Bob's settled total (`Gaps 1h 35m`), followed by tracked coverage and the
+number of noted gaps. Partial quality replaces coverage with the orange
+diamond. While a gap is open, the right side keeps the neutral `┄ 23m open`
+fallback and Bob's `display.open_hint`; the live gap never turns orange.
+Settled totals always come from Bob's `display`; the open gap extends beyond
+the settled span and never joins settled minutes or coverage. Live minutes
+and the live edge advance one whole minute at a time from Bob's offset-aware
+`as_of`; a backward clock never retracts below the snapshot, and yesterday's
+row hides on rollover. Missing span, `not_started`, `none`, missing/null
+`day_span`, and unsupported block versions draw no row. Unknown states
+decode neutrally without a live state.
+
+The full form uses a recessed channel: session fills make gaps visible as
+unfilled stretches, and a fine seam separates touching sessions. Worked
+sessions use Bob's theme hue, off-clock sessions have a low-opacity fill and
+dashed inset outline, and a running session uses the Now color. Bob-labelled
+gaps carry duration labels inside the channel only when the measured label
+fits. Hollow 5-point rings mark the slices Bob assigns to gap notes; a ring
+moves to the leading side of a colliding label when it fits, otherwise the
+label takes priority. The open tail is accent-tinted and dashed through the
+live edge, with a now marker and an hour axis beneath it. Edge labels align
+inward, and the shared timeline layout hides hour labels that would overlap
+an edge label or a neighbor. The compact form summarizes the same settled
+totals on one line.
+
+The ribbon shows even with no open groups, stays fixed after title and before
+headline, never joins group folds, and tries its compact form before the
+existing group/Calendar/Later-today fold ladder. It ticks each minute only
+for a present, same-day, valid live running/open-gap ribbon, without rereading
 the vault or requesting Bob. Warnings surface through help and
 accessibility; the row is one accessibility element labelled exactly with
-Bob's `display.summary`, with advancing live minutes in its value. Worked
-beads use theme colors, off-clock beads keep a dashed outline, running
-beads use Now pink preserving that distinction, and only Bob-labelled gaps
-at least 44 points wide carry duration text. A noted gap wears a 4.5-point
-hollow ring threaded on its line, one centred on each slice of the gap that
-Bob's `notes` assigns, drawn only where that slice is at least 6 points
-wide; the open thread's latest slice follows the live edge. The compact
-totals append `· ◦ N noted` from Bob's `gap_notes.noted` when nonzero. An
-older bob without `day_span` draws no ribbon; Gap Time records absence of
-sessions, not idleness, and hints and rings are read-only, with no clicks or
-copy actions.
+Bob's `display.summary`, with advancing live minutes in its value. An older
+bob without `day_span` draws no ribbon; Gap Time records absence of sessions,
+not idleness, and hints and rings are read-only, with no clicks or copy
+actions.
 
 Below the ribbon sits today's Daily Headline when bob supplies one: a
 small-caps `HEADLINE` label leads the headline — the same word as the daily

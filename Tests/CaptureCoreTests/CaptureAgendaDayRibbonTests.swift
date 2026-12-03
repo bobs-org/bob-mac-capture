@@ -53,7 +53,7 @@ final class CaptureAgendaDayRibbonTests: XCTestCase {
 
     func testOpenGapTotalsAndHint() throws {
         let ribbon = try ribbonFixture("agenda-day-ribbon-open-gap.json")
-        XCTAssertTrue(ribbon.totalsText.contains("gaps"))
+        XCTAssertTrue(ribbon.totalsText.hasPrefix("Gaps "))
         XCTAssertTrue(ribbon.totalsText.contains("open"))
         XCTAssertNotNil(ribbon.daySpan.display.openHint)
         XCTAssertEqual(ribbon.accessibilityLabel, ribbon.daySpan.display.summary)
@@ -92,7 +92,7 @@ final class CaptureAgendaDayRibbonTests: XCTestCase {
             ribbon.daySpan.gapNotes?.display.summary,
             "◦ 1 of 2 noted · 1h 00m of 1h 20m"
         )
-        XCTAssertEqual(ribbon.totalsText, "47% · 1h 20m gaps · ◦ 1 noted")
+        XCTAssertEqual(ribbon.totalsText, "Gaps 1h 20m · 47% tracked · ◦ 1 noted")
         // VoiceOver keeps reading Bob's sentence, which already counts
         // noted gaps.
         XCTAssertEqual(ribbon.accessibilityLabel, ribbon.daySpan.display.summary)
@@ -103,7 +103,7 @@ final class CaptureAgendaDayRibbonTests: XCTestCase {
         let ribbon = try ribbonFixture("agenda-day-ribbon-open-gap-noted.json")
         XCTAssertEqual(ribbon.daySpan.live?.notes.map(\.text), ["email", "coffee"])
         XCTAssertEqual(ribbon.daySpan.gapNotes?.noted, 1)
-        XCTAssertEqual(ribbon.totalsText, "67% · 30m gaps · ◦ 1 noted · ┄ 40m open")
+        XCTAssertEqual(ribbon.totalsText, "Gaps 30m · 67% tracked · ◦ 1 noted · ┄ 40m open")
         XCTAssertEqual(ribbon.accessibilityLabel, ribbon.daySpan.display.summary)
     }
 
@@ -112,7 +112,7 @@ final class CaptureAgendaDayRibbonTests: XCTestCase {
         XCTAssertNil(ribbon.daySpan.gapNotes)
         XCTAssertEqual(ribbon.daySpan.live?.notes, [])
         XCTAssertTrue(gapSegments(ribbon).allSatisfy { $0.notes.isEmpty })
-        XCTAssertEqual(ribbon.totalsText, "67% · 30m gaps · ┄ 40m open")
+        XCTAssertEqual(ribbon.totalsText, "Gaps 30m · 67% tracked · ┄ 40m open")
     }
 
     func testZeroNotedCountAddsNothingToTotals() throws {
@@ -121,7 +121,7 @@ final class CaptureAgendaDayRibbonTests: XCTestCase {
             display: CaptureAgendaDaySpan.Display(gaps: "1h 00m", coverage: "50%")
         )
         let ribbon = CaptureAgendaDayRibbon(daySpan: span, snapshotDate: "2026-08-28")
-        XCTAssertEqual(ribbon.totalsText, "50% · 1h 00m gaps")
+        XCTAssertEqual(ribbon.totalsText, "Gaps 1h 00m · 50% tracked")
     }
 
     func testNoteSlicesFollowBobPartition() throws {
@@ -273,7 +273,7 @@ final class CaptureAgendaDayRibbonTests: XCTestCase {
     func testPartialReplacesCoverageWithAttention() throws {
         let ribbon = try ribbonFixture("agenda-day-ribbon-partial.json")
         XCTAssertTrue(ribbon.isPartial)
-        XCTAssertTrue(ribbon.totalsText.hasPrefix("◆"))
+        XCTAssertTrue(ribbon.totalsText.contains("◆"))
         XCTAssertFalse(ribbon.totalsText.contains(ribbon.daySpan.display.coverage))
     }
 
@@ -314,13 +314,6 @@ final class CaptureAgendaDayRibbonTests: XCTestCase {
             today: "2026-08-29"
         )
         XCTAssertNil(presentation.dayRibbonRow)
-    }
-
-    func testOpenGapTintsAtFifteenMinutes() throws {
-        let ribbon = try ribbonFixture("agenda-day-ribbon-open-gap.json")
-        // The fixture carries 40 settled open minutes, so the live
-        // number is already past the 15-minute tint threshold.
-        XCTAssertTrue(ribbon.isOpenTinted)
     }
 
     func testRunningVersusOpenGapWording() throws {
