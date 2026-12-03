@@ -1385,7 +1385,9 @@ final class CapturePanelModel: ObservableObject {
             savedTemplateShelf.refresh(reason: .recheck)
             if processClient != nil {
                 startCloseAliasProbeIfNeeded()
-                captureCompletionSnapshotsRefreshIfNeeded(force: true)
+                if panelVisible {
+                    captureCompletionSnapshotsRefreshIfNeeded(force: true)
+                }
             }
             processClientDidReplace?()
         }
@@ -10434,7 +10436,7 @@ final class CapturePanelModel: ObservableObject {
                   processClient: processClient
               ),
               snapshot.response.context == kind.context,
-              snapshot.response.query == ""
+              queryIsEmptyOrOmitted(snapshot.response)
         else {
             return false
         }
@@ -10515,6 +10517,13 @@ final class CapturePanelModel: ObservableObject {
         )
     }
 
+    /// The query field is omitted for ordinary completion contexts. Snapshot
+    /// probes are constructed with an empty query, so an omitted field is a
+    /// valid empty-query response too.
+    private func queryIsEmptyOrOmitted(_ response: CaptureCompletionResponse) -> Bool {
+        response.query?.isEmpty ?? true
+    }
+
     /// Reuses only the Bob snapshots for a truly empty name/type field. A
     /// nonempty query always goes through Bob so ranking and type expansion
     /// remain attached to the exact draft.
@@ -10529,7 +10538,7 @@ final class CapturePanelModel: ObservableObject {
            parse.needs.contains("task_type"),
            let snapshot = completionSnapshot(kind: .taskType, processClient: processClient),
            snapshot.response.context == "task_type",
-           snapshot.response.query == ""
+           queryIsEmptyOrOmitted(snapshot.response)
         {
             return snapshot.response
         }
@@ -10544,7 +10553,7 @@ final class CapturePanelModel: ObservableObject {
                processClient: processClient
            ),
            snapshot.response.context == "pomodoro_start_name",
-           snapshot.response.query == ""
+           queryIsEmptyOrOmitted(snapshot.response)
         {
             return snapshot.response
         }
@@ -10559,7 +10568,7 @@ final class CapturePanelModel: ObservableObject {
                   processClient: processClient
               ),
               snapshot.response.context == "pomodoro_name",
-              snapshot.response.query == ""
+              queryIsEmptyOrOmitted(snapshot.response)
         else {
             return nil
         }
@@ -10574,6 +10583,9 @@ final class CapturePanelModel: ObservableObject {
     /// latest Bob responses replace it.
     func captureCompletionSnapshotsRefreshIfNeeded(force: Bool = false) {
         guard let processClient else {
+            return
+        }
+        guard force || panelVisible else {
             return
         }
         let identity = processClient.identityToken
@@ -10661,7 +10673,7 @@ final class CapturePanelModel: ObservableObject {
                     }
                     return
                 }
-                for (kind, response) in allResponses where response.query == "" {
+                for (kind, response) in allResponses where self.queryIsEmptyOrOmitted(response) {
                     self.completionSnapshotStore.store(
                         response,
                         for: kind,
@@ -25629,7 +25641,7 @@ final class CapturePanelModel: ObservableObject {
            let kind = snapshotKind,
            let snapshot = completionSnapshot(kind: kind, processClient: processClient),
            snapshot.response.context == context,
-           snapshot.response.query == "",
+           queryIsEmptyOrOmitted(snapshot.response),
            (kind != .parentTask
                || (existing.picker?.parentTaskContext?.isVault == true
                    && snapshot.response.picker?.parentTaskContext?.isVault == true))
@@ -27520,10 +27532,21 @@ final class CapturePanelModel: ObservableObject {
             "relation_sigil", "relation_note", "relation_block_id",
             "wikilink_task_delimiter", "wikilink_task_query",
         ]
+        let openFirstNeedKinds: Set<String> = [
+            "dependency_target", "blocked_task", "relation_target", "wikilink_task",
+        ]
         return parse.spans.contains { span in
-            openFirstSpanKinds.contains(span.kind)
-                && span.start <= cursor
-                && cursor <= span.end
+            guard span.start <= cursor, cursor <= span.end else {
+                return false
+            }
+            if openFirstSpanKinds.contains(span.kind) {
+                return true
+            }
+            // Bob uses a generic placeholder span for some incomplete
+            // targets. Its `needs` field still names the semantic target,
+            // so use that Bob-authored signal instead of inspecting text.
+            return span.kind == "interactive_placeholder"
+                && parse.needs.contains(where: openFirstNeedKinds.contains)
         }
     }
 
