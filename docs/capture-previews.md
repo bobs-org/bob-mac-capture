@@ -108,8 +108,7 @@ and Add block ID, relation-label, or Pomodoro-name prompts. In titles and
 note bullets, `[[` completes notes/headings/blocks; `((` opens the Task
 Wikilink picker, including Add block ID for ID-less tasks. Accepting or
 dismissing restores the unsaved card; canceling a picker leaves its reopen
-chip until dismissed. Lists stay mounted during refresh. Field values keep
-their menus.
+chip until dismissed. Lists and field menus stay mounted during refresh.
 
 Type emoji replaces the `@` and never enters the draft. Footer red is
 refusals and diagnostics.
@@ -117,24 +116,25 @@ refusals and diagnostics.
 A committed record uses Bob's `record_note` summary, not the cleared editor:
 headline `emoji new label  destination` (for example
 `🍽️ new restaurant  Restaurants · body` for album-backed records, else the
-path), the album caption with the path in the accessibility label, ordered
-nonempty displays (`with` prefixes `companions`), and note count (`no notes`,
+path), the album caption (path in the accessibility label), ordered
+nonempty displays (`with` prefixes `companions`) and note count (`no notes`,
 `1 note`, `N notes`). Defaults carry a `default` badge; values without a
-display fall back to canonical form; absent optionals stay out. Exact Markdown
+display fall back to canonical form; absent optionals hide. Exact Markdown
 comes from the matching `note_files` entry (paired by path/action, each used
 once), including YAML, indentation, Unicode, blanks, and trailing newline. An
-update preview shows only properties whose before differs from after
+update preview shows only changed properties
 (`before → after`), omits an empty sheet, and renders changed
 `note_files[].lines` with `+` / `~` / `−` gutters, skipping blank spacers
-(or **No changes**). Without `lines`, today's body stays.
+(or **No changes**). Without `lines`, today's body stays. Stamp leads
+(`*YYYY-MM-DD HH:MM* — body`) render italic secondary with monospaced digits;
+VoiceOver drops asterisks.
 **View Markdown** shows the exact bytes. While open, a live matching update
 adds a display-only **Changes** section (up to three lines, then `+N more`;
-VoiceOver `Changes, N lines`) between rows and footer; loading, stale, or
-empty diffs stay hidden. An incomplete record refuses inline with Bob's
+VoiceOver `Changes, N lines`); loading, stale, or empty diffs stay hidden. An incomplete record refuses inline with Bob's
 message, field details, and a copyable draft that is never applied; mixed
 captures keep the other items. A bare album route (`Blaze @eat`) refuses as a
-teaching footer with Bob's text and a one-key `@eat/` rewrite button: no red
-callout, no Retry, no preview-pane duplicate. The offer lives only while the
+teaching footer with Bob's text and an `@eat/` rewrite button: no red callout, Retry, or preview-pane duplicate. The offer
+lives only while the
 parse still describes the draft. JSON names and older-Bob fallbacks are in
 [Protocol](protocol.md#compatibility).
 

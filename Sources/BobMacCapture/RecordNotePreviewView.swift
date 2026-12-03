@@ -161,7 +161,9 @@ struct RecordNotePreviewView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityLabel(changed.map(\.text).joined(separator: "\n"))
+                .accessibilityLabel(
+                    changed.map { RecordNoteStampLead.accessibleLineText($0.text) }
+                        .joined(separator: "\n"))
             }
         } else {
             plannedBody
@@ -179,7 +181,8 @@ struct RecordNotePreviewView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityLabel(file.body)
+            .accessibilityLabel(
+                lines.map(RecordNoteStampLead.accessibleLineText).joined(separator: "\n"))
         }
     }
 
@@ -451,11 +454,7 @@ struct RecordChangeLineView: View {
                 .foregroundStyle(RecordNoteChangeChrome.color(for: line.change))
                 .frame(width: 12, alignment: .center)
                 .accessibilityHidden(true)
-            Text(line.text)
-                .font(compact ? .caption : .callout)
-                .lineLimit(compact ? 1 : nil)
-                .truncationMode(.tail)
-                .fixedSize(horizontal: false, vertical: !compact)
+            RecordChangeLineText(text: line.text, compact: compact)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 4)
@@ -471,12 +470,49 @@ struct RecordChangeLineView: View {
         )
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
-            "\(RecordNoteChangeChrome.glyph(for: line.change)) \(line.text)"
+            "\(RecordNoteChangeChrome.glyph(for: line.change)) \(RecordNoteStampLead.accessibleLineText(line.text))"
         )
     }
 }
 
-/// One body line as note content: headings wear heading fonts, every
+/// Stamped diff-line body: an italic secondary monospaced-digit stamp, then
+/// the em dash, then the body through the existing rich-text path. Non-stamp
+/// lines render verbatim so diff semantics never change.
+@available(macOS 26.0, *)
+private struct RecordChangeLineText: View {
+    let text: String
+    var compact: Bool = false
+
+    var body: some View {
+        if let split = RecordNoteStampLead.split(text) {
+            let parsed = TaskDisplayText(parsing: split.body)
+            (Text(split.stamp)
+                .font((compact ? Font.caption : Font.callout).italic().monospacedDigit())
+                .foregroundStyle(.secondary)
+                + Text(" — ").foregroundStyle(.secondary)
+                + Text(
+                    CapturePickerRichText.displayText(
+                        parsed.text,
+                        segments: parsed.segments,
+                        matches: []
+                    ))
+            )
+            .font(compact ? .caption : .callout)
+            .lineLimit(compact ? 1 : nil)
+            .truncationMode(.tail)
+            .fixedSize(horizontal: false, vertical: !compact)
+        } else {
+            Text(text)
+                .font(compact ? .caption : .callout)
+                .lineLimit(compact ? 1 : nil)
+                .truncationMode(.tail)
+                .fixedSize(horizontal: false, vertical: !compact)
+        }
+    }
+}
+
+/// One body line as note content: headings wear heading fonts, stamped note
+/// bullets render the stamp italic secondary with monospaced digits, and every
 /// other line reuses inline link/code rendering with nesting preserved.
 @available(macOS 26.0, *)
 private struct RecordNoteBodyLine: View {
@@ -492,6 +528,27 @@ private struct RecordNoteBodyLine: View {
             } else if stripped.hasPrefix("## ") {
                 Text(String(stripped.dropFirst(3)))
                     .font(.subheadline.weight(.semibold))
+            } else if let split = RecordNoteStampLead.split(line) {
+                let parsed = TaskDisplayText(parsing: split.body)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    if stripped.hasPrefix("- ") {
+                        Text("•")
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                    }
+                    (Text(split.stamp)
+                        .font(Font.callout.italic().monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        + Text(" — ").foregroundStyle(.secondary)
+                        + Text(
+                            CapturePickerRichText.displayText(
+                                parsed.text,
+                                segments: parsed.segments,
+                                matches: []
+                            )))
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
             } else {
                 let bullet = stripped.hasPrefix("- ") ? String(stripped.dropFirst(2)) : stripped
                 let parsed = TaskDisplayText(parsing: bullet)
