@@ -123,12 +123,15 @@ struct CaptureAgendaDayRibbonView: View {
             settledHero
             Spacer(minLength: 4)
             if let step = ribbon.startNowStep(now: now) {
+                // No outer horizontal fixedSize: ViewThatFits must receive
+                // the remaining hero-line width proposal so its ladder can
+                // drop the hint, then `now`, at narrow widths. Each candidate
+                // keeps its own intrinsic measurement via its inner fixedSize.
                 ViewThatFits(in: .horizontal) {
                     startNowProjection(step, showHint: true, showNow: true)
                     startNowProjection(step, showHint: false, showNow: true)
                     startNowProjection(step, showHint: false, showNow: false)
                 }
-                .fixedSize(horizontal: true, vertical: false)
             } else if ribbon.daySpan.live?.kind == .openGap {
                 Text("┄ \(ribbon.daySpan.display.open) open")
                     .font(.caption.monospacedDigit())

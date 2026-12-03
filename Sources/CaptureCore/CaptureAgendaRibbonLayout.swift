@@ -319,7 +319,16 @@ public struct CaptureAgendaRibbonLayout: Equatable, Sendable {
             hasLiveEdge = false
         }
         let liveEdge = hasLiveEdge ? ribbon.liveEdgeMinutes(now: now) : nil
-        let nowX = liveEdge.map { x(for: $0) }
+        // Clamp the full 1.5 pt now-marker stroke inside the Canvas, not
+        // merely its center: at the live right edge x == width would hang
+        // half the stroke outside.
+        let nowX = liveEdge.map { edge -> Double in
+            let center = x(for: edge)
+            guard width > 1.5 else {
+                return width / 2
+            }
+            return min(max(center, 0.75), width - 0.75)
+        }
 
         var ticks: [Tick] = []
         var axisCandidates: [TimelineLabelLayout.Input] = []

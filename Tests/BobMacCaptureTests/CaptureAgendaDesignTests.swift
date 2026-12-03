@@ -368,6 +368,27 @@ final class CaptureAgendaDesignTests: XCTestCase {
             budget: 80,
             contrast: .increased
         )
+        // Long-total/noted ladder: settled 5h with 2 noted gaps plus a
+        // +2h40m → 7h40m projection must drop the fill hint, then `now`, at
+        // 533 pt while keeping visible settled gaps. The short fixture above
+        // fits all words and cannot demonstrate the ladder.
+        let startNowLongRibbon = try agendaSnapshot("agenda-day-ribbon-start-now-long.json")
+        let startNowLongAsOf = try XCTUnwrap(
+            startNowLongRibbon.daySpan?.asOf.flatMap(CaptureAgendaDayRibbon.parseAsOf)
+        )
+        let startNowLongClock = startNowLongAsOf.addingTimeInterval(5 * 60)
+        try render(
+            presentation: CaptureAgendaPresentation(
+                snapshot: startNowLongRibbon,
+                today: startNowLongRibbon.date ?? "",
+                now: startNowLongClock,
+                ribbonNow: startNowLongClock,
+                locale: Locale(identifier: "en_US_POSIX")
+            ),
+            base: "agenda-day-ribbon-start-now-long",
+            budget: 2_000,
+            widths: [533, 760]
+        )
         let partialRibbon = try agendaSnapshot("agenda-day-ribbon-partial.json")
         try render(
             presentation: CaptureAgendaPresentation(

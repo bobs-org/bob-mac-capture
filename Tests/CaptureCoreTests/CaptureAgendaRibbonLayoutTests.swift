@@ -158,7 +158,8 @@ final class CaptureAgendaRibbonLayoutTests: XCTestCase {
         let snapshot = try XCTUnwrap(CaptureAgendaDayRibbon.parseAsOf(asOf))
         let result = try layout(ribbon, width: 200, now: snapshot)
 
-        XCTAssertEqual(result.nowX, 0)
+        // Full 1.5 pt stroke stays inside: center clamped to 0.75, not 0.
+        XCTAssertEqual(result.nowX, 0.75)
     }
 
     func testAxisLabelsStayInsideBoundsAndDoNotOverlapAcrossWidthsAndSpans() throws {

@@ -1108,14 +1108,26 @@ public struct CaptureAgendaDayRibbon: Equatable, Sendable {
         return true
     }
 
-    /// Nonnegative whole-minute difference between now and Bob's
-    /// offset-aware `as_of`, applied to the live edge and live
-    /// minutes. A backward clock never retracts below the snapshot.
-    public func elapsedMinutes(now: Date) -> Int {
+    /// Minute-boundary base for wall-minute advancement, preserving Bob's
+    /// RFC3339 offset. Flooring the absolute instant to 60 seconds keeps the
+    /// same wall minute in any minute-precision offset zone, so a snapshot
+    /// at 09:05:50 advances to 09:06 at 09:06:00 instead of staying at 09:05.
+    private var asOfMinuteBase: Date? {
         guard let asOf = asOfDate else {
+            return nil
+        }
+        let epoch = asOf.timeIntervalSince1970
+        return Date(timeIntervalSince1970: floor(epoch / 60) * 60)
+    }
+
+    /// Nonnegative whole-minute difference between now and Bob's `as_of`
+    /// minute boundary, applied to the live edge and live minutes. A
+    /// backward clock never retracts below the snapshot.
+    public func elapsedMinutes(now: Date) -> Int {
+        guard let base = asOfMinuteBase else {
             return 0
         }
-        let delta = now.timeIntervalSince(asOf)
+        let delta = now.timeIntervalSince(base)
         guard delta > 0 else {
             return 0
         }

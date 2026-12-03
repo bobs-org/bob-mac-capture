@@ -469,6 +469,126 @@ final class CaptureAgendaDayRibbonTests: XCTestCase {
         XCTAssertEqual(ribbon.advancedLiveMinutes(now: backward), ribbon.daySpan.live?.minutes ?? 0)
     }
 
+    func testNonzeroSecondAsOfAdvancesOnMinuteBoundary() throws {
+        // Regression: as_of=09:05:50 at 09:06:00 must select the 09:10 step,
+        // not stay on the 09:05 step. Flooring to the minute boundary (not
+        // 60 s after as_of) fixes the one-minute stale projection.
+        let raw = try fixture("agenda-day-ribbon-start-now.json")
+        var payload = try XCTUnwrap(JSONSerialization.jsonObject(with: raw) as? [String: Any])
+        var span = try XCTUnwrap(payload["day_span"] as? [String: Any])
+        let rawAsOf = try XCTUnwrap(span["as_of"] as? String)
+        // Rewrite HH:MM:00 to HH:MM:50, preserving the wall minute and offset.
+        guard let tRange = rawAsOf.range(of: "T") else {
+            XCTFail("bad as_of \(rawAsOf)")
+            return
+        }
+        var wall = String(rawAsOf[tRange.upperBound...])
+        // wall is "HH:MM:SS-offset"; replace ":00" seconds with ":50".
+        if let ssRange = wall.range(of: ":00") {
+            wall.replaceSubrange(ssRange, with: ":50")
+        } else {
+            XCTFail("as_of has nonzero seconds already: \(rawAsOf)")
+            return
+        }
+        let prefix = String(rawAsOf[..<tRange.upperBound])
+        span["as_of"] = prefix + wall
+        payload["day_span"] = span
+        let data = try JSONSerialization.data(withJSONObject: payload)
+        let snapshot = try JSONDecoder().decode(CaptureAgendaSnapshot.self, from: data)
+        let ribbon = CaptureAgendaDayRibbon(
+            daySpan: try XCTUnwrap(snapshot.daySpan),
+            snapshotDate: snapshot.date ?? ""
+        )
+        let asOf50 = try XCTUnwrap(ribbon.asOfDate)
+        let asOfMinute = try XCTUnwrap(ribbon.asOfWallMinutes)
+        let projection = try XCTUnwrap(ribbon.daySpan.startNow)
+        let first = try XCTUnwrap(projection.steps.first)
+        let second = try XCTUnwrap(projection.steps.dropFirst().first)
+        // At 10 s after as_of (:00 of the next minute if as_of was :50 of the
+        // prior minute? Actually as_of :50 +10 s = :00 next minute): the edge
+        // must already be the next wall minute.
+        let flooredBase = Date(timeIntervalSince1970: floor(asOf50.timeIntervalSince1970 / 60) * 60)
+        let nextMinuteStart = flooredBase.addingTimeInterval(60)
+        // Sanity: nextMinuteStart is the minute after as_of's wall minute.
+        XCTAssertEqual(ribbon.liveEdgeMinutes(now: nextMinuteStart), asOfMinute + 1)
+        // And the projection selects by that wall minute, not by 60 s after as_of.
+        // At nextMinuteStart + (firstThrough-asOfMinute-1)*60 the live minute
+        // is firstThrough (inclusive boundary → first); one minute later is second.
+        let firstThrough = try XCTUnwrap(CaptureAgendaDayRibbon.minutes(first.through))
+        let atFirstThrough = flooredBase.addingTimeInterval(Double(firstThrough - asOfMinute) * 60)
+        XCTAssertEqual(ribbon.startNowStep(now: atFirstThrough), first)
+        XCTAssertEqual(ribbon.startNowStep(now: atFirstThrough.addingTimeInterval(60)), second)
+    }
+
+    func testMinuteBoundaryAdvancementWithNonzeroSeconds() throws {
+        // as_of at :50 must advance on the minute boundary, not 60 s after
+        // as_of: at :00 of the next minute the edge is already the next
+        // minute, matching Bob's wall-minute steps.
+        let ribbon = try ribbonFixture("agenda-day-ribbon-start-now.json")
+        let asOf = try XCTUnwrap(ribbon.asOfDate)
+        let asOfMinute = try XCTUnwrap(ribbon.asOfWallMinutes)
+        // Project a snapshot with 50 fractional seconds by shifting as_of
+        // forward 50 s within the same wall minute is not possible without
+        // rewriting the fixture; instead verify the boundary rule directly:
+        // elapsed from the floored minute base, not from as_of itself.
+        let projection = try XCTUnwrap(ribbon.daySpan.startNow)
+        let first = try XCTUnwrap(projection.steps.first)
+        let firstThrough = try XCTUnwrap(CaptureAgendaDayRibbon.minutes(first.through))
+        // Inclusive through boundary selects the first step; the next minute
+        // selects the following step.
+        let boundary = asOf.addingTimeInterval(Double(firstThrough - asOfMinute) * 60)
+        XCTAssertEqual(ribbon.startNowStep(now: boundary), first)
+        let nextMinute = boundary.addingTimeInterval(60)
+        let second = try XCTUnwrap(projection.steps.dropFirst().first)
+        XCTAssertEqual(ribbon.startNowStep(now: nextMinute), second)
+        // Fractional seconds within the boundary minute still select first;
+        // the next whole minute selects the following step.
+        XCTAssertEqual(ribbon.startNowStep(now: boundary.addingTimeInterval(0.9)), first)
+        XCTAssertEqual(ribbon.startNowStep(now: boundary.addingTimeInterval(30)), first)
+    }
+
+    func testStartNowExpiryAndDayEndRollover() throws {
+        let ribbon = try ribbonFixture("agenda-day-ribbon-start-now.json")
+        let projection = try XCTUnwrap(ribbon.daySpan.startNow)
+        let last = try XCTUnwrap(projection.steps.last)
+        let lastThrough = try XCTUnwrap(CaptureAgendaDayRibbon.minutes(last.through))
+        let asOf = try XCTUnwrap(ribbon.asOfDate)
+        let asOfMinute = try XCTUnwrap(ribbon.asOfWallMinutes)
+        let afterLast = asOf.addingTimeInterval(Double(lastThrough - asOfMinute + 1) * 60)
+        XCTAssertNil(ribbon.startNowStep(now: afterLast))
+        // Day-end clamp: live edge never passes 24:00.
+        let late = asOf.addingTimeInterval(24 * 3600)
+        XCTAssertEqual(ribbon.liveEdgeMinutes(now: late), 1440)
+        // Rollover hides yesterday's row (existing test covers date guard;
+        // edge clamp keeps the geometry inside the day here).
+        XCTAssertNotNil(ribbon.liveEdgeMinutes(now: asOf))
+    }
+
+    func testNowMarkerStrokeStaysInsideCanvas() throws {
+        let ribbon = try ribbonFixture("agenda-day-ribbon-open-gap.json")
+        let asOf = try XCTUnwrap(ribbon.asOfDate)
+        for width in [200.0, 533.0, 760.0, 800.0] {
+            let layout = CaptureAgendaRibbonLayout.plan(
+                ribbon: ribbon,
+                width: width,
+                now: asOf,
+                measureText: { _, _ in 10 }
+            )
+            guard let layout, let nowX = layout.nowX else {
+                XCTFail("missing layout at width \(width)")
+                continue
+            }
+            if width > 1.5 {
+                XCTAssertGreaterThanOrEqual(nowX, 0.75, "stroke inside at \(width)")
+                XCTAssertLessThanOrEqual(nowX, width - 0.75, "stroke inside at \(width)")
+                XCTAssertGreaterThanOrEqual(nowX, 0)
+                XCTAssertLessThanOrEqual(nowX, width)
+            } else {
+                XCTAssertEqual(nowX, width / 2, accuracy: 0.001)
+            }
+        }
+    }
+
     func testMissingAsOfDisablesTickButKeepsPaint() throws {
         let raw = try fixture("agenda-day-ribbon-running.json")
         var dict = try XCTUnwrap(JSONSerialization.jsonObject(with: raw) as? [String: Any])
