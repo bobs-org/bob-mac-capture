@@ -15,6 +15,29 @@ private struct DecodeReportStub: Decodable, SchemaVersioned {
 }
 
 final class BobProcessClientTests: XCTestCase {
+    private enum BoundedWaitError: Error {
+        case expired
+    }
+
+    private func boundedValue<Value: Sendable>(
+        _ task: Task<Value, Error>,
+        timeout: TimeInterval = 5
+    ) async throws -> Value {
+        try await withThrowingTaskGroup(of: Value.self) { group in
+            group.addTask { try await task.value }
+            group.addTask {
+                try await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
+                task.cancel()
+                throw BoundedWaitError.expired
+            }
+            defer { group.cancelAll() }
+            guard let value = try await group.next() else {
+                throw BoundedWaitError.expired
+            }
+            return value
+        }
+    }
+
     func testCloseAliasProbeDoesNotCancelAnEditorRewrite() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
             UUID().uuidString)
@@ -46,8 +69,8 @@ final class BobProcessClientTests: XCTestCase {
         }
         XCTAssertTrue(sawBoth, "Both subprocesses must start before either reply is released")
         try Data().write(to: release)
-        let probeReply = try await probe.value
-        let editReply = try await edit.value
+        let probeReply = try await boundedValue(probe)
+        let editReply = try await boundedValue(edit)
         XCTAssertEqual(probeReply.text, "x!")
         XCTAssertEqual(editReply.text, "x*")
     }
@@ -151,8 +174,8 @@ final class BobProcessClientTests: XCTestCase {
             try await Task.sleep(nanoseconds: 20_000_000)
         }
         let second = Task { try await client.captureRelated("second draft") }
-        let firstResponse = try await first.value
-        let secondResponse = try await second.value
+        let firstResponse = try await boundedValue(first)
+        let secondResponse = try await boundedValue(second)
 
         XCTAssertTrue(firstResponse.ok)
         XCTAssertTrue(secondResponse.ok)
@@ -188,8 +211,8 @@ final class BobProcessClientTests: XCTestCase {
             try await Task.sleep(nanoseconds: 20_000_000)
         }
         let second = Task { try await client.captureParse("second") }
-        let firstParse = try await first.value
-        let secondParse = try await second.value
+        let firstParse = try await boundedValue(first)
+        let secondParse = try await boundedValue(second)
 
         XCTAssertEqual(firstParse.input, "first")
         XCTAssertEqual(secondParse.input, "second")
@@ -225,22 +248,22 @@ final class BobProcessClientTests: XCTestCase {
         try await Task.sleep(nanoseconds: 40_000_000)
         let third = Task { try await client.captureParse("third") }
 
-        let firstParse = try await first.value
+        let firstParse = try await boundedValue(first)
         XCTAssertEqual(firstParse.input, "first")
         do {
-            _ = try await second.value
+            _ = try await boundedValue(second)
             XCTFail("The superseded pending parse should not run")
         } catch is CancellationError {
             // Latest-wins dropped the middle request.
         }
-        let thirdParse = try await third.value
+        let thirdParse = try await boundedValue(third)
         XCTAssertEqual(thirdParse.input, "third")
         let record = try String(contentsOf: recordURL)
         XCTAssertFalse(record.contains("argv=capture-parse --format json -- second"))
         XCTAssertEqual(record.components(separatedBy: "argv=capture-parse").count - 1, 2)
     }
 
-    func testCancelledTaskBeforeStartDoesNotBlockTheLane() async throws {
+    func testCancelledAfterTurnGrantReleasesTheLane() async throws {
         let recordURL = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)
         let client = BobProcessClient(
@@ -251,18 +274,22 @@ final class BobProcessClientTests: XCTestCase {
                 "FAKE_BOB_RECORD_PATH": recordURL.path,
             ]
         )
+        client.laneTurnGrantedHookForTests = {
+            withUnsafeCurrentTask { $0?.cancel() }
+        }
 
         let cancelled = Task { try await client.captureParse("cancelled") }
-        cancelled.cancel()
         do {
-            _ = try await cancelled.value
-            XCTFail("The cancelled parse should not return a value")
+            _ = try await boundedValue(cancelled)
+            XCTFail("The parse cancelled after its turn was granted should not run")
         } catch is CancellationError {
         } catch {
             XCTFail("Expected CancellationError, got \(error)")
         }
 
-        let next = try await client.captureParse("next")
+        client.laneTurnGrantedHookForTests = nil
+        let nextTask = Task { try await client.captureParse("next") }
+        let next = try await boundedValue(nextTask)
         XCTAssertEqual(next.input, "next")
         let record = try String(contentsOf: recordURL)
         XCTAssertFalse(record.contains("argv=capture-parse --format json -- cancelled"))
@@ -293,10 +320,12 @@ final class BobProcessClientTests: XCTestCase {
             try await Task.sleep(nanoseconds: 20_000_000)
         }
         first.cancel()
-        let probe = try await client.captureRewrite("probe", cursor: 5)
+        let probe = try await boundedValue(
+            Task { try await client.captureRewrite("probe", cursor: 5) }
+        )
         XCTAssertEqual(probe.input, "probe")
         do {
-            _ = try await first.value
+            _ = try await boundedValue(first)
         } catch is CancellationError {
         } catch {
             // SIGTERM can also surface as a failed process; the probe must still land.
@@ -332,8 +361,8 @@ final class BobProcessClientTests: XCTestCase {
         let keystroke = Task {
             try await client.captureComplete("+", cursor: 1)
         }
-        let backgroundReply = try await background.value
-        let keystrokeReply = try await keystroke.value
+        let backgroundReply = try await boundedValue(background)
+        let keystrokeReply = try await boundedValue(keystroke)
 
         XCTAssertEqual(backgroundReply.context, "note_goto")
         XCTAssertEqual(keystrokeReply.context, "task_parent")
@@ -651,6 +680,31 @@ final class BobProcessClientTests: XCTestCase {
         } catch {
             XCTFail("Expected unsupportedOption, got \(error)")
         }
+    }
+
+    func testOpenFirstFallsBackAndRemembersOlderBobCapability() async throws {
+        let recordURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let client = BobProcessClient(
+            executablePath: try fakeBobPath(),
+            environment: [
+                "HOME": "/tmp",
+                "PATH": "/usr/bin:/bin",
+                "FAKE_BOB_RECORD_PATH": recordURL.path,
+                "FAKE_BOB_OPEN_FIRST_UNSUPPORTED": "1",
+                "FAKE_BOB_CAPTURE_COMPLETE_FIXTURE": "task-link-complete-full.json",
+            ]
+        )
+
+        let fallback = try await client.captureComplete("+", cursor: 1, openFirst: true)
+        let remembered = try await client.captureComplete("+", cursor: 1, openFirst: true)
+
+        XCTAssertEqual(fallback, remembered)
+        XCTAssertTrue(client.openFirstKnownUnsupported)
+        let record = try String(contentsOf: recordURL)
+        XCTAssertEqual(record.components(separatedBy: "argv=capture-complete").count - 1, 3)
+        XCTAssertTrue(record.contains("--open-first"))
+        XCTAssertEqual(record.components(separatedBy: "--open-first").count - 1, 1)
     }
 
     func testCaptureCompleteClosedTasksUnsupportedOptionMapsOldBob() async throws {
@@ -2192,7 +2246,7 @@ final class BobProcessClientTests: XCTestCase {
             try await Task.sleep(nanoseconds: 100_000_000)
         }
         XCTAssertTrue(FileManager.default.fileExists(atPath: termURL.path))
-        _ = try? await task.value
+        _ = try? await boundedValue(task)
     }
 
     func testTerminationIgnoresProcessThatHasNotLaunched() {

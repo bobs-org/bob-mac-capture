@@ -2985,6 +2985,7 @@ JSON
     cursor="0"
     all_tasks="false"
     closed_tasks="false"
+    open_first="false"
     archived_notes="false"
     next_missing="false"
     record_field=""
@@ -3005,6 +3006,9 @@ JSON
       if [[ "${args[$i]}" == "--closed-tasks" || "${args[$i]}" == "-C" ]]; then
         closed_tasks="true"
       fi
+      if [[ "${args[$i]}" == "--open-first" ]]; then
+        open_first="true"
+      fi
       if [[ "${args[$i]}" == "--next-missing-field" || "${args[$i]}" == "-n" ]]; then
         next_missing="true"
       fi
@@ -3023,6 +3027,18 @@ JSON
     done
     if [[ -n "${FAKE_BOB_CAPTURE_COMPLETE_DELAY_SECONDS:-}" ]]; then
       sleep "${FAKE_BOB_CAPTURE_COMPLETE_DELAY_SECONDS}"
+    fi
+    if [[ "${open_first}" == "true" && "${FAKE_BOB_OPEN_FIRST_UNSUPPORTED:-}" == "1" ]]; then
+      printf "error: unexpected argument '--open-first' found\\n\\nUsage: bob capture-complete [OPTIONS] -- <TEXT>\\n" >&2
+      exit 2
+    fi
+    if [[ "${open_first}" == "true" && -n "${FAKE_BOB_OPEN_FIRST_FIXTURE:-}" ]]; then
+      sed "s/\"cursor\":[0-9][0-9]*/\"cursor\":${cursor}/" "${fixtures_dir}/${FAKE_BOB_OPEN_FIRST_FIXTURE}"
+      exit 0
+    fi
+    if [[ "${closed_tasks}" == "true" && -n "${FAKE_BOB_CLOSED_TASKS_FIXTURE:-}" ]]; then
+      sed "s/\"cursor\":[0-9][0-9]*/\"cursor\":${cursor}/" "${fixtures_dir}/${FAKE_BOB_CLOSED_TASKS_FIXTURE}"
+      exit 0
     fi
     if [[ "${FAKE_BOB_TYPE_EXPANSION:-}" == "1" ]]; then
       type_expansion_complete=""

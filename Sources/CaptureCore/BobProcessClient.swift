@@ -103,6 +103,9 @@ public final class BobProcessClient: @unchecked Sendable {
     private let stateQueue = DispatchQueue(label: "org.bobs.bob-mac-capture.process-client")
     private var activeProcesses: [String: ActiveProcess] = [:]
     private var laneTurns: [String: LaneTurnState] = [:]
+    /// Runs after a cancelling lane grants a turn and before cancellation is
+    /// checked. Tests use this to exercise the grant/cancel race deterministically.
+    var laneTurnGrantedHookForTests: (@Sendable () -> Void)?
     private var activeGeneration: UInt64 = 0
     private var unsupportedGuardIdentity: String?
     private var unsupportedGuardFlags: Set<String> = []
@@ -2180,12 +2183,15 @@ public final class BobProcessClient: @unchecked Sendable {
         let requestID = UUID()
         if cancelsPreviousInLane {
             try await waitForLaneTurn(lane: lane, requestID: requestID)
-            try Task.checkCancellation()
         }
         defer {
             if cancelsPreviousInLane {
                 finishLaneTurn(lane: lane, requestID: requestID)
             }
+        }
+        if cancelsPreviousInLane {
+            laneTurnGrantedHookForTests?()
+            try Task.checkCancellation()
         }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executablePath)

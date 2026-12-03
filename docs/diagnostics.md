@@ -27,6 +27,10 @@ A hotkey registration failure reports `Hotkey conflict` with the Carbon status, 
 
 Every `bob` invocation is bounded by a 20-second timeout (`BobProcessClient.defaultTimeout`) that terminates and reaps a wedged process instead of leaving the panel waiting indefinitely; a fired timeout surfaces as an actionable `BobClientError.timedOut` that names the timed-out command and never the captured text. Quit cancels every outstanding invocation via `cancelActiveProcess()`. A Bob Refs scan uses its own `refs-scan` lane with a 300 s timeout and never cancels another lane's work. Required commands and guard retries are in [Protocol](protocol.md).
 
+## Completion snapshots
+
+The panel keeps Bob-authored empty-query pools for `+`, `:`, and `/`, plus the empty `#` and `=` catalogs, in memory only. Entries are keyed by Bob executable, vault, completion context, and local day, with an 8 MiB estimated resident-size limit. The app refreshes on launch, when the panel is shown after the five-second freshness window, after a successful submit, and after relevant vault events. A hidden panel marks the pools dirty and refreshes them when shown.
+
 ## Copy Diagnostic
 
 Capture errors keep the complete draft on screen. **Copy Diagnostic** next to the error copies the exact `bob` error message to the pasteboard (`BobClientError.description` redacts the trailing draft argument).

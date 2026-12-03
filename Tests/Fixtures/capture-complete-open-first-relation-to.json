@@ -1,0 +1,48 @@
+{
+  "ok": true,
+  "schema_version": 1,
+  "cursor": 10,
+  "replacement": { "start": 9, "end": 10 },
+  "context": "relation_to",
+  "candidates": [
+    {
+      "replacement": "~tasks:open",
+      "ref": "1:open-task",
+      "note_path": "tasks.md",
+      "locator": "tasks",
+      "group": "open",
+      "hidden": false,
+      "block_id": "open-task",
+      "requires_block_id": false,
+      "block_id_suggestions": [],
+      "status_symbol": " ",
+      "status_name": "Todo",
+      "status_type": "TODO",
+      "text": "Open task",
+      "section": null,
+      "depth": 0,
+      "line": 1
+    },
+    {
+      "replacement": "~archive:archived-source",
+      "ref": "2:archived-source",
+      "note_path": "done/archive.md",
+      "locator": "archive",
+      "group": "open",
+      "hidden": false,
+      "block_id": "archived-source",
+      "requires_block_id": false,
+      "block_id_suggestions": [],
+      "status_symbol": " ",
+      "status_name": "Todo",
+      "status_type": "TODO",
+      "text": "Archived source",
+      "section": null,
+      "depth": 0,
+      "line": 2
+    }
+  ],
+  "query": "",
+  "owner": { "kind": "new_task", "text": "New task" },
+  "omitted_closed_tasks": 2
+}

@@ -10392,8 +10392,10 @@ final class CapturePanelModel: ObservableObject {
     }
 
     /// Opens only Bob-authored empty-query pools whose replacement token is
-    /// identified by the current parse. The scheduled analysis still owns
-    /// filtered queries and every context-specific pool.
+    /// identified by the current parse. Bob's `task_parent_candidates`,
+    /// `task_link_candidates`, and `task_goto_candidates` builders derive these
+    /// pools from the resolved picker scope; a filtered query and every other
+    /// draft-dependent context still go through Bob's scheduled analysis.
     private func presentWarmTaskPickerIfAvailable(
         need: CapturePickerNeed,
         parse: CaptureParseResponse,
@@ -13666,10 +13668,10 @@ final class CapturePanelModel: ObservableObject {
                     snapshotIsPartial: false,
                     dependencyOwner: current.dependencyOwner,
                     taskGotoContinuationKeys: current.taskGotoContinuationKeys,
-                    preservingBudget: current.visibleRowBudget,
-                    preservingSelection: true,
                     omittedClosedTasks: nil,
-                    closedHistoryLoaded: true
+                    closedHistoryLoaded: true,
+                    preservingBudget: current.visibleRowBudget,
+                    preservingSelection: true
                 )
             }
         }
