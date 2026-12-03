@@ -721,6 +721,31 @@ public enum DaySpanQuality: Equatable, Sendable, Hashable {
     }
 }
 
+/// One compact display run with its semantic styling role and metric tone.
+public struct CaptureAgendaDayRibbonTextRun: Equatable, Sendable {
+    public enum Role: Equatable, Sendable {
+        case label
+        case gapsFigure
+        case detail
+        case openGap
+        case hint
+        case startNowSigil
+        case startNowWord
+        case startNowAdds
+        case startNowGaps
+    }
+
+    public let text: String
+    public let role: Role
+    public let tone: CaptureDayMetricTone
+
+    public init(text: String, role: Role, tone: CaptureDayMetricTone = .neutral) {
+        self.text = text
+        self.role = role
+        self.tone = tone
+    }
+}
+
 /// Pure ribbon presentation: decoded segments, settled display
 /// strings, warning/help text, a stable accessibility label, and live
 /// presentation data. Bob owns every fact; this never computes unions,
@@ -834,6 +859,21 @@ public struct CaptureAgendaDayRibbon: Equatable, Sendable {
         daySpan.quality == .partial
     }
 
+    /// Gap ink only marks settled minutes Bob reports in the ledger.
+    public var gapsTone: CaptureDayMetricTone {
+        daySpan.gaps.minutes > 0 ? .gaps : .neutral
+    }
+
+    /// Tone for Bob's start-now added minutes and projected settled total.
+    public func startNowTones(
+        for step: CaptureAgendaDaySpan.StartNow.Step
+    ) -> (adds: CaptureDayMetricTone, gaps: CaptureDayMetricTone) {
+        (
+            adds: (step.addsMinutes ?? 0) > 0 ? .gaps : .neutral,
+            gaps: (step.gapsMinutes ?? 0) > 0 ? .gaps : .neutral
+        )
+    }
+
     /// Settled totals, always from Bob's `display`. Off-clock sessions
     /// count as tracked; they are not gaps. An open gap never joins the
     /// settled gap minutes or coverage.
@@ -903,18 +943,84 @@ public struct CaptureAgendaDayRibbon: Equatable, Sendable {
         return step
     }
 
-    /// Compact ribbon copy. When Bob supplies an applicable step, it
-    /// replaces the older-Bob open-gap text; otherwise that text stays
-    /// byte-for-byte unchanged.
-    public func compactText(now: Date) -> String {
+    /// Typed compact runs let the app style the same strings without
+    /// reconstructing any values Bob supplied.
+    public func compactRuns(now: Date) -> [CaptureAgendaDayRibbonTextRun] {
+        var runs = settledTotalsRuns()
+
         if let step = startNowStep(now: now), let display = step.display {
-            return "\(settledTotalsText) · = now \(display.adds ?? "") → \(display.gaps ?? "")"
+            let tones = startNowTones(for: step)
+            runs.append(CaptureAgendaDayRibbonTextRun(text: " · ", role: .detail))
+            runs.append(CaptureAgendaDayRibbonTextRun(text: "=", role: .startNowSigil))
+            runs.append(CaptureAgendaDayRibbonTextRun(text: " now", role: .startNowWord))
+            runs.append(CaptureAgendaDayRibbonTextRun(text: " ", role: .detail))
+            runs.append(
+                CaptureAgendaDayRibbonTextRun(
+                    text: display.adds ?? "",
+                    role: .startNowAdds,
+                    tone: tones.adds
+                )
+            )
+            runs.append(CaptureAgendaDayRibbonTextRun(text: " → ", role: .detail))
+            runs.append(
+                CaptureAgendaDayRibbonTextRun(
+                    text: display.gaps ?? "",
+                    role: .startNowGaps,
+                    tone: tones.gaps
+                )
+            )
+            return runs
         }
-        var text = totalsText
+
+        if let live = daySpan.live, live.kind == .openGap {
+            runs.append(CaptureAgendaDayRibbonTextRun(text: " · ", role: .detail))
+            runs.append(
+                CaptureAgendaDayRibbonTextRun(
+                    text: "┄ \(daySpan.display.open) open",
+                    role: .openGap
+                )
+            )
+        }
         if let hint = daySpan.display.openHint, !hint.isEmpty {
-            text += " · \(hint)"
+            runs.append(CaptureAgendaDayRibbonTextRun(text: " · ", role: .detail))
+            runs.append(CaptureAgendaDayRibbonTextRun(text: hint, role: .hint))
         }
-        return text
+        return runs
+    }
+
+    /// Compact ribbon copy. The plain and styled forms share one set of runs.
+    public func compactText(now: Date) -> String {
+        compactRuns(now: now).map(\.text).joined()
+    }
+
+    private func settledTotalsRuns() -> [CaptureAgendaDayRibbonTextRun] {
+        var runs = [
+            CaptureAgendaDayRibbonTextRun(text: "Gaps ", role: .label),
+            CaptureAgendaDayRibbonTextRun(
+                text: daySpan.display.gaps,
+                role: .gapsFigure,
+                tone: gapsTone
+            ),
+        ]
+        if isPartial {
+            runs.append(CaptureAgendaDayRibbonTextRun(text: " · ", role: .detail))
+            runs.append(CaptureAgendaDayRibbonTextRun(text: "◆", role: .detail))
+        } else {
+            runs.append(CaptureAgendaDayRibbonTextRun(text: " · ", role: .detail))
+            runs.append(
+                CaptureAgendaDayRibbonTextRun(
+                    text: "\(daySpan.display.coverage) tracked",
+                    role: .detail
+                )
+            )
+        }
+        if let noted = daySpan.gapNotes?.noted, noted > 0 {
+            runs.append(CaptureAgendaDayRibbonTextRun(text: " · ", role: .detail))
+            runs.append(
+                CaptureAgendaDayRibbonTextRun(text: "◦ \(noted) noted", role: .detail)
+            )
+        }
+        return runs
     }
 
     /// Stable accessibility label: exactly Bob's `display.summary`.

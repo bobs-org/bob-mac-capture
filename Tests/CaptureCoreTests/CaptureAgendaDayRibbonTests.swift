@@ -93,6 +93,71 @@ final class CaptureAgendaDayRibbonTests: XCTestCase {
         )
     }
 
+    func testMetricTonesUseBobMinuteFields() throws {
+        let ribbon = try ribbonFixture("agenda-day-ribbon-running.json")
+        XCTAssertEqual(ribbon.gapsTone, .gaps)
+
+        let source = ribbon.daySpan
+        let zeroGapSpan = CaptureAgendaDaySpan(
+            version: source.version,
+            date: source.date,
+            asOf: source.asOf,
+            state: source.state,
+            quality: source.quality,
+            span: source.span,
+            tracked: source.tracked,
+            gaps: CaptureAgendaDaySpan.Gaps(
+                minutes: 0,
+                count: source.gaps.count,
+                numbered: source.gaps.numbered
+            ),
+            gapNotes: source.gapNotes,
+            coverageBp: source.coverageBp,
+            segments: source.segments,
+            live: source.live,
+            display: source.display,
+            warnings: source.warnings,
+            startNow: source.startNow
+        )
+        let zeroGapRibbon = CaptureAgendaDayRibbon(
+            daySpan: zeroGapSpan,
+            snapshotDate: ribbon.snapshotDate
+        )
+        XCTAssertEqual(zeroGapRibbon.gapsTone, .neutral)
+
+        let startNow = try ribbonFixture("agenda-day-ribbon-start-now.json")
+        let neutral = CaptureAgendaDaySpan.StartNow.Step(addsMinutes: 0, gapsMinutes: nil)
+        XCTAssertEqual(startNow.startNowTones(for: neutral).adds, .neutral)
+        XCTAssertEqual(startNow.startNowTones(for: neutral).gaps, .neutral)
+
+        let positive = CaptureAgendaDaySpan.StartNow.Step(addsMinutes: 1, gapsMinutes: 2)
+        XCTAssertEqual(startNow.startNowTones(for: positive).adds, .gaps)
+        XCTAssertEqual(startNow.startNowTones(for: positive).gaps, .gaps)
+    }
+
+    func testCompactRunsMatchPlainTextAndKeepOpenGapNeutral() throws {
+        for name in [
+            "agenda-day-ribbon-running.json",
+            "agenda-day-ribbon-open-gap.json",
+            "agenda-day-ribbon-open-gap-noted.json",
+            "agenda-day-ribbon-partial.json",
+            "agenda-day-ribbon-start-now.json",
+        ] {
+            let ribbon = try ribbonFixture(name)
+            let now = try XCTUnwrap(ribbon.asOfDate)
+            let runs = ribbon.compactRuns(now: now)
+            XCTAssertEqual(runs.map(\.text).joined(), ribbon.compactText(now: now), name)
+            XCTAssertEqual(
+                try XCTUnwrap(runs.first { $0.role == .gapsFigure }).text,
+                ribbon.daySpan.display.gaps,
+                name
+            )
+            if let openGap = runs.first(where: { $0.role == .openGap }) {
+                XCTAssertEqual(openGap.tone, .neutral, name)
+            }
+        }
+    }
+
     func testStartNowFallbacksForMissingNullAndExpiredSteps() throws {
         let oldBob = try ribbonFixture("agenda-day-ribbon-open-gap.json")
         let oldBobNow = try XCTUnwrap(oldBob.asOfDate)

@@ -541,6 +541,7 @@ public enum CaptureAgendaFitPlanner {
             homeHue: base.homeHue,
             homeIsForecast: base.homeIsForecast,
             titleOffClockText: base.titleOffClockText,
+            titleSummary: base.titleSummary,
             themeRefs: base.themeRefs,
             calendar: base.calendar,
             calendarRail: base.calendarRail,

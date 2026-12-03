@@ -23,8 +23,9 @@ those task titles and details display as just their icon, including Keep's `💡
 numbers match the ones `bob` will use: the current entry shows its `x` numbers and
 every other open entry shows its `=` lineup number. When Bob reports a future start
 on the current entry, its time reads "starts in 10m"; `off_clock: true` adds a dashed
-off-clock pill to the Now header. The title line keeps its Worked summary and adds a
-dashed `◌ 1h off-clock` chip when Bob reports off-clock minutes in
+off-clock pill to the Now header. The title line keeps its Worked summary,
+with the minutes in a bold, rounded green figure, and adds a dashed
+`◌ 1h off-clock` chip when Bob reports off-clock minutes in
 `completed_summary.off_clock`.
 
 Requirement children carry one teal mark from Bob's optional `req` annotation. Hollow
@@ -61,13 +62,16 @@ same-day marks; Settings reports the error. Older Bob versions without `walks` s
 no marks and report "Upgrade bob for walk marks" in Settings.
 
 Directly under `Today` sits the Gap Time day ribbon when bob supplies a
-supported same-day `day_span` block with a span. Its hero line leads with
-Bob's settled total (`Gaps 1h 35m`), followed by tracked coverage and the
-number of noted gaps. Partial quality replaces coverage with the orange
-diamond. While a gap is open, the right side keeps the neutral `┄ 23m open`
-fallback and Bob's `display.open_hint`; the live gap never turns orange.
-When Bob supplies `day_span.start_now`, that right side shows the bare-start
-cost, such as `= now +27m → 2h 02m`. The app selects the first step whose
+supported same-day `day_span` block with a span. Red marks counted Gap Time,
+and green marks Worked time. Its hero line leads with Bob's settled total
+(`Gaps 1h 35m`) in a matching bold, rounded red figure, followed by tracked
+coverage and the number of noted gaps. Partial quality replaces coverage
+with the orange diamond. While a gap is open, the right side keeps the neutral
+`┄ 23m open` fallback and Bob's `display.open_hint`; the live gap never turns
+orange or red. When Bob supplies `day_span.start_now`, that right side shows
+the bare-start cost and projected total in red, such as `= now +27m → 2h 02m`.
+Channel gap labels are red too. Zero or missing minute values stay uncolored.
+The app selects the first step whose
 `through` minute covers the live wall minute; Bob remains the source of the
 start and Gap Time values. The full row's `ViewThatFits` ladder drops the fill
 hint, then `now`; the compact row omits the hint. Help includes Bob's tooltip

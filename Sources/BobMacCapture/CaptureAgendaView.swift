@@ -666,6 +666,7 @@ struct CaptureAgendaRowView: View {
     var onOpenMeetingNotes: (String?) -> Void = { _ in }
     var onMeetingNotesFocusChange: (Bool, String?) -> Void = { _, _ in }
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @Environment(\.meetingNotesActionsEnabled) private var meetingNotesActionsEnabled
     @FocusState private var eventNoteButtonIsFocused: Bool
     @FocusState private var meetingNotesButtonIsFocused: Bool
@@ -919,10 +920,15 @@ struct CaptureAgendaRowView: View {
         if summary != nil || row.titleOffClockText != nil || isStale {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 if let summary, !summary.isEmpty {
-                    Text(summary)
-                        .font(.callout.monospacedDigit())
-                        .foregroundStyle(.tertiary)
-                        .lineLimit(1)
+                    if let titleSummary = row.titleSummary {
+                        workedSummaryText(titleSummary)
+                            .lineLimit(1)
+                    } else {
+                        Text(summary)
+                            .font(.callout.monospacedDigit())
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                    }
                 }
                 if let offClockText = row.titleOffClockText {
                     Text(offClockText)
@@ -944,6 +950,27 @@ struct CaptureAgendaRowView: View {
                 }
             }
         }
+    }
+
+    private func workedSummaryText(_ summary: CaptureAgendaTitleSummary) -> Text {
+        let label = Text(
+            summary.workedText == nil ? summary.doneText : "\(summary.doneText) ·"
+        )
+        .font(CaptureDayMetricStyle.labelFont)
+        .foregroundColor(.secondary)
+        guard let workedText = summary.workedText else {
+            return label
+        }
+        let figure = Text(workedText)
+            .font(CaptureDayMetricStyle.figureFont)
+            .foregroundColor(
+                CaptureDayMetricStyle.ink(
+                    .worked,
+                    scheme: colorScheme,
+                    contrast: colorSchemeContrast
+                )
+            )
+        return Text("\(label) \(figure)")
     }
 
     private var titleStaleSuffix: String {

@@ -189,6 +189,8 @@ public struct CaptureAgendaRow: Equatable, Sendable {
     /// The title's decorative off-clock summary chip. Its spoken form is
     /// folded into the title row's accessibility label.
     public let titleOffClockText: String?
+    /// Structured pieces of the title's Worked summary for styled display.
+    public let titleSummary: CaptureAgendaTitleSummary?
     /// Bob-owned theme refs for a group header or one-row name, in
     /// component order. Empty for every other row and on an older Bob.
     public let themeRefs: [CapturePomodoroThemeRef]
@@ -230,6 +232,7 @@ public struct CaptureAgendaRow: Equatable, Sendable {
         homeHue: PomodoroHomeHue? = nil,
         homeIsForecast: Bool = false,
         titleOffClockText: String? = nil,
+        titleSummary: CaptureAgendaTitleSummary? = nil,
         themeRefs: [CapturePomodoroThemeRef] = [],
         calendar: CaptureAgendaCalendarRowData? = nil,
         calendarRail: CaptureAgendaRailData? = nil,
@@ -256,6 +259,7 @@ public struct CaptureAgendaRow: Equatable, Sendable {
         self.homeHue = homeHue
         self.homeIsForecast = homeIsForecast
         self.titleOffClockText = titleOffClockText
+        self.titleSummary = titleSummary
         self.themeRefs = themeRefs
         self.calendar = calendar
         self.calendarRail = calendarRail
@@ -477,10 +481,11 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
         self.isStale = isStale
         self.ribbonNow = ribbonNow
         walkMarks = Self.makeWalkMarks(walks: walks, today: today)
-        summaryText = CaptureAgendaClock.summaryText(
+        let titleSummary = CaptureAgendaClock.summary(
             count: snapshot.completedSummary.count,
             minutes: snapshot.completedSummary.minutes
         )
+        summaryText = titleSummary?.text
         let entries = snapshot.pomodoros.filter { Self.isOpenRole($0.role) }
         let currentCount = entries.filter { $0.role == .current }.count
         let openCount = entries.filter { $0.role == .open }.count
@@ -493,6 +498,7 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
             rawDate: snapshot.date,
             nothingRunning: nothingRunning,
             summaryText: summaryText,
+            titleSummary: titleSummary,
             offClockMinutes: snapshot.completedSummary.offClock.minutes,
             locale: locale,
             stale: isStale,
@@ -735,6 +741,7 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
         rawDate: String?,
         nothingRunning: Bool,
         summaryText: String?,
+        titleSummary: CaptureAgendaTitleSummary? = nil,
         offClockMinutes: Int = 0,
         locale: Locale,
         stale: Bool = false,
@@ -779,6 +786,7 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
             accessoryText: accessory,
             accessibilityLabel: spokenAccessory.isEmpty ? text : "\(text). \(spokenAccessory)",
             titleOffClockText: offClockChipText,
+            titleSummary: titleSummary,
             walkMarks: walkMarks
         )
     }

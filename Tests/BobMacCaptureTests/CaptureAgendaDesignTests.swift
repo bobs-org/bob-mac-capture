@@ -350,6 +350,24 @@ final class CaptureAgendaDesignTests: XCTestCase {
             budget: 2_000,
             widths: [533, 760]
         )
+        let compactStartNowPresentation = CaptureAgendaPresentation(
+            snapshot: startNowRibbon,
+            today: startNowRibbon.date ?? "",
+            now: startNowClock,
+            ribbonNow: startNowClock,
+            locale: Locale(identifier: "en_US_POSIX")
+        )
+        try render(
+            presentation: compactStartNowPresentation,
+            base: "agenda-day-ribbon-start-now-compact",
+            budget: 80
+        )
+        try render(
+            presentation: compactStartNowPresentation,
+            base: "agenda-day-ribbon-start-now-compact-high-contrast",
+            budget: 80,
+            contrast: .increased
+        )
         let partialRibbon = try agendaSnapshot("agenda-day-ribbon-partial.json")
         try render(
             presentation: CaptureAgendaPresentation(

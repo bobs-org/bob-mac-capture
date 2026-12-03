@@ -133,6 +133,26 @@ final class CaptureAgendaPresentationTests: XCTestCase {
         XCTAssertEqual(presentation.titleRow.text, "Today · Fri 28 Aug")
         XCTAssertEqual(presentation.summaryText, "1 done · 2h 40m")
         XCTAssertEqual(presentation.titleRow.accessoryText, "1 done · 2h 40m")
+        XCTAssertEqual(presentation.titleRow.titleSummary?.doneText, "1 done")
+        XCTAssertEqual(presentation.titleRow.titleSummary?.workedText, "2h 40m")
+        XCTAssertEqual(presentation.titleRow.titleSummary?.text, presentation.summaryText)
+    }
+
+    func testTitleSummarySplitsWorkedMinutesAndOmitsZeroMinutes() {
+        let worked = CaptureAgendaClock.summary(count: 1, minutes: 160)
+        XCTAssertEqual(worked?.doneText, "1 done")
+        XCTAssertEqual(worked?.workedText, "2h 40m")
+        XCTAssertEqual(worked?.text, "1 done · 2h 40m")
+        XCTAssertEqual(
+            CaptureAgendaClock.summaryText(count: 1, minutes: 160),
+            worked?.text
+        )
+
+        let noWorkedMinutes = CaptureAgendaClock.summary(count: 1, minutes: 0)
+        XCTAssertEqual(noWorkedMinutes?.doneText, "1 done")
+        XCTAssertNil(noWorkedMinutes?.workedText)
+        XCTAssertEqual(noWorkedMinutes?.text, "1 done")
+        XCTAssertNil(CaptureAgendaClock.summary(count: 0, minutes: 160))
     }
 
     func testTitleShowsOffClockChipAfterWorkedSummary() {

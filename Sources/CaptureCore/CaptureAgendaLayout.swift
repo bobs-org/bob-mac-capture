@@ -1,5 +1,26 @@
 import Foundation
 
+/// The semantic tone for one of the capture agenda's day metrics.
+public enum CaptureDayMetricTone: Equatable, Sendable {
+    case worked
+    case gaps
+    case neutral
+}
+
+/// The title row's completed count and optional worked-time figure.
+public struct CaptureAgendaTitleSummary: Equatable, Sendable {
+    public let doneText: String
+    public let workedText: String?
+    /// The same writer-exact string previously returned by `summaryText`.
+    public let text: String
+
+    public init(doneText: String, workedText: String?) {
+        self.doneText = doneText
+        self.workedText = workedText
+        text = workedText.map { "\(doneText) · \($0)" } ?? doneText
+    }
+}
+
 /// Shared agenda geometry: every constant the fit planner budgets and
 /// the agenda views lay out with. Views must use these, never local
 /// numbers, so the planner's total matches the rendered height.
@@ -223,16 +244,22 @@ public enum CaptureAgendaClock {
         return "\(weekdays[weekday - 1]) \(day) \(months[month - 1])"
     }
 
-    /// `"5 done · 2h 40m"` for the title row's right side. Nil when the
-    /// count is 0, so the view omits it.
-    public static func summaryText(count: Int, minutes: Int) -> String? {
+    /// The title row's summary split into the count label and optional
+    /// Worked figure. Nil when the count is 0, so the view omits it.
+    public static func summary(count: Int, minutes: Int) -> CaptureAgendaTitleSummary? {
         guard count > 0 else {
             return nil
         }
-        guard minutes > 0 else {
-            return "\(count) done"
-        }
-        return "\(count) done · \(durationText(minutes: minutes))"
+        return CaptureAgendaTitleSummary(
+            doneText: "\(count) done",
+            workedText: minutes > 0 ? durationText(minutes: minutes) : nil
+        )
+    }
+
+    /// `"5 done · 2h 40m"` for the title row's right side. Nil when the
+    /// count is 0, so the view omits it.
+    public static func summaryText(count: Int, minutes: Int) -> String? {
+        summary(count: count, minutes: minutes)?.text
     }
 
     /// `"2h 40m"`, `"40m"`, or `"1h 00m"` for a minute total.

@@ -41,17 +41,61 @@ struct CaptureAgendaDayRibbonView: View {
     }
 
     private var compactView: some View {
-        Text(compactText)
-            .font(.caption.monospacedDigit())
-            .foregroundStyle(.secondary)
+        compactText
             .lineLimit(1)
             .truncationMode(.tail)
             .frame(maxWidth: .infinity, alignment: .leading)
             .frame(height: CGFloat(CaptureAgendaLayoutMetrics.dayRibbonCompactHeight))
     }
 
-    private var compactText: String {
-        ribbon.compactText(now: now)
+    private var compactText: Text {
+        ribbon.compactRuns(now: now).reduce(Text("")) { text, run in
+            Text("\(text)\(compactText(for: run))")
+        }
+    }
+
+    private func compactText(for run: CaptureAgendaDayRibbonTextRun) -> Text {
+        switch run.role {
+        case .label:
+            return Text(run.text)
+                .font(CaptureDayMetricStyle.labelFont)
+                .foregroundColor(.secondary)
+        case .gapsFigure:
+            return Text(run.text)
+                .font(CaptureDayMetricStyle.figureFont)
+                .foregroundColor(metricInk(run.tone, text: run.text))
+        case .hint:
+            return Text(run.text)
+                .font(.caption)
+                .foregroundColor(Color(nsColor: .tertiaryLabelColor))
+        case .startNowSigil:
+            return Text(run.text)
+                .font(.caption.weight(.bold))
+                .foregroundColor(CaptureEditorPalette.color(for: .pomodoroStart))
+        case .startNowWord:
+            return Text(run.text)
+                .font(.caption)
+                .foregroundColor(.secondary)
+        case .startNowAdds:
+            return Text(run.text)
+                .font(.caption.weight(.semibold).monospacedDigit())
+                .foregroundColor(metricInk(run.tone, text: run.text))
+        case .startNowGaps:
+            return Text(run.text)
+                .font(.caption.monospacedDigit())
+                .foregroundColor(metricInk(run.tone, text: run.text))
+        case .detail, .openGap:
+            return Text(run.text)
+                .font(.caption.monospacedDigit())
+                .foregroundColor(.secondary)
+        }
+    }
+
+    private func metricInk(_ tone: CaptureDayMetricTone, text: String) -> Color {
+        guard text != "–" else {
+            return .secondary
+        }
+        return CaptureDayMetricStyle.ink(tone, scheme: colorScheme, contrast: colorContrast)
     }
 
     private var fullView: some View {
@@ -105,11 +149,11 @@ struct CaptureAgendaDayRibbonView: View {
     private var settledHero: some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
             Text("Gaps")
-                .font(.caption.weight(.medium))
+                .font(CaptureDayMetricStyle.labelFont)
                 .foregroundStyle(.secondary)
             Text(ribbon.daySpan.display.gaps)
-                .font(.callout.weight(.semibold).monospacedDigit())
-                .foregroundStyle(.primary)
+                .font(CaptureDayMetricStyle.figureFont)
+                .foregroundColor(metricInk(ribbon.gapsTone, text: ribbon.daySpan.display.gaps))
             if ribbon.isPartial {
                 Image(systemName: "diamond.fill")
                     .font(.caption2)
@@ -135,7 +179,8 @@ struct CaptureAgendaDayRibbonView: View {
         showHint: Bool,
         showNow: Bool
     ) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 4) {
+        let tones = ribbon.startNowTones(for: step)
+        return HStack(alignment: .firstTextBaseline, spacing: 4) {
             Text("=")
                 .font(.caption.weight(.bold))
                 .foregroundStyle(CaptureEditorPalette.color(for: .pomodoroStart))
@@ -146,10 +191,13 @@ struct CaptureAgendaDayRibbonView: View {
             }
             Text(step.display?.adds ?? "")
                 .font(.caption.weight(.semibold).monospacedDigit())
-                .foregroundStyle(.primary)
-            Text("→ \(step.display?.gaps ?? "")")
+                .foregroundColor(metricInk(tones.adds, text: step.display?.adds ?? ""))
+            Text("→")
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
+            Text(step.display?.gaps ?? "")
+                .font(.caption.monospacedDigit())
+                .foregroundColor(metricInk(tones.gaps, text: step.display?.gaps ?? ""))
             if showHint,
                let hint = ribbon.daySpan.display.openHint,
                !hint.isEmpty
@@ -321,7 +369,9 @@ struct CaptureAgendaDayRibbonView: View {
         case .gap:
             return Text(value)
                 .font(.caption2.monospacedDigit())
-                .foregroundColor(.secondary)
+                .foregroundColor(
+                    CaptureDayMetricStyle.ink(.gaps, scheme: colorScheme, contrast: colorContrast)
+                )
         case .axisEdge, .axisHour:
             let color =
                 style == .axisEdge
