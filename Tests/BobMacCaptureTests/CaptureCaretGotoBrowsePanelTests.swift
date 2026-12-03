@@ -49,6 +49,11 @@ final class CaptureCaretGotoBrowsePanelTests: XCTestCase {
     func testBrowseOpensOverMissCardWithPrefixSelected() async throws {
         let model = try browseModel()
         await waitUntil { model.pickerVisible }
+        await waitUntil {
+            model.pickerPresentation?.orderedRowIDs == [
+                "goto:bob.md:focus", "goto:done/bob_done.md:archived-focus",
+            ]
+        }
 
         // The partial ID matches nothing exactly: the calm miss card sits
         // behind the picker while the prefix row leads the browse.
@@ -216,6 +221,9 @@ final class CaptureCaretGotoBrowsePanelTests: XCTestCase {
         // Settle the analysis baseline before driving the next edit, so the
         // separator gate reads the settled draft (not a stale baseline).
         await waitUntil { model.analysisBaselineForTesting == "@bob:foc" }
+        await waitUntil {
+            model.pickerPresentation?.orderedRowIDs == ["focus", "blockid-new:foc"]
+        }
 
         // Link end: the note's linkable task plus the trailing New ID row,
         // no Go rows.
@@ -230,7 +238,9 @@ final class CaptureCaretGotoBrowsePanelTests: XCTestCase {
         model.plainDraft = "@bob^foc"
         model.editorTextDidChange(cursorUTF8Offset: 8)
         await waitUntil {
-            model.pickerPresentation?.orderedRowIDs.first == "goto:bob.md:focus"
+            model.pickerPresentation?.orderedRowIDs == [
+                "goto:bob.md:focus", "goto:done/bob_done.md:archived-focus",
+            ]
         }
         await waitUntil { model.analysisBaselineForTesting == "@bob^foc" }
         await waitUntil { model.caretGoto?.status == .missingBlockID }

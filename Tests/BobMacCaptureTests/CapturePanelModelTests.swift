@@ -2110,6 +2110,7 @@ final class CapturePanelModelTests: XCTestCase {
         model.plainDraft = "@file:"
         model.editorTextDidChange(cursorUTF8Offset: 6)
         await waitUntil { model.pickerVisible }
+        await waitUntil { model.pickerPresentation?.row(id: "ready") != nil }
 
         model.acceptPickerRow(id: "ready", submitAfterInsert: true)
         await waitUntil { model.plainDraft.isEmpty && !model.isSubmitting }
@@ -3219,7 +3220,9 @@ final class CapturePanelModelTests: XCTestCase {
         XCTAssertTrue(model.isClosePending)
         XCTAssertEqual(model.closePendingAction, "Close")
         XCTAssertEqual(model.statusText, "Type a task number after , — Close is disabled")
-        XCTAssertEqual(model.primaryActionTitle, "Close")
+        // The trimmed preview cannot authorize the full draft, so the disabled
+        // primary button keeps its generic Capture label.
+        XCTAssertEqual(model.primaryActionTitle, "Capture")
 
         model.installCompatibleCaptureGrammarForTests()
         model.submit(openAfterCapture: false)
@@ -3659,7 +3662,9 @@ final class CapturePanelModelTests: XCTestCase {
             "Type ~2 to drop task 2 · #name to start a specific Pomodoro"
         )
         XCTAssertEqual(model.statusText, "Type a task number after ~ — Start is disabled")
-        XCTAssertEqual(model.primaryActionTitle, "Start")
+        // The trimmed preview cannot authorize the full draft, so the disabled
+        // primary button keeps its generic Capture label.
+        XCTAssertEqual(model.primaryActionTitle, "Capture")
 
         // The real draft is never submitted: submit explains why and stops.
         model.installCompatibleCaptureGrammarForTests()
@@ -3710,7 +3715,9 @@ final class CapturePanelModelTests: XCTestCase {
         XCTAssertTrue(model.isClosePending)
         XCTAssertEqual(model.closePresentation?.selectionSummary, "In progress 1 · Deferred 2")
         XCTAssertEqual(model.statusText, "Type a task number after , — Close is disabled")
-        XCTAssertEqual(model.primaryActionTitle, "Close")
+        // The trimmed preview cannot authorize the full draft, so the disabled
+        // primary button keeps its generic Capture label.
+        XCTAssertEqual(model.primaryActionTitle, "Capture")
 
         // The real draft is never submitted: submit explains why and stops.
         model.installCompatibleCaptureGrammarForTests()
@@ -3752,7 +3759,7 @@ final class CapturePanelModelTests: XCTestCase {
         model.plainDraft = draft
         model.editorTextDidChange(cursorUTF8Offset: draft.utf8.count)
         await waitUntil { model.closePendingText != nil }
-        await waitUntil { model.previewOutputsDraft == "x" && !model.isPreviewing }
+        await waitUntil { model.previewOutputsDraft == "x\n-" && !model.isPreviewing }
 
         XCTAssertEqual(model.closePendingText, "Type the Work Log entry for task 1")
         XCTAssertTrue(model.isClosePending)
@@ -3761,7 +3768,9 @@ final class CapturePanelModelTests: XCTestCase {
             model.statusText,
             "Type the Work Log entry for task 1 — Close is disabled"
         )
-        XCTAssertEqual(model.primaryActionTitle, "Close")
+        // The trimmed preview cannot authorize the full draft, so the disabled
+        // primary button keeps its generic Capture label.
+        XCTAssertEqual(model.primaryActionTitle, "Capture")
 
         model.installCompatibleCaptureGrammarForTests()
         model.submit(openAfterCapture: false)
