@@ -14,13 +14,17 @@ final class CaptureNoteGotoArchivePanelTests: XCTestCase {
         model.plainDraft = "//"
         model.editorTextDidChange(cursorUTF8Offset: 2)
         await waitUntil { model.pickerVisible && model.pickerSourceIsNoteGoto }
+        await model.waitForPickerPresentationForTests()
         model.updatePickerFilter("a")
+        await model.waitForPickerPresentationForTests()
 
         model.toggleGotoArchivedNotes()
+        await model.waitForPickerPresentationForTests()
         await waitUntil {
             model.picker?.includesArchivedNotes == true
                 && model.picker?.candidates.count == 6
         }
+        await model.waitForPickerPresentationForTests()
         XCTAssertEqual(model.picker?.filterText, "a")
         XCTAssertNotNil(model.pickerPresentation?.row(id: "done/a_done.md"))
         XCTAssertEqual(model.statusText, "Showing archived notes, 6 notes")
@@ -29,11 +33,13 @@ final class CaptureNoteGotoArchivePanelTests: XCTestCase {
         )
 
         model.toggleGotoArchivedNotes()
+        await model.waitForPickerPresentationForTests()
         await waitUntil {
             model.picker?.includesArchivedNotes == false
                 && model.picker?.candidates.count == 5
                 && model.statusText == "Showing notes, 5 notes"
         }
+        await model.waitForPickerPresentationForTests()
         XCTAssertEqual(model.picker?.filterText, "a")
         XCTAssertNil(model.pickerPresentation?.row(id: "done/a_done.md"))
         XCTAssertNotNil(model.pickerPresentation?.row(id: "Areas/cash.md"))
@@ -178,8 +184,11 @@ final class CaptureNoteGotoArchivePanelTests: XCTestCase {
         model.plainDraft = "//"
         model.editorTextDidChange(cursorUTF8Offset: 2)
         await waitUntil { model.pickerVisible && model.pickerSourceIsNoteGoto }
+        await model.waitForPickerPresentationForTests()
         model.toggleGotoArchivedNotes()
+        await model.waitForPickerPresentationForTests()
         await waitUntil { model.picker?.includesArchivedNotes == true }
+        await model.waitForPickerPresentationForTests()
 
         var opened: [URL] = []
         model.taskGotoOpener = { url, completion in

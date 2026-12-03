@@ -253,12 +253,13 @@ final class CaptureParentTaskPanelTests: XCTestCase {
         XCTAssertEqual(model.taskIDPrompt?.authoredID, "fix-flaky-gkeep")
     }
 
-    func testEscapePromptReturnsToPickerWithFilter() {
+    func testEscapePromptReturnsToPickerWithFilter() async {
         let model = installVaultPicker(filter: "bank")
         XCTAssertEqual(model.picker?.filterText, "bank")
         model.acceptPickerRow(id: "mac_inbox|4:bf5e981c", submitAfterInsert: false)
         XCTAssertTrue(model.taskIDPromptVisible)
         model.cancelTaskIDPrompt()
+        await model.waitForPickerPresentationForTests()
         XCTAssertFalse(model.taskIDPromptVisible)
         XCTAssertTrue(model.pickerVisible)
         XCTAssertEqual(model.picker?.filterText, "bank")
@@ -562,6 +563,7 @@ final class CaptureParentTaskPanelTests: XCTestCase {
         model.plainDraft = "+bank"
         model.editorTextDidChange(cursorUTF8Offset: 5)
         await waitUntil { model.pickerVisible }
+        await model.waitForPickerPresentationForTests()
 
         XCTAssertEqual(model.picker?.filterText, "bank")
         XCTAssertEqual(model.picker?.snapshotIsPartial, false)
@@ -770,6 +772,7 @@ final class CaptureParentTaskPanelTests: XCTestCase {
         model.plainDraft = draft
         model.editorTextDidChange(cursorUTF8Offset: draft.utf8.count)
         await waitUntil { model.pickerVisible }
+        await model.waitForPickerPresentationForTests()
         XCTAssertEqual(model.statusText, "Choose the task to relate")
         if case .parentTask(let context) = model.picker?.source {
             XCTAssertTrue(context.isOwnerMode)

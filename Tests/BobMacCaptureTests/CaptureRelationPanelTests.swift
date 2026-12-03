@@ -157,7 +157,7 @@ final class CaptureRelationPanelTests: XCTestCase {
         )
     }
 
-    func testRelationCardEscapeReturnsToPickerWhenStaged() {
+    func testRelationCardEscapeReturnsToPickerWhenStaged() async {
         let model = CapturePanelModel()
         model.installRelationLabelPromptForPreviews(
             returnPicker: stagedRelationReturnPicker()
@@ -165,12 +165,14 @@ final class CaptureRelationPanelTests: XCTestCase {
         XCTAssertTrue(model.relationLabelPromptVisible)
         XCTAssertEqual(model.plainDraft, "New task ~tasks:target")
         model.cancelRelationLabelPrompt()
+        await model.waitForPickerPresentationForTests()
         XCTAssertFalse(model.relationLabelPromptVisible)
         XCTAssertEqual(model.plainDraft, "New task ~")
         XCTAssertEqual(model.picker?.source, .linksTo)
         XCTAssertEqual(model.picker?.filterText, "foot")
         XCTAssertNotNil(model.pickerPresentation)
         model.flipRelationDirection()
+        await model.waitForPickerPresentationForTests()
         XCTAssertEqual(model.plainDraft, "New task ~~")
         XCTAssertEqual(model.picker?.source, .linksTo)
         XCTAssertTrue(model.pickerVisible)
@@ -2081,12 +2083,13 @@ final class CaptureRelationPanelTests: XCTestCase {
 
     // MARK: - Relation-label direction flip (bob-cli-hz.1)
 
-    func testRelationCardEscapeAcceptsPickerRowAfterRestore() {
+    func testRelationCardEscapeAcceptsPickerRowAfterRestore() async {
         let model = CapturePanelModel()
         model.installRelationLabelPromptForPreviews(
             returnPicker: stagedRelationReturnPicker(filterText: "target")
         )
         model.cancelRelationLabelPrompt()
+        await model.waitForPickerPresentationForTests()
         XCTAssertEqual(model.plainDraft, "New task ~")
         XCTAssertNotNil(model.pickerPresentation)
         XCTAssertEqual(model.picker?.filterText, "target")
@@ -2145,7 +2148,7 @@ final class CaptureRelationPanelTests: XCTestCase {
         XCTAssertEqual(model.statusText, "Links To")
     }
 
-    func testRelationCardFlipUpdatesShiftReturnPicker() {
+    func testRelationCardFlipUpdatesShiftReturnPicker() async {
         let model = CapturePanelModel()
         model.installRelationLabelPromptForPreviews(
             returnPicker: stagedRelationReturnPicker()
@@ -2163,11 +2166,13 @@ final class CaptureRelationPanelTests: XCTestCase {
         XCTAssertEqual(model.relationLabelPrompt?.returnPicker?.filterText, "foot")
 
         model.cancelRelationLabelPrompt()
+        await model.waitForPickerPresentationForTests()
         XCTAssertEqual(model.plainDraft, "New task ~~")
         XCTAssertEqual(model.picker?.source, .linkedFrom)
         XCTAssertEqual(model.picker?.filterText, "foot")
         XCTAssertNotNil(model.pickerPresentation)
         model.flipRelationDirection()
+        await model.waitForPickerPresentationForTests()
         XCTAssertEqual(model.plainDraft, "New task ~")
         XCTAssertTrue(model.pickerVisible)
     }

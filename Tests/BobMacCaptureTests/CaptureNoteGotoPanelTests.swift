@@ -14,6 +14,7 @@ final class CaptureNoteGotoPanelTests: XCTestCase {
         model.plainDraft = "//monthly"
         model.editorTextDidChange(cursorUTF8Offset: 9)
         await waitUntil { model.pickerVisible }
+        await model.waitForPickerPresentationForTests()
 
         XCTAssertTrue(model.pickerSourceIsNoteGoto)
         XCTAssertEqual(model.picker?.filterText, "monthly")
@@ -41,6 +42,7 @@ final class CaptureNoteGotoPanelTests: XCTestCase {
         model.plainDraft = "//cash"
         model.editorTextDidChange(cursorUTF8Offset: 6)
         await waitUntil { model.pickerVisible && model.pickerSourceIsNoteGoto }
+        await model.waitForPickerPresentationForTests()
 
         model.escapePicker()
         XCTAssertEqual(model.picker?.filterText, "")
@@ -49,7 +51,9 @@ final class CaptureNoteGotoPanelTests: XCTestCase {
         XCTAssertEqual(model.pickerChip?.source, .noteGoto)
 
         model.openPickerFromChip()
+        await model.waitForPickerPresentationForTests()
         await waitUntil { model.pickerVisible && model.pickerSourceIsNoteGoto }
+        await model.waitForPickerPresentationForTests()
         XCTAssertEqual(model.picker?.filterText, "cash")
         XCTAssertEqual(model.pickerPresentation?.orderedRowIDs, ["Areas/cash.md"])
     }
@@ -317,14 +321,17 @@ final class CaptureNoteGotoPanelTests: XCTestCase {
         model.plainDraft = "//"
         model.editorTextDidChange(cursorUTF8Offset: 2)
         await waitUntil { model.pickerVisible && model.pickerSourceIsNoteGoto }
+        await model.waitForPickerPresentationForTests()
         XCTAssertFalse(model.noteGotoSnapshotStore.isEmpty)
 
         // Peel back to Tasks, then continue: the card must stay mounted.
         model.removePickerTrigger()
         await waitUntil { model.pickerVisible && model.pickerSourceIsTaskGoto }
+        await model.waitForPickerPresentationForTests()
         let taskBudget = model.picker?.visibleRowBudget
 
         model.continuePickerOperator("/")
+        await model.waitForPickerPresentationForTests()
         // Synchronous: no teardown, warm rows render before the fetch lands.
         XCTAssertTrue(model.pickerVisible)
         XCTAssertTrue(model.pickerSourceIsNoteGoto)
@@ -386,13 +393,16 @@ final class CaptureNoteGotoPanelTests: XCTestCase {
         model.plainDraft = "//"
         model.editorTextDidChange(cursorUTF8Offset: 2)
         await waitUntil { model.pickerVisible && model.pickerSourceIsNoteGoto }
+        await model.waitForPickerPresentationForTests()
         let first = try XCTUnwrap(model.picker?.selectedRowID)
         XCTAssertFalse(model.noteGotoSnapshotStore.isEmpty)
 
         // Peel to Tasks and continue back: the warm snapshot renders first.
         model.removePickerTrigger()
         await waitUntil { model.pickerVisible && model.pickerSourceIsTaskGoto }
+        await model.waitForPickerPresentationForTests()
         model.continuePickerOperator("/")
+        await model.waitForPickerPresentationForTests()
         XCTAssertTrue(model.pickerSourceIsNoteGoto)
 
         // Move off the first row while the real fetch is still running.

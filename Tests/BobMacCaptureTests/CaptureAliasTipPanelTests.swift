@@ -695,7 +695,7 @@ final class CaptureAliasTipPanelTests: XCTestCase {
         )
     }
 
-    func testPickerLessonsAreAdmittedOnOpenAndLateRepliesDrop() throws {
+    func testPickerLessonsAreAdmittedOnOpenAndLateRepliesDrop() async throws {
         let pickerLessons = CaptureAliasLesson.all.filter { $0.host == .picker }
         XCTAssertEqual(pickerLessons.count, 9)
 
@@ -716,10 +716,12 @@ final class CaptureAliasTipPanelTests: XCTestCase {
             XCTAssertEqual(early.pendingAliasTipForTesting?.id, lesson.id)
             early.dismissCompletion(preservePendingAliasTip: true)
             openPicker(early, draft: draft)
+            await early.waitForPickerPresentationForTests()
             XCTAssertEqual(early.presentedAliasTip?.id, lesson.id)
             XCTAssertNil(early.pendingAliasTipForTesting)
             XCTAssertTrue(early.aliasTipSessionForTesting.didShowTip)
             early.updatePickerFilter("no match")
+            await early.waitForPickerPresentationForTests()
             XCTAssertEqual(early.presentedAliasTip?.id, lesson.id)
             XCTAssertEqual(
                 early.aliasTipLedgerStore.load().lessons[lesson.id]?.tipsShown,
@@ -731,6 +733,7 @@ final class CaptureAliasTipPanelTests: XCTestCase {
             let (late, _) = try makeModel(recordURL: lateRecord, text: draft)
             let lateClient = try processClient(recordURL: lateRecord)
             openPicker(late, draft: draft)
+            await late.waitForPickerPresentationForTests()
             late.applyAliasTipRewrite(
                 tipResponse(tip, draft: draft),
                 draft: draft,
@@ -808,7 +811,7 @@ final class CaptureAliasTipPanelTests: XCTestCase {
         )
     }
 
-    func testPickerTipYieldsBeforeRowsOnShortScreen() throws {
+    func testPickerTipYieldsBeforeRowsOnShortScreen() async throws {
         let draft = "^"
         let tip = pickerTip(
             id: CaptureAliasLesson.blockIDAfterRoute,
@@ -827,6 +830,7 @@ final class CaptureAliasTipPanelTests: XCTestCase {
         model.installPendingAliasTipForPreviews(tip, draft: draft)
 
         openPicker(model, draft: draft)
+        await model.waitForPickerPresentationForTests()
 
         XCTAssertNil(model.presentedAliasTip)
         XCTAssertEqual(model.picker?.visibleRowBudget, 4)

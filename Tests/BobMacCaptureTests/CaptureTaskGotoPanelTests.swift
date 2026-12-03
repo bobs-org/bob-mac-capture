@@ -320,13 +320,17 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
         model.plainDraft = "/"
         model.editorTextDidChange(cursorUTF8Offset: 1)
         await waitUntil { model.pickerVisible }
+        await model.waitForPickerPresentationForTests()
         model.updatePickerFilter("fix")
+        await model.waitForPickerPresentationForTests()
 
         model.toggleGotoClosedTasks()
+        await model.waitForPickerPresentationForTests()
         await waitUntil {
             model.picker?.includesClosedTasks == true
                 && model.picker?.candidates.count == 3
         }
+        await model.waitForPickerPresentationForTests()
         XCTAssertEqual(model.picker?.filterText, "fix")
         XCTAssertNotNil(model.pickerPresentation?.row(id: "done/old.md|12:deadbeef"))
         XCTAssertNil(model.pickerPresentation?.row(id: "sase.md|6:41d049f2"))
@@ -340,11 +344,13 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
         XCTAssertEqual(model.statusText, "Showing completed tasks, 3 tasks")
 
         model.toggleGotoClosedTasks()
+        await model.waitForPickerPresentationForTests()
         await waitUntil {
             model.picker?.includesClosedTasks == false
                 && model.picker?.candidates.count == 8
                 && model.statusText == "Showing open tasks, 8 tasks"
         }
+        await model.waitForPickerPresentationForTests()
         XCTAssertEqual(model.picker?.filterText, "fix")
         XCTAssertNil(model.pickerPresentation?.row(id: "done/old.md|12:deadbeef"))
         XCTAssertNotNil(model.pickerPresentation?.row(id: "sase.md|6:41d049f2"))
@@ -559,19 +565,24 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
         model.plainDraft = "/"
         model.editorTextDidChange(cursorUTF8Offset: 1)
         await waitUntil { model.pickerVisible }
+        await model.waitForPickerPresentationForTests()
         model.toggleGotoClosedTasks()
+        await model.waitForPickerPresentationForTests()
         await waitUntil { model.picker?.candidates.count == 3 }
+        await model.waitForPickerPresentationForTests()
         let completedID = "done/old.md|12:deadbeef"
         model.selectPickerRow(id: completedID)
         armGotoMarker("delay-open", recordURL: recordURL)
 
         model.toggleGotoClosedTasks()
+        await model.waitForPickerPresentationForTests()
         await waitUntil {
             Self.recordCount(recordURL, contains: "argv=capture-complete --all-tasks --cursor") >= 2
         }
         await waitUntil { !Self.markerExists("delay-open", recordURL: recordURL) }
         armGotoMarker("fail-closed", recordURL: recordURL)
         model.toggleGotoClosedTasks()
+        await model.waitForPickerPresentationForTests()
         await waitUntil { model.statusText.contains("controlled Go To fixture failure") }
 
         XCTAssertTrue(model.picker?.includesClosedTasks ?? false)
@@ -719,8 +730,11 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
         model.plainDraft = "/"
         model.editorTextDidChange(cursorUTF8Offset: 1)
         await waitUntil { model.pickerVisible }
+        await model.waitForPickerPresentationForTests()
         model.toggleGotoClosedTasks()
+        await model.waitForPickerPresentationForTests()
         await waitUntil { model.picker?.candidates.count == 3 }
+        await model.waitForPickerPresentationForTests()
 
         model.acceptPickerRow(id: "done/old.md|12:deadbeef", submitAfterInsert: false)
 
@@ -789,6 +803,7 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
             model.plainDraft = "/"
             model.editorTextDidChange(cursorUTF8Offset: 1)
             await waitUntil { model.pickerVisible }
+            await model.waitForPickerPresentationForTests()
 
             model.acceptSelectedPickerRow(submitAfterInsert: submitAfter)
 
@@ -816,6 +831,7 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
         model.plainDraft = "/"
         model.editorTextDidChange(cursorUTF8Offset: 1)
         await waitUntil { model.pickerVisible }
+        await model.waitForPickerPresentationForTests()
 
         model.acceptPickerRow(id: "sase.md|7:446bd057", submitAfterInsert: false)
 

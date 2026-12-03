@@ -103,6 +103,7 @@ final class CaptureCaretGotoBrowsePanelTests: XCTestCase {
     func testControlReturnAndClickLand() async throws {
         let model = try browseModel()
         await waitUntil { model.pickerVisible }
+        await model.waitForPickerPresentationForTests()
 
         var opened: [URL] = []
         model.taskGotoOpener = { url, reply in
@@ -118,6 +119,7 @@ final class CaptureCaretGotoBrowsePanelTests: XCTestCase {
 
         let clicked = try browseModel()
         await waitUntil { clicked.pickerVisible }
+        await model.waitForPickerPresentationForTests()
         var clickedOpened: [URL] = []
         clicked.taskGotoOpener = { url, reply in
             clickedOpened.append(url)

@@ -18,6 +18,7 @@ final class CaptureNoteGotoRecentPanelTests: XCTestCase {
         model.plainDraft = "//cash"
         model.editorTextDidChange(cursorUTF8Offset: 6)
         await waitUntil { model.pickerVisible && model.pickerSourceIsNoteGoto }
+        await model.waitForPickerPresentationForTests()
 
         var opened: [URL] = []
         model.taskGotoOpener = { url, completion in
@@ -69,6 +70,7 @@ final class CaptureNoteGotoRecentPanelTests: XCTestCase {
         model.plainDraft = "//cash"
         model.editorTextDidChange(cursorUTF8Offset: 6)
         await waitUntil { model.pickerVisible && model.pickerSourceIsNoteGoto }
+        await model.waitForPickerPresentationForTests()
 
         var opened = 0
         var pending: (@MainActor (Bool) -> Void)?
@@ -94,6 +96,7 @@ final class CaptureNoteGotoRecentPanelTests: XCTestCase {
         model.plainDraft = "//cash"
         model.editorTextDidChange(cursorUTF8Offset: 6)
         await waitUntil { model.pickerVisible && model.pickerSourceIsNoteGoto }
+        await model.waitForPickerPresentationForTests()
         model.taskGotoOpener = { _, completion in completion(true) }
         model.panelDismisser = {}
         model.acceptPickerRow(id: "Areas/cash.md", submitAfterInsert: true)
@@ -102,6 +105,7 @@ final class CaptureNoteGotoRecentPanelTests: XCTestCase {
         model.plainDraft = "//"
         model.editorTextDidChange(cursorUTF8Offset: 2)
         await waitUntil { model.pickerVisible && model.pickerSourceIsNoteGoto }
+        await model.waitForPickerPresentationForTests()
         let titles = model.pickerPresentation?.sections.map(\.title) ?? []
         XCTAssertTrue(titles.contains("Recent"), titles.joined(separator: ","))
         XCTAssertTrue(
@@ -111,7 +115,9 @@ final class CaptureNoteGotoRecentPanelTests: XCTestCase {
         // Warm swap renders Recent too: peel to Tasks and continue back.
         model.removePickerTrigger()
         await waitUntil { model.pickerVisible && model.pickerSourceIsTaskGoto }
+        await model.waitForPickerPresentationForTests()
         model.continuePickerOperator("/")
+        await model.waitForPickerPresentationForTests()
         XCTAssertTrue(model.pickerSourceIsNoteGoto)
         XCTAssertTrue(
             model.pickerPresentation?.orderedRowIDs.contains("recent:Areas/cash.md") ?? false
@@ -133,6 +139,7 @@ final class CaptureNoteGotoRecentPanelTests: XCTestCase {
         model.plainDraft = "//cash"
         model.editorTextDidChange(cursorUTF8Offset: 6)
         await waitUntil { model.pickerVisible && model.pickerSourceIsNoteGoto }
+        await model.waitForPickerPresentationForTests()
         model.taskGotoOpener = { _, completion in completion(true) }
         var dismissed = 0
         model.panelDismisser = { dismissed += 1 }
@@ -142,6 +149,7 @@ final class CaptureNoteGotoRecentPanelTests: XCTestCase {
         model.plainDraft = "//"
         model.editorTextDidChange(cursorUTF8Offset: 2)
         await waitUntil { model.pickerVisible && model.pickerSourceIsNoteGoto }
+        await model.waitForPickerPresentationForTests()
         let bobURL = model.pickerPresentation?.row(id: "Areas/cash.md")?
             .noteGotoDestination?.openURL()
         let recentURL = model.pickerPresentation?.row(id: "recent:Areas/cash.md")?
@@ -164,6 +172,7 @@ final class CaptureNoteGotoRecentPanelTests: XCTestCase {
         model.plainDraft = "//"
         model.editorTextDidChange(cursorUTF8Offset: 2)
         await waitUntil { model.pickerVisible && model.pickerSourceIsNoteGoto }
+        await model.waitForPickerPresentationForTests()
         XCTAssertFalse(
             model.pickerPresentation?.sections.map(\.title).contains("Recent") ?? true
         )

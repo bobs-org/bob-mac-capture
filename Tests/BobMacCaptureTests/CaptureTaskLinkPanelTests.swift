@@ -91,12 +91,13 @@ final class CaptureTaskLinkPanelTests: XCTestCase {
         XCTAssertEqual(model.taskIDPrompt?.authoredID, "flaky-gkeep-test")
     }
 
-    func testEscapePromptReturnsToPickerWithFilter() {
+    func testEscapePromptReturnsToPickerWithFilter() async {
         let model = installTwoRowPicker(filter: "flaky")
         XCTAssertEqual(model.picker?.filterText, "flaky")
         model.acceptPickerRow(id: "sase|7:446bd057", submitAfterInsert: false)
         XCTAssertTrue(model.taskIDPromptVisible)
         model.cancelTaskIDPrompt()
+        await model.waitForPickerPresentationForTests()
         XCTAssertFalse(model.taskIDPromptVisible)
         XCTAssertTrue(model.pickerVisible)
         XCTAssertEqual(model.picker?.filterText, "flaky")

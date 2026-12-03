@@ -280,6 +280,7 @@ final class CaptureTaskCompletePanelTests: XCTestCase {
         model.plainDraft = "!"
         model.editorTextDidChange(cursorUTF8Offset: 1)
         await waitUntil { model.pickerVisible }
+        await model.waitForPickerPresentationForTests()
         let firstID = try XCTUnwrap(model.pickerPresentation?.orderedRowIDs.first)
         let first = try XCTUnwrap(model.pickerPresentation?.row(id: firstID))
         let insertion = try XCTUnwrap(first.insertion)
@@ -287,6 +288,7 @@ final class CaptureTaskCompletePanelTests: XCTestCase {
         XCTAssertEqual(model.plainDraft, "\(insertion)\n\n!")
         XCTAssertTrue(model.statusText.contains("pick the next task"))
         await waitUntil { model.pickerVisible }
+        await model.waitForPickerPresentationForTests()
         XCTAssertTrue(model.pickerSourceIsTaskComplete)
     }
 

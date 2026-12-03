@@ -685,6 +685,7 @@ final class CaptureRecordPanelTests: XCTestCase {
             let draft = title + "\n- See the (("
             let model = makeAssistModel(draft: draft, recordPath: logURL)
             await waitUntil { model.pickerVisible }
+            await model.waitForPickerPresentationForTests()
             let candidate = try XCTUnwrap(
                 model.picker?.candidates.first(where: { $0.requiresBlockID })
             )
