@@ -1543,7 +1543,9 @@ final class CaptureRelationPanelTests: XCTestCase {
         model.openRelationLabelRename()
         model.updateRelationLabelRenameName("prompted by")
         model.updateRelationLabelRenameName("prompted by now")
-        await waitUntil(timeout: 15) {
+        // One rename may already be running while the latest waits behind it.
+        // Allow both Bob calls to use their default 20-second timeout.
+        await waitUntil(timeout: 45) {
             model.relationLabelPrompt?.rename?.previewNewName == "prompted by now"
                 && model.relationLabelPrompt?.rename?.preview?.toKey == "prompted by now"
         }

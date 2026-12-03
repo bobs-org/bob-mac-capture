@@ -440,6 +440,7 @@ final class CaptureWikilinkTaskPanelTests: XCTestCase {
         model.plainDraft = "Follow up (("
         model.editorTextDidChange(cursorUTF8Offset: 12)
         await waitUntil { model.pickerVisible }
+        await model.waitForPickerPresentationForTests()
         let idlessID = try XCTUnwrap(
             model.pickerPresentation?.orderedRowIDs.first {
                 model.pickerPresentation?.row(id: $0)?.pendingBlockID != nil

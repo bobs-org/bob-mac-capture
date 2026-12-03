@@ -283,6 +283,7 @@ final class CaptureCaretGotoBrowsePanelTests: XCTestCase {
             ]
         )
         await waitUntil { model.pickerVisible }
+        await model.waitForPickerPresentationForTests()
 
         XCTAssertNil(model.caretGoto)
         guard case .blockID = model.picker?.source else {
