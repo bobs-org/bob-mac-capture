@@ -10507,7 +10507,7 @@ final class CapturePanelModel: ObservableObject {
         processClient: BobProcessClient
     ) -> CaptureCompletionSnapshot? {
         captureCompletionSnapshotsRefreshIfNeeded()
-        completionSnapshotStore.snapshot(
+        return completionSnapshotStore.snapshot(
             for: kind,
             bobIdentity: processClient.identityToken,
             vaultIdentity: processClient.vaultDirectoryIdentity,
