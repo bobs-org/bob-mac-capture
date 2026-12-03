@@ -1110,6 +1110,7 @@ final class CapturePanelModelTests: XCTestCase {
         model.plainDraft = ":"
         model.editorTextDidChange(cursorUTF8Offset: 1)
         await waitUntil { model.pickerVisible }
+        await model.waitForPickerPresentationForTests()
 
         XCTAssertEqual(model.picker?.source, .taskLink)
         XCTAssertEqual(model.picker?.candidates.count, 600)
@@ -1497,6 +1498,7 @@ final class CapturePanelModelTests: XCTestCase {
         model.plainDraft = ":"
         model.editorTextDidChange(cursorUTF8Offset: 1)
         await waitUntil { model.pickerVisible }
+        await model.waitForPickerPresentationForTests()
 
         model.acceptPickerRow(id: "sase|7:446bd057", submitAfterInsert: false)
         model.submitTaskIDPrompt()
@@ -1548,6 +1550,7 @@ final class CapturePanelModelTests: XCTestCase {
         model.plainDraft = ":"
         model.editorTextDidChange(cursorUTF8Offset: 1)
         await waitUntil { model.pickerVisible }
+        await model.waitForPickerPresentationForTests()
         model.selectPickerRow(id: "sase|7:446bd057")
         let controller = CapturePanelController(model: model)
         var openedURL: URL?
@@ -1575,6 +1578,7 @@ final class CapturePanelModelTests: XCTestCase {
         model.plainDraft = ":"
         model.editorTextDidChange(cursorUTF8Offset: 1)
         await waitUntil { model.pickerVisible }
+        await model.waitForPickerPresentationForTests()
 
         model.acceptPickerRow(id: "sase|7:446bd057", submitAfterInsert: false)
         model.updateTaskIDPromptBlockID("deep-fix")
@@ -1817,11 +1821,14 @@ final class CapturePanelModelTests: XCTestCase {
         model.plainDraft = "^"
         model.editorTextDidChange(cursorUTF8Offset: 1)
         await waitUntil { model.pickerVisible }
+        await model.waitForPickerPresentationForTests()
 
         // A seeded filter clears first; the picker stays open.
         model.updatePickerFilter("dee")
+        await model.waitForPickerPresentationForTests()
         XCTAssertEqual(model.pickerPresentation?.mode, .filtered)
         model.escapePicker()
+        await model.waitForPickerPresentationForTests()
         XCTAssertTrue(model.pickerVisible)
         XCTAssertEqual(model.picker?.filterText, "")
         XCTAssertEqual(model.pickerPresentation?.mode, .grouped)
@@ -2227,8 +2234,10 @@ final class CapturePanelModelTests: XCTestCase {
         model.plainDraft = "Follow up @file^"
         model.editorTextDidChange(cursorUTF8Offset: 16)
         await waitUntil { model.pickerVisible }
+        await model.waitForPickerPresentationForTests()
 
         model.updatePickerFilter("taken")
+        await model.waitForPickerPresentationForTests()
         XCTAssertEqual(model.picker?.selectedRowID, "alternative:taken-2")
         model.acceptSelectedPickerRow(submitAfterInsert: false)
 
@@ -2467,8 +2476,10 @@ final class CapturePanelModelTests: XCTestCase {
         model.plainDraft = "@file:"
         model.editorTextDidChange(cursorUTF8Offset: 6)
         await waitUntil { model.pickerVisible }
+        await model.waitForPickerPresentationForTests()
 
         model.updatePickerFilter("rea")
+        await model.waitForPickerPresentationForTests()
         model.acceptSelectedPickerRow(submitAfterInsert: false)
         await waitUntil {
             if case .ready(let preview) = model.previewState {
@@ -2774,6 +2785,7 @@ final class CapturePanelModelTests: XCTestCase {
         model.plainDraft = "@file:"
         model.editorTextDidChange(cursorUTF8Offset: 6)
         await waitUntil { model.pickerVisible }
+        await model.waitForPickerPresentationForTests()
 
         model.plainDraft = "@file:rea"
         model.acceptSelectedPickerRow(submitAfterInsert: false)
@@ -2794,6 +2806,7 @@ final class CapturePanelModelTests: XCTestCase {
         model.plainDraft = "@old:"
         model.editorTextDidChange(cursorUTF8Offset: 5)
         await waitUntil { model.pickerVisible }
+        await model.waitForPickerPresentationForTests()
 
         XCTAssertNil(model.completionResponse)
         guard case .blockID(let context) = model.picker?.source else {
@@ -2805,6 +2818,7 @@ final class CapturePanelModelTests: XCTestCase {
         XCTAssertEqual(model.picker?.source.filterPlaceholder, "Filter old.md tasks")
 
         model.updatePickerFilter("legacy")
+        await model.waitForPickerPresentationForTests()
         XCTAssertFalse(
             model.pickerPresentation?.orderedRowIDs.contains(where: { $0.hasPrefix("blockid-new:") }) == true
         )
@@ -3155,6 +3169,10 @@ final class CapturePanelModelTests: XCTestCase {
         XCTAssertNotEqual(model.previewState, .loading)
 
         await waitUntil {
+            let record = try? String(contentsOf: recordURL, encoding: .utf8)
+            return (record?.components(separatedBy: "argv=capture --dry-run").count ?? 1) >= 3
+        }
+        await waitUntil {
             model.previewOutputsDraft == draft && !model.isPreviewing
                 && model.previewResult?.pomodoroPast?.segment?.index == 1
         }
@@ -3196,6 +3214,7 @@ final class CapturePanelModelTests: XCTestCase {
         model.plainDraft = "x*1,"
         model.editorTextDidChange(cursorUTF8Offset: 4)
         await waitUntil { model.closePendingText != nil }
+        await waitUntil { model.previewOutputsDraft == "x*1" && !model.isPreviewing }
         XCTAssertEqual(model.closePendingText, "Type a task number after ,")
         XCTAssertTrue(model.isClosePending)
         XCTAssertEqual(model.closePendingAction, "Close")
@@ -3626,6 +3645,7 @@ final class CapturePanelModelTests: XCTestCase {
         model.plainDraft = draft
         model.editorTextDidChange(cursorUTF8Offset: draft.utf8.count)
         await waitUntil { model.closePendingText != nil }
+        await waitUntil { model.previewOutputsDraft == "=" && !model.isPreviewing }
 
         // The card previews the trimmed draft: the `=` lineup shows with its
         // teaching hint, the pending notice names the dangling separator,
@@ -3682,6 +3702,7 @@ final class CapturePanelModelTests: XCTestCase {
         model.plainDraft = draft
         model.editorTextDidChange(cursorUTF8Offset: draft.utf8.count)
         await waitUntil { model.closePendingText != nil }
+        await waitUntil { model.previewOutputsDraft == "x1" && !model.isPreviewing }
 
         // The card previews the trimmed draft: the x1 outcome summary shows,
         // the pending notice names the dangling separator, and Close is off.
@@ -3731,6 +3752,7 @@ final class CapturePanelModelTests: XCTestCase {
         model.plainDraft = draft
         model.editorTextDidChange(cursorUTF8Offset: draft.utf8.count)
         await waitUntil { model.closePendingText != nil }
+        await waitUntil { model.previewOutputsDraft == "x" && !model.isPreviewing }
 
         XCTAssertEqual(model.closePendingText, "Type the Work Log entry for task 1")
         XCTAssertTrue(model.isClosePending)
@@ -6220,6 +6242,7 @@ final class CapturePanelModelTests: XCTestCase {
 
         model.editorTextDidChange(cursorUTF8Offset: model.plainDraft.utf8.count)
         await waitUntil { model.pickerVisible }
+        await model.waitForPickerPresentationForTests()
 
         // An authored `^` ID at the caret end opens the New ID composer,
         // exactly like typing forward: Bob answers `task_block_id`.
@@ -8714,6 +8737,7 @@ final class CapturePanelModelTests: XCTestCase {
         model.cancelTaskIDPrompt()
         XCTAssertEqual(model.plainDraft, draft)
         XCTAssertEqual(model.picker?.source.parentTaskContext?.mergeInTargetTitle, "New outcome")
+        await model.waitForPickerPresentationForTests()
 
         model.acceptPickerRow(id: "mac_inbox|4:bf5e981c", submitAfterInsert: false)
         XCTAssertEqual(model.taskIDPrompt?.authoredID, "call-bank")

@@ -1545,6 +1545,7 @@ final class CaptureRelationPanelTests: XCTestCase {
         model.updateRelationLabelRenameName("prompted by now")
         await waitUntil(timeout: 15) {
             model.relationLabelPrompt?.rename?.previewNewName == "prompted by now"
+                && model.relationLabelPrompt?.rename?.preview?.toKey == "prompted by now"
         }
         XCTAssertEqual(
             model.relationLabelPrompt?.rename?.preview?.toKey,

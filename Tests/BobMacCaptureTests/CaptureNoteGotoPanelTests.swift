@@ -79,6 +79,7 @@ final class CaptureNoteGotoPanelTests: XCTestCase {
         model.plainDraft = "//cash"
         model.editorTextDidChange(cursorUTF8Offset: 6)
         await waitUntil { model.pickerVisible && model.pickerSourceIsNoteGoto }
+        await model.waitForPickerPresentationForTests()
         var opened: [URL] = []
         var dismissed = 0
         model.taskGotoOpener = { url, completion in
@@ -113,6 +114,7 @@ final class CaptureNoteGotoPanelTests: XCTestCase {
         model.plainDraft = "//cash"
         model.editorTextDidChange(cursorUTF8Offset: 6)
         await waitUntil { model.pickerVisible && model.pickerSourceIsNoteGoto }
+        await model.waitForPickerPresentationForTests()
         model.taskGotoOpener = { _, completion in completion(false) }
         model.acceptPickerRow(id: "Areas/cash.md", submitAfterInsert: false)
         XCTAssertTrue(model.pickerVisible)

@@ -72,6 +72,7 @@ final class CaptureCaretGotoBrowsePanelTests: XCTestCase {
     func testReturnLandsFromBrowseRow() async throws {
         let model = try browseModel()
         await waitUntil { model.pickerVisible }
+        await model.waitForPickerPresentationForTests()
 
         var opened: [URL] = []
         var dismissed = 0
@@ -119,7 +120,7 @@ final class CaptureCaretGotoBrowsePanelTests: XCTestCase {
 
         let clicked = try browseModel()
         await waitUntil { clicked.pickerVisible }
-        await model.waitForPickerPresentationForTests()
+        await clicked.waitForPickerPresentationForTests()
         var clickedOpened: [URL] = []
         clicked.taskGotoOpener = { url, reply in
             clickedOpened.append(url)
@@ -133,6 +134,7 @@ final class CaptureCaretGotoBrowsePanelTests: XCTestCase {
     func testTabCompletesIntoTheDraft() async throws {
         let model = try browseModel()
         await waitUntil { model.pickerVisible }
+        await model.waitForPickerPresentationForTests()
 
         model.completeSelectedBlockIDGotoRow()
 
@@ -145,8 +147,10 @@ final class CaptureCaretGotoBrowsePanelTests: XCTestCase {
     func testNoMatchRowNeverDispatches() async throws {
         let model = try browseModel()
         await waitUntil { model.pickerVisible }
+        await model.waitForPickerPresentationForTests()
 
         model.updatePickerFilter("zzz-no-such-id")
+        await model.waitForPickerPresentationForTests()
         let presentation = try XCTUnwrap(model.pickerPresentation)
         XCTAssertEqual(presentation.orderedRowIDs, [])
         let row = try XCTUnwrap(presentation.row(id: "goto-empty:zzz-no-such-id"))
@@ -169,6 +173,7 @@ final class CaptureCaretGotoBrowsePanelTests: XCTestCase {
             completeFixture: "block-id-goto-archived.json"
         )
         await waitUntil { model.pickerVisible }
+        await model.waitForPickerPresentationForTests()
 
         let presentation = try XCTUnwrap(model.pickerPresentation)
         XCTAssertTrue(
