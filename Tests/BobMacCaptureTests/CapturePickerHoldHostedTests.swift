@@ -1,4 +1,5 @@
 import CaptureCore
+import SwiftUI
 import XCTest
 
 @testable import BobMacCapture
@@ -149,7 +150,7 @@ final class CapturePickerHoldHostedTests: XCTestCase {
         ]
         presentTaskLink(model, candidates: oldCandidates, query: "")
         await model.waitForPickerPresentationForTests()
-        XCTAssertEqual(model.pickerPresentation?.orderedRowIDs, ["old-row"])
+        XCTAssertEqual(model.pickerPresentation?.orderedRowIDs, ["sase|1:old00001"])
 
         await worker.setTestPreparationHook { await barrier.hold() }
         let newCandidates = [
@@ -193,6 +194,10 @@ final class CapturePickerHoldHostedTests: XCTestCase {
             XCTFail("picker preparation did not reach its barrier")
             return
         }
+        model.editorSelection = AttributedTextSelection(
+            insertionPoint: model.attributedDraft.startIndex
+        )
+        XCTAssertEqual(model.collapsedSelectionUTF8Offset(), 0)
         model.editorSelectionDidChange(cursorUTF8Offset: 0)
         await barrier.release()
         guard await workerWaitUntil({ await worker.isIdleForTests }) else {

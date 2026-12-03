@@ -2383,7 +2383,7 @@ final class CapturePanelModel: ObservableObject {
         canceledDraftStash: CanceledDraftStash? = nil,
         savedTemplateShelf: SavedTemplateShelf? = nil,
         noteGotoOpenLogStore: NoteGotoOpenLogStore? = nil,
-        presentationWorker: CapturePresentationWorker = .shared
+        presentationWorker: CapturePresentationWorker = CapturePresentationWorker()
     ) {
         self.previewPresentation = CapturePreviewPresentationState(
             cueGraceNanoseconds: previewUpdatingCueNanoseconds
@@ -10835,7 +10835,6 @@ final class CapturePanelModel: ObservableObject {
         }
         let presentation = index.presentation(filter: filter)
         pickerIndex = index
-        pickerPresentation = presentation
         picker = CapturePickerState(
             source: source,
             draftSnapshot: draftSnapshot,
@@ -10855,6 +10854,9 @@ final class CapturePanelModel: ObservableObject {
             noteGoto: noteGoto,
             triggerRemovalRange: triggerRemovalRange
         )
+        // Authorized filter is picker.filterText; publish after the session
+        // is mounted so a nonempty preview filter can accept immediately.
+        completion.publishSettledPickerPresentation(presentation, filter: filter)
         if source == .taskGoto {
             var gotoState = CaptureTaskGotoScopeState()
             gotoState.beginSession(

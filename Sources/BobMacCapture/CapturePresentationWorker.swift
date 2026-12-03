@@ -71,8 +71,6 @@ actor CapturePresentationWorker {
         case completion
     }
 
-    static let shared = CapturePresentationWorker()
-
     private struct Job: Sendable {
         let lane: Lane
         let revision: UInt64
