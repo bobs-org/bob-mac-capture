@@ -6836,6 +6836,9 @@ JSON
     elif [[ "${draft}" == "${ref_mixed_draft}" ]]; then
       sed "s/\"dry_run\": *true/\"dry_run\":${dry_run}/g" "${fixtures_dir}/ref-mixed-batch.json"
     else
+      if [[ "${dry_run}" == "true" && -n "${FAKE_BOB_CAPTURE_DRY_RUN_DELAY_SECONDS:-}" ]]; then
+        sleep "${FAKE_BOB_CAPTURE_DRY_RUN_DELAY_SECONDS}"
+      fi
       cat <<JSON
 {
   "ok": true,

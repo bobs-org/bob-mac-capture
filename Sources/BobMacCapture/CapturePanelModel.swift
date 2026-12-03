@@ -1584,6 +1584,7 @@ final class CapturePanelModel: ObservableObject {
     /// The debounce sleep is a timed wait, never an untimed continuation.
     private var relationLabelRenameGeneration: UInt64 = 0
     private var relationLabelRenameInFlight: (generation: UInt64, draft: String, oldKey: String, newName: String, merge: Bool)?
+    private var relationLabelRenamePreviewTask: Task<Void, Never>?
     private var rewriteGeneration: UInt64 = 0
     private var meaningChangingRewriteHoldGeneration: UInt64?
     private var rewriteExpectedCursorUTF8: Int?
@@ -15396,7 +15397,10 @@ final class CapturePanelModel: ObservableObject {
             updated.draftSnapshot = text
             updated.replacementRange = newRange
             updated.restoreCursor = caret
-            picker = updated
+            // The tilde flip keeps the same filter and candidates. Assigning
+            // through `picker` treats a new draft or range as a fresh session
+            // and would drop the authorized rows before analysis returns.
+            completion.picker = updated
             pickerMarkerHighlight = Self.pickerMarkerHighlightRange(
                 source: updated.source,
                 replacementRange: newRange,
@@ -18433,6 +18437,8 @@ final class CapturePanelModel: ObservableObject {
         relationLabelPrompt = prompt
         relationLabelRenameGeneration &+= 1
         relationLabelRenameInFlight = nil
+        relationLabelRenamePreviewTask?.cancel()
+        relationLabelRenamePreviewTask = nil
         statusText = "Link with a relation"
         requestFocus(.relationLabelPromptField)
         return true
@@ -18458,8 +18464,16 @@ final class CapturePanelModel: ObservableObject {
             generation: generation, draft: draftSnapshot, oldKey: rename.oldKey,
             newName: newName, merge: merge
         )
-        Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 150_000_000)
+        relationLabelRenamePreviewTask?.cancel()
+        relationLabelRenamePreviewTask = Task { [weak self] in
+            do {
+                try await Task.sleep(nanoseconds: 150_000_000)
+            } catch {
+                return
+            }
+            guard !Task.isCancelled else {
+                return
+            }
             await self?.fetchRelationLabelRenamePreview(
                 generation: generation,
                 draftSnapshot: draftSnapshot,
@@ -19727,6 +19741,8 @@ final class CapturePanelModel: ObservableObject {
         relationLabelInFlight = nil
         relationLabelCatalogInFlight = nil
         relationLabelRenameInFlight = nil
+        relationLabelRenamePreviewTask?.cancel()
+        relationLabelRenamePreviewTask = nil
         clearEditorInputLockIfFree()
     }
 
