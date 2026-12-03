@@ -26,12 +26,6 @@ final class CapturePickerHoldHostedTests: XCTestCase {
 
         await worker.setTestPreparationHook { await barrier.hold() }
         model.updatePickerFilter("zzz-no-match")
-        guard await barrier.waitUntilEntered() else {
-            await barrier.release()
-            XCTFail("filter preparation did not reach its barrier")
-            return
-        }
-
         XCTAssertEqual(model.picker?.filterText, "zzz-no-match")
         XCTAssertEqual(model.pickerPresentation?.orderedRowIDs.first, firstID)
         XCTAssertFalse(model.pickerPresentationAuthorizesActions)
@@ -44,9 +38,15 @@ final class CapturePickerHoldHostedTests: XCTestCase {
         model.selectPickerRow(id: firstID)
         XCTAssertEqual(model.picker?.selectedRowID, firstID)
 
-        try? await Task.sleep(for: .milliseconds(60))
-        XCTAssertTrue(model.pickerUpdatingCueVisible)
+        guard await barrier.waitUntilEntered() else {
+            await barrier.release()
+            XCTFail("filter preparation did not reach its barrier")
+            return
+        }
+        await waitUntil { model.pickerUpdatingCueVisible }
         XCTAssertEqual(model.pickerHoldStateForTesting, .cueVisible)
+        model.acceptPickerRow(id: firstID, submitAfterInsert: false)
+        XCTAssertEqual(model.plainDraft, draftBefore)
 
         await barrier.release()
         await model.waitForPickerPresentationForTests()
@@ -269,6 +269,25 @@ final class CapturePickerHoldHostedTests: XCTestCase {
                 taskRef: String(format: "1:task%05d", index),
                 text: "Task \(index)"
             )
+        }
+    }
+
+    private func waitUntil(
+        timeout: Duration = .seconds(1),
+        file: StaticString = #filePath,
+        line: UInt = #line,
+        _ predicate: @escaping () -> Bool
+    ) async {
+        let clock = ContinuousClock()
+        let deadline = clock.now + timeout
+        while clock.now < deadline {
+            if predicate() {
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        if !predicate() {
+            XCTFail("condition was not met before timeout", file: file, line: line)
         }
     }
 
