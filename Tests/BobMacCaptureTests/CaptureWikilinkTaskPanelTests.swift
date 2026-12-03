@@ -254,6 +254,7 @@ final class CaptureWikilinkTaskPanelTests: XCTestCase {
         model.plainDraft = "Follow up (("
         model.editorTextDidChange(cursorUTF8Offset: 12)
         await waitUntil { model.pickerVisible }
+        await model.waitForPickerPresentationForTests()
         XCTAssertTrue(model.pickerSourceIsWikilinkTask)
         XCTAssertFalse(model.picker?.candidates.isEmpty ?? true)
     }
@@ -279,6 +280,12 @@ final class CaptureWikilinkTaskPanelTests: XCTestCase {
         model.editorTextDidChange(cursorUTF8Offset: 12)
         await waitUntil { model.pickerVisible }
         await model.waitForPickerPresentationForTests()
+        await waitUntil {
+            guard let presentation = model.pickerPresentation else { return false }
+            return presentation.orderedRowIDs.contains {
+                presentation.row(id: $0)?.pendingBlockID != nil
+            }
+        }
         let idlessID = try XCTUnwrap(
             model.pickerPresentation?.orderedRowIDs.first {
                 model.pickerPresentation?.row(id: $0)?.pendingBlockID != nil
@@ -384,6 +391,7 @@ final class CaptureWikilinkTaskPanelTests: XCTestCase {
             ["wikilink_task_delimiter"]
         )
         await waitUntil { model.pickerVisible }
+        await model.waitForPickerPresentationForTests()
         XCTAssertTrue(model.pickerSourceIsWikilinkTask)
         XCTAssertFalse(model.picker?.candidates.isEmpty ?? true)
     }
@@ -418,6 +426,12 @@ final class CaptureWikilinkTaskPanelTests: XCTestCase {
         model.editorTextDidChange(cursorUTF8Offset: 12)
         await waitUntil { model.pickerVisible }
         await model.waitForPickerPresentationForTests()
+        await waitUntil {
+            guard let presentation = model.pickerPresentation else { return false }
+            return presentation.orderedRowIDs.contains {
+                presentation.row(id: $0)?.pendingBlockID != nil
+            }
+        }
         let idlessID = try XCTUnwrap(
             model.pickerPresentation?.orderedRowIDs.first {
                 model.pickerPresentation?.row(id: $0)?.pendingBlockID != nil

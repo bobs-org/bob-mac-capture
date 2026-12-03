@@ -298,6 +298,12 @@ final class CaptureTaskCompletePanelTests: XCTestCase {
         model.editorTextDidChange(cursorUTF8Offset: 1)
         await waitUntil { model.pickerVisible }
         await model.waitForPickerPresentationForTests()
+        await waitUntil {
+            guard let presentation = model.pickerPresentation else { return false }
+            return presentation.orderedRowIDs.contains {
+                presentation.row(id: $0)?.pendingBlockID != nil
+            }
+        }
         let idlessID = try XCTUnwrap(
             model.pickerPresentation?.orderedRowIDs.first {
                 model.pickerPresentation?.row(id: $0)?.pendingBlockID != nil

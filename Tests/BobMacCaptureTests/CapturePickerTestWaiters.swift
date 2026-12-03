@@ -10,7 +10,7 @@ extension CapturePanelModel {
         line: UInt = #line
     ) async {
         let deadline = Date().addingTimeInterval(timeout)
-        while picker != nil && !pickerPresentationAuthorizesActions {
+        while !pickerPresentationIsReadyForTests {
             if Date() > deadline {
                 XCTFail("Picker presentation did not publish before timeout", file: file, line: line)
                 return

@@ -49,6 +49,7 @@ final class CaptureCaretGotoBrowsePanelTests: XCTestCase {
     func testBrowseOpensOverMissCardWithPrefixSelected() async throws {
         let model = try browseModel()
         await waitUntil { model.pickerVisible }
+        await model.waitForPickerPresentationForTests()
         await waitUntil {
             model.pickerPresentation?.orderedRowIDs == [
                 "goto:bob.md:focus", "goto:done/bob_done.md:archived-focus",
@@ -218,6 +219,7 @@ final class CaptureCaretGotoBrowsePanelTests: XCTestCase {
             ]
         )
         await waitUntil { model.pickerVisible }
+        await model.waitForPickerPresentationForTests()
         // Settle the analysis baseline before driving the next edit, so the
         // separator gate reads the settled draft (not a stale baseline).
         await waitUntil { model.analysisBaselineForTesting == "@bob:foc" }
@@ -237,6 +239,7 @@ final class CaptureCaretGotoBrowsePanelTests: XCTestCase {
         // Toggled end: the same partial ID browses Go rows, preselected.
         model.plainDraft = "@bob^foc"
         model.editorTextDidChange(cursorUTF8Offset: 8)
+        await model.waitForPickerPresentationForTests()
         await waitUntil {
             model.pickerPresentation?.orderedRowIDs == [
                 "goto:bob.md:focus", "goto:done/bob_done.md:archived-focus",
@@ -255,6 +258,7 @@ final class CaptureCaretGotoBrowsePanelTests: XCTestCase {
         await waitUntil {
             model.pickerPresentation?.orderedRowIDs == ["focus", "blockid-new:foc"]
         }
+        await model.waitForPickerPresentationForTests()
         XCTAssertNil(model.caretGoto)
     }
 
@@ -266,6 +270,9 @@ final class CaptureCaretGotoBrowsePanelTests: XCTestCase {
         )
         await waitUntil { model.pickerVisible }
         await model.waitForPickerPresentationForTests()
+        await waitUntil {
+            model.pickerPresentation?.orderedRowIDs == ["goto:bob.md:focus"]
+        }
 
         let presentation = try XCTUnwrap(model.pickerPresentation)
         XCTAssertEqual(presentation.sections.map { $0.title }, ["Go To · bob.md"])

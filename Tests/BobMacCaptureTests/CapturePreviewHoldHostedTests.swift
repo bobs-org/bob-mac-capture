@@ -148,6 +148,16 @@ final class CapturePreviewHoldHostedTests: XCTestCase {
         )
         var environment = ["HOME": "/tmp", "PATH": "/usr/bin:/bin"]
         if let dryRunDelaySeconds {
+            // fake-bob only applies this delay to its sequenced-fixture and
+            // stdout paths. A stable success payload makes the held-card
+            // interval deterministic without sharing a sequence counter.
+            let fixtureURL = URL(fileURLWithPath: try fakeBobPath())
+                .deletingLastPathComponent()
+                .appendingPathComponent("pomodoro-close-select-park-all-short.json")
+            environment["FAKE_BOB_CAPTURE_DRY_RUN_STDOUT"] = try String(
+                contentsOf: fixtureURL,
+                encoding: .utf8
+            )
             environment["FAKE_BOB_CAPTURE_DRY_RUN_DELAY_SECONDS"] = dryRunDelaySeconds
         }
         model.processClient = BobProcessClient(

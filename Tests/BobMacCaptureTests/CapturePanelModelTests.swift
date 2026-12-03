@@ -1861,6 +1861,7 @@ final class CapturePanelModelTests: XCTestCase {
 
         // The chip reopens the picker from its snapshot without a fetch.
         model.openPickerFromChip()
+        await model.waitForPickerPresentationForTests()
         XCTAssertTrue(model.pickerVisible)
         XCTAssertFalse(model.pickerChipVisible)
         XCTAssertEqual(model.picker?.candidates.count, 3)
@@ -2125,6 +2126,7 @@ final class CapturePanelModelTests: XCTestCase {
         model.plainDraft = "@file:"
         model.editorTextDidChange(cursorUTF8Offset: 6)
         await waitUntil { model.pickerVisible }
+        await model.waitForPickerPresentationForTests()
         await waitUntil { model.pickerPresentation?.row(id: "ready") != nil }
 
         model.acceptPickerRow(id: "ready", submitAfterInsert: true)
@@ -2147,6 +2149,9 @@ final class CapturePanelModelTests: XCTestCase {
         model.editorTextDidChange(cursorUTF8Offset: 16)
         await waitUntil { model.pickerVisible }
         await model.waitForPickerPresentationForTests()
+        await waitUntil {
+            model.pickerPresentation?.orderedRowIDs.first == "suggestion:follow-up"
+        }
 
         XCTAssertNil(model.completionResponse)
         XCTAssertFalse(model.completionVisible)
@@ -2198,6 +2203,9 @@ final class CapturePanelModelTests: XCTestCase {
         model.editorTextDidChange(cursorUTF8Offset: 45)
         await waitUntil { model.pickerVisible }
         await model.waitForPickerPresentationForTests()
+        await waitUntil {
+            model.pickerPresentation?.orderedRowIDs.first == "suggestion:draft-memo"
+        }
 
         guard case .blockID(let context) = model.picker?.source else {
             XCTFail("expected a block-ID picker source")
@@ -3194,6 +3202,12 @@ final class CapturePanelModelTests: XCTestCase {
             model.previewOutputsDraft == draft && !model.isPreviewing
                 && model.previewResult?.pomodoroPast?.segment?.index == 1
         }
+        await waitUntil {
+            guard let record = try? String(contentsOf: recordURL) else {
+                return false
+            }
+            return record.components(separatedBy: "argv=capture --dry-run").count - 1 == 2
+        }
         let record = try String(contentsOf: recordURL)
         XCTAssertTrue(record.contains("--expect-past-windows 0830-0840"), record)
         XCTAssertTrue(record.contains("-- \(draft)"), record)
@@ -3231,8 +3245,12 @@ final class CapturePanelModelTests: XCTestCase {
         // A genuinely incomplete draft disables submission with a pending card.
         model.plainDraft = "x*1,"
         model.editorTextDidChange(cursorUTF8Offset: 4)
-        await waitUntil { model.closePendingText != nil }
-        await waitUntil { model.previewOutputsDraft == "x*1" && !model.isPreviewing }
+        await waitUntil {
+            model.closePendingText != nil
+                && model.primaryActionTitle == "Close"
+                && model.previewOutputsDraft == "x*1"
+                && !model.isPreviewing
+        }
         XCTAssertEqual(model.closePendingText, "Type a task number after ,")
         XCTAssertTrue(model.isClosePending)
         XCTAssertEqual(model.closePendingAction, "Close")
@@ -3665,8 +3683,12 @@ final class CapturePanelModelTests: XCTestCase {
         let draft = "=~"
         model.plainDraft = draft
         model.editorTextDidChange(cursorUTF8Offset: draft.utf8.count)
-        await waitUntil { model.closePendingText != nil }
-        await waitUntil { model.previewOutputsDraft == "=" && !model.isPreviewing }
+        await waitUntil {
+            model.closePendingText != nil
+                && model.primaryActionTitle == "Start"
+                && model.previewOutputsDraft == "="
+                && !model.isPreviewing
+        }
 
         // The card previews the trimmed draft: the `=` lineup shows with its
         // teaching hint, the pending notice names the dangling separator,
@@ -3725,8 +3747,12 @@ final class CapturePanelModelTests: XCTestCase {
         let draft = "x1,"
         model.plainDraft = draft
         model.editorTextDidChange(cursorUTF8Offset: draft.utf8.count)
-        await waitUntil { model.closePendingText != nil }
-        await waitUntil { model.previewOutputsDraft == "x1" && !model.isPreviewing }
+        await waitUntil {
+            model.closePendingText != nil
+                && model.primaryActionTitle == "Close"
+                && model.previewOutputsDraft == "x1"
+                && !model.isPreviewing
+        }
 
         // The card previews the trimmed draft: the x1 outcome summary shows,
         // the pending notice names the dangling separator, and Close is off.
@@ -3784,6 +3810,7 @@ final class CapturePanelModelTests: XCTestCase {
         XCTAssertEqual(model.closePendingText, "Type the Work Log entry for task 1")
         XCTAssertTrue(model.isClosePending)
         XCTAssertEqual(model.closePendingAction, "Close")
+        XCTAssertEqual(model.previewOutputsDraft, "x\n-")
         XCTAssertEqual(
             model.statusText,
             "Type the Work Log entry for task 1 — Close is disabled"

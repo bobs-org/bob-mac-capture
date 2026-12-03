@@ -2738,6 +2738,10 @@ final class CapturePanelModel: ObservableObject {
         return pickerPresentation?.row(id: selectedRowID)
     }
 
+    var pickerPresentationIsReadyForTests: Bool {
+        pickerPresentationAuthorizesActions
+    }
+
     var taskIDPromptVisible: Bool {
         taskIDPrompt != nil
     }
