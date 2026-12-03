@@ -29,7 +29,7 @@ Every `bob` invocation is bounded by a 20-second timeout (`BobProcessClient.defa
 
 ## Completion snapshots
 
-The panel keeps Bob-authored empty-query pools for `+`, `:`, and `/`, plus the empty `#` and `=` catalogs, in memory only. Entries are keyed by Bob executable, vault, completion context, and local day, with an 8 MiB estimated resident-size limit. The app refreshes on launch, when the panel is shown after the five-second freshness window, after a successful submit, and after relevant vault events. A hidden panel marks the pools dirty and refreshes them when shown.
+The panel keeps Bob-authored empty-query pools for `+`, `:`, and `/` (Go To follows the grammar Bob serves; slash on grammar 43), plus the empty `#` and `=` catalogs, in memory only. Entries are keyed by Bob executable, vault, completion context, and local day, with an 8 MiB estimated resident-size limit. The app refreshes on launch, when the panel is shown after the five-second freshness window, after a successful submit, and after relevant vault events. Every relevant event bumps an invalidation epoch even when the store is empty; a reply certifies clean only when its epoch is still current, so a stale in-flight refresh never clears a newer dirty mark. A hidden panel marks the pools dirty and refreshes them when shown; a visible burst coalesces into one follow-up. A partial or failed refresh stays dirty without retrying. Structural lane cost: no new hidden-event work, at most one coalesced visible follow-up, unchanged normal warm-open request count.
 
 ## Copy Diagnostic
 

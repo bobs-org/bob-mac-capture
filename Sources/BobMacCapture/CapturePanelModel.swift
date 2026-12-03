@@ -1580,6 +1580,10 @@ final class CapturePanelModel: ObservableObject {
     private var completionSnapshotRefreshTask: Task<Void, Never>?
     private var completionSnapshotRefreshFollowUp = false
     private var completionSnapshotRefreshGeneration: UInt64 = 0
+    /// Invalidation epoch captured when the in-flight refresh started. A
+    /// later request only needs a follow-up when the epoch moved since
+    /// (the in-flight reply will drop as stale) or the caller forces.
+    private var completionSnapshotRefreshInvalidationGeneration: UInt64 = 0
     private var completionSnapshotWatcherTask: Task<Void, Never>?
     private var dependencyClosedHistoryTask: Task<Void, Never>?
     /// App-local `//` open history. Injected in production through
@@ -10595,7 +10599,17 @@ final class CapturePanelModel: ObservableObject {
         let vaultIdentity = processClient.vaultDirectoryIdentity
         let localDay = CaptureTaskTypeMenuPresentation.todayISODate()
         if completionSnapshotRefreshTask != nil {
-            completionSnapshotRefreshFollowUp = completionSnapshotRefreshFollowUp || force
+            // A show or access that lands mid-refresh must not be lost when
+            // the in-flight reply turns out stale: record one coalesced
+            // follow-up when the epoch moved since the flight started (its
+            // reply will drop) or the caller forces. Anything else is
+            // covered by the flight itself, so a clean store costs nothing.
+            if force
+                || completionSnapshotStore.currentInvalidationGeneration
+                    != completionSnapshotRefreshInvalidationGeneration
+            {
+                completionSnapshotRefreshFollowUp = true
+            }
             return
         }
         guard force || completionSnapshotStore.needsRefresh(
@@ -10608,10 +10622,17 @@ final class CapturePanelModel: ObservableObject {
 
         completionSnapshotRefreshGeneration &+= 1
         let generation = completionSnapshotRefreshGeneration
+        let capturedInvalidationGeneration =
+            completionSnapshotStore.currentInvalidationGeneration
+        completionSnapshotRefreshInvalidationGeneration = capturedInvalidationGeneration
+        // Go To probe follows the grammar Bob actually serves: slash on grammar
+        // 43 (bob-cli-tk restored it; backslash is prose again there). A
+        // mismatched context is rejected by the store and falls back to live
+        // fetch, never to a fake pool.
         let probes: [(CaptureCompletionSnapshotKind, String, Int)] = [
             (.parentTask, "+", 1),
             (.taskLink, ":", 1),
-            (.taskGoto, "/", 0),
+            (.taskGoto, "/", 1),
             (.taskType, "#", 1),
             (.pomodoroStartName, "=", 1),
         ]
@@ -10676,6 +10697,34 @@ final class CapturePanelModel: ObservableObject {
                     }
                     return
                 }
+                // An event that landed mid-refresh bumps the invalidation epoch.
+                // The older reply must not certify the newer dirty mark clean.
+                // Stale replies are dropped; the next show or coalesced follow-up
+                // refreshes. Errored lanes likewise stay dirty, but never spin:
+                // only an explicit follow-up retries.
+                guard self.completionSnapshotStore.currentInvalidationGeneration
+                    == capturedInvalidationGeneration
+                else {
+                    if followUp {
+                        self.captureCompletionSnapshotsRefreshIfNeeded(force: true)
+                    }
+                    return
+                }
+                // Every expected probe must have answered. A lane that errored
+                // leaves the store dirty so a later trigger retries it. A lane
+                // that answered with another context (or a filtered query) is
+                // rejected by the store below and falls back to live fetch, so
+                // it never blocks a refresh whose lanes all answered.
+                let requiredKinds: [CaptureCompletionSnapshotKind] = [
+                    .parentTask, .taskLink, .taskGoto, .taskType, .pomodoroStartName,
+                ]
+                guard requiredKinds.allSatisfy({ allResponses[$0] != nil }) else {
+                    self.completionSnapshotStore.markDirty()
+                    if followUp {
+                        self.captureCompletionSnapshotsRefreshIfNeeded(force: true)
+                    }
+                    return
+                }
                 for (kind, response) in allResponses where self.queryIsEmptyOrOmitted(response) {
                     self.completionSnapshotStore.store(
                         response,
@@ -10688,7 +10737,8 @@ final class CapturePanelModel: ObservableObject {
                 self.completionSnapshotStore.finishRefresh(
                     bobIdentity: identity,
                     vaultIdentity: vaultIdentity,
-                    localDay: localDay
+                    localDay: localDay,
+                    expectedInvalidationGeneration: capturedInvalidationGeneration
                 )
                 if followUp {
                     self.captureCompletionSnapshotsRefreshIfNeeded(force: true)
@@ -10697,11 +10747,12 @@ final class CapturePanelModel: ObservableObject {
         }
     }
 
-    /// Filtered watcher events only mark the cache dirty while hidden. A
-    /// visible panel refreshes once after the event burst settles.
+    /// Every relevant filtered event bumps the invalidation epoch, even when
+    /// the store is still empty, so an event during the first refresh is never
+    /// lost. While hidden the dirty mark survives until the next show; while
+    /// visible one coalesced follow-up refreshes after the burst settles.
     func captureCompletionSnapshotsDidChange(_ batch: VaultChangeBatch, vaultRoot: String) {
-        guard !completionSnapshotStore.isEmpty,
-              CaptureCompletionSnapshotStore.isRelevant(batch, vaultRoot: vaultRoot)
+        guard CaptureCompletionSnapshotStore.isRelevant(batch, vaultRoot: vaultRoot)
         else {
             return
         }

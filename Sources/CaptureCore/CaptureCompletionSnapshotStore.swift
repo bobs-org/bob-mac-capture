@@ -57,6 +57,7 @@ public struct CaptureCompletionSnapshotStore: Sendable {
     private var lastRefreshVaultIdentity: String?
     private var lastRefreshLocalDay: String?
     private var dirty = true
+    private var invalidationGeneration: UInt64 = 0
 
     public let refreshInterval: TimeInterval
     public let maximumEstimatedResidentBytes: Int
@@ -71,6 +72,7 @@ public struct CaptureCompletionSnapshotStore: Sendable {
 
     public var isEmpty: Bool { entries.isEmpty }
     public var isDirty: Bool { dirty }
+    public var currentInvalidationGeneration: UInt64 { invalidationGeneration }
     public var estimatedResidentBytes: Int {
         entries.values.reduce(0) { $0 + $1.estimatedResidentBytes }
     }
@@ -157,8 +159,14 @@ public struct CaptureCompletionSnapshotStore: Sendable {
         bobIdentity: String,
         vaultIdentity: String,
         localDay: String,
-        at date: Date = Date()
+        at date: Date = Date(),
+        expectedInvalidationGeneration: UInt64? = nil
     ) {
+        if let expected = expectedInvalidationGeneration,
+           expected != invalidationGeneration
+        {
+            return
+        }
         lastRefreshBobIdentity = bobIdentity
         lastRefreshVaultIdentity = vaultIdentity
         lastRefreshLocalDay = localDay
@@ -167,6 +175,7 @@ public struct CaptureCompletionSnapshotStore: Sendable {
     }
 
     public mutating func markDirty() {
+        invalidationGeneration &+= 1
         dirty = true
     }
 
@@ -176,6 +185,7 @@ public struct CaptureCompletionSnapshotStore: Sendable {
         lastRefreshBobIdentity = nil
         lastRefreshVaultIdentity = nil
         lastRefreshLocalDay = nil
+        invalidationGeneration &+= 1
         dirty = true
     }
 

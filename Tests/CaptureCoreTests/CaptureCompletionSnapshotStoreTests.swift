@@ -122,6 +122,72 @@ final class CaptureCompletionSnapshotStoreTests: XCTestCase {
         XCTAssertTrue(store.isEmpty)
     }
 
+    func testStaleRefreshCannotClearNewerDirtyMark() {
+        var store = CaptureCompletionSnapshotStore(refreshInterval: 5)
+        let kind = CaptureCompletionSnapshotKind.taskLink
+        XCTAssertTrue(
+            store.store(
+                response(for: kind),
+                for: kind,
+                bobIdentity: "bob",
+                vaultIdentity: "vault",
+                localDay: "2026-12-03"
+            )
+        )
+        store.finishRefresh(
+            bobIdentity: "bob",
+            vaultIdentity: "vault",
+            localDay: "2026-12-03"
+        )
+        XCTAssertFalse(store.isDirty)
+        let captured = store.currentInvalidationGeneration
+        store.markDirty()
+        XCTAssertTrue(store.isDirty)
+        // An older in-flight reply carries the pre-event epoch and must not
+        // certify the newer dirty mark clean.
+        store.finishRefresh(
+            bobIdentity: "bob",
+            vaultIdentity: "vault",
+            localDay: "2026-12-03",
+            expectedInvalidationGeneration: captured
+        )
+        XCTAssertTrue(store.isDirty)
+        // The follow-up refresh captures the newer epoch and may go clean.
+        let recaptured = store.currentInvalidationGeneration
+        store.finishRefresh(
+            bobIdentity: "bob",
+            vaultIdentity: "vault",
+            localDay: "2026-12-03",
+            expectedInvalidationGeneration: recaptured
+        )
+        XCTAssertFalse(store.isDirty)
+    }
+
+    func testMismatchedContextIsRejected() {
+        var store = CaptureCompletionSnapshotStore()
+        let linkResponse = response(for: .taskLink)
+        XCTAssertFalse(
+            store.store(
+                linkResponse,
+                for: .taskGoto,
+                bobIdentity: "bob",
+                vaultIdentity: "vault",
+                localDay: "2026-12-03"
+            )
+        )
+        XCTAssertTrue(store.isEmpty)
+        XCTAssertTrue(
+            store.store(
+                response(for: .taskGoto),
+                for: .taskGoto,
+                bobIdentity: "bob",
+                vaultIdentity: "vault",
+                localDay: "2026-12-03"
+            )
+        )
+        XCTAssertFalse(store.isEmpty)
+    }
+
     func testStoreNeverExceedsItsEstimatedResidentBudget() {
         var store = CaptureCompletionSnapshotStore(maximumEstimatedResidentBytes: 1_024)
 
