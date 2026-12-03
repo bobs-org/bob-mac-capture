@@ -1364,6 +1364,15 @@ final class CapturePanelModel: ObservableObject {
             activeInboxRouteSubmitContext = nil
             clearPreviewOutputs()
             previewState = .idle
+            completionSnapshotRefreshGeneration &+= 1
+            completionSnapshotRefreshTask?.cancel()
+            completionSnapshotRefreshTask = nil
+            completionSnapshotRefreshFollowUp = false
+            completionSnapshotWatcherTask?.cancel()
+            completionSnapshotWatcherTask = nil
+            dependencyClosedHistoryTask?.cancel()
+            dependencyClosedHistoryTask = nil
+            completionSnapshotStore.invalidate()
             if isPreviewing {
                 activeRequestID = nil
                 isPreviewing = false
@@ -1376,6 +1385,7 @@ final class CapturePanelModel: ObservableObject {
             savedTemplateShelf.refresh(reason: .recheck)
             if processClient != nil {
                 startCloseAliasProbeIfNeeded()
+                captureCompletionSnapshotsRefreshIfNeeded(force: true)
             }
             processClientDidReplace?()
         }
@@ -1559,6 +1569,14 @@ final class CapturePanelModel: ObservableObject {
     /// the real `//` analysis revalidates; filled only from validated
     /// `note_goto` responses, never persisted, never logged.
     var noteGotoSnapshotStore = NoteGotoSnapshotStore()
+    /// Bounded process-local Bob responses for the open-task pools and
+    /// empty-query `#` / `=` catalogs.
+    var completionSnapshotStore = CaptureCompletionSnapshotStore()
+    private var completionSnapshotRefreshTask: Task<Void, Never>?
+    private var completionSnapshotRefreshFollowUp = false
+    private var completionSnapshotRefreshGeneration: UInt64 = 0
+    private var completionSnapshotWatcherTask: Task<Void, Never>?
+    private var dependencyClosedHistoryTask: Task<Void, Never>?
     /// App-local `//` open history. Injected in production through
     /// `AppDelegate`; tests pass a temp-file store. Nil keeps every
     /// Notes presentation without a Recent section.
@@ -1947,9 +1965,16 @@ final class CapturePanelModel: ObservableObject {
             walkAttentionStore?.panelVisibilityDidChange(panelVisible)
             if panelVisible {
                 noteGotoSnapshotRefreshIfNeeded()
+                captureCompletionSnapshotsRefreshIfNeeded()
             } else {
                 noteGotoWatcherTask?.cancel()
                 noteGotoWatcherTask = nil
+                completionSnapshotWatcherTask?.cancel()
+                completionSnapshotWatcherTask = nil
+                if oldValue {
+                    completionSnapshotRefreshTask?.cancel()
+                    completionSnapshotStore.markDirty()
+                }
             }
             if oldValue && !panelVisible {
                 resetCalendarBoundaryRefresh()
@@ -10366,6 +10391,327 @@ final class CapturePanelModel: ObservableObject {
         }
     }
 
+    /// Opens only Bob-authored empty-query pools whose replacement token is
+    /// identified by the current parse. The scheduled analysis still owns
+    /// filtered queries and every context-specific pool.
+    private func presentWarmTaskPickerIfAvailable(
+        need: CapturePickerNeed,
+        parse: CaptureParseResponse,
+        draft: String,
+        cursor: Int,
+        generation: UInt64,
+        processClient: BobProcessClient,
+        trigger: CompletionTrigger
+    ) -> Bool {
+        guard trigger == .edit,
+              picker == nil,
+              pickerAutoOpenSuppressedStart == nil,
+              isCurrentAnalysis(generation)
+        else {
+            return false
+        }
+        let kind: CaptureCompletionSnapshotKind
+        switch need {
+        case .taskLink:
+            kind = .taskLink
+        case .taskGoto:
+            kind = .taskGoto
+        case .taskParent:
+            kind = .parentTask
+        default:
+            return false
+        }
+        let placeholders = parse.spans.filter {
+            $0.kind == "interactive_placeholder" && $0.start <= cursor && $0.end <= cursor
+        }
+        guard let span = placeholders.max(by: { $0.start < $1.start }),
+              cursor == span.end,
+              stringRange(in: draft, start: span.start, end: span.end) != nil,
+              let snapshot = completionSnapshot(
+                  kind: kind,
+                  processClient: processClient
+              ),
+              snapshot.response.context == kind.context,
+              snapshot.response.query == ""
+        else {
+            return false
+        }
+        let range = CaptureRange(start: span.start, end: span.end)
+        switch need {
+        case .taskLink, .taskGoto:
+            guard Self.taskLinkPickerQuery(in: draft, range: range, cursor: cursor).isEmpty else {
+                return false
+            }
+            let source: CapturePickerSource = need == .taskGoto ? .taskGoto : .taskLink
+            let continuationKeys = need == .taskGoto
+                ? snapshot.response.picker?.actionContinuationKeys ?? [] : []
+            presentPicker(
+                source: source,
+                index: Self.taskCatalogIndex(
+                    source: source,
+                    candidates: snapshot.response.candidates
+                ),
+                candidates: snapshot.response.candidates,
+                warnings: snapshot.response.warnings,
+                draft: draft,
+                range: range,
+                restoreCursor: cursor,
+                query: "",
+                snapshotIsPartial: false,
+                taskGotoContinuationKeys: continuationKeys,
+                opensWithoutSelection: snapshot.response.opensWithoutSelection
+            )
+        case .taskParent:
+            guard let cachedContext = snapshot.response.picker?.parentTaskContext,
+                  cachedContext.isVault,
+                  Self.parentTaskPickerQuery(
+                      in: draft,
+                      range: range,
+                      cursor: cursor,
+                      context: cachedContext
+                  ).isEmpty
+            else {
+                return false
+            }
+            let context = ParentTaskPickerContext(
+                scope: cachedContext.scope,
+                scopeToken: cachedContext.scopeToken,
+                noteTarget: cachedContext.noteTarget,
+                markerRange: range,
+                triggerRemovalRange: range,
+                actionContinuationKeys: cachedContext.actionContinuationKeys,
+                actionContinuationAliases: cachedContext.actionContinuationAliases,
+                continuation: cachedContext.continuation,
+                relationship: cachedContext.relationship
+            )
+            let targetTitle = Self.mergeInTargetTitle(in: parse, replacement: range)
+            presentParentTaskPicker(
+                snapshot.response,
+                context: targetTitle.map { context.asMergeInSource(targetTitle: $0) } ?? context,
+                draft: draft,
+                range: range,
+                restoreCursor: cursor,
+                query: "",
+                snapshotIsPartial: false
+            )
+        default:
+            return false
+        }
+        return true
+    }
+
+    private func completionSnapshot(
+        kind: CaptureCompletionSnapshotKind,
+        processClient: BobProcessClient
+    ) -> CaptureCompletionSnapshot? {
+        captureCompletionSnapshotsRefreshIfNeeded()
+        completionSnapshotStore.snapshot(
+            for: kind,
+            bobIdentity: processClient.identityToken,
+            vaultIdentity: processClient.vaultDirectoryIdentity,
+            localDay: CaptureTaskTypeMenuPresentation.todayISODate()
+        )
+    }
+
+    /// Reuses only the Bob snapshots for a truly empty name/type field. A
+    /// nonempty query always goes through Bob so ranking and type expansion
+    /// remain attached to the exact draft.
+    private func cachedEmptyQueryCompletion(
+        parse: CaptureParseResponse,
+        cursor: Int,
+        draft: String,
+        processClient: BobProcessClient
+    ) -> CaptureCompletionResponse? {
+        if draft == "#",
+           cursor == 1,
+           parse.needs.contains("task_type"),
+           let snapshot = completionSnapshot(kind: .taskType, processClient: processClient),
+           snapshot.response.context == "task_type",
+           snapshot.response.query == ""
+        {
+            return snapshot.response
+        }
+        if draft == "=",
+           cursor == 1,
+           parse.mode == "pomodoro_start",
+           parse.spans.contains(where: {
+               $0.kind == "pomodoro_start" && $0.start == 0 && $0.end == 1
+           }),
+           let snapshot = completionSnapshot(
+               kind: .pomodoroStartName,
+               processClient: processClient
+           ),
+           snapshot.response.context == "pomodoro_start_name",
+           snapshot.response.query == ""
+        {
+            return snapshot.response
+        }
+        guard parse.pomodoroStart == nil,
+              parse.pomodoroPast == nil,
+              parse.needs.contains("pomodoro_name"),
+              let placeholder = parse.spans.first(where: {
+                  $0.kind == "interactive_placeholder" && $0.end == cursor
+              }),
+              let snapshot = completionSnapshot(
+                  kind: .pomodoroName,
+                  processClient: processClient
+              ),
+              snapshot.response.context == "pomodoro_name",
+              snapshot.response.query == ""
+        else {
+            return nil
+        }
+        return snapshot.response.reanchored(
+            replacement: CaptureRange(start: placeholder.end, end: placeholder.end),
+            cursor: cursor
+        )
+    }
+
+    /// Refreshes the Bob-authored open-task pools and empty-query name/type
+    /// catalogs in the background. A warm snapshot remains usable while the
+    /// latest Bob responses replace it.
+    func captureCompletionSnapshotsRefreshIfNeeded(force: Bool = false) {
+        guard let processClient else {
+            return
+        }
+        let identity = processClient.identityToken
+        let vaultIdentity = processClient.vaultDirectoryIdentity
+        let localDay = CaptureTaskTypeMenuPresentation.todayISODate()
+        if completionSnapshotRefreshTask != nil {
+            completionSnapshotRefreshFollowUp = completionSnapshotRefreshFollowUp || force
+            return
+        }
+        guard force || completionSnapshotStore.needsRefresh(
+            bobIdentity: identity,
+            vaultIdentity: vaultIdentity,
+            localDay: localDay
+        ) else {
+            return
+        }
+
+        completionSnapshotRefreshGeneration &+= 1
+        let generation = completionSnapshotRefreshGeneration
+        let probes: [(CaptureCompletionSnapshotKind, String, Int)] = [
+            (.parentTask, "+", 1),
+            (.taskLink, ":", 1),
+            (.taskGoto, "/", 0),
+            (.taskType, "#", 1),
+            (.pomodoroStartName, "=", 1),
+        ]
+        completionSnapshotRefreshTask = Task { [weak self, processClient] in
+            let responses = await withTaskGroup(
+                of: (CaptureCompletionSnapshotKind, CaptureCompletionResponse?).self
+            ) { group in
+                for (kind, draft, cursor) in probes {
+                    group.addTask {
+                        let response = try? await processClient.captureComplete(
+                            draft,
+                            cursor: cursor,
+                            lane: "completion-background-snapshot-\(kind.rawValue)"
+                        )
+                        return (kind, response)
+                    }
+                }
+                var collected: [CaptureCompletionSnapshotKind: CaptureCompletionResponse] = [:]
+                for await (kind, response) in group {
+                    if let response {
+                        collected[kind] = response
+                    }
+                }
+                return collected
+            }
+
+            var allResponses = responses
+            if let taskLink = responses[.taskLink],
+               let task = taskLink.candidates.first(where: {
+                   !$0.replacement.isEmpty && $0.blockID != nil
+               })
+            {
+                // The probe extends a replacement Bob supplied and accepts
+                // it only if Bob confirms the resulting `pomodoro_name`
+                // context. It never supplies candidates or parses the result.
+                let draft = task.replacement + "#"
+                if let response = try? await processClient.captureComplete(
+                    draft,
+                    cursor: draft.utf8.count,
+                    lane: "completion-background-snapshot-pomodoroName"
+                ) {
+                    allResponses[.pomodoroName] = response
+                }
+            }
+
+            let wasCancelled = Task.isCancelled
+            await MainActor.run { [weak self] in
+                guard let self,
+                      self.completionSnapshotRefreshGeneration == generation
+                else {
+                    return
+                }
+                self.completionSnapshotRefreshTask = nil
+                let followUp = self.completionSnapshotRefreshFollowUp
+                self.completionSnapshotRefreshFollowUp = false
+                let sameContext = self.processClient?.identityToken == identity
+                    && self.processClient?.vaultDirectoryIdentity == vaultIdentity
+                guard !wasCancelled, sameContext else {
+                    self.completionSnapshotStore.markDirty()
+                    if sameContext && (followUp || self.panelVisible) {
+                        self.captureCompletionSnapshotsRefreshIfNeeded(force: true)
+                    }
+                    return
+                }
+                for (kind, response) in allResponses where response.query == "" {
+                    self.completionSnapshotStore.store(
+                        response,
+                        for: kind,
+                        bobIdentity: identity,
+                        vaultIdentity: vaultIdentity,
+                        localDay: localDay
+                    )
+                }
+                self.completionSnapshotStore.finishRefresh(
+                    bobIdentity: identity,
+                    vaultIdentity: vaultIdentity,
+                    localDay: localDay
+                )
+                if followUp {
+                    self.captureCompletionSnapshotsRefreshIfNeeded(force: true)
+                }
+            }
+        }
+    }
+
+    /// Filtered watcher events only mark the cache dirty while hidden. A
+    /// visible panel refreshes once after the event burst settles.
+    func captureCompletionSnapshotsDidChange(_ batch: VaultChangeBatch, vaultRoot: String) {
+        guard !completionSnapshotStore.isEmpty,
+              CaptureCompletionSnapshotStore.isRelevant(batch, vaultRoot: vaultRoot)
+        else {
+            return
+        }
+        completionSnapshotStore.markDirty()
+        guard panelVisible else {
+            completionSnapshotWatcherTask?.cancel()
+            completionSnapshotWatcherTask = nil
+            return
+        }
+        completionSnapshotWatcherTask?.cancel()
+        completionSnapshotWatcherTask = Task { [weak self] in
+            do {
+                try await Task.sleep(nanoseconds: 500_000_000)
+            } catch {
+                return
+            }
+            guard !Task.isCancelled else {
+                return
+            }
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                self.completionSnapshotWatcherTask = nil
+                self.captureCompletionSnapshotsRefreshIfNeeded(force: true)
+            }
+        }
+    }
+
     /// Assigns panel status and then marks it as a Record Card refusal.
     /// Callers that assign `statusText` directly stay informational.
     private func refuseStatus(_ message: String) {
@@ -12470,7 +12816,8 @@ final class CapturePanelModel: ObservableObject {
                 existing: completion,
                 tokenStart: r.start,
                 processClient: processClient,
-                draft: draft
+                draft: draft,
+                openFirst: true
             ),
                isCurrentAnalysis(generation),
                plainDraft == draft,
@@ -12488,7 +12835,8 @@ final class CapturePanelModel: ObservableObject {
                     query: query,
                     snapshotIsPartial: false,
                     dependencyOwner: snapshot.owner,
-                    opensWithoutSelection: snapshot.opensWithoutSelection
+                    opensWithoutSelection: snapshot.opensWithoutSelection,
+                    omittedClosedTasks: snapshot.omittedClosedTasks
                 )
                 return
             }
@@ -12506,7 +12854,8 @@ final class CapturePanelModel: ObservableObject {
                 query: query,
                 snapshotIsPartial: true,
                 dependencyOwner: completion.owner,
-                opensWithoutSelection: completion.opensWithoutSelection
+                opensWithoutSelection: completion.opensWithoutSelection,
+                omittedClosedTasks: completion.omittedClosedTasks
             )
             return
         }
@@ -12521,7 +12870,8 @@ final class CapturePanelModel: ObservableObject {
             query: query,
             snapshotIsPartial: false,
             dependencyOwner: completion.owner,
-            opensWithoutSelection: completion.opensWithoutSelection
+            opensWithoutSelection: completion.opensWithoutSelection,
+            omittedClosedTasks: completion.omittedClosedTasks
         )
     }
 
@@ -12607,7 +12957,8 @@ final class CapturePanelModel: ObservableObject {
                 existing: completion,
                 tokenStart: r.start,
                 processClient: processClient,
-                draft: draft
+                draft: draft,
+                openFirst: true
             ),
                isCurrentAnalysis(generation),
                plainDraft == draft,
@@ -12625,7 +12976,8 @@ final class CapturePanelModel: ObservableObject {
                     query: keptFilter,
                     snapshotIsPartial: false,
                     dependencyOwner: snapshot.owner,
-                    opensWithoutSelection: snapshot.opensWithoutSelection
+                    opensWithoutSelection: snapshot.opensWithoutSelection,
+                    omittedClosedTasks: snapshot.omittedClosedTasks
                 )
                 return
             }
@@ -12644,7 +12996,8 @@ final class CapturePanelModel: ObservableObject {
             query: keptFilter,
             snapshotIsPartial: cursor > r.start + sigilBytes,
             dependencyOwner: completion.owner,
-            opensWithoutSelection: completion.opensWithoutSelection
+            opensWithoutSelection: completion.opensWithoutSelection,
+            omittedClosedTasks: completion.omittedClosedTasks
         )
     }
 
@@ -12815,7 +13168,8 @@ final class CapturePanelModel: ObservableObject {
                 existing: completion,
                 tokenStart: r.start + 2,
                 processClient: processClient,
-                draft: draft
+                draft: draft,
+                openFirst: true
             ),
                isCurrentAnalysis(generation),
                plainDraft == draft,
@@ -12832,7 +13186,8 @@ final class CapturePanelModel: ObservableObject {
                     restoreCursor: cursor,
                     query: query,
                     snapshotIsPartial: false,
-                    opensWithoutSelection: snapshot.opensWithoutSelection
+                    opensWithoutSelection: snapshot.opensWithoutSelection,
+                    omittedClosedTasks: snapshot.omittedClosedTasks
                 )
                 return
             }
@@ -12849,7 +13204,8 @@ final class CapturePanelModel: ObservableObject {
                 restoreCursor: cursor,
                 query: query,
                 snapshotIsPartial: true,
-                opensWithoutSelection: completion.opensWithoutSelection
+                opensWithoutSelection: completion.opensWithoutSelection,
+                omittedClosedTasks: completion.omittedClosedTasks
             )
             return
         }
@@ -12863,7 +13219,8 @@ final class CapturePanelModel: ObservableObject {
             restoreCursor: cursor,
             query: query,
             snapshotIsPartial: false,
-            opensWithoutSelection: completion.opensWithoutSelection
+            opensWithoutSelection: completion.opensWithoutSelection,
+            omittedClosedTasks: completion.omittedClosedTasks
         )
     }
 
@@ -12984,6 +13341,8 @@ final class CapturePanelModel: ObservableObject {
         gotoDesiredIncludesClosedTasks: Bool? = nil,
         includesArchivedNotes: Bool = false,
         gotoDesiredIncludesArchivedNotes: Bool? = nil,
+        omittedClosedTasks: Int? = nil,
+        closedHistoryLoaded: Bool = false,
         preservingBudget: Int? = nil,
         preservingSelection: Bool = false,
         preparedStatusText: String? = nil,
@@ -13065,7 +13424,9 @@ final class CapturePanelModel: ObservableObject {
             includesArchivedNotes: includesArchivedNotes,
             taskGotoContinuationKeys: taskGotoContinuationKeys,
             noteGoto: noteGoto,
-            triggerRemovalRange: triggerRemovalRange
+            triggerRemovalRange: triggerRemovalRange,
+            omittedClosedTasks: omittedClosedTasks,
+            closedHistoryLoaded: closedHistoryLoaded
         )
         pendingPickerOpenIntent = PendingPickerOpenIntent(
             opensWithoutSelection: opensWithoutSelection,
@@ -13209,6 +13570,125 @@ final class CapturePanelModel: ObservableObject {
         }
         if emitPaint {
             emitKeystrokePaintedIfPending(kind: "picker")
+        }
+        loadClosedTaskHistoryIfNeeded(presentation: presentation)
+    }
+
+    /// `--open-first` keeps the common menu small. If a nonempty filter has
+    /// no open match and Bob says closed rows were omitted, fetch those rows
+    /// once and merge them into the same local index. Existing Archived
+    /// relation rows stay in Bob order at the front of the merged pool.
+    private func loadClosedTaskHistoryIfNeeded(
+        presentation: CapturePickerPresentation
+    ) {
+        guard presentation.orderedRowIDs.isEmpty,
+              let openPicker = picker,
+              !openPicker.filterText.isEmpty,
+              !openPicker.snapshotIsPartial,
+              !openPicker.closedHistoryLoaded,
+              (openPicker.omittedClosedTasks ?? 0) > 0,
+              openPicker.source.dependencyDirection != nil || openPicker.source.isWikilinkTask,
+              let processClient
+        else {
+            return
+        }
+        var loading = openPicker
+        loading.closedHistoryLoaded = true
+        picker = loading
+
+        let draft = openPicker.draftSnapshot
+        let range = openPicker.replacementRange
+        let source = openPicker.source
+        let requestCursor = source.isWikilinkTask ? range.start + 2 : range.start
+        let identity = processClient.identityToken
+        let generation = analysisGeneration
+        dependencyClosedHistoryTask?.cancel()
+        dependencyClosedHistoryTask = Task { [weak self, processClient] in
+            guard let response = try? await processClient.captureComplete(
+                draft,
+                cursor: requestCursor,
+                includeClosedTasks: true,
+                lane: "completion-background-closed-history"
+            ) else {
+                await MainActor.run { [weak self] in
+                    guard let self, self.processClient?.identityToken == identity else {
+                        return
+                    }
+                    self.dependencyClosedHistoryTask = nil
+                    guard var current = self.picker,
+                          current.source == source,
+                          current.draftSnapshot == draft
+                    else {
+                        return
+                    }
+                    current.closedHistoryLoaded = false
+                    self.picker = current
+                }
+                return
+            }
+            await MainActor.run { [weak self] in
+                guard let self,
+                      self.processClient?.identityToken == identity,
+                      self.analysisGeneration == generation,
+                      let current = self.picker,
+                      current.source == source,
+                      current.draftSnapshot == draft,
+                      current.replacementRange.start == range.start,
+                      response.context == Self.closedHistoryContext(for: source),
+                      response.replacement.start == range.start
+                else {
+                    return
+                }
+                self.dependencyClosedHistoryTask = nil
+                var seen = Set<String>()
+                let candidates = (current.candidates + response.candidates).filter {
+                    seen.insert($0.id).inserted
+                }
+                var warningSet = Set<String>()
+                let warnings = (current.warnings + response.warnings).filter {
+                    warningSet.insert($0).inserted
+                }
+                let index: CapturePickerIndex
+                if let direction = source.dependencyDirection {
+                    index = Self.dependencyPickerIndex(candidates, direction: direction)
+                } else {
+                    index = .wikilinkTask(WikilinkTaskPickerIndex(candidates: candidates))
+                }
+                self.presentPicker(
+                    source: source,
+                    index: index,
+                    candidates: candidates,
+                    warnings: warnings,
+                    draft: draft,
+                    range: current.replacementRange,
+                    restoreCursor: current.restoreCursor,
+                    query: current.filterText,
+                    snapshotIsPartial: false,
+                    dependencyOwner: current.dependencyOwner,
+                    taskGotoContinuationKeys: current.taskGotoContinuationKeys,
+                    preservingBudget: current.visibleRowBudget,
+                    preservingSelection: true,
+                    omittedClosedTasks: nil,
+                    closedHistoryLoaded: true
+                )
+            }
+        }
+    }
+
+    private static func closedHistoryContext(for source: CapturePickerSource) -> String? {
+        switch source {
+        case .dependency:
+            return "task_dependency"
+        case .blockedTask:
+            return "blocked_task"
+        case .linksTo:
+            return "relation_to"
+        case .linkedFrom:
+            return "relation_from"
+        case .wikilinkTask:
+            return "wikilink_task"
+        default:
+            return nil
         }
     }
 
@@ -14005,6 +14485,7 @@ final class CapturePanelModel: ObservableObject {
             announceBlockIDAvailabilityIfChanged(state: &updated, presentation: presentation)
             picker = updated
             completion.publishSettledPickerPresentation(presentation, filter: text)
+            loadClosedTaskHistoryIfNeeded(presentation: presentation)
             return
         }
         updated.filterText = text
@@ -16410,6 +16891,8 @@ final class CapturePanelModel: ObservableObject {
     }
 
     private func clearPickerState() {
+        dependencyClosedHistoryTask?.cancel()
+        dependencyClosedHistoryTask = nil
         clearPickerMarkerHighlight(draftSnapshot: plainDraft)
         picker = nil
         presentedAliasTip = nil
@@ -21920,6 +22403,8 @@ final class CapturePanelModel: ObservableObject {
             completionDraftSnapshot = nil
             fileUnderActive = false
             clearPickerState()
+            completionSnapshotStore.markDirty()
+            captureCompletionSnapshotsRefreshIfNeeded(force: true)
             previewState = .idle
             if let presentation = Self.soleTogglePresentation(for: captures) {
                 statusText = presentation.voiceOverAnnouncement
@@ -23142,25 +23627,37 @@ final class CapturePanelModel: ObservableObject {
                     let closePending = pickerNeeded == nil
                         ? Self.closePendingTrim(in: parse, draft: draft) : nil
 
-                    await MainActor.run {
-                        guard self?.isCurrentAnalysis(generation) == true else {
-                            return
+                    let warmPickerOpened = await MainActor.run { () -> Bool in
+                        guard let self, self.isCurrentAnalysis(generation) else {
+                            return false
                         }
-                        self?.applyParse(
+                        self.applyParse(
                             parse,
                             draft: draft,
                             generation: generation,
                             cursorUTF8: cursorUTF8Offset
                         )
-                        self?.emitKeystrokePaintedIfPending(kind: "parse")
+                        self.emitKeystrokePaintedIfPending(kind: "parse")
                         if let need = pickerNeeded {
                             // An incomplete `^` is a state, not an error: skip the
                             // doomed live dry run and stay calm instead of flashing
                             // red "incomplete Pomodoro link" errors while picking.
-                            self?.applyQuietIncompletePicker(need, parse: parse)
+                            self.applyQuietIncompletePicker(need, parse: parse)
+                            if let cursorUTF8Offset {
+                                return self.presentWarmTaskPickerIfAvailable(
+                                    need: need,
+                                    parse: parse,
+                                    draft: draft,
+                                    cursor: cursorUTF8Offset,
+                                    generation: generation,
+                                    processClient: processClient,
+                                    trigger: trigger
+                                )
+                            }
                         } else if caretGotoIsPresent {
-                            self?.applyQuietCaretGoto()
+                            self.applyQuietCaretGoto()
                         }
+                        return false
                     }
 
                     guard await self?.isCurrentAnalysis(generation) == true else {
@@ -23213,7 +23710,16 @@ final class CapturePanelModel: ObservableObject {
                     }
                     if let cursorUTF8Offset, requestCompletion, shouldRequestCompletion
                     {
-                        if explicitRecordRequest,
+                        if warmPickerOpened {
+                            await MainActor.run {
+                                guard let self, self.isCurrentAnalysis(generation) else {
+                                    return
+                                }
+                                self.editAnalysisBaseline = draft
+                            }
+                            await previewTask?.value
+                            continue
+                        } else if explicitRecordRequest,
                            CaptureRecordPresentation.make(parse: parse, cursor: cursorUTF8Offset)?
                                .record.assistVersion != 1
                         {
@@ -23227,7 +23733,30 @@ final class CapturePanelModel: ObservableObject {
                             await previewTask?.value
                             continue
                         }
-                        if let cached = await self?.cachedRouteCompletion(
+                        if let cached = await self?.cachedEmptyQueryCompletion(
+                            parse: parse,
+                            cursor: cursorUTF8Offset,
+                            draft: draft,
+                            processClient: processClient
+                        ) {
+                            await self?.handleCompletionResponse(
+                                cached,
+                                parse: parse,
+                                draft: draft,
+                                cursor: cursorUTF8Offset,
+                                requestedCursor: cursorUTF8Offset,
+                                trigger: trigger,
+                                writtenRange: writtenRange,
+                                generation: generation,
+                                processClient: processClient
+                            )
+                            await MainActor.run {
+                                guard self?.isCurrentAnalysis(generation) == true else {
+                                    return
+                                }
+                                self?.editAnalysisBaseline = draft
+                            }
+                        } else if let cached = await self?.cachedRouteCompletion(
                             parse: parse,
                             cursor: cursorUTF8Offset,
                             draft: draft
@@ -23277,6 +23806,10 @@ final class CapturePanelModel: ObservableObject {
                                     try await processClient.captureComplete(
                                         draft,
                                         cursor: completionCursor,
+                                        openFirst: Self.shouldRequestOpenFirstCompletion(
+                                            parse: parse,
+                                            cursor: cursorUTF8Offset
+                                        ),
                                         nextMissingField: nextMissingRecordField,
                                         recordField: recordField
                                     )
@@ -25068,7 +25601,8 @@ final class CapturePanelModel: ObservableObject {
         existing: CaptureCompletionResponse,
         tokenStart: Int,
         processClient: BobProcessClient,
-        draft: String
+        draft: String,
+        openFirst: Bool = false
     ) async -> CaptureCompletionResponse? {
         if analysisCompletionRequestCursor == tokenStart {
             return existing
@@ -25076,8 +25610,32 @@ final class CapturePanelModel: ObservableObject {
         if existing.cursor == tokenStart {
             return existing
         }
+        let snapshotKind: CaptureCompletionSnapshotKind?
+        switch existing.context {
+        case "task_parent":
+            snapshotKind = .parentTask
+        case "task_link":
+            snapshotKind = .taskLink
+        case "task_goto":
+            snapshotKind = .taskGoto
+        default:
+            snapshotKind = nil
+        }
+        if !openFirst,
+           existing.replacement.start == tokenStart,
+           let context = existing.context,
+           let kind = snapshotKind,
+           let snapshot = completionSnapshot(kind: kind, processClient: processClient),
+           snapshot.response.context == context,
+           snapshot.response.query == "",
+           (kind != .parentTask
+               || (existing.picker?.parentTaskContext?.isVault == true
+                   && snapshot.response.picker?.parentTaskContext?.isVault == true))
+        {
+            return existing.replacingCandidatePool(with: snapshot.response)
+        }
         return await captureTokenStartSnapshot(
-            processClient, draft: draft, cursor: tokenStart
+            processClient, draft: draft, cursor: tokenStart, openFirst: openFirst
         )
     }
 
@@ -25089,11 +25647,16 @@ final class CapturePanelModel: ObservableObject {
     private func captureTokenStartSnapshot(
         _ processClient: BobProcessClient,
         draft: String,
-        cursor: Int
+        cursor: Int,
+        openFirst: Bool = false
     ) async -> CaptureCompletionResponse? {
         let token = CaptureSignpost.begin(CaptureSignpost.completionRefetch)
         defer { CaptureSignpost.end(token) }
-        guard let snapshot = try? await processClient.captureComplete(draft, cursor: cursor) else {
+        guard let snapshot = try? await processClient.captureComplete(
+            draft,
+            cursor: cursor,
+            openFirst: openFirst
+        ) else {
             return nil
         }
         CaptureSignpost.completionContext(snapshot.context, origin: "refetch")
@@ -26940,6 +27503,25 @@ final class CapturePanelModel: ObservableObject {
 
         return parse.spans.contains { span in
             completionSpanKinds.contains(span.kind) && cursor >= span.start && cursor <= span.end
+        }
+    }
+
+    /// `--open-first` applies only when Bob's parse puts the caret in a
+    /// dependency, relation, or task-wikilink span. The app never infers the
+    /// context from draft characters.
+    private static func shouldRequestOpenFirstCompletion(
+        parse: CaptureParseResponse,
+        cursor: Int
+    ) -> Bool {
+        let openFirstSpanKinds: Set<String> = [
+            "dependency_sigil", "dependency_note", "dependency_block_id",
+            "relation_sigil", "relation_note", "relation_block_id",
+            "wikilink_task_delimiter", "wikilink_task_query",
+        ]
+        return parse.spans.contains { span in
+            openFirstSpanKinds.contains(span.kind)
+                && span.start <= cursor
+                && cursor <= span.end
         }
     }
 

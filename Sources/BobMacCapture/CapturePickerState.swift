@@ -63,6 +63,11 @@ struct CapturePickerState: Equatable {
     var noteGoto: CaptureCompletionNoteGoto? = nil
     /// Bob's byte range for peeling `//query` back to `/`.
     var triggerRemovalRange: CaptureRange? = nil
+    /// Count of history rows omitted by Bob's `--open-first` response.
+    /// The first filter with no open match can fetch this history lazily.
+    var omittedClosedTasks: Int? = nil
+    /// Avoids repeating a completed lazy history fetch in this picker session.
+    var closedHistoryLoaded = false
 }
 
 /// The compact reopen affordance shown instead of the picker: after a

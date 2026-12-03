@@ -21,7 +21,8 @@ render neutrally.
 - Bob supports route-only `@@route` global destination declarations
   anywhere in the draft, `capture-rewrite` (including
   `switch_block_id_separator` for `^`, `:`, `+`, a glued `.`, and a glued `,`),
-  `capture-complete --all-tasks`,
+  `capture-complete --all-tasks` with optional `--open-first` and
+  `omitted_closed_tasks`,
   `capture-task-id`, `capture-pomodoro-name`, the `task_link` completion context for
   `:` picker queries (with `note_kind`, `block_id_suggestions`, `group`, `scheduled`,
   and `pulls_forward` candidate fields), the `task_goto` completion context for a
@@ -246,7 +247,7 @@ come only from matching previews or write-free refusals.
 Required commands must exist; otherwise their feature hides or Bob refuses:
 
 - `capture-parse --format json` (spans, needs, replacements, ranges, `cursor_after`; records add `record`)
-- `capture-complete --all-tasks [--closed-tasks] [--next-missing-field] [--record-field KEY] --cursor BYTE --format json` (candidates; records add `record` and `continuation`)
+- `capture-complete --all-tasks [--open-first] [--closed-tasks] [--next-missing-field] [--record-field KEY] --cursor BYTE --format json` (candidates; records add `record` and `continuation`)
 - `capture-rewrite --cursor BYTE --format json` (marker and separator rewrites, relation-label attachment, sigil aliases including item-start/spaced `.` → `@`/`&` and `;` → `:`/`*`, template start)
 - `capture --dry-run [--no-clip] --format json` (live preview; `--no-clip` omitted unless the accepted parse has a `%c` span) and `capture --format json` (submit)
 - `capture-pomodoros --format json --tasks` (agenda, counts, landing, `max_task_link_count`); plain `capture-pomodoros` reports the bound and supplies the running count for older-bob fallback
@@ -309,6 +310,7 @@ Absent fields decode tolerantly; affected UI stays hidden:
 | `capture-rewrite`, `switch_block_id_separator`, `attach_relation_label`, `expand_sigil_alias`, `toggle_relation_direction` | Rewrites markers, relations, `.` → `@`/`&`, `;` → `:`/`*`, Parent Task commas, and `x`/`s` outcomes | Older Bob leaves every `.`/`,` literal, including item-start `.` (no new gate); old apps lack fast modifier escapes/restores | Upgrade `bob` |
 | `project_note` span modifier, `project_note_separator` and `project_note_offer_marker` spans, the `@` seal | Chip behind the sealed marker (brown name/seal; green `:`/`@` on offers) | Older Bob omits the modifier; an older app shows a yellow seal and neutral separator, without wash | Upgrade `bob` for the chip; upgrade the app to paint it |
 | `capture-complete --all-tasks` | Full candidate lists | Empty list or local error | Upgrade `bob` |
+| `--open-first` on dependencies, relations, wikilinks | Open rows first; load closed on no match | Older Bob retries without the flag, showing all rows | Upgrade Bob for speed |
 | `--closed-tasks` in Go To | Command-X switches to closed rows | Older Bob keeps open rows and shows the update hint | Upgrade `bob` |
 | `--archived-notes` in Go To Notes | Command-X switches to archived notes (`note_goto.archived`) | Older Bob keeps living notes and shows the update hint | Upgrade `bob` |
 | `task_link` / `task_goto` / `task_parent` / `task_block_id` contexts | Picker rows with replacements and intents | No rows; calm browse hint instead of a dry-run error | Upgrade `bob` |
@@ -401,7 +403,7 @@ Absent fields decode tolerantly; affected UI stays hidden:
 | `record`, `--next-missing-field` / `--record-field` | Record drafts and `eat/` rows; old Bob omits or rejects | Stays a literal task | Upgrade `bob` |
 | `note_files[]`, per-item `record_note`, refusal `draft` / `missing[]` / `invalid[]` | Record commit summary, exact `note_files` Markdown, and inline refusals; malformed rows degrade to generic preview | Generic preview and result copy | Upgrade `bob` for record result details |
 | Notebook `capture-targets` and route fields, `item_kind: "note"`, `destination_kind: "notebook"`, per-item `notebook`, and notebook `note_files[]` | Notebook route and parent rows, safe notebook ID copy, note previews, and exact create Markdown | Missing optional metadata decodes away; ordinary capture remains usable | Upgrade `bob` for notebook-specific display |
-| Album `title` / `summary` / `owner` / `breadcrumb` on record `capture-targets` and route rows, per-item `album` on `record` / `record_note` / `note_files[]`, and the `album_holds_no_tasks` rewrite | Album-named record route rows, album destinations on record previews and success copy, and the one-key `@stem/` footer fix | Rows, headlines, and captions keep the legacy route/path layout; the refusal stays a plain status message | Upgrade `bob` for album display |
+| Album route/record fields and `album_holds_no_tasks` | Album route names and destinations; one-key `@stem/` footer fix | Older Bob keeps the path layout; refusals stay plain | Upgrade Bob for album display |
 | Explicit unknown block-ID `intent` | Opens the New ID composer without showing task-link candidates | Missing intent keeps the legacy Link behavior | Unrecognized intents stay unsupported |
 
 `capture-related` waits 350 ms; older bob is remembered per executable.

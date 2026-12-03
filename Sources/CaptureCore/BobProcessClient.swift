@@ -116,6 +116,7 @@ public final class BobProcessClient: @unchecked Sendable {
     private var unsupportedSnoozeListIdentity: String?
     private var unsupportedSnoozeAddIdentity: String?
     private var unsupportedTaskLinksIdentity: String?
+    private var unsupportedOpenFirstIdentity: String?
     private var savedTemplatesIdentity: String?
     /// Per-executable memory that some decoded capture JSON carried
     /// `inbox_route.supported == true`. Once remembered for the current
@@ -327,6 +328,21 @@ public final class BobProcessClient: @unchecked Sendable {
             let identity = identityToken
             if unsupportedTaskLinksIdentity != identity {
                 self.unsupportedTaskLinksIdentity = nil
+                return false
+            }
+            return true
+        }
+    }
+
+    /// Whether this executable rejected `capture-complete --open-first`.
+    /// The client remembers this per Bob file identity and falls back to the
+    /// full default response on later calls.
+    public var openFirstKnownUnsupported: Bool {
+        stateQueue.sync {
+            guard let unsupportedOpenFirstIdentity else { return false }
+            let identity = identityToken
+            if unsupportedOpenFirstIdentity != identity {
+                self.unsupportedOpenFirstIdentity = nil
                 return false
             }
             return true
@@ -1363,6 +1379,7 @@ public final class BobProcessClient: @unchecked Sendable {
         _ draft: String,
         cursor: Int,
         includeClosedTasks: Bool = false,
+        openFirst: Bool = false,
         includeArchivedNotes: Bool = false,
         nextMissingField: Bool = false,
         recordField: String? = nil,
@@ -1379,6 +1396,7 @@ public final class BobProcessClient: @unchecked Sendable {
         if taskLinks, taskLinksKnownUnsupported {
             throw BobClientError.unsupportedOption("--task-links")
         }
+        let requestOpenFirst = openFirst && !includeClosedTasks && !openFirstKnownUnsupported
         var arguments = ["capture-complete", "--all-tasks"]
         if linksOnly {
             arguments.append("--links-only")
@@ -1394,6 +1412,9 @@ public final class BobProcessClient: @unchecked Sendable {
         }
         if includeClosedTasks {
             arguments.append("--closed-tasks")
+        }
+        if requestOpenFirst {
+            arguments.append("--open-first")
         }
         if let recordField, !recordField.isEmpty {
             arguments += ["--record-field", recordField]
@@ -1446,6 +1467,25 @@ public final class BobProcessClient: @unchecked Sendable {
                     )
                 {
                     throw BobClientError.unsupportedOption("--closed-tasks")
+                }
+                if requestOpenFirst,
+                    Self.isUnsupportedOptionFailure(
+                        stderr: stderr,
+                        option: "--open-first"
+                    )
+                {
+                    stateQueue.sync {
+                        unsupportedOpenFirstIdentity = identityToken
+                    }
+                    var fallbackArguments = arguments
+                    if let flagIndex = fallbackArguments.firstIndex(of: "--open-first") {
+                        fallbackArguments.remove(at: flagIndex)
+                    }
+                    return try await decode(
+                        arguments: fallbackArguments,
+                        expectedSchema: 1,
+                        lane: lane
+                    )
                 }
                 if nextMissingField,
                     Self.isUnsupportedOptionFailure(

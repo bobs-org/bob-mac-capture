@@ -118,6 +118,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         model.notificationService = notificationService
         panelModel = model
+        model.captureCompletionSnapshotsRefreshIfNeeded(force: true)
         savedTemplateShelf.refresh(reason: .launch)
         let agendaStore = CaptureAgendaStore(
             processClient: processClient,
@@ -1296,6 +1297,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     self.agendaStore?.vaultDidChange(batch)
                     self.walkAttentionStore?.vaultDidChange(batch)
                     self.panelModel?.noteCatalogDidChange(batch, vaultRoot: vaultPath)
+                    self.panelModel?.captureCompletionSnapshotsDidChange(
+                        batch,
+                        vaultRoot: vaultPath
+                    )
                 }
             },
             onFailure: { [weak self] message in

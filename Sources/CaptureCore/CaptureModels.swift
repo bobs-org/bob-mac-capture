@@ -10279,10 +10279,91 @@ public struct CaptureCompletionResponse: Codable, Equatable, Sendable {
     /// Additive read-only Go To Notes catalog metadata. Older Bob responses
     /// omit it; the note picker is only installed when Bob reports this.
     public let noteGoto: CaptureCompletionNoteGoto?
+    /// Additive count of closed/archive rows omitted by `--open-first`.
+    /// Older Bob and non-open-first contexts omit it.
+    public let omittedClosedTasks: Int?
 
     /// Whether Bob asked for this menu to open with no selected row. Any other value,
     /// including a future one this client does not know, keeps the default selection.
     public var opensWithoutSelection: Bool { initialSelection == "none" }
+
+    /// Reuses a Bob-authored unfiltered candidate pool while preserving the
+    /// current draft's completion metadata and replacement range. Callers
+    /// must establish that both responses have the same semantic context.
+    public func replacingCandidatePool(
+        with pool: CaptureCompletionResponse
+    ) -> CaptureCompletionResponse {
+        CaptureCompletionResponse(
+            ok: ok,
+            schemaVersion: schemaVersion,
+            grammar: grammar,
+            cursor: cursor,
+            replacement: replacement,
+            context: context,
+            candidates: pool.candidates,
+            warnings: pool.warnings,
+            autoApply: autoApply,
+            initialSelection: initialSelection,
+            blockID: blockID,
+            query: "",
+            owner: owner,
+            relation: relation,
+            picker: picker,
+            overrideInfo: overrideInfo,
+            hiddenCount: hiddenCount,
+            oneOff: oneOff,
+            relationCancel: relationCancel,
+            relationComplete: relationComplete,
+            relationSuccessor: relationSuccessor,
+            themeSuggestion: themeSuggestion,
+            subject: subject,
+            target: target,
+            placeMenu: placeMenu,
+            projectTaskMove: projectTaskMove,
+            record: record,
+            noteGoto: noteGoto,
+            omittedClosedTasks: pool.omittedClosedTasks
+        )
+    }
+
+    /// Reanchors an empty-query snapshot to a Bob-parse range in the active
+    /// draft. Use only when the caller has validated the same semantic field.
+    public func reanchored(
+        replacement: CaptureRange,
+        cursor: Int
+    ) -> CaptureCompletionResponse {
+        CaptureCompletionResponse(
+            ok: ok,
+            schemaVersion: schemaVersion,
+            grammar: grammar,
+            cursor: cursor,
+            replacement: replacement,
+            context: context,
+            candidates: candidates,
+            warnings: warnings,
+            autoApply: autoApply,
+            initialSelection: initialSelection,
+            blockID: blockID,
+            query: query,
+            owner: owner,
+            relation: relation,
+            picker: picker,
+            overrideInfo: overrideInfo,
+            hiddenCount: hiddenCount,
+            oneOff: oneOff,
+            relationCancel: relationCancel,
+            relationComplete: relationComplete,
+            relationSuccessor: relationSuccessor,
+            themeSuggestion: themeSuggestion,
+            subject: subject,
+            target: target,
+            placeMenu: placeMenu,
+            projectTaskMove: projectTaskMove,
+            record: record,
+            noteGoto: noteGoto,
+            omittedClosedTasks: omittedClosedTasks
+        )
+    }
 
     public init(
         ok: Bool,
@@ -10312,7 +10393,8 @@ public struct CaptureCompletionResponse: Codable, Equatable, Sendable {
         placeMenu: CapturePlaceMenu? = nil,
         projectTaskMove: CaptureProjectTaskMoveHeader? = nil,
         record: CaptureRecordCompletionMeta? = nil,
-        noteGoto: CaptureCompletionNoteGoto? = nil
+        noteGoto: CaptureCompletionNoteGoto? = nil,
+        omittedClosedTasks: Int? = nil
     ) {
         self.ok = ok
         self.schemaVersion = schemaVersion
@@ -10342,6 +10424,7 @@ public struct CaptureCompletionResponse: Codable, Equatable, Sendable {
         self.projectTaskMove = projectTaskMove
         self.record = record
         self.noteGoto = noteGoto
+        self.omittedClosedTasks = omittedClosedTasks
     }
 
     public init(from decoder: Decoder) throws {
@@ -10399,6 +10482,7 @@ public struct CaptureCompletionResponse: Codable, Equatable, Sendable {
             (try? container.decodeIfPresent(CaptureRecordCompletionMeta.self, forKey: .record))
             ?? nil
         noteGoto = try container.decodeIfPresent(CaptureCompletionNoteGoto.self, forKey: .noteGoto)
+        omittedClosedTasks = (try? container.decodeIfPresent(Int.self, forKey: .omittedClosedTasks)) ?? nil
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -10430,6 +10514,7 @@ public struct CaptureCompletionResponse: Codable, Equatable, Sendable {
         case projectTaskMove = "project_task_move"
         case record
         case noteGoto = "note_goto"
+        case omittedClosedTasks = "omitted_closed_tasks"
     }
 
 }
