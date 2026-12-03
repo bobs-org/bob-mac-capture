@@ -127,8 +127,10 @@ final class CapturePickerHoldHostedTests: XCTestCase {
         }
         await barrier.release()
         _ = await first.value
-        XCTAssertNil(await replaced.value)
-        XCTAssertNotNil(await latest.value)
+        let replacedValue = await replaced.value
+        let latestValue = await latest.value
+        XCTAssertNil(replacedValue)
+        XCTAssertNotNil(latestValue)
     }
 
     func testUnrelatedSourceClearsHeldRows() async {
@@ -226,7 +228,8 @@ final class CapturePickerHoldHostedTests: XCTestCase {
             )
         )
         XCTAssertNotNil(prepared?.placeMenu)
-        XCTAssertEqual(await observation.wasMainThread, false)
+        let ranOnMain = await observation.wasMainThread
+        XCTAssertEqual(ranOnMain, false)
     }
 
     private func presentTaskLink(
