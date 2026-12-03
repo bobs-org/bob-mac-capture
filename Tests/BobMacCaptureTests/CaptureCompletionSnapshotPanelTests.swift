@@ -220,7 +220,9 @@ final class CaptureCompletionSnapshotPanelTests: XCTestCase {
 
         XCTAssertEqual(model.picker?.source, .linksTo)
         XCTAssertEqual(
-            model.pickerPresentation?.rowsByID.values.filter { $0.chipText == "Archived" }.count,
+            model.pickerPresentation?.rowsByID.values.filter {
+                $0.displayText == "Archived source"
+            }.count,
             1
         )
         var calls = record(logURL)
@@ -250,7 +252,9 @@ final class CaptureCompletionSnapshotPanelTests: XCTestCase {
         model.updatePickerFilter("")
         await model.waitForPickerPresentationForTests()
         XCTAssertEqual(
-            model.pickerPresentation?.rowsByID.values.filter { $0.chipText == "Archived" }.count,
+            model.pickerPresentation?.rowsByID.values.filter {
+                $0.displayText == "Archived source"
+            }.count,
             1
         )
         XCTAssertEqual(record(logURL).components(separatedBy: "argv=capture-complete").count - 1, 2)
