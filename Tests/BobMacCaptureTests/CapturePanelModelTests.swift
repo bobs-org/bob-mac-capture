@@ -135,10 +135,25 @@ final class CapturePanelModelTests: XCTestCase {
         )
 
         XCTAssertTrue(model.presentGapNoteOffer(success.gapNote?.offer))
+        XCTAssertTrue(model.gapNoteShellVisible)
+
+        var parentPublished = 0
+        var gapPublished = 0
+        let parent = model.objectWillChange.sink { parentPublished += 1 }
+        let gap = model.gapNote.objectWillChange.sink { gapPublished += 1 }
+        model.updateGapNoteDraft("noted the gap")
+        XCTAssertEqual(parentPublished, 0)
+        XCTAssertGreaterThan(gapPublished, 0)
+        XCTAssertEqual(model.gapNoteSession?.draft, "noted the gap")
+        XCTAssertTrue(model.gapNoteShellVisible)
+        XCTAssertNotNil(parent)
+        XCTAssertNotNil(gap)
+
         model.fillInsteadOfGapNote()
 
         XCTAssertEqual(model.plainDraft, "x=~1115 ")
         XCTAssertNil(model.gapNoteSession)
+        XCTAssertFalse(model.gapNoteShellVisible)
         XCTAssertEqual(dismissCount, 0)
     }
 
@@ -3222,9 +3237,10 @@ final class CapturePanelModelTests: XCTestCase {
         XCTAssertTrue(model.isClosePending)
         XCTAssertEqual(model.closePendingAction, "Close")
         XCTAssertEqual(model.statusText, "Type a task number after , — Close is disabled")
-        // The trimmed preview cannot authorize the full draft, so the disabled
-        // primary button keeps its generic Capture label.
-        XCTAssertEqual(model.primaryActionTitle, "Capture")
+        // The trimmed preview cannot authorize the full draft, but the
+        // disabled primary button still names the pending Close verb.
+        XCTAssertEqual(model.primaryActionTitle, "Close")
+        XCTAssertFalse(model.previewAuthorizesActions)
 
         model.installCompatibleCaptureGrammarForTests()
         model.submit(openAfterCapture: false)
@@ -3664,9 +3680,10 @@ final class CapturePanelModelTests: XCTestCase {
             "Type ~2 to drop task 2 · #name to start a specific Pomodoro"
         )
         XCTAssertEqual(model.statusText, "Type a task number after ~ — Start is disabled")
-        // The trimmed preview cannot authorize the full draft, so the disabled
-        // primary button keeps its generic Capture label.
-        XCTAssertEqual(model.primaryActionTitle, "Capture")
+        // The trimmed preview cannot authorize the full draft, but the
+        // disabled primary button still names the pending Start verb.
+        XCTAssertEqual(model.primaryActionTitle, "Start")
+        XCTAssertFalse(model.previewAuthorizesActions)
 
         // The real draft is never submitted: submit explains why and stops.
         model.installCompatibleCaptureGrammarForTests()
@@ -3717,9 +3734,10 @@ final class CapturePanelModelTests: XCTestCase {
         XCTAssertTrue(model.isClosePending)
         XCTAssertEqual(model.closePresentation?.selectionSummary, "In progress 1 · Deferred 2")
         XCTAssertEqual(model.statusText, "Type a task number after , — Close is disabled")
-        // The trimmed preview cannot authorize the full draft, so the disabled
-        // primary button keeps its generic Capture label.
-        XCTAssertEqual(model.primaryActionTitle, "Capture")
+        // The trimmed preview cannot authorize the full draft, but the
+        // disabled primary button still names the pending Close verb.
+        XCTAssertEqual(model.primaryActionTitle, "Close")
+        XCTAssertFalse(model.previewAuthorizesActions)
 
         // The real draft is never submitted: submit explains why and stops.
         model.installCompatibleCaptureGrammarForTests()
@@ -3770,9 +3788,10 @@ final class CapturePanelModelTests: XCTestCase {
             model.statusText,
             "Type the Work Log entry for task 1 — Close is disabled"
         )
-        // The trimmed preview cannot authorize the full draft, so the disabled
-        // primary button keeps its generic Capture label.
-        XCTAssertEqual(model.primaryActionTitle, "Capture")
+        // The trimmed preview cannot authorize the full draft, but the
+        // disabled primary button still names the pending Close verb.
+        XCTAssertEqual(model.primaryActionTitle, "Close")
+        XCTAssertFalse(model.previewAuthorizesActions)
 
         model.installCompatibleCaptureGrammarForTests()
         model.submit(openAfterCapture: false)

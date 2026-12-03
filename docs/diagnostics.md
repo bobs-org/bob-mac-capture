@@ -57,7 +57,8 @@ matches); a unique-prefix type expansion adds the metadata-only event
 lanes add intervals `completion-refetch` (fallback token-start pool fetch when
 the analysis complete was not already at token start), `apply-parse-ui` (main-thread parse application), `picker-index`
 (off-main picker row-index construction and filtered presentation, including
-the first presentation), and `post-submit-first-parse` (the first parse
+the first presentation), `completion-prepare` (off-main place/task-type menu
+grouping and initial selection), and `post-submit-first-parse` (the first parse
 after a capture commits, wrapping that run's `parse`), plus metadata-only
 events `completion-context` (the context bob reported and the lane that ran it:
 `origin=analysis` or `origin=refetch`), `keystroke` (one scheduled analysis,

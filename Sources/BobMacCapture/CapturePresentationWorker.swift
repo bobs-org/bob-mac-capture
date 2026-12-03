@@ -27,6 +27,40 @@ struct CaptureParsePresentationResult: Sendable {
     let pickerNeed: CapturePickerNeed?
 }
 
+struct PlaceMenuScope: Equatable, Sendable {
+    let context: String?
+    let kind: String
+    let destination: String
+    let fieldStart: Int
+}
+
+struct PlaceMenuCandidateKey: Equatable, Sendable {
+    let group: String?
+    let title: String
+    let kind: String?
+}
+
+struct InlineCompletionPreparationInput: Sendable {
+    let response: CaptureCompletionResponse
+    let query: String
+    let retainedKey: PlaceMenuCandidateKey?
+    let oldScope: PlaceMenuScope?
+    let placeMenuSelectionWasExplicit: Bool
+    let temporarilyHiddenThemeKey: String?
+    let today: String
+}
+
+struct PreparedInlineCompletion: Sendable {
+    let selectedIndex: Int?
+    let placeMenuSelectionWasExplicit: Bool
+    let placeMenu: CapturePlaceMenuPresentation?
+    let taskTypeMenu: CaptureTaskTypeMenuPresentation?
+    let directiveHeaderCount: Int
+    let placeMenuRowCount: Int
+    let placeMenuGroupHeaderCount: Int
+    let placeMenuShowsEmptyHint: Bool
+}
+
 /// A single CPU worker with one active request and at most one replaceable
 /// pending request for each lane. Replaced waiters complete with `nil`, so
 /// callers never hang when newer work supersedes their request.
@@ -34,6 +68,7 @@ actor CapturePresentationWorker {
     enum Lane: Hashable, Sendable {
         case analysis
         case picker
+        case completion
     }
 
     static let shared = CapturePresentationWorker()
@@ -110,6 +145,17 @@ actor CapturePresentationWorker {
         }
     }
 
+    func prepareInlineCompletion(
+        input: InlineCompletionPreparationInput,
+        revision: UInt64 = 0
+    ) async -> PreparedInlineCompletion? {
+        await submit(lane: .completion, revision: revision) {
+            let token = CaptureSignpost.begin(CaptureSignpost.completionPrepare)
+            defer { CaptureSignpost.end(token) }
+            return CaptureInlineCompletionRules.prepare(input)
+        }
+    }
+
     func cancelPending(_ lane: Lane, before revision: UInt64) {
         guard let job = pending[lane], job.revision < revision else {
             return
@@ -122,6 +168,7 @@ actor CapturePresentationWorker {
     func cancelPendingWork(before revision: UInt64) {
         cancelPending(.analysis, before: revision)
         cancelPending(.picker, before: revision)
+        cancelPending(.completion, before: revision)
     }
 
     /// Test seam for a bounded async barrier. Production leaves it nil.
@@ -238,5 +285,140 @@ enum CapturePickerNeedRules {
             return .pomodoroStart
         }
         return nil
+    }
+}
+
+/// Pure candidate grouping, place/type-menu construction, and initial
+/// selection. The coordinator publishes the result after revalidating
+/// generation, draft, caret, and Bob identity.
+enum CaptureInlineCompletionRules {
+    static func prepare(_ input: InlineCompletionPreparationInput) -> PreparedInlineCompletion {
+        let response = input.response
+        let newScope = placeMenuScope(response)
+        let selectedIndex: Int?
+        let explicit: Bool
+        if let retainedKey = input.retainedKey,
+           input.oldScope == newScope,
+           newScope != nil,
+           let preserved = response.candidates.firstIndex(where: { candidate in
+               !CaptureCompletionMenu.isDisabled(candidate)
+                   && placeMenuCandidateKey(candidate) == retainedKey
+           })
+        {
+            selectedIndex = preserved
+            explicit = true
+        } else if response.placeMenu?.kind == "notebook_section" {
+            selectedIndex = notebookPlaceMenuInitialIndex(response)
+            explicit = false
+        } else {
+            selectedIndex = CaptureCompletionMenu.initialSelectedIndex(
+                for: response,
+                queryIsEmpty: input.query.isEmpty
+            )
+            explicit = false
+        }
+
+        let placeMenu: CapturePlaceMenuPresentation?
+        if response.placeMenu != nil || response.context == "drawer" {
+            placeMenu = CapturePlaceMenuPresentation(
+                response: response,
+                selectedIndex: selectedIndex,
+                query: input.query
+            )
+        } else {
+            placeMenu = nil
+        }
+
+        let taskTypeMenu: CaptureTaskTypeMenuPresentation?
+        if response.context == "task_type" {
+            taskTypeMenu = CaptureTaskTypeMenuPresentation(
+                response: response,
+                selectedIndex: selectedIndex,
+                temporarilyHiddenThemeKey: input.temporarilyHiddenThemeKey,
+                today: input.today
+            )
+        } else {
+            taskTypeMenu = nil
+        }
+
+        return PreparedInlineCompletion(
+            selectedIndex: selectedIndex,
+            placeMenuSelectionWasExplicit: explicit,
+            placeMenu: placeMenu,
+            taskTypeMenu: taskTypeMenu,
+            directiveHeaderCount: directiveHeaderCount(response),
+            placeMenuRowCount: placeMenu?.rows.count ?? 0,
+            placeMenuGroupHeaderCount: placeMenu?.groups.filter { $0.title != nil }.count ?? 0,
+            placeMenuShowsEmptyHint: placeMenu?.emptyHint?.isEmpty == false
+        )
+    }
+
+    static func placeMenuScope(_ response: CaptureCompletionResponse) -> PlaceMenuScope? {
+        guard response.placeMenu != nil || response.context == "drawer" else {
+            return nil
+        }
+        let destination: String
+        if let menu = response.placeMenu {
+            destination = [menu.caption, menu.title, response.target?.route ?? ""]
+                .joined(separator: "\u{1f}")
+        } else {
+            destination = [
+                response.target?.route ?? "",
+                response.target?.blockID ?? "",
+            ].joined(separator: "\u{1f}")
+        }
+        return PlaceMenuScope(
+            context: response.context,
+            kind: response.placeMenu?.kind ?? "drawer",
+            destination: destination,
+            fieldStart: response.replacement.start
+        )
+    }
+
+    static func placeMenuCandidateKey(
+        _ candidate: CaptureCompletionCandidate
+    ) -> PlaceMenuCandidateKey {
+        PlaceMenuCandidateKey(
+            group: candidate.group,
+            title: candidate.title ?? candidate.replacement,
+            kind: candidate.kind
+        )
+    }
+
+    static func notebookPlaceMenuInitialIndex(
+        _ response: CaptureCompletionResponse
+    ) -> Int? {
+        guard !response.opensWithoutSelection else {
+            return nil
+        }
+        let enabled = response.candidates.enumerated().filter {
+            !CaptureCompletionMenu.isDisabled($0.element)
+        }
+        if let ordinary = enabled.first(where: {
+            $0.element.group != "new" && $0.element.kind != "create" && !$0.element.creates
+        }) {
+            return ordinary.offset
+        }
+        return enabled.first(where: {
+            $0.element.group == "new" || $0.element.kind == "create" || $0.element.creates
+        })?.offset
+    }
+
+    static func directiveHeaderCount(_ response: CaptureCompletionResponse) -> Int {
+        guard response.context == "directive" else {
+            return 0
+        }
+        var count = 0
+        var previous: String?
+        for candidate in response.candidates {
+            if CaptureDirectiveMenuPresentation.sectionTitle(
+                group: candidate.group,
+                previousGroup: previous
+            ) != nil {
+                count += 1
+            }
+            previous = candidate.group
+        }
+        return count
     }
 }

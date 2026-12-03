@@ -810,19 +810,6 @@ final class CapturePanelModel: ObservableObject {
     /// Small lists stay synchronous so field edits publish within the same
     /// event turn; larger snapshots use the bounded picker worker.
     static let localPickerFilterCandidateLimit = 80
-    private struct PlaceMenuScope: Equatable {
-        let context: String?
-        let kind: String
-        let destination: String
-        let fieldStart: Int
-    }
-
-    private struct PlaceMenuCandidateKey: Equatable {
-        let group: String?
-        let title: String
-        let kind: String?
-    }
-
     private var placeMenuSelectionWasExplicit = false
 
     /// Observable owner of draft text, selection, and parse presentation.
@@ -839,7 +826,12 @@ final class CapturePanelModel: ObservableObject {
     /// coordinator forwards these values for actions and tests without
     /// republishing hot completion, selection, and filter traffic through
     /// the panel shell.
-    let completion = CaptureCompletionState()
+    let completion: CaptureCompletionState
+
+    /// Observable owner of the post-write Gap Note card. Draft and recall
+    /// keystrokes stay on this object; the coordinator only publishes
+    /// deduplicated shell visibility for open/save/dismiss.
+    let gapNote = CaptureGapNotePresentationState()
 
     var attributedDraft: AttributedString {
         get { editor.attributedDraft }
@@ -869,13 +861,13 @@ final class CapturePanelModel: ObservableObject {
     /// Shell visibility projection. It changes only when the preview enters
     /// or leaves the auxiliary region; card refreshes stay local to consumers.
     @Published private(set) var previewHasContent = false
-    @Published private(set) var gapNoteSession: GapNoteSession?
+    var gapNoteSession: GapNoteSession? { gapNote.session }
+    /// Shell visibility for the Gap Note card. It changes only on
+    /// open/save/dismiss, never on draft or recall keystrokes.
+    @Published private(set) var gapNoteShellVisible = false
     private var dismissedGapNoteOfferKeys: Set<String> = []
     private var gapNoteReceiptDismissTask: Task<Void, Never>?
-    var gapNoteCardVisible: Bool {
-        guard let gapNoteSession else { return false }
-        return gapNoteSession.phase != .inactive
-    }
+    var gapNoteCardVisible: Bool { gapNote.isVisible }
     var parseDiagnostics: [CaptureDiagnostic] {
         get { editor.parseDiagnostics }
         set { editor.parseDiagnostics = newValue }
@@ -896,11 +888,20 @@ final class CapturePanelModel: ObservableObject {
     }
     var completionResponse: CaptureCompletionResponse? {
         get { completion.completionResponse }
-        set { completion.completionResponse = newValue }
+        set {
+            completion.completionResponse = newValue
+            rebuildPreparedCompletionCache()
+        }
     }
     var selectedCompletionIndex: Int? {
         get { completion.selectedCompletionIndex }
-        set { completion.selectedCompletionIndex = newValue }
+        set {
+            guard completion.selectedCompletionIndex != newValue else {
+                return
+            }
+            completion.selectedCompletionIndex = newValue
+            retargetPreparedCompletionMenus()
+        }
     }
     /// Fresh Bob-authored record metadata for the caret's item. The surface
     /// renders this state; only Bob supplies edits and value candidates.
@@ -1069,6 +1070,9 @@ final class CapturePanelModel: ObservableObject {
     var previewHoldStateForTesting: CapturePreviewHold.State {
         previewPresentation.holdStateForTesting
     }
+    var pickerHoldStateForTesting: CapturePreviewHold.State {
+        completion.holdStateForTesting
+    }
 #endif
     /// Settled `bob gmail peek` messages keyed by Gmail URL. The item
     /// preview shows the peek line in place of the dry-run offline line
@@ -1134,7 +1138,13 @@ final class CapturePanelModel: ObservableObject {
     @Published var pomodoroNamePrompt: CapturePomodoroNamePromptState? {
         didSet { completionVisibilityDidChange() }
     }
-  @Published private(set) var temporarilyHiddenThemeKey: String?
+    @Published private(set) var temporarilyHiddenThemeKey: String? {
+        didSet {
+            if oldValue != temporarilyHiddenThemeKey {
+                retargetPreparedCompletionMenus()
+            }
+        }
+    }
   @Published private(set) var isWritingThemeVisibility = false
     @Published var relationLabelPrompt: CaptureRelationLabelPromptState? {
         didSet { completionVisibilityDidChange() }
@@ -1198,10 +1208,9 @@ final class CapturePanelModel: ObservableObject {
                 || previous?.replacementRange != newValue?.replacementRange
             if sessionChanged {
                 pickerPreparationRevision &+= 1
-                pickerPresentedFilterText = completion.pickerPresentation == nil
-                    ? nil
-                    : newValue?.filterText
+                pendingPickerOpenIntent = nil
                 if newValue == nil {
+                    completion.clearPickerPresentation()
                     pickerIndexBuilder = nil
                     presentationWorkerRevision &+= 1
                     let workerRevision = presentationWorkerRevision
@@ -1211,18 +1220,34 @@ final class CapturePanelModel: ObservableObject {
                             before: workerRevision
                         )
                     }
+                } else if previous != nil {
+                    // A different source, draft, or range is a new picker:
+                    // never keep the previous session's rows as its facts.
+                    completion.clearPickerPresentation()
                 }
             }
             completion.picker = newValue
         }
     }
-    /// Recomputed only when the picker snapshot or the filter text changes.
+    /// Last-good rendered picker rows. Assigning publishes them as the
+    /// current authorized snapshot for the live filter; a hold keeps the
+    /// previous rows without going through this setter.
     var pickerPresentation: CapturePickerPresentation? {
         get { completion.pickerPresentation }
         set {
-            completion.pickerPresentation = newValue
-            pickerPresentedFilterText = newValue == nil ? nil : picker?.filterText
+            if let newValue {
+                completion.publishSettledPickerPresentation(
+                    newValue,
+                    filter: picker?.filterText ?? ""
+                )
+            } else {
+                completion.clearPickerPresentation()
+            }
         }
+    }
+    var pickerUpdatingCueVisible: Bool { completion.pickerUpdatingCueVisible }
+    var pickerPresentationAuthorizesActions: Bool {
+        completion.pickerPresentationAuthorizesActions
     }
     var pickerChip: CapturePickerChipState? {
         get { completion.pickerChip }
@@ -1241,6 +1266,12 @@ final class CapturePanelModel: ObservableObject {
     @Published private(set) var completionCountForShell = 0
     @Published private(set) var completionAliasTipForShell = false
     @Published private(set) var pickerBudgetForShell = 4
+    @Published private(set) var directiveHeaderCountForShell = 0
+    @Published private(set) var placeMenuRowCountForShell = 0
+    @Published private(set) var placeMenuGroupHeaderCountForShell = 0
+    @Published private(set) var placeMenuShowsEmptyHintForShell = false
+    @Published private(set) var placeMenuVisibleForShell = false
+    @Published private(set) var recordPreviewChangeLineCountForShell = 0
     @Published private(set) var focusRequest = CapturePanelFocusRequest(sequence: 0, target: .editor)
     @Published private(set) var editorInputLocked = false {
         didSet {
@@ -1298,12 +1329,14 @@ final class CapturePanelModel: ObservableObject {
                 startCloseAliasProbeIfNeeded()
                 return
             }
-            if let gapNoteSession, !gapNoteSession.isWriting {
+            if let session = gapNote.session, !session.isWriting {
                 gapNoteReceiptDismissTask?.cancel()
                 gapNoteReceiptDismissTask = nil
-                gapNoteSession.onChange = nil
-                gapNoteSession.leave()
-                self.gapNoteSession = nil
+                session.leave()
+                gapNote.detach()
+                if gapNoteShellVisible {
+                    gapNoteShellVisible = false
+                }
             }
             dismissedGapNoteOfferKeys.removeAll()
             // A replacement can have the same executable identity while the
@@ -1656,7 +1689,24 @@ final class CapturePanelModel: ObservableObject {
     private var pickerPreparationRevision: UInt64 = 0
     private var presentationWorkerRevision: UInt64 = 0
     private var pickerIndexBuilder: (@Sendable () -> CapturePickerIndex)?
-    private var pickerPresentedFilterText: String?
+    /// First-open intent retained if the user types before the initial
+    /// preparation finishes, so budget, selection, alias-tip, status, and
+    /// swap completion still land on the latest filter.
+    private var pendingPickerOpenIntent: PendingPickerOpenIntent?
+
+    private struct PendingPickerOpenIntent {
+        var opensWithoutSelection: Bool
+        var preservingSelection: Bool
+        var completingSwap: Bool
+        var preservingBudget: Int?
+        var mountedSelection: String?
+        var mountedBudget: Int?
+        var preparedStatusText: String?
+        var source: CapturePickerSource
+        var draft: String
+        var range: CaptureRange
+        var queryAtOpen: String
+    }
     /// True while a Go To `NSWorkspace` open is in flight. Picker keys are
     /// swallowed until the opener reports, so a double Return cannot dispatch
     /// twice.
@@ -2329,6 +2379,7 @@ final class CapturePanelModel: ObservableObject {
         similarTasksSettleNanoseconds: UInt64 = 350_000_000,
         gmailPeekSettleNanoseconds: UInt64 = 350_000_000,
         previewUpdatingCueNanoseconds: UInt64 = CapturePreviewHold.cueGraceNanoseconds,
+        pickerUpdatingCueNanoseconds: UInt64 = CapturePreviewHold.cueGraceNanoseconds,
         canceledDraftStash: CanceledDraftStash? = nil,
         savedTemplateShelf: SavedTemplateShelf? = nil,
         noteGotoOpenLogStore: NoteGotoOpenLogStore? = nil,
@@ -2336,6 +2387,9 @@ final class CapturePanelModel: ObservableObject {
     ) {
         self.previewPresentation = CapturePreviewPresentationState(
             cueGraceNanoseconds: previewUpdatingCueNanoseconds
+        )
+        self.completion = CaptureCompletionState(
+            cueGraceNanoseconds: pickerUpdatingCueNanoseconds
         )
         self.processClient = processClient
         self.debounceNanoseconds = debounceNanoseconds
@@ -2352,6 +2406,9 @@ final class CapturePanelModel: ObservableObject {
         }
         completion.visibilityDidChange = { [weak self] in
             self?.completionVisibilityDidChange()
+        }
+        gapNote.lifecycleDidChange = { [weak self] in
+            self?.gapNoteLifecycleDidChange()
         }
         stashCancellable = canceledDraftStash.$entries.sink { [weak self] entries in
             guard let self else {
@@ -2380,6 +2437,27 @@ final class CapturePanelModel: ObservableObject {
         let hasContent = previewPresentation.hasContent
         if previewHasContent != hasContent {
             previewHasContent = hasContent
+        }
+        refreshRecordPreviewChangeLineCountForShell()
+    }
+
+    private func gapNoteLifecycleDidChange() {
+        let visible = gapNote.isVisible
+        if gapNoteShellVisible != visible {
+            gapNoteShellVisible = visible
+        }
+        guard let session = gapNote.session, session.phase == .saved, let receipt = session.receipt else {
+            return
+        }
+        statusText = "◦ Noted \(receipt.start)–\(receipt.end) · \(receipt.text)"
+        dismissedGapNoteOfferKeys.insert(session.offer.key)
+        gapNoteReceiptDismissTask?.cancel()
+        gapNoteReceiptDismissTask = Task { @MainActor [weak self, weak session] in
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            guard let self, let session, self.gapNote.session === session else { return }
+            self.gapNote.detach()
+            self.gapNoteShellVisible = false
+            self.panelDismisser()
         }
     }
 
@@ -2415,6 +2493,46 @@ final class CapturePanelModel: ObservableObject {
         if pickerBudgetForShell != budgetNow {
             pickerBudgetForShell = budgetNow
         }
+        let directiveNow = completion.preparedDirectiveHeaderCount
+        if directiveHeaderCountForShell != directiveNow {
+            directiveHeaderCountForShell = directiveNow
+        }
+        let placeRows = completion.preparedPlaceMenu?.rows.count ?? 0
+        if placeMenuRowCountForShell != placeRows {
+            placeMenuRowCountForShell = placeRows
+        }
+        let placeGroups = completion.preparedPlaceMenu?.groups.filter { $0.title != nil }.count ?? 0
+        if placeMenuGroupHeaderCountForShell != placeGroups {
+            placeMenuGroupHeaderCountForShell = placeGroups
+        }
+        let placeHint = completion.preparedPlaceMenu?.emptyHint?.isEmpty == false
+        if placeMenuShowsEmptyHintForShell != placeHint {
+            placeMenuShowsEmptyHintForShell = placeHint
+        }
+        let placeVisible = completion.preparedPlaceMenu != nil
+        if placeMenuVisibleForShell != placeVisible {
+            placeMenuVisibleForShell = placeVisible
+        }
+    }
+
+    private func refreshRecordPreviewChangeLineCountForShell() {
+        let count = recordPreviewChangeLineCount()
+        if recordPreviewChangeLineCountForShell != count {
+            recordPreviewChangeLineCountForShell = count
+        }
+    }
+
+    private func recordPreviewChangeLineCount() -> Int {
+        guard let presentation = recordPresentation else {
+            return 0
+        }
+        return CaptureRecordPreviewPresentation.liveUpdateChangedLines(
+            path: presentation.headerPath,
+            previewDraft: previewOutputsDraft,
+            plainDraft: plainDraft,
+            isPreviewing: isPreviewing,
+            preview: previewState.heldSuccess
+        )?.count ?? 0
     }
 
     deinit {
@@ -2611,7 +2729,7 @@ final class CapturePanelModel: ObservableObject {
     }
 
     var selectedPickerRow: CapturePickerRow? {
-        guard pickerPresentedFilterText == picker?.filterText,
+        guard pickerPresentationAuthorizesActions,
               let selectedRowID = picker?.selectedRowID
         else {
             return nil
@@ -3555,6 +3673,11 @@ final class CapturePanelModel: ObservableObject {
     var primaryActionTitle: String {
         if caretGoto != nil {
             return "Go To ↗"
+        }
+        // A pending Close/Start card still names its verb while disabled.
+        // An ordinary stale held preview cannot claim that authority.
+        if isClosePending {
+            return closePendingAction
         }
         guard previewAuthorizesActions else {
             return "Capture"
@@ -9615,13 +9738,15 @@ final class CapturePanelModel: ObservableObject {
 
     func prepareForDismissal() {
         panelVisible = false
-        if let gapNoteSession, !gapNoteSession.isWriting {
+        if let session = gapNote.session, !session.isWriting {
             gapNoteReceiptDismissTask?.cancel()
             gapNoteReceiptDismissTask = nil
-            dismissedGapNoteOfferKeys.insert(gapNoteSession.offer.key)
-            gapNoteSession.onChange = nil
-            gapNoteSession.leave()
-            self.gapNoteSession = nil
+            dismissedGapNoteOfferKeys.insert(session.offer.key)
+            session.leave()
+            gapNote.detach()
+            if gapNoteShellVisible {
+                gapNoteShellVisible = false
+            }
         }
         clipChangedNotice = nil
         disarmTypeLeadPeel()
@@ -11063,7 +11188,7 @@ final class CapturePanelModel: ObservableObject {
                 )
                 return
             }
-            applyNonActiveTaskCompletion(completion, draft: draft, trigger: trigger)
+            await applyNonActiveTaskCompletion(completion, draft: draft, trigger: trigger)
             applyTypeExpansionIfEligible(completion, draft: draft, generation: generation)
             return
         }
@@ -11329,7 +11454,7 @@ final class CapturePanelModel: ObservableObject {
         _ completion: CaptureCompletionResponse,
         draft: String,
         trigger: CompletionTrigger
-    ) {
+    ) async {
         if picker != nil {
             dismissCompletion()
             return
@@ -11338,6 +11463,8 @@ final class CapturePanelModel: ObservableObject {
         let keepsRecordEdit = Self.isRecordCompletion(completion)
             && completion.record?.edit != nil
         let keepsEmptyPlaceMenu = Self.hasVisiblePlaceMenuHint(completion)
+        let published = completion.candidates.isEmpty && !keepsRecordEdit && !keepsEmptyPlaceMenu
+            ? nil : completion
         let oldResponse = completionResponse
         let oldIndex = selectedCompletionIndex
         let retainedKey: PlaceMenuCandidateKey? = {
@@ -11351,41 +11478,61 @@ final class CapturePanelModel: ObservableObject {
             return Self.placeMenuCandidateKey(oldResponse.candidates[oldIndex])
         }()
         let oldScope = oldResponse.flatMap(Self.placeMenuScope)
+        let query = completionQueryText(response: completion, draft: draft)
+        let generation = analysisGeneration
+        let caretAtRequest = collapsedSelectionUTF8Offset()
+        let processIdentity = processClient?.identityToken
 
-        completionResponse = completion.candidates.isEmpty && !keepsRecordEdit && !keepsEmptyPlaceMenu
-            ? nil : completion
-        completionDraftSnapshot = completionResponse == nil ? nil : draft
-        let newScope = Self.placeMenuScope(completion)
-        let preservedIndex: Int? = {
-            guard let retainedKey, oldScope == newScope, newScope != nil else {
-                return nil
-            }
-            return completion.candidates.firstIndex { candidate in
-                !CaptureCompletionMenu.isDisabled(candidate)
-                    && Self.placeMenuCandidateKey(candidate) == retainedKey
-            }
-        }()
-        if preservedIndex != nil {
-            selectedCompletionIndex = preservedIndex
-            placeMenuSelectionWasExplicit = true
-        } else if completion.placeMenu?.kind == "notebook_section" {
-            selectedCompletionIndex = Self.notebookPlaceMenuInitialIndex(completion)
+        guard let published else {
+            self.completion.completionResponse = nil
+            completionDraftSnapshot = nil
+            selectedCompletionIndex = nil
             placeMenuSelectionWasExplicit = false
-        } else {
-            selectedCompletionIndex = CaptureCompletionMenu.initialSelectedIndex(
-                for: completion,
-                queryIsEmpty: completionQueryText().isEmpty
-            )
-            placeMenuSelectionWasExplicit = false
+            self.completion.clearPreparedCompletion()
+            fileUnderActive = false
+            applyCompletionWarnings(completion.warnings)
+            consumePendingAliasTipOnListUpdate(draft: draft)
+            if !completionVisible {
+                presentedAliasTip = nil
+            }
+            return
         }
-        // A fresh server or cached completion is never the File-under list:
-        // only the File-under opener sets the header back below.
+
+        presentationWorkerRevision &+= 1
+        let workerRevision = presentationWorkerRevision
+        let input = InlineCompletionPreparationInput(
+            response: published,
+            query: query,
+            retainedKey: retainedKey,
+            oldScope: oldScope,
+            placeMenuSelectionWasExplicit: placeMenuSelectionWasExplicit,
+            temporarilyHiddenThemeKey: temporarilyHiddenThemeKey,
+            today: CaptureTaskTypeMenuPresentation.todayISODate()
+        )
+        let prepared = await presentationWorker.prepareInlineCompletion(
+            input: input,
+            revision: workerRevision
+        )
+        guard let prepared,
+              isCurrentAnalysis(generation),
+              plainDraft == draft,
+              collapsedSelectionUTF8Offset() == caretAtRequest,
+              processClient?.identityToken == processIdentity,
+              picker == nil
+        else {
+            return
+        }
+
+        self.completion.completionResponse = published
+        completionDraftSnapshot = draft
+        self.completion.selectedCompletionIndex = prepared.selectedIndex
+        placeMenuSelectionWasExplicit = prepared.placeMenuSelectionWasExplicit
+        self.completion.publishPreparedCompletion(
+            placeMenu: prepared.placeMenu,
+            taskTypeMenu: prepared.taskTypeMenu,
+            directiveHeaderCount: prepared.directiveHeaderCount
+        )
         fileUnderActive = false
-        // A `pomodoro_start_name` list that opened on the quiet incomplete
-        // picker (`=#`, `=3#`) still shows that calm status line: refresh
-        // it from Bob's override object once completion arrives, so a `=#`
-        // pick names the running session it displaces. Any other status (a
-        // live preview, a prompt) is left alone.
         if completion.context == "pomodoro_start_name",
            statusText == CapturePickerNeed.pomodoroStart.statusText
         {
@@ -12849,10 +12996,17 @@ final class CapturePanelModel: ObservableObject {
         let mountedBudget = picker?.visibleRowBudget
         let caretAtRequest = collapsedSelectionUTF8Offset()
         let processIdentity = processClient?.identityToken
+        let sameSession = picker?.source == source
+            && picker?.draftSnapshot == draft
+            && picker?.replacementRange == range
+            && pickerPresentation != nil
+        if sameSession {
+            completion.beginPickerHold()
+        } else {
+            completion.clearPickerPresentation()
+        }
         pickerIndexBuilder = index
         pickerIndex = nil
-        pickerPresentation = nil
-        pickerPresentedFilterText = nil
         if source == .taskGoto {
             var state = CaptureTaskGotoScopeState()
             state.beginSession(
@@ -12892,7 +13046,7 @@ final class CapturePanelModel: ObservableObject {
             candidates: candidates,
             warnings: warnings,
             filterText: query,
-            selectedRowID: nil,
+            selectedRowID: sameSession ? mountedSelection : nil,
             visibleRowBudget: completingSwap
                 ? mountedBudget ?? preservingBudget ?? 4
                 : preservingBudget ?? mountedBudget ?? 4,
@@ -12905,6 +13059,19 @@ final class CapturePanelModel: ObservableObject {
             taskGotoContinuationKeys: taskGotoContinuationKeys,
             noteGoto: noteGoto,
             triggerRemovalRange: triggerRemovalRange
+        )
+        pendingPickerOpenIntent = PendingPickerOpenIntent(
+            opensWithoutSelection: opensWithoutSelection,
+            preservingSelection: preservingSelection,
+            completingSwap: completingSwap,
+            preservingBudget: preservingBudget,
+            mountedSelection: mountedSelection,
+            mountedBudget: mountedBudget,
+            preparedStatusText: preparedStatusText,
+            source: source,
+            draft: draft,
+            range: range,
+            queryAtOpen: query
         )
         pickerPreparationRevision &+= 1
         let preparationRevision = pickerPreparationRevision
@@ -12960,40 +13127,81 @@ final class CapturePanelModel: ObservableObject {
             else {
                 return
             }
-            let presentation = result.presentation
-            let selectedRowID: String? = if opensWithoutSelection {
-                nil
-            } else if completingSwap || preservingSelection {
-                CapturePickerNavigation.resolvedSelection(
-                    preferred: mountedSelection,
+            self.applyPreparedPicker(
+                result: result,
+                filter: query,
+                applyOpenIntent: true,
+                emitPaint: true
+            )
+        }
+    }
+
+    /// Publishes a settled picker snapshot and, when the first-open intent
+    /// is still pending, delivers budget, selection, alias-tip, status, and
+    /// swap completion even if the user typed a newer filter first.
+    private func applyPreparedPicker(
+        result: PreparedCapturePicker,
+        filter: String,
+        applyOpenIntent: Bool,
+        emitPaint: Bool
+    ) {
+        let presentation = result.presentation
+        pickerIndex = result.index
+        completion.publishSettledPickerPresentation(presentation, filter: filter)
+        pickerIndexBuilder = nil
+
+        let intent = applyOpenIntent ? pendingPickerOpenIntent : nil
+        let selectedRowID: String?
+        if let intent {
+            if intent.opensWithoutSelection {
+                selectedRowID = nil
+            } else if intent.completingSwap || intent.preservingSelection {
+                selectedRowID = CapturePickerNavigation.resolvedSelection(
+                    preferred: intent.mountedSelection,
                     in: presentation.orderedRowIDs
                 )
             } else {
-                CapturePickerNavigation.first(in: presentation.orderedRowIDs)
+                selectedRowID = CapturePickerNavigation.first(
+                    in: presentation.orderedRowIDs
+                )
             }
-            let budget: Int = if completingSwap, let mountedBudget {
-                mountedBudget
+            let budget: Int
+            if intent.completingSwap, let mountedBudget = intent.mountedBudget {
+                budget = mountedBudget
             } else {
-                preservingBudget ?? presentation.visibleRowBudget
+                budget = intent.preservingBudget ?? presentation.visibleRowBudget
             }
-            self.pickerIndex = result.index
-            self.pickerPresentation = presentation
-            self.pickerPresentedFilterText = query
-            self.pickerIndexBuilder = nil
-            self.picker?.selectedRowID = selectedRowID
-            self.picker?.visibleRowBudget = budget
-            self.consumePendingAliasTipOnPickerOpen(
-                draft: draft,
-                range: range,
+            picker?.visibleRowBudget = budget
+            consumePendingAliasTipOnPickerOpen(
+                draft: intent.draft,
+                range: intent.range,
                 visibleRowBudget: presentation.visibleRowBudget
             )
-            if completingSwap {
-                self.completeGotoScopeSwapIfTarget(source: source, presentation: presentation)
+            if intent.completingSwap {
+                completeGotoScopeSwapIfTarget(
+                    source: intent.source,
+                    presentation: presentation
+                )
             }
-            if let preparedStatusText {
-                self.announceStatus(preparedStatusText)
+            if let preparedStatusText = intent.preparedStatusText {
+                announceStatus(preparedStatusText)
             }
-            self.emitKeystrokePaintedIfPending(kind: "picker")
+            pendingPickerOpenIntent = nil
+        } else {
+            selectedRowID = CapturePickerNavigation.first(
+                in: presentation.orderedRowIDs
+            )
+        }
+        picker?.selectedRowID = selectedRowID
+        if var latest = picker {
+            announceBlockIDAvailabilityIfChanged(
+                state: &latest,
+                presentation: presentation
+            )
+            picker = latest
+        }
+        if emitPaint {
+            emitKeystrokePaintedIfPending(kind: "picker")
         }
     }
 
@@ -13363,6 +13571,10 @@ final class CapturePanelModel: ObservableObject {
         guard var openPicker = picker, openPicker.source == .noteGoto else {
             return
         }
+        if pickerPresentation != nil {
+            completion.beginPickerHold()
+            return
+        }
         let emptyState: CapturePickerEmptyState =
             archived ? .loadingArchivedNotes : .loadingNotes
         let empty = CapturePickerPresentation(
@@ -13376,7 +13588,7 @@ final class CapturePanelModel: ObservableObject {
             emptyState: emptyState,
             visibleRowBudget: openPicker.visibleRowBudget
         )
-        pickerPresentation = empty
+        completion.publishSettledPickerPresentation(empty, filter: openPicker.filterText)
         openPicker.selectedRowID = nil
         picker = openPicker
     }
@@ -13785,15 +13997,12 @@ final class CapturePanelModel: ObservableObject {
             )
             announceBlockIDAvailabilityIfChanged(state: &updated, presentation: presentation)
             picker = updated
-            pickerPresentation = presentation
-            pickerPresentedFilterText = text
+            completion.publishSettledPickerPresentation(presentation, filter: text)
             return
         }
         updated.filterText = text
-        updated.selectedRowID = nil
         picker = updated
-        pickerPresentation = nil
-        pickerPresentedFilterText = nil
+        completion.beginPickerHold()
 
         pickerPreparationRevision &+= 1
         let preparationRevision = pickerPreparationRevision
@@ -13850,20 +14059,12 @@ final class CapturePanelModel: ObservableObject {
             else {
                 return
             }
-            self.pickerIndex = result.index
-            self.pickerPresentation = result.presentation
-            self.pickerPresentedFilterText = text
-            self.pickerIndexBuilder = nil
-            self.picker?.selectedRowID = CapturePickerNavigation.first(
-                in: result.presentation.orderedRowIDs
+            self.applyPreparedPicker(
+                result: result,
+                filter: text,
+                applyOpenIntent: self.pendingPickerOpenIntent != nil,
+                emitPaint: false
             )
-            if var latest = self.picker {
-                self.announceBlockIDAvailabilityIfChanged(
-                    state: &latest,
-                    presentation: result.presentation
-                )
-                self.picker = latest
-            }
         }
     }
 
@@ -14056,8 +14257,7 @@ final class CapturePanelModel: ObservableObject {
     }
 
     func selectPickerRow(id: String) {
-        guard picker != nil,
-              pickerPresentedFilterText == picker?.filterText,
+        guard pickerPresentationAuthorizesActions,
               let presentation = pickerPresentation,
               presentation.orderedRowIDs.contains(id)
         else {
@@ -14099,7 +14299,7 @@ final class CapturePanelModel: ObservableObject {
     }
 
     func selectFirstPickerRow() {
-        guard picker != nil,
+        guard pickerPresentationAuthorizesActions,
               let presentation = pickerPresentation
         else {
             return
@@ -14108,7 +14308,7 @@ final class CapturePanelModel: ObservableObject {
     }
 
     func selectLastPickerRow() {
-        guard picker != nil,
+        guard pickerPresentationAuthorizesActions,
               let presentation = pickerPresentation
         else {
             return
@@ -14119,7 +14319,8 @@ final class CapturePanelModel: ObservableObject {
     private func movePickerSelection(
         _ move: (String, [String]) -> String?
     ) {
-        guard let selectedRowID = picker?.selectedRowID,
+        guard pickerPresentationAuthorizesActions,
+              let selectedRowID = picker?.selectedRowID,
               let presentation = pickerPresentation,
               let next = move(selectedRowID, presentation.orderedRowIDs)
         else {
@@ -14164,7 +14365,7 @@ final class CapturePanelModel: ObservableObject {
     }
 
     private func acceptPickerRow(id: String, followUp: CaptureTaskLinkFollowUp) {
-        guard pickerPresentedFilterText == picker?.filterText else {
+        guard pickerPresentationAuthorizesActions else {
             return
         }
         if picker?.source == .taskGoto {
@@ -14747,7 +14948,7 @@ final class CapturePanelModel: ObservableObject {
     /// shows the start before Return captures. Only the task-link source maps
     /// here; other sources keep Shift-Return consumed.
     func acceptPickerRowAndStart(id: String) {
-        guard pickerPresentedFilterText == picker?.filterText else {
+        guard pickerPresentationAuthorizesActions else {
             return
         }
         guard let picker = picker,
@@ -14796,7 +14997,7 @@ final class CapturePanelModel: ObservableObject {
     /// "Already in this draft". The move picker also maps here: it inserts
     /// the ID plus Bob's continuation (for example `"\n- ^"`).
     func acceptPickerRowAndContinue(id: String) {
-        guard pickerPresentedFilterText == picker?.filterText else {
+        guard pickerPresentationAuthorizesActions else {
             return
         }
         if case .parentTask = picker?.source {
@@ -20184,6 +20385,9 @@ final class CapturePanelModel: ObservableObject {
     /// Bob-authored place menus plus the legacy drawer fallback. A generic
     /// non-notebook `section` response without chrome stays in the completion list.
     func placeMenuPresentation() -> CapturePlaceMenuPresentation? {
+        if let cached = completion.preparedPlaceMenu {
+            return cached
+        }
         guard let completionResponse,
               completionResponse.placeMenu != nil || completionResponse.context == "drawer"
         else {
@@ -20230,26 +20434,10 @@ final class CapturePanelModel: ObservableObject {
         )
     }
 
-    private static func notebookPlaceMenuInitialIndex(
-        _ response: CaptureCompletionResponse
-    ) -> Int? {
-        guard !response.opensWithoutSelection else {
-            return nil
-        }
-        let enabled = response.candidates.enumerated().filter {
-            !CaptureCompletionMenu.isDisabled($0.element)
-        }
-        if let ordinary = enabled.first(where: {
-            $0.element.group != "new" && $0.element.kind != "create" && !$0.element.creates
-        }) {
-            return ordinary.offset
-        }
-        return enabled.first(where: {
-            $0.element.group == "new" || $0.element.kind == "create" || $0.element.creates
-        })?.offset
-    }
-
     func taskTypeMenuPresentation() -> CaptureTaskTypeMenuPresentation? {
+        if let cached = completion.preparedTaskTypeMenu {
+            return cached
+        }
         guard let completionResponse, completionResponse.context == "task_type" else {
             return nil
         }
@@ -20346,10 +20534,14 @@ final class CapturePanelModel: ObservableObject {
         return candidate
     }
 
-    private func completionQueryText() -> String {
-        guard let completionResponse else {
+    private func completionQueryText(
+        response: CaptureCompletionResponse? = nil,
+        draft: String? = nil
+    ) -> String {
+        guard let completionResponse = response ?? self.completionResponse else {
             return ""
         }
+        let draft = draft ?? plainDraft
         if completionResponse.placeMenu?.kind == "notebook_section",
            let query = completionResponse.query
         {
@@ -20359,20 +20551,69 @@ final class CapturePanelModel: ObservableObject {
             return completionResponse.query ?? ""
         }
         guard let range = stringRange(
-            in: plainDraft,
+            in: draft,
             start: completionResponse.replacement.start,
             end: min(completionResponse.cursor, completionResponse.replacement.end)
         )
         else {
             return ""
         }
-        let typed = String(plainDraft[range])
+        let typed = String(draft[range])
         if completionResponse.context == "drawer" || completionResponse.placeMenu != nil {
             // A drawer replacement may cover the glued `#` (and a literal's
             // opening quote); neither is part of the name being matched.
             return CapturePlaceMenuPresentation.queryText(fromTyped: typed)
         }
         return typed
+    }
+
+    private func rebuildPreparedCompletionCache() {
+        guard let response = completionResponse else {
+            completion.clearPreparedCompletion()
+            return
+        }
+        let prepared = CaptureInlineCompletionRules.prepare(
+            InlineCompletionPreparationInput(
+                response: response,
+                query: completionQueryText(response: response),
+                retainedKey: nil,
+                oldScope: nil,
+                placeMenuSelectionWasExplicit: placeMenuSelectionWasExplicit,
+                temporarilyHiddenThemeKey: temporarilyHiddenThemeKey,
+                today: CaptureTaskTypeMenuPresentation.todayISODate()
+            )
+        )
+        completion.publishPreparedCompletion(
+            placeMenu: prepared.placeMenu,
+            taskTypeMenu: prepared.taskTypeMenu,
+            directiveHeaderCount: prepared.directiveHeaderCount
+        )
+    }
+
+    private func retargetPreparedCompletionMenus() {
+        guard let response = completionResponse else {
+            return
+        }
+        let query = completionQueryText(response: response)
+        if response.placeMenu != nil || response.context == "drawer" {
+            completion.retargetPreparedPlaceMenu(
+                CapturePlaceMenuPresentation(
+                    response: response,
+                    selectedIndex: selectedCompletionIndex,
+                    query: query
+                )
+            )
+        }
+        if response.context == "task_type" {
+            completion.retargetPreparedTaskTypeMenu(
+                CaptureTaskTypeMenuPresentation(
+                    response: response,
+                    selectedIndex: selectedCompletionIndex,
+                    temporarilyHiddenThemeKey: temporarilyHiddenThemeKey,
+                    today: CaptureTaskTypeMenuPresentation.todayISODate()
+                )
+            )
+        }
     }
 
     private func presentTaskIDPrompt(
@@ -22060,24 +22301,9 @@ final class CapturePanelModel: ObservableObject {
         let session = GapNoteSession(offer: offer, process: processClient)
         gapNoteReceiptDismissTask?.cancel()
         gapNoteReceiptDismissTask = nil
-        session.onChange = { [weak self, weak session] in
-            guard let self, let session else { return }
-            self.objectWillChange.send()
-            guard session.phase == .saved, let receipt = session.receipt else { return }
-            self.statusText =
-                "◦ Noted \(receipt.start)–\(receipt.end) · \(receipt.text)"
-            self.dismissedGapNoteOfferKeys.insert(session.offer.key)
-            self.gapNoteReceiptDismissTask?.cancel()
-            self.gapNoteReceiptDismissTask = Task { @MainActor [weak self, weak session] in
-                try? await Task.sleep(nanoseconds: 700_000_000)
-                guard let self, let session, self.gapNoteSession === session else { return }
-                session.onChange = nil
-                self.gapNoteSession = nil
-                self.panelDismisser()
-            }
-        }
-        gapNoteSession = session
+        gapNote.attach(session)
         session.open()
+        gapNoteLifecycleDidChange()
         return true
     }
 
@@ -22123,9 +22349,11 @@ final class CapturePanelModel: ObservableObject {
         gapNoteReceiptDismissTask?.cancel()
         gapNoteReceiptDismissTask = nil
         dismissedGapNoteOfferKeys.insert(session.offer.key)
-        session.onChange = nil
         session.leave()
-        gapNoteSession = nil
+        gapNote.detach()
+        if gapNoteShellVisible {
+            gapNoteShellVisible = false
+        }
         panelDismisser()
     }
 
@@ -22135,9 +22363,11 @@ final class CapturePanelModel: ObservableObject {
         gapNoteReceiptDismissTask = nil
         dismissedGapNoteOfferKeys.insert(session.offer.key)
         let token = "x=~\(session.offer.pin) "
-        session.onChange = nil
         session.leave()
-        gapNoteSession = nil
+        gapNote.detach()
+        if gapNoteShellVisible {
+            gapNoteShellVisible = false
+        }
         setPlainDraft(token)
         editorTextDidChange()
         requestFocus(.editor)
@@ -22980,28 +23210,36 @@ final class CapturePanelModel: ObservableObject {
                             cursor: cursorUTF8Offset,
                             draft: draft
                         ) {
-                            await MainActor.run {
-                                guard self?.isCurrentAnalysis(generation) == true else {
-                                    return
+                            let shouldApply = await MainActor.run { () -> Bool in
+                                guard let self, self.isCurrentAnalysis(generation) else {
+                                    return false
                                 }
-                                guard self?.recordCompletionDidArrive(
+                                guard self.recordCompletionDidArrive(
                                     cached,
                                     parse: parse,
                                     draft: draft,
                                     cursor: cursorUTF8Offset,
                                     generation: generation,
                                     processClient: processClient
-                                ) == true else {
-                                    return
+                                ) else {
+                                    return false
                                 }
-                                self?.latestCompletionContext = cached.context
-                                self?.typeExpansionResolvedGeneration = generation
-                                self?.applyNonActiveTaskCompletion(
+                                self.latestCompletionContext = cached.context
+                                self.typeExpansionResolvedGeneration = generation
+                                return true
+                            }
+                            if shouldApply {
+                                await self?.applyNonActiveTaskCompletion(
                                     cached,
                                     draft: draft,
                                     trigger: trigger
                                 )
-                                self?.editAnalysisBaseline = draft
+                                await MainActor.run {
+                                    guard self?.isCurrentAnalysis(generation) == true else {
+                                        return
+                                    }
+                                    self?.editAnalysisBaseline = draft
+                                }
                             }
                         } else {
                             do {

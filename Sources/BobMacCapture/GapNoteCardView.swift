@@ -5,10 +5,16 @@ let gapNoteTextFieldAccessibilityIdentifier = "org.bobs.bob-mac-capture.gap-note
 
 @available(macOS 26.0, *)
 struct CaptureGapNoteCard: View {
-    @ObservedObject var model: CapturePanelModel
+    let model: CapturePanelModel
+    @ObservedObject var gapNote: CaptureGapNotePresentationState
     @Environment(\.colorSchemeContrast) private var contrast
 
-    private var session: GapNoteSession? { model.gapNoteSession }
+    init(model: CapturePanelModel) {
+        self.model = model
+        self.gapNote = model.gapNote
+    }
+
+    private var session: GapNoteSession? { gapNote.session }
 
     var body: some View {
         if let session {

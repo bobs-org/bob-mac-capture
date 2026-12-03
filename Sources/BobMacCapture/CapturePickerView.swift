@@ -247,6 +247,14 @@ struct CapturePickerCard: View {
                     .padding(CapturePanelLayout.pickerListPadding)
                 }
                 .frame(height: policy.listViewportHeight)
+                .opacity(
+                    completion.pickerUpdatingCueVisible
+                        ? CapturePreviewHold.dimmedOpacity : 1
+                )
+                .animation(
+                    reduceMotion ? nil : .easeOut(duration: CapturePreviewHold.dimFadeSeconds),
+                    value: completion.pickerUpdatingCueVisible
+                )
                 .onChange(of: completion.picker?.selectedRowID) { _, selectedID in
                     if let selectedID {
                         proxy.scrollTo(selectedID, anchor: nil)
@@ -592,6 +600,11 @@ private struct CapturePickerFilterBar: View {
             if completion.picker != nil, completion.pickerPresentation == nil {
                 ProgressView()
                     .controlSize(.small)
+                    .accessibilityLabel("Loading picker")
+            } else if completion.pickerUpdatingCueVisible {
+                ProgressView()
+                    .controlSize(.small)
+                    .accessibilityLabel("Updating picker")
             }
             filterBarTrailing
         }

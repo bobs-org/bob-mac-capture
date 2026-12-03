@@ -644,11 +644,11 @@ struct CapturePanelView: View {
             base = CapturePanelLayout.taskTypeViewportHeight(
                 rowCount: model.completionCountForShell
             )
-        } else if let menu = model.placeMenuPresentation() {
+        } else if model.placeMenuVisibleForShell {
             base = CapturePanelLayout.placeMenuViewportHeight(
-                rowCount: menu.rows.count,
-                groupHeaderCount: menu.groups.filter { $0.title != nil }.count,
-                showsEmptyHint: menu.emptyHint?.isEmpty == false
+                rowCount: model.placeMenuRowCountForShell,
+                groupHeaderCount: model.placeMenuGroupHeaderCountForShell,
+                showsEmptyHint: model.placeMenuShowsEmptyHintForShell
             )
         } else if model.completionContextForShell == "directive" {
             base = directiveViewportHeight(
@@ -702,27 +702,12 @@ struct CapturePanelView: View {
     }
 
     private var directiveHeaderCount: Int {
-        guard model.completionContextForShell == "directive" else {
-            return 0
-        }
-        var count = 0
-        var previous: String?
-        for candidate in model.completionResponse?.candidates ?? [] {
-            if CaptureDirectiveMenuPresentation.sectionTitle(
-                group: candidate.group,
-                previousGroup: previous
-            ) != nil {
-                count += 1
-            }
-            previous = candidate.group
-        }
-        return count
+        model.directiveHeaderCountForShell
     }
 
     private var isDirectiveMenu: Bool {
         model.completionContextForShell == "directive"
-            && model.taskTypeMenuPresentation() == nil
-            && model.placeMenuPresentation() == nil
+            && !model.placeMenuVisibleForShell
     }
 
     var body: some View {
@@ -1017,7 +1002,7 @@ struct CapturePanelView: View {
             || model.previewHasContent
             || model.caretGoto != nil
             || model.agendaVisible
-            || model.gapNoteCardVisible
+            || model.gapNoteShellVisible
             || model.relationCapabilityWarning != nil || model.moveChoiceCapabilityWarning != nil
             || model.captureGrammarWarning != nil
             || model.inboxRouteChoiceVisible
@@ -1026,7 +1011,7 @@ struct CapturePanelView: View {
 
     @ViewBuilder
     private var auxiliaryRegion: some View {
-        if model.gapNoteCardVisible {
+        if model.gapNoteShellVisible {
             CaptureGapNoteCard(model: model)
                 .layoutPriority(0)
                 .onGeometryChange(for: CGFloat.self) { geometry in
@@ -1529,7 +1514,7 @@ struct CapturePanelView: View {
             return nil
         }
 
-        if model.gapNoteCardVisible {
+        if model.gapNoteShellVisible {
             return CapturePanelAuxiliaryHeight(
                 idealHeight: max(180, measuredAuxiliaryContentHeight),
                 minimumVisibleHeight: 180
@@ -1671,21 +1656,9 @@ struct CapturePanelView: View {
     }
 
     private func recordCardChangeLineCount(
-        for presentation: CaptureRecordPresentation
+        for _: CaptureRecordPresentation
     ) -> Int {
-        let preview: CaptureCommandSuccess?
-        if let success = model.previewState.heldSuccess {
-            preview = success
-        } else {
-            preview = nil
-        }
-        return CaptureRecordPreviewPresentation.liveUpdateChangedLines(
-            path: presentation.headerPath,
-            previewDraft: model.previewOutputsDraft,
-            plainDraft: model.plainDraft,
-            isPreviewing: model.isPreviewing,
-            preview: preview
-        )?.count ?? 0
+        model.recordPreviewChangeLineCountForShell
     }
 
     private enum AuxiliarySection: Hashable {

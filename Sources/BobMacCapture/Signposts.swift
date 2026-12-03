@@ -120,6 +120,7 @@ enum CaptureSignpost {
     static let completionRefetch: StaticString = "completion-refetch"
     static let applyParseUI: StaticString = "apply-parse-ui"
     static let pickerIndex: StaticString = "picker-index"
+    static let completionPrepare: StaticString = "completion-prepare"
     static let postSubmitFirstParse: StaticString = "post-submit-first-parse"
     static let keystroke: StaticString = "keystroke"
     static let keystrokePainted: StaticString = "keystroke-painted"
