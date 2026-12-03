@@ -92,7 +92,7 @@ suggestions.
 
 Typing `/` as the whole capture draft opens the Go To · Tasks picker
 (`task_goto` context), the same card as `:` with scope `/`. Type `/` to open
-Go To from Mac Capture; a blank-draft `\` follows Bob’s item-start hash alias. When
+Go To from Mac Capture; a blank-draft `\` stays literal text. When
 `capture-parse` reports `task_goto` in `needs`, the app skips the doomed live
 dry run and shows "Pick a task to open — press Tab to browse".
 

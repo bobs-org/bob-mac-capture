@@ -224,9 +224,10 @@ struct CaptureHashAliasArm: Equatable {
 }
 
 /// A Bob-proved item-start hash opener whose empty task-type menu can restore
-/// the original backslash with Space or Escape. Kept separate from the
-/// any-speed hash double-tap arm because the two gestures have different
-/// lifetimes and timing rules.
+/// the typed opener with Space, Escape, or Ctrl-[. `key` is the alias key
+/// Bob echoed back: `.` today, `\` from an older Bob. Kept separate from the
+/// hash double-tap and fast-second-key arms because the gestures have
+/// different lifetimes and timing rules.
 struct CaptureHashItemStartRestoreArm: Equatable {
     let key: String
     let draft: String
@@ -296,7 +297,9 @@ struct CaptureEqualsGestureArm: Equatable {
     var pickerSnapshot: CapturePickerState?
     /// The first key that armed this record (`=`, `.`, or `;`).
     var key: String = "="
-    /// Bob's replacement sigil (`~`, `@`, `&`, or `*`).
+    /// Bob's replacement sigil (`~`, `@`, `&`, `#`, or `*`). A `#` opener
+    /// (Bob's item-start `.`) owns only the fast second key; Space, Escape,
+    /// and Ctrl-[ belong to `CaptureHashItemStartRestoreArm`.
     var sigil: String = "~"
 }
 
@@ -24321,7 +24324,7 @@ final class CapturePanelModel: ObservableObject {
         case "=":
             expectedSigils = ["~"]
         case ".":
-            expectedSigils = ["@", "&"]
+            expectedSigils = ["@", "&", "#"]
         case ";":
             expectedSigils = ["*"]
         default:
@@ -24715,10 +24718,14 @@ final class CapturePanelModel: ObservableObject {
                 pickerSnapshot: nil
             )
         }
+        // `.` → `#` is Bob's item-start type-menu alias: the opener record
+        // gives it the fast `..` literal, while Space, Escape, and Ctrl-[
+        // stay with the `hash_item_start` restore arm below.
         let modifierAliasOpeners: [(key: String, sigil: String)] = [
             ("=", "~"),
             (".", "@"),
             (".", "&"),
+            (".", "#"),
             (";", "*"),
         ]
         if response.rule == "expand_sigil_alias",
@@ -24740,6 +24747,29 @@ final class CapturePanelModel: ObservableObject {
            )?.location
         {
             let trigger = String(response.input[inputRange])
+            // Bob's item-start `#` alias restores the key Bob echoes back
+            // (`.` today, `\` from an older Bob), never a hardcoded one.
+            if response.alias?.id == CaptureAliasLesson.hashItemStart,
+               let aliasKey = response.alias?.key,
+               aliasKey == triggeredCharacter,
+               aliasKey == trigger,
+               response.alias?.sigil == "#",
+               edit.replacement == "#",
+               cursor == edit.range.end,
+               let hashUTF16Range = utf16Range(
+                   in: response.text,
+                   byteRange: edit.range
+               )
+            {
+                hashItemStartRestoreArm = CaptureHashItemStartRestoreArm(
+                    key: aliasKey,
+                    draft: response.text,
+                    hashRangeUTF8: edit.range,
+                    hashRangeUTF16: hashUTF16Range,
+                    caretUTF8: cursor,
+                    caretUTF16: caretUTF16
+                )
+            }
             if (edit.replacement == "#" || edit.replacement == "%"),
                trigger == "\\" || trigger == "/",
                let hashUTF16Range = utf16Range(
@@ -24756,24 +24786,6 @@ final class CapturePanelModel: ObservableObject {
                     caretUTF16: caretUTF16,
                     hashUTF16Range: hashUTF16Range
                 )
-                if response.alias?.id == CaptureAliasLesson.hashItemStart,
-                   response.alias?.key == "\\",
-                   response.alias?.sigil == "#",
-                   triggeredCharacter == "\\",
-                   edit.range.start == triggerPositionUTF8,
-                   edit.range.end == triggerPositionUTF8 + 1,
-                   edit.replacement == "#",
-                   cursor == edit.range.end
-                {
-                    hashItemStartRestoreArm = CaptureHashItemStartRestoreArm(
-                        key: "\\",
-                        draft: response.text,
-                        hashRangeUTF8: edit.range,
-                        hashRangeUTF16: hashUTF16Range,
-                        caretUTF8: cursor,
-                        caretUTF16: caretUTF16
-                    )
-                }
             } else if armRelationEqualsOpener,
                       let opener = modifierAliasOpeners.first(where: {
                           $0.key == triggeredCharacter && $0.sigil == edit.replacement
@@ -24961,10 +24973,13 @@ final class CapturePanelModel: ObservableObject {
 
     /// True when an opener record is live against the current editor:
     /// Bob's returned sigil sits where the trigger was typed and any open
-    /// picker is that sigil's own picker with an empty filter.
+    /// picker is that sigil's own picker with an empty filter. Never true
+    /// for a `#` opener: its empty type menu restores only through
+    /// `hashItemStartRestoreArm` and that arm's `task_type` guards.
     var relationEqualsOpenerRestorable: Bool {
         guard let arm = equalsGestureArm,
               arm.isOpener,
+              arm.sigil != "#",
               arm.surface == .editor,
               plainDraft == arm.postDraft,
               arm.postCaretUTF8 == arm.preCaretUTF8 + 1,

@@ -17,8 +17,11 @@ public struct CaptureAliasLesson: Equatable, Sendable {
     }
 
     public static let routeAfterText = "route_after_text"
+    /// Older Bob only (grammar 41 and earlier): an item-start `.` typed `@`.
+    /// Bob 43 types `#` there instead, under `hashItemStart`.
     public static let routeItemStart = "route_item_start"
     public static let hashMenu = "hash_menu"
+    /// An item-start key that typed `#`: `.` from Bob 43, `\` from an older Bob.
     public static let hashItemStart = "hash_item_start"
     public static let directiveMenu = "directive_menu"
     public static let blockIDAfterRoute = "block_id_after_route"

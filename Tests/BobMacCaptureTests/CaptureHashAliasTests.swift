@@ -6,19 +6,22 @@ import XCTest
 @testable import BobMacCapture
 
 /// Router and live Bob wiring for the `hash_item_start` and general hash aliases.
+/// Bob 43 types `#` for an item-start `.`; `FAKE_BOB_GRAMMAR_41_ITEM_START`
+/// replays an older Bob whose item-start `\` typed `#` instead.
 @MainActor
 final class CaptureHashAliasTests: XCTestCase {
     private func keyEvent(
         keyCode: UInt16,
         modifiers: NSEvent.ModifierFlags = [],
         characters: String = "",
-        isRepeat: Bool = false
+        isRepeat: Bool = false,
+        timestamp: TimeInterval = 0
     ) -> NSEvent {
         NSEvent.keyEvent(
             with: .keyDown,
             location: .zero,
             modifierFlags: modifiers,
-            timestamp: 0,
+            timestamp: timestamp,
             windowNumber: 0,
             context: nil,
             characters: characters,
@@ -39,6 +42,10 @@ final class CaptureHashAliasTests: XCTestCase {
             characters: "\\",
             isRepeat: isRepeat
         )
+    }
+
+    private func dotEvent(timestamp: TimeInterval = 0) -> NSEvent {
+        keyEvent(keyCode: 47, characters: ".", timestamp: timestamp)
     }
 
     private func fakeBobPath() throws -> String {
@@ -95,6 +102,21 @@ final class CaptureHashAliasTests: XCTestCase {
     ) {
         XCTAssertNotNil(controller.routeKeyDown(backslashEvent()))
         textView.insertText("\\", replacementRange: textView.selectedRange())
+        model.plainDraft = textView.string
+        model.editorSelection = AttributedTextSelection(
+            insertionPoint: model.attributedDraft.endIndex
+        )
+        model.editorTextDidChange(cursorUTF8Offset: textView.string.utf8.count)
+    }
+
+    private func typeDot(
+        model: CapturePanelModel,
+        controller: CapturePanelController,
+        textView: NSTextView,
+        timestamp: TimeInterval = 0
+    ) {
+        XCTAssertNotNil(controller.routeKeyDown(dotEvent(timestamp: timestamp)))
+        textView.insertText(".", replacementRange: textView.selectedRange())
         model.plainDraft = textView.string
         model.editorSelection = AttributedTextSelection(
             insertionPoint: model.attributedDraft.endIndex
@@ -159,23 +181,35 @@ final class CaptureHashAliasTests: XCTestCase {
             )
         }
         CapturePanelController.noteSeparatorToggleIntentIfEligible(
-            event: backslashEvent(),
+            event: dotEvent(),
             firstResponder: textView,
             model: model,
             modalFieldActive: false
         )
-        textView.insertText("\\", replacementRange: textView.selectedRange())
+        textView.insertText(".", replacementRange: textView.selectedRange())
         model.plainDraft = textView.string
         model.editorTextDidChange(cursorUTF8Offset: 1)
         await waitUntil(timeout: 2) { model.latestParse?.input == "#" }
 
         XCTAssertEqual(model.plainDraft, "#")
         let record = try String(contentsOf: recordURL)
-        XCTAssertTrue(record.contains("argv=capture-rewrite --cursor 1 --format json -- \\"))
+        XCTAssertTrue(record.contains("argv=capture-rewrite --cursor 1 --format json -- ."))
         XCTAssertTrue(record.contains("argv=capture-parse --format json -- #"))
     }
 
-    func testBlankDraftBackslashUsesBobRewriteAndDoubleTap() async throws {
+    func testBlankDraftBackslashStaysLiteralWithCurrentBob() async throws {
+        let (model, controller, textView, panel) = try makeHostedEditor(
+            extraEnvironment: ["FAKE_BOB_TASK_TYPE_CHOOSER": "1"]
+        )
+        defer { panel.orderOut(nil) }
+        typeBackslash(model: model, controller: controller, textView: textView)
+        try await Task.sleep(nanoseconds: 150_000_000)
+        XCTAssertEqual(textView.string, "\\")
+        XCTAssertNil(model.hashAliasLiteralArm)
+        XCTAssertNil(model.hashItemStartRestoreArm)
+    }
+
+    func testOlderBobBlankDraftBackslashUsesBobRewriteAndDoubleTap() async throws {
         let recordURL = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)
         let textView = NSTextView()
@@ -189,6 +223,7 @@ final class CaptureHashAliasTests: XCTestCase {
                     "HOME": "/tmp",
                     "PATH": "/usr/bin:/bin",
                     "FAKE_BOB_RECORD_PATH": recordURL.path,
+                    "FAKE_BOB_GRAMMAR_41_ITEM_START": "1",
                 ]
             ),
             debounceNanoseconds: 0
@@ -219,14 +254,56 @@ final class CaptureHashAliasTests: XCTestCase {
         XCTAssertEqual(model.plainDraft, "\\")
     }
 
+    func testItemStartDotOpensTypeMenuWithOneRestoreOwner() async throws {
+        let (model, controller, textView, panel) = try makeHostedEditor(
+            extraEnvironment: ["FAKE_BOB_TASK_TYPE_CHOOSER": "1"]
+        )
+        defer { panel.orderOut(nil) }
+        typeDot(model: model, controller: controller, textView: textView)
+        await waitUntil {
+            model.hashItemStartOpenerRestorable
+                && model.hashItemStartRestoreArm != nil
+        }
+        XCTAssertEqual(textView.string, "#")
+        XCTAssertEqual(model.completionResponse?.context, "task_type")
+        XCTAssertEqual(model.hashItemStartRestoreArm?.key, ".")
+        XCTAssertEqual(model.equalsGestureArm?.key, ".")
+        XCTAssertEqual(model.equalsGestureArm?.sigil, "#")
+        XCTAssertEqual(model.equalsGestureArm?.isOpener, true)
+        XCTAssertNil(model.hashAliasLiteralArm)
+        // Space, Escape, and Ctrl-[ belong to the hash_item_start arm only.
+        XCTAssertFalse(model.relationEqualsOpenerRestorable)
+
+        textView.undoManager?.undo()
+        XCTAssertEqual(textView.string, ".", "Undo restores the typed dot")
+    }
+
+    func testLaterItemStartDotOpensTypeMenu() async throws {
+        let prefix = "☕ Buy milk\n\n"
+        let (model, controller, textView, panel) = try makeHostedEditor(
+            text: prefix,
+            extraEnvironment: ["FAKE_BOB_TASK_TYPE_CHOOSER": "1"]
+        )
+        defer { panel.orderOut(nil) }
+        typeDot(model: model, controller: controller, textView: textView)
+        await waitUntil {
+            model.hashItemStartOpenerRestorable
+                && model.hashItemStartRestoreArm != nil
+        }
+        XCTAssertEqual(textView.string, prefix + "#")
+        XCTAssertEqual(model.completionResponse?.context, "task_type")
+        XCTAssertEqual(model.hashItemStartRestoreArm?.key, ".")
+        XCTAssertEqual(model.equalsGestureArm?.sigil, "#")
+    }
+
     func testItemStartRestoreSpaceEscapeAndCtrlBracketUseOneNativeEdit() async throws {
         let restoreKeys: [(String, NSEvent, String)] = [
-            ("space", keyEvent(keyCode: 49, characters: " "), "\\ "),
-            ("escape", keyEvent(keyCode: 53), "\\"),
+            ("space", keyEvent(keyCode: 49, characters: " "), ". "),
+            ("escape", keyEvent(keyCode: 53), "."),
             (
                 "ctrl bracket",
                 keyEvent(keyCode: 33, modifiers: .control, characters: "["),
-                "\\"
+                "."
             ),
         ]
         for (name, event, expected) in restoreKeys {
@@ -234,7 +311,7 @@ final class CaptureHashAliasTests: XCTestCase {
                 extraEnvironment: ["FAKE_BOB_TASK_TYPE_CHOOSER": "1"]
             )
             defer { panel.orderOut(nil) }
-            typeBackslash(model: model, controller: controller, textView: textView)
+            typeDot(model: model, controller: controller, textView: textView)
             await waitUntil {
                 model.hashItemStartOpenerRestorable
                     && model.hashItemStartRestoreArm != nil
@@ -246,6 +323,7 @@ final class CaptureHashAliasTests: XCTestCase {
             XCTAssertEqual(model.plainDraft, expected, name)
             XCTAssertNil(model.completionResponse, name)
             XCTAssertNil(model.hashItemStartRestoreArm, name)
+            XCTAssertNil(model.equalsGestureArm, name)
             XCTAssertEqual(
                 textView.selectedRange(),
                 NSRange(location: expected.utf16.count, length: 0),
@@ -257,6 +335,87 @@ final class CaptureHashAliasTests: XCTestCase {
         }
     }
 
+    func testOlderBobBackslashItemStartRestoresTheEchoedKey() async throws {
+        let restoreKeys: [(String, NSEvent, String)] = [
+            ("space", keyEvent(keyCode: 49, characters: " "), "\\ "),
+            ("escape", keyEvent(keyCode: 53), "\\"),
+            (
+                "ctrl bracket",
+                keyEvent(keyCode: 33, modifiers: .control, characters: "["),
+                "\\"
+            ),
+        ]
+        for (name, event, expected) in restoreKeys {
+            let (model, controller, textView, panel) = try makeHostedEditor(
+                extraEnvironment: [
+                    "FAKE_BOB_TASK_TYPE_CHOOSER": "1",
+                    "FAKE_BOB_GRAMMAR_41_ITEM_START": "1",
+                ]
+            )
+            defer { panel.orderOut(nil) }
+            typeBackslash(model: model, controller: controller, textView: textView)
+            await waitUntil {
+                model.hashItemStartOpenerRestorable
+                    && model.hashItemStartRestoreArm != nil
+            }
+            XCTAssertEqual(textView.string, "#", name)
+            XCTAssertEqual(model.hashItemStartRestoreArm?.key, "\\", name)
+
+            XCTAssertNil(controller.routeKeyDown(event), name)
+            XCTAssertEqual(textView.string, expected, name)
+            XCTAssertNil(model.hashItemStartRestoreArm, name)
+        }
+    }
+
+    func testItemStartFastSecondDotLeavesOneLiteralDotAfterReply() async throws {
+        let (model, controller, textView, panel) = try makeHostedEditor(
+            extraEnvironment: ["FAKE_BOB_TASK_TYPE_CHOOSER": "1"]
+        )
+        defer { panel.orderOut(nil) }
+        typeDot(model: model, controller: controller, textView: textView, timestamp: 1.0)
+        await waitUntil {
+            model.hashItemStartOpenerRestorable
+                && model.equalsGestureArm?.sigil == "#"
+        }
+
+        XCTAssertNil(controller.routeKeyDown(dotEvent(timestamp: 1.1)))
+        XCTAssertEqual(textView.string, ".")
+        XCTAssertEqual(model.plainDraft, ".")
+        XCTAssertFalse(model.completionVisible)
+        XCTAssertNil(model.equalsGestureArm)
+        XCTAssertNil(model.hashItemStartRestoreArm)
+
+        // The literal dot is ordinary text: `.bashrc` types through.
+        typeText("bashrc", controller: controller, model: model, textView: textView)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(textView.string, ".bashrc")
+        XCTAssertEqual(model.plainDraft, ".bashrc")
+    }
+
+    func testItemStartFastDoubleDotBeforeReplyCollapsesToOne() async throws {
+        let (model, controller, textView, panel) = try makeHostedEditor(
+            extraEnvironment: [
+                "FAKE_BOB_REWRITE_DELAY_SECONDS": "0.4",
+                "FAKE_BOB_TASK_TYPE_CHOOSER": "1",
+            ]
+        )
+        defer { panel.orderOut(nil) }
+        typeDot(model: model, controller: controller, textView: textView, timestamp: 1.0)
+        XCTAssertEqual(textView.string, ".")
+        typeDot(model: model, controller: controller, textView: textView, timestamp: 1.1)
+        XCTAssertEqual(textView.string, "..")
+
+        // The probe re-asks Bob about the first dot; its `#` answer collapses
+        // the pair to one literal dot without opening the type menu.
+        await waitUntil { textView.string == "." && model.equalsProbe == nil }
+        XCTAssertFalse(model.completionVisible)
+        XCTAssertNil(model.equalsGestureArm)
+        XCTAssertNil(model.hashItemStartRestoreArm)
+
+        textView.undoManager?.undo()
+        XCTAssertEqual(textView.string, "..")
+    }
+
     func testItemStartRestoreSurvivesMenuNavigationAndHandlesLaterUnicodeItem() async throws {
         let prefix = "☕ Buy milk\n\n"
         let (model, controller, textView, panel) = try makeHostedEditor(
@@ -264,7 +423,7 @@ final class CaptureHashAliasTests: XCTestCase {
             extraEnvironment: ["FAKE_BOB_TASK_TYPE_CHOOSER": "1"]
         )
         defer { panel.orderOut(nil) }
-        typeBackslash(model: model, controller: controller, textView: textView)
+        typeDot(model: model, controller: controller, textView: textView)
         await waitUntil {
             model.hashItemStartOpenerRestorable
                 && model.hashItemStartRestoreArm != nil
@@ -274,7 +433,7 @@ final class CaptureHashAliasTests: XCTestCase {
         XCTAssertNil(controller.routeKeyDown(keyEvent(keyCode: 125)))
         XCTAssertNotNil(model.hashItemStartRestoreArm)
         XCTAssertNil(controller.routeKeyDown(keyEvent(keyCode: 53)))
-        XCTAssertEqual(textView.string, prefix + "\\")
+        XCTAssertEqual(textView.string, prefix + ".")
         XCTAssertEqual(
             textView.selectedRange(),
             NSRange(location: textView.string.utf16.count, length: 0)
@@ -287,7 +446,7 @@ final class CaptureHashAliasTests: XCTestCase {
                 extraEnvironment: ["FAKE_BOB_TASK_TYPE_CHOOSER": "1"]
             )
             defer { panel.orderOut(nil) }
-            typeBackslash(model: model, controller: controller, textView: textView)
+            typeDot(model: model, controller: controller, textView: textView)
             await waitUntil { model.hashItemStartOpenerRestorable }
             typeText("f", controller: controller, model: model, textView: textView)
             await waitUntil {
@@ -304,7 +463,7 @@ final class CaptureHashAliasTests: XCTestCase {
                 extraEnvironment: ["FAKE_BOB_TASK_TYPE_CHOOSER": "1"]
             )
             defer { panel.orderOut(nil) }
-            typeBackslash(model: model, controller: controller, textView: textView)
+            typeDot(model: model, controller: controller, textView: textView)
             await waitUntil { model.hashItemStartOpenerRestorable }
             textView.setSelectedRange(NSRange(location: 0, length: 0))
             XCTAssertNotNil(controller.routeKeyDown(keyEvent(keyCode: 49, characters: " ")))
@@ -317,7 +476,7 @@ final class CaptureHashAliasTests: XCTestCase {
                 extraEnvironment: ["FAKE_BOB_TASK_TYPE_CHOOSER": "1"]
             )
             defer { panel.orderOut(nil) }
-            typeBackslash(model: model, controller: controller, textView: textView)
+            typeDot(model: model, controller: controller, textView: textView)
             await waitUntil { model.hashItemStartOpenerRestorable }
             model.applyNativeRewriteEdit = { _ in false }
             XCTAssertNotNil(controller.routeKeyDown(keyEvent(keyCode: 49, characters: " ")))
@@ -334,7 +493,7 @@ final class CaptureHashAliasTests: XCTestCase {
                 extraEnvironment: ["FAKE_BOB_TASK_TYPE_CHOOSER": "1"]
             )
             defer { panel.orderOut(nil) }
-            typeBackslash(model: model, controller: controller, textView: textView)
+            typeDot(model: model, controller: controller, textView: textView)
             await waitUntil { model.hashItemStartOpenerRestorable }
             textView.setMarkedText(
                 "x",
@@ -352,7 +511,7 @@ final class CaptureHashAliasTests: XCTestCase {
                 extraEnvironment: ["FAKE_BOB_TASK_TYPE_CHOOSER": "1"]
             )
             defer { panel.orderOut(nil) }
-            typeBackslash(model: model, controller: controller, textView: textView)
+            typeDot(model: model, controller: controller, textView: textView)
             await waitUntil { model.hashItemStartOpenerRestorable }
             model.isStashPickerPresented = true
             _ = controller.routeKeyDown(keyEvent(keyCode: 49, characters: " "))
@@ -367,7 +526,7 @@ final class CaptureHashAliasTests: XCTestCase {
             extraEnvironment: ["FAKE_BOB_TASK_TYPE_CHOOSER": "1"]
         )
         defer { panel.orderOut(nil) }
-        typeBackslash(model: model, controller: controller, textView: textView)
+        typeDot(model: model, controller: controller, textView: textView)
         await waitUntil { model.hashItemStartOpenerRestorable }
         typeText("q", controller: controller, model: model, textView: textView)
         await waitUntil {
@@ -404,13 +563,14 @@ final class CaptureHashAliasTests: XCTestCase {
 
         do {
             let (model, controller, textView, panel) = try makeHostedEditor(
-                extraEnvironment: ["FAKE_BOB_OLD_HASH_ITEM_START": "1"]
+                extraEnvironment: ["FAKE_BOB_REWRITE_DOT_ITEM_START_UNCHANGED": "1"]
             )
             defer { panel.orderOut(nil) }
-            typeBackslash(model: model, controller: controller, textView: textView)
+            typeDot(model: model, controller: controller, textView: textView)
             try await Task.sleep(nanoseconds: 150_000_000)
-            XCTAssertEqual(textView.string, "\\")
+            XCTAssertEqual(textView.string, ".")
             XCTAssertNil(model.hashItemStartRestoreArm)
+            XCTAssertNil(model.equalsGestureArm)
         }
     }
 
@@ -422,20 +582,20 @@ final class CaptureHashAliasTests: XCTestCase {
             ]
         )
         defer { panel.orderOut(nil) }
-        typeBackslash(model: model, controller: controller, textView: textView)
+        typeDot(model: model, controller: controller, textView: textView)
         typeText("f", controller: controller, model: model, textView: textView)
         try await Task.sleep(nanoseconds: 300_000_000)
-        XCTAssertEqual(textView.string, "\\f")
-        XCTAssertEqual(model.plainDraft, "\\f")
+        XCTAssertEqual(textView.string, ".f")
+        XCTAssertEqual(model.plainDraft, ".f")
         XCTAssertNil(model.hashItemStartRestoreArm)
     }
 
-    func testTypedBackslashThenTypeLeadAcceptanceCannotBeRestoredOver() async throws {
+    func testTypedDotThenTypeLeadAcceptanceCannotBeRestoredOver() async throws {
         let (model, controller, textView, panel) = try makeHostedEditor(
             extraEnvironment: ["FAKE_BOB_TASK_TYPE_CHOOSER": "1"]
         )
         defer { panel.orderOut(nil) }
-        typeBackslash(model: model, controller: controller, textView: textView)
+        typeDot(model: model, controller: controller, textView: textView)
         await waitUntil { model.hashItemStartOpenerRestorable }
         typeText("f", controller: controller, model: model, textView: textView)
         await waitUntil {
@@ -512,6 +672,37 @@ final class CaptureHashAliasTests: XCTestCase {
                 for: keyEvent(keyCode: 12, characters: "q"),
                 context: context
             )
+        )
+    }
+
+    func testItemStartDotHashKeysHaveOneOwnerEach() {
+        // Bob's item-start `.` → `#` arms both records: the fast second `.`
+        // belongs to the opener gesture, Space/Escape/Ctrl-[ to the restore.
+        let router = CaptureKeyCommandRouter()
+        let context = CaptureKeyRoutingContext(
+            hashItemStartRestoreArmed: true,
+            relationEqualsOpenerArmed: false,
+            equalsGestureFastSecond: true,
+            equalsGestureFastSecondKey: "."
+        )
+        XCTAssertEqual(
+            router.command(for: dotEvent(timestamp: 1.1), context: context),
+            .undoEqualsGestureAndTypeLiteral
+        )
+        XCTAssertEqual(
+            router.command(for: keyEvent(keyCode: 49, characters: " "), context: context),
+            .restoreHashItemStartOpener(" ")
+        )
+        XCTAssertEqual(
+            router.command(for: keyEvent(keyCode: 53), context: context),
+            .restoreHashItemStartOpener("")
+        )
+        XCTAssertEqual(
+            router.command(
+                for: keyEvent(keyCode: 33, modifiers: .control, characters: "["),
+                context: context
+            ),
+            .restoreHashItemStartOpener("")
         )
     }
 

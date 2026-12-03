@@ -32,9 +32,9 @@ on the surface Bob's rewrite opens for that sigil.
 | Lesson | Unshifted key | Sigil | Phrase | Surface |
 | --- | --- | --- | --- | --- |
 | `route_after_text` | `.` | `@` | after a word | Completion list |
-| `route_item_start` | `.` | `@` | at an item start | Completion list |
+| `route_item_start` | `.` | `@` | at an item start (older Bob only) | Completion list |
 | `hash_menu` | `/` | `#` | after a word, right after a non-album route, or in a notebook section bullet (`/` after an album route stays `@eat/`) | Completion list |
-| `hash_item_start` | `\` | `#` | at an item start | Completion list |
+| `hash_item_start` | `.` (`\` from an older Bob) | `#` | at an item start | Completion list |
 | `directive_menu` | `\` | `%` | after a word | Completion list |
 | `block_id_after_route` | `.` | `^` | right after a route | Picker |
 | `link_after_route` | `;` | `:` | right after a route | Picker |
@@ -52,11 +52,12 @@ Undo, Redo, repeats, marked text, and the app's own alias output never ask.
 ## Fading
 
 Each physically typed sigil that Bob would have aliased is a miss. Each surviving
-forward alias (`. ` → `@`, `/` → `#`, item-start `\` → `#`, `\` → `%`, and the rest) is a hit. Hits count even with tips
+forward alias (`. ` → `@`, `/` → `#`, item-start `.` → `#`, `\` → `%`, and the rest) is a hit. Hits count even with tips
 off. Escaping an alias — Undo of the rewrite, a fast second alias key (`.`, `;`, or
 `=`), Space or Escape on the empty surface it opened, or a second same-key `/` or `\`
 that puts the literal back — withdraws that hit and silences the lesson for the rest of the panel
-session. On an item-start hash menu, Space restores `\ `; Escape/Ctrl+[ restores `\` and withdraws the hit.
+session. On an item-start hash menu, Space restores `. `; Escape/Ctrl+[ restores `.` and withdraws the hit
+(an older Bob's item-start `\` restores `\` the same way).
 
 At most one tip shows per panel session. After three learning tips, further tips wait
 for a growing gap of misses (2, then 4, then 8). Four recent chances at a 75% hit rate
@@ -88,9 +89,9 @@ the ledger; a corrupt or unknown-version blob resets to empty.
 
 ## Compatibility
 
-| bob | Mac | Behavior |
+| bob grammar | Mac | Behavior |
 | --- | --- | --- |
-| new | new | Tips are shown. |
-| new | old | A blank-draft `\` still opens Go To because the old Mac intercepts it. A later item-start `\` becomes `#`; the old Mac ignores the unknown lesson id and shows no tip. |
-| old | new | A blank-draft `\` stays literal: old Bob does not rewrite it to `#`, and the new Mac no longer opens Go To. Existing aliases such as `\` → `%` still work. |
-| old | old | Unchanged. |
+| 43 or newer | this release | Tips are shown. A blank `/` opens Go To and `//` Go To Notes. An item-start `.` opens the type menu with its escapes, and the `#` tip teaches `.`. |
+| 43 or newer | older | A blank `/` opens Go To again. An item-start `.` becomes `#` and opens the type menu, but a fast `..` leaves `#.` and Space/Escape do not restore the `.`. |
+| 42 | this release | A blank `/` does not open Go To, because that Bob moved Go To to `\`. Upgrade `bob`. |
+| 41 or older | this release | An item-start `.` gives `@` with its route-list escapes, and an item-start `\` gives `#` and restores `\` through the key Bob echoes. |

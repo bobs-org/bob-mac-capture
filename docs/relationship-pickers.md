@@ -57,8 +57,9 @@ After body text plus space/tab, `.` aliases `@` where Bob opens route
 completion unless the item is already routed; once routed, `.` aliases `&`
 first and falls back to `@` only where `&` cannot open
 (`Buy milk @foo:bar .` → `Buy milk @foo:bar &`; `Buy milk .` stays `@`).
-Item-start `.` gives `@`. Fast `..` (350 ms) types one `.`;
-Space/Escape restores it on the empty picker.
+An item-start `.` gives `#` and opens the task-type menu instead (an older
+Bob gave `@`). Fast `..` (350 ms) types one `.`; Space/Escape restores it on
+the empty picker.
 
 Rows without an ID show `locator:` plus a dim suggestion; accepting one opens
 the Add block ID prompt ("Add ID and use task — edits that note now") in

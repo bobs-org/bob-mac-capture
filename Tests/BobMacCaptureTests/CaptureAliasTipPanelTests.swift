@@ -665,27 +665,40 @@ final class CaptureAliasTipPanelTests: XCTestCase {
         XCTAssertEqual(model.presentedAliasTip?.id, CaptureAliasLesson.hashMenu)
     }
 
-    func testItemStartHashShowsBackslashTip() async throws {
-        let recordURL = makeRecordURL()
-        let (model, textView) = try makeModel(
-            recordURL: recordURL,
-            extra: ["FAKE_BOB_TASK_TYPE_CHOOSER": "1"],
-            debounceNanoseconds: 200_000_000,
-            text: ""
-        )
-        typeSigil("#", into: textView, model: model, modifiers: .option)
-        await waitUntil {
-            model.completionVisible
-                && model.presentedAliasTip?.id == CaptureAliasLesson.hashItemStart
-        }
-
-        XCTAssertEqual(model.presentedAliasTip?.keys, ["\\"])
-        XCTAssertEqual(model.presentedAliasTip?.positionPhrase, "at an item start")
-        XCTAssertTrue(
-            (try String(contentsOf: recordURL)).contains(
-                "argv=capture-rewrite --cursor 1 --format json -- #"
+    func testItemStartHashShowsDotTip() async throws {
+        // Bob 43 teaches `.`; an older Bob still teaches `\\`.
+        let cases: [([String: String], [String])] = [
+            (["FAKE_BOB_TASK_TYPE_CHOOSER": "1"], ["."]),
+            (
+                [
+                    "FAKE_BOB_TASK_TYPE_CHOOSER": "1",
+                    "FAKE_BOB_GRAMMAR_41_ITEM_START": "1",
+                ],
+                ["\\"]
+            ),
+        ]
+        for (extra, keys) in cases {
+            let recordURL = makeRecordURL()
+            let (model, textView) = try makeModel(
+                recordURL: recordURL,
+                extra: extra,
+                debounceNanoseconds: 200_000_000,
+                text: ""
             )
-        )
+            typeSigil("#", into: textView, model: model, modifiers: .option)
+            await waitUntil {
+                model.completionVisible
+                    && model.presentedAliasTip?.id == CaptureAliasLesson.hashItemStart
+            }
+
+            XCTAssertEqual(model.presentedAliasTip?.keys, keys)
+            XCTAssertEqual(model.presentedAliasTip?.positionPhrase, "at an item start")
+            XCTAssertTrue(
+                (try String(contentsOf: recordURL)).contains(
+                    "argv=capture-rewrite --cursor 1 --format json -- #"
+                )
+            )
+        }
     }
 
     func testTypedSigilTriggersIncludeThePickerLessons() {
