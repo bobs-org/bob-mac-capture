@@ -162,7 +162,7 @@ final class CaptureCompletionSnapshotPanelTests: XCTestCase {
         await waitUntil { !model.isSubmitting && model.lastSuccess != nil }
         await waitUntil(timeout: 8) {
             !model.completionSnapshotStore.isDirty
-                && record(logURL).components(separatedBy: "argv=capture-complete").count - 1
+                && self.record(logURL).components(separatedBy: "argv=capture-complete").count - 1
                     >= before + 5
         }
         XCTAssertTrue(record(logURL).contains("argv=capture --format json"))
@@ -193,7 +193,10 @@ final class CaptureCompletionSnapshotPanelTests: XCTestCase {
         await liveModel.waitForPickerPresentationForTests()
 
         XCTAssertEqual(snapshotModel.picker?.candidates, liveModel.picker?.candidates)
-        XCTAssertEqual(snapshotModel.pickerPresentation?.rows, liveModel.pickerPresentation?.rows)
+        XCTAssertEqual(
+            snapshotModel.pickerPresentation?.rowsByID,
+            liveModel.pickerPresentation?.rowsByID
+        )
         XCTAssertEqual(
             snapshotModel.pickerPresentation?.orderedRowIDs,
             liveModel.pickerPresentation?.orderedRowIDs
@@ -216,7 +219,10 @@ final class CaptureCompletionSnapshotPanelTests: XCTestCase {
         await model.waitForPickerPresentationForTests()
 
         XCTAssertEqual(model.picker?.source, .linksTo)
-        XCTAssertEqual(model.pickerPresentation?.rows.filter { $0.chipText == "Archived" }.count, 1)
+        XCTAssertEqual(
+            model.pickerPresentation?.rowsByID.values.filter { $0.chipText == "Archived" }.count,
+            1
+        )
         var calls = record(logURL)
         XCTAssertEqual(calls.components(separatedBy: "argv=capture-complete").count - 1, 1)
         XCTAssertTrue(calls.contains("--open-first"))
@@ -243,7 +249,10 @@ final class CaptureCompletionSnapshotPanelTests: XCTestCase {
 
         model.updatePickerFilter("")
         await model.waitForPickerPresentationForTests()
-        XCTAssertEqual(model.pickerPresentation?.rows.filter { $0.chipText == "Archived" }.count, 1)
+        XCTAssertEqual(
+            model.pickerPresentation?.rowsByID.values.filter { $0.chipText == "Archived" }.count,
+            1
+        )
         XCTAssertEqual(record(logURL).components(separatedBy: "argv=capture-complete").count - 1, 2)
     }
 }
