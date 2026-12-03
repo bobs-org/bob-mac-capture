@@ -88,6 +88,25 @@ public struct CaptureGapNoteBead: Codable, Equatable, Sendable {
         self.hue = hue
         self.running = running
     }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        name = try container.decodeIfPresent(String.self, forKey: .name)
+        start = try container.decode(String.self, forKey: .start)
+        end = try container.decode(String.self, forKey: .end)
+        clock = try container.decode(String.self, forKey: .clock)
+        hue = try container.decodeIfPresent(String.self, forKey: .hue)
+        running = try container.decodeIfPresent(Bool.self, forKey: .running) ?? false
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case start
+        case end
+        case clock
+        case hue
+        case running
+    }
 }
 
 public struct CaptureGapNoteDisplay: Codable, Equatable, Sendable {

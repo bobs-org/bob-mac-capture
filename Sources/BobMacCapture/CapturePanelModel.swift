@@ -22483,7 +22483,8 @@ final class CapturePanelModel: ObservableObject {
                 globalDestination: success.globalDestination,
                 openPlan: openPlan,
                 jump: jump,
-                jumpLost: jumpLost
+                jumpLost: jumpLost,
+                gapNoteFallbackLine: success.gapNoteFallbackLine
             )
             let gapNotePresented = presentGapNoteOffer(success.gapNote?.offer)
             if !gapNotePresented, let landing = jumpedLanding {
@@ -22796,7 +22797,8 @@ final class CapturePanelModel: ObservableObject {
         globalDestination: CaptureGlobalDestination?,
         openPlan: CaptureOpenPlan,
         jump: CaptureJump? = nil,
-        jumpLost: Bool = false
+        jumpLost: Bool = false,
+        gapNoteFallbackLine: String? = nil
     ) {
         if let captureSuccessNotifier {
             captureSuccessNotifier(captures, globalDestination, openPlan)
@@ -22806,7 +22808,8 @@ final class CapturePanelModel: ObservableObject {
                 globalDestination: globalDestination,
                 openPlan: openPlan,
                 jump: jump,
-                jumpLost: jumpLost
+                jumpLost: jumpLost,
+                gapNoteFallbackLine: gapNoteFallbackLine
             )
         }
     }

@@ -230,7 +230,8 @@ final class NotificationService: NSObject, ObservableObject {
         globalDestination: CaptureGlobalDestination? = nil,
         openPlan: CaptureOpenPlan? = nil,
         jump: CaptureJump? = nil,
-        jumpLost: Bool = false
+        jumpLost: Bool = false,
+        gapNoteFallbackLine: String? = nil
     ) {
         Task {
             try? await add(
@@ -239,7 +240,8 @@ final class NotificationService: NSObject, ObservableObject {
                     globalDestination: globalDestination,
                     openPlan: openPlan,
                     jump: jump,
-                    jumpLost: jumpLost
+                    jumpLost: jumpLost,
+                    gapNoteFallbackLine: gapNoteFallbackLine
                 ))
         }
     }
@@ -478,7 +480,8 @@ final class NotificationService: NSObject, ObservableObject {
         globalDestination: CaptureGlobalDestination? = nil,
         openPlan: CaptureOpenPlan? = nil,
         jump: CaptureJump? = nil,
-        jumpLost: Bool = false
+        jumpLost: Bool = false,
+        gapNoteFallbackLine: String? = nil
     ) -> UNMutableNotificationContent {
         let openPlan = openPlan ?? CaptureOpenPlan(openNotes: nil, captures: captures)
         let presentation = successPresentation(
@@ -495,6 +498,9 @@ final class NotificationService: NSObject, ObservableObject {
             content.body +=
                 (content.body.isEmpty ? "" : "\n")
                 + requirementLines.joined(separator: "\n")
+        }
+        if let gapNoteFallbackLine {
+            content.body += (content.body.isEmpty ? "" : "\n") + gapNoteFallbackLine
         }
         content.sound = .default
         // A landed pin adds the jump receipt line and retargets the

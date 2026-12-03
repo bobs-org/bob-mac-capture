@@ -42,7 +42,7 @@ final class CapturePanelModelTests: XCTestCase {
            "key":"2026-12-02@1115","date":"2026-12-02","pin":"1115",
            "start":"11:15","end":"13:15","open":false,"minutes":120,
            "fill":"x=~1115","before":{"name":"MEET","start":"10:45",
-             "end":"11:15","clock":"worked","running":false},
+             "end":"11:15","clock":"worked"},
            "after":{"name":"BUILD","start":"13:15","end":"13:15",
              "clock":"worked","running":true},
            "display":{"kicker":"GAP · 11:15–13:15 · 2h 00m",

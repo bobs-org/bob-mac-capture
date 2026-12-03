@@ -5922,6 +5922,9 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
     /// Additive offer for the optional post-write Gap Note card. Older Bob
     /// omits it, and malformed new data degrades to nil.
     public let gapNote: CaptureGapNote?
+    /// Hint for a Gap Note offer this build could not decode. Bob supplies
+    /// the line; it is shown in the capture success notification.
+    public let gapNoteFallbackLine: String?
 
     public init(
         ok: Bool,
@@ -6030,7 +6033,8 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         typeRelocation: CaptureTypeRelocation? = nil,
         list: CaptureListContext? = nil,
         jump: CaptureJump? = nil,
-        gapNote: CaptureGapNote? = nil
+        gapNote: CaptureGapNote? = nil,
+        gapNoteFallbackLine: String? = nil
     ) {
         self.ok = ok
         self.dryRun = dryRun
@@ -6139,6 +6143,7 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         self.list = list
         self.jump = jump
         self.gapNote = gapNote
+        self.gapNoteFallbackLine = gapNoteFallbackLine
     }
 
     public init(from decoder: Decoder) throws {
@@ -6415,7 +6420,19 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
             ?? nil
         list = (try? container.decodeIfPresent(CaptureListContext.self, forKey: .list)) ?? nil
         jump = (try? container.decodeIfPresent(CaptureJump.self, forKey: .jump)) ?? nil
-        gapNote = (try? container.decodeIfPresent(CaptureGapNote.self, forKey: .gapNote)) ?? nil
+        do {
+            gapNote = try container.decodeIfPresent(CaptureGapNote.self, forKey: .gapNote)
+            gapNoteFallbackLine = nil
+        } catch {
+            gapNote = nil
+            let fallback = try? container.decode(
+                CaptureGapNoteFallbackHint.self,
+                forKey: .gapNote
+            )
+            gapNoteFallbackLine =
+                fallback?.offer?.display?.hint
+                ?? "◦ Bob offered a Gap Note this Bob Mac Capture build can't read"
+        }
         if container.contains(.openNotes) {
             if try container.decodeNil(forKey: .openNotes) {
                 openNotes = []
@@ -6543,6 +6560,19 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         case list
         case jump
         case gapNote = "gap_note"
+        case gapNoteFallbackLine = "gap_note_fallback_line"
+    }
+
+    private struct CaptureGapNoteFallbackHint: Decodable {
+        let offer: Offer?
+
+        struct Offer: Decodable {
+            let display: Display?
+        }
+
+        struct Display: Decodable {
+            let hint: String?
+        }
     }
 
     /// The exact Markdown block `bob capture` writes beneath the destination, in the

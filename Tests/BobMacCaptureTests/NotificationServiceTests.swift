@@ -71,6 +71,17 @@ final class NotificationServiceTests: XCTestCase {
             mirrored.body)
     }
 
+    func testUnreadableGapNoteHintAppendsToSuccessNotification() throws {
+        let success = try closeSuccessFixture("note-pull-inbox-routed.json")
+        let hint = "◦ Bob offered a Gap Note this Bob Mac Capture build can't read"
+        let content = NotificationService.successContent(
+            captures: [success],
+            gapNoteFallbackLine: hint
+        )
+
+        XCTAssertTrue(content.body.hasSuffix("\n\(hint)"), content.body)
+    }
+
     func testRecordNotificationUsesCommittedSummary() throws {
         let success = try recordFixture("record-capture-restaurant-commit.json")
         let summary = try XCTUnwrap(success.recordNote)
