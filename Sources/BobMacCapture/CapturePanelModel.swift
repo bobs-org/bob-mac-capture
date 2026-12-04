@@ -5894,7 +5894,9 @@ final class CapturePanelModel: ObservableObject {
         // paint (the unconfigured-theme underline) refreshes via the
         // selection-triggered analysis below, which paints with this event's
         // caret: by the time the async parse returns, the live selection may
-        // already belong to the next move.
+        // already belong to the next move. The analysis that a selection
+        // change schedules also never writes the editor while a non-empty
+        // range is live (see applyHighlighting).
 
         // A caret-only move never auto-opens the picker; at most it shows the
         // reopen chip.
@@ -5903,6 +5905,18 @@ final class CapturePanelModel: ObservableObject {
             requestCompletion: insertionOffset != nil,
             trigger: .selection
         )
+    }
+
+    /// True while the live editor selection holds a non-empty range. The
+    /// check does no UTF-8 offset conversion, so it stays O(ranges) on the
+    /// parse-apply lane.
+    private var editorSelectionIsNonEmptyRange: Bool {
+        switch editorSelection.indices(in: editor.attributedDraft) {
+        case .insertionPoint:
+            return false
+        case .ranges(let set):
+            return set.ranges.contains { !$0.isEmpty }
+        }
     }
 
     func collapsedSelectionUTF8Offset() -> Int? {
@@ -27128,6 +27142,13 @@ final class CapturePanelModel: ObservableObject {
         return true
     }
 
+    /// Paints Bob's spans into the draft editor. While a non-empty range
+    /// selection is live the paint is deferred: writing the attributed value
+    /// makes SwiftUI TextEditor collapse the range to its lower bound, so the
+    /// analysis-triggered repaint must not touch the editor. Every way out of
+    /// a range (collapse to a caret, typing over or cutting it, or a wholesale
+    /// programmatic rewrite) schedules a new analysis that repaints, so the
+    /// deferred paint is never lost.
     private func applyHighlighting(
         parse: CaptureParseResponse,
         draft: String,
@@ -27144,6 +27165,9 @@ final class CapturePanelModel: ObservableObject {
             paintedSpanRanges = (draft: draft, ranges: ranges)
         } else {
             paintedSpanRanges = nil
+        }
+        if editorSelectionIsNonEmptyRange {
+            return
         }
         let resolvedCursor = cursorUTF8 ?? collapsedSelectionUTF8Offset()
         var ignoredMalformedSpan = false

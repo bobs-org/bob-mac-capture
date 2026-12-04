@@ -1378,6 +1378,92 @@ final class CaptureEditorHighlightTests: XCTestCase {
         XCTAssertEqual(paints, 0)
     }
 
+    func testRangeSelectionBlocksAnalysisPaint() throws {
+        let model = CapturePanelModel()
+        let draft = "Buy milk @errands"
+        let span = CaptureSpan(start: 9, end: 17, kind: "route")
+        let parse = Self.parse(draft: draft, spans: [span])
+        model.plainDraft = draft
+        model.latestParse = parse
+        model.applyEditorHighlightingForTests(parse: parse, draft: draft, cursorUTF8: 0)
+        let painted = model.attributedDraft
+        XCTAssertEqual(
+            Self.strings(in: painted, where: { $0.foregroundColor != nil }).joined(),
+            "@errands"
+        )
+        let lower = try XCTUnwrap(attributedStringIndex(in: model.attributedDraft, utf8Offset: 9))
+        let upper = try XCTUnwrap(
+            attributedStringIndex(in: model.attributedDraft, utf8Offset: 13)
+        )
+        model.editorSelection = AttributedTextSelection(range: lower..<upper)
+        var draftPublishes = 0
+        var selectionPublishes = 0
+        let draftObserver = model.editor.$attributedDraft.dropFirst().sink { _ in
+            draftPublishes += 1
+        }
+        let selectionObserver = model.editor.$editorSelection.dropFirst().sink { _ in
+            selectionPublishes += 1
+        }
+        defer {
+            draftObserver.cancel()
+            selectionObserver.cancel()
+        }
+
+        model.applyParseForTests(parse, draft: draft)
+
+        XCTAssertEqual(draftPublishes, 0)
+        XCTAssertEqual(selectionPublishes, 0)
+        XCTAssertEqual(model.attributedDraft, painted)
+        XCTAssertEqual(model.utf8SelectionRange(of: model.editorSelection), 9..<13)
+    }
+
+    func testDeferredPaintResolvesOnCollapse() throws {
+        let model = CapturePanelModel()
+        let draft = "Buy milk @errands"
+        let span = CaptureSpan(start: 9, end: 17, kind: "route")
+        let parse = Self.parse(draft: draft, spans: [span])
+        model.editor.replacePlainText(draft)
+        let lower = try XCTUnwrap(attributedStringIndex(in: model.attributedDraft, utf8Offset: 9))
+        let upper = try XCTUnwrap(
+            attributedStringIndex(in: model.attributedDraft, utf8Offset: 13)
+        )
+        model.editorSelection = AttributedTextSelection(range: lower..<upper)
+
+        model.applyParseForTests(parse, draft: draft)
+        XCTAssertTrue(
+            Self.strings(in: model.attributedDraft, where: { $0.foregroundColor != nil }).isEmpty
+        )
+
+        let caret = try XCTUnwrap(attributedStringIndex(in: model.attributedDraft, utf8Offset: 17))
+        model.editorSelection = AttributedTextSelection(insertionPoint: caret)
+        model.applyParseForTests(parse, draft: draft, cursorUTF8: 17)
+        XCTAssertEqual(
+            Self.strings(in: model.attributedDraft, where: { $0.foregroundColor != nil }).joined(),
+            "@errands"
+        )
+    }
+
+    func testCaretSelectionStillPaints() throws {
+        let model = CapturePanelModel()
+        let draft = "Buy milk @errands"
+        let span = CaptureSpan(start: 9, end: 17, kind: "route")
+        let parse = Self.parse(draft: draft, spans: [span])
+        model.editor.replacePlainText(draft)
+        let caret = try XCTUnwrap(attributedStringIndex(in: model.attributedDraft, utf8Offset: 17))
+        model.editorSelection = AttributedTextSelection(insertionPoint: caret)
+        var paints = 0
+        let observer = model.editor.$attributedDraft.dropFirst().sink { _ in paints += 1 }
+        defer { observer.cancel() }
+
+        model.applyParseForTests(parse, draft: draft, cursorUTF8: draft.utf8.count)
+
+        XCTAssertEqual(paints, 1)
+        XCTAssertEqual(
+            Self.strings(in: model.attributedDraft, where: { $0.foregroundColor != nil }).joined(),
+            "@errands"
+        )
+    }
+
     func testPickerClearRestoresRequirementChip() {
         let draft = "Ship 🧭\n- [ ] hand req"
         let start = "Ship 🧭\n- ".utf8.count
