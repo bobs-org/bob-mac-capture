@@ -17,11 +17,12 @@ public struct CaptureAliasLesson: Equatable, Sendable {
     }
 
     public static let routeAfterText = "route_after_text"
-    /// Older Bob only (grammar 41 and earlier): an item-start `.` typed `@`.
-    /// Bob 43 types `#` there instead, under `hashItemStart`.
+    /// Current bob: an item-start `.` types `@`. Grammar-43 bob before the
+    /// restore types `#` there instead, under `hashItemStart`.
     public static let routeItemStart = "route_item_start"
     public static let hashMenu = "hash_menu"
-    /// An item-start key that typed `#`: `.` from Bob 43, `\` from an older Bob.
+    /// An item-start key that typed `#`: `\` on current bob, `.` on grammar-43
+    /// bob before the restore.
     public static let hashItemStart = "hash_item_start"
     public static let directiveMenu = "directive_menu"
     public static let blockIDAfterRoute = "block_id_after_route"
@@ -209,19 +210,25 @@ public struct AliasTipLessonState: Codable, Equatable, Sendable {
     public var missesSinceTip: Int
     public var gap: Int
     public var fluent: Bool
+    /// Last bob-proved alias key for this lesson. Optional so older ledgers
+    /// still load; a missing value resets only the two moved item-start
+    /// lessons.
+    public var key: String?
 
     public init(
         recent: [AliasTipChance] = [],
         tipsShown: Int = 0,
         missesSinceTip: Int = 0,
         gap: Int = AliasTipPolicy.initialGap,
-        fluent: Bool = false
+        fluent: Bool = false,
+        key: String? = nil
     ) {
         self.recent = recent
         self.tipsShown = tipsShown
         self.missesSinceTip = missesSinceTip
         self.gap = gap
         self.fluent = fluent
+        self.key = key
     }
 
     public init(from decoder: Decoder) throws {
@@ -231,6 +238,17 @@ public struct AliasTipLessonState: Codable, Equatable, Sendable {
         missesSinceTip = try container.decodeIfPresent(Int.self, forKey: .missesSinceTip) ?? 0
         gap = try container.decodeIfPresent(Int.self, forKey: .gap) ?? AliasTipPolicy.initialGap
         fluent = try container.decodeIfPresent(Bool.self, forKey: .fluent) ?? false
+        key = try container.decodeIfPresent(String.self, forKey: .key)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(recent, forKey: .recent)
+        try container.encode(tipsShown, forKey: .tipsShown)
+        try container.encode(missesSinceTip, forKey: .missesSinceTip)
+        try container.encode(gap, forKey: .gap)
+        try container.encode(fluent, forKey: .fluent)
+        try container.encodeIfPresent(key, forKey: .key)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -239,6 +257,7 @@ public struct AliasTipLessonState: Codable, Equatable, Sendable {
         case missesSinceTip
         case gap
         case fluent
+        case key
     }
 
     public var isDue: Bool {
@@ -400,6 +419,29 @@ public struct AliasTipLedger: Codable, Equatable, Sendable {
 
     public func isFluent(id: String) -> Bool {
         lessons[id]?.fluent ?? false
+    }
+
+    /// Record a bob-proved alias key. When it differs from the stored key,
+    /// reset this lesson's learning state and keep weekly history. A missing
+    /// stored key counts as a change only for the two item-start lessons
+    /// whose keys this restore moves.
+    public mutating func observeProvenKey(id: String, key: String) {
+        guard !key.isEmpty else {
+            return
+        }
+        var lesson = lessons[id] ?? AliasTipLessonState()
+        if lesson.key == key {
+            return
+        }
+        let missingKeyCountsAsChange =
+            id == CaptureAliasLesson.routeItemStart
+            || id == CaptureAliasLesson.hashItemStart
+        if lesson.key != nil || missingKeyCountsAsChange {
+            lesson = AliasTipLessonState(key: key)
+        } else {
+            lesson.key = key
+        }
+        lessons[id] = lesson
     }
 
     public mutating func recordMiss(
@@ -579,6 +621,12 @@ public struct AliasTipLedgerStore: @unchecked Sendable {
 
     public func isFluent(id: String) -> Bool {
         load().isFluent(id: id)
+    }
+
+    public func observeProvenKey(id: String, key: String) {
+        var ledger = load()
+        ledger.observeProvenKey(id: id, key: key)
+        save(ledger)
     }
 }
 

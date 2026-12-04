@@ -91,6 +91,10 @@ final class CaptureRelationEqualsAliasTests: XCTestCase {
         keyEvent(keyCode: 53, characters: "")
     }
 
+    private func controlBracketEvent() -> NSEvent {
+        keyEvent(keyCode: 33, characters: "[", modifiers: .control)
+    }
+
     private func returnEvent() -> NSEvent {
         keyEvent(keyCode: 36, characters: "\r")
     }
@@ -762,6 +766,10 @@ final class CaptureRelationEqualsAliasTests: XCTestCase {
         )
         XCTAssertEqual(
             router.command(for: escapeEvent(), context: armed),
+            .restoreRelationEqualsOpener("")
+        )
+        XCTAssertEqual(
+            router.command(for: controlBracketEvent(), context: armed),
             .restoreRelationEqualsOpener("")
         )
         XCTAssertEqual(

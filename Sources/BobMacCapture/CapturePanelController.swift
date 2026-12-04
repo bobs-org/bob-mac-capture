@@ -3702,12 +3702,17 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 && modifiersClear
                 && !markedText
                 && isNotRepeat
+            let isCtrlBracketRestore =
+                event.keyCode == 33
+                && deviceIndependentModifiers.subtracting(.capsLock) == .control
             let isAliasRestore = hasModifierAliasArm
                 && relationEqualsOpenerArmed
-                && modifiersClear
                 && !markedText
                 && isNotRepeat
-                && (event.characters == " " || event.keyCode == 53)
+                && (
+                    (modifiersClear && (event.characters == " " || event.keyCode == 53))
+                        || isCtrlBracketRestore
+                )
             if !isAliasFastSecond && !isAliasProbeSecond && !isAliasRestore {
                 model.clearModifierAliasArmForInterveningKey()
                 relationEqualsOpenerArmed = false

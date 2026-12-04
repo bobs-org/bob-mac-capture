@@ -56,6 +56,10 @@ final class CaptureDotRouteAliasTests: XCTestCase {
         keyEvent(keyCode: 53, characters: "")
     }
 
+    private func controlBracketEvent() -> NSEvent {
+        keyEvent(keyCode: 33, characters: "[", modifiers: .control)
+    }
+
     private func downEvent() -> NSEvent {
         keyEvent(keyCode: 125, characters: "")
     }
@@ -733,12 +737,7 @@ final class CaptureDotRouteAliasTests: XCTestCase {
         ))
     }
 
-    // MARK: - Older Bob item-start `.` → `@`
-
-    /// Bob <= 41 typed `@` (route_item_start) for an item-start `.`; Bob 43
-    /// types `#` instead (see `CaptureHashAliasTests`). The Mac keeps the
-    /// older lesson and its escapes for that Bob.
-    private let olderBobItemStart = ["FAKE_BOB_GRAMMAR_41_ITEM_START": "1"]
+    // MARK: - Item-start `.` → `@`
 
     private func openItemStartAlias() async throws -> (
         CapturePanelModel,
@@ -749,7 +748,7 @@ final class CaptureDotRouteAliasTests: XCTestCase {
     ) {
         let recordURL = makeRecordURL()
         let (model, controller, textView, panel) = makeHostedEditor(text: "")
-        model.processClient = try processClient(recordURL: recordURL, extra: olderBobItemStart)
+        model.processClient = try processClient(recordURL: recordURL)
         XCTAssertNotNil(typeKey(dotEvent(), into: textView, model: model, controller: controller))
         await waitUntil {
             textView.string == "@" && model.completionVisible
@@ -769,7 +768,7 @@ final class CaptureDotRouteAliasTests: XCTestCase {
     ) {
         let recordURL = makeRecordURL()
         let (model, controller, textView, panel) = makeHostedEditor(text: "")
-        model.processClient = try processClient(recordURL: recordURL, extra: olderBobItemStart)
+        model.processClient = try processClient(recordURL: recordURL)
         XCTAssertNotNil(typeKey(
             dotEvent(timestamp: firstTimestamp),
             into: textView,
@@ -792,7 +791,7 @@ final class CaptureDotRouteAliasTests: XCTestCase {
         )
     }
 
-    func testOlderBobItemStartDotAliasAppliesAndOpensRouteList() async throws {
+    func testItemStartDotAliasAppliesAndOpensRouteList() async throws {
         let (model, _, _, panel, recordURL) = try await openItemStartAlias()
         defer { panel.orderOut(nil) }
 
@@ -806,7 +805,7 @@ final class CaptureDotRouteAliasTests: XCTestCase {
         XCTAssertLessThan(rewrite.lowerBound, complete.lowerBound)
     }
 
-    func testOlderBobItemStartSpaceRestoresDotAndUndoRestoresTheAliasDraft() async throws {
+    func testItemStartSpaceRestoresDotAndUndoRestoresTheAliasDraft() async throws {
         let (model, controller, textView, panel, _) = try await openItemStartAlias()
         defer { panel.orderOut(nil) }
 
@@ -820,7 +819,7 @@ final class CaptureDotRouteAliasTests: XCTestCase {
         XCTAssertEqual(textView.string, "@")
     }
 
-    func testOlderBobItemStartEscapeRestoresDotInsteadOfClosingThePanel() async throws {
+    func testItemStartEscapeRestoresDotInsteadOfClosingThePanel() async throws {
         let (model, controller, textView, panel, _) = try await openItemStartAlias()
         defer { panel.orderOut(nil) }
 
@@ -831,7 +830,32 @@ final class CaptureDotRouteAliasTests: XCTestCase {
         XCTAssertFalse(panel.isVisible)
     }
 
-    func testOlderBobItemStartFastSecondDotUndoesOpenerAfterReply() async throws {
+    func testItemStartCtrlBracketRestoresDotInsteadOfClosingThePanel() async throws {
+        let (model, controller, textView, panel, _) = try await openItemStartAlias()
+        defer { panel.orderOut(nil) }
+
+        XCTAssertNil(typeKey(controlBracketEvent(), into: textView, model: model, controller: controller))
+        XCTAssertEqual(textView.string, ".")
+        XCTAssertFalse(model.completionVisible)
+        XCTAssertNil(model.equalsGestureArm)
+        XCTAssertFalse(panel.isVisible)
+    }
+
+    func testItemStartDotEatSlashTypesTheRoute() async throws {
+        let (model, controller, textView, panel, _) = try await openItemStartAlias()
+        defer { panel.orderOut(nil) }
+
+        XCTAssertNotNil(typeKey(
+            keyEvent(keyCode: 14, characters: "eat/"),
+            into: textView,
+            model: model,
+            controller: controller
+        ))
+        XCTAssertEqual(textView.string, "@eat/")
+        XCTAssertEqual(model.plainDraft, "@eat/")
+    }
+
+    func testItemStartFastSecondDotUndoesOpenerAfterReply() async throws {
         let (model, controller, textView, panel) = try await openTimestampedItemStartAlias(
             firstTimestamp: 1.0
         )
@@ -847,15 +871,13 @@ final class CaptureDotRouteAliasTests: XCTestCase {
         XCTAssertEqual(textView.string, "@")
     }
 
-    func testOlderBobItemStartFastDoubleDotBeforeReplyCollapsesToOne() async throws {
+    func testItemStartFastDoubleDotBeforeReplyCollapsesToOne() async throws {
         let recordURL = makeRecordURL()
         let (model, controller, textView, panel) = makeHostedEditor(text: "")
         defer { panel.orderOut(nil) }
         model.processClient = try processClient(
             recordURL: recordURL,
-            extra: olderBobItemStart.merging(
-                ["FAKE_BOB_REWRITE_DELAY_SECONDS": "0.4"]
-            ) { _, new in new }
+            extra: ["FAKE_BOB_REWRITE_DELAY_SECONDS": "0.4"]
         )
 
         XCTAssertNotNil(typeKey(
@@ -924,7 +946,7 @@ final class CaptureDotRouteAliasTests: XCTestCase {
         XCTAssertNil(model.equalsGestureArm)
     }
 
-    func testItemStartOlderBobLeavesDotLiteralWithoutOpeningRouteList() async throws {
+    func testItemStartLeavesDotLiteralWhenBobIsUnchanged() async throws {
         let recordURL = makeRecordURL()
         let (model, controller, textView, panel) = makeHostedEditor(text: "")
         defer { panel.orderOut(nil) }
@@ -943,11 +965,11 @@ final class CaptureDotRouteAliasTests: XCTestCase {
         XCTAssertNil(model.equalsGestureArm)
     }
 
-    func testOlderBobLaterItemStartDotAliasAppliesAndOpensRouteList() async throws {
+    func testLaterItemStartDotAliasAppliesAndOpensRouteList() async throws {
         let recordURL = makeRecordURL()
         let (model, controller, textView, panel) = makeHostedEditor(text: "Buy milk\n\n")
         defer { panel.orderOut(nil) }
-        model.processClient = try processClient(recordURL: recordURL, extra: olderBobItemStart)
+        model.processClient = try processClient(recordURL: recordURL)
 
         XCTAssertNotNil(typeKey(dotEvent(), into: textView, model: model, controller: controller))
         await waitUntil {

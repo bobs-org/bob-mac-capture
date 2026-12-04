@@ -79,6 +79,10 @@ final class CaptureModifierAliasTests: XCTestCase {
         keyEvent(keyCode: 53, characters: "")
     }
 
+    private func controlBracketEvent() -> NSEvent {
+        keyEvent(keyCode: 33, characters: "[", modifiers: .control)
+    }
+
     private func downEvent() -> NSEvent {
         keyEvent(keyCode: 125, characters: "")
     }
@@ -339,6 +343,15 @@ final class CaptureModifierAliasTests: XCTestCase {
         XCTAssertNil(escape.0.picker)
         XCTAssertEqual(weeklyHitCount(escape.0, id: CaptureAliasLesson.blockedTask), 0)
         escape.3.orderOut(nil)
+
+        let ctrlBracket = try await openAlias(
+            draft: "Buy milk ", key: ";", rewrittenDraft: "Buy milk *", pickerSource: .blockedTask
+        )
+        XCTAssertNil(ctrlBracket.1.routeKeyDown(controlBracketEvent()))
+        XCTAssertEqual(ctrlBracket.2.string, "Buy milk ;")
+        XCTAssertNil(ctrlBracket.0.picker)
+        XCTAssertEqual(weeklyHitCount(ctrlBracket.0, id: CaptureAliasLesson.blockedTask), 0)
+        ctrlBracket.3.orderOut(nil)
 
         let filtered = try await openAlias(
             draft: "Buy milk ", key: ";", rewrittenDraft: "Buy milk *", pickerSource: .blockedTask

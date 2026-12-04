@@ -272,22 +272,22 @@ The agenda UI behind the store above is described in [Idle agenda](idle-agenda.m
   to `@` only where `&` cannot open; `;` falls from `:` to `*` where Bob opens
   Blocks. Bob decides; the app
   applies the edit and requests completion; Undo restores the key. At an empty
-  item start, `.` aliases `#`. `/` aliases `#` wherever Bob opens
+  item start, `.` aliases `@`. `/` aliases `#` wherever Bob opens
   its menu, except after album routes (`@eat/`) and in `=/`, `[[folder/`,
-  sections, or Pomodoro names. `\` aliases `%` at the directive menu
-  (`Buy milk \` → `Buy milk %`); at line starts, before title text,
-  or after another `\`, it stays literal. Same-key double-tap or Undo restores
-  the key. Empty item-start type menu: Space restores `. `; Escape/Ctrl+[
-  restores `.` and keeps panel open. Before Bob replies,
+  sections, or Pomodoro names. `\` aliases `#` at an empty item start and `%` at
+  the directive menu (`Buy milk \` → `Buy milk %`); before title text,
+  on continuations, or after another `\`, it stays literal. Same-key
+  double-tap or Undo restores the key. Type menu restores `\`; route list
+  restores `.`. Before Bob replies,
   it re-asks the first key; it holds a second only when that rewrite is `#` or `%`.
   A fast `==` (350 ms) restores literal `=` in the
   editor, picker, or label card; other keys, caret moves, paste, Undo, or
   dismissal clear that arm, and a slow second press flips twice. After spaced
   `.` → `@`/`&` and `;` → `*` aliases, fast `..`/`;;` (350 ms) restores one
-  literal key; Space/Escape restores on an empty route list or picker. Caret
+  literal key; Space/Escape/Ctrl+[ restores on an empty route list or picker. Caret
   moves, navigation, modifiers, and other keys clear either arm.
   Thus `...` after body text takes four presses (as `===` gives `==`); item-start
-  `.` gives `#`, `..` types `.bashrc`.
+  `.` gives `@`, `..` types `.bashrc`.
   Typing `|` after a `~note:id` or `~~note:id` uses that rewrite lane too.
   Bob glues the pipe to the token when spaces or tabs separate them, then the
   completion response opens the relation card. Undo restores the literal

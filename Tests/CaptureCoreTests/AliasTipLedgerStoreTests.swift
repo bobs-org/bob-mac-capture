@@ -63,6 +63,16 @@ final class AliasTipLedgerStoreTests: XCTestCase {
         XCTAssertEqual(store().load().dropped, [:])
     }
 
+    func testOlderLessonWithoutRecordedKeyStillLoads() {
+        defaults.set(
+            #"{"version":1,"lessons":{"route_item_start":{"recent":["hit","hit","hit","hit"],"tipsShown":3,"missesSinceTip":0,"gap":2,"fluent":true}},"ineligible":{},"weeks":{}}"#,
+            forKey: AliasTipLedgerStore.defaultsKey
+        )
+        let loaded = store().load()
+        XCTAssertNil(loaded.lessons["route_item_start"]?.key)
+        XCTAssertTrue(loaded.isFluent(id: "route_item_start"))
+    }
+
     func testResetClearsTheLedger() {
         let store = store()
         store.recordHit(id: "route_after_text")

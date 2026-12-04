@@ -1819,7 +1819,6 @@ struct CaptureKeyCommandRouter {
         context: CaptureKeyRoutingContext
     ) -> CaptureKeyCommand? {
         guard context.relationEqualsOpenerArmed,
-              modifiers.intersection([.command, .control, .option]).isEmpty,
               !context.editorHasMarkedText
         else {
             return nil
@@ -1829,10 +1828,15 @@ struct CaptureKeyCommandRouter {
         if context.pickerVisible && !context.modifierAliasOpenerOwnPickerIsEmpty {
             return nil
         }
+        let ordinaryModifiers = modifiers.subtracting(.capsLock)
+        let spaceOrEscapeModifiersClear =
+            modifiers.intersection([.command, .control, .option]).isEmpty
         let key: String?
-        if event.keyCode == KeyCode.escape {
+        if event.keyCode == KeyCode.escape, spaceOrEscapeModifiersClear {
             key = ""
-        } else if event.characters == " " {
+        } else if event.keyCode == KeyCode.leftBracket, ordinaryModifiers == .control {
+            key = ""
+        } else if event.characters == " ", spaceOrEscapeModifiersClear {
             key = " "
         } else {
             key = nil

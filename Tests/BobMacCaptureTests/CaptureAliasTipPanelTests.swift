@@ -665,16 +665,16 @@ final class CaptureAliasTipPanelTests: XCTestCase {
         XCTAssertEqual(model.presentedAliasTip?.id, CaptureAliasLesson.hashMenu)
     }
 
-    func testItemStartHashShowsDotTip() async throws {
-        // Bob 43 teaches `.`; an older Bob still teaches `\\`.
+    func testItemStartHashShowsBackslashTip() async throws {
+        // Current bob teaches `\`; grammar-43 bob before the restore teaches `.`.
         let cases: [([String: String], [String])] = [
-            (["FAKE_BOB_TASK_TYPE_CHOOSER": "1"], ["."]),
+            (["FAKE_BOB_TASK_TYPE_CHOOSER": "1"], ["\\"]),
             (
                 [
                     "FAKE_BOB_TASK_TYPE_CHOOSER": "1",
-                    "FAKE_BOB_GRAMMAR_41_ITEM_START": "1",
+                    "FAKE_BOB_GRAMMAR_43_ITEM_START": "1",
                 ],
-                ["\\"]
+                ["."]
             ),
         ]
         for (extra, keys) in cases {

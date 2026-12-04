@@ -99,7 +99,26 @@ final class CaptureAliasTipDecodingTests: XCTestCase {
         XCTAssertFalse(response.reportsSigilAliasTips)
     }
 
-    func testHashItemStartRewriteFixtureDecodes() throws {
+    func testRouteItemStartRewriteFixtureDecodes() throws {
+        let response = try decode(fixture("capture-rewrite-sigil-alias-route-item-start.json"))
+        XCTAssertEqual(response.input, ".")
+        XCTAssertEqual(response.text, "@")
+        XCTAssertEqual(response.cursor, 1)
+        XCTAssertEqual(response.alias?.id, "route_item_start")
+        XCTAssertEqual(response.alias?.key, ".")
+        XCTAssertEqual(response.alias?.sigil, "@")
+    }
+
+    func testHashItemStartRewriteFixtureDecodesBackslashKey() throws {
+        let response = try decode(fixture("capture-rewrite-backslash-alias-item-start.json"))
+        XCTAssertEqual(response.text, "#")
+        XCTAssertEqual(response.cursor, 1)
+        XCTAssertEqual(response.alias?.id, "hash_item_start")
+        XCTAssertEqual(response.alias?.key, "\\")
+        XCTAssertEqual(response.alias?.sigil, "#")
+    }
+
+    func testGrammar43HashItemStartRewriteFixtureDecodesDotKey() throws {
         let response = try decode(fixture("capture-rewrite-dot-alias-item-start.json"))
         XCTAssertEqual(response.input, ".")
         XCTAssertEqual(response.text, "#")
@@ -109,22 +128,21 @@ final class CaptureAliasTipDecodingTests: XCTestCase {
         XCTAssertEqual(response.alias?.sigil, "#")
     }
 
-    func testOlderBobBackslashHashItemStartRewriteFixtureDecodes() throws {
-        let response = try decode(fixture("capture-rewrite-backslash-alias-item-start.json"))
-        XCTAssertEqual(response.text, "#")
-        XCTAssertEqual(response.cursor, 1)
-        XCTAssertEqual(response.alias?.id, "hash_item_start")
-        XCTAssertEqual(response.alias?.key, "\\")
-        XCTAssertEqual(response.alias?.sigil, "#")
+    func testHashItemStartTipFixtureDecodesBackslashKey() throws {
+        let response = try decode(fixture("capture-rewrite-alias-tip-hash-item-start-backslash.json"))
+        XCTAssertEqual(response.sigilAliasTip?.id, "hash_item_start")
+        XCTAssertEqual(response.sigilAliasTip?.sigil, "#")
+        XCTAssertEqual(response.sigilAliasTip?.keys, ["\\"])
+        XCTAssertEqual(response.sigilAliasTip?.positionPhrase, "at an item start")
+        XCTAssertEqual(CaptureAliasLesson.host(for: "hash_item_start"), .completionList)
     }
 
-    func testHashItemStartTipFixtureDecodes() throws {
+    func testGrammar43HashItemStartTipFixtureDecodesDotKey() throws {
         let response = try decode(fixture("capture-rewrite-alias-tip-hash-item-start.json"))
         XCTAssertEqual(response.sigilAliasTip?.id, "hash_item_start")
         XCTAssertEqual(response.sigilAliasTip?.sigil, "#")
         XCTAssertEqual(response.sigilAliasTip?.keys, ["."])
         XCTAssertEqual(response.sigilAliasTip?.positionPhrase, "at an item start")
-        XCTAssertEqual(CaptureAliasLesson.host(for: "hash_item_start"), .completionList)
     }
 
     func testUnknownTipIDDecodesAndMapsToNilLesson() throws {

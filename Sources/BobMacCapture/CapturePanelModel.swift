@@ -225,9 +225,9 @@ struct CaptureHashAliasArm: Equatable {
 
 /// A Bob-proved item-start hash opener whose empty task-type menu can restore
 /// the typed opener with Space, Escape, or Ctrl-[. `key` is the alias key
-/// Bob echoed back: `.` today, `\` from an older Bob. Kept separate from the
-/// hash double-tap and fast-second-key arms because the gestures have
-/// different lifetimes and timing rules.
+/// Bob echoed back: `\` on current bob, `.` on grammar-43 bob before the
+/// restore. Kept separate from the hash double-tap and fast-second-key arms
+/// because the gestures have different lifetimes and timing rules.
 struct CaptureHashItemStartRestoreArm: Equatable {
     let key: String
     let draft: String
@@ -24783,9 +24783,9 @@ final class CapturePanelModel: ObservableObject {
                 pickerSnapshot: nil
             )
         }
-        // `.` → `#` is Bob's item-start type-menu alias: the opener record
-        // gives it the fast `..` literal, while Space, Escape, and Ctrl-[
-        // stay with the `hash_item_start` restore arm below.
+        // `.` → `@` is Bob's item-start route alias. `.` → `#` stays so
+        // grammar-43 bob still gets the fast `..` literal; Space, Escape,
+        // and Ctrl-[ for that `#` opener stay with `hash_item_start` below.
         let modifierAliasOpeners: [(key: String, sigil: String)] = [
             ("=", "~"),
             (".", "@"),
@@ -24813,7 +24813,7 @@ final class CapturePanelModel: ObservableObject {
         {
             let trigger = String(response.input[inputRange])
             // Bob's item-start `#` alias restores the key Bob echoes back
-            // (`.` today, `\` from an older Bob), never a hardcoded one.
+            // (`\` today, `.` from grammar-43 bob), never a hardcoded one.
             if response.alias?.id == CaptureAliasLesson.hashItemStart,
                let aliasKey = response.alias?.key,
                aliasKey == triggeredCharacter,
@@ -28425,6 +28425,9 @@ extension CapturePanelModel {
             finishAliasTipRequest(generation: generation)
             return
         }
+        if let provenKey = tip.keys.first {
+            aliasTipLedgerStore.observeProvenKey(id: tip.id, key: provenKey)
+        }
         if let reason = request.dropReason {
             recordAliasTipMiss(id: tip.id, generation: generation, reason: reason)
             return
@@ -28698,6 +28701,7 @@ extension CapturePanelModel {
         else {
             return
         }
+        aliasTipLedgerStore.observeProvenKey(id: alias.id, key: alias.key)
         let credit = aliasTipLedgerStore.recordHit(id: alias.id)
         aliasTipHitRecords.append(AliasTipHitRecord(
             id: alias.id,

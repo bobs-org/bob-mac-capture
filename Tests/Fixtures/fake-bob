@@ -2544,17 +2544,20 @@ JSON
       cat "${fixtures_dir}/capture-rewrite-sigil-alias-blocked-task.json"
     elif [[ "${draft}" == "Buy milk ." ]]; then
       cat "${fixtures_dir}/capture-rewrite-sigil-alias-route.json"
-    # FAKE_BOB_GRAMMAR_41_ITEM_START=1 answers like bob <= 41: an item-start
-    # `.` types `@` (route_item_start) and an item-start `\` types `#`
-    # (hash_item_start keyed on `\`). Without it, bob 43: `.` types `#`.
-    elif [[ "${draft}" == "." && "${FAKE_BOB_GRAMMAR_41_ITEM_START:-}" == "1" ]]; then
-      cat "${fixtures_dir}/capture-rewrite-sigil-alias-route-item-start.json"
-    elif [[ "${draft}" == $'Buy milk\n\n.' && "${FAKE_BOB_GRAMMAR_41_ITEM_START:-}" == "1" ]]; then
-      cat "${fixtures_dir}/capture-rewrite-sigil-alias-route-item-start-later.json"
-    elif [[ "${draft}" == "." ]]; then
+    # Default answers like current bob: item-start `.` types `@`
+    # (route_item_start) and item-start `\` types `#` (hash_item_start keyed
+    # on `\`). FAKE_BOB_GRAMMAR_43_ITEM_START=1 answers like grammar 43
+    # before the restore: `.` types `#` and `\` stays literal.
+    elif [[ "${draft}" == "." && "${FAKE_BOB_GRAMMAR_43_ITEM_START:-}" == "1" ]]; then
       cat "${fixtures_dir}/capture-rewrite-dot-alias-item-start.json"
-    elif [[ "${draft}" == $'☕ Buy milk\n\n.' ]]; then
+    elif [[ "${draft}" == $'☕ Buy milk\n\n.' && "${FAKE_BOB_GRAMMAR_43_ITEM_START:-}" == "1" ]]; then
       cat "${fixtures_dir}/capture-rewrite-dot-alias-item-start-later.json"
+    elif [[ "${draft}" == "." ]]; then
+      cat "${fixtures_dir}/capture-rewrite-sigil-alias-route-item-start.json"
+    elif [[ "${draft}" == $'Buy milk\n\n.' ]]; then
+      cat "${fixtures_dir}/capture-rewrite-sigil-alias-route-item-start-later.json"
+    elif [[ "${draft}" == $'☕ Buy milk\n\n.' ]]; then
+      cat "${fixtures_dir}/capture-rewrite-sigil-alias-route-item-start-later-emoji.json"
     elif [[ "${draft}" == "Buy milk @" ]]; then
       case "${FAKE_BOB_ALIAS_TIP:-}" in
         old) cat "${fixtures_dir}/capture-rewrite-alias-tip-old.json" ;;
@@ -2568,21 +2571,21 @@ JSON
         null) cat "${fixtures_dir}/capture-rewrite-alias-tip-null.json" ;;
         unknown) cat "${fixtures_dir}/capture-rewrite-alias-tip-unknown.json" ;;
         *)
-          if [[ "${FAKE_BOB_GRAMMAR_41_ITEM_START:-}" == "1" ]]; then
-            cat "${fixtures_dir}/capture-rewrite-alias-tip-route-item-start.json"
-          else
-            # bob 43: no alias types `@` at an item start, so no tip.
+          if [[ "${FAKE_BOB_GRAMMAR_43_ITEM_START:-}" == "1" ]]; then
+            # Grammar 43 before the restore: no alias types `@` at an item start.
             printf '%s\n' '{"ok":true,"schema_version":1,"input":"@","text":"@","changed":false,"cursor":1,"edits":[],"sigil_alias_tip":null}'
+          else
+            cat "${fixtures_dir}/capture-rewrite-alias-tip-route-item-start.json"
           fi ;;
       esac
     elif [[ "${FAKE_BOB_ALIAS_TIP_ANCHOR:-}" == "1" && "${draft}" == "@file:" ]]; then
       cat "${fixtures_dir}/capture-rewrite-alias-tip-link-after-route.json"
     elif [[ "${FAKE_BOB_ALIAS_TIP_ANCHOR:-}" == "1" && "${draft}" == "@file^" ]]; then
       cat "${fixtures_dir}/capture-rewrite-alias-tip-block-id-after-route.json"
-    elif [[ "${draft}" == '#' && "${FAKE_BOB_GRAMMAR_41_ITEM_START:-}" == "1" ]]; then
-      cat "${fixtures_dir}/capture-rewrite-alias-tip-hash-item-start-backslash.json"
-    elif [[ "${draft}" == '#' ]]; then
+    elif [[ "${draft}" == '#' && "${FAKE_BOB_GRAMMAR_43_ITEM_START:-}" == "1" ]]; then
       cat "${fixtures_dir}/capture-rewrite-alias-tip-hash-item-start.json"
+    elif [[ "${draft}" == '#' ]]; then
+      cat "${fixtures_dir}/capture-rewrite-alias-tip-hash-item-start-backslash.json"
     elif [[ "${draft}" == "jot idea #" ]]; then
       cat "${fixtures_dir}/capture-rewrite-alias-tip-hash.json"
     elif [[ "${draft}" == "Buy milk %" ]]; then
@@ -2603,13 +2606,15 @@ JSON
       cat "${fixtures_dir}/capture-rewrite-relation-direction-toggle-labeled.json"
     elif [[ "${draft}" == "New task ~~=" ]]; then
       cat "${fixtures_dir}/capture-rewrite-sigil-alias-relation-double-equals.json"
-    elif [[ "${draft}" == $'☕ Buy milk\n\n\\' && "${FAKE_BOB_GRAMMAR_41_ITEM_START:-}" == "1" ]]; then
-      cat "${fixtures_dir}/capture-rewrite-backslash-alias-item-start-later.json"
-    elif [[ "${draft}" == '\' && "${FAKE_BOB_GRAMMAR_41_ITEM_START:-}" == "1" ]]; then
-      cat "${fixtures_dir}/capture-rewrite-backslash-alias-item-start.json"
-    elif [[ "${draft}" == '\' ]]; then
-      # bob 43: a blank `\` is never an alias.
+    elif [[ "${draft}" == '\' && "${FAKE_BOB_GRAMMAR_43_ITEM_START:-}" == "1" ]]; then
+      # Grammar 43 before the restore: a blank `\` is never an alias.
       printf '%s\n' '{"ok":true,"schema_version":1,"input":"\\","text":"\\","changed":false,"cursor":1,"edits":[],"sigil_alias_tip":null}'
+    elif [[ "${draft}" == $'☕ Buy milk\n\n\\' && "${FAKE_BOB_GRAMMAR_43_ITEM_START:-}" == "1" ]]; then
+      printf '%s\n' '{"ok":true,"schema_version":1,"input":"☕ Buy milk\n\n\\","text":"☕ Buy milk\n\n\\","changed":false,"cursor":15,"edits":[],"sigil_alias_tip":null}'
+    elif [[ "${draft}" == $'☕ Buy milk\n\n\\' ]]; then
+      cat "${fixtures_dir}/capture-rewrite-backslash-alias-item-start-later.json"
+    elif [[ "${draft}" == '\' ]]; then
+      cat "${fixtures_dir}/capture-rewrite-backslash-alias-item-start.json"
     elif [[ "${draft}" == 'jot idea \' && "${FAKE_BOB_OLD_HASH_ALIAS:-}" == "1" ]]; then
       cat "${fixtures_dir}/capture-rewrite-hash-alias-task-type-old-bob.json"
     elif [[ "${draft}" == 'jot idea \' ]]; then
