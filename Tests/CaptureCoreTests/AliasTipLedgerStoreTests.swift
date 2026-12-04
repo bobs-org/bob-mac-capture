@@ -73,6 +73,22 @@ final class AliasTipLedgerStoreTests: XCTestCase {
         XCTAssertTrue(loaded.isFluent(id: "route_item_start"))
     }
 
+    func testPersistedMovedLessonsMissingKeyResetThroughStoreAndStayReset() {
+        seedFluentMovedLessonLedger(routeKey: nil, hashKey: nil)
+        assertMovedLessonsResetThroughStore(
+            newRouteKey: ".",
+            newHashKey: "\\"
+        )
+    }
+
+    func testPersistedMovedLessonsRecordedOldKeyResetThroughStoreAndStayReset() {
+        seedFluentMovedLessonLedger(routeKey: "\\", hashKey: ".")
+        assertMovedLessonsResetThroughStore(
+            newRouteKey: ".",
+            newHashKey: "\\"
+        )
+    }
+
     func testResetClearsTheLedger() {
         let store = store()
         store.recordHit(id: "route_after_text")
@@ -165,5 +181,109 @@ final class AliasTipLedgerStoreTests: XCTestCase {
         XCTAssertEqual(entry?.hits, 1)
         XCTAssertEqual(entry?.misses, 2)
         XCTAssertEqual(entry?.shown, 1)
+    }
+
+    private func seedFluentMovedLessonLedger(routeKey: String?, hashKey: String?) {
+        let route = fluentLessonJSON(id: CaptureAliasLesson.routeItemStart, key: routeKey)
+        let hash = fluentLessonJSON(id: CaptureAliasLesson.hashItemStart, key: hashKey)
+        let unrelated = fluentLessonJSON(
+            id: CaptureAliasLesson.routeAfterText,
+            key: "."
+        )
+        defaults.set(
+            """
+            {"version":1,"lessons":{\(route),\(hash),\(unrelated)},\
+            "ineligible":{},"weeks":{"2026-W02":{\
+            "\(CaptureAliasLesson.routeItemStart)":{"hits":12,"misses":3,"shown":2},\
+            "\(CaptureAliasLesson.hashItemStart)":{"hits":8,"misses":1,"shown":1},\
+            "\(CaptureAliasLesson.routeAfterText)":{"hits":20,"misses":2,"shown":1}\
+            }}}
+            """,
+            forKey: AliasTipLedgerStore.defaultsKey
+        )
+    }
+
+    private func fluentLessonJSON(id: String, key: String?) -> String {
+        var json =
+            """
+            "\(id)":{"recent":["hit","hit","hit","hit"],"tipsShown":3,\
+            "missesSinceTip":0,"gap":2,"fluent":true
+            """
+        if let key {
+            json += ",\"key\":\"\(jsonEscape(key))\""
+        }
+        json += "}"
+        return json
+    }
+
+    private func jsonEscape(_ value: String) -> String {
+        value.replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+    }
+
+    private func assertMovedLessonsResetThroughStore(
+        newRouteKey: String,
+        newHashKey: String
+    ) {
+        let routeID = CaptureAliasLesson.routeItemStart
+        let hashID = CaptureAliasLesson.hashItemStart
+        let unrelatedID = CaptureAliasLesson.routeAfterText
+        let store = store()
+        let before = store.load()
+        XCTAssertTrue(before.isFluent(id: routeID))
+        XCTAssertTrue(before.isFluent(id: hashID))
+        XCTAssertTrue(before.isFluent(id: unrelatedID))
+        let weeksBefore = before.weeks
+        let unrelatedBefore = before.lessons[unrelatedID]
+
+        store.observeProvenKey(id: routeID, key: newRouteKey)
+        store.observeProvenKey(id: hashID, key: newHashKey)
+        store.observeProvenKey(id: unrelatedID, key: ".")
+
+        let afterObserve = store.load()
+        assertFreshMovedLesson(afterObserve, id: routeID, key: newRouteKey)
+        assertFreshMovedLesson(afterObserve, id: hashID, key: newHashKey)
+        XCTAssertEqual(afterObserve.weeks, weeksBefore)
+        XCTAssertEqual(afterObserve.lessons[unrelatedID], unrelatedBefore)
+
+        store.recordHit(id: routeID)
+        store.recordHit(id: hashID)
+        store.observeProvenKey(id: routeID, key: newRouteKey)
+        store.observeProvenKey(id: hashID, key: newHashKey)
+
+        let afterRepeat = store.load()
+        XCTAssertEqual(afterRepeat.lessons[routeID]?.recent, [.hit])
+        XCTAssertEqual(afterRepeat.lessons[hashID]?.recent, [.hit])
+        XCTAssertEqual(afterRepeat.lessons[routeID]?.key, newRouteKey)
+        XCTAssertEqual(afterRepeat.lessons[hashID]?.key, newHashKey)
+        XCTAssertEqual(afterRepeat.lessons[unrelatedID], unrelatedBefore)
+        XCTAssertEqual(
+            afterRepeat.weeks["2026-W02"]?[routeID],
+            weeksBefore["2026-W02"]?[routeID]
+        )
+        XCTAssertEqual(
+            afterRepeat.weeks["2026-W02"]?[hashID],
+            weeksBefore["2026-W02"]?[hashID]
+        )
+        XCTAssertEqual(
+            afterRepeat.weeks["2026-W02"]?[unrelatedID],
+            weeksBefore["2026-W02"]?[unrelatedID]
+        )
+    }
+
+    private func assertFreshMovedLesson(
+        _ ledger: AliasTipLedger,
+        id: String,
+        key: String
+    ) {
+        let lesson = ledger.lessons[id]
+        XCTAssertEqual(lesson?.key, key)
+        XCTAssertEqual(lesson?.recent, [])
+        XCTAssertEqual(lesson?.tipsShown, 0)
+        XCTAssertEqual(lesson?.missesSinceTip, 0)
+        XCTAssertEqual(lesson?.gap, AliasTipPolicy.initialGap)
+        XCTAssertEqual(lesson?.fluent, false)
+        XCTAssertTrue(ledger.isDue(id: id))
+        XCTAssertFalse(ledger.isFluent(id: id))
     }
 }
