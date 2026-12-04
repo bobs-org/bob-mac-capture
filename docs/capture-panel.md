@@ -69,11 +69,13 @@ states, and announcements.
 
 ## Editor
 
+- ⌘Z/⇧⌘Z undo/redo text only. Parse, caret, picker, and route repaints add no steps;
+  unchanged-character edits are dropped.
 - Editor highlighting is derived from `bob capture-parse --format json` spans. The app
   validates UTF-8 byte ranges and ignores malformed span sets. Bob's
-  `wikilink_task_delimiter` span paints `((` and `))` with
-  the same delimiter color as Obsidian wikilinks. Any span that carries `themes` paints Bob's hue tint on each
-  name sub-range (UTF-8 offsets, with malformed ranges skipped). A `task_type` span
+  `wikilink_task_delimiter` span gives `((` and `))` the Obsidian delimiter
+  color. Any span that carries `themes` paints Bob's hue tint on each name
+  sub-range. A `task_type` span
   paints `#` and quotes in tertiary label color and the type name in normal
   foreground over the tint; an unconfigured name stays neutral while the caret is
   in it, then takes the dashed orange underline. Typing `#` plus a letter at either
@@ -84,7 +86,7 @@ states, and announcements.
   Close-list spans `pomodoro_close_in_progress` and `pomodoro_close_complete` are
   orange and green like the selected rows; `task_complete_sigil`,
   `task_complete_note`, and `task_complete_block_id` reuse complete-green, route,
-  and block-ID colors so the editor matches the card; `pomodoro_close_drop` is
+  and block-ID colors; `pomodoro_close_drop` is
   muted gray. The Work Log index span `pomodoro_close_log_index` is cyan like the
   typed close-card line, not a completion kind.
   The editor also auto-inserts `,` between close task numbers: typing `1`–`9`

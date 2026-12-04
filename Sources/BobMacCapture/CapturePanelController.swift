@@ -342,7 +342,13 @@ enum CaptureLineAboveEditResolver {
 
 @MainActor
 private final class CapturePanelWindow: NSPanel {
+    private let captureDraftUndoManager = CaptureDraftUndoManager()
+
     var willChangeFirstResponder: ((NSResponder?, NSResponder?) -> Void)?
+
+    override var undoManager: UndoManager? {
+        captureDraftUndoManager
+    }
 
     override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
         if firstResponder !== responder {
