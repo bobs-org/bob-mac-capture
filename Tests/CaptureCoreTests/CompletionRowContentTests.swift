@@ -53,6 +53,35 @@ final class CompletionRowContentTests: XCTestCase {
         XCTAssertEqual(content.accessibilityHint, "Sets this field value.")
     }
 
+    func testRecordValueRowsSurfaceOutlineBreadcrumbAsSecondaryText() {
+        let nested = CaptureCompletionCandidate(
+            replacement: "macros",
+            detail: "in 🧱 What is SASE?",
+            display: "📜 Macros",
+            recordValue: "macros"
+        )
+        let nestedContent = completionRowContent(
+            for: nested,
+            context: "record_value",
+            query: ""
+        )
+        XCTAssertEqual(nestedContent.primaryText, "📜 Macros")
+        XCTAssertEqual(nestedContent.secondaryText, "in 🧱 What is SASE?")
+
+        let root = CaptureCompletionCandidate(
+            replacement: "what",
+            display: "🧱 What is SASE?",
+            recordValue: "what"
+        )
+        let rootContent = completionRowContent(
+            for: root,
+            context: "record_value",
+            query: ""
+        )
+        XCTAssertEqual(rootContent.primaryText, "🧱 What is SASE?")
+        XCTAssertNil(rootContent.secondaryText)
+    }
+
     func testRecordTargetRowsShowTitleStatusAndRoute() throws {
         let response = try decodeCompletionFixture("record-complete-target-create.json")
         XCTAssertEqual(CaptureCompletionContext(rawContext: "record_target"), .recordTarget)

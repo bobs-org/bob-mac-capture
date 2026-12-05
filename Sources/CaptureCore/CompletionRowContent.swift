@@ -1280,6 +1280,9 @@ public func completionRowContent(
         contextLabel = "Record value"
         primaryText =
             candidate.display ?? candidate.label ?? candidate.recordValue ?? candidate.replacement
+        if let detail = candidate.detail, !detail.isEmpty {
+            secondaryText = detail
+        }
         accessibilityHint = "Sets this field value."
 
     case .recordTarget:
