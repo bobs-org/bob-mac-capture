@@ -50,7 +50,9 @@ final class CompletionRowContentTests: XCTestCase {
         XCTAssertEqual(content.category, .recordFieldValue)
         XCTAssertEqual(content.contextLabel, "Record value")
         XCTAssertEqual(content.primaryText, "Liked")
-        XCTAssertEqual(content.accessibilityHint, "Sets this field value.")
+        XCTAssertEqual(
+            content.accessibilityHint,
+            "Sets this field value. A place we visited and would recommend returning to.")
     }
 
     func testRecordValueRowsSurfaceOutlineBreadcrumbAsSecondaryText() {

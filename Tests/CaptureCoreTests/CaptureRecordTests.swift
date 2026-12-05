@@ -47,7 +47,9 @@ final class CaptureRecordTests: XCTestCase {
         XCTAssertEqual(record.dir, "eat")
         XCTAssertEqual(record.missing, ["status", "category", "location"])
         XCTAssertEqual(record.assistVersion, 1)
-        XCTAssertEqual(record.fields.map(\.key).prefix(3), ["status", "category", "location"])
+        XCTAssertEqual(
+            record.fields.map(\.key).prefix(5),
+            ["status", "section", "visibility", "category", "location"])
         XCTAssertEqual(record.fields[0].state, "missing")
         let companions = try XCTUnwrap(record.fields.first(where: { $0.key == "companions" }))
         XCTAssertEqual(companions.state, "default")
@@ -469,8 +471,11 @@ final class CaptureRecordTests: XCTestCase {
         XCTAssertEqual(presentation.displayedRows, presentation.rows)
         XCTAssertEqual(presentation.displayedRows.filter { $0.key == "companions" }.count, 1)
         XCTAssertEqual(
-            presentation.hiddenOptionalRows.map(\.key), ["companions", "visited", "url"])
-        XCTAssertEqual(presentation.moreLabel, "More (companions, visited, url)")
+            presentation.hiddenOptionalRows.map(\.key),
+            ["section", "visibility", "companions", "visited", "url"])
+        XCTAssertEqual(
+            presentation.moreLabel,
+            "More (section, visibility, companions, visited, url)")
     }
 
     func testPresentationLeavingEmptyOptionalCaretFoldsMore() throws {
@@ -486,7 +491,9 @@ final class CaptureRecordTests: XCTestCase {
         XCTAssertFalse(presentation.isMoreExpanded)
         XCTAssertEqual(presentation.displayedRows, presentation.visibleRows)
         XCTAssertFalse(presentation.displayedRows.contains(where: { $0.key == "companions" }))
-        XCTAssertEqual(presentation.moreLabel, "More (companions, visited, url)")
+        XCTAssertEqual(
+            presentation.moreLabel,
+            "More (section, visibility, companions, visited, url)")
 
         let expanded = try XCTUnwrap(
             CaptureRecordPresentation.make(parse: parse, cursor: cursor, showsMore: true))
@@ -859,7 +866,7 @@ final class CaptureRecordTests: XCTestCase {
         XCTAssertEqual(presentation.headerTitle, "New restaurant")
         XCTAssertEqual(presentation.headerPath, "eat/ramen_nagi.md")
         XCTAssertEqual(presentation.notesLabel, "0 notes")
-        XCTAssertEqual(presentation.moreLabel, "More (visited, url)")
+        XCTAssertEqual(presentation.moreLabel, "More (section, visibility, visited, url)")
         XCTAssertEqual(
             presentation.footerHint,
             "⇥ next field · ⏎ Needs Status · Esc back to draft"

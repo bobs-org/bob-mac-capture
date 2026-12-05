@@ -53,7 +53,10 @@ final class CaptureRecordPreviewTests: XCTestCase {
         XCTAssertEqual(summary.notes, 2)
         XCTAssertEqual(
             summary.properties.map(\.key),
-            ["status", "category", "location", "companions", "visited", "url"])
+            [
+                "status", "section", "visibility", "category", "location", "companions", "visited",
+                "url",
+            ])
         let files = success.noteFiles
         XCTAssertEqual(files.count, 1)
         let file = try XCTUnwrap(files.first)
@@ -69,7 +72,7 @@ final class CaptureRecordPreviewTests: XCTestCase {
         XCTAssertTrue(file.markdown.hasSuffix("\n"), "trailing newline survives")
         XCTAssertTrue(file.markdown.contains("title: \"Café \\\"Møø\\\": Ramen!\""))
         XCTAssertTrue(file.markdown.contains("location: \"Clark: Downtown\""))
-        XCTAssertTrue(file.markdown.contains("- 2026-10-30: First visit was great."))
+        XCTAssertTrue(file.markdown.contains("- *2026-10-30 09:00* — First visit was great."))
         XCTAssertTrue(file.markdown.contains("  - Extra chili oil on the side."))
         XCTAssertFalse(file.body.isEmpty)
         XCTAssertTrue(file.body.contains("First visit was great."))
@@ -611,7 +614,7 @@ final class CaptureRecordPreviewTests: XCTestCase {
         XCTAssertEqual(file.changedLines?.count, 2)
         XCTAssertEqual(
             file.previewChangedLines?.map(\.text),
-            ["- 2026-10-30: Went back"]
+            ["- *2026-10-30 09:00* — Went back"]
         )
     }
 
