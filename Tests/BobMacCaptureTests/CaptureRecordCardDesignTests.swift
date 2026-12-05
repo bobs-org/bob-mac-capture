@@ -114,7 +114,7 @@ final class CaptureRecordCardDesignTests: XCTestCase {
         XCTAssertEqual(presentation.headerTitle, "New restaurant")
         XCTAssertEqual(presentation.headerPath, "eat/ramen_nagi.md")
         XCTAssertEqual(presentation.notesLabel, "0 notes")
-        XCTAssertEqual(presentation.moreLabel, "More (visited, url)")
+        XCTAssertEqual(presentation.moreLabel, "More (section, visibility, visited, url)")
         XCTAssertEqual(
             presentation.footerHint,
             "⇥ next field · ⏎ Needs Status · Esc back to draft"
@@ -272,15 +272,15 @@ final class CaptureRecordCardDesignTests: XCTestCase {
 
     func testRecordCardHeightPolicyUsesFieldCandidateCount() throws {
         let fields = try decodeComplete("record-complete-field.json")
-        XCTAssertEqual(fields.candidates.count, 6)
+        XCTAssertEqual(fields.candidates.count, 8)
         let policy = RecordCardHeightPolicy(
             rowCount: fields.candidates.count,
             showsMoreControl: false,
             displayScale: 1
         )
         XCTAssertFalse(policy.showsMoreControl)
-        XCTAssertEqual(policy.clampedRows, 6)
-        XCTAssertEqual(policy.listViewportHeight, 192)
+        XCTAssertEqual(policy.clampedRows, 8)
+        XCTAssertEqual(policy.listViewportHeight, 256)
     }
 
     func testRecordCardHeightPolicyIncludesChoiceWellAndKeepsThreeChoiceRows() {

@@ -378,7 +378,7 @@ final class CaptureRecordPanelTests: XCTestCase {
         let before = try XCTUnwrap(model.recordPresentation)
         XCTAssertTrue(before.hiddenOptionalRows.contains(where: { $0.key == "url" }))
         XCTAssertFalse(before.displayedRows.contains(where: { $0.key == "url" }))
-        XCTAssertEqual(before.moreLabel, "More (visited, url)")
+        XCTAssertEqual(before.moreLabel, "More (section, visibility, visited, url)")
 
         model.setRecordMoreExpanded(true)
         let expanded = try XCTUnwrap(model.recordPresentation)
