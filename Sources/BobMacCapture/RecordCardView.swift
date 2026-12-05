@@ -384,7 +384,7 @@ struct RecordCardView: View {
 
     private func schemaRow(_ row: CaptureRecordRow) -> some View {
         let choices = choiceCandidates(for: row)
-        VStack(spacing: 0) {
+        return VStack(spacing: 0) {
             RecordCardRowView(
                 row: row,
                 isActive: row.key == presentation.activeFieldKey
