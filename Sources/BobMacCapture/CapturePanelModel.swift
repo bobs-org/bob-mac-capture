@@ -2697,6 +2697,33 @@ final class CapturePanelModel: ObservableObject {
         recordCompletionSurface.listVisibleOnCard
     }
 
+    /// Bob-owned choice rows for the active Choices field, shared by the
+    /// Record Card and its auxiliary-height calculation.
+    var recordChoiceWellCandidates: [CaptureCompletionCandidate] {
+        guard recordCompletionListVisible,
+            completionResponse?.context == "record_value",
+            let presentation = recordPresentation,
+            let row = presentation.rows.first(where: {
+                $0.key == presentation.activeFieldKey
+            }),
+            row.kind == "choices",
+            let response = completionResponse,
+            (response.record?.field ?? presentation.activeFieldKey) == row.key
+        else {
+            return []
+        }
+        return response.candidates
+    }
+
+    var recordChoiceWellFieldDescription: String? {
+        guard !recordChoiceWellCandidates.isEmpty else { return nil }
+        return completionResponse?.record?.fieldDescription
+    }
+
+    var recordCompletionQueryIsEmpty: Bool {
+        completionQueryText().isEmpty
+    }
+
     var recordShowsGenericCompletionFallback: Bool {
         recordCompletionSurface.showsGenericFallback
     }

@@ -6,7 +6,9 @@
 # Inputs (scratch vault only):
 #   records:
 #     restaurant (dir eat, label Restaurant, emoji 🍽️, dated_notes true)
-#       status: required choices {to_try, liked}
+#       status: required described flat choices {to_try, liked}
+#       section: described outline choices through depth two
+#       visibility: one described and one undescribed choice
 #       category: required suggest
 #       location: required suggest
 #       companions: link list default [["[[kelly]]"]]
@@ -106,9 +108,35 @@ record:
   fields:
     status:
       required: true
+      description: Choose whether this place is a plan or one we enjoyed.
       values:
-        to_try: "To try"
-        liked: "Liked"
+        to_try:
+          label: "To try"
+          description: A place we have not visited but want to try.
+        liked:
+          label: "Liked"
+          description: A place we visited and would recommend returning to.
+    section:
+      description: Pick the section whose argument the zettel makes.
+      values:
+        what:
+          label: "🧱 What is SASE?"
+          description: "The main argument about SASE and its structure."
+        memory:
+          label: "🧠 Memory"
+          parent: what
+          description: "How agents preserve useful project context."
+        glossary:
+          label: "📚 Glossary"
+          parent: memory
+          description: "Terms and definitions maintained as a memory web."
+    visibility:
+      values:
+        public:
+          label: Public
+          description: Available to everyone with the link.
+        private:
+          label: Private
     category:
       required: true
       suggest: true
@@ -472,6 +500,8 @@ run_parse "Ramen Nagi @eat/
 run_parse "Ramen Nagi @eat/
 - status:: " record-parse-status-caret.json
 run_parse "Ramen Nagi @eat/
+- section:: " record-parse-choice-caret.json
+run_parse "Ramen Nagi @eat/
 - status:: liked
 - category:: " record-parse-category-caret.json
 run_parse "@eat/nagi" record-parse-existing.json
@@ -505,6 +535,15 @@ run_complete "Ramen Nagi @eat/
 - category:: Ramen")" record-complete-next-missing-last.json -n
 run_complete "Ramen Nagi @eat/" "$(cursor_of "Ramen Nagi @eat/")" record-complete-named-visited.json -F visited
 run_complete "Ramen Nagi @eat/" "$(cursor_of "Ramen Nagi @eat/")" record-complete-named-status.json -F status
+run_complete "Ramen Nagi @eat/" "$(cursor_of "Ramen Nagi @eat/")" record-complete-choice-flat.json -F status
+run_complete "Ramen Nagi @eat/
+- section:: " "$(cursor_of "Ramen Nagi @eat/
+- section:: ")" record-complete-choice-outline-caret.json
+run_complete "Ramen Nagi @eat/" "$(cursor_of "Ramen Nagi @eat/")" record-complete-choice-outline.json -F section
+run_complete "Ramen Nagi @eat/" "$(cursor_of "Ramen Nagi @eat/")" record-complete-choice-mixed.json -F visibility
+run_complete "Ramen Nagi @eat/
+- section:: glo" "$(cursor_of "Ramen Nagi @eat/
+- section:: glo")" record-complete-choice-outline-filtered.json
 run_complete "@eat#" 5 record-complete-section-create.json
 # Ordinary caret-at-create-route complete (no -n): record_target rows.
 run_complete "Ramen Nagi @eat/" "$(cursor_of "Ramen Nagi @eat/")" record-complete-target-create.json
@@ -610,13 +649,15 @@ Generated from a real Bob; never hand-edit the JSON.
 
 - bob: $bob_commit
 - albums: eat (restaurant, 🍽️, owner body) + podcasts (podcast, 🎙️, owner dev) + movies (movie, 🎬, owner body),
-  companions default [[kelly]]; the config carries no records: block
+  companions default [[kelly]]; eat also has described flat and depth-two choices,
+  one mixed described/undescribed choice field, and the config carries no records: block
 - vault: eat.md + podcasts.md + movies.md album notes, eat/nagi.md, eat/ramen_ya.md, eat/cafe_moo.md,
   eat/pizza_roma.md, eat/taco_luna.md, eat/thai_orchid.md, eat/burger_joint.md,
   eat/sushi_den.md, podcasts/techmeme.md; dev.md has ID-bearing Plan dinner
   and ID-less Book a table tasks
 - clock: $NOW, TZ=UTC0, isolated XDG dirs, scratch vault only
 - command shapes: capture-parse (including field/value caret drafts,
+  the choice-field caret,
   optional visited:: caret with all required fields set, also completed
   at the draft's end without -n or -F,
   existing-record @eat/nagi, title-first update with status:: liked,
@@ -626,6 +667,7 @@ Generated from a real Bob; never hand-edit the JSON.
   partial-route parse, plus create/update editor-assist drafts),
   capture-complete (caret, -n, -F, route, section, create-route
   record_target including title-less @eat/, 7+ category values,
+  described flat/nested/mixed choice values and a filtered nested breadcrumb,
   current-value named edit, movie next-missing (mermaid, buy-milk, empty)
   and Blaze next-missing); create/update note bullets with [[d, [[de,
   accepted [[dev]], and (( (with --all-tasks for Task Wikilink rows),
@@ -638,13 +680,16 @@ Generated from a real Bob; never hand-edit the JSON.
   append), one capture commit, capture-targets
 
 Regeneration also refreshes older fixtures to the current Bob output:
-grammar 28, album-index previews, omitted empty Notes headings, the movies
+grammar 29, album-index previews, omitted empty Notes headings, the movies
 route/target, and current category suggestion ordering. The scratch tasks
 shift the mixed capture's task locator.
 
 Older-Bob fixtures (no record keys) are checked in by hand:
 record-parse-old-bob.json, record-complete-old-bob.json,
 record-targets-old-bob.json.
+
+record-complete-choice-old-bob.json preserves a pre-description \`record_value\`
+response for tolerant decoding and the compact one-line Mac choice well.
 EOF
 
 echo "Generated record fixtures with $($bob_bin --version | head -n 1)"

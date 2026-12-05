@@ -11850,6 +11850,8 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
     public let detail: String?
     public let route: String?
     public let label: String?
+    /// Additive `record_value` choice definition. Older Bob omits it.
+    public let description: String?
     public let kind: String?
     /// Bob-authored primary search fields for `note_goto`, ordered with the
     /// displayed title first. Other completion contexts omit this field.
@@ -12105,6 +12107,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         detail: String? = nil,
         route: String? = nil,
         label: String? = nil,
+        description: String? = nil,
         kind: String? = nil,
         matchKeys: [String]? = nil,
         rank: Int? = nil,
@@ -12215,6 +12218,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         self.detail = detail
         self.route = route
         self.label = label
+        self.description = description
         self.kind = kind
         self.matchKeys = matchKeys
         self.rank = rank
@@ -12328,6 +12332,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         detail = (try? container.decodeIfPresent(String.self, forKey: .detail)) ?? nil
         route = try container.decodeIfPresent(String.self, forKey: .route)
         label = try container.decodeIfPresent(String.self, forKey: .label)
+        description = try container.decodeIfPresent(String.self, forKey: .description)
         kind = try container.decodeIfPresent(String.self, forKey: .kind)
         matchKeys = try container.decodeIfPresent([String].self, forKey: .matchKeys)
         rank = try container.decodeIfPresent(Int.self, forKey: .rank)
@@ -12455,6 +12460,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         case detail
         case route
         case label
+        case description
         case kind
         case matchKeys = "match_keys"
         case rank

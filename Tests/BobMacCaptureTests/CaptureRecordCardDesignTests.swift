@@ -283,6 +283,111 @@ final class CaptureRecordCardDesignTests: XCTestCase {
         XCTAssertEqual(policy.listViewportHeight, 192)
     }
 
+    func testRecordCardHeightPolicyIncludesChoiceWellAndKeepsThreeChoiceRows() {
+        let policy = RecordCardHeightPolicy(
+            rowCount: 4,
+            showsMoreControl: false,
+            choiceCount: 8,
+            choiceHasDescriptions: true,
+            choiceHasFieldRule: true
+        )
+
+        XCTAssertEqual(policy.choiceRows, 5)
+        XCTAssertEqual(policy.minimumChoiceRows, 3)
+        XCTAssertEqual(policy.choiceWellHeight, 284)
+        XCTAssertEqual(policy.listViewportHeight, 412)
+        XCTAssertEqual(policy.minimumVisibleHeight, 376)
+    }
+
+    func testRenderDescribedNestedChoiceWellAndOlderBobCompactRows() throws {
+        guard #available(macOS 26.0, *) else {
+            throw XCTSkip("Record Card rendering requires macOS 26.")
+        }
+
+        let parse = try decodeParse("record-parse-choice-caret.json")
+        let presentation = try XCTUnwrap(
+            CaptureRecordPresentation.make(parse: parse, cursor: parse.input.utf8.count)
+        )
+        let completion = try decodeComplete("record-complete-choice-outline.json")
+        let model = CapturePanelModel()
+        model.installRecordCardForPreviews(
+            presentation: presentation,
+            parse: parse,
+            completion: completion
+        )
+        let describedCard = RecordCardView(
+            model: model,
+            presentation: presentation,
+            previewMode: true
+        )
+        .padding(18)
+
+        for (name, width) in [
+            ("capture-record-choice-well-minimum", CGFloat(620)),
+            ("capture-record-choice-well-wide", CGFloat(760)),
+        ] {
+            try RenderFixtureWriter.write(describedCard, name: name, width: width, appearance: .aqua)
+            try RenderFixtureWriter.write(
+                describedCard,
+                name: name,
+                width: width,
+                appearance: .darkAqua
+            )
+            try RenderFixtureWriter.write(
+                describedCard.environment(\._colorSchemeContrast, .increased),
+                name: "\(name)-contrast",
+                width: width,
+                appearance: .aqua
+            )
+        }
+
+        let filtered = try decodeComplete("record-complete-choice-outline-filtered.json")
+        let filteredModel = CapturePanelModel()
+        filteredModel.installRecordCardForPreviews(
+            presentation: presentation,
+            parse: parse,
+            completion: filtered
+        )
+        filteredModel.editor.replacePlainText("Ramen Nagi @eat/\n- section:: glo")
+        XCTAssertFalse(filteredModel.recordCompletionQueryIsEmpty)
+        let filteredCard = RecordCardView(
+            model: filteredModel,
+            presentation: presentation,
+            previewMode: true
+        )
+        .padding(18)
+        try RenderFixtureWriter.write(
+            filteredCard,
+            name: "capture-record-choice-filtered-breadcrumb",
+            width: 620,
+            appearance: .aqua
+        )
+
+        let oldParse = try decodeParse("record-parse-status-caret.json")
+        let oldPresentation = try XCTUnwrap(
+            CaptureRecordPresentation.make(parse: oldParse, cursor: oldParse.input.utf8.count)
+        )
+        let oldCompletion = try decodeComplete("record-complete-choice-old-bob.json")
+        let oldModel = CapturePanelModel()
+        oldModel.installRecordCardForPreviews(
+            presentation: oldPresentation,
+            parse: oldParse,
+            completion: oldCompletion
+        )
+        let oldCard = RecordCardView(
+            model: oldModel,
+            presentation: oldPresentation,
+            previewMode: true
+        )
+        .padding(18)
+        try RenderFixtureWriter.write(
+            oldCard,
+            name: "capture-record-choice-old-bob",
+            width: 620,
+            appearance: .aqua
+        )
+    }
+
     func testRenderRecordCardSelectedOverflowFieldListReadyFooterAndOverlay() throws {
         guard #available(macOS 26.0, *) else {
             throw XCTSkip("Record Card rendering requires macOS 26.")

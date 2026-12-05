@@ -1619,7 +1619,12 @@ struct CapturePanelView: View {
                 explicit = RecordCardHeightPolicy(
                     presentation: presentation,
                     displayScale: displayScale,
-                    changeLineCount: changeCount
+                    changeLineCount: changeCount,
+                    choiceCount: model.recordChoiceWellCandidates.count,
+                    choiceHasDescriptions: model.recordChoiceWellCandidates.contains {
+                        !($0.description ?? "").isEmpty
+                    },
+                    choiceHasFieldRule: !(model.recordChoiceWellFieldDescription ?? "").isEmpty
                 ).auxiliaryHeight
             }
             return CapturePanelAuxiliaryHeight(

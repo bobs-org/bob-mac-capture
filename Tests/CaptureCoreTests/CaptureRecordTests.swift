@@ -308,6 +308,75 @@ final class CaptureRecordTests: XCTestCase {
         XCTAssertNotNil(first.recordContinuation)
     }
 
+    func testChoiceDescriptionMetadataDecodesAndRemainsOptional() throws {
+        let described = try JSONDecoder().decode(
+            CaptureCompletionCandidate.self,
+            from: Data(
+                """
+                {"replacement":"glossary","record_value":"glossary","label":"📚 Glossary","description":"Terms and definitions maintained as a memory web.","depth":2,"detail":"in 🧱 What is SASE? › 🧠 Memory"}
+                """.utf8
+            )
+        )
+        XCTAssertEqual(described.description, "Terms and definitions maintained as a memory web.")
+        XCTAssertEqual(described.depth, 2)
+        XCTAssertEqual(described.detail, "in 🧱 What is SASE? › 🧠 Memory")
+
+        let older = try JSONDecoder().decode(
+            CaptureCompletionCandidate.self,
+            from: Data("{\"replacement\":\"liked\"}".utf8)
+        )
+        XCTAssertNil(older.description)
+        XCTAssertNil(older.depth)
+
+        let meta = try JSONDecoder().decode(
+            CaptureRecordCompletionMeta.self,
+            from: Data("{\"field\":\"section\",\"field_description\":\"Pick the section whose argument the zettel makes.\"}".utf8)
+        )
+        XCTAssertEqual(meta.fieldDescription, "Pick the section whose argument the zettel makes.")
+
+        let oldMeta = try JSONDecoder().decode(CaptureRecordCompletionMeta.self, from: Data("{}".utf8))
+        XCTAssertNil(oldMeta.fieldDescription)
+    }
+
+    func testDescribedChoiceFixturesCoverFlatNestedAndMixedSchemas() throws {
+        let flat = try decodeComplete("record-complete-choice-flat.json")
+        XCTAssertEqual(flat.context, "record_value")
+        XCTAssertEqual(flat.record?.field, "status")
+        XCTAssertEqual(
+            flat.record?.fieldDescription,
+            "Choose whether this place is a plan or one we enjoyed."
+        )
+        XCTAssertTrue(flat.candidates.allSatisfy { !($0.description ?? "").isEmpty })
+        XCTAssertTrue(flat.candidates.allSatisfy { $0.depth == nil || $0.depth == 0 })
+
+        let outline = try decodeComplete("record-complete-choice-outline.json")
+        XCTAssertEqual(outline.context, "record_value")
+        XCTAssertTrue(outline.candidates.contains { $0.depth == 2 })
+        XCTAssertTrue(outline.candidates.allSatisfy { !($0.description ?? "").isEmpty })
+
+        let caret = try decodeComplete("record-complete-choice-outline-caret.json")
+        XCTAssertEqual(caret.context, "record_value")
+        XCTAssertEqual(caret.record?.field, "section")
+        XCTAssertTrue(caret.candidates.contains { $0.depth == 2 })
+
+        let filtered = try decodeComplete("record-complete-choice-outline-filtered.json")
+        XCTAssertEqual(filtered.context, "record_value")
+        let child = try XCTUnwrap(filtered.candidates.first { $0.depth == 2 })
+        XCTAssertEqual(child.detail, "in 🧱 What is SASE? › 🧠 Memory")
+
+        let mixed = try decodeComplete("record-complete-choice-mixed.json")
+        XCTAssertEqual(mixed.context, "record_value")
+        XCTAssertEqual(mixed.candidates.first?.description, "Available to everyone with the link.")
+        XCTAssertNil(
+            mixed.candidates.first { $0.replacement.hasSuffix("private") }?.description
+        )
+
+        let old = try decodeComplete("record-complete-choice-old-bob.json")
+        XCTAssertEqual(old.context, "record_value")
+        XCTAssertNil(old.record?.fieldDescription)
+        XCTAssertTrue(old.candidates.allSatisfy { $0.description == nil && $0.depth == nil })
+    }
+
     func testCompletionFieldRowsCarryFlags() throws {
         let response = try decodeComplete("record-complete-field.json")
         XCTAssertEqual(response.context, "record_field")

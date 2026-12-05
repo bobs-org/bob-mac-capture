@@ -166,6 +166,34 @@ final class CaptureRecordPanelTests: XCTestCase {
         XCTAssertTrue(mutationCaptureCalls(in: recordLog(logURL)).isEmpty)
     }
 
+    func testChoiceWellSelectionKeepsBobReplacementAndDescription() async throws {
+        let logURL = recordURL()
+        let draft = "Ramen Nagi @eat/\n- section:: "
+        let model = makeModel(
+            parseFixture: "record-parse-choice-caret.json",
+            completionFixture: "record-complete-choice-outline-caret.json",
+            draft: draft,
+            recordPath: logURL
+        )
+
+        await waitUntil {
+            model.recordCompletionListVisible
+                && model.completionResponse?.record?.field == "section"
+        }
+        XCTAssertEqual(model.recordChoiceWellCandidates.count, 3)
+        XCTAssertEqual(model.selectedCompletionIndex, 0)
+
+        model.selectNextCompletion()
+        let selected = try XCTUnwrap(model.selectedCompletion)
+        XCTAssertEqual(selected.display, "🧠 Memory")
+        XCTAssertEqual(selected.description, "How agents preserve useful project context.")
+        XCTAssertEqual(selected.depth, 1)
+        XCTAssertTrue(model.acceptSelectedCompletion())
+
+        XCTAssertEqual(model.plainDraft, draft + "memory")
+        XCTAssertTrue(mutationCaptureCalls(in: recordLog(logURL)).isEmpty)
+    }
+
     func testCaretInEmptyOptionalFieldShowsItsValueList() async throws {
         let logURL = recordURL()
         let draft = completeDraft + "\n- visited:: "

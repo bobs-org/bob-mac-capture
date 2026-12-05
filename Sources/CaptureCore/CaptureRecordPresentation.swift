@@ -424,6 +424,8 @@ public struct CaptureRecordCompletionMeta: Codable, Equatable, Sendable {
     public let label: String
     public let emoji: String?
     public let field: String?
+    /// Bob's optional how-to-choose rule for the active field. Older Bob omits it.
+    public let fieldDescription: String?
     public let title: String?
     public let assistVersion: Int?
     public let edit: CaptureRecordEdit?
@@ -434,6 +436,7 @@ public struct CaptureRecordCompletionMeta: Codable, Equatable, Sendable {
         label: String = "",
         emoji: String? = nil,
         field: String? = nil,
+        fieldDescription: String? = nil,
         title: String? = nil,
         assistVersion: Int? = nil,
         edit: CaptureRecordEdit? = nil
@@ -443,6 +446,7 @@ public struct CaptureRecordCompletionMeta: Codable, Equatable, Sendable {
         self.label = label
         self.emoji = emoji
         self.field = field
+        self.fieldDescription = fieldDescription
         self.title = title
         self.assistVersion = assistVersion
         self.edit = edit
@@ -455,6 +459,7 @@ public struct CaptureRecordCompletionMeta: Codable, Equatable, Sendable {
         label = (try? container.decodeIfPresent(String.self, forKey: .label)) ?? ""
         emoji = (try? container.decodeIfPresent(String.self, forKey: .emoji)) ?? nil
         field = (try? container.decodeIfPresent(String.self, forKey: .field)) ?? nil
+        fieldDescription = (try? container.decodeIfPresent(String.self, forKey: .fieldDescription)) ?? nil
         title = (try? container.decodeIfPresent(String.self, forKey: .title)) ?? nil
         assistVersion = (try? container.decodeIfPresent(Int.self, forKey: .assistVersion)) ?? nil
         edit = (try? container.decodeIfPresent(CaptureRecordEdit.self, forKey: .edit)) ?? nil
@@ -466,6 +471,7 @@ public struct CaptureRecordCompletionMeta: Codable, Equatable, Sendable {
         case label
         case emoji
         case field
+        case fieldDescription = "field_description"
         case title
         case assistVersion = "assist_version"
         case edit

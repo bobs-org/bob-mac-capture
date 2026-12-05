@@ -12,6 +12,12 @@ extension CapturePanelLayout {
     static let recordCardChangesHeaderHeight: CGFloat = 16
     static let recordCardChangeRowHeight: CGFloat = 18
     static let recordCardChangesMoreHeight: CGFloat = 16
+    static let recordCardChoiceMaxRows = 5
+    static let recordCardChoiceMinRows = 3
+    static let recordCardChoiceRowHeight: CGFloat = 32
+    static let recordCardChoiceDescribedRowHeight: CGFloat = 48
+    static let recordCardChoiceFieldRuleHeight: CGFloat = 32
+    static let recordCardChoiceWellVerticalPadding: CGFloat = 6
     static let recordCardChangesMaxRows = 3
 }
 
@@ -23,30 +29,45 @@ struct RecordCardHeightPolicy: Equatable {
     var showsMoreControl: Bool
     var displayScale: CGFloat = 1
     var changeLineCount: Int = 0
+    var choiceCount: Int = 0
+    var choiceHasDescriptions = false
+    var choiceHasFieldRule = false
 
     init(
         rowCount: Int,
         showsMoreControl: Bool,
         displayScale: CGFloat = 1,
-        changeLineCount: Int = 0
+        changeLineCount: Int = 0,
+        choiceCount: Int = 0,
+        choiceHasDescriptions: Bool = false,
+        choiceHasFieldRule: Bool = false
     ) {
         self.rowCount = rowCount
         self.showsMoreControl = showsMoreControl
         self.displayScale = displayScale
         self.changeLineCount = changeLineCount
+        self.choiceCount = choiceCount
+        self.choiceHasDescriptions = choiceHasDescriptions
+        self.choiceHasFieldRule = choiceHasFieldRule
     }
 
     init(
         presentation: CaptureRecordPresentation,
         displayScale: CGFloat = 1,
-        changeLineCount: Int = 0
+        changeLineCount: Int = 0,
+        choiceCount: Int = 0,
+        choiceHasDescriptions: Bool = false,
+        choiceHasFieldRule: Bool = false
     ) {
         self.init(
             rowCount: presentation.displayedRows.count,
             showsMoreControl: !presentation.hiddenOptionalRows.isEmpty
                 || presentation.showsMore,
             displayScale: displayScale,
-            changeLineCount: changeLineCount
+            changeLineCount: changeLineCount,
+            choiceCount: choiceCount,
+            choiceHasDescriptions: choiceHasDescriptions,
+            choiceHasFieldRule: choiceHasFieldRule
         )
     }
 
@@ -63,7 +84,7 @@ struct RecordCardHeightPolicy: Equatable {
     }
 
     var listViewportHeight: CGFloat {
-        listHeight(forRowCount: clampedRows)
+        listHeight(forRowCount: clampedRows) + choiceWellHeight
     }
 
     var moreHeight: CGFloat {
@@ -106,7 +127,41 @@ struct RecordCardHeightPolicy: Equatable {
     }
 
     var minimumVisibleHeight: CGFloat {
-        roundedToPixel(chromeHeight + listHeight(forRowCount: minimumRowCount))
+        roundedToPixel(
+            chromeHeight + listHeight(forRowCount: minimumRowCount) + minimumChoiceWellHeight
+        )
+    }
+
+    var choiceRows: Int {
+        min(max(choiceCount, 0), CapturePanelLayout.recordCardChoiceMaxRows)
+    }
+
+    var minimumChoiceRows: Int {
+        min(max(choiceCount, 0), CapturePanelLayout.recordCardChoiceMinRows)
+    }
+
+    private var choiceRowHeight: CGFloat {
+        choiceHasDescriptions
+            ? CapturePanelLayout.recordCardChoiceDescribedRowHeight
+            : CapturePanelLayout.recordCardChoiceRowHeight
+    }
+
+    var choiceWellHeight: CGFloat {
+        guard choiceCount > 0 else { return 0 }
+        return roundedToPixel(
+            CapturePanelLayout.recordCardChoiceWellVerticalPadding * 2
+                + (choiceHasFieldRule ? CapturePanelLayout.recordCardChoiceFieldRuleHeight : 0)
+                + choiceRowHeight * CGFloat(choiceRows)
+        )
+    }
+
+    private var minimumChoiceWellHeight: CGFloat {
+        guard choiceCount > 0 else { return 0 }
+        return roundedToPixel(
+            CapturePanelLayout.recordCardChoiceWellVerticalPadding * 2
+                + (choiceHasFieldRule ? CapturePanelLayout.recordCardChoiceFieldRuleHeight : 0)
+                + choiceRowHeight * CGFloat(minimumChoiceRows)
+        )
     }
 
     var auxiliaryHeight: CapturePanelAuxiliaryHeight {
@@ -164,10 +219,16 @@ struct RecordCardView: View {
                 changeLineCount: changeCount
             )
         }
+        let choiceRows = activeChoiceCandidates
         return RecordCardHeightPolicy(
             presentation: presentation,
             displayScale: displayScale,
-            changeLineCount: changeCount
+            changeLineCount: changeCount,
+            choiceCount: choiceRows.count,
+            choiceHasDescriptions: choiceRows.contains {
+                !($0.description ?? "").isEmpty
+            },
+            choiceHasFieldRule: !(activeChoiceFieldDescription ?? "").isEmpty
         )
     }
 
@@ -180,6 +241,30 @@ struct RecordCardView: View {
             isPreviewing: model.isPreviewing,
             preview: preview
         )
+    }
+
+    private var activeChoiceCandidates: [CaptureCompletionCandidate] {
+        guard (previewMode || model.recordCompletionListVisible),
+            let response = completion.completionResponse,
+            response.context == "record_value",
+            let row = presentation.rows.first(where: {
+                $0.key == presentation.activeFieldKey
+            }),
+            row.kind == "choices",
+            (response.record?.field ?? presentation.activeFieldKey) == row.key
+        else {
+            return []
+        }
+        return response.candidates
+    }
+
+    private var activeChoiceFieldDescription: String? {
+        guard !activeChoiceCandidates.isEmpty else { return nil }
+        return completion.completionResponse?.record?.fieldDescription
+    }
+
+    private var showsChoiceBreadcrumbs: Bool {
+        !model.recordCompletionQueryIsEmpty
     }
 
     private var increaseContrast: Bool {
@@ -298,20 +383,53 @@ struct RecordCardView: View {
     }
 
     private func schemaRow(_ row: CaptureRecordRow) -> some View {
-        RecordCardRowView(
-            row: row,
-            isActive: row.key == presentation.activeFieldKey
-                || row.key == presentation.selectedRowKey,
-            candidates: candidates(for: row),
-            selectedCandidateIndex: completion.selectedCompletionIndex,
-            editAvailable: editAvailable(for: row),
-            diagnostic: diagnostic(for: row),
-            increaseContrast: increaseContrast,
-            onSelectField: { selectField(row) },
-            onAccept: acceptCandidate,
-            onEdit: { _ = model.editRecordField() }
-        )
+        let choices = choiceCandidates(for: row)
+        VStack(spacing: 0) {
+            RecordCardRowView(
+                row: row,
+                isActive: row.key == presentation.activeFieldKey
+                    || row.key == presentation.selectedRowKey,
+                candidates: candidates(for: row),
+                choiceWellVisible: !choices.isEmpty,
+                selectedCandidateIndex: completion.selectedCompletionIndex,
+                editAvailable: editAvailable(for: row),
+                diagnostic: diagnostic(for: row),
+                increaseContrast: increaseContrast,
+                onSelectField: { selectField(row) },
+                onAccept: acceptCandidate,
+                onEdit: { _ = model.editRecordField() }
+            )
+            .frame(
+                maxWidth: .infinity,
+                minHeight: CapturePanelLayout.recordCardRowHeight,
+                alignment: .leading
+            )
+            if !choices.isEmpty {
+                RecordCardChoiceWell(
+                    candidates: choices,
+                    fieldDescription: activeChoiceFieldDescription,
+                    selectedIndex: completion.selectedCompletionIndex,
+                    showsBreadcrumbs: showsChoiceBreadcrumbs,
+                    increaseContrast: increaseContrast,
+                    onAccept: acceptCandidate
+                )
+                .padding(.leading, 22)
+                .frame(height: policy.choiceWellHeight, alignment: .top)
+            }
+        }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func choiceCandidates(for row: CaptureRecordRow) -> [CaptureCompletionCandidate] {
+        let live = previewMode || model.recordCompletionListVisible
+        guard live, row.kind == "choices",
+            let response = completion.completionResponse,
+            response.context == "record_value",
+            (response.record?.field ?? presentation.activeFieldKey) == row.key
+        else {
+            return []
+        }
+        return response.candidates
     }
 
     @ViewBuilder
@@ -534,6 +652,7 @@ private struct RecordCardRowView: View {
     let row: CaptureRecordRow
     let isActive: Bool
     let candidates: [CaptureCompletionCandidate]
+    let choiceWellVisible: Bool
     let selectedCandidateIndex: Int?
     let editAvailable: Bool
     let diagnostic: String?
@@ -597,7 +716,11 @@ private struct RecordCardRowView: View {
         ) {
         case .candidates:
             if row.kind == "choices" {
-                choiceCapsules(candidates)
+                if choiceWellVisible {
+                    displayValue
+                } else {
+                    choiceCapsules(candidates)
+                }
             } else {
                 inlineValues(candidates)
             }
@@ -652,6 +775,20 @@ private struct RecordCardRowView: View {
                 Spacer(minLength: 0)
             }
         case .empty:
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var displayValue: some View {
+        HStack(spacing: 6) {
+            Text(row.display ?? "")
+                .font(.callout)
+                .foregroundStyle(stateColor)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            if row.state == "missing" {
+                fillHint
+            }
             Spacer(minLength: 0)
         }
     }
@@ -782,6 +919,164 @@ private struct RecordCardFieldCandidateRow: View {
         .accessibilityIdentifier("record-field-candidate-\(candidate.key ?? candidate.replacement)")
         .accessibilityLabel(candidate.label ?? candidate.key ?? candidate.replacement)
         .accessibilityHint("Inserts this field")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+@available(macOS 26.0, *)
+private struct RecordCardChoiceWell: View {
+    let candidates: [CaptureCompletionCandidate]
+    let fieldDescription: String?
+    let selectedIndex: Int?
+    let showsBreadcrumbs: Bool
+    let increaseContrast: Bool
+    let onAccept: (CaptureCompletionCandidate) -> Void
+
+    private var hasDescriptions: Bool {
+        candidates.contains { !($0.description ?? "").isEmpty }
+    }
+
+    private var rowHeight: CGFloat {
+        hasDescriptions
+            ? CapturePanelLayout.recordCardChoiceDescribedRowHeight
+            : CapturePanelLayout.recordCardChoiceRowHeight
+    }
+
+    private var visibleRows: Int {
+        min(candidates.count, CapturePanelLayout.recordCardChoiceMaxRows)
+    }
+
+    private var contentHeight: CGFloat {
+        CGFloat(visibleRows) * rowHeight
+            + (fieldRule == nil ? 0 : CapturePanelLayout.recordCardChoiceFieldRuleHeight)
+    }
+
+    private var fieldRule: String? {
+        guard let fieldDescription, !fieldDescription.isEmpty else { return nil }
+        return fieldDescription
+    }
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.vertical, showsIndicators: false) {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    if let fieldRule {
+                        Text(fieldRule)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(
+                                maxWidth: .infinity,
+                                minHeight: CapturePanelLayout.recordCardChoiceFieldRuleHeight,
+                                alignment: .leading
+                            )
+                            .help(fieldRule)
+                            .accessibilityLabel("Field rule. \(fieldRule)")
+                    }
+                    ForEach(Array(candidates.enumerated()), id: \.element.id) { index, candidate in
+                        RecordCardChoiceCandidateRow(
+                            candidate: candidate,
+                            isSelected: index == selectedIndex,
+                            showsBreadcrumb: showsBreadcrumbs,
+                            showsDescription: hasDescriptions,
+                            increaseContrast: increaseContrast,
+                            rowHeight: rowHeight,
+                            onAccept: { onAccept(candidate) }
+                        )
+                        .id(index)
+                    }
+                }
+                .padding(.horizontal, 6)
+                .padding(.vertical, CapturePanelLayout.recordCardChoiceWellVerticalPadding)
+            }
+            .frame(height: contentHeight + 2 * CapturePanelLayout.recordCardChoiceWellVerticalPadding)
+            .background(Color.primary.opacity(increaseContrast ? 0.07 : 0.035))
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .overlay {
+                RoundedRectangle(cornerRadius: 6)
+                    .strokeBorder(Color.primary.opacity(increaseContrast ? 0.22 : 0.08), lineWidth: 0.5)
+            }
+            .onAppear {
+                if let selectedIndex {
+                    proxy.scrollTo(selectedIndex, anchor: .center)
+                }
+            }
+            .onChange(of: selectedIndex) { _, index in
+                if let index {
+                    proxy.scrollTo(index, anchor: .center)
+                }
+            }
+        }
+    }
+}
+
+@available(macOS 26.0, *)
+private struct RecordCardChoiceCandidateRow: View {
+    let candidate: CaptureCompletionCandidate
+    let isSelected: Bool
+    let showsBreadcrumb: Bool
+    let showsDescription: Bool
+    let increaseContrast: Bool
+    let rowHeight: CGFloat
+    let onAccept: () -> Void
+
+    private var label: String {
+        candidate.label ?? candidate.display ?? candidate.recordValue ?? candidate.replacement
+    }
+
+    private var accessibilityLabel: String {
+        [label, showsBreadcrumb ? candidate.detail : nil, candidate.description]
+            .compactMap { $0 }
+            .filter { !$0.isEmpty }
+            .joined(separator: ", ")
+    }
+
+    var body: some View {
+        Button(action: onAccept) {
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(label)
+                        .font(.callout.weight(isSelected ? .semibold : .regular))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    if showsBreadcrumb, let breadcrumb = candidate.detail, !breadcrumb.isEmpty {
+                        Spacer(minLength: 4)
+                        Text(breadcrumb)
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                if showsDescription {
+                    Text(candidate.description ?? " ")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityHidden((candidate.description ?? "").isEmpty)
+                }
+            }
+            .padding(.leading, CGFloat(max(candidate.depth ?? 0, 0)) * 14)
+            .padding(.horizontal, 6)
+            .frame(maxWidth: .infinity, minHeight: rowHeight, maxHeight: rowHeight, alignment: .leading)
+            .contentShape(Rectangle())
+            .background(
+                isSelected
+                    ? Color.primary.opacity(increaseContrast ? 0.18 : 0.10)
+                    : Color.clear,
+                in: RoundedRectangle(cornerRadius: 6)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("record-choice-\(candidate.recordValue ?? candidate.replacement)")
+        .accessibilityLabel(accessibilityLabel)
+        .accessibilityHint("Accepts this choice")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

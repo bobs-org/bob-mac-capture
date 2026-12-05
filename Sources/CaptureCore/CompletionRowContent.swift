@@ -425,7 +425,7 @@ public struct CompletionRowContent: Equatable, Sendable {
     public let suggestedFromHue: PomodoroHomeHue?
     public let accessibilityLabel: String
     public let accessibilityHint: String
-    /// Third line for Bob-authored directive `detail`. Nil on every other row.
+    /// Third line for directive detail or a record-choice description.
     public let detailText: String?
     /// Bob's timeline segment kind, used for picker badge styling.
     public let pastSegmentKind: String?
@@ -1283,7 +1283,12 @@ public func completionRowContent(
         if let detail = candidate.detail, !detail.isEmpty {
             secondaryText = detail
         }
-        accessibilityHint = "Sets this field value."
+        detailText = candidate.description
+        if let description = candidate.description, !description.isEmpty {
+            accessibilityHint = "Sets this field value. \(description)"
+        } else {
+            accessibilityHint = "Sets this field value."
+        }
 
     case .recordTarget:
         category = .recordRoute

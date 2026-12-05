@@ -82,6 +82,27 @@ final class CompletionRowContentTests: XCTestCase {
         XCTAssertNil(rootContent.secondaryText)
     }
 
+    func testRecordValueFallbackKeepsBreadcrumbAndAddsDescriptionLine() {
+        let candidate = CaptureCompletionCandidate(
+            replacement: "glossary",
+            detail: "in 🧱 What is SASE? › 🧠 Memory",
+            label: "📚 Glossary",
+            description: "Terms and definitions maintained as a memory web.",
+            display: "📚 Glossary",
+            recordValue: "glossary"
+        )
+
+        let content = completionRowContent(for: candidate, context: "record_value", query: "glo")
+
+        XCTAssertEqual(content.primaryText, "📚 Glossary")
+        XCTAssertEqual(content.secondaryText, "in 🧱 What is SASE? › 🧠 Memory")
+        XCTAssertEqual(content.detailText, "Terms and definitions maintained as a memory web.")
+        XCTAssertEqual(
+            content.accessibilityHint,
+            "Sets this field value. Terms and definitions maintained as a memory web."
+        )
+    }
+
     func testRecordTargetRowsShowTitleStatusAndRoute() throws {
         let response = try decodeCompletionFixture("record-complete-target-create.json")
         XCTAssertEqual(CaptureCompletionContext(rawContext: "record_target"), .recordTarget)
