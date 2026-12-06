@@ -8,9 +8,10 @@
 #     restaurant (dir eat, label Restaurant, emoji 🍽️, dated_notes true)
 #       status: required described flat choices {to_try, liked}
 #       section: described outline choices through depth two
-#       visibility: one described and one undescribed choice
+#       visibility: deliberately undescribed field; one described and one undescribed choice
 #       category: required suggest
 #       location: required suggest
+#       occasion: non-suggest text; rating: bounded number
 #       companions: link list default [["[[kelly]]"]]
 #       visited: date
 #       url: url
@@ -145,6 +146,13 @@ record:
       required: true
       suggest: true
       description: The town it's in, reusing an earlier spelling so places group together.
+    occasion:
+      description: The reason we came, in the spelling we use for repeat visits.
+    rating:
+      values: number
+      min: 1
+      max: 5
+      description: Our rating from one to five, using the same scale each time.
     companions:
       values: link
       list: true
@@ -529,6 +537,18 @@ run_complete "Ramen Nagi @eat/
 run_complete "Ramen Nagi @eat/
 - status:: " "$(cursor_of "Ramen Nagi @eat/
 - status:: ")" record-complete-value-caret.json
+run_complete "Ramen Nagi @eat/
+- url:: " "$(cursor_of "Ramen Nagi @eat/
+- url:: ")" record-complete-value-url.json -F url
+run_complete "Ramen Nagi @eat/
+- rating:: " "$(cursor_of "Ramen Nagi @eat/
+- rating:: ")" record-complete-value-number.json -F rating
+run_complete "Ramen Nagi @eat/
+- occasion:: " "$(cursor_of "Ramen Nagi @eat/
+- occasion:: ")" record-complete-value-text-plain.json -F occasion
+run_complete "Ramen Nagi @eat/
+- location:: NoMatchingTown" "$(cursor_of "Ramen Nagi @eat/
+- location:: NoMatchingTown")" record-complete-value-suggest-nomatch.json
 run_complete "Ramen Nagi @eat/" "$(cursor_of "Ramen Nagi @eat/")" record-complete-next-missing-first.json -n
 run_complete "Ramen Nagi @eat/
 - status:: liked" "$(cursor_of "Ramen Nagi @eat/
@@ -655,7 +675,8 @@ Generated from a real Bob; never hand-edit the JSON.
 - bob: $bob_commit
 - albums: eat (restaurant, 🍽️, owner body) + podcasts (podcast, 🎙️, owner dev) + movies (movie, 🎬, owner body),
   companions default [[kelly]]; eat also has described flat and depth-two choices,
-  one mixed described/undescribed choice field, and the config carries no records: block
+  one deliberately undescribed field, one mixed described/undescribed choice field,
+  bounded number and non-suggest text fields, and no config records: block
 - vault: eat.md + podcasts.md + movies.md album notes, eat/nagi.md, eat/ramen_ya.md, eat/cafe_moo.md,
   eat/pizza_roma.md, eat/taco_luna.md, eat/thai_orchid.md, eat/burger_joint.md,
   eat/sushi_den.md, podcasts/techmeme.md; dev.md has ID-bearing Plan dinner
@@ -672,6 +693,7 @@ Generated from a real Bob; never hand-edit the JSON.
   partial-route parse, plus create/update editor-assist drafts),
   capture-complete (caret, -n, -F, route, section, create-route
   record_target including title-less @eat/, 7+ category values,
+  url/number/plain-text values and a no-match suggest value,
   described flat/nested/mixed choice values and a filtered nested breadcrumb,
   current-value named edit, movie next-missing (mermaid, buy-milk, empty)
   and Blaze next-missing); create/update note bullets with [[d, [[de,

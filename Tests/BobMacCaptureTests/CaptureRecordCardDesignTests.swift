@@ -77,6 +77,30 @@ final class CaptureRecordCardDesignTests: XCTestCase {
         XCTAssertEqual(CapturePanelLayout.panelInitialContentWidth, 760)
     }
 
+    func testRecordCardVoiceOverLabelsIncludeFieldDescriptions() {
+        let rule = "The town it's in, reusing an earlier spelling so places group together."
+        XCTAssertEqual(
+            RecordCardAccessibility.fieldCandidateLabel(label: "Location", description: rule),
+            "Location, \(rule)"
+        )
+        XCTAssertEqual(
+            RecordCardAccessibility.fieldRuleLabel(rule),
+            "Field rule. \(rule)"
+        )
+    }
+
+    func testEmptyInsertValueCandidateDoesNotPaintACapsule() {
+        let emptyInsert = CaptureCompletionCandidate(
+            replacement: "",
+            display: "",
+            recordValue: ""
+        )
+        XCTAssertFalse(RecordCardValueCandidate.isVisible(emptyInsert))
+
+        let value = CaptureCompletionCandidate(replacement: "Clark", display: "Clark")
+        XCTAssertTrue(RecordCardValueCandidate.isVisible(value))
+    }
+
     func testRecordCardHeightPolicyAddsChangeLinesWithoutChangingTheZeroCase() throws {
         let parse = try decodeParse("record-parse-incomplete.json")
         let presentation = try XCTUnwrap(
@@ -116,7 +140,10 @@ final class CaptureRecordCardDesignTests: XCTestCase {
         XCTAssertEqual(presentation.headerTitle, "New restaurant")
         XCTAssertEqual(presentation.headerPath, "eat/ramen_nagi.md")
         XCTAssertEqual(presentation.notesLabel, "0 notes")
-        XCTAssertEqual(presentation.moreLabel, "More (section, visibility, visited, url)")
+        XCTAssertEqual(
+            presentation.moreLabel,
+            "More (section, visibility, occasion, rating, visited, url)"
+        )
         XCTAssertEqual(
             presentation.footerHint,
             "⇥ next field · ⏎ Needs Status · Esc back to draft"
@@ -274,7 +301,7 @@ final class CaptureRecordCardDesignTests: XCTestCase {
 
     func testRecordCardHeightPolicyUsesFieldCandidateCount() throws {
         let fields = try decodeComplete("record-complete-field.json")
-        XCTAssertEqual(fields.candidates.count, 8)
+        XCTAssertEqual(fields.candidates.count, 10)
         let described = fields.candidates.contains { !($0.description ?? "").isEmpty }
         XCTAssertTrue(described, "field fixture carries Bob's field descriptions")
         let policy = RecordCardHeightPolicy(
@@ -489,6 +516,18 @@ final class CaptureRecordCardDesignTests: XCTestCase {
             width: 760,
             appearance: .darkAqua
         )
+        try RenderFixtureWriter.write(
+            fieldCard,
+            name: "capture-record-card-fields-620",
+            width: 620,
+            appearance: .aqua
+        )
+        try RenderFixtureWriter.write(
+            fieldCard,
+            name: "capture-record-card-fields-620",
+            width: 620,
+            appearance: .darkAqua
+        )
 
         let visitedParse = try decodeParse("record-parse-optional-caret.json")
         let visitedPresentation = try XCTUnwrap(
@@ -520,6 +559,18 @@ final class CaptureRecordCardDesignTests: XCTestCase {
             visitedCard,
             name: "capture-record-card-field-rule",
             width: 760,
+            appearance: .darkAqua
+        )
+        try RenderFixtureWriter.write(
+            visitedCard,
+            name: "capture-record-card-field-rule-620",
+            width: 620,
+            appearance: .aqua
+        )
+        try RenderFixtureWriter.write(
+            visitedCard,
+            name: "capture-record-card-field-rule-620",
+            width: 620,
             appearance: .darkAqua
         )
 

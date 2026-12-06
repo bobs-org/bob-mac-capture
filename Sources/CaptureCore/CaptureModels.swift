@@ -12332,7 +12332,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         detail = (try? container.decodeIfPresent(String.self, forKey: .detail)) ?? nil
         route = try container.decodeIfPresent(String.self, forKey: .route)
         label = try container.decodeIfPresent(String.self, forKey: .label)
-        description = try container.decodeIfPresent(String.self, forKey: .description)
+        description = (try? container.decodeIfPresent(String.self, forKey: .description)) ?? nil
         kind = try container.decodeIfPresent(String.self, forKey: .kind)
         matchKeys = try container.decodeIfPresent([String].self, forKey: .matchKeys)
         rank = try container.decodeIfPresent(Int.self, forKey: .rank)

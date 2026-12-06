@@ -403,6 +403,39 @@ final class CaptureRecordTests: XCTestCase {
         XCTAssertNotNil(status.recordContinuation)
     }
 
+    func testRecordFieldCandidateDescriptionDecodeToleratesWrongTypes() throws {
+        let fixture = try Data(contentsOf: fixtureURL("record-complete-field.json"))
+        let baseline = try JSONDecoder().decode(CaptureCompletionResponse.self, from: fixture)
+        let expected = try XCTUnwrap(baseline.candidates.first { $0.key == "status" })
+
+        let malformedDescriptions: [Any] = [42, ["x": 1]]
+        for malformedDescription in malformedDescriptions {
+            var payload = try XCTUnwrap(
+                JSONSerialization.jsonObject(with: fixture) as? [String: Any]
+            )
+            var candidates = try XCTUnwrap(payload["candidates"] as? [[String: Any]])
+            let index = try XCTUnwrap(
+                candidates.firstIndex { $0["key"] as? String == "status" }
+            )
+            candidates[index]["description"] = malformedDescription
+            payload["candidates"] = candidates
+
+            let data = try JSONSerialization.data(withJSONObject: payload)
+            let response = try JSONDecoder().decode(CaptureCompletionResponse.self, from: data)
+            XCTAssertEqual(response.context, "record_field")
+            let candidate = try XCTUnwrap(response.candidates.first { $0.key == "status" })
+            XCTAssertNil(candidate.description)
+            XCTAssertEqual(candidate.replacement, expected.replacement)
+            XCTAssertEqual(candidate.key, expected.key)
+            XCTAssertEqual(candidate.label, expected.label)
+            XCTAssertEqual(candidate.kind, expected.kind)
+            XCTAssertEqual(candidate.recordRequired, expected.recordRequired)
+            XCTAssertEqual(candidate.recordList, expected.recordList)
+            XCTAssertEqual(candidate.recordContinuation, expected.recordContinuation)
+            XCTAssertEqual(candidate.cursorAfter, expected.cursorAfter)
+        }
+    }
+
     func testCompletionRouteRecordRow() throws {
         let response = try decodeComplete("record-complete-route.json")
         let eat = try XCTUnwrap(response.candidates.first(where: { $0.kind == "record" }))
@@ -410,7 +443,7 @@ final class CaptureRecordTests: XCTestCase {
         XCTAssertEqual(eat.replacement, "eat/ ")
         XCTAssertEqual(eat.recordType, "restaurant")
         XCTAssertEqual(eat.emoji, "🍽️")
-        XCTAssertEqual(eat.count, 8)
+        XCTAssertEqual(eat.count, 10)
         XCTAssertEqual(eat.title, "Restaurants")
         XCTAssertEqual(eat.summary, "Restaurants we have tried or want to try.")
         XCTAssertEqual(eat.owner, "body")
@@ -483,10 +516,10 @@ final class CaptureRecordTests: XCTestCase {
         XCTAssertEqual(presentation.displayedRows.filter { $0.key == "companions" }.count, 1)
         XCTAssertEqual(
             presentation.hiddenOptionalRows.map(\.key),
-            ["section", "visibility", "companions", "visited", "url"])
+            ["section", "visibility", "occasion", "rating", "companions", "visited", "url"])
         XCTAssertEqual(
             presentation.moreLabel,
-            "More (section, visibility, companions, visited, url)")
+            "More (section, visibility, occasion, rating, companions, visited, url)")
     }
 
     func testPresentationLeavingEmptyOptionalCaretFoldsMore() throws {
@@ -504,7 +537,7 @@ final class CaptureRecordTests: XCTestCase {
         XCTAssertFalse(presentation.displayedRows.contains(where: { $0.key == "companions" }))
         XCTAssertEqual(
             presentation.moreLabel,
-            "More (section, visibility, companions, visited, url)")
+            "More (section, visibility, occasion, rating, companions, visited, url)")
 
         let expanded = try XCTUnwrap(
             CaptureRecordPresentation.make(parse: parse, cursor: cursor, showsMore: true))
@@ -877,7 +910,10 @@ final class CaptureRecordTests: XCTestCase {
         XCTAssertEqual(presentation.headerTitle, "New restaurant")
         XCTAssertEqual(presentation.headerPath, "eat/ramen_nagi.md")
         XCTAssertEqual(presentation.notesLabel, "0 notes")
-        XCTAssertEqual(presentation.moreLabel, "More (section, visibility, visited, url)")
+        XCTAssertEqual(
+            presentation.moreLabel,
+            "More (section, visibility, occasion, rating, visited, url)"
+        )
         XCTAssertEqual(
             presentation.footerHint,
             "⇥ next field · ⏎ Needs Status · Esc back to draft"

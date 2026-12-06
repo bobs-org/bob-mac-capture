@@ -1,6 +1,29 @@
 import CaptureCore
 import SwiftUI
 
+enum RecordCardAccessibility {
+    static func fieldCandidateLabel(label: String, description: String?) -> String {
+        [label, description]
+            .compactMap { $0 }
+            .filter { !$0.isEmpty }
+            .joined(separator: ", ")
+    }
+
+    static func fieldRuleLabel(_ rule: String) -> String {
+        "Field rule. \(rule)"
+    }
+}
+
+enum RecordCardValueCandidate {
+    static func title(_ candidate: CaptureCompletionCandidate) -> String {
+        candidate.display ?? candidate.label ?? candidate.recordValue ?? candidate.replacement
+    }
+
+    static func isVisible(_ candidate: CaptureCompletionCandidate) -> Bool {
+        !title(candidate).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+}
+
 extension CapturePanelLayout {
     static let recordCardHeaderHeight: CGFloat = 36
     static let recordCardRowHeight: CGFloat = 32
@@ -475,7 +498,7 @@ struct RecordCardView: View {
                     )
                     .padding(.leading, 22)
                     .help(fieldRule)
-                    .accessibilityLabel("Field rule. \(fieldRule)")
+                    .accessibilityLabel(RecordCardAccessibility.fieldRuleLabel(fieldRule))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -904,13 +927,11 @@ private struct RecordCardRowView: View {
                         Array(candidates.enumerated()),
                         id: \.element.id
                     ) { index, candidate in
-                        let title =
-                            candidate.display ?? candidate.label ?? candidate.recordValue
-                            ?? candidate.replacement
+                        let title = RecordCardValueCandidate.title(candidate)
                         let selected = index == selectedCandidateIndex
                         let identifier =
                             "record-choice-\(candidate.recordValue ?? candidate.replacement)"
-                        if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        if !RecordCardValueCandidate.isVisible(candidate) {
                             EmptyView()
                                 .accessibilityHidden(true)
                                 .id(index)
@@ -975,8 +996,9 @@ private struct RecordCardFieldCandidateRow: View {
     }
 
     private var accessibilityLabel: String {
-        [label, fieldDescription].compactMap { $0 }.filter { !$0.isEmpty }.joined(
-            separator: ", "
+        RecordCardAccessibility.fieldCandidateLabel(
+            label: label,
+            description: fieldDescription
         )
     }
 
@@ -1076,7 +1098,7 @@ private struct RecordCardChoiceWell: View {
                                 alignment: .leading
                             )
                             .help(fieldRule)
-                            .accessibilityLabel("Field rule. \(fieldRule)")
+                            .accessibilityLabel(RecordCardAccessibility.fieldRuleLabel(fieldRule))
                     }
                     ForEach(Array(candidates.enumerated()), id: \.element.id) { index, candidate in
                         RecordCardChoiceCandidateRow(

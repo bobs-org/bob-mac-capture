@@ -259,6 +259,148 @@ final class CaptureRecordPanelTests: XCTestCase {
         XCTAssertNil(visibility.description)
     }
 
+    func testValueFixturesKeepNonChoiceFieldRulesIncludingNoMatch() throws {
+        let cases = [
+            (
+                "record-complete-value-url.json",
+                "url",
+                "url",
+                "The restaurant's own site or menu page, else a maps or search link."
+            ),
+            (
+                "record-complete-value-number.json",
+                "rating",
+                "number",
+                "Our rating from one to five, using the same scale each time."
+            ),
+            (
+                "record-complete-value-text-plain.json",
+                "occasion",
+                "text",
+                "The reason we came, in the spelling we use for repeat visits."
+            ),
+            (
+                "record-complete-value-suggest-nomatch.json",
+                "location",
+                "text",
+                "The town it's in, reusing an earlier spelling so places group together."
+            ),
+        ]
+
+        for (fixture, key, kind, expectedRule) in cases {
+            let response = try decodeRecordComplete(fixture)
+            XCTAssertEqual(response.context, "record_value", fixture)
+            XCTAssertEqual(response.record?.field, key, fixture)
+            XCTAssertEqual(response.record?.fieldDescription, expectedRule, fixture)
+            if fixture == "record-complete-value-suggest-nomatch.json" {
+                XCTAssertTrue(response.candidates.isEmpty)
+            } else {
+                let emptyInsert = try XCTUnwrap(response.candidates.first, fixture)
+                XCTAssertEqual(emptyInsert.recordValue, "", fixture)
+                XCTAssertFalse(RecordCardValueCandidate.isVisible(emptyInsert), fixture)
+            }
+
+            let field = CaptureRecordField(
+                key: key,
+                label: key.capitalized,
+                kind: kind,
+                state: "missing"
+            )
+            let record = CaptureRecord(
+                recordType: "restaurant",
+                dir: "eat",
+                fields: [field]
+            )
+            let model = CapturePanelModel()
+            model.installRecordCardForPreviews(
+                presentation: CaptureRecordPresentation(record: record, activeFieldKey: key),
+                completion: response
+            )
+            XCTAssertEqual(model.recordFieldRuleDescription, expectedRule, fixture)
+        }
+    }
+
+    func testHostedDescribedFieldListKeyboardNavigationAndAcceptance() async throws {
+        let draft = "Ramen Nagi @eat/\n- "
+        for (keyCode, characters) in [(UInt16(48), "\t"), (UInt16(36), "\r")] {
+            let logURL = recordURL()
+            let model = makeModel(
+                parseFixture: "record-parse-field.json",
+                completionFixture: "record-complete-field.json",
+                draft: draft,
+                recordPath: logURL
+            )
+            let controller = CapturePanelController(model: model)
+            let panel = controller.makePanelIfNeeded()
+            let textView = NSTextView()
+            textView.isEditable = true
+            textView.allowsUndo = true
+            textView.string = draft
+            panel.contentView = textView
+            XCTAssertTrue(panel.makeFirstResponder(textView))
+            textView.setSelectedRange(NSRange(location: (draft as NSString).length, length: 0))
+
+            await waitUntil {
+                model.recordCompletionListVisible
+                    && model.completionResponse?.context == "record_field"
+            }
+            let response = try XCTUnwrap(model.completionResponse)
+            XCTAssertEqual(response.candidates.count, 10)
+            XCTAssertTrue(
+                response.candidates.allSatisfy {
+                    !($0.description ?? "").isEmpty || $0.key == "visibility"
+                }
+            )
+            let candidate = try XCTUnwrap(response.candidates.first)
+            XCTAssertEqual(candidate.key, "status")
+            let continuation = try XCTUnwrap(candidate.recordContinuation)
+            let rowHeight = RecordCardHeightPolicy(
+                rowCount: response.candidates.count,
+                showsMoreControl: false,
+                displayScale: 1,
+                fieldHasDescriptions: true
+            ).listViewportHeight
+            XCTAssertEqual(rowHeight, 384)
+            XCTAssertEqual(model.selectedCompletionIndex, 0)
+
+            XCTAssertNil(controller.routeKeyDown(keyEvent(keyCode: 125, characters: "↓")))
+            XCTAssertEqual(model.selectedCompletionIndex, 1)
+            XCTAssertEqual(
+                RecordCardHeightPolicy(
+                    rowCount: response.candidates.count,
+                    showsMoreControl: false,
+                    displayScale: 1,
+                    fieldHasDescriptions: true
+                ).listViewportHeight,
+                rowHeight
+            )
+            XCTAssertNil(controller.routeKeyDown(keyEvent(keyCode: 126, characters: "↑")))
+            XCTAssertEqual(model.selectedCompletionIndex, 0)
+            XCTAssertEqual(
+                RecordCardHeightPolicy(
+                    rowCount: response.candidates.count,
+                    showsMoreControl: false,
+                    displayScale: 1,
+                    fieldHasDescriptions: true
+                ).listViewportHeight,
+                rowHeight
+            )
+
+            XCTAssertNil(
+                controller.routeKeyDown(keyEvent(keyCode: keyCode, characters: characters))
+            )
+            XCTAssertEqual(model.plainDraft, draft + candidate.replacement)
+            XCTAssertEqual(textView.string, draft + candidate.replacement)
+            await waitUntil {
+                self.recordLog(logURL).contains("--cursor \(continuation.cursor)")
+                    && model.completionResponse?.context == "record_value"
+                    && model.completionResponse?.record?.field == "status"
+            }
+            XCTAssertTrue(mutationCaptureCalls(in: recordLog(logURL)).isEmpty)
+            panel.close()
+        }
+    }
+
     func testNonChoiceRuleSurvivesEmptyCandidates() throws {
         let parse = try decodeRecordParse("record-parse-optional-caret.json")
         let presentation = try XCTUnwrap(
@@ -453,7 +595,10 @@ final class CaptureRecordPanelTests: XCTestCase {
         let before = try XCTUnwrap(model.recordPresentation)
         XCTAssertTrue(before.hiddenOptionalRows.contains(where: { $0.key == "url" }))
         XCTAssertFalse(before.displayedRows.contains(where: { $0.key == "url" }))
-        XCTAssertEqual(before.moreLabel, "More (section, visibility, visited, url)")
+        XCTAssertEqual(
+            before.moreLabel,
+            "More (section, visibility, occasion, rating, visited, url)"
+        )
 
         model.setRecordMoreExpanded(true)
         let expanded = try XCTUnwrap(model.recordPresentation)
