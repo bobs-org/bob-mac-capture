@@ -236,6 +236,81 @@ final class CaptureRecordPanelTests: XCTestCase {
         XCTAssertTrue(mutationCaptureCalls(in: recordLog(logURL)).isEmpty)
     }
 
+    func testFieldListSurfacesDescriptions() async throws {
+        let logURL = recordURL()
+        let model = makeModel(
+            parseFixture: "record-parse-field.json",
+            completionFixture: "record-complete-field.json",
+            draft: "Ramen Nagi @eat/\n- ",
+            recordPath: logURL
+        )
+
+        await waitUntil {
+            model.recordCompletionListVisible
+                && model.completionContextForShell == "record_field"
+        }
+        XCTAssertTrue(model.recordFieldListHasDescriptions)
+        let status = try XCTUnwrap(
+            model.completionResponse?.candidates.first { $0.key == "status" })
+        XCTAssertEqual(
+            status.description, "Choose whether this place is a plan or one we enjoyed.")
+        let visibility = try XCTUnwrap(
+            model.completionResponse?.candidates.first { $0.key == "visibility" })
+        XCTAssertNil(visibility.description)
+    }
+
+    func testNonChoiceRuleSurvivesEmptyCandidates() throws {
+        let parse = try decodeRecordParse("record-parse-optional-caret.json")
+        let presentation = try XCTUnwrap(
+            CaptureRecordPresentation.make(parse: parse, cursor: parse.input.utf8.count)
+        )
+        XCTAssertEqual(presentation.activeFieldKey, "visited")
+
+        let full = try decodeRecordComplete("record-complete-optional-caret.json")
+        let fullModel = CapturePanelModel()
+        fullModel.installRecordCardForPreviews(
+            presentation: presentation,
+            parse: parse,
+            completion: full
+        )
+        XCTAssertEqual(
+            fullModel.recordFieldRuleDescription,
+            "The most recent day we ate here; move it forward after each visit.")
+
+        let filtered = try decodeRecordComplete(
+            "record-complete-optional-caret.json",
+            emptyCandidates: true
+        )
+        XCTAssertTrue(filtered.candidates.isEmpty)
+        let filteredModel = CapturePanelModel()
+        filteredModel.installRecordCardForPreviews(
+            presentation: presentation,
+            parse: parse,
+            completion: filtered
+        )
+        XCTAssertEqual(
+            filteredModel.recordFieldRuleDescription,
+            "The most recent day we ate here; move it forward after each visit.")
+    }
+
+    func testChoiceFieldKeepsRuleOutOfNonChoiceSlot() throws {
+        let parse = try decodeRecordParse("record-parse-incomplete.json")
+        let presentation = try XCTUnwrap(
+            CaptureRecordPresentation.make(parse: parse, cursor: parse.input.utf8.count)
+        )
+        let completion = try decodeRecordComplete("record-complete-next-missing-first.json")
+        XCTAssertEqual(completion.record?.field, "status")
+        let model = CapturePanelModel()
+        model.installRecordCardForPreviews(
+            presentation: presentation,
+            parse: parse,
+            completion: completion
+        )
+        // A choices field keeps its rule in the choice well, never in the
+        // non-choice rule slot, even though Bob describes the field.
+        XCTAssertNil(model.recordFieldRuleDescription)
+    }
+
     func testNamedFieldEditUsesBobsExactTextWithoutSubmitting() async {
         let logURL = recordURL()
         let (textView, window) = makeHostedTextView(incompleteDraft)
@@ -847,5 +922,38 @@ final class CaptureRecordPanelTests: XCTestCase {
         XCTAssertEqual(model.plainDraft, "Buy milk @\(ordinaryCandidate.replacement)")
         XCTAssertFalse(model.recordCardActive)
         XCTAssertFalse(recordLog(logURL).contains("--next-missing-field"))
+    }
+
+    private func decodeRecordParse(_ name: String) throws -> CaptureParseResponse {
+        try JSONDecoder().decode(
+            CaptureParseResponse.self,
+            from: Data(contentsOf: recordFixtureURL(name))
+        )
+    }
+
+    private func decodeRecordComplete(
+        _ name: String,
+        emptyCandidates: Bool = false
+    ) throws -> CaptureCompletionResponse {
+        let data = try Data(contentsOf: recordFixtureURL(name))
+        guard emptyCandidates else {
+            return try JSONDecoder().decode(CaptureCompletionResponse.self, from: data)
+        }
+        var object = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: data) as? [String: Any]
+        )
+        object["candidates"] = []
+        return try JSONDecoder().decode(
+            CaptureCompletionResponse.self,
+            from: JSONSerialization.data(withJSONObject: object)
+        )
+    }
+
+    private func recordFixtureURL(_ name: String) -> URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Fixtures", isDirectory: true)
+            .appendingPathComponent(name)
     }
 }

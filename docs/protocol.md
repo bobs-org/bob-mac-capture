@@ -299,8 +299,8 @@ Absent fields decode tolerantly; affected UI stays hidden:
 - dependency/plain-link ties: `dependency_tie` (+ deprecated `also_prerequisite`), `plain_link`, `subsumed_by`, per-item `absorbed_plain_links[]`, `dependency_and_plain_link` refusal
 - relation vocabulary: label `key` / `inverse` / `hide_replacement` / `existing` / `hidden`, `hidden_count`, `one_off`, `bob relations list` / `hide` / `unhide`, `relation_label_hides[]`, structured capture warnings, `bob relations rename` preview/write with counts, `label_range` / `hidden` on `relations[]`
 - Past fields: segment/pin, windows/cut, candidate bounds/repair, stale refusal
-- Record: `record`, `continuation`, `type`/`emoji`/`count`
-- Retired `now` inputs (flag, span, context, group) decode as neutral rows
+- Record: `record`, `continuation`, `type`/`emoji`/`count`, field `description`, response `field_description`
+- Retired `now` inputs decode as neutral rows
 
 ## Compatibility
 

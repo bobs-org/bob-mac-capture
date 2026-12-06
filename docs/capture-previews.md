@@ -97,38 +97,43 @@ A coded Bob refusal (a preview or submit failure with Bob's `code`) shows
 A record draft occupies the picker-card slot. Header: Bob's emoji, title,
 path, note count (`+N notes` on an `@dir/stem` update). Rows keep labels
 and Bob's state: set choices show Bob's display, else capsules. Value lists
-accept candidates and keep the selected row visible. Unset optionals hide
+accept candidates. Unset optionals hide
 under More, which auto-expands while one of those fields is active. An update
-card shows current values and each changed field as `before → after` with the
-same VoiceOver text. `record_target` rows use the generic list with status
+card shows each changed field as `before → after`, same in VoiceOver.
+`record_target` rows use the generic list with status
 plus up to two values (for example `Ninja Sushi — Liked · Sushi · Clark`).
+
+While typing a field key, described rows add the rule under the label. Every
+active non-choice field paints Bob's `field_description` beneath its row,
+even with zero suggestions; choices fields keep it as the choice well's first
+line. VoiceOver reads label plus rule.
 
 Editor assists replace the card: completion lists, pickers, reopen chips,
 and Add block ID, relation-label, or Pomodoro-name prompts. In titles and
-note bullets, `[[` completes notes/headings/blocks; `((` opens the Task
-Wikilink picker, including Add block ID for ID-less tasks. Accepting or
-dismissing restores the unsaved card; canceling a picker leaves its reopen
-chip until dismissed. Lists and field menus stay mounted during refresh.
+note bullets, `[[` completes notes/headings/blocks and `((` opens the Task
+Wikilink picker. Accepting or
+dismissing restores the card; canceling a picker leaves its reopen
+chip. Lists and field menus stay mounted during refresh.
 
 Type emoji replaces the `@` and never enters the draft. Footer red is
 refusals and diagnostics.
 
-A committed record uses Bob's `record_note` summary, not the cleared editor:
-headline `emoji new label  destination` (for example
-`🍽️ new restaurant  Restaurants · body` for album-backed records, else the
-path), the album caption (path in the accessibility label), ordered
+A committed record uses Bob's `record_note` summary:
+headline `emoji new label  destination`
+(`🍽️ new restaurant  Restaurants · body`, else the
+path), the album caption, ordered
 nonempty displays (`with` prefixes `companions`) and note count (`no notes`,
 `1 note`, `N notes`). Defaults carry a `default` badge; values without a
-display fall back to canonical form; absent optionals hide. Exact Markdown
-comes from the matching `note_files` entry (paired by path/action, each used
-once), including YAML, indentation, Unicode, blanks, and trailing newline. An
+display fall back to canonical form. Exact Markdown
+comes from the matching `note_files` entry (paired by path/action),
+including YAML and trailing newline. An
 update preview shows only changed properties
 (`before → after`), omits an empty sheet, and renders changed
-`note_files[].lines` with `+` / `~` / `−` gutters, skipping blank spacers
+`note_files[].lines` with `+` / `~` / `−` gutters
 (or **No changes**). Without `lines`, today's body stays. Stamp leads
 (`*YYYY-MM-DD HH:MM* — body`) render italic secondary with monospaced digits;
 VoiceOver drops asterisks.
-**View Markdown** shows the exact bytes. While open, a live matching update
+**View Markdown** shows the exact bytes. An open update
 adds a display-only **Changes** section (up to three lines, then `+N more`;
 VoiceOver `Changes, N lines`); loading, stale, or empty diffs stay hidden. An incomplete record refuses inline with Bob's
 message, field details, and a copyable draft that is never applied; mixed
