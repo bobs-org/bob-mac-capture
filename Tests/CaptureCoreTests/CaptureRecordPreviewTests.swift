@@ -54,8 +54,8 @@ final class CaptureRecordPreviewTests: XCTestCase {
         XCTAssertEqual(
             summary.properties.map(\.key),
             [
-                "status", "section", "visibility", "category", "location", "companions", "visited",
-                "url",
+                "status", "section", "visibility", "category", "location", "occasion", "rating",
+                "companions", "visited", "url",
             ])
         let files = success.noteFiles
         XCTAssertEqual(files.count, 1)

@@ -324,12 +324,9 @@ final class CaptureRecordPanelTests: XCTestCase {
         let draft = "Ramen Nagi @eat/\n- "
         for (keyCode, characters) in [(UInt16(48), "\t"), (UInt16(36), "\r")] {
             let logURL = recordURL()
-            let model = makeModel(
-                parseFixture: "record-parse-field.json",
-                completionFixture: "record-complete-field.json",
-                draft: draft,
-                recordPath: logURL
-            )
+            // The assist dispatch follows the draft, so accepting `status` gets
+            // Bob's status value list instead of replaying the field list.
+            let model = makeAssistModel(draft: draft, recordPath: logURL)
             let controller = CapturePanelController(model: model)
             let panel = controller.makePanelIfNeeded()
             let textView = NSTextView()

@@ -443,7 +443,7 @@ final class CaptureRecordTests: XCTestCase {
         XCTAssertEqual(eat.replacement, "eat/ ")
         XCTAssertEqual(eat.recordType, "restaurant")
         XCTAssertEqual(eat.emoji, "🍽️")
-        XCTAssertEqual(eat.count, 10)
+        XCTAssertEqual(eat.count, 8)
         XCTAssertEqual(eat.title, "Restaurants")
         XCTAssertEqual(eat.summary, "Restaurants we have tried or want to try.")
         XCTAssertEqual(eat.owner, "body")
