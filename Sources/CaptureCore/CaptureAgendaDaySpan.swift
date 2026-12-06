@@ -75,21 +75,28 @@ public struct CaptureAgendaDaySpan: Decodable, Equatable, Sendable {
         }
 
         public let noted: Int
+        public let emptyCount: Int
         public let display: Display
 
-        public init(noted: Int = 0, display: Display = Display()) {
+        public init(noted: Int = 0, emptyCount: Int = 0, display: Display = Display()) {
             self.noted = max(0, noted)
+            self.emptyCount = max(0, emptyCount)
             self.display = display
         }
 
         public init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             noted = max(0, try container.decodeIfPresent(Int.self, forKey: .noted) ?? 0)
+            emptyCount = max(
+                0,
+                try container.decodeIfPresent(Int.self, forKey: .emptyCount) ?? 0
+            )
             display = try container.decodeIfPresent(Display.self, forKey: .display) ?? Display()
         }
 
         private enum CodingKeys: String, CodingKey {
             case noted
+            case emptyCount = "empty_count"
             case display
         }
     }
@@ -901,6 +908,9 @@ public struct CaptureAgendaDayRibbon: Equatable, Sendable {
         if let noted = daySpan.gapNotes?.noted, noted > 0 {
             parts.append("◦ \(noted) noted")
         }
+        if let emptyCount = daySpan.gapNotes?.emptyCount, emptyCount > 0 {
+            parts.append("\(emptyCount) needs note")
+        }
         return parts
     }
 
@@ -1018,6 +1028,15 @@ public struct CaptureAgendaDayRibbon: Equatable, Sendable {
             runs.append(CaptureAgendaDayRibbonTextRun(text: " · ", role: .detail))
             runs.append(
                 CaptureAgendaDayRibbonTextRun(text: "◦ \(noted) noted", role: .detail)
+            )
+        }
+        if let emptyCount = daySpan.gapNotes?.emptyCount, emptyCount > 0 {
+            runs.append(CaptureAgendaDayRibbonTextRun(text: " · ", role: .detail))
+            runs.append(
+                CaptureAgendaDayRibbonTextRun(
+                    text: "\(emptyCount) needs note",
+                    role: .detail
+                )
             )
         }
         return runs

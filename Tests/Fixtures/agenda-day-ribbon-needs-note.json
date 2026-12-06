@@ -1,0 +1,127 @@
+{
+  "completed_summary": {
+    "count": 0,
+    "minutes": 0
+  },
+  "count": 0,
+  "date": "2026-08-28",
+  "day_file": "/Users/test/bob/vault/2026/20260828.md",
+  "ok": true,
+  "pomodoros": [],
+  "relative_day_file": "2026/20260828.md",
+  "schema_version": 1,
+  "warnings": [],
+  "day_span": {
+    "as_of": "2026-08-28T18:00:00+00:00",
+    "coverage_bp": 4667,
+    "date": "2026-08-28",
+    "display": {
+      "coverage": "47%",
+      "gaps": "1h 20m",
+      "open": "–",
+      "span": "2h 30m",
+      "summary": "Day span 07:30 to 10:00, 2 hours 30 minutes: 1 hour 10 minutes tracked, 47 percent; 1 hour 20 minutes in 2 gaps; largest 08:00 to 09:00, 1 hour; 1 gap noted.",
+      "tracked": "1h 10m"
+    },
+    "gaps": {
+      "count": 2,
+      "minutes": 80,
+      "numbered": 2
+    },
+    "quality": "ok",
+    "segments": [
+      {
+        "clock": "worked",
+        "end": "08:00",
+        "hue": "aqua",
+        "kind": "session",
+        "line": 3,
+        "minutes": 30,
+        "name": "EARLY",
+        "start": "07:30"
+      },
+      {
+        "end": "09:00",
+        "fill": "x=~0800",
+        "kind": "gap",
+        "labelled": true,
+        "minutes": 60,
+        "rank": 1,
+        "segment": "~2",
+        "start": "08:00",
+        "notes": [
+          {
+            "at": "08:00",
+            "text": "lunch",
+            "line": 12,
+            "start": "08:00",
+            "end": "08:40",
+            "minutes": 40
+          },
+          {
+            "at": "08:40",
+            "text": "school pickup",
+            "line": 13,
+            "start": "08:40",
+            "end": "09:00",
+            "minutes": 20
+          }
+        ]
+      },
+      {
+        "clock": "worked",
+        "end": "09:30",
+        "hue": "aqua",
+        "kind": "session",
+        "line": 4,
+        "minutes": 30,
+        "name": "MID",
+        "start": "09:00"
+      },
+      {
+        "end": "09:50",
+        "fill": "x=~0930",
+        "kind": "gap",
+        "labelled": true,
+        "minutes": 20,
+        "rank": 2,
+        "segment": "~4",
+        "start": "09:30"
+      },
+      {
+        "clock": "worked",
+        "end": "10:00",
+        "hue": "aqua",
+        "kind": "session",
+        "line": 5,
+        "minutes": 10,
+        "name": "LATE",
+        "start": "09:50"
+      }
+    ],
+    "span": {
+      "end": "10:00",
+      "minutes": 150,
+      "start": "07:30"
+    },
+    "state": "closed",
+    "tracked": {
+      "minutes": 70,
+      "off_clock": 0,
+      "overlap": 0,
+      "worked": 70
+    },
+    "version": 1,
+    "warnings": [],
+    "gap_notes": {
+      "noted": 1,
+      "noteworthy": 2,
+      "noted_minutes": 60,
+      "threshold_minutes": 15,
+      "display": {
+        "summary": "◦ 1 of 2 noted · 1h 00m of 1h 20m · 2 needs note"
+      },
+      "empty_count": 2
+    }
+  }
+}

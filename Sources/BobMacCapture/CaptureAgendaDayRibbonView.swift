@@ -172,6 +172,11 @@ struct CaptureAgendaDayRibbonView: View {
                     .font(.caption)
                     .foregroundStyle(.tertiary)
             }
+            if let emptyCount = ribbon.daySpan.gapNotes?.emptyCount, emptyCount > 0 {
+                Text("· \(emptyCount) needs note")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            }
         }
         .lineLimit(1)
         .fixedSize(horizontal: true, vertical: false)

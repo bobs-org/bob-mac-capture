@@ -140,6 +140,8 @@ final class CaptureAgendaDayRibbonTests: XCTestCase {
             "agenda-day-ribbon-running.json",
             "agenda-day-ribbon-open-gap.json",
             "agenda-day-ribbon-open-gap-noted.json",
+            "agenda-day-ribbon-noted.json",
+            "agenda-day-ribbon-needs-note.json",
             "agenda-day-ribbon-partial.json",
             "agenda-day-ribbon-start-now.json",
         ] {
@@ -301,6 +303,41 @@ final class CaptureAgendaDayRibbonTests: XCTestCase {
         )
         let ribbon = CaptureAgendaDayRibbon(daySpan: span, snapshotDate: "2026-08-28")
         XCTAssertEqual(ribbon.totalsText, "Gaps 1h 00m · 50% tracked")
+    }
+
+    func testNeedsNoteCountDecodesAndAppendsToTotals() throws {
+        let ribbon = try ribbonFixture("agenda-day-ribbon-needs-note.json")
+        XCTAssertEqual(ribbon.daySpan.gapNotes?.noted, 1)
+        XCTAssertEqual(ribbon.daySpan.gapNotes?.emptyCount, 2)
+        XCTAssertEqual(
+            ribbon.daySpan.gapNotes?.display.summary,
+            "◦ 1 of 2 noted · 1h 00m of 1h 20m · 2 needs note"
+        )
+        XCTAssertEqual(
+            ribbon.totalsText,
+            "Gaps 1h 20m · 47% tracked · ◦ 1 noted · 2 needs note"
+        )
+        XCTAssertTrue(
+            ribbon.compactText(now: try XCTUnwrap(ribbon.asOfDate)).contains("2 needs note")
+        )
+        // VoiceOver keeps reading Bob's sentence, which already counts
+        // noted gaps.
+        XCTAssertEqual(ribbon.accessibilityLabel, ribbon.daySpan.display.summary)
+    }
+
+    func testOlderBobWithoutEmptyCountRendersUnchanged() throws {
+        let ribbon = try ribbonFixture("agenda-day-ribbon-noted.json")
+        XCTAssertEqual(ribbon.daySpan.gapNotes?.emptyCount, 0)
+        XCTAssertEqual(ribbon.totalsText, "Gaps 1h 20m · 47% tracked · ◦ 1 noted")
+    }
+
+    func testZeroEmptyCountAddsNothingToTotals() throws {
+        let span = CaptureAgendaDaySpan(
+            gapNotes: CaptureAgendaDaySpan.GapNotes(noted: 1, emptyCount: 0),
+            display: CaptureAgendaDaySpan.Display(gaps: "1h 00m", coverage: "50%")
+        )
+        let ribbon = CaptureAgendaDayRibbon(daySpan: span, snapshotDate: "2026-08-28")
+        XCTAssertEqual(ribbon.totalsText, "Gaps 1h 00m · 50% tracked · ◦ 1 noted")
     }
 
     func testNoteSlicesFollowBobPartition() throws {
