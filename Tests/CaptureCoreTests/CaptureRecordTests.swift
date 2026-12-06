@@ -290,6 +290,9 @@ final class CaptureRecordTests: XCTestCase {
         let meta = try XCTUnwrap(response.record)
         XCTAssertEqual(meta.recordType, "restaurant")
         XCTAssertEqual(meta.field, "visited")
+        XCTAssertEqual(
+            meta.fieldDescription,
+            "The most recent day we ate here; move it forward after each visit.")
         XCTAssertEqual(meta.assistVersion, 1)
         let edit = try XCTUnwrap(meta.edit)
         XCTAssertEqual(edit.replacement, "\n- visited:: ")
@@ -385,10 +388,18 @@ final class CaptureRecordTests: XCTestCase {
         let status = try XCTUnwrap(response.candidates.first(where: { $0.key == "status" }))
         XCTAssertTrue(status.recordRequired)
         XCTAssertFalse(status.recordList)
+        XCTAssertEqual(
+            status.description, "Choose whether this place is a plan or one we enjoyed.")
         let companions = try XCTUnwrap(
             response.candidates.first(where: { $0.key == "companions" }))
         XCTAssertTrue(companions.recordList)
         XCTAssertTrue(companions.recordDefaulted)
+        XCTAssertEqual(
+            companions.description,
+            "Who we went with, as note links on top of the Kelly default.")
+        let visibility = try XCTUnwrap(
+            response.candidates.first(where: { $0.key == "visibility" }))
+        XCTAssertNil(visibility.description)
         XCTAssertNotNil(status.recordContinuation)
     }
 

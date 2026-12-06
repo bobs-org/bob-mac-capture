@@ -140,17 +140,22 @@ record:
     category:
       required: true
       suggest: true
+      description: What kind of place it is, reusing an earlier spelling so suggestions group it.
     location:
       required: true
       suggest: true
+      description: The town it's in, reusing an earlier spelling so places group together.
     companions:
       values: link
       list: true
       default: ["[[kelly]]"]
+      description: Who we went with, as note links on top of the Kelly default.
     visited:
       values: date
+      description: The most recent day we ate here; move it forward after each visit.
     url:
       values: url
+      description: The restaurant's own site or menu page, else a maps or search link.
 ---
 # Restaurants
 

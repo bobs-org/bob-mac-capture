@@ -31,7 +31,14 @@ final class CompletionRowContentTests: XCTestCase {
         XCTAssertEqual(statusContent.contextLabel, "Record field")
         XCTAssertEqual(statusContent.primaryText, "Status")
         XCTAssertEqual(statusContent.badges, ["required"])
-        XCTAssertEqual(statusContent.accessibilityHint, "Inserts this field into the record draft.")
+        XCTAssertEqual(
+            statusContent.detailText,
+            "Choose whether this place is a plan or one we enjoyed.")
+        XCTAssertEqual(
+            statusContent.accessibilityHint,
+            "Inserts this field into the record draft. "
+                + "Choose whether this place is a plan or one we enjoyed."
+        )
 
         let companions = try XCTUnwrap(response.candidates.first { $0.key == "companions" })
         let companionContent = completionRowContent(
@@ -40,6 +47,19 @@ final class CompletionRowContentTests: XCTestCase {
             query: ""
         )
         XCTAssertEqual(companionContent.badges, ["default", "list"])
+    }
+
+    func testRecordFieldRowsKeepCompactHintWhenUndescribed() throws {
+        let response = try decodeCompletionFixture("record-complete-field.json")
+        let visibility = try XCTUnwrap(response.candidates.first { $0.key == "visibility" })
+        XCTAssertNil(visibility.description)
+        let content = completionRowContent(
+            for: visibility,
+            context: "record_field",
+            query: ""
+        )
+        XCTAssertNil(content.detailText)
+        XCTAssertEqual(content.accessibilityHint, "Inserts this field into the record draft.")
     }
 
     func testRecordValueRowsUseDisplayText() throws {

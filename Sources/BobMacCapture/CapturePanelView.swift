@@ -1613,7 +1613,8 @@ struct CapturePanelView: View {
                     rowCount: fieldCount,
                     showsMoreControl: false,
                     displayScale: displayScale,
-                    changeLineCount: changeCount
+                    changeLineCount: changeCount,
+                    fieldHasDescriptions: model.recordFieldListHasDescriptions
                 ).auxiliaryHeight
             } else {
                 explicit = RecordCardHeightPolicy(
@@ -1624,7 +1625,8 @@ struct CapturePanelView: View {
                     choiceHasDescriptions: model.recordChoiceWellCandidates.contains {
                         !($0.description ?? "").isEmpty
                     },
-                    choiceHasFieldRule: !(model.recordChoiceWellFieldDescription ?? "").isEmpty
+                    choiceHasFieldRule: !(model.recordChoiceWellFieldDescription ?? "").isEmpty,
+                    fieldHasRule: !(model.recordFieldRuleDescription ?? "").isEmpty
                 ).auxiliaryHeight
             }
             return CapturePanelAuxiliaryHeight(

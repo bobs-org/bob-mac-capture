@@ -2720,6 +2720,41 @@ final class CapturePanelModel: ObservableObject {
         return completionResponse?.record?.fieldDescription
     }
 
+    /// Whether any visible field-key row carries Bob's field description.
+    /// Shared by the Record Card field list and its auxiliary-height
+    /// calculation (`decisions:mac-capture-is-a-thin-client`).
+    var recordFieldListHasDescriptions: Bool {
+        guard recordCompletionListVisible,
+            completionResponse?.context == "record_field",
+            let candidates = completionResponse?.candidates
+        else {
+            return false
+        }
+        return candidates.contains { !($0.description ?? "").isEmpty }
+    }
+
+    /// Bob's field rule for the active non-choice field, shown under the
+    /// active row even when the value response carries zero candidates
+    /// (a filtered suggestion list must not drop the rule). Gated on the
+    /// response naming the active field, not on list visibility, so the
+    /// height matches what the card paints.
+    var recordFieldRuleDescription: String? {
+        guard let presentation = recordPresentation,
+            let row = presentation.rows.first(where: {
+                $0.key == presentation.activeFieldKey
+            }),
+            row.kind != "choices",
+            let response = completionResponse,
+            response.context == "record_value",
+            (response.record?.field ?? presentation.activeFieldKey) == row.key,
+            let rule = response.record?.fieldDescription,
+            !rule.isEmpty
+        else {
+            return nil
+        }
+        return rule
+    }
+
     var recordCompletionQueryIsEmpty: Bool {
         completionQueryText().isEmpty
     }

@@ -1272,7 +1272,12 @@ public func completionRowContent(
             fieldBadges.append("list")
         }
         badges = fieldBadges
-        accessibilityHint = "Inserts this field into the record draft."
+        detailText = candidate.description
+        if let description = candidate.description, !description.isEmpty {
+            accessibilityHint = "Inserts this field into the record draft. \(description)"
+        } else {
+            accessibilityHint = "Inserts this field into the record draft."
+        }
 
     case .recordValue:
         category = .recordFieldValue

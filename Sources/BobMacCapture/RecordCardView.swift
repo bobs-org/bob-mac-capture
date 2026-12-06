@@ -17,6 +17,8 @@ extension CapturePanelLayout {
     static let recordCardChoiceRowHeight: CGFloat = 32
     static let recordCardChoiceDescribedRowHeight: CGFloat = 48
     static let recordCardChoiceFieldRuleHeight: CGFloat = 32
+    static let recordCardFieldDescribedRowHeight: CGFloat = 48
+    static let recordCardFieldRuleHeight: CGFloat = 32
     static let recordCardChoiceWellVerticalPadding: CGFloat = 6
     static let recordCardChangesMaxRows = 3
 }
@@ -32,6 +34,8 @@ struct RecordCardHeightPolicy: Equatable {
     var choiceCount: Int = 0
     var choiceHasDescriptions = false
     var choiceHasFieldRule = false
+    var fieldHasDescriptions = false
+    var fieldHasRule = false
 
     init(
         rowCount: Int,
@@ -40,7 +44,9 @@ struct RecordCardHeightPolicy: Equatable {
         changeLineCount: Int = 0,
         choiceCount: Int = 0,
         choiceHasDescriptions: Bool = false,
-        choiceHasFieldRule: Bool = false
+        choiceHasFieldRule: Bool = false,
+        fieldHasDescriptions: Bool = false,
+        fieldHasRule: Bool = false
     ) {
         self.rowCount = rowCount
         self.showsMoreControl = showsMoreControl
@@ -49,6 +55,8 @@ struct RecordCardHeightPolicy: Equatable {
         self.choiceCount = choiceCount
         self.choiceHasDescriptions = choiceHasDescriptions
         self.choiceHasFieldRule = choiceHasFieldRule
+        self.fieldHasDescriptions = fieldHasDescriptions
+        self.fieldHasRule = fieldHasRule
     }
 
     init(
@@ -57,7 +65,9 @@ struct RecordCardHeightPolicy: Equatable {
         changeLineCount: Int = 0,
         choiceCount: Int = 0,
         choiceHasDescriptions: Bool = false,
-        choiceHasFieldRule: Bool = false
+        choiceHasFieldRule: Bool = false,
+        fieldHasDescriptions: Bool = false,
+        fieldHasRule: Bool = false
     ) {
         self.init(
             rowCount: presentation.displayedRows.count,
@@ -67,7 +77,9 @@ struct RecordCardHeightPolicy: Equatable {
             changeLineCount: changeLineCount,
             choiceCount: choiceCount,
             choiceHasDescriptions: choiceHasDescriptions,
-            choiceHasFieldRule: choiceHasFieldRule
+            choiceHasFieldRule: choiceHasFieldRule,
+            fieldHasDescriptions: fieldHasDescriptions,
+            fieldHasRule: fieldHasRule
         )
     }
 
@@ -79,12 +91,22 @@ struct RecordCardHeightPolicy: Equatable {
         min(CapturePanelLayout.recordCardMinRows, clampedRows)
     }
 
+    private var fieldRowHeight: CGFloat {
+        fieldHasDescriptions
+            ? CapturePanelLayout.recordCardFieldDescribedRowHeight
+            : CapturePanelLayout.recordCardRowHeight
+    }
+
     private func listHeight(forRowCount rows: Int) -> CGFloat {
-        roundedToPixel(CapturePanelLayout.recordCardRowHeight * CGFloat(rows))
+        roundedToPixel(fieldRowHeight * CGFloat(rows))
+    }
+
+    var fieldRuleHeight: CGFloat {
+        fieldHasRule ? CapturePanelLayout.recordCardFieldRuleHeight : 0
     }
 
     var listViewportHeight: CGFloat {
-        listHeight(forRowCount: clampedRows) + choiceWellHeight
+        listHeight(forRowCount: clampedRows) + choiceWellHeight + fieldRuleHeight
     }
 
     var moreHeight: CGFloat {
@@ -129,6 +151,7 @@ struct RecordCardHeightPolicy: Equatable {
     var minimumVisibleHeight: CGFloat {
         roundedToPixel(
             chromeHeight + listHeight(forRowCount: minimumRowCount) + minimumChoiceWellHeight
+                + fieldRuleHeight
         )
     }
 
@@ -216,7 +239,10 @@ struct RecordCardView: View {
                 rowCount: fields.count,
                 showsMoreControl: false,
                 displayScale: displayScale,
-                changeLineCount: changeCount
+                changeLineCount: changeCount,
+                fieldHasDescriptions: fields.contains {
+                    !($0.description ?? "").isEmpty
+                }
             )
         }
         let choiceRows = activeChoiceCandidates
@@ -228,7 +254,8 @@ struct RecordCardView: View {
             choiceHasDescriptions: choiceRows.contains {
                 !($0.description ?? "").isEmpty
             },
-            choiceHasFieldRule: !(activeChoiceFieldDescription ?? "").isEmpty
+            choiceHasFieldRule: !(activeChoiceFieldDescription ?? "").isEmpty,
+            fieldHasRule: !(activeNonChoiceFieldDescription ?? "").isEmpty
         )
     }
 
@@ -261,6 +288,22 @@ struct RecordCardView: View {
     private var activeChoiceFieldDescription: String? {
         guard !activeChoiceCandidates.isEmpty else { return nil }
         return completion.completionResponse?.record?.fieldDescription
+    }
+
+    private var activeNonChoiceFieldDescription: String? {
+        guard let response = completion.completionResponse,
+            response.context == "record_value",
+            let row = presentation.rows.first(where: {
+                $0.key == presentation.activeFieldKey
+            }),
+            row.kind != "choices",
+            (response.record?.field ?? presentation.activeFieldKey) == row.key,
+            let rule = response.record?.fieldDescription,
+            !rule.isEmpty
+        else {
+            return nil
+        }
+        return rule
     }
 
     private var showsChoiceBreadcrumbs: Bool {
@@ -384,6 +427,10 @@ struct RecordCardView: View {
 
     private func schemaRow(_ row: CaptureRecordRow) -> some View {
         let choices = choiceCandidates(for: row)
+        let fieldRule: String? = {
+            guard row.key == presentation.activeFieldKey, row.kind != "choices" else { return nil }
+            return activeNonChoiceFieldDescription
+        }()
         return VStack(spacing: 0) {
             RecordCardRowView(
                 row: row,
@@ -415,6 +462,20 @@ struct RecordCardView: View {
                 )
                 .padding(.leading, 22)
                 .frame(height: policy.choiceWellHeight, alignment: .top)
+            } else if let fieldRule {
+                Text(fieldRule)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(
+                        maxWidth: .infinity,
+                        minHeight: CapturePanelLayout.recordCardFieldRuleHeight,
+                        alignment: .leading
+                    )
+                    .padding(.leading, 22)
+                    .help(fieldRule)
+                    .accessibilityLabel("Field rule. \(fieldRule)")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -435,18 +496,24 @@ struct RecordCardView: View {
     @ViewBuilder
     private func candidateList(_ candidates: [CaptureCompletionCandidate]) -> some View {
         let selected = completion.selectedCompletionIndex
+        let showsDescriptions = candidates.contains { !($0.description ?? "").isEmpty }
+        let rowHeight: CGFloat =
+            showsDescriptions
+            ? CapturePanelLayout.recordCardFieldDescribedRowHeight
+            : CapturePanelLayout.recordCardRowHeight
         if previewMode {
             VStack(spacing: 0) {
                 ForEach(Array(candidates.enumerated()), id: \.element.id) { index, candidate in
                     RecordCardFieldCandidateRow(
                         candidate: candidate,
                         isSelected: index == selected,
+                        showsDescription: showsDescriptions,
                         increaseContrast: increaseContrast,
                         onAccept: { acceptCandidate(candidate) }
                     )
                     .frame(
                         maxWidth: .infinity,
-                        minHeight: CapturePanelLayout.recordCardRowHeight,
+                        minHeight: rowHeight,
                         alignment: .leading
                     )
                     .id(index)
@@ -465,12 +532,13 @@ struct RecordCardView: View {
                             RecordCardFieldCandidateRow(
                                 candidate: candidate,
                                 isSelected: index == selected,
+                                showsDescription: showsDescriptions,
                                 increaseContrast: increaseContrast,
                                 onAccept: { acceptCandidate(candidate) }
                             )
                             .frame(
                                 maxWidth: .infinity,
-                                minHeight: CapturePanelLayout.recordCardRowHeight,
+                                minHeight: rowHeight,
                                 alignment: .leading
                             )
                             .id(index)
@@ -840,24 +908,30 @@ private struct RecordCardRowView: View {
                             candidate.display ?? candidate.label ?? candidate.recordValue
                             ?? candidate.replacement
                         let selected = index == selectedCandidateIndex
-                        Button(title) { onAccept(candidate) }
-                            .font(capsule ? .caption.weight(.semibold) : .caption)
-                            .padding(.horizontal, capsule ? 7 : 4)
-                            .padding(.vertical, capsule ? 3 : 1)
-                            .background(
-                                selected
-                                    ? Color.primary.opacity(increaseContrast ? 0.18 : 0.10)
-                                    : (capsule ? Color.primary.opacity(0.06) : Color.clear),
-                                in: Capsule()
-                            )
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier(
-                                "record-choice-\(candidate.recordValue ?? candidate.replacement)"
-                            )
-                            .accessibilityLabel(title)
-                            .accessibilityHint("Accepts this \(row.label) value")
-                            .accessibilityAddTraits(selected ? .isSelected : [])
-                            .id(index)
+                        let identifier =
+                            "record-choice-\(candidate.recordValue ?? candidate.replacement)"
+                        if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            EmptyView()
+                                .accessibilityHidden(true)
+                                .id(index)
+                        } else {
+                            Button(title) { onAccept(candidate) }
+                                .font(capsule ? .caption.weight(.semibold) : .caption)
+                                .padding(.horizontal, capsule ? 7 : 4)
+                                .padding(.vertical, capsule ? 3 : 1)
+                                .background(
+                                    selected
+                                        ? Color.primary.opacity(increaseContrast ? 0.18 : 0.10)
+                                        : (capsule ? Color.primary.opacity(0.06) : Color.clear),
+                                    in: Capsule()
+                                )
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier(identifier)
+                                .accessibilityLabel(title)
+                                .accessibilityHint("Accepts this \(row.label) value")
+                                .accessibilityAddTraits(selected ? .isSelected : [])
+                                .id(index)
+                        }
                     }
                 }
                 .lineLimit(1)
@@ -887,26 +961,56 @@ private struct RecordCardRowView: View {
 private struct RecordCardFieldCandidateRow: View {
     let candidate: CaptureCompletionCandidate
     let isSelected: Bool
+    var showsDescription = false
     let increaseContrast: Bool
     let onAccept: () -> Void
 
+    private var label: String {
+        candidate.label ?? candidate.key ?? candidate.replacement
+    }
+
+    private var fieldDescription: String? {
+        guard let description = candidate.description, !description.isEmpty else { return nil }
+        return description
+    }
+
+    private var accessibilityLabel: String {
+        [label, fieldDescription].compactMap { $0 }.filter { !$0.isEmpty }.joined(
+            separator: ", "
+        )
+    }
+
     var body: some View {
         Button(action: onAccept) {
-            HStack(alignment: .center, spacing: 8) {
-                Image(systemName: "list.bullet")
-                    .frame(width: 14)
-                    .accessibilityHidden(true)
-                Text(candidate.label ?? candidate.key ?? candidate.replacement)
-                    .font(.callout.weight(isSelected ? .semibold : .regular))
-                    .lineLimit(1)
-                    .frame(width: 92, alignment: .leading)
-                Text(candidate.replacement)
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(alignment: .center, spacing: 8) {
+                    Image(systemName: "list.bullet")
+                        .frame(width: 14)
+                        .accessibilityHidden(true)
+                    Text(label)
+                        .font(.callout.weight(isSelected ? .semibold : .regular))
+                        .lineLimit(1)
+                        .frame(width: 92, alignment: .leading)
+                    Text(candidate.replacement)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Spacer(minLength: 0)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if showsDescription {
+                    Text(fieldDescription ?? " ")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.leading, 22)
+                        .help(fieldDescription ?? "")
+                        .accessibilityHidden((fieldDescription ?? "").isEmpty)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
@@ -917,7 +1021,7 @@ private struct RecordCardFieldCandidateRow: View {
             isSelected ? Color.primary.opacity(increaseContrast ? 0.12 : 0.06) : Color.clear
         )
         .accessibilityIdentifier("record-field-candidate-\(candidate.key ?? candidate.replacement)")
-        .accessibilityLabel(candidate.label ?? candidate.key ?? candidate.replacement)
+        .accessibilityLabel(accessibilityLabel)
         .accessibilityHint("Inserts this field")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }

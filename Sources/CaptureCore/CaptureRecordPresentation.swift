@@ -424,7 +424,7 @@ public struct CaptureRecordCompletionMeta: Codable, Equatable, Sendable {
     public let label: String
     public let emoji: String?
     public let field: String?
-    /// Bob's optional how-to-choose rule for the active field. Older Bob omits it.
+    /// Bob's field description for the active field. Older Bob omits it.
     public let fieldDescription: String?
     public let title: String?
     public let assistVersion: Int?

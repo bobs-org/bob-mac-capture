@@ -70,6 +70,8 @@ final class CaptureRecordCardDesignTests: XCTestCase {
         XCTAssertEqual(CapturePanelLayout.recordCardChangesHeaderHeight, 16)
         XCTAssertEqual(CapturePanelLayout.recordCardChangeRowHeight, 18)
         XCTAssertEqual(CapturePanelLayout.recordCardChangesMoreHeight, 16)
+        XCTAssertEqual(CapturePanelLayout.recordCardFieldDescribedRowHeight, 48)
+        XCTAssertEqual(CapturePanelLayout.recordCardFieldRuleHeight, 32)
         XCTAssertEqual(CapturePanelLayout.recordCardChangesMaxRows, 3)
         XCTAssertEqual(CapturePanelLayout.panelMinimumContentWidth, 620)
         XCTAssertEqual(CapturePanelLayout.panelInitialContentWidth, 760)
@@ -273,14 +275,48 @@ final class CaptureRecordCardDesignTests: XCTestCase {
     func testRecordCardHeightPolicyUsesFieldCandidateCount() throws {
         let fields = try decodeComplete("record-complete-field.json")
         XCTAssertEqual(fields.candidates.count, 8)
+        let described = fields.candidates.contains { !($0.description ?? "").isEmpty }
+        XCTAssertTrue(described, "field fixture carries Bob's field descriptions")
         let policy = RecordCardHeightPolicy(
+            rowCount: fields.candidates.count,
+            showsMoreControl: false,
+            displayScale: 1,
+            fieldHasDescriptions: described
+        )
+        XCTAssertFalse(policy.showsMoreControl)
+        XCTAssertEqual(policy.clampedRows, 8)
+        // Fixed two-line geometry while any candidate is described.
+        XCTAssertEqual(policy.listViewportHeight, 384)
+        XCTAssertEqual(policy.idealHeight, 476)
+        XCTAssertEqual(policy.minimumVisibleHeight, 236)
+
+        let compact = RecordCardHeightPolicy(
             rowCount: fields.candidates.count,
             showsMoreControl: false,
             displayScale: 1
         )
-        XCTAssertFalse(policy.showsMoreControl)
-        XCTAssertEqual(policy.clampedRows, 8)
-        XCTAssertEqual(policy.listViewportHeight, 256)
+        XCTAssertEqual(compact.listViewportHeight, 256)
+    }
+
+    func testRecordCardHeightPolicyAddsFieldRuleUnderActiveNonChoiceField() {
+        let base = RecordCardHeightPolicy(
+            rowCount: 4,
+            showsMoreControl: false,
+            displayScale: 1
+        )
+        XCTAssertEqual(base.fieldRuleHeight, 0)
+        XCTAssertEqual(base.listViewportHeight, 128)
+
+        let ruled = RecordCardHeightPolicy(
+            rowCount: 4,
+            showsMoreControl: false,
+            displayScale: 1,
+            fieldHasRule: true
+        )
+        XCTAssertEqual(ruled.fieldRuleHeight, 32)
+        XCTAssertEqual(ruled.listViewportHeight, 160)
+        XCTAssertEqual(ruled.idealHeight, base.idealHeight + 32)
+        XCTAssertEqual(ruled.minimumVisibleHeight, base.minimumVisibleHeight + 32)
     }
 
     func testRecordCardHeightPolicyIncludesChoiceWellAndKeepsThreeChoiceRows() {
@@ -450,6 +486,39 @@ final class CaptureRecordCardDesignTests: XCTestCase {
         try RenderFixtureWriter.write(
             fieldCard,
             name: "capture-record-card-fields",
+            width: 760,
+            appearance: .darkAqua
+        )
+
+        let visitedParse = try decodeParse("record-parse-optional-caret.json")
+        let visitedPresentation = try XCTUnwrap(
+            CaptureRecordPresentation.make(
+                parse: visitedParse,
+                cursor: visitedParse.input.utf8.count
+            )
+        )
+        let visitedCompletion = try decodeComplete("record-complete-optional-caret.json")
+        let visitedModel = CapturePanelModel()
+        visitedModel.installRecordCardForPreviews(
+            presentation: visitedPresentation,
+            parse: visitedParse,
+            completion: visitedCompletion
+        )
+        let visitedCard = RecordCardView(
+            model: visitedModel,
+            presentation: visitedPresentation,
+            previewMode: true
+        )
+        .padding(18)
+        try RenderFixtureWriter.write(
+            visitedCard,
+            name: "capture-record-card-field-rule",
+            width: 760,
+            appearance: .aqua
+        )
+        try RenderFixtureWriter.write(
+            visitedCard,
+            name: "capture-record-card-field-rule",
             width: 760,
             appearance: .darkAqua
         )
