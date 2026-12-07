@@ -196,7 +196,9 @@ public struct RefsPanelView: View {
             }
         } else {
             Group {
-                if model.todayLinkCard != nil {
+                if model.reparentCard != nil {
+                    reparentCard
+                } else if model.todayLinkCard != nil {
                     todayLinkCard
                 } else if model.renameCard != nil {
                     renameCard
@@ -212,7 +214,8 @@ public struct RefsPanelView: View {
             .animation(
                 copyCardAnimation,
                 value: model.copyCard != nil || model.renameCard != nil
-                    || model.todayLinkCard != nil || model.pendingHighlightsCopy != nil
+                    || model.todayLinkCard != nil || model.reparentCard != nil
+                    || model.pendingHighlightsCopy != nil
             )
         }
     }
@@ -226,7 +229,9 @@ public struct RefsPanelView: View {
     @ViewBuilder
     private func inspector(layout: RefsInspectorLayout) -> some View {
         Group {
-            if model.todayLinkCard != nil {
+            if model.reparentCard != nil {
+                readableCard(reparentCard, layout: layout)
+            } else if model.todayLinkCard != nil {
                 readableCard(todayLinkCard, layout: layout)
             } else if model.renameCard != nil {
                 readableCard(renameCard, layout: layout)
@@ -272,13 +277,14 @@ public struct RefsPanelView: View {
         .animation(
             copyCardAnimation,
             value: model.copyCard != nil || model.renameCard != nil
-                || model.todayLinkCard != nil || model.pendingHighlightsCopy != nil
+                || model.todayLinkCard != nil || model.reparentCard != nil
+                || model.pendingHighlightsCopy != nil
         )
     }
 
-    /// Constrains the Copy, Rename, and Today Link cards to the same
-    /// readable content column as the wide inspector (max 720,
-    /// centered), so nothing stretches edge to edge on large
+    /// Constrains the Copy, Rename, Today Link, and Change Parent cards
+    /// to the same readable content column as the wide inspector (max
+    /// 720, centered), so nothing stretches edge to edge on large
     /// displays. Compact keeps today's full-column cards.
     @ViewBuilder
     private func readableCard<Content: View>(
@@ -351,6 +357,22 @@ public struct RefsPanelView: View {
                     onRowTap: { model.todayLinkRowTapped($0) }
                 )
                 .id(model.todayLinkCardGeneration)
+                .transition(copyCardTransition)
+            }
+        }
+    }
+
+    private var reparentCard: some View {
+        Group {
+            if let card = model.reparentCard {
+                RefsChangeParentCardView(
+                    card: card,
+                    focusSequence: model.reparentCardGeneration,
+                    previewMode: previewMode,
+                    onQueryChange: { model.editReparentQuery($0) },
+                    onRowTap: { model.reparentRowTapped($0) }
+                )
+                .id(model.reparentCardGeneration)
                 .transition(copyCardTransition)
             }
         }

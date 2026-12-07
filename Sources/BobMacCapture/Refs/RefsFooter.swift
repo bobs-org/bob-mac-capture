@@ -28,7 +28,9 @@ struct RefsFooter: View {
 
     private var hints: some View {
         Group {
-            if let card = model.todayLinkCard {
+            if model.reparentCard != nil {
+                Text(RefsReparentPresentation.cardHints)
+            } else if let card = model.todayLinkCard {
                 Text(RefsTodayLinkPresentation.hints(query: card.query))
             } else if model.copyCard != nil || model.pendingHighlightsCopy != nil {
                 Text("Copy — press a key")
@@ -151,6 +153,27 @@ struct RefsFooter: View {
         ) == .updated
     }
 
+    /// Whether the Change Parent status shows: only when set and no
+    /// higher-priority state (scanning, refresh failure, scan notice)
+    /// is active. Pure so tests pin the precedence without building
+    /// the view.
+    static func showsReparentStatus(
+        reparentStatus: String?,
+        isScanning: Bool,
+        refreshFailed: Bool,
+        hasScanNotice: Bool
+    ) -> Bool {
+        guard reparentStatus != nil else {
+            return false
+        }
+        return statusPriority(
+            isScanning: isScanning,
+            refreshFailed: refreshFailed,
+            hasScanNotice: hasScanNotice,
+            refreshing: false
+        ) == .updated
+    }
+
     static func statusPriority(
         isScanning: Bool,
         refreshFailed: Bool,
@@ -181,6 +204,14 @@ struct RefsFooter: View {
                 hasScanNotice: hasScanFooter
             ), let renameStatus = model.renameStatus {
                 Text(renameStatus)
+                    .foregroundStyle(.secondary)
+            } else if Self.showsReparentStatus(
+                reparentStatus: model.reparentFooterStatus,
+                isScanning: model.isScanning,
+                refreshFailed: isRefreshFailed,
+                hasScanNotice: hasScanFooter
+            ), let reparentStatus = model.reparentFooterStatus {
+                Text(reparentStatus)
                     .foregroundStyle(.secondary)
             } else {
                 switch Self.statusPriority(
@@ -249,6 +280,9 @@ struct RefsFooter: View {
         }
         if let renameStatus = model.renameStatus {
             return "rename-\(renameStatus)"
+        }
+        if let reparentStatus = model.reparentFooterStatus {
+            return "reparent-\(reparentStatus)"
         }
         return "refresh-\(String(describing: model.refreshState))"
     }

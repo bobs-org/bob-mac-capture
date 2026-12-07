@@ -232,26 +232,26 @@ defines flags, refusals, and vectors.
 
 ## Timeouts and guards
 
-Every `bob` call times out in 20 seconds; quit cancels outstanding calls.
+Most `bob` calls time out in 20 seconds; quit cancels outstanding calls.
 
 Known guard refusals retry once per executable: `--refuse-override`,
 `ref scan -a` / `--attended`, and `-p` retry without the rejected flag
 on exit 2.
 `--require-pull-in-choice` and `--require-inbox-route-choice` require support
 in the matching preview and never retry. Other failures never retry; offer keys
-come only from matching previews or write-free refusals.
+need a matching preview or write-free refusal.
 
 `--template-origin` requires that executable's successful template-list; see [Saved templates](saved-templates.md).
 
 ## Required commands
 
-Required commands must exist; otherwise their feature hides or Bob refuses:
+Required commands must exist, or their feature hides or refuses:
 
 - `capture-parse --format json` (spans, needs, replacements, ranges, `cursor_after`; records add `record`)
 - `capture-complete --all-tasks [--open-first] [--closed-tasks] [--next-missing-field] [--record-field KEY] --cursor BYTE --format json` (candidates; records add `record` and `continuation`)
 - `capture-rewrite --cursor BYTE --format json` (marker and separator rewrites, relation-label attachment, sigil aliases including item-start `.`/`\` → `@`/`#`, spaced `.` → `@`/`&`, `;` → `:`/`*`, template start)
 - `capture --dry-run [--no-clip] --format json` (live preview; `--no-clip` omitted unless the accepted parse has a `%c` span) and `capture --format json` (submit)
-- `capture-pomodoros --format json --tasks` (agenda, counts, landing, `max_task_link_count`); plain `capture-pomodoros` reports the bound and supplies the running count for older-bob fallback
+- `capture-pomodoros --format json --tasks` (agenda, counts, landing, `max_task_link_count`); plain `capture-pomodoros` reports the bound and running count on older Bob
 - `capture-task-id` / `capture-pomodoro-name` (Add block ID / Name Pomodoro prompts)
 - `capture-targets` (route list), `capture-templates list` / `save` (template shelf)
 - `ref list -R all -A -f json` (Refs snapshot, schema 1; add `-g` while any row lacks an `added` date or git instant)
@@ -267,12 +267,13 @@ See [Bob Refs](refs.md).
 
 Optional commands stay hidden when absent:
 
-- `capture-related --format json -- DRAFT` (settled similar-task matches and draft anchors, schema 1)
+- `capture-related --format json -- DRAFT` (settled matches and draft anchors, schema 1)
 - `gcal note` JSON: list/show/preview/save/clear; [Event notes](event-notes.md)
 - [Gap Notes](gap-notes.md)
 - `walks --format json` (s/w/b title-row attention, schema 1)
 - `bob snooze -f json`; `bob snooze add <route:block-id> +15m -f json`.
 - Wake uses latest-only `last-wake.json`, Darwin `org.bobs.bob.snooze.woken`, and a live `notifier.json` claim: `auto` selects `mac_capture` or desktop fallback; older Bob stays on desktop. See [Wake notice protocol](snooze-wake-notices.md).
+- `bob __catalog --protocol 1` (the `ref-reparent` entry gates Change Parent) and `bob ref reparent` (`-d` preview, `-o` apply, 120 s); `undo.argv` feeds ⌘Z move-back
 
 ## Optional fields
 
@@ -285,7 +286,7 @@ Absent fields decode tolerantly; affected UI stays hidden:
 - `task_type` completion context, top-level `subject` (`new`/`existing`), candidate `current` / `inherited` / `effect` / `refused` / `lead`
 - `task_theme.action` `kept`, `type_relocation` (`outcome`, `from`, `to`)
 - `configured` on theme refs and `themes list` rows, `configured_themes`, `hue_source`, and `theme_not_configured` warnings on capture and `capture-pomodoro-name`
-- `ref` with `ref.parent`, `ref_parent`, `project_name_aliases`
+- `ref` with `ref.parent`, `ref_parent`, `project_name_aliases`, Change Parent target `parent` (ordering only)
 - Refs list fields `blocked`, `task`, `added_at`; snapshot cache key `git_added_at`; copy-card `marker_id`
 - Scan report fields `generated_at`, `summary.held`, `held[]`, `notes[].marker_write` (`mode`, `editor_saved_first`, `status.from`/`to`)
 - `block_id` object, `picker` descriptor, `parent_replacement`, Parent Task continuation metadata, `pomodoro_start_name` context
@@ -296,7 +297,7 @@ Absent fields decode tolerantly; affected UI stays hidden:
 - `mail_close` on success
 - `notebook` summary (`route`, `title`, `breadcrumb`, `section`, `section_action`, `block_id`, `parent_block_id`); target/completion notebook display metadata
 - `place_menu` chrome; notebook section candidates (`group`, `detail`, `refused`, `consequence`, `creates`, `cursor_after`); span `notebook` / `section_action` / `title`
-- `relation_grammar`, relation-label `relation` token metadata and `owner`, `relation_updates`, `linked_from_line_updates`, `minted_relation_block_ids`, `mirror_skipped`, relation-label `count` / `typed`
+- `relation_grammar`, relation-label `relation` metadata and `owner`, `relation_updates`, `linked_from_line_updates`, `minted_relation_block_ids`, `mirror_skipped`, relation-label `count` / `typed`
 - dependency/plain-link ties: `dependency_tie` (+ deprecated `also_prerequisite`), `plain_link`, `subsumed_by`, per-item `absorbed_plain_links[]`, `dependency_and_plain_link` refusal
 - relation vocabulary: label `key` / `inverse` / `hide_replacement` / `existing` / `hidden`, `hidden_count`, `one_off`, `bob relations list` / `hide` / `unhide`, `relation_label_hides[]`, structured capture warnings, `bob relations rename` preview/write with counts, `label_range` / `hidden` on `relations[]`
 - Past fields: segment/pin, windows/cut, candidate bounds/repair, stale refusal
@@ -307,8 +308,8 @@ Absent fields decode tolerantly; affected UI stays hidden:
 
 | Feature or field | Expectation | When absent | Reader action |
 | --- | --- | --- | --- |
-| `@@route` declaration | Unmarked items route to the declaration; items retain their own route overrides | Ordinary draft capture; bare markers report Bob's local error or an empty list | Upgrade `bob` for declarations |
-| `capture-rewrite`, `switch_block_id_separator`, `attach_relation_label`, `expand_sigil_alias`, `toggle_relation_direction` | Rewrites markers, relations, `.` → `@`/`&` and `\` → `#`, `;` → `:`/`*`, Parent Task commas, and `x`/`s` outcomes | Older Bob leaves `.`/`,`/`\` literal; old apps lack fast modifier escapes/restores | Upgrade `bob` |
+| `@@route` declaration | Unmarked items route to the declaration; marked items keep overrides | Ordinary draft capture; bare markers report Bob's local error or an empty list | Upgrade `bob` for declarations |
+| `capture-rewrite`, `switch_block_id_separator`, `attach_relation_label`, `expand_sigil_alias`, `toggle_relation_direction` | Rewrites markers, relations, `.` → `@`/`&` and `\` → `#`, `;` → `:`/`*`, Parent Task commas, and `x`/`s` outcomes | Older Bob leaves `.`/`,`/`\` literal; old apps lack fast escapes/restores | Upgrade `bob` |
 | `project_note` span modifier, `project_note_separator` and `project_note_offer_marker` spans, the `@` seal | Chip behind the sealed marker (brown name/seal; green `:`/`@` on offers) | Older Bob omits the modifier; an older app shows a yellow seal and neutral separator, without wash | Upgrade `bob` for the chip; upgrade the app to paint it |
 | `capture-complete --all-tasks` | Full candidate lists | Empty list or local error | Upgrade `bob` |
 | `--open-first` on dependencies, relations, wikilinks | Open rows first; load closed on no match | Older Bob retries without the flag, showing all rows | Upgrade Bob for speed |
@@ -318,35 +319,35 @@ Absent fields decode tolerantly; affected UI stays hidden:
 | `note_goto` context, `note_goto` object (`vault_root`, `listed`, `archived`), and `note_goto` picker descriptor | Go To Notes catalog, grouped rows, Archive scope, and Bob-authored `//` peel range | No Notes picker; `/` stays Go To · Tasks, which asks for an updated Bob when the slash continuation is missing | Upgrade `bob` |
 | `task_goto` picker descriptor with `/` continuation | Empty-filter `/` opens Go To Notes | Slash is consumed and the picker says **Update bob to search notes** | Upgrade `bob` |
 | `picker` descriptor, `parent_replacement`, Parent Task continuation metadata | Vault-wide `+` picks, ID-less splice, comma alias, and accept-and-continue | Inline list only; comma filters and Shift-Return stays consumed | Upgrade `bob` |
-| `pomodoro_name` completion | `#` completion after resolved markers | No rows until `bob` is upgraded | Upgrade `bob` |
-| `creates_pomodoro` | Explicit Create row | Captures without the explicit row (decoded false) | Upgrade `bob` to see it |
+| `pomodoro_name` completion | `#` completion after resolved markers | No rows on older Bob | Upgrade `bob` |
+| `creates_pomodoro` | Explicit Create row | Captures without the explicit row | Upgrade `bob` to see it |
 | `pomodoro_start` / `pomodoro_adjust` / `pomodoro_shift` | Session, adjust, and shift rows | Omitted rows; malformed suffixes surface `bob`'s diagnostic | Upgrade `bob` for `=` / `+N` / `++N` |
 | `pomodoro_close` with `log` entries | Close card with typed Work Log | Standard card; no close preview | Upgrade `bob` before `x` |
-| `pomodoro_close.closed_name`, `next_pomodoro.shed` | Close card names the narrowed closed session and the types shed from its continuation | Older Bob omits these details | Upgrade `bob` for merged-session close names |
+| `pomodoro_close.closed_name`, `next_pomodoro.shed` | Close card names the narrowed session and its shed types | Older Bob omits these details | Upgrade `bob` for merged-session close names |
 | `toggle_behavior` | Ensure Next vs Set Next / Open labels | Two-way labels; status and relocation still exact | Upgrade `bob` for exact labels |
 | `plan_budget`, `role` | TODAY badge and link-cap warnings | Destination row only (`-> NAME`) | Upgrade `bob` for the TODAY badge |
 | `added_theme_refs`, span/entry/row `themes` | Pill and swatch tints in the editor, agenda, previews, and Refs Today | Plain names; neutral pills only where a budget exists | Upgrade `bob` for theme tints |
-| `configured`, `configured_themes`, `hue_source` `config`/`unconfigured` | Dashed unconfigured pills, Name-it chips from the vocabulary, `theme_not_configured` captions | Today's pills; Name-it shows Recent as before; no unconfigured warning | Upgrade `bob` for configured themes |
-| structured `theme_not_configured` warning | Orange caption with the unconfigured pill in every settled preview and in Name-it | Absent; start/close cards still show other warning strings | Upgrade `bob` for the warning |
+| `configured`, `configured_themes`, `hue_source` `config`/`unconfigured` | Dashed unconfigured pills, Name-it chips from the vocabulary, `theme_not_configured` captions | Today's pills; no unconfigured warning | Upgrade `bob` for configured themes |
+| structured `theme_not_configured` warning | Orange caption with the unconfigured pill in every settled preview and in Name-it | Absent; other warning strings remain | Upgrade `bob` for the warning |
 | `theme_suggestion` on `capture-complete` (`pomodoro_name`), `suggested` + `suggestion_label` on candidates | Suggested row preselected with `Suggested · <reason>` secondary, `Suggested` header on a suggested create row, reason in accessibility label | First row selected; no reason shown | Upgrade `bob` for suggestions |
 | `task_theme` on `capture --format json` items | `type → X · <inherited>` / `type cleared · <inherited>` / `type X · <source>` (`kept`) line in new-task, link, toggle, and relationship previews, VoiceOver summaries, and notifications (`type FIX` on set/kept) | No type line | Upgrade `bob` for type writes |
 | `type_relocation` on `capture --format json` items | Ledger line (`BUILD → FIX · running entry renamed`, `moved under FIX`, …) beside the type row | No ledger line | Upgrade `bob` for typed relocation |
 | `task_type` completion context, `subject`, candidate `current` / `inherited` / `effect` / `refused` / optional `lead` | Compact type menu with header, consequence footer, Ctrl+D hide/show, refused typed rows as no-ops; `lead` adds a hint, footer, VoiceOver, and typing (`#f` → `#fix Fix ▌`) | No type menu; older responses omit `lead` | Upgrade `bob` for `#` completion and leads |
 | `auto_apply` (`index`, `peel`, `overtype`), candidate `accelerator` | One key applies row `index`; a `task_type` lead uses a second undo step. Backspace / ⌘Z peel lead, then marker | No expansion | Upgrade `bob` for type expansion |
 | Grammar 26 `notebook_section_bullet`, notebook `section` completion, `place_menu` | Notebook section menus for glued `@route#` and first-level bullets, using Bob's chrome | Older Bob: ordinary section completion and the legacy drawer menu | Upgrade `bob` for notebook section menus |
-| `grammar` ≥ 5 on `capture-parse` | Capture with whole-item `=/` split and `=*` merge syntax, along with earlier capture grammar | Capture disabled; "Update bob to use Pomodoro split and merge syntax"; the draft stays | Upgrade `bob` for split and merge |
+| `grammar` ≥ 5 on `capture-parse` | Capture with whole-item `=/` split and `=*` merge syntax | Capture disabled; "Update bob to use Pomodoro split and merge syntax"; the draft stays | Upgrade `bob` for split and merge |
 | `grammar` 12 / 14, `pomodoro_past` / `pomodoro_past_segment`, `--expect-past-windows` / `pomodoro_past_windows_changed` | Past stacks/windows/trims; segment picker/card; stale preview refresh | Older Bob omits past cards and the stale guard | Upgrade `bob` for past segments |
 | `pomodoro_split` / `pomodoro_merge` spans, modes, and summaries | Split/merge previews show before/after names, created/absorbed entries, and destination | Older Bob omits previews; these tokens do not parse | Upgrade `bob` for split and merge |
 | `source_role`, `absorbed[].role`, and `explicit` on `pomodoro_merge` | Implied-pick **Current** / **Next** capsules and the `Same as` caption | Older bob omits them and the card renders as before | Upgrade `bob` for implied-merge captions |
 | `pomodoro_split_type` / `pomodoro_merge_dest` needs and completion contexts | Bob's candidates drive the type and destination pickers | No picker rows; the incomplete draft stays visible | Upgrade `bob` for split and merge pickers |
-| `drawer` completion context, `target`, candidate `group` / `detail` / `entry_count` / `note_count` / `last_seen` / `creates` / `refused` / `consequence` | New drawer in This task/Recent groups; Bob's counts; refused rows dim and no-op on Return; selected-row consequence footer | Older Bob lacks the context (requires grammar 5); without `detail`, hide counts; without `consequence`, keep the key hint | Upgrade `bob` for the full menu |
-| `req: {depth, state}` on preview block lines and agenda `items[].lines[]` | One teal requirement mark from Bob's state; indentation carries depth | Missing or malformed objects use ordinary rendering; unknown state strings use pending | Upgrade `bob` for requirement marks |
-| `drawer` object and preview annotation | Capsule, summaries, `tray` keep titles | Older Bob omits them | Upgrade `bob` for drawers |
+| `drawer` completion context, `target`, candidate `group` / `detail` / `entry_count` / `note_count` / `last_seen` / `creates` / `refused` / `consequence` | New drawer in This task/Recent groups; Bob's counts; refused rows dim, no-op on Return; selected-row consequence footer | Older Bob lacks the context (requires grammar 5); without `detail`, hide counts; without `consequence`, keep the key hint | Upgrade `bob` for the full menu |
+| `req: {depth, state}` on preview block lines and agenda `items[].lines[]` | One teal requirement mark from Bob's state; indentation carries depth | Missing or malformed objects render ordinarily; unknown states use pending | Upgrade `bob` for requirement marks |
+| `drawer` object and preview annotation | Capsule, summaries, and `tray` titles | Older Bob omits them | Upgrade `bob` for drawers |
 | Grammar 30 spans, `expand_drawer_marker` | Semibold titles, dim delimiters, true-case writes | Older Bob uses ALL-CAPS | Upgrade `bob` for true-case drawers |
-| `directive` completion, `initial_selection: none`, additive `group`/`kind`/`continuation`, span `fresh`, `snooze` context | `%` menu with Bob's copy; Item/Task headers and kind tints; `%z` time rows | Older bob: no `%` menu, or a flat teal list without groups | Upgrade `bob` |
-| `block_id.owner_line`, `block_id.splice` on `project_task_block_id` | Accepted nested-line IDs land on the owning task line; caret returns to the typing point; card names the owner | Uses the typing-line `replacement` range, as before | Upgrade `bob` for nested-line prompts |
+| `directive` completion, `initial_selection: none`, additive `group`/`kind`/`continuation`, span `fresh`, `snooze` context | `%` menu with Bob's copy; Item/Task headers and kind tints; `%z` time rows | Older bob: no `%` menu, or a flat teal list | Upgrade `bob` |
+| `block_id.owner_line`, `block_id.splice` on `project_task_block_id` | Accepted nested-line IDs land on the owning task line; caret returns to the typing point; card names the owner | Uses the typing-line `replacement` range | Upgrade `bob` for nested-line prompts |
 | `list` object on `capture` results and `capture-parse` items | One capsule per list (`3 tasks → dev.md`) with the list's results stacked beneath it | Results stack with dividers and no capsule | Upgrade `bob` for list capsules |
-| `list_item` need | A lone header over no bullets shows a calm hint, and the newline key starts the first bullet | An older bob never reports it (a lone header is a literal inbox task there), so the newline key inserts a bare newline | Upgrade `bob` for lists |
+| `list_item` need | A lone header over no bullets shows a calm hint, and the newline key starts the first bullet | An older bob never reports it, so the newline key inserts a bare newline | Upgrade `bob` for lists |
 | `type` on `pomodoro_link_destination` | ` · <label>` suffix on the ledger and day-file destination rows (`Linked under CHORE · default type`) | Destination rows without the label | Upgrade `bob` for typed placement |
 | `merged` on `pomodoro_link_destination` | Link preview reports the added type and merged destination (`merged FIX into BUGS + FIX`) | No merge row | Upgrade `bob` for merged landing details |
 | `theme_suggestion` on `ref today`, `suggested` + `suggestion_label` on rows | Suggested row preselected with reason in `rowMeta`; synthetic `New X Pomodoro` row first when `create`; Return on a suggested non-default row sends its entry | Default row selected; Return sends `.automatic`; no synthetic row | Upgrade `bob` for suggestions |
@@ -362,6 +363,7 @@ Absent fields decode tolerantly; affected UI stays hidden:
 | Scan `generated_at`, `summary.held`, `held[]`, `notes[].marker_write` | Open-PDF footer clauses, busy banner, grouped notifications | Decoded empty; scan still lists created notes | Upgrade `bob` for coordinated PDF writes |
 | `ref show` | Hydrated inspector notes, tasks, outline | Basic inspector plus dim "Notes unavailable" | Upgrade `bob` for notes |
 | `ref rename` | Rename card writes through `bob` | Card stays open with `bob`'s refusal | Upgrade `bob` for rename |
+| `ref reparent` | Change Parent card | Hidden on old Bob | Upgrade `bob` |
 | `vault-sync -q` | Background Refs pull | Pull failure is logged only; list stays | Upgrade `bob` for pull |
 | `marker_id` | Copy-card `I` row | `I` asks for a newer `bob`; other copy rows still work | Upgrade `bob` for marker IDs |
 | `open_notes` | Control-Return lands on captured lines | Tabs open without landing | Upgrade `bob`; needs plugin 2.44.1+ |

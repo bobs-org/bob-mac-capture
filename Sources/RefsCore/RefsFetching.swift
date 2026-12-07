@@ -134,6 +134,10 @@ public extension RefsFetching {
         .unsupported
     }
 
+    /// Identifies the Bob executable behind this fetcher for move-back
+    /// scope checks. Fakes report nil unless a test sets an identity.
+    var executableIdentity: String? { nil }
+
     func reparent(
         notePath: String, route: String, dryRun: Bool
     ) async throws -> RefsReparentResponse {
@@ -340,6 +344,9 @@ public final class BobRefsFetcher: RefsFetching, @unchecked Sendable {
     public static let reparentPreviewLane = "refs-reparent-preview"
     public static let reparentLane = "refs-reparent"
     public static let reparentCapabilityLane = "refs-reparent-capability"
+
+    /// The executable behind `client`, for move-back scope checks.
+    public var executableIdentity: String? { client.identityToken }
 
     /// One bounded mutation: Bob's own catalog budget for `ref reparent`.
     public static let reparentTimeout: TimeInterval = 120

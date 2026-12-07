@@ -1455,6 +1455,19 @@ final class FakeRefsFetcher: RefsFetching, @unchecked Sendable {
     private(set) var renameCalls: [(notePath: String, name: String)] = []
     private(set) var todayLinkCalls:
         [(notePath: String, selector: RefsTodayLinkSelector, dryRun: Bool)] = []
+    var reparentCapabilityValue: RefsReparentCapability = .unsupported
+    private(set) var reparentCapabilityCalls = 0
+    private(set) var reparentCalls: [(notePath: String, route: String, dryRun: Bool)] = []
+    var reparentHandler:
+        (@Sendable (String, String, Bool) async throws -> RefsReparentResponse)?
+    var reparentResponse = RefsReparentResponse()
+    var reparentError: Error?
+    var reparentDelayNanoseconds: UInt64 = 0
+    private(set) var moveBackCommands: [[String]] = []
+    var moveBackResponse = RefsReparentResponse()
+    var moveBackError: Error?
+    var moveBackDelayNanoseconds: UInt64 = 0
+    var executableIdentity: String?
     var showError: Error?
     var renameError: Error?
     var renameResponse = RefsRenameResponse()
@@ -1532,6 +1545,34 @@ final class FakeRefsFetcher: RefsFetching, @unchecked Sendable {
         if let pullError {
             throw pullError
         }
+    }
+
+    func reparentCapability(recheck: Bool) async -> RefsReparentCapability {
+        lock.withLock { reparentCapabilityCalls += 1 }
+        return reparentCapabilityValue
+    }
+
+    func reparent(
+        notePath: String, route: String, dryRun: Bool
+    ) async throws -> RefsReparentResponse {
+        lock.withLock { reparentCalls.append((notePath, route, dryRun)) }
+        if reparentDelayNanoseconds > 0 {
+            try await Task.sleep(nanoseconds: reparentDelayNanoseconds)
+        }
+        if let handler = lock.withLock({ reparentHandler }) {
+            return try await handler(notePath, route, dryRun)
+        }
+        if let reparentError { throw reparentError }
+        return lock.withLock { reparentResponse }
+    }
+
+    func moveBack(_ command: RefsReparentMoveBackCommand) async throws -> RefsReparentResponse {
+        lock.withLock { moveBackCommands.append(command.arguments) }
+        if moveBackDelayNanoseconds > 0 {
+            try await Task.sleep(nanoseconds: moveBackDelayNanoseconds)
+        }
+        if let moveBackError { throw moveBackError }
+        return lock.withLock { moveBackResponse }
     }
 
     func linkToToday(

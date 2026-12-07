@@ -8,6 +8,8 @@ import SwiftUI
 /// into SwiftUI.
 let refsFilterFieldAccessibilityIdentifier = "org.bobs.bob-mac-capture.refs-filter"
 let refsRenameFieldAccessibilityIdentifier = "org.bobs.bob-mac-capture.refs-rename-stem"
+let refsChangeParentFieldAccessibilityIdentifier =
+    "org.bobs.bob-mac-capture.refs-change-parent-filter"
 
 /// The borderless non-activating glass panel. `canBecomeKey` is true so
 /// the search field takes keystrokes; `canBecomeMain` stays false so
@@ -82,6 +84,9 @@ public final class RefsPanelController: NSObject {
         }
         model.todayLinkCompletion = { [weak self] toast, title in
             self?.todayLinkSucceeded(toast, title: title)
+        }
+        model.reparentCompletion = { [weak self] status, hint, hasMoveBack in
+            self?.reparentSucceeded(status: status, hint: hint, hasMoveBack: hasMoveBack)
         }
         model.panelIsVisible = { [weak self] in self?.isVisible == true }
         inspectorScrollCancellable = model.inspectorScrolls.sink { [weak self] direction in
@@ -221,6 +226,18 @@ public final class RefsPanelController: NSObject {
         )
     }
 
+    private func reparentSucceeded(status: String, hint: String?, hasMoveBack: Bool) {
+        guard let panel, panel.isVisible else { return }
+        glassToast.show(
+            title: status,
+            value: hint ?? "",
+            detail: hasMoveBack ? "⌘Z move back" : "Esc dismisses",
+            style: hasMoveBack ? .moved : .already,
+            holdDuration: RefsTodayLinkPresentation.toastHoldDuration,
+            aboveFooterOf: panel.frame
+        )
+    }
+
     private func tabCloseSucceeded(_ toast: RefsTabCloseToast) {
         if toast.isLast {
             let formerFrame = panel?.frame ?? .zero
@@ -285,6 +302,12 @@ public final class RefsPanelController: NSObject {
                     item.isEnabled = false
                 }
                 if action == .linkToday, model.isRenaming || model.isLinkingToday {
+                    item.isEnabled = false
+                }
+                if action == .changeParent,
+                    model.isRenaming || model.isLinkingToday || model.isReparenting
+                        || model.isMoveBackRunning
+                {
                     item.isEnabled = false
                 }
                 menu.addItem(item)
@@ -438,7 +461,9 @@ public final class RefsPanelController: NSObject {
         // belongs to the text system. A repeat is consumed without
         // switching so a held key never ping-pongs.
         if RefsKeyRouter.isPanelSwitch(keyCode: event.keyCode, modifiers: event.modifierFlags) {
-            if markedTextInFilterField() || markedTextInRenameField() || markedTextInTodayLinkField() {
+            if markedTextInFilterField() || markedTextInRenameField() || markedTextInTodayLinkField()
+                || markedTextInChangeParentField()
+            {
                 return event
             }
             if !event.isARepeat {
@@ -462,6 +487,17 @@ public final class RefsPanelController: NSObject {
                 )
                 return nil
             }
+        }
+        if model.reparentCard != nil {
+            guard let command = model.reparentCardKeyCommand(
+                keyCode: event.keyCode,
+                modifiers: Self.copyModifiers(event.modifierFlags),
+                hasMarkedText: markedTextInChangeParentField()
+            ) else {
+                return event
+            }
+            model.handleReparentCardKey(command)
+            return nil
         }
         if model.todayLinkCard != nil {
             guard let command = model.todayLinkCardKeyCommand(
@@ -491,6 +527,21 @@ public final class RefsPanelController: NSObject {
                 keyCode: event.keyCode,
                 modifiers: Self.copyModifiers(event.modifierFlags)
             )
+            return nil
+        }
+        // ⌘Z runs the stored move-back exactly once while its banner is
+        // active and no card is open. A focused editor holding native undo
+        // — the filter field or an IME composition — keeps the key.
+        if RefsKeyRouter.isMoveBack(keyCode: event.keyCode, modifiers: event.modifierFlags),
+            model.moveBackOfferAvailable
+        {
+            if markedTextInFilterField() || markedTextInChangeParentField() {
+                return event
+            }
+            if filterFieldOwnsUndo() {
+                return event
+            }
+            model.triggerMoveBack()
             return nil
         }
         repairFilterFocusIfNeeded()
@@ -583,6 +634,28 @@ public final class RefsPanelController: NSObject {
             return false
         }
         return editor.hasMarkedText()
+    }
+
+    private func markedTextInChangeParentField() -> Bool {
+        guard let field = Self.findChangeParentField(in: panel?.contentView),
+              let editor = field.currentEditor() as? NSTextView
+        else {
+            return false
+        }
+        return editor.hasMarkedText()
+    }
+
+    /// Whether the Refs search field is focused and holds native undo.
+    /// A move-back offer yields ⌘Z to the editor in that case so typing
+    /// history is never stolen for a vault write.
+    private func filterFieldOwnsUndo() -> Bool {
+        guard let field = filterField(),
+              let editor = field.currentEditor() as? NSTextView,
+              editor.undoManager?.canUndo == true
+        else {
+            return false
+        }
+        return true
     }
 
     /// Claims search-field focus when nothing else holds it, leaving
@@ -696,6 +769,19 @@ public final class RefsPanelController: NSObject {
         }
         for subview in view.subviews {
             if let found = findTodayLinkField(in: subview) { return found }
+        }
+        return nil
+    }
+
+    static func findChangeParentField(in view: NSView?) -> CapturePickerFilterNSTextField? {
+        guard let view else { return nil }
+        if let field = view as? CapturePickerFilterNSTextField,
+           field.accessibilityIdentifier() == refsChangeParentFieldAccessibilityIdentifier
+        {
+            return field
+        }
+        for subview in view.subviews {
+            if let found = findChangeParentField(in: subview) { return found }
         }
         return nil
     }

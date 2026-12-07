@@ -13,14 +13,13 @@ Bob Refs is a thin client of `bob`: it filters, ranks, sections, and presents wh
 Synthetic CI render. Open the image for full-size text.
 
 Bob Refs is a quick-open panel for the reference library: one keystroke shows
-every PDF-backed reference note, with kind and reading state on every row.
+every PDF-backed reference note with kind and reading state.
 Return opens the original PDF in Highlights and changes nothing in the vault —
 opening never mutates reading state, task lanes, or review state.
 Bob Refs ⌘S runs `bob ref scan -a -w` and presents its JSON report.
-When enabled, Bob Mac Capture observes ⌘S in Highlights and scans the
-saved library PDF (`-n -w -p`). The 15-minute cron runs without `-a`.
-An older `bob` that rejects `-a` is retried without it and remembered
-for that executable.
+In Highlights, ⌘S scans the saved library PDF instead (see [Scan after saving
+in Highlights](#scan-after-saving-in-highlights)). The 15-minute cron runs
+without `-a`. An older `bob` that rejects `-a` is retried without it.
 
 ### Data
 
@@ -33,9 +32,8 @@ for that executable.
   rejected like any other refresh failure.
   `added_at` is the most precise instant `bob` knows on the row's `added`
   day (RFC 3339, for example `2026-10-17T09:12:44-04:00`) and is `null`
-  when `bob` knows only the day. It parses once into `RefItem.addedAt`
-  when the catalog is built; an older `bob` decodes it as nil, and a
-  malformed value becomes nil without failing the row.
+  when `bob` knows only the day; older or malformed values decode as nil
+  without failing the row.
   Each row's `task` object (`path`, `block_id`, `link`, `mark`,
   `archived`; `block_id` `ref` on frozen v1 trackers) names the
   reference's single ordinary reading task: where it lives is the
@@ -48,9 +46,7 @@ for that executable.
   and updated note, the intake moves, held PDFs, and per-PDF failures or a
   coded hard failure. Additive fields (`generated_at`, `summary.held`,
   `held[]`, `notes[].marker_write`, `scope`) decode as empty on an older
-  `bob`. The
-  app decodes loosely except `schema_version`, ignoring unknown fields
-  and rejecting other versions as failures. After a mutating scan,
+  `bob`; other versions are rejected as failures. After a mutating scan,
   `bob` rewrites `<state>/bob-cli/ref/last-scan.json` (`XDG_STATE_HOME`,
   else `~/.local/state`) and posts the Darwin notification
   `org.bobs.bob.ref.scan-finished`. No-work and prelock failures leave
@@ -90,12 +86,11 @@ key (Command-T) opens from fresh defaults with Tabs on and the focused PDF
 selected. Nothing done in that session is remembered: the next ordinary show,
 including Ctrl+Tab back, returns to the view from before it. It still defers
 a new-reference reset to the next ordinary show.
-Selecting the reference first cancels the reset. Ctrl-C resets it to the
-fresh-launch defaults; quitting or restarting starts fresh.
+Selecting the reference first cancels the reset; quitting or restarting
+starts fresh.
 
-Visible inspectors rehydrate notes, highlights, thumbnail, and outline after
-a library refresh, keeping selection, scroll position, and revealed page while
-old content stays until the new load completes.
+Visible inspectors rehydrate after a library refresh, keeping selection,
+scroll, and revealed page over the old content until the new load completes.
 
 `RefsLibrary` owns the refresh service: the snapshot, the `-g`
 backfill on its own lane, Today, a one-shot Spotlight sweep for
@@ -117,11 +112,12 @@ a trigger during a refresh schedules exactly one follow-up. A failed
 refresh keeps the last good list and records `.failed`, which the
 footer reads as "Update failed · ⌘R to retry". Only Highlights and
 default-app opens append to the open log. `RefsPanelModel` holds the
-query, scope, frozen listing, and id-based selection: typed text reaches
-the model on every keystroke, late library data refreshes row content
+query, scope, frozen listing, and id-based selection: late library data
+refreshes row content
 in place; arrivals that land while the panel is open join the visible
 list on their own when the Tabs filter is off, no rename, Today-link,
-or copy card is open or in flight, there is no pending open, and the
+Change Parent, or copy card is open or in flight, there is no pending
+open, and the
 selected id is nil or still available (otherwise they join at the next
 re-rank, with a "1 new reference" / "N new references" VoiceOver
 announcement when they join; ⌘R re-ranks from the new data once the
@@ -132,12 +128,13 @@ in your library" instead of opening whatever slid into its index. A `refs-pull`
 lane runs `bob vault-sync -q` on every Refs panel show (throttled to one
 pull per 5 s) and before every ⌘R refresh (single-flight, unthrottled);
 a trigger that arrives while a pull is running joins that pull, no pull
-runs during a scan or rename, and a pull failure is only logged — it never
-touches `refreshState`, banners, or the footer. The pull itself never
+runs during a scan, rename, or Change Parent write, and a pull failure
+is only logged — it never touches `refreshState`, banners, or the footer. The pull itself never
 refreshes; the existing vault watcher sees the fast-forward and runs the
 normal snapshot refresh. An ⌘S scan runs on `refs-scan` (300 s timeout)
 without cancelling other lanes. Watcher changes defer one refresh until
-it completes; a save during a scan or rename queues one follow-up. After
+it completes; a save during a scan, rename, or Change Parent write queues
+one follow-up. After
 `bob` exits, each completion refreshes the snapshot and Today, even on
 failure, before publishing the scan notice, so moved intake files appear
 before re-ranking.
@@ -215,8 +212,8 @@ a day in US evenings:
 | Month, earlier year | older, earlier year                   | `DECEMBER 2025` | —               |
 | Undated             | no `added`                            | `UNDATED`       | —               |
 
-The weekday window matches the caption rule for 2–6 days ago, so a
-weekday group and the month group can share a month. Each group is a
+The weekday window matches the 2–6-day caption rule, so a weekday
+group and the month group can share a month. Each group is a
 `RefsSectionKind.added(RefsAddedGroup)` with a stable id (`day-2026-10-16`,
 `month-2026-09`, `undated`), its title and trailing detail, and an
 accessibility label ("Added today, October 18", "Added in December 2025").
@@ -288,7 +285,7 @@ resigns key, like Spotlight. Highlights stays frontmost throughout:
 the panel never calls `NSApp.activate`. The height is fixed while
 the panel is visible; filtering never resizes it.
 
-Layout, top to bottom: the 52 pt search bar (magnifier, 20 pt field,
+Layout: the 52 pt search bar (magnifier, 20 pt field,
 Newest or Tabs token, scope token, "`N open · M`" or "`k of M`" count, refresh spinner),
 the banner when one is up, the content well (list beside the
 inspector on `.regularMaterial` at radius 12 with a hairline
@@ -376,7 +373,7 @@ you.
 | Option-N | Mark the selected Ready or Next reference Seen, or New again; the row stays put until the next re-rank; other rows beep |
 | Command-Shift-R | Open the Rename card for the selected row |
 | Backspace on an empty query | Remove the Tabs or Newest token first, then the scope token |
-| Esc, Ctrl-[ | Link to Today, Rename, or Copy card, then banner, then close while keeping the view |
+| Esc, Ctrl-[ | Open card, then banner, then close while keeping the view |
 | Shift-Tab | Consumed (no-op) |
 
 While IME-composing, Return, Command-Y, Command-B, Command-L, Ctrl-D, Ctrl-U, Ctrl-C, Ctrl-X,
@@ -490,6 +487,19 @@ with the PDF while the reading task keeps its identity. Close the PDF in
 Highlights first. Hiding the panel does not cancel a rename already in
 progress; completion while hidden posts a notification.
 
+### Change Parent card
+
+Command-Shift-M or Change Parent… in the ⌘K menu opens the destination
+picker for the selected reference (listed between Rename and Link to
+Today, and shown only when this Bob reports the `ref-reparent` catalog
+entry). Destinations rank from the shared capture-targets cache — the
+current parent's child projects, then its siblings, last-used, then cache
+order — and the filter narrows them locally with no new process. Each pick
+previews Bob's dry run: from → to, task move or frontmatter-only change,
+repair or no-op, stayed follow-ups, warnings, or refusal with hint. Return
+moves offline. A successful move offers ⌘Z move back while Bob returned a
+reverse command; a failed move-back stays visible until ⌘Z retries it.
+
 ### Link to Today card
 
 Command-N or Link to Today… in the ⌘K menu opens the selected reference's
@@ -532,14 +542,9 @@ link finishes if the panel hides.
   Command-T then Control-Return would. Failures land on Tabs with a reason,
   and Settings › References can turn it Off. It yields to visible Bob Refs
   and Capture, so Capture's own Control-Return keeps working over Highlights.
-- Ordinary shows restore the remembered query, scope, filters, selection,
-  revealed pages, and scroll positions, except when a newly added reference
-  resets the view and selects it (including an arrival in the first 10
-  seconds of an untouched show). A Ctrl+Tab switch always restores the
-  remembered view and never resets for an arrival. Highlights-key shows
-  open from fresh defaults and are never remembered; a Tabs show defers a
-  new-reference reset to the next ordinary show. Ctrl-C resets the view to
-  fresh-launch defaults.
+- Ordinary and Ctrl+Tab shows restore the remembered view as in
+  [Updates](#updates); only a newly added reference resets an ordinary show
+  and selects it.
 - Clicking a scan notification opens the default view with Just scanned
   at the top and its first row selected. Clicking an open-PDF update
   notification opens Bob Refs and selects that reference when it is in

@@ -13,6 +13,7 @@ public enum RefsAction: Equatable, Sendable {
     case reveal
     case copy
     case rename
+    case changeParent
     case linkToday
     case markSeen
     case markNew
@@ -38,6 +39,8 @@ public enum RefsAction: Equatable, Sendable {
             return "Copy…"
         case .rename:
             return "Rename…"
+        case .changeParent:
+            return "Change Parent…"
         case .linkToday:
             return "Link to Today…"
         case .markSeen:
@@ -74,6 +77,8 @@ public enum RefsAction: Equatable, Sendable {
             return "y"
         case .rename:
             return "r"
+        case .changeParent:
+            return "m"
         case .linkToday, .markSeen, .markNew:
             return "n"
         case .openSourceURL, .openNarration, .openDefaultApp:
@@ -90,6 +95,8 @@ public enum RefsAction: Equatable, Sendable {
         case .copy:
             return .command
         case .rename:
+            return [.command, .shift]
+        case .changeParent:
             return [.command, .shift]
         case .linkToday:
             return .command
@@ -121,7 +128,8 @@ public enum RefsActionsMenu {
         for item: RefItem,
         audioURL: URL?,
         canCloseTab: Bool = false,
-        newState: RefsNewMenuState = .none
+        newState: RefsNewMenuState = .none,
+        showsChangeParent: Bool = false
     ) -> [[RefsAction]] {
         var opens: [RefsAction] = [.openHighlights]
         if canCloseTab {
@@ -132,7 +140,11 @@ public enum RefsActionsMenu {
             opens.append(.openTask)
         }
         opens.append(.reveal)
-        var middle: [RefsAction] = [.copy, .rename, .linkToday]
+        var middle: [RefsAction] = [.copy, .rename]
+        if showsChangeParent {
+            middle.append(.changeParent)
+        }
+        middle.append(.linkToday)
         switch newState {
         case .none:
             break

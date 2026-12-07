@@ -20,6 +20,7 @@ public enum RefsRefreshReason: String, Sendable {
     case timer
     case recheck
     case scan
+    case reparent
 }
 
 /// The scan lane state the panel model reads: idle, a scan in flight,
@@ -201,6 +202,10 @@ public final class RefsLibrary: ObservableObject {
     /// save. Flushed when Highlights deactivates; a full scan clears them.
     private(set) var heldEditorActivePDFs: Set<String> = []
     private var renameInFlight = false
+    /// A Change Parent apply or move-back holds this while Bob writes,
+    /// serializing the one non-cancelling mutation lane exactly like a
+    /// rename. Previews never set it: dry runs are read-only.
+    private var reparentInFlight = false
     private var deferredWatcherRefresh = false
     private var panelVisible = false
     private var watcherRefreshDirty = false
@@ -306,7 +311,7 @@ public final class RefsLibrary: ObservableObject {
     public func panelVisibilityDidChange(_ visible: Bool) {
         panelVisible = visible
         guard visible, watcherRefreshDirty else { return }
-        if scanInFlight || renameInFlight {
+        if scanInFlight || renameInFlight || reparentInFlight {
             deferredWatcherRefresh = true
             return
         }
@@ -397,7 +402,7 @@ public final class RefsLibrary: ObservableObject {
     /// while a scan or rename is in flight. Failures are only logged and
     /// never touch `refreshState`, banners, or the footer.
     public func requestPullForPanelOpen() {
-        guard !scanInFlight, !renameInFlight else {
+        guard !scanInFlight, !renameInFlight, !reparentInFlight else {
             return
         }
         if let last = lastPullStartedAt,
@@ -420,7 +425,7 @@ public final class RefsLibrary: ObservableObject {
             await existing.value
             return
         }
-        guard !scanInFlight, !renameInFlight else {
+        guard !scanInFlight, !renameInFlight, !reparentInFlight else {
             return
         }
         guard fetcher != nil else {
@@ -465,7 +470,7 @@ public final class RefsLibrary: ObservableObject {
 
     @discardableResult
     func requestScan(queueIfBusy: Bool, origin: RefsScanOrigin) -> RefsScanRequest {
-        guard scanTask == nil, !scanInFlight, !renameInFlight else {
+        guard scanTask == nil, !scanInFlight, !renameInFlight, !reparentInFlight else {
             guard queueIfBusy else {
                 return .ignored
             }
@@ -513,7 +518,7 @@ public final class RefsLibrary: ObservableObject {
             watcherRefreshDirty = true
             return
         }
-        if scanInFlight || renameInFlight {
+        if scanInFlight || renameInFlight || reparentInFlight {
             deferredWatcherRefresh = true
         } else {
             refresh(reason: .watcher)
@@ -669,7 +674,7 @@ public final class RefsLibrary: ObservableObject {
     /// lane. Watcher churn from the move is held until Bob returns, then
     /// one fresh listing replaces the old path before this method ends.
     public func rename(notePath: String, name: String) async throws -> RefsRenameResponse {
-        guard !scanInFlight, !renameInFlight else {
+        guard !scanInFlight, !renameInFlight, !reparentInFlight else {
             throw RefsLibraryError.busy
         }
         guard let fetcher else {
@@ -708,6 +713,109 @@ public final class RefsLibrary: ObservableObject {
         } catch {
             if deferredWatcherRefresh {
                 await refreshSnapshotAfterRename()
+            }
+            throw error
+        }
+    }
+
+    /// The vault root path, scoping Change Parent last-used routes and
+    /// move-back offers to this vault.
+    public var vaultIdentifier: String { vaultRoot().path }
+
+    /// The current Bob executable's identity for move-back scope checks,
+    /// or nil when no fetcher is set.
+    public var executableIdentity: String? { fetcher?.executableIdentity }
+
+    /// Whether the configured Bob supports `bob ref reparent`, learned
+    /// only from the exact catalog entry. Unknown without a fetcher.
+    public func reparentCapability() async -> RefsReparentCapability {
+        guard let fetcher else { return .unknown }
+        return await fetcher.reparentCapability(recheck: false)
+    }
+
+    /// One offline dry run for Change Parent. Read-only and never
+    /// guarded: previews may settle while a scan runs.
+    public func reparentPreview(notePath: String, route: String) async throws
+        -> RefsReparentResponse
+    {
+        guard let fetcher else {
+            throw RefsLibraryError.unavailable
+        }
+        return try await fetcher.reparent(notePath: notePath, route: route, dryRun: true)
+    }
+
+    /// Runs Bob's offline parent change on its independent, non-cancelling
+    /// lane. Watcher churn from the move is held until Bob returns, then
+    /// one final refresh observes the completed writes. Never renames
+    /// Seen or open-history entries: the note path is unchanged.
+    public func reparentApply(notePath: String, route: String) async throws
+        -> RefsReparentResponse
+    {
+        guard !scanInFlight, !renameInFlight, !reparentInFlight else {
+            throw RefsLibraryError.busy
+        }
+        guard let fetcher else {
+            throw RefsLibraryError.unavailable
+        }
+        reparentInFlight = true
+        deferredWatcherRefresh = false
+        defer {
+            reparentInFlight = false
+            deferredWatcherRefresh = false
+            if followUpScanPending {
+                followUpScanPending = false
+                let origin = followUpScanOrigin ?? .panelKey
+                followUpScanOrigin = nil
+                startScanPass(origin: origin, isFollowUp: true)
+            }
+        }
+        do {
+            let response = try await fetcher.reparent(
+                notePath: notePath, route: route, dryRun: false)
+            if response.wroteFiles || deferredWatcherRefresh {
+                await refreshAndWait(reason: .reparent)
+            }
+            return response
+        } catch {
+            if deferredWatcherRefresh {
+                await refreshAndWait(reason: .reparent)
+            }
+            throw error
+        }
+    }
+
+    /// Runs Bob's own stored reverse command on the same non-cancelling
+    /// lane, with the same refresh contract as an apply.
+    public func moveBack(_ command: RefsReparentMoveBackCommand) async throws
+        -> RefsReparentResponse
+    {
+        guard !scanInFlight, !renameInFlight, !reparentInFlight else {
+            throw RefsLibraryError.busy
+        }
+        guard let fetcher else {
+            throw RefsLibraryError.unavailable
+        }
+        reparentInFlight = true
+        deferredWatcherRefresh = false
+        defer {
+            reparentInFlight = false
+            deferredWatcherRefresh = false
+            if followUpScanPending {
+                followUpScanPending = false
+                let origin = followUpScanOrigin ?? .panelKey
+                followUpScanOrigin = nil
+                startScanPass(origin: origin, isFollowUp: true)
+            }
+        }
+        do {
+            let response = try await fetcher.moveBack(command)
+            if response.wroteFiles || deferredWatcherRefresh {
+                await refreshAndWait(reason: .reparent)
+            }
+            return response
+        } catch {
+            if deferredWatcherRefresh {
+                await refreshAndWait(reason: .reparent)
             }
             throw error
         }

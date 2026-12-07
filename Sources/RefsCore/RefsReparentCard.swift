@@ -152,6 +152,11 @@ public struct RefsReparentCard: Equatable, Sendable {
 
     public var isApplying: Bool { phase == .applying }
 
+    public var isFailed: Bool {
+        if case .failed = phase { return true }
+        return false
+    }
+
     /// Whether Return would apply right now.
     public var canApply: Bool {
         guard phase == .ready, previewState == .settled, inFlightApply == nil,

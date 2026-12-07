@@ -42,6 +42,7 @@ public enum RefsReparentPresentation {
     public static let previewPending = "Asking Bob what would change…"
     public static let applying = "Moving…"
     public static let followUpsCaption = "Follow-ups stay behind"
+    public static let cardHints = "Type to filter · ↑↓ move · Return applies · Esc cancels"
 
     /// Row title: the canonical route, with aliases after it.
     public static func rowTitle(for target: CaptureTarget) -> String {

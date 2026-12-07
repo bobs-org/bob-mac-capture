@@ -929,6 +929,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             await MainActor.run {
                 self.panelModel?.updateTargetCacheSnapshot(snapshot)
+                self.refsPanelModel?.updateReparentTargets(snapshot)
                 if let error = snapshot.errorDescription {
                     self.settings.diagnosticStatus = "Target cache stale: \(error)"
                 }
@@ -1059,6 +1060,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         refsLibrary = library
         refsPanelModel = model
         refsPanelController = controller
+        // Change Parent reads the shared capture-targets cache: card
+        // opens request at most one gated refresh, and every published
+        // snapshot flows to the Refs model below.
+        model.requestTargetRefresh = { [weak self] in
+            self?.refreshTargetsWhenPossible(reason: .show)
+        }
+        model.updateRefsConfiguration()
         controller.onVisibilityChange = { [weak self] in
             self?.highlightsTakeover?.sync()
         }
@@ -1313,6 +1321,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     }
                     let snapshot = await self.targetsCache.markStale(errorDescription: message)
                     self.panelModel?.updateTargetCacheSnapshot(snapshot)
+                    self.refsPanelModel?.updateReparentTargets(snapshot)
                     self.settings.diagnosticStatus = "Target watcher stale: \(message)"
                 }
             }
@@ -1463,6 +1472,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         walkAttentionStore?.reset()
         configureVaultWatcher()
         refreshTargetsWhenPossible(reason: .recheck)
+        // A new Bob executable or vault drops Change Parent's cross-vault
+        // state and re-probes `ref reparent` support.
+        refsPanelModel?.updateRefsConfiguration()
     }
 
     @objc private func recheckBob() {

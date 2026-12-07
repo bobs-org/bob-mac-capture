@@ -146,6 +146,7 @@ public enum RefsCommand: Equatable, Sendable {
     case showCopyEntry(RefsCopyEntry)
     case showRenameCard
     case showTodayLinkCard
+    case showChangeParentCard
     /// Toggle the selected row's NEW state (⌥N). Always consumed.
     case toggleNew
     case scan
@@ -412,11 +413,11 @@ public final class RefsPanelModel: ObservableObject {
     }
 
     /// Whether id is an open tab row in the Tabs listing. False while
-    /// a Rename or Link to Today vault write is running, so the row
-    /// button, VoiceOver action, and actions menu hide their close
-    /// affordances during either write.
+    /// a Rename, Link to Today, or Change Parent vault write is running,
+    /// so the row button, VoiceOver action, and actions menu hide their
+    /// close affordances during any write.
     public func canCloseTab(id: String) -> Bool {
-        guard !isRenaming, !isLinkingToday else { return false }
+        guard !isRenaming, !isLinkingToday, !isReparenting else { return false }
         return tabsFilter && tabsListing?.tabs[id] != nil
     }
     @Published public private(set) var selectedID: String? {
@@ -434,6 +435,14 @@ public final class RefsPanelModel: ObservableObject {
                 }
                 if todayLinkCard?.frozenItemID != selectedID, !isLinkingToday {
                     closeTodayLinkCard()
+                }
+                // A failed Change Parent card survives selection changes
+                // so the next presentation can re-show its inline error,
+                // mirroring the failed rename card below.
+                if reparentCard?.frozenItemID != selectedID, !isReparenting,
+                    !isMoveBackRunning, reparentCard?.isFailed != true
+                {
+                    closeChangeParentCard()
                 }
                 // A failed rename card survives selection changes so the
                 // next presentation can re-show its inline error.
@@ -506,6 +515,22 @@ public final class RefsPanelModel: ObservableObject {
     @Published public private(set) var todayLinkCard: RefsTodayLinkCard?
     @Published public private(set) var todayLinkCardGeneration: UInt64 = 0
     @Published private var todayLinkOverlay: [String: TodayLinkOverlay] = [:]
+    /// Bob Refs' Change Parent card, or nil when closed. Bob remains the
+    /// authority for parents, consequences, and the vault write.
+    @Published public private(set) var reparentCard: RefsReparentCard?
+    @Published public private(set) var reparentCardGeneration: UInt64 = 0
+    /// Whether this Bob supports `bob ref reparent`, learned only from
+    /// the exact `ref-reparent` catalog entry. Unknown until the first
+    /// probe after configuration.
+    @Published public private(set) var reparentCapability: RefsReparentCapability = .unknown
+    /// The last published target-cache snapshot for the card's picker.
+    @Published public private(set) var reparentTargetSnapshot: CaptureTargetsSnapshot?
+    /// The last completed parent change, shown in the footer until the
+    /// next panel operation replaces it.
+    @Published public private(set) var reparentStatus: String?
+    /// The live ⌘Z move-back offer after a successful move, or nil when
+    /// no offer is active.
+    @Published public private(set) var moveBackOffer: RefsReparentMoveBackOffer?
 
     public var isRenaming: Bool {
         renameCard?.phase == .running
@@ -513,6 +538,35 @@ public final class RefsPanelModel: ObservableObject {
 
     public var isLinkingToday: Bool {
         todayLinkCard?.phase == .running
+    }
+
+    /// Whether a Change Parent apply is in flight on the mutation lane.
+    public var isReparenting: Bool {
+        reparentCard?.phase == .applying
+    }
+
+    /// Whether a ⌘Z move-back write is in flight on the mutation lane.
+    public var isMoveBackRunning: Bool {
+        moveBackOffer?.isRunning == true
+    }
+
+    /// The footer text for Change Parent: the live move-back offer when
+    /// one is active, otherwise the last completion status. A completed
+    /// offer keeps its generic "Moved back" label, so the footer shows the
+    /// detailed completion status once move-back finishes.
+    public var reparentFooterStatus: String? {
+        if let offer = moveBackOffer, offer.phase != .completed {
+            return RefsReparentPresentation.moveBackStatus(offer)
+        }
+        return reparentStatus
+    }
+
+    /// Whether ⌘Z may run the stored move-back command now: an offer is
+    /// active and no card is open to own undo instead. The controller
+    /// additionally yields to a focused editor holding native undo.
+    public var moveBackOfferAvailable: Bool {
+        moveBackOffer?.canTrigger == true && reparentCard == nil && renameCard == nil
+            && todayLinkCard == nil && copyCard == nil
     }
 
     /// Flags only affect an open card (including its picker layer) or a
@@ -649,6 +703,25 @@ public final class RefsPanelModel: ObservableObject {
     public var todayLinkPreviewDebounce: @Sendable () async throws -> Void = {
         try await Task.sleep(for: .milliseconds(90))
     }
+    /// Called after a visible parent change or move-back succeeds. The
+    /// controller renders the shared glass toast: the status as its
+    /// title, Bob's undo hint (when the move has no reverse command) as
+    /// its value, and whether ⌘Z can move back for its style.
+    public var reparentCompletion: (String, String?, Bool) -> Void = { _, _, _ in }
+    /// Announces a successful parent change or move-back when the panel
+    /// is visible.
+    public var reparentAnnouncer: (String) -> Void = {
+        AccessibilityNotification.Announcement($0).post()
+    }
+    /// The initial delay before each Change Parent dry run (100 ms), and
+    /// the only await between selection and preview. Injectable so race
+    /// tests run deterministically.
+    public var reparentPreviewDebounce: @Sendable () async throws -> Void = {
+        try await Task.sleep(for: .milliseconds(100))
+    }
+    /// Requests one target-cache refresh through AppDelegate's existing
+    /// gate. Set by the app delegate; a no-op in tests without one.
+    public var requestTargetRefresh: () -> Void = {}
 
     private let library: RefsLibrary
     private let opener: RefsOpening
@@ -745,6 +818,17 @@ public final class RefsPanelModel: ObservableObject {
     private var highlightsTaskInFlight = false
     private static let highlightsCopyBufferCap = 16
     private var renameTask: Task<Void, Never>?
+    private var reparentSequence: UInt64 = 0
+    private var reparentPreviewTask: Task<Void, Never>?
+    private var reparentPendingPreview: RefsReparentPreviewRequest?
+    private var reparentTask: Task<Void, Never>?
+    private var reparentApplyRequest: RefsReparentApplyRequest?
+    private var moveBackTask: Task<Void, Never>?
+    private var reparentCapabilityTask: Task<Void, Never>?
+    /// Whether this card opening already asked the target gate for a
+    /// refresh. Reset on every open so one opening costs at most one.
+    private var reparentRefreshRequested = false
+    private let reparentLastUsedStore = RefsReparentLastUsedStore()
     private var todayLinkSequence: UInt64 = 0
     private var todayLinkListingSequence: UInt64 = 0
     private var todayLinkListingTask: Task<Void, Never>?
@@ -904,6 +988,12 @@ public final class RefsPanelModel: ObservableObject {
         if !isRenaming, renameCard?.isFailed != true {
             closeRenameCard()
         }
+        // A failed Change Parent card survives hiding like a failed
+        // rename, so an apply or move-back that finishes hidden stays
+        // reviewable on return.
+        if !isReparenting, !isMoveBackRunning, reparentCard?.isFailed != true {
+            closeChangeParentCard()
+        }
         if scanNoticeSeen {
             scanNotice = nil
             scanNoticeSeen = false
@@ -958,7 +1048,7 @@ public final class RefsPanelModel: ObservableObject {
         presentationCount += 1
         selectedRowRect = nil
         renameStatus = nil
-        if isRenaming || isLinkingToday {
+        if isRenaming || isLinkingToday || isReparenting || isMoveBackRunning {
             return
         }
         closeCopyCard()
@@ -972,6 +1062,14 @@ public final class RefsPanelModel: ObservableObject {
             renameCardGeneration &+= 1
         } else {
             closeRenameCard()
+        }
+        // A failed Change Parent card is re-presented with its inline
+        // error instead of closed; refocus its field.
+        let replayingFailedReparent = reparentCard?.isFailed == true
+        if replayingFailedReparent {
+            reparentCardGeneration &+= 1
+        } else {
+            closeChangeParentCard()
         }
         heldTabsOpen = false
         pendingClosedTab = nil
@@ -1265,7 +1363,7 @@ public final class RefsPanelModel: ObservableObject {
             setTabsFilter(enabled)
             return true
         case .resetView:
-            if isRenaming || isLinkingToday {
+            if isRenaming || isLinkingToday || isReparenting {
                 return true
             }
             resetToDefaults(tabs: false)
@@ -1281,7 +1379,7 @@ public final class RefsPanelModel: ObservableObject {
             beginTabsRefresh(preservingSelection: false)
             return true
         case .closeSelectedTab:
-            if isRenaming || isLinkingToday {
+            if isRenaming || isLinkingToday || isReparenting {
                 return true
             }
             // Stale closes never scroll and never close another tab.
@@ -1290,7 +1388,7 @@ public final class RefsPanelModel: ObservableObject {
             }
             return closeTab(id: selectedID)
         case .closeTab(let id):
-            if isRenaming || isLinkingToday {
+            if isRenaming || isLinkingToday || isReparenting {
                 return true
             }
             return closeTab(id: id)
@@ -1317,8 +1415,17 @@ public final class RefsPanelModel: ObservableObject {
                 closeRenameCard()
                 return true
             }
+            if reparentCard != nil, !isReparenting {
+                closeChangeParentCard()
+                return true
+            }
             if copyCard != nil {
                 closeCopyCard()
+                return true
+            }
+            if moveBackOffer != nil {
+                moveBackOffer = nil
+                reparentStatus = nil
                 return true
             }
             if banner != nil {
@@ -1361,7 +1468,7 @@ public final class RefsPanelModel: ObservableObject {
             }
             return true
         case .select(let id):
-            if isRenaming || isLinkingToday {
+            if isRenaming || isLinkingToday || isReparenting {
                 return true
             }
             closeRenameCard()
@@ -1372,7 +1479,7 @@ public final class RefsPanelModel: ObservableObject {
             selectedID = id
             return true
         case .activate(let id):
-            if isRenaming || isLinkingToday {
+            if isRenaming || isLinkingToday || isReparenting {
                 return true
             }
             closeRenameCard()
@@ -1383,7 +1490,7 @@ public final class RefsPanelModel: ObservableObject {
             selectedID = id
             return openSelected(.highlights)
         case .showActions:
-            if isRenaming || isLinkingToday {
+            if isRenaming || isLinkingToday || isReparenting {
                 return true
             }
             closeRenameCard()
@@ -1398,7 +1505,7 @@ public final class RefsPanelModel: ObservableObject {
             actionsPresenter()
             return true
         case .showCopyCard:
-            if isLinkingToday { return true }
+            if isLinkingToday || isReparenting { return true }
             if let tab = selectedOpenTab, isSynthetic(tab) {
                 showNoteActionWarning(for: tab)
                 return true
@@ -1406,7 +1513,7 @@ public final class RefsPanelModel: ObservableObject {
             openCopyCard()
             return true
         case .showCopyEntry(let entry):
-            if isLinkingToday { return true }
+            if isLinkingToday || isReparenting { return true }
             if let tab = selectedOpenTab, isSynthetic(tab) {
                 showNoteActionWarning(for: tab)
                 return true
@@ -1417,7 +1524,7 @@ public final class RefsPanelModel: ObservableObject {
             }
             return true
         case .showRenameCard:
-            if isLinkingToday { return true }
+            if isLinkingToday || isReparenting || isMoveBackRunning { return true }
             if let tab = selectedOpenTab, isSynthetic(tab) {
                 showNoteActionWarning(for: tab)
                 return true
@@ -1425,12 +1532,20 @@ public final class RefsPanelModel: ObservableObject {
             openRenameCard()
             return true
         case .showTodayLinkCard:
-            if isRenaming || isLinkingToday { return true }
+            if isRenaming || isLinkingToday || isReparenting || isMoveBackRunning { return true }
             if let tab = selectedOpenTab, isSynthetic(tab) {
                 showNoteActionWarning(for: tab)
                 return true
             }
             openTodayLinkCard()
+            return true
+        case .showChangeParentCard:
+            if isRenaming || isLinkingToday || isReparenting || isMoveBackRunning { return true }
+            if let tab = selectedOpenTab, isSynthetic(tab) {
+                showNoteActionWarning(for: tab)
+                return true
+            }
+            openChangeParentCard()
             return true
         case .toggleNew:
             toggleSelectedNew()
@@ -2012,7 +2127,7 @@ public final class RefsPanelModel: ObservableObject {
     /// Flips NEW on the selected Ready/Next row in place. Ineligible
     /// rows beep and write nothing. Always consumes ⌥N.
     private func toggleSelectedNew() {
-        if isRenaming || isLinkingToday {
+        if isRenaming || isLinkingToday || isReparenting {
             return
         }
         guard let selectedID,
@@ -2338,7 +2453,8 @@ public final class RefsPanelModel: ObservableObject {
             for: item,
             audioURL: library.audioURL(for: item),
             canCloseTab: canCloseTab(id: item.id),
-            newState: newState
+            newState: newState,
+            showsChangeParent: reparentCapability.showsAction
         )
     }
 
@@ -2357,6 +2473,8 @@ public final class RefsPanelModel: ObservableObject {
             openCopyCard()
         case .rename:
             openRenameCard()
+        case .changeParent:
+            openChangeParentCard()
         case .linkToday:
             openTodayLinkCard()
         case .markSeen, .markNew:
@@ -2611,9 +2729,10 @@ public final class RefsPanelModel: ObservableObject {
     public func openCopyCard(
         optionHeld: Bool = NSEvent.modifierFlags.contains(.option)
     ) {
-        guard !isRenaming, !isLinkingToday else { return }
+        guard !isRenaming, !isLinkingToday, !isReparenting else { return }
         closeTodayLinkCard()
         closeRenameCard()
+        closeChangeParentCard()
         closeCopyCard()
         guard let item = selectedItem,
             listing.contains(id: item.id),
@@ -2722,7 +2841,7 @@ public final class RefsPanelModel: ObservableObject {
     /// and note path stay frozen until the operation is cancelled or
     /// Bob returns a result.
     public func openRenameCard() {
-        guard !isRenaming, !isLinkingToday,
+        guard !isRenaming, !isLinkingToday, !isReparenting,
             let item = selectedItem,
             listing.contains(id: item.id),
             !unavailableIDs.contains(item.id)
@@ -2730,6 +2849,7 @@ public final class RefsPanelModel: ObservableObject {
             return
         }
         closeTodayLinkCard()
+        closeChangeParentCard()
         closeCopyCard()
         closeRenameCard()
         renameStatus = nil
@@ -2860,10 +2980,13 @@ public final class RefsPanelModel: ObservableObject {
         }
     }
 
-    /// Opens Bob's Link to Today card for the selected real reference.
-    /// The first dry run is the source of the default, rows, and preview.
-    public func openTodayLinkCard() {
-        guard !isRenaming, !isLinkingToday,
+    /// Opens Bob's Change Parent card for the selected, available row.
+    /// The entry shows only when the configured Bob passed capability;
+    /// the frozen reference, cached targets, and last-used route feed the
+    /// pure card, and at most one gate refresh fills a missing snapshot.
+    public func openChangeParentCard() {
+        guard !isRenaming, !isLinkingToday, !isReparenting, !isMoveBackRunning,
+            reparentCapability == .supported,
             let item = selectedItem,
             listing.contains(id: item.id),
             !unavailableIDs.contains(item.id)
@@ -2872,6 +2995,406 @@ public final class RefsPanelModel: ObservableObject {
         }
         closeCopyCard()
         closeRenameCard()
+        closeTodayLinkCard()
+        closeChangeParentCard()
+        reparentCardGeneration &+= 1
+        reparentRefreshRequested = false
+        reparentCard = RefsReparentCard(item: item, generation: reparentCardGeneration)
+        feedReparentTargetsToCard()
+        AccessibilityNotification.Announcement(
+            "Change parent. Choose a destination."
+        ).post()
+    }
+
+    /// The event monitor asks the pure key map first so keys it does not
+    /// own continue into AppKit's editable text field.
+    public func reparentCardKeyCommand(
+        keyCode: UInt16,
+        modifiers: RefsCopyKeyModifiers,
+        hasMarkedText: Bool
+    ) -> RefsReparentKeyCommand? {
+        guard let card = reparentCard else { return nil }
+        return RefsReparentKeyMap.command(
+            keyCode: keyCode,
+            modifiers: modifiers,
+            isApplying: card.phase == .applying,
+            hasMarkedText: hasMarkedText
+        )
+    }
+
+    /// Applies one Change Parent key. Draft keys not claimed by the key
+    /// map never reach this method and remain native text editing.
+    public func handleReparentCardKey(_ command: RefsReparentKeyCommand) {
+        guard var card = reparentCard else { return }
+        let effect = card.handle(command)
+        reparentCard = card
+        applyReparentEffect(effect, token: reparentSequence)
+    }
+
+    /// Updates the destination filter. A query edit never runs
+    /// capture-targets; ranking stays local over the cached set.
+    public func editReparentQuery(_ value: String) {
+        guard var card = reparentCard else { return }
+        let effect = card.editQuery(value)
+        reparentCard = card
+        applyReparentEffect(effect, token: reparentSequence)
+    }
+
+    /// Selects the visible row by index and previews its consequences.
+    public func selectReparentRow(_ index: Int) {
+        guard var card = reparentCard,
+            card.visibleTargets.indices.contains(index)
+        else { return }
+        let effect = card.select(route: card.visibleTargets[index].route)
+        reparentCard = card
+        applyReparentEffect(effect, token: reparentSequence)
+    }
+
+    /// A click selects the row; Return applies it. Unlike the Today
+    /// link card, a click never commits a vault write on its own.
+    public func reparentRowTapped(_ index: Int) {
+        selectReparentRow(index)
+    }
+
+    private func closeChangeParentCard() {
+        guard !isReparenting else { return }
+        invalidateReparentPreview()
+        reparentCard = nil
+        reparentRefreshRequested = false
+        reparentCardGeneration &+= 1
+    }
+
+    /// Feeds the latest cached targets (and at most one gate refresh for
+    /// a missing or stale snapshot) into the open card.
+    private func feedReparentTargetsToCard() {
+        guard var card = reparentCard else { return }
+        let targets = reparentTargetSnapshot?.targets?.targets ?? []
+        let effect = card.applyTargets(
+            targets,
+            lastUsedRoute: reparentLastUsedStore.route(
+                forVault: library.vaultIdentifier)
+        )
+        reparentCard = card
+        applyReparentEffect(effect, token: reparentSequence)
+        if reparentTargetSnapshot?.targets == nil || reparentTargetSnapshot?.stale == true {
+            requestReparentTargetRefreshOnce()
+        }
+    }
+
+    private func requestReparentTargetRefreshOnce() {
+        guard !reparentRefreshRequested else { return }
+        reparentRefreshRequested = true
+        requestTargetRefresh()
+    }
+
+    /// Publishes the shared target cache to Refs: the initial snapshot,
+    /// every successful refresh, stale errors, and Recheck updates. Card
+    /// open reads whatever is cached without waiting.
+    public func updateReparentTargets(_ snapshot: CaptureTargetsSnapshot) {
+        reparentTargetSnapshot = snapshot
+        guard reparentCard != nil else { return }
+        feedReparentTargetsToCard()
+    }
+
+    /// Re-points vault-scoped Change Parent state after configuration or
+    /// Recheck changes: drops the card (unless a write is in flight),
+    /// targets, offer, and status, then re-probes support for the current
+    /// executable. Last-used routes stay keyed by vault, so cross-vault
+    /// state can never leak into the ranking.
+    public func updateRefsConfiguration() {
+        if isReparenting || isMoveBackRunning {
+            probeReparentCapability()
+            return
+        }
+        reparentSequence &+= 1
+        invalidateReparentPreview()
+        reparentTask?.cancel()
+        reparentTask = nil
+        reparentApplyRequest = nil
+        moveBackTask?.cancel()
+        moveBackTask = nil
+        reparentCard = nil
+        reparentCardGeneration &+= 1
+        reparentTargetSnapshot = nil
+        reparentRefreshRequested = false
+        moveBackOffer = nil
+        reparentStatus = nil
+        reparentCapability = .unknown
+        probeReparentCapability()
+    }
+
+    private func probeReparentCapability() {
+        reparentCapabilityTask?.cancel()
+        let token = reparentSequence
+        reparentCapabilityTask = Task { [weak self, library] in
+            let verdict = await library.reparentCapability()
+            guard let self, token == self.reparentSequence else { return }
+            self.reparentCapabilityTask = nil
+            self.reparentCapability = verdict
+        }
+    }
+
+    private func applyReparentEffect(_ effect: RefsReparentCardEffect, token: UInt64) {
+        switch effect {
+        case .none:
+            break
+        case .cancel:
+            closeChangeParentCard()
+        case .preview(let request):
+            guard token == reparentSequence, reparentCard != nil else { return }
+            reparentPendingPreview = request
+            ensureReparentPreviewWorker(token: token)
+        case .apply(let request):
+            guard token == reparentSequence, let card = reparentCard else { return }
+            invalidateReparentPreview()
+            // The card authorizes Return only after a matching dry run,
+            // so a second Return finds no new effect; this guard is belt
+            // and braces against a re-entrant submit.
+            guard reparentTask == nil else { return }
+            let path = card.notePath
+            reparentApplyRequest = request
+            reparentTask = Task { [weak self, library] in
+                do {
+                    let response = try await library.reparentApply(
+                        notePath: path, route: request.route)
+                    self?.finishReparent(response, token: token)
+                } catch {
+                    self?.failReparentWrite(
+                        RefsReparentProblemMapping.transportProblem(for: error),
+                        token: token
+                    )
+                }
+            }
+        }
+    }
+
+    /// One preview worker per card opening: after the 100 ms initial
+    /// delay it drains the latest pending selection, then keeps draining
+    /// while new selections arrive. Selections never kill and respawn the
+    /// worker; a newer pending selection simply supersedes the drained
+    /// one, and the card drops reports for superseded requests.
+    private func ensureReparentPreviewWorker(token: UInt64) {
+        guard reparentPreviewTask == nil else { return }
+        reparentPreviewTask = Task { [weak self, library] in
+            do {
+                try await self?.reparentPreviewDebounce()
+            } catch {
+                // Cancellation lands here after invalidate already cleared
+                // the task; any other debounce failure releases the worker
+                // so the next selection can start a fresh one.
+                self?.reparentPreviewTask = nil
+                return
+            }
+            while let next = self?.takeReparentPendingPreview(token: token) {
+                do {
+                    try Task.checkCancellation()
+                    let response = try await library.reparentPreview(
+                        notePath: next.notePath, route: next.route)
+                    guard !Task.isCancelled else { return }
+                    self?.applyReparentPreview(response, request: next, token: token)
+                } catch is CancellationError {
+                    return
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    self?.failReparentPreview(
+                        RefsReparentProblemMapping.transportProblem(for: error),
+                        request: next,
+                        token: token
+                    )
+                }
+            }
+            self?.reparentPreviewTask = nil
+        }
+    }
+
+    private func takeReparentPendingPreview(token: UInt64) -> RefsReparentPreviewRequest? {
+        guard token == reparentSequence else { return nil }
+        let next = reparentPendingPreview
+        reparentPendingPreview = nil
+        return next
+    }
+
+    private func applyReparentPreview(
+        _ response: RefsReparentResponse,
+        request: RefsReparentPreviewRequest,
+        token: UInt64
+    ) {
+        guard token == reparentSequence, var card = reparentCard else { return }
+        guard card.applyPreview(response, for: request) else { return }
+        reparentCard = card
+    }
+
+    private func failReparentPreview(
+        _ problem: RefsReparentFailure,
+        request: RefsReparentPreviewRequest,
+        token: UInt64
+    ) {
+        guard token == reparentSequence, var card = reparentCard else { return }
+        guard card.failPreview(problem, for: request) else { return }
+        reparentCard = card
+    }
+
+    private func invalidateReparentPreview() {
+        reparentPreviewTask?.cancel()
+        reparentPreviewTask = nil
+        reparentPendingPreview = nil
+    }
+
+    private func finishReparent(_ response: RefsReparentResponse, token: UInt64) {
+        guard token == reparentSequence, var card = reparentCard,
+            let request = reparentApplyRequest
+        else { return }
+        reparentTask = nil
+        reparentApplyRequest = nil
+        switch card.completeApply(response, for: request) {
+        case .ignored:
+            reparentCard = card
+            return
+        case .failed:
+            reparentCard = card
+            // The library already refreshed when Bob wrote files, and a
+            // partial apply never retries automatically. The failed card
+            // stays open with Bob's truthful result, replaying on return
+            // when the panel was hidden.
+            reparentCardGeneration &+= 1
+        case .completed(let completion):
+            reparentLastUsedStore.remember(
+                route: completion.route, forVault: library.vaultIdentifier)
+            let scope = RefsReparentMoveBackScope(
+                vaultIdentity: library.vaultIdentifier,
+                executableIdentity: library.executableIdentity ?? ""
+            )
+            moveBackOffer = RefsReparentMoveBackOffer(completion: completion, scope: scope)
+            let status = RefsReparentPresentation.completionStatus(completion)
+            reparentStatus = status
+            let hint = RefsReparentPresentation.moveBackUnavailableHint(completion)
+            reparentCard = nil
+            reparentCardGeneration &+= 1
+            let itemID = card.frozenItemID
+            let inspectorLoader = inspectorLoader
+            Task { [weak self] in
+                await inspectorLoader.discard(id: itemID)
+                self?.requestTargetRefresh()
+            }
+            if panelIsVisible() {
+                reparentCompletion(status, hint, moveBackOffer != nil)
+                reparentAnnouncer(status)
+            }
+        }
+    }
+
+    private func failReparentWrite(_ problem: RefsReparentFailure, token: UInt64) {
+        guard token == reparentSequence, var card = reparentCard,
+            let request = reparentApplyRequest
+        else { return }
+        reparentTask = nil
+        reparentApplyRequest = nil
+        switch card.failApply(problem, for: request) {
+        case .ignored:
+            reparentCard = card
+        case .failed:
+            reparentCard = card
+            // Refocus the filter on the running-to-failed transition.
+            reparentCardGeneration &+= 1
+        case .completed:
+            reparentCard = card
+        }
+    }
+
+    /// Runs the stored ⌘Z command once on the mutation lane. The
+    /// controller calls this only when no card or editor owns undo, and
+    /// `moveBackOfferAvailable` double-checks that from the model side.
+    public func triggerMoveBack() {
+        guard moveBackOfferAvailable,
+            var offer = moveBackOffer, offer.canTrigger,
+            !isReparenting, !isMoveBackRunning, !isRenaming, !isLinkingToday,
+            let command = offer.trigger()
+        else { return }
+        moveBackOffer = offer
+        let token = reparentSequence
+        invalidateReparentPreview()
+        moveBackTask = Task { [weak self, library] in
+            do {
+                let response = try await library.moveBack(command)
+                self?.finishMoveBack(response, token: token)
+            } catch {
+                self?.failMoveBack(
+                    RefsReparentProblemMapping.transportProblem(for: error), token: token)
+            }
+        }
+    }
+
+    private func finishMoveBack(_ response: RefsReparentResponse, token: UInt64) {
+        guard token == reparentSequence, var offer = moveBackOffer else { return }
+        moveBackTask = nil
+        switch offer.complete(response) {
+        case .ignored:
+            return
+        case .failed(let problem, _):
+            moveBackOffer = offer
+            publishMoveBackFailure(problem)
+        case .completed:
+            moveBackOffer = offer
+            if let route = response.reference?.to?.route {
+                reparentLastUsedStore.remember(
+                    route: route, forVault: library.vaultIdentifier)
+            }
+            let status = RefsReparentPresentation.movedBackStatus(response)
+            reparentStatus = status
+            let itemID = offer.notePath
+            let inspectorLoader = inspectorLoader
+            Task { [weak self] in
+                await inspectorLoader.discard(id: itemID)
+                self?.requestTargetRefresh()
+            }
+            if panelIsVisible() {
+                reparentCompletion(status, nil, false)
+                reparentAnnouncer(status)
+            }
+        }
+    }
+
+    private func failMoveBack(_ problem: RefsReparentFailure, token: UInt64) {
+        guard token == reparentSequence, var offer = moveBackOffer else { return }
+        moveBackTask = nil
+        switch offer.fail(problem) {
+        case .ignored:
+            return
+        case .failed:
+            moveBackOffer = offer
+            publishMoveBackFailure(problem)
+        case .completed:
+            moveBackOffer = offer
+        }
+    }
+
+    /// Move-back failure stays visible: the footer keeps the failed
+    /// offer, and a warning banner carries Bob's error and hint while the
+    /// panel is visible. Only an explicit ⌘Z retry runs it again.
+    private func publishMoveBackFailure(_ problem: RefsReparentFailure) {
+        guard panelIsVisible() else { return }
+        let message: String
+        if let hint = problem.hint, !hint.isEmpty {
+            message = "\(problem.message) — \(hint)"
+        } else {
+            message = problem.message
+        }
+        banner = RefsBanner(kind: .warning, message: message, actions: [])
+    }
+
+    /// Opens Bob's Link to Today card for the selected real reference.
+    /// The first dry run is the source of the default, rows, and preview.
+    public func openTodayLinkCard() {
+        guard !isRenaming, !isLinkingToday, !isReparenting,
+            let item = selectedItem,
+            listing.contains(id: item.id),
+            !unavailableIDs.contains(item.id)
+        else {
+            return
+        }
+        closeCopyCard()
+        closeRenameCard()
+        closeChangeParentCard()
         closeTodayLinkCard()
         todayLinkSequence &+= 1
         let token = todayLinkSequence
@@ -3588,7 +4111,8 @@ public final class RefsPanelModel: ObservableObject {
         let joinedIDs = Set(library.items.map(\.id)).subtracting(rankedItemIDs)
         let arrivalsCanJoin =
             !joinedIDs.isEmpty && !tabsFilter && copyCard == nil && renameCard == nil
-            && todayLinkCard == nil && !isRenaming && !isLinkingToday && pendingOpen == nil
+            && todayLinkCard == nil && reparentCard == nil && !isRenaming && !isLinkingToday
+            && !isReparenting && pendingOpen == nil
             && (selectedID == nil || available.contains(selectedID!))
         if shouldResetForVisibleArrival() {
             resetForArrival()
@@ -3636,8 +4160,10 @@ public final class RefsPanelModel: ObservableObject {
             copyCard == nil,
             renameCard == nil,
             todayLinkCard == nil,
+            reparentCard == nil,
             !isRenaming,
             !isLinkingToday,
+            !isReparenting,
             pendingOpen == nil
         else {
             return false

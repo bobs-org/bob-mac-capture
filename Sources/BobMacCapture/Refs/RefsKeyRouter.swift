@@ -55,6 +55,8 @@ public enum RefsKeyRouter {
         static let t: UInt16 = 17
         static let y: UInt16 = 16
         static let b: UInt16 = 11
+        static let m: UInt16 = 46
+        static let z: UInt16 = 6
         static let l: UInt16 = 37
         static let s: UInt16 = 1
         static let d: UInt16 = 2
@@ -237,6 +239,11 @@ public enum RefsKeyRouter {
                 return .showRenameCard
             }
             return flags == .command ? .refresh : nil
+        case KeyCode.m:
+            if flags == [.command, .shift] {
+                return .showChangeParentCard
+            }
+            return nil
         case KeyCode.s:
             return flags == .command ? .scan : nil
         case KeyCode.t:
@@ -269,6 +276,21 @@ public enum RefsKeyRouter {
         default:
             return nil
         }
+    }
+
+    /// Whether the key event is a ⌘Z move-back trigger: Z with exactly
+    /// Command, ignoring Caps Lock so undo muscle memory still reaches a
+    /// live move-back offer. The controller still yields to a focused
+    /// editor that owns native undo.
+    public static func isMoveBack(
+        keyCode: UInt16,
+        modifiers: NSEvent.ModifierFlags
+    ) -> Bool {
+        guard keyCode == KeyCode.z else {
+            return false
+        }
+        let flags = modifiers.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock)
+        return flags == .command
     }
 
     /// Whether the key event is a Ctrl+Tab panel switch: Tab with exactly

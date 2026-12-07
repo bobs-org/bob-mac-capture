@@ -19,6 +19,7 @@ final class RefsKeyRouterTests: XCTestCase {
         static let t: UInt16 = 17
         static let y: UInt16 = 16
         static let b: UInt16 = 11
+        static let m: UInt16 = 46
         static let l: UInt16 = 37
         static let s: UInt16 = 1
         static let d: UInt16 = 2
@@ -338,6 +339,24 @@ final class RefsKeyRouterTests: XCTestCase {
         XCTAssertEqual(route(KeyCode.r, [.command, .shift]), .showRenameCard)
         XCTAssertNil(route(KeyCode.r))
         XCTAssertNil(route(KeyCode.r, [.command, .option]))
+    }
+
+    func testChangeParentChord() {
+        XCTAssertEqual(route(KeyCode.m, [.command, .shift]), .showChangeParentCard)
+        XCTAssertNil(route(KeyCode.m))
+        XCTAssertNil(route(KeyCode.m, .command))
+        XCTAssertNil(route(KeyCode.m, [.command, .option]))
+        XCTAssertNil(route(KeyCode.m, [.command, .shift, .option]))
+    }
+
+    func testMoveBackChord() {
+        XCTAssertTrue(RefsKeyRouter.isMoveBack(keyCode: KeyCode.z, modifiers: .command))
+        XCTAssertTrue(
+            RefsKeyRouter.isMoveBack(keyCode: KeyCode.z, modifiers: [.command, .capsLock]))
+        XCTAssertFalse(RefsKeyRouter.isMoveBack(keyCode: KeyCode.z, modifiers: []))
+        XCTAssertFalse(
+            RefsKeyRouter.isMoveBack(keyCode: KeyCode.z, modifiers: [.command, .shift]))
+        XCTAssertFalse(RefsKeyRouter.isMoveBack(keyCode: KeyCode.r, modifiers: .command))
     }
 
     func testCommandSMapsToScanAndOtherModifiersPassThrough() {

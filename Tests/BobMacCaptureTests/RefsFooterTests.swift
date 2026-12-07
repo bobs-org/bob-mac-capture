@@ -120,6 +120,49 @@ final class RefsFooterTests: XCTestCase {
         )
     }
 
+    func testReparentStatusYieldsToScanningRefreshFailureAndScanNotice() {
+        XCTAssertFalse(
+            RefsFooter.showsReparentStatus(
+                reparentStatus: nil,
+                isScanning: false,
+                refreshFailed: false,
+                hasScanNotice: false
+            )
+        )
+        XCTAssertTrue(
+            RefsFooter.showsReparentStatus(
+                reparentStatus: "Now lives under x · ⌘Z move back",
+                isScanning: false,
+                refreshFailed: false,
+                hasScanNotice: false
+            )
+        )
+        XCTAssertFalse(
+            RefsFooter.showsReparentStatus(
+                reparentStatus: "Now lives under x · ⌘Z move back",
+                isScanning: true,
+                refreshFailed: false,
+                hasScanNotice: false
+            )
+        )
+        XCTAssertFalse(
+            RefsFooter.showsReparentStatus(
+                reparentStatus: "Now lives under x · ⌘Z move back",
+                isScanning: false,
+                refreshFailed: true,
+                hasScanNotice: false
+            )
+        )
+        XCTAssertFalse(
+            RefsFooter.showsReparentStatus(
+                reparentStatus: "Now lives under x · ⌘Z move back",
+                isScanning: false,
+                refreshFailed: false,
+                hasScanNotice: true
+            )
+        )
+    }
+
     func testTabsHintsLeadWithSwitchAndNameTheLibrary() {
         XCTAssertEqual(
             RefsFooter.hintsText(openHint: "↵ Switch", tabsFilter: true),
