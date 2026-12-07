@@ -388,6 +388,69 @@ final class RefsRowRenderProbe {
     }
 }
 
+/// Drain ticks for the latest-wins Change Parent preview worker.
+private enum ReparentPreviewDrainTick: Sendable {
+    case stop
+    case done
+    case request(RefsReparentPreviewRequest)
+}
+
+/// Identity box for one preview worker. Handle release compares `===`.
+private final class ReparentPreviewWorker: @unchecked Sendable {
+    var task: Task<Void, Never>?
+}
+
+/// Real main-queue hop. Swift 5 language mode elides `MainActor.run` inside
+/// `@MainActor` methods — including `nonisolated` ones — so a cancelled
+/// opener can nil a replacement handle with a stale ownership read.
+/// `DispatchQueue.main.async` always enqueues a fresh main-queue turn;
+/// `assumeIsolated` then runs the isolated body on that turn.
+private enum ReparentPreviewMainHop {
+    static func run<T: Sendable>(
+        _ body: @escaping @MainActor @Sendable () -> T
+    ) async -> T {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async {
+                continuation.resume(returning: MainActor.assumeIsolated(body))
+            }
+        }
+    }
+}
+
+private func runReparentPreviewDrain(
+    debounce: @escaping @Sendable () async throws -> Void,
+    takeTick: @escaping @Sendable () async -> ReparentPreviewDrainTick,
+    preview: @escaping @Sendable (RefsReparentPreviewRequest) async throws ->
+        RefsReparentResponse,
+    apply: @escaping @Sendable (RefsReparentResponse, RefsReparentPreviewRequest) async ->
+        Bool,
+    fail: @escaping @Sendable (RefsReparentFailure, RefsReparentPreviewRequest) async -> Bool
+) async {
+    do {
+        try await debounce()
+        try Task.checkCancellation()
+    } catch {
+        return
+    }
+    while true {
+        switch await takeTick() {
+        case .stop, .done:
+            return
+        case .request(let next):
+            do {
+                try Task.checkCancellation()
+                let response = try await preview(next)
+                if !(await apply(response, next)) { return }
+            } catch is CancellationError {
+                return
+            } catch {
+                let problem = RefsReparentProblemMapping.transportProblem(for: error)
+                if !(await fail(problem, next)) { return }
+            }
+        }
+    }
+}
+
 /// The Refs panel model: the query, the scope, the frozen listing, the
 /// id-based selection, commands, open dispatch, and banners. Library
 /// publications refresh row content in place and never re-rank: re-ranking
@@ -829,14 +892,6 @@ public final class RefsPanelModel: ObservableObject {
     private var reparentPreviewTask: Task<Void, Never>?
     private var reparentPreviewWorkerID: UInt64 = 0
     private var reparentPendingPreview: RefsReparentPreviewRequest?
-    private enum ReparentPreviewDrainTick: Sendable {
-        case stop
-        case done
-        case request(RefsReparentPreviewRequest)
-    }
-    private final class ReparentPreviewWorker: @unchecked Sendable {
-        var task: Task<Void, Never>?
-    }
     private var reparentPreviewWorker: ReparentPreviewWorker?
     private var reparentTask: Task<Void, Never>?
     private var reparentApplyRequest: RefsReparentApplyRequest?
@@ -3276,20 +3331,61 @@ public final class RefsPanelModel: ObservableObject {
         let workerID = reparentPreviewWorkerID
         let debounce = reparentPreviewDebounce
         let worker = ReparentPreviewWorker()
-        // Detached + nonisolated drain so MainActor.run actually hops.
-        // Task { } from this @MainActor method stays statically isolated,
-        // so Swift 5 language mode elides MainActor.run after the
-        // nonisolated debounce and a cancelled opener can nil a
-        // replacement handle. Ownership is the worker box.
-        let task = Task.detached { [weak self, library] in
-            do {
-                try await debounce()
-                try Task.checkCancellation()
-            } catch {
-                return
+        // File-level drain plus a GCD main-queue hop. Capturing this
+        // @MainActor model (or RefsLibrary) in Task.detached keeps the
+        // closure statically isolated in Swift 5 language mode, so
+        // MainActor.run is elided and a cancelled opener can nil the
+        // replacement handle. Ownership is the worker box; handle writes
+        // run on a fresh main-queue turn.
+        let takeTick: @Sendable () async -> ReparentPreviewDrainTick = { [weak self] in
+            await ReparentPreviewMainHop.run {
+                guard let self else { return .stop }
+                return self.takeReparentPreviewDrainTick(
+                    token: token, workerID: workerID, worker: worker)
             }
-            await self?.drainReparentPreviewWorker(
-                token: token, workerID: workerID, worker: worker, library: library)
+        }
+        let preview:
+            @Sendable (RefsReparentPreviewRequest) async throws ->
+                RefsReparentResponse =
+                { [library] request in
+                    try await library.reparentPreview(
+                        notePath: request.notePath, route: request.route)
+                }
+        let apply:
+            @Sendable (RefsReparentResponse, RefsReparentPreviewRequest) async ->
+                Bool =
+                { [weak self] response, request in
+                    await ReparentPreviewMainHop.run {
+                        guard let self,
+                            self.ownsReparentPreviewWorker(
+                                workerID: workerID, worker: worker)
+                        else { return false }
+                        self.applyReparentPreview(
+                            response, request: request, token: token, workerID: workerID)
+                        return true
+                    }
+                }
+        let fail:
+            @Sendable (RefsReparentFailure, RefsReparentPreviewRequest) async ->
+                Bool =
+                { [weak self] problem, request in
+                    await ReparentPreviewMainHop.run {
+                        guard let self,
+                            self.ownsReparentPreviewWorker(
+                                workerID: workerID, worker: worker)
+                        else { return false }
+                        self.failReparentPreview(
+                            problem, request: request, token: token, workerID: workerID)
+                        return true
+                    }
+                }
+        let task = Task.detached {
+            await runReparentPreviewDrain(
+                debounce: debounce,
+                takeTick: takeTick,
+                preview: preview,
+                apply: apply,
+                fail: fail)
         }
         worker.task = task
         reparentPreviewWorker = worker
@@ -3300,58 +3396,6 @@ public final class RefsPanelModel: ObservableObject {
         workerID: UInt64, worker: ReparentPreviewWorker
     ) -> Bool {
         workerID == reparentPreviewWorkerID && reparentPreviewWorker === worker
-    }
-
-    nonisolated private func drainReparentPreviewWorker(
-        token: UInt64,
-        workerID: UInt64,
-        worker: ReparentPreviewWorker,
-        library: RefsLibrary
-    ) async {
-        while true {
-            let tick = await MainActor.run { [weak self] in
-                guard let self else { return ReparentPreviewDrainTick.stop }
-                return self.takeReparentPreviewDrainTick(
-                    token: token, workerID: workerID, worker: worker)
-            }
-            switch tick {
-            case .stop, .done:
-                return
-            case .request(let next):
-                do {
-                    try Task.checkCancellation()
-                    let response = try await library.reparentPreview(
-                        notePath: next.notePath, route: next.route)
-                    let keepGoing = await MainActor.run { [weak self] in
-                        guard let self,
-                            self.ownsReparentPreviewWorker(
-                                workerID: workerID, worker: worker)
-                        else { return false }
-                        self.applyReparentPreview(
-                            response, request: next, token: token, workerID: workerID)
-                        return true
-                    }
-                    if !keepGoing { return }
-                } catch is CancellationError {
-                    return
-                } catch {
-                    let keepGoing = await MainActor.run { [weak self] in
-                        guard let self,
-                            self.ownsReparentPreviewWorker(
-                                workerID: workerID, worker: worker)
-                        else { return false }
-                        self.failReparentPreview(
-                            RefsReparentProblemMapping.transportProblem(for: error),
-                            request: next,
-                            token: token,
-                            workerID: workerID
-                        )
-                        return true
-                    }
-                    if !keepGoing { return }
-                }
-            }
-        }
     }
 
     private func takeReparentPreviewDrainTick(
