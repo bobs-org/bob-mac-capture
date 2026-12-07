@@ -9,12 +9,14 @@ public enum RefsReparentKeyCommand: Equatable, Sendable {
     case ignore
 }
 
-/// Key handling for the Change Parent filter. Ordinary text, including a
-/// literal q, returns nil so the text field edits it.
+/// Key handling for the Change Parent filter. A focused filter types a
+/// literal q; q outside the field dismisses like Escape. IME composition
+/// owns keys until it settles.
 public enum RefsReparentKeyMap {
     public static func command(
         keyCode: UInt16, modifiers: RefsCopyKeyModifiers,
-        isApplying: Bool, hasMarkedText: Bool = false
+        isApplying: Bool, hasMarkedText: Bool = false,
+        filterIsFocused: Bool = false
     ) -> RefsReparentKeyCommand? {
         // Applying consumes every key, including the close keys.
         if isApplying { return .ignore }
@@ -24,6 +26,7 @@ public enum RefsReparentKeyMap {
         if keyCode == 36 || keyCode == 76, flags.isEmpty { return .submit }
         if keyCode == 53, flags.isEmpty { return .cancel }
         if keyCode == 33, flags == .control { return .cancel }
+        if keyCode == 12, flags.isEmpty { return filterIsFocused ? nil : .cancel }
         if keyCode == 125, flags.isEmpty { return .move(1) }
         if keyCode == 126, flags.isEmpty { return .move(-1) }
         if flags == .control {
@@ -274,7 +277,9 @@ public struct RefsReparentCard: Equatable, Sendable {
     ) -> Bool {
         guard acceptsPreview(for: request) else { return false }
         pendingRequest = nil
-        if let issue = RefsReparentAuthorization.validatePreview(response, notePath: notePath) {
+        if let issue = RefsReparentAuthorization.validatePreview(
+            response, notePath: notePath, route: request.route)
+        {
             authorizedRequest = nil
             if case .refused(let failure) = issue {
                 consequence = response
@@ -323,7 +328,9 @@ public struct RefsReparentCard: Equatable, Sendable {
         consequenceRoute = request.route
         consequenceIsStale = false
         previewState = .idle
-        if let issue = RefsReparentAuthorization.validateApplied(response, notePath: notePath) {
+        if let issue = RefsReparentAuthorization.validateApplied(
+            response, notePath: notePath, route: request.route)
+        {
             let problem =
                 RefsReparentProblemMapping.responseProblem(response)
                 ?? RefsReparentProblemMapping.problem(for: issue)

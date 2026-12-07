@@ -298,15 +298,9 @@ public final class RefsPanelController: NSObject {
                 if action == .scanLibrary, scanDisabled {
                     item.isEnabled = false
                 }
-                if action == .rename, model.isRenaming {
-                    item.isEnabled = false
-                }
-                if action == .linkToday, model.isRenaming || model.isLinkingToday {
-                    item.isEnabled = false
-                }
-                if action == .changeParent,
-                    model.isRenaming || model.isLinkingToday || model.isReparenting
-                        || model.isMoveBackRunning
+                if action == .rename || action == .linkToday || action == .changeParent
+                    || action == .copy,
+                    model.isMutationBusy
                 {
                     item.isEnabled = false
                 }
@@ -492,7 +486,8 @@ public final class RefsPanelController: NSObject {
             guard let command = model.reparentCardKeyCommand(
                 keyCode: event.keyCode,
                 modifiers: Self.copyModifiers(event.modifierFlags),
-                hasMarkedText: markedTextInChangeParentField()
+                hasMarkedText: markedTextInChangeParentField(),
+                filterIsFocused: changeParentFieldIsFocused()
             ) else {
                 return event
             }
@@ -643,6 +638,12 @@ public final class RefsPanelController: NSObject {
             return false
         }
         return editor.hasMarkedText()
+    }
+
+    /// True when the Change Parent filter holds first responder, so q
+    /// types a literal letter instead of dismissing the card.
+    private func changeParentFieldIsFocused() -> Bool {
+        Self.findChangeParentField(in: panel?.contentView)?.currentEditor() != nil
     }
 
     /// Whether the Refs search field is focused and holds native undo.

@@ -481,6 +481,7 @@ public enum RefsReparentReportIssue: Error, Equatable, Sendable {
     case notOK
     case referenceCount(Int)
     case wrongReference(String?)
+    case wrongDestination(String?)
     case missingOutcome
     case missingDestination
 }
@@ -494,11 +495,12 @@ public enum RefsReparentAuthorization {
         "moved", "frontmatter_updated", "repaired", "unchanged",
     ]
 
-    /// Checks a dry-run report for the frozen note path.
+    /// Checks a dry-run report for the frozen note path. When `route` is
+    /// set, the report must name that canonical destination too.
     public static func validatePreview(
-        _ response: RefsReparentResponse, notePath: String
+        _ response: RefsReparentResponse, notePath: String, route: String? = nil
     ) -> RefsReparentReportIssue? {
-        if let issue = validateIdentity(response, notePath: notePath) {
+        if let issue = validateIdentity(response, notePath: notePath, route: route) {
             return issue
         }
         guard response.mode == "dry_run" else {
@@ -508,10 +510,11 @@ public enum RefsReparentAuthorization {
     }
 
     /// Checks an apply or move-back report for the frozen note path.
+    /// When `route` is set, the report must name that canonical destination.
     public static func validateApplied(
-        _ response: RefsReparentResponse, notePath: String
+        _ response: RefsReparentResponse, notePath: String, route: String? = nil
     ) -> RefsReparentReportIssue? {
-        if let issue = validateIdentity(response, notePath: notePath) {
+        if let issue = validateIdentity(response, notePath: notePath, route: route) {
             return issue
         }
         guard response.mode != "dry_run" else {
@@ -521,7 +524,7 @@ public enum RefsReparentAuthorization {
     }
 
     private static func validateIdentity(
-        _ response: RefsReparentResponse, notePath: String
+        _ response: RefsReparentResponse, notePath: String, route: String?
     ) -> RefsReparentReportIssue? {
         guard response.command == RefsReparentResponse.expectedCommand else {
             return .wrongCommand(response.command)
@@ -542,8 +545,11 @@ public enum RefsReparentAuthorization {
         guard let outcome = reference.outcome, outcomes.contains(outcome) else {
             return .missingOutcome
         }
-        guard let route = reference.to?.route, !route.isEmpty else {
+        guard let reportedRoute = reference.to?.route, !reportedRoute.isEmpty else {
             return .missingDestination
+        }
+        if let route, !route.isEmpty, reportedRoute != route {
+            return .wrongDestination(reportedRoute)
         }
         return nil
     }

@@ -490,15 +490,16 @@ progress; completion while hidden posts a notification.
 ### Change Parent card
 
 Command-Shift-M or Change Parent… in the ⌘K menu opens the destination
-picker for the selected reference (listed between Rename and Link to
-Today, and shown only when this Bob reports the `ref-reparent` catalog
-entry). Destinations rank from the shared capture-targets cache — the
-current parent's child projects, then its siblings, last-used, then cache
-order — and the filter narrows them locally with no new process. Each pick
+picker for the selected reference, between Rename and Link to Today, when
+this Bob reports `ref-reparent`. Destinations rank from the shared
+capture-targets cache: the current parent's children, then siblings,
+last-used, then cache order. The filter narrows them locally. Each pick
 previews Bob's dry run: from → to, task move or frontmatter-only change,
 repair or no-op, stayed follow-ups, warnings, or refusal with hint. Return
 moves offline. A successful move offers ⌘Z move back while Bob returned a
 reverse command; a failed move-back stays visible until ⌘Z retries it.
+q closes it when the filter is unfocused. Hiding does not cancel an
+in-progress apply or move-back.
 
 ### Link to Today card
 

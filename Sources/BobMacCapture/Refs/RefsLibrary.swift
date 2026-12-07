@@ -116,14 +116,14 @@ public enum RefsLibraryError: Error, Sendable {
     case unavailable
     case busy
 
-    /// Human message for the rename card when a rename is submitted
-    /// during a scan.
+    /// Human message when a write is submitted while another mutation
+    /// or scan holds the library.
     public var message: String {
         switch self {
         case .unavailable:
             return "Bob is not available."
         case .busy:
-            return "A library scan is running — try again when it finishes."
+            return "The library is busy — try again when it finishes."
         }
     }
 }
@@ -206,7 +206,16 @@ public final class RefsLibrary: ObservableObject {
     /// serializing the one non-cancelling mutation lane exactly like a
     /// rename. Previews never set it: dry runs are read-only.
     private var reparentInFlight = false
+    /// A Link to Today write holds this while Bob writes. Previews never
+    /// set it: dry runs are read-only.
+    private var todayLinkInFlight = false
     private var deferredWatcherRefresh = false
+
+    /// Scan, rename, Change Parent, and Link to Today writes share one
+    /// non-cancelling mutation lane. Previews never count.
+    private var isWriteBusy: Bool {
+        scanInFlight || renameInFlight || reparentInFlight || todayLinkInFlight
+    }
     private var panelVisible = false
     private var watcherRefreshDirty = false
     private var pullTask: Task<Void, Never>?
@@ -311,7 +320,7 @@ public final class RefsLibrary: ObservableObject {
     public func panelVisibilityDidChange(_ visible: Bool) {
         panelVisible = visible
         guard visible, watcherRefreshDirty else { return }
-        if scanInFlight || renameInFlight || reparentInFlight {
+        if isWriteBusy {
             deferredWatcherRefresh = true
             return
         }
@@ -402,7 +411,7 @@ public final class RefsLibrary: ObservableObject {
     /// while a scan or rename is in flight. Failures are only logged and
     /// never touch `refreshState`, banners, or the footer.
     public func requestPullForPanelOpen() {
-        guard !scanInFlight, !renameInFlight, !reparentInFlight else {
+        guard !isWriteBusy else {
             return
         }
         if let last = lastPullStartedAt,
@@ -425,7 +434,7 @@ public final class RefsLibrary: ObservableObject {
             await existing.value
             return
         }
-        guard !scanInFlight, !renameInFlight, !reparentInFlight else {
+        guard !isWriteBusy else {
             return
         }
         guard fetcher != nil else {
@@ -470,16 +479,11 @@ public final class RefsLibrary: ObservableObject {
 
     @discardableResult
     func requestScan(queueIfBusy: Bool, origin: RefsScanOrigin) -> RefsScanRequest {
-        guard scanTask == nil, !scanInFlight, !renameInFlight, !reparentInFlight else {
+        guard scanTask == nil, !isWriteBusy else {
             guard queueIfBusy else {
                 return .ignored
             }
-            if followUpScanPending, let existing = followUpScanOrigin {
-                followUpScanOrigin = existing.coalesced(with: origin)
-            } else {
-                followUpScanOrigin = origin
-            }
-            followUpScanPending = true
+            queueFollowUpScan(origin)
             return .queued
         }
         startScanPass(origin: origin)
@@ -501,12 +505,51 @@ public final class RefsLibrary: ObservableObject {
         origin: RefsScanOrigin,
         isFollowUp: Bool = false
     ) {
+        // A follow-up can be released after scanInFlight drops and
+        // before this starts, so a rename/reparent/today-link write
+        // may have been admitted. Re-queue instead of scanning over it.
+        if renameInFlight || reparentInFlight || todayLinkInFlight {
+            queueFollowUpScan(origin)
+            return
+        }
         currentScanOrigin = origin
         onScanStarted?(origin, isFollowUp)
         scanState = .scanning(startedAt: now())
         scanInFlight = true
         deferredWatcherRefresh = false
         scanTask = Task { [weak self] in await self?.runScanPass() }
+    }
+
+    private func queueFollowUpScan(_ origin: RefsScanOrigin) {
+        if followUpScanPending, let existing = followUpScanOrigin {
+            followUpScanOrigin = existing.coalesced(with: origin)
+        } else {
+            followUpScanOrigin = origin
+        }
+        followUpScanPending = true
+    }
+
+    private func startQueuedFollowUpScanIfNeeded() {
+        guard followUpScanPending else { return }
+        followUpScanPending = false
+        let origin = followUpScanOrigin ?? .panelKey
+        followUpScanOrigin = nil
+        startScanPass(origin: origin, isFollowUp: true)
+    }
+
+    /// Refresh after a write Bob confirmed, a watcher change held during
+    /// the write, a hidden-panel dirty flag, or an uncertain timeout
+    /// even when no watcher event was visible.
+    private func shouldReconcileUncertainWrite(
+        wroteFiles: Bool = false, error: Error? = nil
+    ) -> Bool {
+        if wroteFiles || deferredWatcherRefresh || watcherRefreshDirty {
+            return true
+        }
+        if case .timedOut = error as? BobClientError {
+            return true
+        }
+        return false
     }
 
     /// The watcher seam: the watcher callback calls this, so tests can
@@ -518,7 +561,7 @@ public final class RefsLibrary: ObservableObject {
             watcherRefreshDirty = true
             return
         }
-        if scanInFlight || renameInFlight || reparentInFlight {
+        if isWriteBusy {
             deferredWatcherRefresh = true
         } else {
             refresh(reason: .watcher)
@@ -656,7 +699,8 @@ public final class RefsLibrary: ObservableObject {
     }
 
     /// Runs Bob's reference-to-Pomodoro preview or write. Bob owns the
-    /// selector semantics and the vault mutation.
+    /// selector semantics and the vault mutation. Writes join the
+    /// non-cancelling mutation lane; dry runs never do.
     public func linkToToday(
         notePath: String,
         selector: RefsTodayLinkSelector = .automatic,
@@ -664,6 +708,20 @@ public final class RefsLibrary: ObservableObject {
     ) async throws -> RefsTodayLinkResponse {
         guard let fetcher else {
             throw RefsLibraryError.unavailable
+        }
+        if !dryRun {
+            guard !isWriteBusy else {
+                throw RefsLibraryError.busy
+            }
+            todayLinkInFlight = true
+            deferredWatcherRefresh = false
+        }
+        defer {
+            if !dryRun {
+                todayLinkInFlight = false
+                deferredWatcherRefresh = false
+                startQueuedFollowUpScanIfNeeded()
+            }
         }
         return try await fetcher.linkToToday(
             notePath: notePath, selector: selector, dryRun: dryRun
@@ -674,7 +732,7 @@ public final class RefsLibrary: ObservableObject {
     /// lane. Watcher churn from the move is held until Bob returns, then
     /// one fresh listing replaces the old path before this method ends.
     public func rename(notePath: String, name: String) async throws -> RefsRenameResponse {
-        guard !scanInFlight, !renameInFlight, !reparentInFlight else {
+        guard !isWriteBusy else {
             throw RefsLibraryError.busy
         }
         guard let fetcher else {
@@ -685,12 +743,7 @@ public final class RefsLibrary: ObservableObject {
         defer {
             renameInFlight = false
             deferredWatcherRefresh = false
-            if followUpScanPending {
-                followUpScanPending = false
-                let origin = followUpScanOrigin ?? .panelKey
-                followUpScanOrigin = nil
-                startScanPass(origin: origin, isFollowUp: true)
-            }
+            startQueuedFollowUpScanIfNeeded()
         }
 
         do {
@@ -751,7 +804,7 @@ public final class RefsLibrary: ObservableObject {
     public func reparentApply(notePath: String, route: String) async throws
         -> RefsReparentResponse
     {
-        guard !scanInFlight, !renameInFlight, !reparentInFlight else {
+        guard !isWriteBusy else {
             throw RefsLibraryError.busy
         }
         guard let fetcher else {
@@ -762,22 +815,17 @@ public final class RefsLibrary: ObservableObject {
         defer {
             reparentInFlight = false
             deferredWatcherRefresh = false
-            if followUpScanPending {
-                followUpScanPending = false
-                let origin = followUpScanOrigin ?? .panelKey
-                followUpScanOrigin = nil
-                startScanPass(origin: origin, isFollowUp: true)
-            }
+            startQueuedFollowUpScanIfNeeded()
         }
         do {
             let response = try await fetcher.reparent(
                 notePath: notePath, route: route, dryRun: false)
-            if response.wroteFiles || deferredWatcherRefresh {
+            if shouldReconcileUncertainWrite(wroteFiles: response.wroteFiles) {
                 await refreshAndWait(reason: .reparent)
             }
             return response
         } catch {
-            if deferredWatcherRefresh {
+            if shouldReconcileUncertainWrite(error: error) {
                 await refreshAndWait(reason: .reparent)
             }
             throw error
@@ -789,7 +837,7 @@ public final class RefsLibrary: ObservableObject {
     public func moveBack(_ command: RefsReparentMoveBackCommand) async throws
         -> RefsReparentResponse
     {
-        guard !scanInFlight, !renameInFlight, !reparentInFlight else {
+        guard !isWriteBusy else {
             throw RefsLibraryError.busy
         }
         guard let fetcher else {
@@ -800,21 +848,16 @@ public final class RefsLibrary: ObservableObject {
         defer {
             reparentInFlight = false
             deferredWatcherRefresh = false
-            if followUpScanPending {
-                followUpScanPending = false
-                let origin = followUpScanOrigin ?? .panelKey
-                followUpScanOrigin = nil
-                startScanPass(origin: origin, isFollowUp: true)
-            }
+            startQueuedFollowUpScanIfNeeded()
         }
         do {
             let response = try await fetcher.moveBack(command)
-            if response.wroteFiles || deferredWatcherRefresh {
+            if shouldReconcileUncertainWrite(wroteFiles: response.wroteFiles) {
                 await refreshAndWait(reason: .reparent)
             }
             return response
         } catch {
-            if deferredWatcherRefresh {
+            if shouldReconcileUncertainWrite(error: error) {
                 await refreshAndWait(reason: .reparent)
             }
             throw error
@@ -1088,12 +1131,7 @@ public final class RefsLibrary: ObservableObject {
         scanState = .finished(outcome)
         onScanFinished?(outcome, currentScanOrigin)
         scanTask = nil
-        if followUpScanPending {
-            followUpScanPending = false
-            let origin = followUpScanOrigin ?? .panelKey
-            followUpScanOrigin = nil
-            startScanPass(origin: origin, isFollowUp: true)
-        }
+        startQueuedFollowUpScanIfNeeded()
     }
 
     private func runPostScanRefresh() async {

@@ -1479,6 +1479,7 @@ final class FakeRefsFetcher: RefsFetching, @unchecked Sendable {
         (@Sendable (String, RefsTodayLinkSelector, Bool) async throws -> RefsTodayLinkResponse)?
     var listResponse = RefsListResponse(schemaVersion: 1)
     var listError: Error?
+    var listDelayNanoseconds: UInt64 = 0
     private(set) var listCalls = 0
     var planResponse = RefsPlanResponse(schemaVersion: 2)
     var planError: Error?
@@ -1503,6 +1504,9 @@ final class FakeRefsFetcher: RefsFetching, @unchecked Sendable {
 
     func list(gitDates: Bool) async throws -> RefsListResponse {
         lock.withLock { listCalls += 1 }
+        if listDelayNanoseconds > 0 {
+            try await Task.sleep(nanoseconds: listDelayNanoseconds)
+        }
         if let listError { throw listError }
         return listResponse
     }
@@ -1515,8 +1519,14 @@ final class FakeRefsFetcher: RefsFetching, @unchecked Sendable {
     var scanResult: RefsScanResponse = RefsScanResponse(schemaVersion: 1)
     var scanError: Error?
     var scanDelayNanoseconds: UInt64 = 0
+    private(set) var scanOrigins: [RefsScanOrigin] = []
 
     func scan() async throws -> RefsScanResponse {
+        try await scan(origin: .panelKey)
+    }
+
+    func scan(origin: RefsScanOrigin) async throws -> RefsScanResponse {
+        lock.withLock { scanOrigins.append(origin) }
         if scanDelayNanoseconds > 0 {
             try await Task.sleep(nanoseconds: scanDelayNanoseconds)
         }

@@ -167,6 +167,14 @@ final class RefsReparentModelsTests: XCTestCase {
         XCTAssertEqual(
             RefsReparentAuthorization.validateApplied(preview, notePath: "ref/papers/live_sase.md"),
             .wrongMode("dry_run"))
+        XCTAssertEqual(
+            RefsReparentAuthorization.validatePreview(
+                preview, notePath: "ref/papers/live_sase.md", route: "sase"),
+            .wrongDestination(preview.reference?.to?.route))
+        XCTAssertNil(
+            RefsReparentAuthorization.validatePreview(
+                preview, notePath: "ref/papers/live_sase.md",
+                route: preview.reference?.to?.route))
     }
 
     func testIdentityFieldsAreRequired() throws {

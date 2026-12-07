@@ -257,6 +257,17 @@ final class RefsReparentCardTests: XCTestCase {
         XCTAssertFalse(reopened.applyPreview(previewResponse(route: "bob"), for: oldRequest))
     }
 
+    func testPreviewRejectsADifferentDestination() {
+        var (card, request) = readyCard()
+        XCTAssertTrue(
+            card.applyPreview(previewResponse(route: request.route + "-other"), for: request))
+        XCTAssertFalse(card.canApply)
+        if case .failed(_) = card.previewState {
+        } else {
+            XCTFail("expected a destination mismatch to fail the preview")
+        }
+    }
+
     func testTargetRefreshKeepsTheSelectedRouteAndItsAuthorization() {
         var (card, request) = readyCard()
         XCTAssertTrue(card.applyPreview(previewResponse(route: "bob"), for: request))
@@ -278,9 +289,22 @@ final class RefsReparentCardTests: XCTestCase {
 
     // MARK: - Apply
 
-    private func applyingCard() -> (RefsReparentCard, RefsReparentApplyRequest) {
+    private func applyingCard(route: String = "bob") -> (
+        RefsReparentCard, RefsReparentApplyRequest
+    ) {
         var (card, request) = readyCard()
-        _ = card.applyPreview(previewResponse(route: "bob"), for: request)
+        if request.route != route {
+            guard case .preview(let next) = card.select(route: route) else {
+                XCTFail("expected a preview for \(route)")
+                return (
+                    card,
+                    RefsReparentApplyRequest(
+                        notePath: "", route: "", revision: 0, cardGeneration: 0)
+                )
+            }
+            request = next
+        }
+        _ = card.applyPreview(previewResponse(route: route), for: request)
         guard case .apply(let apply) = card.handle(.submit) else {
             XCTFail("expected apply")
             return (
@@ -312,11 +336,14 @@ final class RefsReparentCardTests: XCTestCase {
     }
 
     func testRepairAndNoOpCompleteWithoutMoveBack() throws {
-        for (fixtureName, status) in [
-            ("refs-reparent-repaired.json", "Already under sase · repaired its parent link"),
-            ("refs-reparent-unchanged.json", "Already lives under bob"),
+        for (fixtureName, route, status) in [
+            (
+                "refs-reparent-repaired.json", "sase",
+                "Already under sase · repaired its parent link"
+            ),
+            ("refs-reparent-unchanged.json", "bob", "Already lives under bob"),
         ] {
-            var (card, apply) = applyingCard()
+            var (card, apply) = applyingCard(route: route)
             guard
                 case .completed(let completion) = card.completeApply(
                     try fixture(fixtureName), for: apply)
@@ -426,7 +453,7 @@ final class RefsReparentCardTests: XCTestCase {
     }
 
     func testNoOfferWithoutBobsReverseCommand() throws {
-        var (card, apply) = applyingCard()
+        var (card, apply) = applyingCard(route: "sase")
         guard
             case .completed(let completion) = card.completeApply(
                 try fixture("refs-reparent-repaired.json"), for: apply)
@@ -490,25 +517,29 @@ final class RefsReparentCardTests: XCTestCase {
     func testKeyMap() {
         func command(
             _ keyCode: UInt16, _ modifiers: RefsCopyKeyModifiers = [], applying: Bool = false,
-            marked: Bool = false
+            marked: Bool = false, filterFocused: Bool = false
         ) -> RefsReparentKeyCommand? {
             RefsReparentKeyMap.command(
-                keyCode: keyCode, modifiers: modifiers, isApplying: applying, hasMarkedText: marked)
+                keyCode: keyCode, modifiers: modifiers, isApplying: applying,
+                hasMarkedText: marked, filterIsFocused: filterFocused)
         }
         XCTAssertEqual(command(36), .submit)
         XCTAssertEqual(command(76), .submit)
         XCTAssertEqual(command(36, .capsLock), .submit)
         XCTAssertEqual(command(53), .cancel)
         XCTAssertEqual(command(33, .control), .cancel)
+        XCTAssertEqual(command(12, filterFocused: false), .cancel)
+        XCTAssertEqual(command(12, [.capsLock], filterFocused: false), .cancel)
+        XCTAssertNil(command(12, filterFocused: true), "q types into the filter")
         XCTAssertEqual(command(125), .move(1))
         XCTAssertEqual(command(126), .move(-1))
         XCTAssertEqual(command(45, .control), .move(1))
         XCTAssertEqual(command(35, .control), .move(-1))
         XCTAssertEqual(command(48), .ignore)
         XCTAssertNil(command(48, .control), "Ctrl+Tab reaches the panel")
-        XCTAssertNil(command(12), "q types into the filter")
         XCTAssertNil(command(36, marked: true), "IME composition owns Return")
         XCTAssertNil(command(53, marked: true))
+        XCTAssertNil(command(12, marked: true, filterFocused: false), "IME owns q")
         XCTAssertEqual(command(53, applying: true), .ignore)
         XCTAssertEqual(command(12, applying: true), .ignore)
     }

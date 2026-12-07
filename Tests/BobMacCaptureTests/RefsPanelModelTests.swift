@@ -962,7 +962,7 @@ final class RefsPanelModelTests: XCTestCase {
 
         await harness.waitForModel {
             if case .failed(let message, let hint) = $0.renameCard?.phase {
-                return message == "A library scan is running — try again when it finishes."
+                return message == "The library is busy — try again when it finishes."
                     && hint == nil
             }
             return false

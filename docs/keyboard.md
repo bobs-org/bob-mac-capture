@@ -22,7 +22,7 @@ Works from any field; IME passes through; edges consume silently; Reduce Motion 
 
 ## Bob Refs shortcuts
 
-These keys act in [Bob Refs](refs.md) and its [inspector](refs-inspector.md). Global Control-Shift-Command-O and `Command-]` toggle the panel ([Opening Bob Refs](refs.md#opening-bob-refs)). Keys marked (in Highlights) register only while Highlights or its override app is frontmost.
+These keys act in [Bob Refs](refs.md) and its [inspector](refs-inspector.md). Control-Shift-Command-O and `Command-]` toggle it ([Opening Bob Refs](refs.md#opening-bob-refs)). (in Highlights) keys register only while Highlights or its override app is frontmost.
 
 | Key | Action |
 | --- | --- |
@@ -34,8 +34,10 @@ These keys act in [Bob Refs](refs.md) and its [inspector](refs-inspector.md). Gl
 | Command-Y (in Highlights) | While Bob Refs is hidden, open the Copy card on the focused PDF; configurable to Off |
 | Command-B | Open the Copy card for the selected row with the code picker pressed |
 | Command-L | Open the Copy card for the selected row with the link picker pressed |
-| Command-B / Command-L (in Highlights) | Open the code or link picker on the focused PDF; yields while Bob Refs is visible, and can be set to Off |
-| Control-Return (in Highlights) | While no Bob panel is visible, open the focused PDF's reading task in Obsidian at the task line, as Command-T then Control-Return would; falls back to Tabs with a reason when it can't, and can be set to Off |
+| Command-B / Command-L (in Highlights) | Open the code or link picker on the focused PDF; yields while Bob Refs is visible |
+| Control-Return (in Highlights) | While no Bob panel is visible, open the focused PDF's reading task in Obsidian at the task line; falls back to Tabs |
+| Shift-Command-M | Open Change Parent when this Bob reports `ref-reparent` |
+| Command-Z | Bob's move-back while the offer is live; native undo in cards |
 
 Keys typed before the PDF is known replay on the Copy card.
 | Command-1…6 | All through Meetings |

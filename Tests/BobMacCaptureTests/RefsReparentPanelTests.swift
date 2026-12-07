@@ -693,6 +693,348 @@ final class RefsReparentPanelTests: XCTestCase {
             XCTFail("expected a busy error, got \(error)")
         }
     }
+
+    // MARK: - Ownership, scope, offers, preview, scans
+
+    private func applySuccessfulMove(_ harness: Harness) async {
+        harness.fetcher.reparentResponse = Self.previewResponse(
+            notePath: Self.notePath, route: "areas/beta")
+        harness.model.openChangeParentCard()
+        harness.model.selectReparentRow(3)
+        await harness.waitForModel { $0.reparentCard?.canApply == true }
+        harness.fetcher.reparentResponse = Self.appliedResponse(
+            notePath: Self.notePath, route: "areas/beta", vault: harness.vault.path
+        )
+        harness.model.handleReparentCardKey(.submit)
+        await harness.waitForModel { $0.moveBackOffer != nil }
+    }
+
+    func testEscapeDuringRunningMoveBackIsConsumed() async throws {
+        let harness = try makeHarness(targets: Self.cachedTargets())
+        await harness.waitForSnapshot(ids: [Self.notePath])
+        await support(harness)
+        await applySuccessfulMove(harness)
+        harness.fetcher.moveBackDelayNanoseconds = 200_000_000
+        harness.fetcher.moveBackResponse = Self.movedBackResponse(
+            notePath: Self.notePath, route: "areas/alpha")
+        harness.model.triggerMoveBack()
+        await harness.waitForModel { $0.isMoveBackRunning }
+        XCTAssertTrue(harness.model.perform(.escape))
+        XCTAssertTrue(harness.model.isMoveBackRunning)
+        XCTAssertNotNil(harness.model.moveBackOffer)
+        await harness.waitForModel { $0.moveBackOffer?.phase == .completed }
+    }
+
+    func testMoveBackBlocksLinkRenameCopyAndDuplicateUndo() async throws {
+        let harness = try makeHarness(targets: Self.cachedTargets())
+        await harness.waitForSnapshot(ids: [Self.notePath])
+        await support(harness)
+        await applySuccessfulMove(harness)
+        harness.fetcher.moveBackDelayNanoseconds = 250_000_000
+        harness.fetcher.moveBackResponse = Self.movedBackResponse(
+            notePath: Self.notePath, route: "areas/alpha")
+        harness.model.triggerMoveBack()
+        await harness.waitForModel { $0.isMoveBackRunning }
+        harness.model.triggerMoveBack()
+        harness.model.openTodayLinkCard()
+        harness.model.openRenameCard()
+        harness.model.openCopyCard()
+        XCTAssertNil(harness.model.todayLinkCard)
+        XCTAssertNil(harness.model.renameCard)
+        XCTAssertNil(harness.model.copyCard)
+        XCTAssertTrue(harness.model.perform(.showTodayLinkCard))
+        XCTAssertNil(harness.model.todayLinkCard)
+        await harness.waitForModel { $0.moveBackOffer?.phase == .completed }
+        XCTAssertEqual(harness.fetcher.moveBackCommands.count, 1)
+    }
+
+    func testHiddenMoveCompletionReplaysOnReturn() async throws {
+        let harness = try makeHarness(targets: Self.cachedTargets())
+        await harness.waitForSnapshot(ids: [Self.notePath])
+        await support(harness)
+        harness.model.panelIsVisible = { false }
+        var toasts: [(String, String?, Bool)] = []
+        harness.model.reparentCompletion = { toasts.append(($0, $1, $2)) }
+        await applySuccessfulMove(harness)
+        XCTAssertTrue(toasts.isEmpty)
+        XCTAssertNotNil(harness.model.moveBackOffer)
+        harness.model.panelIsVisible = { true }
+        harness.model.prepareForPresentation()
+        XCTAssertEqual(toasts.count, 1)
+        XCTAssertEqual(toasts.first?.2, true)
+    }
+
+    func testConfigurationChangeDuringApplyWaitsThenDropsOffer() async throws {
+        let harness = try makeHarness(targets: Self.cachedTargets())
+        await harness.waitForSnapshot(ids: [Self.notePath])
+        await support(harness)
+        harness.fetcher.executableIdentity = "/old/bob"
+        harness.fetcher.reparentResponse = Self.previewResponse(
+            notePath: Self.notePath, route: "areas/beta")
+        harness.model.openChangeParentCard()
+        harness.model.selectReparentRow(3)
+        await harness.waitForModel { $0.reparentCard?.canApply == true }
+        harness.fetcher.reparentDelayNanoseconds = 200_000_000
+        harness.fetcher.reparentResponse = Self.appliedResponse(
+            notePath: Self.notePath, route: "areas/beta", vault: harness.vault.path
+        )
+        let probes = harness.fetcher.reparentCapabilityCalls
+        harness.model.handleReparentCardKey(.submit)
+        await harness.waitForModel { $0.isReparenting }
+        harness.fetcher.executableIdentity = "/new/bob"
+        harness.model.updateRefsConfiguration()
+        XCTAssertEqual(harness.fetcher.reparentCapabilityCalls, probes)
+        XCTAssertTrue(harness.model.isReparenting)
+        await harness.waitForModel { !$0.isReparenting }
+        await harness.waitForModel { $0.reparentCapability == .supported }
+        XCTAssertNil(harness.model.moveBackOffer)
+        XCTAssertGreaterThan(harness.fetcher.reparentCapabilityCalls, probes)
+    }
+
+    func testSuccessfulRenameRetiresMoveBackOffer() async throws {
+        let harness = try makeHarness(targets: Self.cachedTargets())
+        await harness.waitForSnapshot(ids: [Self.notePath])
+        await support(harness)
+        await applySuccessfulMove(harness)
+        let destination = "ref/papers/reparent_me_renamed.md"
+        harness.fetcher.renameResponse = RefsRenameResponse(
+            schemaVersion: 1,
+            ok: true,
+            from: RefsRenameLocation(path: Self.notePath, stem: "reparent_me"),
+            to: RefsRenameLocation(path: destination, stem: "reparent_me_renamed"),
+            outcome: "renamed",
+            changed: true
+        )
+        harness.fetcher.listResponse = RefsListResponse(
+            schemaVersion: 1,
+            refs: [
+                RefRecord(
+                    path: destination,
+                    link: "[[ref/papers/reparent_me_renamed]]",
+                    title: "Reparent me",
+                    refType: "papers",
+                    status: "ready",
+                    readingState: "queued"
+                )
+            ]
+        )
+        harness.model.openRenameCard()
+        harness.model.handleRenameCardKey(.submit)
+        await harness.waitForModel { $0.renameCard == nil }
+        XCTAssertNil(harness.model.moveBackOffer)
+    }
+
+    func testRemovedReferenceRetiresMoveBackOffer() async throws {
+        let harness = try makeHarness(targets: Self.cachedTargets())
+        await harness.waitForSnapshot(ids: [Self.notePath])
+        await support(harness)
+        await applySuccessfulMove(harness)
+        harness.fetcher.listResponse = RefsListResponse(
+            schemaVersion: 1,
+            refs: [
+                RefRecord(
+                    path: "ref/papers/other.md",
+                    link: "[[ref/papers/other]]",
+                    title: "Other",
+                    refType: "papers",
+                    status: "ready",
+                    readingState: "queued"
+                )
+            ]
+        )
+        harness.library.refresh(reason: .manual)
+        await harness.waitForModel { $0.moveBackOffer == nil }
+    }
+
+    func testPartialApplyRetiresPreviousMoveBackOffer() async throws {
+        let harness = try makeHarness(targets: Self.cachedTargets())
+        await harness.waitForSnapshot(ids: [Self.notePath])
+        await support(harness)
+        await applySuccessfulMove(harness)
+        XCTAssertNotNil(harness.model.moveBackOffer)
+        harness.fetcher.reparentResponse = Self.previewResponse(
+            notePath: Self.notePath, route: "areas/alpha/deep")
+        harness.model.openChangeParentCard()
+        await harness.waitForModel { $0.reparentCard?.canApply == true }
+        harness.fetcher.reparentResponse = Self.partialApply(
+            notePath: Self.notePath, route: "areas/alpha/deep")
+        harness.model.handleReparentCardKey(.submit)
+        await harness.waitForModel { $0.reparentCard?.isFailed == true }
+        XCTAssertNil(harness.model.moveBackOffer)
+    }
+
+    func testHiddenTimeoutRefreshesWithoutRetry() async throws {
+        let harness = try makeHarness(targets: Self.cachedTargets())
+        await harness.waitForSnapshot(ids: [Self.notePath])
+        await support(harness)
+        harness.model.panelIsVisible = { false }
+        harness.fetcher.reparentResponse = Self.previewResponse(
+            notePath: Self.notePath, route: "areas/beta")
+        harness.model.openChangeParentCard()
+        harness.model.selectReparentRow(3)
+        await harness.waitForModel { $0.reparentCard?.canApply == true }
+        let generation = harness.library.snapshotRefreshGeneration
+        harness.fetcher.reparentError = BobClientError.timedOut(
+            command: ["bob", "ref", "reparent"], seconds: 120)
+        harness.model.handleReparentCardKey(.submit)
+        await harness.waitForModel { $0.reparentCard?.isFailed == true }
+        await harness.waitForModel { _ in
+            harness.library.snapshotRefreshGeneration > generation
+        }
+        XCTAssertEqual(harness.fetcher.reparentCalls.filter { !$0.dryRun }.count, 1)
+    }
+
+    func testMismatchedDestinationDoesNotAuthorizeReturn() async throws {
+        let harness = try makeHarness(targets: Self.cachedTargets())
+        await harness.waitForSnapshot(ids: [Self.notePath])
+        await support(harness)
+        harness.fetcher.reparentResponse = Self.previewResponse(
+            notePath: Self.notePath, route: "areas/beta")
+        harness.model.openChangeParentCard()
+        await harness.waitForModel {
+            $0.reparentCard?.previewState != .pending
+                && $0.reparentCard?.previewState != .idle
+        }
+        XCTAssertEqual(harness.model.reparentCard?.selectedRoute, "areas/alpha/deep")
+        XCTAssertFalse(harness.model.reparentCard?.canApply == true)
+        harness.model.handleReparentCardKey(.submit)
+        try? await Task.sleep(nanoseconds: 80_000_000)
+        XCTAssertTrue(harness.fetcher.reparentCalls.allSatisfy(\.dryRun))
+    }
+
+    func testPreviewWorkerOwnershipSurvivesDismissAndReopen() async throws {
+        let harness = try makeHarness(targets: Self.cachedTargets())
+        await harness.waitForSnapshot(ids: [Self.notePath])
+        await support(harness)
+        nonisolated(unsafe) var debounceStarts = 0
+        harness.model.reparentPreviewDebounce = {
+            debounceStarts += 1
+            try await Task.sleep(nanoseconds: 150_000_000)
+        }
+        harness.fetcher.reparentResponse = Self.previewResponse(
+            notePath: Self.notePath, route: "areas/alpha/deep")
+        harness.model.openChangeParentCard()
+        await harness.waitForModel { _ in debounceStarts >= 1 }
+        XCTAssertTrue(harness.model.reparentPreviewTaskIsActive)
+        XCTAssertTrue(harness.model.perform(.escape))
+        harness.model.openChangeParentCard()
+        await harness.waitForModel { _ in debounceStarts >= 2 }
+        try? await Task.sleep(nanoseconds: 40_000_000)
+        XCTAssertTrue(harness.model.reparentPreviewTaskIsActive)
+        await harness.waitForModel { $0.reparentCard?.previewState == .settled }
+        XCTAssertTrue(harness.model.reparentCard?.canApply == true)
+    }
+
+    func testQWithoutFilterFocusDismissesChangeParent() async throws {
+        let harness = try makeHarness(targets: Self.cachedTargets())
+        await harness.waitForSnapshot(ids: [Self.notePath])
+        await support(harness)
+        harness.fetcher.reparentResponse = Self.previewResponse(
+            notePath: Self.notePath, route: "areas/alpha/deep")
+        harness.model.openChangeParentCard()
+        XCTAssertNotNil(harness.model.reparentCard)
+        let controller = RefsPanelController(model: harness.model)
+        let qEvent = try XCTUnwrap(
+            NSEvent.keyEvent(
+                with: .keyDown,
+                location: .zero,
+                modifierFlags: [],
+                timestamp: 0,
+                windowNumber: 0,
+                context: nil,
+                characters: "q",
+                charactersIgnoringModifiers: "q",
+                isARepeat: false,
+                keyCode: 12
+            ))
+        XCTAssertNil(controller.processKeyEvent(qEvent))
+        XCTAssertNil(harness.model.reparentCard)
+    }
+
+    func testQueuedHighlightsSavesMergeAcrossReparent() async throws {
+        let harness = try makeHarness(targets: Self.cachedTargets())
+        await harness.waitForSnapshot(ids: [Self.notePath])
+        await support(harness)
+        harness.fetcher.reparentDelayNanoseconds = 200_000_000
+        harness.fetcher.reparentResponse = Self.previewResponse(
+            notePath: Self.notePath, route: "areas/beta")
+        harness.model.openChangeParentCard()
+        harness.model.selectReparentRow(3)
+        await harness.waitForModel { $0.reparentCard?.canApply == true }
+        harness.fetcher.reparentResponse = Self.appliedResponse(
+            notePath: Self.notePath, route: "areas/beta", vault: harness.vault.path
+        )
+        harness.model.handleReparentCardKey(.submit)
+        await harness.waitForModel { $0.isReparenting }
+        XCTAssertEqual(
+            harness.library.requestScan(
+                queueIfBusy: true, origin: .highlightsSave(pdfs: ["/vault/lib/a.pdf"])),
+            .queued
+        )
+        XCTAssertEqual(
+            harness.library.requestScan(
+                queueIfBusy: true, origin: .highlightsSave(pdfs: ["/vault/lib/b.pdf"])),
+            .queued
+        )
+        await harness.waitForModel { $0.moveBackOffer != nil }
+        await harness.waitForModel(
+            { _ in
+                harness.fetcher.scanOrigins.contains { origin in
+                    if case .highlightsSave(let pdfs) = origin {
+                        return pdfs.contains("/vault/lib/a.pdf")
+                            && pdfs.contains("/vault/lib/b.pdf")
+                    }
+                    return false
+                }
+            },
+            label: "merged highlights-save follow-up"
+        )
+        XCTAssertEqual(
+            harness.fetcher.scanOrigins.filter {
+                if case .highlightsSave = $0 { return true }
+                return false
+            }.count,
+            1
+        )
+    }
+
+    func testFollowUpScanWaitsForReparentAdmittedDuringPostScanRefresh() async throws {
+        let harness = try makeHarness(targets: Self.cachedTargets())
+        await harness.waitForSnapshot(ids: [Self.notePath])
+        harness.fetcher.scanDelayNanoseconds = 20_000_000
+        harness.fetcher.listDelayNanoseconds = 250_000_000
+        harness.fetcher.reparentDelayNanoseconds = 180_000_000
+        harness.fetcher.reparentResponse = Self.appliedResponse(
+            notePath: Self.notePath, route: "areas/beta", vault: harness.vault.path
+        )
+        XCTAssertEqual(harness.library.requestScan(queueIfBusy: false), .started)
+        await harness.waitForModel { _ in harness.fetcher.scanOrigins.count == 1 }
+        XCTAssertEqual(
+            harness.library.requestScan(
+                queueIfBusy: true, origin: .highlightsSave(pdfs: ["/vault/lib/a.pdf"])),
+            .queued
+        )
+        let lists = harness.fetcher.listCalls
+        await harness.waitForModel { _ in harness.fetcher.listCalls > lists }
+        let apply = Task {
+            try await harness.library.reparentApply(
+                notePath: Self.notePath, route: "areas/beta")
+        }
+        await harness.waitForModel { _ in
+            harness.fetcher.reparentCalls.contains { !$0.dryRun }
+        }
+        XCTAssertEqual(harness.fetcher.scanOrigins.count, 1)
+        _ = try await apply.value
+        await harness.waitForModel(
+            { _ in harness.fetcher.scanOrigins.count == 2 },
+            label: "follow-up scan after reparent"
+        )
+        if case .highlightsSave(let pdfs) = harness.fetcher.scanOrigins.last {
+            XCTAssertEqual(pdfs, ["/vault/lib/a.pdf"])
+        } else {
+            XCTFail("expected the queued highlights-save follow-up")
+        }
+    }
 }
 
 private enum ReparentTestError: Error {
