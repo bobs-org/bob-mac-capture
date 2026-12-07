@@ -829,7 +829,7 @@ public final class RefsPanelModel: ObservableObject {
     private var reparentPreviewTask: Task<Void, Never>?
     private var reparentPreviewWorkerID: UInt64 = 0
     private var reparentPendingPreview: RefsReparentPreviewRequest?
-    private enum ReparentPreviewDrainTick {
+    private enum ReparentPreviewDrainTick: Sendable {
         case stop
         case done
         case request(RefsReparentPreviewRequest)
@@ -837,6 +837,7 @@ public final class RefsPanelModel: ObservableObject {
     private final class ReparentPreviewWorker: @unchecked Sendable {
         var task: Task<Void, Never>?
     }
+    private var reparentPreviewWorker: ReparentPreviewWorker?
     private var reparentTask: Task<Void, Never>?
     private var reparentApplyRequest: RefsReparentApplyRequest?
     private var moveBackTask: Task<Void, Never>?
@@ -3275,14 +3276,15 @@ public final class RefsPanelModel: ObservableObject {
         let workerID = reparentPreviewWorkerID
         let debounce = reparentPreviewDebounce
         let worker = ReparentPreviewWorker()
-        // Debounce is a nonisolated test seam, so this unstructured Task
-        // leaves MainActor. Swift 5 language mode does not hop back for
-        // @MainActor methods; every handle mutation goes through
-        // MainActor.run and compares Task identity so a cancelled opener
-        // cannot nil a replacement worker.
-        let task = Task { [weak self, library] in
+        // Detached + nonisolated drain so MainActor.run actually hops.
+        // Task { } from this @MainActor method stays statically isolated,
+        // so Swift 5 language mode elides MainActor.run after the
+        // nonisolated debounce and a cancelled opener can nil a
+        // replacement handle. Ownership is the worker box.
+        let task = Task.detached { [weak self, library] in
             do {
                 try await debounce()
+                try Task.checkCancellation()
             } catch {
                 return
             }
@@ -3290,16 +3292,17 @@ public final class RefsPanelModel: ObservableObject {
                 token: token, workerID: workerID, worker: worker, library: library)
         }
         worker.task = task
+        reparentPreviewWorker = worker
         reparentPreviewTask = task
     }
 
     private func ownsReparentPreviewWorker(
         workerID: UInt64, worker: ReparentPreviewWorker
     ) -> Bool {
-        workerID == reparentPreviewWorkerID && reparentPreviewTask == worker.task
+        workerID == reparentPreviewWorkerID && reparentPreviewWorker === worker
     }
 
-    private func drainReparentPreviewWorker(
+    nonisolated private func drainReparentPreviewWorker(
         token: UInt64,
         workerID: UInt64,
         worker: ReparentPreviewWorker,
@@ -3320,7 +3323,7 @@ public final class RefsPanelModel: ObservableObject {
                     let response = try await library.reparentPreview(
                         notePath: next.notePath, route: next.route)
                     let keepGoing = await MainActor.run { [weak self] in
-                        guard let self, !Task.isCancelled,
+                        guard let self,
                             self.ownsReparentPreviewWorker(
                                 workerID: workerID, worker: worker)
                         else { return false }
@@ -3333,7 +3336,7 @@ public final class RefsPanelModel: ObservableObject {
                     return
                 } catch {
                     let keepGoing = await MainActor.run { [weak self] in
-                        guard let self, !Task.isCancelled,
+                        guard let self,
                             self.ownsReparentPreviewWorker(
                                 workerID: workerID, worker: worker)
                         else { return false }
@@ -3354,13 +3357,14 @@ public final class RefsPanelModel: ObservableObject {
     private func takeReparentPreviewDrainTick(
         token: UInt64, workerID: UInt64, worker: ReparentPreviewWorker
     ) -> ReparentPreviewDrainTick {
-        guard !Task.isCancelled, token == reparentSequence,
+        guard token == reparentSequence,
             ownsReparentPreviewWorker(workerID: workerID, worker: worker)
         else { return .stop }
         if let next = takeReparentPendingPreview(token: token, workerID: workerID) {
             return .request(next)
         }
         reparentPreviewTask = nil
+        reparentPreviewWorker = nil
         return .done
     }
 
@@ -3405,6 +3409,7 @@ public final class RefsPanelModel: ObservableObject {
         reparentPreviewWorkerID &+= 1
         reparentPreviewTask?.cancel()
         reparentPreviewTask = nil
+        reparentPreviewWorker = nil
         reparentPendingPreview = nil
     }
 
