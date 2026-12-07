@@ -3177,7 +3177,7 @@ final class RefsPanelModelTests: XCTestCase {
         XCTAssertFalse(harness.model.pdfUpdateFooterClauses.isEmpty)
         XCTAssertNotNil(harness.model.banner)
 
-        harness.model.requestScan(origin: .highlightsSave)
+        harness.model.requestScan(origin: .highlightsSave(pdfs: ["/vault/lib/open.pdf"]))
         XCTAssertTrue(harness.model.isScanning)
         XCTAssertEqual(harness.model.selectedID, selected)
         XCTAssertTrue(harness.model.pdfUpdateFooterClauses.isEmpty)

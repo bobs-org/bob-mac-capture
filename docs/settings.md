@@ -46,7 +46,7 @@ One Carbon handler (`HotKeyRegistry`, signature `'BOBC'`) owns capture (id 1), R
 | Reading task key in Highlights | Control-Return | `Control-Return` or `Off`. Registers only while Highlights or the override app is frontmost and no Bob panel is visible; opens the focused PDF's reading task in Obsidian. |
 | Highlights app | resolved name, version, and path, or `Not found` | Choose… is limited to `.app`. Use Default clears the override path. |
 | Tell me when Bob updates an open PDF | on | Off suppresses notifications only; footer clauses stay. Caption: "Bob asks Highlights to save your unsaved highlights first; Highlights then reloads the PDF in place." |
-| Scan after ⌘S in Highlights | on | Observes Command-S passively and scans after a library PDF save settles. Shows "Needs Accessibility" when needed; Settings never prompts. |
+| Scan after ⌘S in Highlights | on | Observes Command-S passively and scans the saved library PDF after it settles (`bob ref scan -n -w -p`). Shows "Needs Accessibility" when needed; Settings never prompts. |
 | Highlights tabs | `Allowed` / `Not allowed` | Live Accessibility grant for reading Highlights tabs. Never prompts from Settings. Ad-hoc builds caption: "Grants reset when an ad-hoc build is reinstalled." |
 | Reset Open History… | — | Confirmed. Clears recently-opened rows and frecency. Disabled when no reset handler is installed. |
 

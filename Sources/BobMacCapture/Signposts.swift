@@ -21,6 +21,14 @@ enum CaptureSignpost {
         signposter.emitEvent(name)
     }
 
+    /// Highlights ⌘S skipped a scan. Reason is `outside` or `unknown`.
+    static func refsSaveScanSkipped(reason: String) {
+        signposter.emitEvent(
+            "refs-save-scan-skipped",
+            "reason=\(reason, privacy: .public)"
+        )
+    }
+
     /// Typed key to applied unique-prefix expansion, metadata only.
     static func typeExpansionApplied(latency: TimeInterval) {
         signposter.emitEvent(

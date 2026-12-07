@@ -1,6 +1,63 @@
 import CaptureCore
 import Foundation
 
+/// The user-facing source that requested a scan pass. A Highlights save
+/// with an empty `pdfs` set is the full-library fallback without `-a`
+/// (queued `xlib/` intake, or an older bob that rejected `-p`).
+public enum RefsScanOrigin: Equatable, Sendable {
+    case panelKey
+    case highlightsSave(pdfs: [String])
+
+    public var isHighlightsSave: Bool {
+        if case .highlightsSave = self {
+            return true
+        }
+        return false
+    }
+
+    public var isFullLibraryScan: Bool {
+        switch self {
+        case .panelKey:
+            return true
+        case .highlightsSave(let pdfs):
+            return pdfs.isEmpty
+        }
+    }
+
+    public var scanTimeout: TimeInterval {
+        switch self {
+        case .panelKey:
+            return 300
+        case .highlightsSave:
+            return 150
+        }
+    }
+
+    /// A queued `.panelKey` subsumes any targeted set. Two targeted
+    /// requests keep the union. An empty Highlights set (full fallback)
+    /// subsumes a targeted set and yields to a panel scan.
+    public func coalesced(with incoming: RefsScanOrigin) -> RefsScanOrigin {
+        switch (self, incoming) {
+        case (.panelKey, _), (_, .panelKey):
+            return .panelKey
+        case (.highlightsSave(let existing), .highlightsSave(let incomingPDFs)):
+            if existing.isEmpty || incomingPDFs.isEmpty {
+                return .highlightsSave(pdfs: [])
+            }
+            return .highlightsSave(pdfs: Self.unionPDFs(existing, incomingPDFs))
+        }
+    }
+
+    private static func unionPDFs(_ first: [String], _ second: [String]) -> [String] {
+        var seen = Set<String>()
+        var result: [String] = []
+        for path in first + second where seen.insert(path).inserted {
+            result.append(path)
+        }
+        return result
+    }
+}
+
 /// The `bob` calls the Refs library refreshes from. Lanes match the
 /// refresh table: `refs-list` for the snapshot, `refs-git` for the added-
 /// date backfill, `refs-plan` for Today, `refs-show` for the inspector's
@@ -17,6 +74,7 @@ public protocol RefsFetching: Sendable {
     func code(path: String) async throws -> RefsCodeResponse
     func links(path: String) async throws -> RefsLinksResponse
     func scan() async throws -> RefsScanResponse
+    func scan(origin: RefsScanOrigin) async throws -> RefsScanResponse
     func rename(notePath: String, name: String) async throws -> RefsRenameResponse
     func linkToToday(
         notePath: String, selector: RefsTodayLinkSelector, dryRun: Bool
@@ -85,12 +143,22 @@ public extension RefsFetching {
     func moveBack(_ command: RefsReparentMoveBackCommand) async throws -> RefsReparentResponse {
         throw RefsFetchingError.unsupported
     }
+
+    /// Older fake fetchers keep implementing `scan()` only. The production
+    /// fetcher chooses argv from the origin.
+    func scan(origin: RefsScanOrigin) async throws -> RefsScanResponse {
+        try await scan()
+    }
 }
 
 public final class BobRefsFetcher: RefsFetching, @unchecked Sendable {
-    /// A scan takes seconds: the hook can wait out SSH timeouts and a
-    /// 347-PDF scan takes about 8 s, so the scan lane allows 5 minutes.
+    /// Panel ⌘S keeps a 5-minute cap so a full-library scan can wait out
+    /// bob's 120 s writer lock and still finish.
     public static let scanTimeout: TimeInterval = 300
+
+    /// Highlights save scans a named PDF (or a no-`-a` full fallback).
+    /// 150 s sits above bob's 120 s writer-lock wait.
+    public static let targetedScanTimeout: TimeInterval = 150
 
     /// A rename may wait for bob's sync and scan locks, then run both sync
     /// cycles. Keep the client timeout above those server-side budgets.
@@ -164,6 +232,19 @@ public final class BobRefsFetcher: RefsFetching, @unchecked Sendable {
     }
 
     public func scan() async throws -> RefsScanResponse {
+        try await scan(origin: .panelKey)
+    }
+
+    public func scan(origin: RefsScanOrigin) async throws -> RefsScanResponse {
+        switch origin {
+        case .panelKey:
+            return try await scanPanel()
+        case .highlightsSave(let pdfs):
+            return try await scanHighlightsSave(pdfs: pdfs)
+        }
+    }
+
+    private func scanPanel() async throws -> RefsScanResponse {
         var arguments = ["ref", "scan", "-w", "-f", "json"]
         let sendAttended = !client.attendedFlagKnownUnsupported
         if sendAttended {
@@ -177,6 +258,60 @@ public final class BobRefsFetcher: RefsFetching, @unchecked Sendable {
             timeout: Self.scanTimeout,
             allowsGuardFallback: sendAttended
         )
+    }
+
+    private func scanHighlightsSave(pdfs: [String]) async throws -> RefsScanResponse {
+        let timeout = Self.targetedScanTimeout
+        if pdfs.isEmpty || client.pdfFlagKnownUnsupported {
+            return try await scanHighlightsFull(timeout: timeout)
+        }
+        do {
+            return try await client.decodeReport(
+                arguments: Self.highlightsTargetedArguments(pdfs: pdfs),
+                expectedSchema: 1,
+                lane: "refs-scan",
+                cancelsPreviousInLane: false,
+                timeout: timeout
+            )
+        } catch let error as BobClientError {
+            if case .processFailed(_, 2, let stderr) = error,
+                Self.isUnsupportedPdfFlag(stderr: stderr)
+            {
+                client.rememberPdfFlagUnsupported()
+                return try await scanHighlightsFull(timeout: timeout)
+            }
+            throw error
+        }
+    }
+
+    private func scanHighlightsFull(timeout: TimeInterval) async throws -> RefsScanResponse {
+        try await client.decodeReport(
+            arguments: ["ref", "scan", "-n", "-w", "-f", "json"],
+            expectedSchema: 1,
+            lane: "refs-scan",
+            cancelsPreviousInLane: false,
+            timeout: timeout
+        )
+    }
+
+    private static func highlightsTargetedArguments(pdfs: [String]) -> [String] {
+        var arguments = ["ref", "scan", "-n", "-w", "-f", "json"]
+        for pdf in pdfs {
+            arguments.append(contentsOf: ["-p", pdf])
+        }
+        return arguments
+    }
+
+    private static func isUnsupportedPdfFlag(stderr: String) -> Bool {
+        let normalized = stderr.lowercased()
+        for flag in ["-p", "--pdf"] {
+            if normalized.contains("unexpected argument '\(flag)'")
+                || normalized.contains("unexpected argument \"\(flag)\"")
+            {
+                return true
+            }
+        }
+        return false
     }
 
     public func rename(notePath: String, name: String) async throws -> RefsRenameResponse {

@@ -155,12 +155,6 @@ public enum RefsCommand: Equatable, Sendable {
     case consume
 }
 
-/// The user-facing source that requested a scan pass.
-public enum RefsScanOrigin: Equatable, Sendable {
-    case panelKey
-    case highlightsSave
-}
-
 /// A banner above the list: orange card, callout text, action buttons. A
 /// banner dismisses on the next query edit, on Esc, or on a successful
 /// open — never on a re-rank alone.
@@ -833,7 +827,7 @@ public final class RefsPanelModel: ObservableObject {
         library.onScanStarted = { [weak self] origin, isFollowUp in
             guard let self else { return }
             self.renameStatus = nil
-            if isFollowUp, origin == .highlightsSave {
+            if isFollowUp, origin.isHighlightsSave {
                 self.prepareForScan()
             }
         }
@@ -877,6 +871,12 @@ public final class RefsPanelModel: ObservableObject {
                 break
             }
         }
+    }
+
+    /// Flushes `editor_active` holds from a targeted Highlights save when
+    /// Highlights is no longer frontmost.
+    func flushHeldEditorActiveScans() {
+        library.flushHeldEditorActiveScans()
     }
 
     private func prepareForScan() {

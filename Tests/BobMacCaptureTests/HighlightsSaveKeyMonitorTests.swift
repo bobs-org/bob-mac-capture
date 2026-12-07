@@ -2,6 +2,8 @@ import AppKit
 import XCTest
 
 @testable import BobMacCapture
+@testable import CaptureCore
+@testable import RefsCore
 
 @MainActor
 final class HighlightsSaveKeyMonitorTests: XCTestCase {
@@ -76,13 +78,90 @@ final class HighlightsSaveKeyMonitorTests: XCTestCase {
         let center = NotificationCenter()
         let installer = FakeGlobalKeyMonitorInstaller()
         var current = Date(timeIntervalSince1970: 1_800_000_000)
+        var origins: [RefsScanOrigin] = []
+        let monitor = makeMonitor(
+            center: center,
+            installer: installer,
+            readPath: {
+                XCTFail("FSEvents named the PDF; Accessibility should not run")
+                return nil
+            },
+            now: { current },
+            onScan: { origins.append($0) }
+        )
+        monitor.start()
+        installer.send(commandS)
+        await waitUntil { monitor.isWaitingToScan }
+        XCTAssertEqual(monitor.documentPathReadCount, 0)
+
+        monitor.libraryChanged(VaultChangeBatch(paths: ["/vault/lib/book.pdf"]))
+        current.addTimeInterval(1.0)
+        monitor.pollNow()
+        await waitUntil { !origins.isEmpty }
+        monitor.pollNow()
+        XCTAssertEqual(origins, [.highlightsSave(pdfs: ["/vault/lib/book.pdf"])])
+        XCTAssertEqual(monitor.documentPathReadCount, 0)
+        monitor.stop()
+    }
+
+    func testNoDocumentPathReadBeforeTheDeadline() async {
+        let center = NotificationCenter()
+        let installer = FakeGlobalKeyMonitorInstaller()
+        var current = Date(timeIntervalSince1970: 1_800_000_000)
+        var reads = 0
+        let monitor = makeMonitor(
+            center: center,
+            installer: installer,
+            readPath: {
+                reads += 1
+                return "/vault/lib/book.pdf"
+            },
+            now: { current }
+        )
+        monitor.start()
+        installer.send(commandS)
+        await waitUntil { monitor.isWaitingToScan }
+        XCTAssertEqual(monitor.documentPathReadCount, 0)
+        XCTAssertEqual(reads, 0)
+        monitor.stop()
+    }
+
+    func testAccessibilityFallbackAfterDeadlineWhenNoFSEventsPath() async {
+        let center = NotificationCenter()
+        let installer = FakeGlobalKeyMonitorInstaller()
+        var current = Date(timeIntervalSince1970: 1_800_000_000)
+        var origins: [RefsScanOrigin] = []
+        let monitor = makeMonitor(
+            center: center,
+            installer: installer,
+            readPath: { "/vault/lib/from-ax.pdf" },
+            now: { current },
+            onScan: { origins.append($0) }
+        )
+        monitor.start()
+        installer.send(commandS)
+        await waitUntil { monitor.isWaitingToScan }
+        XCTAssertEqual(monitor.documentPathReadCount, 0)
+
+        current.addTimeInterval(2.5)
+        monitor.pollNow()
+        await waitUntil { !origins.isEmpty }
+        XCTAssertEqual(origins, [.highlightsSave(pdfs: ["/vault/lib/from-ax.pdf"])])
+        XCTAssertEqual(monitor.documentPathReadCount, 1)
+        monitor.stop()
+    }
+
+    func testUnknownPathAfterDeadlineSkipsTheScan() async {
+        let center = NotificationCenter()
+        let installer = FakeGlobalKeyMonitorInstaller()
+        var current = Date(timeIntervalSince1970: 1_800_000_000)
         var scans = 0
         let monitor = makeMonitor(
             center: center,
             installer: installer,
             readPath: { nil },
             now: { current },
-            onScan: { scans += 1 }
+            onScan: { _ in scans += 1 }
         )
         monitor.start()
         installer.send(commandS)
@@ -90,8 +169,10 @@ final class HighlightsSaveKeyMonitorTests: XCTestCase {
 
         current.addTimeInterval(2.5)
         monitor.pollNow()
-        monitor.pollNow()
-        XCTAssertEqual(scans, 1)
+        await waitUntil { monitor.lastSkipReason != nil }
+        XCTAssertEqual(scans, 0)
+        XCTAssertEqual(monitor.lastSkipReason, "unknown")
+        XCTAssertEqual(monitor.documentPathReadCount, 1)
         monitor.stop()
     }
 
@@ -105,15 +186,64 @@ final class HighlightsSaveKeyMonitorTests: XCTestCase {
             installer: installer,
             readPath: { "/tmp/outside.pdf" },
             now: { current },
-            onScan: { scans += 1 }
+            onScan: { _ in scans += 1 }
         )
         monitor.start()
         installer.send(commandS)
-        await waitUntil { monitor.didFinishScopeRead && !monitor.isWaitingToScan }
+        await waitUntil { monitor.isWaitingToScan }
 
-        current.addTimeInterval(20)
+        current.addTimeInterval(2.5)
         monitor.pollNow()
+        await waitUntil { monitor.lastSkipReason != nil }
         XCTAssertEqual(scans, 0)
+        XCTAssertEqual(monitor.lastSkipReason, "outside")
+        monitor.stop()
+    }
+
+    func testXlibSaveRequestsFullFallbackWithoutAccessibility() async {
+        let center = NotificationCenter()
+        let installer = FakeGlobalKeyMonitorInstaller()
+        var current = Date(timeIntervalSince1970: 1_800_000_000)
+        var origins: [RefsScanOrigin] = []
+        let monitor = makeMonitor(
+            center: center,
+            installer: installer,
+            readPath: {
+                XCTFail("FSEvents named the PDF; Accessibility should not run")
+                return nil
+            },
+            now: { current },
+            onScan: { origins.append($0) }
+        )
+        monitor.start()
+        installer.send(commandS)
+        await waitUntil { monitor.isWaitingToScan }
+        monitor.libraryChanged(
+            VaultChangeBatch(paths: ["/vault/xlib/pending/intake.pdf"])
+        )
+        current.addTimeInterval(1.0)
+        monitor.pollNow()
+        await waitUntil { !origins.isEmpty }
+        XCTAssertEqual(origins, [.highlightsSave(pdfs: [])])
+        XCTAssertEqual(monitor.documentPathReadCount, 0)
+        monitor.stop()
+    }
+
+    func testHighlightsDeactivateFlushesHeldSaves() async {
+        let center = NotificationCenter()
+        let installer = FakeGlobalKeyMonitorInstaller()
+        var frontmost: String? = HighlightsLocator.bundleIdentifier
+        var flushes = 0
+        let monitor = makeMonitor(
+            center: center,
+            installer: installer,
+            frontmost: { frontmost },
+            onHighlightsInactive: { flushes += 1 }
+        )
+        monitor.start()
+        frontmost = "other.app"
+        center.post(name: NSWorkspace.didDeactivateApplicationNotification, object: nil)
+        await waitUntil { flushes == 1 }
         monitor.stop()
     }
 
@@ -125,7 +255,8 @@ final class HighlightsSaveKeyMonitorTests: XCTestCase {
         enabled: @escaping () -> Bool = { true },
         readPath: @escaping () async -> String? = { nil },
         now: @escaping () -> Date = { Date() },
-        onScan: @escaping () -> Void = {}
+        onScan: @escaping (RefsScanOrigin) -> Void = { _ in },
+        onHighlightsInactive: @escaping () -> Void = {}
     ) -> HighlightsSaveKeyMonitor {
         HighlightsSaveKeyMonitor(
             notificationCenter: center,
@@ -137,7 +268,8 @@ final class HighlightsSaveKeyMonitorTests: XCTestCase {
             vaultRoot: { "/vault" },
             readCurrentDocumentPath: readPath,
             now: now,
-            onScan: onScan
+            onScan: onScan,
+            onHighlightsInactive: onHighlightsInactive
         )
     }
 

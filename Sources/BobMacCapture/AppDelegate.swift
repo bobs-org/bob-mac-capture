@@ -1151,7 +1151,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 return snapshot.currentTab?.documentPath
             },
-            onScan: { [weak model] in model?.requestScan(origin: .highlightsSave) }
+            onScan: { [weak model] origin in model?.requestScan(origin: origin) },
+            onHighlightsInactive: { [weak model] in
+                model?.flushHeldEditorActiveScans()
+            }
         )
         highlightsSaveKeyMonitor = saveMonitor
         library.onWatcherBatch = { [weak saveMonitor] batch in

@@ -26,7 +26,7 @@ These keys act in [Bob Refs](refs.md) and its [inspector](refs-inspector.md). Gl
 
 | Key | Action |
 | --- | --- |
-| Command-S (in Highlights) | Scan after the library PDF saves when the setting is on; the key reaches Highlights unchanged |
+| Command-S (in Highlights) | Scan the saved library PDF after it settles when the setting is on; the key reaches Highlights unchanged |
 | Option-N | Mark the selected Ready or Next reference Seen, or New again; the row stays put until the next re-rank; other rows beep |
 | Command-T | Toggle the Tabs filter; the query and kind scope stay in place |
 | Command-T (in Highlights) | While Bob Refs is hidden, open Bob Refs in Tabs from fresh defaults with the focused PDF selected; configurable to Shift-Command-O, Command-E, or Off |

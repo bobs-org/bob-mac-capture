@@ -612,6 +612,197 @@ final class RefsLibraryTests: XCTestCase {
         withExtendedLifetime(cancellable) {}
     }
 
+    func testQueuedTargetedScansUnionPDFSets() async throws {
+        let recordURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let context = try makeContext(environment: [
+            "FAKE_BOB_DELAY_SECONDS": "0.5",
+            "FAKE_BOB_RECORD_PATH": recordURL.path,
+        ])
+
+        XCTAssertEqual(
+            context.library.requestScan(
+                queueIfBusy: false,
+                origin: .highlightsSave(pdfs: ["/vault/lib/a.pdf"])
+            ),
+            .started
+        )
+        XCTAssertEqual(
+            context.library.requestScan(
+                queueIfBusy: true,
+                origin: .highlightsSave(pdfs: ["/vault/lib/b.pdf"])
+            ),
+            .queued
+        )
+        XCTAssertEqual(
+            context.library.requestScan(
+                queueIfBusy: true,
+                origin: .highlightsSave(pdfs: ["/vault/lib/c.pdf"])
+            ),
+            .queued
+        )
+        await waitUntil(timeout: 15) {
+            let record = (try? String(contentsOf: recordURL)) ?? ""
+            return record.components(separatedBy: "argv=ref scan").count - 1 == 2
+        }
+        let record = try String(contentsOf: recordURL)
+        XCTAssertTrue(record.contains("argv=ref scan -n -w -f json -p /vault/lib/a.pdf\n"))
+        XCTAssertTrue(
+            record.contains(
+                "argv=ref scan -n -w -f json -p /vault/lib/b.pdf -p /vault/lib/c.pdf"
+            )
+        )
+    }
+
+    func testQueuedPanelScanSubsumesTargetedSet() async throws {
+        let recordURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let context = try makeContext(environment: [
+            "FAKE_BOB_DELAY_SECONDS": "0.5",
+            "FAKE_BOB_RECORD_PATH": recordURL.path,
+        ])
+
+        XCTAssertEqual(
+            context.library.requestScan(
+                queueIfBusy: false,
+                origin: .highlightsSave(pdfs: ["/vault/lib/a.pdf"])
+            ),
+            .started
+        )
+        XCTAssertEqual(
+            context.library.requestScan(queueIfBusy: true, origin: .panelKey),
+            .queued
+        )
+        await waitUntil(timeout: 15) {
+            let record = (try? String(contentsOf: recordURL)) ?? ""
+            return record.contains("argv=ref scan -a -w -f json")
+                && record.contains("argv=ref scan -n -w -f json -p /vault/lib/a.pdf")
+        }
+        let record = try String(contentsOf: recordURL)
+        let targetedRange = try XCTUnwrap(
+            record.range(of: "argv=ref scan -n -w -f json -p /vault/lib/a.pdf")
+        )
+        let panelRange = try XCTUnwrap(record.range(of: "argv=ref scan -a -w -f json"))
+        XCTAssertTrue(targetedRange.lowerBound < panelRange.lowerBound)
+    }
+
+    func testTargetedRequestDuringFullScanStillQueues() async throws {
+        let recordURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let context = try makeContext(environment: [
+            "FAKE_BOB_DELAY_SECONDS": "0.5",
+            "FAKE_BOB_RECORD_PATH": recordURL.path,
+        ])
+
+        XCTAssertEqual(
+            context.library.requestScan(queueIfBusy: false, origin: .panelKey),
+            .started
+        )
+        XCTAssertEqual(
+            context.library.requestScan(
+                queueIfBusy: true,
+                origin: .highlightsSave(pdfs: ["/vault/lib/a.pdf"])
+            ),
+            .queued
+        )
+        await waitUntil(timeout: 15) {
+            let record = (try? String(contentsOf: recordURL)) ?? ""
+            return record.contains("argv=ref scan -a -w -f json")
+                && record.contains("argv=ref scan -n -w -f json -p /vault/lib/a.pdf")
+        }
+        let record = try String(contentsOf: recordURL)
+        let panelRange = try XCTUnwrap(record.range(of: "argv=ref scan -a -w -f json"))
+        let targetedRange = try XCTUnwrap(
+            record.range(of: "argv=ref scan -n -w -f json -p /vault/lib/a.pdf")
+        )
+        XCTAssertTrue(panelRange.lowerBound < targetedRange.lowerBound)
+    }
+
+    func testDeactivateFlushScansHeldEditorActivePDFs() async throws {
+        let recordURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let fixtureURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        try Data(
+            #"""
+            {"ok":true,"schema_version":1,"summary":{"pdfs":1,"created":0,"updated":0,"unchanged":0,"markers":0,"tasks":0,"failures":0,"held":1},"notes":[],"held":[{"pdf":"lib/reading.pdf","note":"ref/papers/reading.md","title":"Reading","reason":"editor_active","message":"reading"}]}
+            """#.utf8
+        ).write(to: fixtureURL)
+        let context = try makeContext(environment: [
+            "FAKE_BOB_RECORD_PATH": recordURL.path,
+            "FAKE_BOB_REFS_SCAN_FIXTURE": fixtureURL.path,
+        ])
+        let pdf = context.vault.appendingPathComponent("lib/reading.pdf").path
+
+        XCTAssertEqual(
+            context.library.requestScan(
+                queueIfBusy: false,
+                origin: .highlightsSave(pdfs: [pdf])
+            ),
+            .started
+        )
+        await waitUntil(timeout: 15) {
+            if case .finished = context.library.scanState {
+                return true
+            }
+            return false
+        }
+        XCTAssertEqual(context.library.heldEditorActivePDFs, [pdf])
+
+        context.library.flushHeldEditorActiveScans()
+        XCTAssertTrue(context.library.heldEditorActivePDFs.isEmpty)
+        await waitUntil(timeout: 15) {
+            let record = (try? String(contentsOf: recordURL)) ?? ""
+            return record.components(separatedBy: "argv=ref scan").count - 1 == 2
+        }
+        let record = try String(contentsOf: recordURL)
+        XCTAssertEqual(
+            record.components(separatedBy: "argv=ref scan -n -w -f json -p \(pdf)").count - 1,
+            2
+        )
+    }
+
+    func testCompletedFullScanClearsHeldEditorActivePDFs() async throws {
+        let recordURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let fixtureURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        try Data(
+            #"""
+            {"ok":true,"schema_version":1,"summary":{"pdfs":1,"created":0,"updated":0,"unchanged":0,"markers":0,"tasks":0,"failures":0,"held":1},"notes":[],"held":[{"pdf":"lib/reading.pdf","note":"ref/papers/reading.md","title":"Reading","reason":"editor_active","message":"reading"}]}
+            """#.utf8
+        ).write(to: fixtureURL)
+        let context = try makeContext(environment: [
+            "FAKE_BOB_RECORD_PATH": recordURL.path,
+            "FAKE_BOB_REFS_SCAN_FIXTURE": fixtureURL.path,
+        ])
+        let pdf = context.vault.appendingPathComponent("lib/reading.pdf").path
+        XCTAssertEqual(
+            context.library.requestScan(
+                queueIfBusy: false,
+                origin: .highlightsSave(pdfs: [pdf])
+            ),
+            .started
+        )
+        await waitUntil(timeout: 15) {
+            if case .finished = context.library.scanState {
+                return true
+            }
+            return false
+        }
+        XCTAssertFalse(context.library.heldEditorActivePDFs.isEmpty)
+
+        XCTAssertEqual(
+            context.library.requestScan(queueIfBusy: false, origin: .panelKey),
+            .started
+        )
+        await waitUntil(timeout: 15) {
+            let record = (try? String(contentsOf: recordURL)) ?? ""
+            return record.contains("argv=ref scan -a -w -f json")
+                && context.library.heldEditorActivePDFs.isEmpty
+        }
+    }
+
     func testScanRequestedDuringRenameStartsAfterRenameEnds() async throws {
         let recordURL = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)

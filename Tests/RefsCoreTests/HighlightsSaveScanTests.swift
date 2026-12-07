@@ -45,9 +45,9 @@ final class HighlightsSaveScanTriggerTests: XCTestCase {
         var trigger = HighlightsSaveScanTrigger(vaultRoot: root)
         trigger.keyPressed(at: base)
         XCTAssertEqual(trigger.nextDeadline, base.addingTimeInterval(2.5))
-        XCTAssertFalse(trigger.poll(at: base.addingTimeInterval(2.49)))
-        XCTAssertTrue(trigger.poll(at: base.addingTimeInterval(2.5)))
-        XCTAssertFalse(trigger.poll(at: base.addingTimeInterval(3)))
+        XCTAssertNil(trigger.poll(at: base.addingTimeInterval(2.49)))
+        XCTAssertEqual(trigger.poll(at: base.addingTimeInterval(2.5))?.pdfPaths, [])
+        XCTAssertNil(trigger.poll(at: base.addingTimeInterval(3)))
         XCTAssertNil(trigger.nextDeadline)
     }
 
@@ -59,8 +59,11 @@ final class HighlightsSaveScanTriggerTests: XCTestCase {
             at: base.addingTimeInterval(0.4)
         )
         XCTAssertEqual(trigger.nextDeadline, base.addingTimeInterval(1.4))
-        XCTAssertFalse(trigger.poll(at: base.addingTimeInterval(1.39)))
-        XCTAssertTrue(trigger.poll(at: base.addingTimeInterval(1.4)))
+        XCTAssertNil(trigger.poll(at: base.addingTimeInterval(1.39)))
+        XCTAssertEqual(
+            trigger.poll(at: base.addingTimeInterval(1.4))?.pdfPaths,
+            ["/vault/lib/book.pdf"]
+        )
     }
 
     func testContinuousChangesFireAtCap() {
@@ -73,7 +76,10 @@ final class HighlightsSaveScanTriggerTests: XCTestCase {
             )
         }
         XCTAssertEqual(trigger.nextDeadline, base.addingTimeInterval(10))
-        XCTAssertTrue(trigger.poll(at: base.addingTimeInterval(10)))
+        XCTAssertEqual(
+            trigger.poll(at: base.addingTimeInterval(10))?.pdfPaths,
+            ["/vault/lib/book.pdf"]
+        )
     }
 
     func testRepeatedSaveCoalescesAndExtendsOnlyFallback() {
@@ -81,8 +87,8 @@ final class HighlightsSaveScanTriggerTests: XCTestCase {
         trigger.keyPressed(at: base)
         trigger.keyPressed(at: base.addingTimeInterval(2))
         XCTAssertEqual(trigger.nextDeadline, base.addingTimeInterval(4.5))
-        XCTAssertTrue(trigger.poll(at: base.addingTimeInterval(4.5)))
-        XCTAssertFalse(trigger.poll(at: base.addingTimeInterval(5)))
+        XCTAssertEqual(trigger.poll(at: base.addingTimeInterval(4.5))?.pdfPaths, [])
+        XCTAssertNil(trigger.poll(at: base.addingTimeInterval(5)))
 
         trigger.keyPressed(at: base.addingTimeInterval(10))
         trigger.keyPressed(at: base.addingTimeInterval(15))
@@ -127,7 +133,7 @@ final class HighlightsSaveScanTriggerTests: XCTestCase {
             VaultChangeBatch(paths: ["/vault/lib/book.pdf"]), at: base
         )
         XCTAssertNil(trigger.nextDeadline)
-        XCTAssertFalse(trigger.poll(at: base.addingTimeInterval(100)))
+        XCTAssertNil(trigger.poll(at: base.addingTimeInterval(100)))
     }
 
     func testDisarmCancelsPendingCycle() {
@@ -135,7 +141,26 @@ final class HighlightsSaveScanTriggerTests: XCTestCase {
         trigger.keyPressed(at: base)
         trigger.disarm()
         XCTAssertNil(trigger.nextDeadline)
-        XCTAssertFalse(trigger.poll(at: base.addingTimeInterval(100)))
+        XCTAssertNil(trigger.poll(at: base.addingTimeInterval(100)))
+    }
+
+    func testArmedCycleCollectsLibraryAndIntakePDFsAndIgnoresOthers() {
+        var trigger = HighlightsSaveScanTrigger(vaultRoot: root)
+        trigger.keyPressed(at: base)
+        trigger.libraryChanged(
+            VaultChangeBatch(paths: [
+                "/vault/lib/book.pdf",
+                "/vault/lib/book.pdf",
+                "/vault/lib/notes.md",
+                "/vault/xlib/pending/intake.pdf",
+                "/vault/ref/other.pdf",
+            ]),
+            at: base.addingTimeInterval(0.2)
+        )
+        XCTAssertEqual(
+            trigger.poll(at: base.addingTimeInterval(1.2))?.pdfPaths,
+            ["/vault/lib/book.pdf", "/vault/xlib/pending/intake.pdf"]
+        )
     }
 }
 
@@ -161,6 +186,49 @@ final class HighlightsSaveScanScopeTests: XCTestCase {
         )
         XCTAssertNil(
             HighlightsSaveScanScope.isLibraryDocument(path: nil, vaultRoot: "/vault")
+        )
+        XCTAssertEqual(
+            HighlightsSaveScanScope.classify(path: "/vault/lib/book.pdf", vaultRoot: "/vault"),
+            .library
+        )
+        XCTAssertEqual(
+            HighlightsSaveScanScope.classify(
+                path: "/vault/xlib/pending/book.pdf", vaultRoot: "/vault"
+            ),
+            .intake
+        )
+        XCTAssertEqual(
+            HighlightsSaveScanScope.classify(path: "/vault/ref/book.pdf", vaultRoot: "/vault"),
+            .outside
+        )
+        XCTAssertEqual(
+            HighlightsSaveScanScope.classify(path: nil, vaultRoot: "/vault"),
+            .unknown
+        )
+    }
+
+    func testDecisionTargetsLibraryPDFsAndFallsBackForIntake() {
+        XCTAssertEqual(
+            HighlightsSaveScanScope.decision(
+                for: ["/vault/lib/a.pdf", "/vault/lib/a.pdf", "/vault/lib/b.pdf"],
+                vaultRoot: "/vault"
+            ),
+            .targeted(pdfs: ["/vault/lib/a.pdf", "/vault/lib/b.pdf"])
+        )
+        XCTAssertEqual(
+            HighlightsSaveScanScope.decision(
+                for: ["/vault/lib/a.pdf", "/vault/xlib/pending/b.pdf"],
+                vaultRoot: "/vault"
+            ),
+            .fullFallback
+        )
+        XCTAssertEqual(
+            HighlightsSaveScanScope.decision(for: ["/tmp/outside.pdf"], vaultRoot: "/vault"),
+            .skip(reason: "outside")
+        )
+        XCTAssertEqual(
+            HighlightsSaveScanScope.decision(for: [], vaultRoot: "/vault"),
+            .skip(reason: "unknown")
         )
     }
 

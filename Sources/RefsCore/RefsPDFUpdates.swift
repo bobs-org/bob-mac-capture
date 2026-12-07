@@ -66,10 +66,13 @@ public struct RefsPDFUpdates: Equatable, Sendable {
         var busy: [RefsScanHold] = []
         var changed: [RefsScanHold] = []
         var dirty: [RefsScanHold] = []
+        let suppressEditorActive = response.scope != nil
         for hold in response.held {
             switch hold.reason {
             case "editor_active":
-                reading.append(hold)
+                if !suppressEditorActive {
+                    reading.append(hold)
+                }
             case "coordination_timeout":
                 busy.append(hold)
             case "marker_changed":

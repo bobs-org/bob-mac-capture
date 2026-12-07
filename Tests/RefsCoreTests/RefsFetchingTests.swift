@@ -6,6 +6,26 @@ import XCTest
 
 /// Fetcher tests against fake-bob: exact argv, lane separation, schema
 /// rejection, and the golden list through the real client.
+final class RefsScanOriginTests: XCTestCase {
+    func testCoalescingUnionsTargetedSetsAndSubsumesToPanel() {
+        let a = RefsScanOrigin.highlightsSave(pdfs: ["/a.pdf"])
+        let b = RefsScanOrigin.highlightsSave(pdfs: ["/b.pdf"])
+        XCTAssertEqual(
+            a.coalesced(with: b),
+            .highlightsSave(pdfs: ["/a.pdf", "/b.pdf"])
+        )
+        XCTAssertEqual(a.coalesced(with: .panelKey), .panelKey)
+        XCTAssertEqual(RefsScanOrigin.panelKey.coalesced(with: a), .panelKey)
+        XCTAssertEqual(
+            a.coalesced(with: .highlightsSave(pdfs: [])),
+            .highlightsSave(pdfs: [])
+        )
+        XCTAssertEqual(BobRefsFetcher.targetedScanTimeout, 150)
+        XCTAssertEqual(a.scanTimeout, 150)
+        XCTAssertEqual(RefsScanOrigin.panelKey.scanTimeout, 300)
+    }
+}
+
 final class RefsFetchingTests: XCTestCase {
     func testListRunsTheSnapshotArgv() async throws {
         let recordURL = FileManager.default.temporaryDirectory
@@ -139,8 +159,70 @@ final class RefsFetchingTests: XCTestCase {
         XCTAssertEqual(response.notes.count, 3)
         XCTAssertEqual(response.notes.filter { $0.action == "create" }.count, 2)
         XCTAssertEqual(BobRefsFetcher.scanTimeout, 300)
+        XCTAssertEqual(BobRefsFetcher.targetedScanTimeout, 150)
         let record = try String(contentsOf: recordURL)
         XCTAssertTrue(record.contains("argv=ref scan -a -w -f json"))
+    }
+
+    func testHighlightsSaveScanRunsTargetedArgv() async throws {
+        let recordURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let fetcher = BobRefsFetcher(
+            client: try client(
+                environment: ["FAKE_BOB_RECORD_PATH": recordURL.path]
+            ))
+
+        _ = try await fetcher.scan(
+            origin: .highlightsSave(pdfs: ["/vault/lib/a.pdf", "/vault/lib/b.pdf"])
+        )
+
+        let record = try String(contentsOf: recordURL)
+        XCTAssertTrue(
+            record.contains(
+                "argv=ref scan -n -w -f json -p /vault/lib/a.pdf -p /vault/lib/b.pdf"
+            )
+        )
+        XCTAssertFalse(record.contains(" -a "))
+    }
+
+    func testHighlightsFullFallbackOmitsPdfAndAttendedFlags() async throws {
+        let recordURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let fetcher = BobRefsFetcher(
+            client: try client(
+                environment: ["FAKE_BOB_RECORD_PATH": recordURL.path]
+            ))
+
+        _ = try await fetcher.scan(origin: .highlightsSave(pdfs: []))
+
+        let record = try String(contentsOf: recordURL)
+        XCTAssertTrue(record.contains("argv=ref scan -n -w -f json"))
+        XCTAssertFalse(record.contains(" -p "))
+        XCTAssertFalse(record.contains(" -a "))
+    }
+
+    func testHighlightsSaveRetriesWithoutPdfFlagAndRemembers() async throws {
+        let recordURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let client = try client(environment: [
+            "FAKE_BOB_RECORD_PATH": recordURL.path,
+            "FAKE_BOB_PDF_FLAG_UNSUPPORTED": "1",
+        ])
+        let fetcher = BobRefsFetcher(client: client)
+
+        _ = try await fetcher.scan(origin: .highlightsSave(pdfs: ["/vault/lib/a.pdf"]))
+        XCTAssertTrue(client.pdfFlagKnownUnsupported)
+
+        _ = try await fetcher.scan(origin: .highlightsSave(pdfs: ["/vault/lib/b.pdf"]))
+
+        let record = try String(contentsOf: recordURL)
+        let invocations = Array(record.components(separatedBy: "argv=ref scan").dropFirst())
+        XCTAssertEqual(invocations.count, 3)
+        XCTAssertTrue(invocations[0].contains(" -p "))
+        XCTAssertFalse(invocations[1].contains(" -p "))
+        XCTAssertTrue(invocations[1].contains(" -n "))
+        XCTAssertFalse(invocations[2].contains(" -p "))
+        XCTAssertTrue(invocations[2].contains(" -n "))
     }
 
     func testScanRetriesWithoutAttendedFlagAndRemembers() async throws {

@@ -76,26 +76,29 @@ final class HighlightsSaveKeyMonitor {
     private let isEnabled: () -> Bool
     private let vaultRoot: () -> String
     private let readCurrentDocumentPath: () async -> String?
-    private let onScan: () -> Void
+    private let onScan: (RefsScanOrigin) -> Void
+    private let onHighlightsInactive: () -> Void
     private let now: () -> Date
 
     private var enabled: Bool
     private var observerTokens: [NSObjectProtocol] = []
     private var monitorToken: GlobalKeyMonitorToken?
-    private var scopeReadTask: Task<Void, Never>?
+    private var fireTask: Task<Void, Never>?
     private var timerTask: Task<Void, Never>?
-    private var scopeReadGeneration: UInt64 = 0
-    private var scopeReadResolved = false
-    private var scopeReadFinished = false
+    private var fireGeneration: UInt64 = 0
+    private var highlightsWasFrontmost = false
     private var trigger: HighlightsSaveScanTrigger
 
+    /// Test seam: true while a save cycle is armed and waiting to fire.
     var isWaitingToScan: Bool {
-        scopeReadResolved && trigger.isArmed
+        trigger.isArmed
     }
 
-    var didFinishScopeRead: Bool {
-        scopeReadFinished
-    }
+    /// Test seam: Accessibility document-path reads since start.
+    private(set) var documentPathReadCount = 0
+
+    /// Test seam: last skip reason (`outside`, `unknown`), if any.
+    private(set) var lastSkipReason: String?
 
     init(
         notificationCenter: NotificationCenter,
@@ -107,7 +110,8 @@ final class HighlightsSaveKeyMonitor {
         vaultRoot: @escaping () -> String,
         readCurrentDocumentPath: @escaping () async -> String?,
         now: @escaping () -> Date = { Date() },
-        onScan: @escaping () -> Void
+        onScan: @escaping (RefsScanOrigin) -> Void,
+        onHighlightsInactive: @escaping () -> Void = {}
     ) {
         self.notificationCenter = notificationCenter
         self.installer = installer
@@ -119,6 +123,7 @@ final class HighlightsSaveKeyMonitor {
         self.readCurrentDocumentPath = readCurrentDocumentPath
         self.now = now
         self.onScan = onScan
+        self.onHighlightsInactive = onHighlightsInactive
         enabled = isEnabled()
         trigger = HighlightsSaveScanTrigger(vaultRoot: vaultRoot())
     }
@@ -147,33 +152,33 @@ final class HighlightsSaveKeyMonitor {
     func stop() {
         stopObserving()
         removeMonitor()
-        scopeReadTask?.cancel()
-        scopeReadTask = nil
+        fireTask?.cancel()
+        fireTask = nil
         timerTask?.cancel()
         timerTask = nil
         trigger.disarm()
-        scopeReadResolved = false
-        scopeReadFinished = false
+        highlightsWasFrontmost = false
     }
 
     func sync(enabled: Bool) {
         self.enabled = enabled
         if !enabled {
-            scopeReadTask?.cancel()
-            scopeReadTask = nil
+            fireTask?.cancel()
+            fireTask = nil
             timerTask?.cancel()
             timerTask = nil
             trigger.disarm()
-            scopeReadResolved = false
-            scopeReadFinished = false
         }
         sync()
     }
 
     func sync() {
-        let shouldInstall = enabled
-            && frontmostBundleID() == expectedBundleID()
-            && isTrusted()
+        let isFrontmost = frontmostBundleID() == expectedBundleID()
+        if highlightsWasFrontmost && !isFrontmost {
+            onHighlightsInactive()
+        }
+        highlightsWasFrontmost = isFrontmost
+        let shouldInstall = enabled && isFrontmost && isTrusted()
         if shouldInstall {
             guard monitorToken == nil else { return }
             monitorToken = installer.install { [weak self] event in
@@ -186,7 +191,7 @@ final class HighlightsSaveKeyMonitor {
 
     func libraryChanged(_ batch: VaultChangeBatch) {
         trigger.libraryChanged(batch, at: now())
-        scheduleTimerIfScopeResolved()
+        scheduleTimerIfArmed()
     }
 
     /// Drives a due timer with the injected clock. Tests use this after
@@ -194,13 +199,17 @@ final class HighlightsSaveKeyMonitor {
     func pollNow() {
         timerTask?.cancel()
         timerTask = nil
-        guard trigger.poll(at: now()) else {
-            scheduleTimerIfScopeResolved()
+        guard let fire = trigger.poll(at: now()) else {
+            scheduleTimerIfArmed()
             return
         }
-        scopeReadResolved = false
         CaptureSignpost.event("refs-save-scan-fired")
-        onScan()
+        fireTask?.cancel()
+        fireGeneration &+= 1
+        let generation = fireGeneration
+        fireTask = Task { @MainActor [weak self] in
+            await self?.completeFiredSave(fire, generation: generation)
+        }
     }
 
     private func handle(_ event: HighlightsSaveKeyEvent) {
@@ -221,41 +230,44 @@ final class HighlightsSaveKeyMonitor {
             trigger = HighlightsSaveScanTrigger(vaultRoot: vaultRoot())
         }
         trigger.keyPressed(at: now())
-        scopeReadResolved = false
-        scopeReadFinished = false
+        fireTask?.cancel()
         timerTask?.cancel()
         timerTask = nil
-        scopeReadTask?.cancel()
-        scopeReadGeneration &+= 1
-        let generation = scopeReadGeneration
         CaptureSignpost.event("refs-save-scan-armed")
-        scopeReadTask = Task { @MainActor [weak self] in
-            guard let self else { return }
-            let documentPath = await self.readCurrentDocumentPath()
-            guard !Task.isCancelled, generation == self.scopeReadGeneration else {
-                return
+        scheduleTimerIfArmed()
+    }
+
+    private func completeFiredSave(
+        _ fire: HighlightsSaveScanFire,
+        generation: UInt64
+    ) async {
+        var paths = fire.pdfPaths
+        if paths.isEmpty {
+            documentPathReadCount += 1
+            if let documentPath = await readCurrentDocumentPath() {
+                paths = [documentPath]
             }
-            self.scopeReadFinished = true
-            if HighlightsSaveScanScope.isLibraryDocument(
-                path: documentPath,
-                vaultRoot: self.vaultRoot()
-            ) == false {
-                self.trigger.disarm()
-                self.scopeReadResolved = false
-                CaptureSignpost.event("refs-save-scan-skipped")
-                return
-            }
-            // Unknown is deliberately permissive: a scan is harmless when
-            // Accessibility could not resolve the selected document.
-            self.scopeReadResolved = true
-            self.scheduleTimerIfScopeResolved()
+        }
+        guard !Task.isCancelled, generation == fireGeneration else {
+            return
+        }
+        switch HighlightsSaveScanScope.decision(for: paths, vaultRoot: vaultRoot()) {
+        case .targeted(let pdfs):
+            lastSkipReason = nil
+            onScan(.highlightsSave(pdfs: pdfs))
+        case .fullFallback:
+            lastSkipReason = nil
+            onScan(.highlightsSave(pdfs: []))
+        case .skip(let reason):
+            lastSkipReason = reason
+            CaptureSignpost.refsSaveScanSkipped(reason: reason)
         }
     }
 
-    private func scheduleTimerIfScopeResolved() {
+    private func scheduleTimerIfArmed() {
         timerTask?.cancel()
         timerTask = nil
-        guard scopeReadResolved, let deadline = trigger.nextDeadline else {
+        guard let deadline = trigger.nextDeadline else {
             return
         }
         let delay = max(0, deadline.timeIntervalSince(now()))

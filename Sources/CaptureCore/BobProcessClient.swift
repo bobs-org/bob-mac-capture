@@ -227,6 +227,18 @@ public final class BobProcessClient: @unchecked Sendable {
         guardFlagKnownUnsupported("-a")
     }
 
+    /// Whether this executable has already rejected `ref scan -p` /
+    /// `--pdf`. Scoped to the current Bob file identity, so replacing Bob
+    /// retries the flag once.
+    public var pdfFlagKnownUnsupported: Bool {
+        guardFlagKnownUnsupported("-p")
+    }
+
+    /// Records that the current executable rejected `-p`/`--pdf`.
+    public func rememberPdfFlagUnsupported() {
+        rememberGuardFlagUnsupported("-p")
+    }
+
     /// Whether this executable has already rejected `capture-related`. The
     /// answer is scoped to the current Bob file identity, so replacing Bob
     /// retries the capability once.
@@ -2149,6 +2161,7 @@ public final class BobProcessClient: @unchecked Sendable {
         let normalized = stderr.lowercased()
         for flag in [
             "--refuse-override", "--require-inbox-route-choice", "-a", "--attended",
+            "-p", "--pdf",
         ] {
             let mentioned =
                 normalized.contains("unexpected argument '\(flag)'")
@@ -2167,6 +2180,12 @@ public final class BobProcessClient: @unchecked Sendable {
             }
             if flag == "-a", arguments.contains("--attended") {
                 return "--attended"
+            }
+            if flag == "--pdf", arguments.contains("-p") {
+                return "-p"
+            }
+            if flag == "-p", arguments.contains("--pdf") {
+                return "--pdf"
             }
         }
         return nil

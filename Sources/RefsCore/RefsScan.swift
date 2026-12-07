@@ -14,6 +14,7 @@ public struct RefsScanResponse: Decodable, Equatable, Sendable, SchemaVersioned 
     public var generatedAt: String?
     public var mode: String?
     public var writePDFs: Bool
+    public var scope: RefsScanScope?
     public var intake: [RefsScanIntakeMove]
     public var summary: RefsScanSummary
     public var notes: [RefsScanNote]
@@ -27,6 +28,7 @@ public struct RefsScanResponse: Decodable, Equatable, Sendable, SchemaVersioned 
         generatedAt: String? = nil,
         mode: String? = nil,
         writePDFs: Bool = false,
+        scope: RefsScanScope? = nil,
         intake: [RefsScanIntakeMove] = [],
         summary: RefsScanSummary = RefsScanSummary(),
         notes: [RefsScanNote] = [],
@@ -39,6 +41,7 @@ public struct RefsScanResponse: Decodable, Equatable, Sendable, SchemaVersioned 
         self.generatedAt = generatedAt
         self.mode = mode
         self.writePDFs = writePDFs
+        self.scope = scope
         self.intake = intake
         self.summary = summary
         self.notes = notes
@@ -53,6 +56,7 @@ public struct RefsScanResponse: Decodable, Equatable, Sendable, SchemaVersioned 
         case generatedAt = "generated_at"
         case mode
         case writePDFs = "write_pdfs"
+        case scope
         case intake
         case summary
         case notes
@@ -68,6 +72,7 @@ public struct RefsScanResponse: Decodable, Equatable, Sendable, SchemaVersioned 
         generatedAt = try container.decodeIfPresent(String.self, forKey: .generatedAt)
         mode = try container.decodeIfPresent(String.self, forKey: .mode)
         writePDFs = try container.decodeIfPresent(Bool.self, forKey: .writePDFs) ?? false
+        scope = try container.decodeIfPresent(RefsScanScope.self, forKey: .scope)
         intake = try container.decodeIfPresent([RefsScanIntakeMove].self, forKey: .intake) ?? []
         summary = try container.decodeIfPresent(RefsScanSummary.self, forKey: .summary)
             ?? RefsScanSummary()
@@ -79,6 +84,29 @@ public struct RefsScanResponse: Decodable, Equatable, Sendable, SchemaVersioned 
         let holdRows = try container.decodeIfPresent([LossyScanHold].self, forKey: .held) ?? []
         held = holdRows.compactMap(\.hold)
         error = try container.decodeIfPresent(RefsScanProblem.self, forKey: .error)
+    }
+}
+
+/// Additive scoped-scan envelope. Absent means a full-library scan, which
+/// is also true of every older bob. Decoded with `decodeIfPresent`.
+public struct RefsScanScope: Codable, Equatable, Sendable {
+    public var kind: String
+    public var pdfs: [String]
+
+    public init(kind: String = "pdfs", pdfs: [String] = []) {
+        self.kind = kind
+        self.pdfs = pdfs
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case pdfs
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try container.decodeIfPresent(String.self, forKey: .kind) ?? "pdfs"
+        pdfs = try container.decodeIfPresent([String].self, forKey: .pdfs) ?? []
     }
 }
 

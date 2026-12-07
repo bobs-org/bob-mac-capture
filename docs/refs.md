@@ -17,8 +17,8 @@ every PDF-backed reference note, with kind and reading state on every row.
 Return opens the original PDF in Highlights and changes nothing in the vault —
 opening never mutates reading state, task lanes, or review state.
 Bob Refs ⌘S runs `bob ref scan -a -w` and presents its JSON report.
-When enabled, Bob Mac Capture passively observes ⌘S in Highlights and scans
-after the library PDF save settles. The 15-minute cron runs without `-a`.
+When enabled, Bob Mac Capture observes ⌘S in Highlights and scans the
+saved library PDF (`-n -w -p`). The 15-minute cron runs without `-a`.
 An older `bob` that rejects `-a` is retried without it and remembered
 for that executable.
 
@@ -47,7 +47,8 @@ for that executable.
 - Scan: `bob ref scan -a -w -f json` (schema version 1) names every created
   and updated note, the intake moves, held PDFs, and per-PDF failures or a
   coded hard failure. Additive fields (`generated_at`, `summary.held`,
-  `held[]`, `notes[].marker_write`) decode as empty on an older `bob`. The
+  `held[]`, `notes[].marker_write`, `scope`) decode as empty on an older
+  `bob`. The
   app decodes loosely except `schema_version`, ignoring unknown fields
   and rejecting other versions as failures. After a mutating scan,
   `bob` rewrites `<state>/bob-cli/ref/last-scan.json` (`XDG_STATE_HOME`,
@@ -145,17 +146,18 @@ before re-ranking.
 
 With **Scan after ⌘S in Highlights** enabled, Bob Mac Capture passively
 observes plain Command-S while Highlights (or the override app) is frontmost;
-the key still reaches Highlights unchanged. Only `lib/`/`xlib/` documents
-scan: an unknown path permits the full scan, an outside path disarms it. The
-trigger waits for quiet library events for 1 second, falls back after 2.5
-seconds without events, and caps at 10 seconds.
+the key still reaches Highlights unchanged. keyDown arms; FSEvents PDF paths
+win, else one AX read after settle. `lib/` is `-n -w -p`; `xlib/` is `-n -w`
+full; unknown or outside skips. The trigger waits 1 s for quiet library
+events, falls back at 2.5 s, and caps at 10 s.
 
-The scan runs `bob ref scan -a -w -f json`. With
-`highlights.coordinate_pdf_writes: true`, bob's coordinated `.forMerging`
+`bob ref scan -n -w -f json -p` (150 s), no `-a`: `editor_active` holds
+flush when you leave Highlights; a scoped receipt stays quiet.
+With `highlights.coordinate_pdf_writes: true`, bob's coordinated `.forMerging`
 write saves first, applies the marker to fresh bytes, and reloads the same tab.
 With coordination off, Highlights may show “changed by another application”;
-choose **Save Anyway** to keep annotations. About 350 PDFs take 8 seconds.
-No save-only notification is added; scan and open-PDF receipt rules stay.
+choose **Save Anyway** to keep annotations.
+Scan and open-PDF receipt rules stay.
 
 ### Sorting
 

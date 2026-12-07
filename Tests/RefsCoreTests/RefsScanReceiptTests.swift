@@ -51,7 +51,22 @@ final class RefsScanReceiptTests: XCTestCase {
         XCTAssertEqual(receipt.response.generatedAt, "2026-10-23T10:15:00Z")
         XCTAssertEqual(receipt.response.summary.held, 1)
         XCTAssertEqual(receipt.response.held.first?.reason, "dirty_targets")
+        XCTAssertNil(receipt.response.scope)
         XCTAssertEqual(receipt.contentHash, again.contentHash)
+    }
+
+    func testReadDecodesAdditiveScopeAndTreatsAbsenceAsFull() throws {
+        let directory = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let receiptURL = directory.appendingPathComponent("last-scan.json")
+        let bytes = Data(
+            #"{"schema_version":1,"write_pdfs":true,"scope":{"kind":"pdfs","pdfs":["lib/a.pdf"]},"held":[{"pdf":"lib/a.pdf","note":"ref/a.md","title":"A","reason":"editor_active","message":"reading"}]}"#.utf8
+        )
+        try bytes.write(to: receiptURL)
+
+        let receipt = try XCTUnwrap(RefsScanReceiptReader().read(at: receiptURL))
+        XCTAssertEqual(receipt.response.scope?.kind, "pdfs")
+        XCTAssertEqual(receipt.response.scope?.pdfs, ["lib/a.pdf"])
     }
 
     func testUnsupportedSchemaIsIgnored() throws {

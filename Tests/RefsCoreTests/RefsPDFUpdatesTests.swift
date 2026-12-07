@@ -141,6 +141,41 @@ final class RefsPDFUpdatesTests: XCTestCase {
         )
     }
 
+    func testScopedReceiptSuppressesEditorActiveHoldPresentation() {
+        let reading = hold("lib/reading.pdf", reason: "editor_active")
+        let busy = hold("lib/busy.pdf", reason: "coordination_timeout")
+        let scoped = RefsPDFUpdates(
+            response: RefsScanResponse(
+                scope: RefsScanScope(kind: "pdfs", pdfs: ["lib/reading.pdf"]),
+                held: [reading, busy]
+            )
+        )
+        XCTAssertTrue(scoped.readingHolds.isEmpty)
+        XCTAssertEqual(scoped.busyHolds.map(\.pdf), ["lib/busy.pdf"])
+        XCTAssertEqual(
+            RefsPDFUpdatePresentation.footerClauses(for: scoped),
+            []
+        )
+        let surface = RefsPDFUpdatePresentation.surface(
+            for: scoped,
+            panelVisible: false,
+            notificationsEnabled: true,
+            previouslyNotifiedBusyKeys: []
+        )
+        XCTAssertEqual(surface.notifications.count, 1)
+        XCTAssertEqual(surface.notifications.first?.title, "Highlights needs you")
+        XCTAssertNotNil(surface.banner)
+
+        let unscoped = RefsPDFUpdates(
+            response: RefsScanResponse(held: [reading])
+        )
+        XCTAssertEqual(unscoped.readingHolds.map(\.pdf), ["lib/reading.pdf"])
+        XCTAssertEqual(
+            RefsPDFUpdatePresentation.footerClauses(for: unscoped),
+            ["1 PDF waiting while you read"]
+        )
+    }
+
     func testGroupedRefreshTitlesShowThreeAndRemainder() {
         let notes = (1...4).map { index in
             RefsScanNote(

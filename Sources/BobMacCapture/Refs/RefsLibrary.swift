@@ -197,6 +197,9 @@ public final class RefsLibrary: ObservableObject {
     private var followUpScanPending = false
     private var followUpScanOrigin: RefsScanOrigin?
     private var currentScanOrigin: RefsScanOrigin = .panelKey
+    /// Absolute PDF paths held as `editor_active` on a targeted Highlights
+    /// save. Flushed when Highlights deactivates; a full scan clears them.
+    private(set) var heldEditorActivePDFs: Set<String> = []
     private var renameInFlight = false
     private var deferredWatcherRefresh = false
     private var panelVisible = false
@@ -442,8 +445,9 @@ public final class RefsLibrary: ObservableObject {
         }
     }
 
-    /// Runs `bob ref scan -a -w -f json` on its own `refs-scan` lane.
-    /// Returns false when a scan is already running and starts nothing.
+    /// Runs a panel scan (`bob ref scan -a -w -f json`) on its own
+    /// `refs-scan` lane. Returns false when a scan is already running
+    /// and starts nothing.
     /// The outcome publishes as `scanState` only after the post-scan
     /// snapshot pass completes, so new rows are already in `items`.
     /// A scan never cancels another lane, and no other lane cancels it.
@@ -465,7 +469,9 @@ public final class RefsLibrary: ObservableObject {
             guard queueIfBusy else {
                 return .ignored
             }
-            if !followUpScanPending {
+            if followUpScanPending, let existing = followUpScanOrigin {
+                followUpScanOrigin = existing.coalesced(with: origin)
+            } else {
                 followUpScanOrigin = origin
             }
             followUpScanPending = true
@@ -473,6 +479,17 @@ public final class RefsLibrary: ObservableObject {
         }
         startScanPass(origin: origin)
         return .started
+    }
+
+    /// Requests one targeted scan for PDFs held as `editor_active`, then
+    /// clears the remembered set. A PDF that holds again is re-added.
+    func flushHeldEditorActiveScans() {
+        let pdfs = heldEditorActivePDFs.sorted()
+        guard !pdfs.isEmpty else {
+            return
+        }
+        heldEditorActivePDFs.removeAll()
+        _ = requestScan(queueIfBusy: true, origin: .highlightsSave(pdfs: pdfs))
     }
 
     private func startScanPass(
@@ -917,15 +934,17 @@ public final class RefsLibrary: ObservableObject {
         let token = CaptureSignpost.begin("refs-scan")
         defer { CaptureSignpost.end(token) }
         let outcome: RefsScanOutcome
+        let origin = currentScanOrigin
         if let fetcher {
             do {
-                let response = try await fetcher.scan()
+                let response = try await fetcher.scan(origin: origin)
+                rememberEditorActiveHolds(from: response, origin: origin)
                 let finishedAt = now()
                 outcome = RefsScanOutcome(response: response, finishedAt: finishedAt)
             } catch {
                 let finishedAt = now()
                 outcome = RefsScanOutcome(
-                    problem: Self.scanProblem(for: error),
+                    problem: Self.scanProblem(for: error, timeout: origin.scanTimeout),
                     finishedAt: finishedAt
                 )
             }
@@ -986,12 +1005,52 @@ public final class RefsLibrary: ObservableObject {
         }
     }
 
-    nonisolated static func scanProblem(for error: Error) -> RefsScanProblem {
+    private func rememberEditorActiveHolds(
+        from response: RefsScanResponse,
+        origin: RefsScanOrigin
+    ) {
+        switch origin {
+        case .panelKey:
+            heldEditorActivePDFs.removeAll()
+        case .highlightsSave(let pdfs) where pdfs.isEmpty:
+            heldEditorActivePDFs.removeAll()
+        case .highlightsSave(let pdfs):
+            let scanned = Set(
+                pdfs.map { URL(fileURLWithPath: $0).standardizedFileURL.path }
+            )
+            let held = Set(
+                response.held.compactMap { hold -> String? in
+                    guard hold.reason == "editor_active" else {
+                        return nil
+                    }
+                    return absolutePDFPath(hold.pdf)
+                }
+            )
+            heldEditorActivePDFs.subtract(scanned)
+            heldEditorActivePDFs.formUnion(held)
+        }
+    }
+
+    private func absolutePDFPath(_ path: String) -> String {
+        if path.hasPrefix("/") {
+            return URL(fileURLWithPath: path).standardizedFileURL.path
+        }
+        return vaultRoot().appendingPathComponent(path).standardizedFileURL.path
+    }
+
+    nonisolated static func scanProblem(
+        for error: Error,
+        timeout: TimeInterval = BobRefsFetcher.scanTimeout
+    ) -> RefsScanProblem {
         if let clientError = error as? BobClientError {
             if case .timedOut = clientError {
+                let limit =
+                    timeout >= BobRefsFetcher.scanTimeout
+                    ? "5 minutes"
+                    : "\(Int(timeout)) seconds"
                 return RefsScanProblem(
                     code: "timed_out",
-                    message: "The scan ran longer than 5 minutes and was stopped.",
+                    message: "The scan ran longer than \(limit) and was stopped.",
                     hint: "Run `bob ref scan -w` in Terminal to see where it stalls."
                 )
             }

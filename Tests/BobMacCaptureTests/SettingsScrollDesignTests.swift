@@ -56,10 +56,10 @@ final class SettingsScrollDesignTests: XCTestCase {
                         isOn: .constant(true)
                     )
                     Text(
-                        "Runs `bob ref scan -a -w` once Highlights finishes"
-                            + " saving. Uses the Accessibility grant shown"
-                            + " under Highlights tabs, and Bob asks Highlights"
-                            + " to save first while the scan settles."
+                        "Runs `bob ref scan -n -w -p` on the saved PDF once"
+                            + " Highlights finishes saving. Falls back to a"
+                            + " full scan without `-a` for queued intake or"
+                            + " an older bob."
                     )
                     .font(.caption)
                     .foregroundStyle(.secondary)

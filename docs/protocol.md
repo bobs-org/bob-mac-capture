@@ -234,8 +234,9 @@ defines flags, refusals, and vectors.
 
 Every `bob` call times out in 20 seconds; quit cancels outstanding calls.
 
-Known guard refusals retry once per executable: `--refuse-override` and
-`ref scan -a` / `--attended` retry without the rejected flag on exit 2.
+Known guard refusals retry once per executable: `--refuse-override`,
+`ref scan -a` / `--attended`, and `-p` retry without the rejected flag
+on exit 2.
 `--require-pull-in-choice` and `--require-inbox-route-choice` require support
 in the matching preview and never retry. Other failures never retry; offer keys
 come only from matching previews or write-free refusals.
@@ -255,7 +256,7 @@ Required commands must exist; otherwise their feature hides or Bob refuses:
 - `capture-targets` (route list), `capture-templates list` / `save` (template shelf)
 - `ref list -R all -A -f json` (Refs snapshot, schema 1; add `-g` while any row lacks an `added` date or git instant)
 - `plan -f json` (Refs Today join, schema 2)
-- `ref scan -a -w -f json` (Refs scan report, schema 1; `-a` retries without the flag per executable)
+- `ref scan -a -w -f json` (panel) or `-n -w -f json -p` (Highlights save, 150 s)
 - `ref show <note-path> -f json` (inspector hydration)
 - `ref rename` (Rename card)
 - `vault-sync -q` (Refs pull on panel show and before ⌘R)
@@ -357,7 +358,7 @@ Absent fields decode tolerantly; affected UI stays hidden:
 | `added_at` | Timed Newest groups and captions | Nil; day-only or undated ranking | Upgrade `bob` for instants |
 | `plan -f json` schema 2 | Today pills from the ledger | Last good Today; footer can say Update failed | Upgrade `bob` for Today |
 | `ref scan -w -f json` schema 1 | Scan report, Just scanned, notifications | Banner or "This bob can't report scans yet" | Upgrade `bob`; retry ⌘S |
-| `ref scan -a` / `--attended` | Attended scan: never hold marker writes because Highlights is in use | Retry without `-a` and remember for that executable | Upgrade `bob` for attended scans |
+| `ref scan -a` / `-p` | Panel `-a` skips editor holds; Highlights `-n -w -p` scans one PDF | Retry without the flag; `-p` becomes `-n -w` | Upgrade `bob` |
 | Scan `generated_at`, `summary.held`, `held[]`, `notes[].marker_write` | Open-PDF footer clauses, busy banner, grouped notifications | Decoded empty; scan still lists created notes | Upgrade `bob` for coordinated PDF writes |
 | `ref show` | Hydrated inspector notes, tasks, outline | Basic inspector plus dim "Notes unavailable" | Upgrade `bob` for notes |
 | `ref rename` | Rename card writes through `bob` | Card stays open with `bob`'s refusal | Upgrade `bob` for rename |
