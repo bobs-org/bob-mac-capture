@@ -1161,7 +1161,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             onScan: { [weak model] origin in model?.requestScan(origin: origin) },
             onHighlightsInactive: { [weak model] in
-                model?.flushHeldEditorActiveScans()
+                model?.highlightsBecameInactive()
+            },
+            onHighlightsActive: { [weak model] in
+                model?.highlightsBecameActive()
             }
         )
         highlightsSaveKeyMonitor = saveMonitor

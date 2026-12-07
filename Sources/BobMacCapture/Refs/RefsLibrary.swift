@@ -201,6 +201,10 @@ public final class RefsLibrary: ObservableObject {
     /// Absolute PDF paths held as `editor_active` on a targeted Highlights
     /// save. Flushed when Highlights deactivates; a full scan clears them.
     private(set) var heldEditorActivePDFs: Set<String> = []
+    /// True when Highlights left the foreground while a scan is in flight.
+    /// Consumed when that scan's response arrives so a hold reported after
+    /// the inactive edge still gets one coalesced retry.
+    private var pendingInactiveFlush = false
     private var renameInFlight = false
     /// A Change Parent apply or move-back holds this while Bob writes,
     /// serializing the one non-cancelling mutation lane exactly like a
@@ -488,6 +492,21 @@ public final class RefsLibrary: ObservableObject {
         }
         startScanPass(origin: origin)
         return .started
+    }
+
+    /// Marks Highlights inactive: flush holds already in the set, and if a
+    /// save scan is in flight remember to retry whatever it reports.
+    func highlightsBecameInactive() {
+        if scanInFlight {
+            pendingInactiveFlush = true
+        }
+        flushHeldEditorActiveScans()
+    }
+
+    /// Highlights is frontmost again. Drop a pending inactive flush so an
+    /// in-flight hold is not retried while reading.
+    func highlightsBecameActive() {
+        pendingInactiveFlush = false
     }
 
     /// Requests one targeted scan for PDFs held as `editor_active`, then
@@ -1089,7 +1108,8 @@ public final class RefsLibrary: ObservableObject {
         if let fetcher {
             do {
                 let response = try await fetcher.scan(origin: origin)
-                rememberEditorActiveHolds(from: response, origin: origin)
+                rememberEditorActiveHolds(from: response)
+                consumePendingInactiveFlush()
                 let finishedAt = now()
                 outcome = RefsScanOutcome(response: response, finishedAt: finishedAt)
             } catch {
@@ -1151,30 +1171,35 @@ public final class RefsLibrary: ObservableObject {
         }
     }
 
-    private func rememberEditorActiveHolds(
-        from response: RefsScanResponse,
-        origin: RefsScanOrigin
-    ) {
-        switch origin {
-        case .panelKey:
-            heldEditorActivePDFs.removeAll()
-        case .highlightsSave(let pdfs) where pdfs.isEmpty:
-            heldEditorActivePDFs.removeAll()
-        case .highlightsSave(let pdfs):
-            let scanned = Set(
-                pdfs.map { URL(fileURLWithPath: $0).standardizedFileURL.path }
-            )
-            let held = Set(
-                response.held.compactMap { hold -> String? in
-                    guard hold.reason == "editor_active" else {
-                        return nil
-                    }
-                    return absolutePDFPath(hold.pdf)
-                }
-            )
-            heldEditorActivePDFs.subtract(scanned)
-            heldEditorActivePDFs.formUnion(held)
+    private func consumePendingInactiveFlush() {
+        guard pendingInactiveFlush else {
+            return
         }
+        pendingInactiveFlush = false
+        flushHeldEditorActiveScans()
+    }
+
+    /// Successful full responses (`scope` absent, including an old-bob
+    /// fallback) clear the whole set. Failed responses never reach here.
+    /// Scoped successes subtract the receipt's PDFs, then union fresh
+    /// `editor_active` holds.
+    private func rememberEditorActiveHolds(from response: RefsScanResponse) {
+        let held = Set(
+            response.held.compactMap { hold -> String? in
+                guard hold.reason == "editor_active" else {
+                    return nil
+                }
+                return absolutePDFPath(hold.pdf)
+            }
+        )
+        guard let scope = response.scope else {
+            heldEditorActivePDFs.removeAll()
+            heldEditorActivePDFs.formUnion(held)
+            return
+        }
+        let scanned = Set(scope.pdfs.map(absolutePDFPath))
+        heldEditorActivePDFs.subtract(scanned)
+        heldEditorActivePDFs.formUnion(held)
     }
 
     private func absolutePDFPath(_ path: String) -> String {

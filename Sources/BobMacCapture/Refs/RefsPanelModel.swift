@@ -982,6 +982,19 @@ public final class RefsPanelModel: ObservableObject {
     }
 
     /// Flushes `editor_active` holds from a targeted Highlights save when
+    /// Highlights is no longer frontmost, and remembers an in-flight save
+    /// so its later hold can retry without another activation cycle.
+    func highlightsBecameInactive() {
+        library.highlightsBecameInactive()
+    }
+
+    /// Cancels a pending inactive flush so a later hold is not retried
+    /// while Highlights is frontmost again.
+    func highlightsBecameActive() {
+        library.highlightsBecameActive()
+    }
+
+    /// Flushes `editor_active` holds from a targeted Highlights save when
     /// Highlights is no longer frontmost.
     func flushHeldEditorActiveScans() {
         library.flushHeldEditorActiveScans()

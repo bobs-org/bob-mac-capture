@@ -792,6 +792,12 @@ final class RefsLibraryTests: XCTestCase {
         }
         XCTAssertFalse(context.library.heldEditorActivePDFs.isEmpty)
 
+        try Data(
+            #"""
+            {"ok":true,"schema_version":1,"summary":{"pdfs":1,"created":0,"updated":0,"unchanged":0,"markers":0,"tasks":0,"failures":0,"held":0},"notes":[],"held":[]}
+            """#.utf8
+        ).write(to: fixtureURL)
+
         XCTAssertEqual(
             context.library.requestScan(queueIfBusy: false, origin: .panelKey),
             .started
@@ -801,6 +807,253 @@ final class RefsLibraryTests: XCTestCase {
             return record.contains("argv=ref scan -a -w -f json")
                 && context.library.heldEditorActivePDFs.isEmpty
         }
+    }
+
+    func testDeactivateBeforeHoldResponseRetriesOnce() async throws {
+        let fetcher = GatedScanFetcher(results: [
+            .success(Self.holdResponse(pdfs: ["lib/reading.pdf"], scoped: true)),
+            .success(Self.clearResponse(pdfs: ["lib/reading.pdf"], scoped: true)),
+        ])
+        let context = try makeLibrary(fetcher: fetcher)
+        let pdf = context.vault.appendingPathComponent("lib/reading.pdf").path
+        XCTAssertEqual(
+            context.library.requestScan(
+                queueIfBusy: false,
+                origin: .highlightsSave(pdfs: [pdf])
+            ),
+            .started
+        )
+        await waitUntil { fetcher.startedCount == 1 }
+        context.library.highlightsBecameInactive()
+        XCTAssertTrue(context.library.heldEditorActivePDFs.isEmpty)
+        fetcher.completeNext()
+        await waitUntil { fetcher.startedCount == 2 }
+        XCTAssertEqual(
+            fetcher.origins,
+            [
+                .highlightsSave(pdfs: [pdf]),
+                .highlightsSave(pdfs: [pdf]),
+            ]
+        )
+        fetcher.completeNext()
+        await waitUntil {
+            if case .finished = context.library.scanState { return true }
+            return false
+        }
+        XCTAssertTrue(context.library.heldEditorActivePDFs.isEmpty)
+    }
+
+    func testReceiptBeforeDeactivateStillFlushes() async throws {
+        let fetcher = GatedScanFetcher(results: [
+            .success(Self.holdResponse(pdfs: ["lib/reading.pdf"], scoped: true)),
+            .success(Self.clearResponse(pdfs: ["lib/reading.pdf"], scoped: true)),
+        ])
+        let context = try makeLibrary(fetcher: fetcher)
+        let pdf = context.vault.appendingPathComponent("lib/reading.pdf").path
+        XCTAssertEqual(
+            context.library.requestScan(
+                queueIfBusy: false,
+                origin: .highlightsSave(pdfs: [pdf])
+            ),
+            .started
+        )
+        await waitUntil { fetcher.startedCount == 1 }
+        fetcher.completeNext()
+        await waitUntil { context.library.heldEditorActivePDFs == [pdf] }
+        context.library.highlightsBecameInactive()
+        await waitUntil { fetcher.startedCount == 2 }
+        fetcher.completeNext()
+        await waitUntil {
+            if case .finished = context.library.scanState { return true }
+            return false
+        }
+        XCTAssertTrue(context.library.heldEditorActivePDFs.isEmpty)
+    }
+
+    func testTerminateBeforeHoldResponseRetriesOnce() async throws {
+        let fetcher = GatedScanFetcher(results: [
+            .success(Self.holdResponse(pdfs: ["lib/reading.pdf"], scoped: true)),
+            .success(Self.clearResponse(pdfs: ["lib/reading.pdf"], scoped: true)),
+        ])
+        let context = try makeLibrary(fetcher: fetcher)
+        let pdf = context.vault.appendingPathComponent("lib/reading.pdf").path
+        XCTAssertEqual(
+            context.library.requestScan(
+                queueIfBusy: false,
+                origin: .highlightsSave(pdfs: [pdf])
+            ),
+            .started
+        )
+        await waitUntil { fetcher.startedCount == 1 }
+        context.library.highlightsBecameInactive()
+        fetcher.completeNext()
+        await waitUntil { fetcher.startedCount == 2 }
+        fetcher.completeNext()
+        await waitUntil {
+            if case .finished = context.library.scanState { return true }
+            return false
+        }
+        XCTAssertEqual(fetcher.startedCount, 2)
+    }
+
+    func testReactivationBeforeHoldResponseSkipsRetry() async throws {
+        let fetcher = GatedScanFetcher(results: [
+            .success(Self.holdResponse(pdfs: ["lib/reading.pdf"], scoped: true))
+        ])
+        let context = try makeLibrary(fetcher: fetcher)
+        let pdf = context.vault.appendingPathComponent("lib/reading.pdf").path
+        XCTAssertEqual(
+            context.library.requestScan(
+                queueIfBusy: false,
+                origin: .highlightsSave(pdfs: [pdf])
+            ),
+            .started
+        )
+        await waitUntil { fetcher.startedCount == 1 }
+        context.library.highlightsBecameInactive()
+        context.library.highlightsBecameActive()
+        fetcher.completeNext()
+        await waitUntil { context.library.heldEditorActivePDFs == [pdf] }
+        XCTAssertEqual(fetcher.startedCount, 1)
+        XCTAssertEqual(fetcher.origins, [.highlightsSave(pdfs: [pdf])])
+    }
+
+    func testMultipleHeldPDFsCoalesceIntoOneRetry() async throws {
+        let fetcher = GatedScanFetcher(results: [
+            .success(
+                Self.holdResponse(pdfs: ["lib/a.pdf", "lib/b.pdf"], scoped: true)
+            ),
+            .success(
+                Self.clearResponse(pdfs: ["lib/a.pdf", "lib/b.pdf"], scoped: true)
+            ),
+        ])
+        let context = try makeLibrary(fetcher: fetcher)
+        let first = context.vault.appendingPathComponent("lib/a.pdf").path
+        let second = context.vault.appendingPathComponent("lib/b.pdf").path
+        XCTAssertEqual(
+            context.library.requestScan(
+                queueIfBusy: false,
+                origin: .highlightsSave(pdfs: [first, second])
+            ),
+            .started
+        )
+        await waitUntil { fetcher.startedCount == 1 }
+        context.library.highlightsBecameInactive()
+        fetcher.completeNext()
+        await waitUntil { fetcher.startedCount == 2 }
+        XCTAssertEqual(fetcher.origins.count, 2)
+        guard case .highlightsSave(let retried) = fetcher.origins[1] else {
+            XCTFail("retry must be a targeted Highlights save")
+            return
+        }
+        XCTAssertEqual(Set(retried), [first, second])
+        fetcher.completeNext()
+        await waitUntil {
+            if case .finished = context.library.scanState { return true }
+            return false
+        }
+    }
+
+    func testRetryThatHoldsAgainIsRememberedWithoutLooping() async throws {
+        let fetcher = GatedScanFetcher(results: [
+            .success(Self.holdResponse(pdfs: ["lib/reading.pdf"], scoped: true)),
+            .success(Self.holdResponse(pdfs: ["lib/reading.pdf"], scoped: true)),
+        ])
+        let context = try makeLibrary(fetcher: fetcher)
+        let pdf = context.vault.appendingPathComponent("lib/reading.pdf").path
+        XCTAssertEqual(
+            context.library.requestScan(
+                queueIfBusy: false,
+                origin: .highlightsSave(pdfs: [pdf])
+            ),
+            .started
+        )
+        await waitUntil { fetcher.startedCount == 1 }
+        context.library.highlightsBecameInactive()
+        fetcher.completeNext()
+        await waitUntil { fetcher.startedCount == 2 }
+        fetcher.completeNext()
+        await waitUntil { context.library.heldEditorActivePDFs == [pdf] }
+        XCTAssertEqual(fetcher.startedCount, 2)
+    }
+
+    func testOldBobFullFallbackClearsUnrelatedHolds() async throws {
+        let fetcher = GatedScanFetcher(results: [
+            .success(Self.holdResponse(pdfs: ["lib/kept.pdf"], scoped: true)),
+            .success(Self.holdResponse(pdfs: ["lib/other.pdf"], scoped: true)),
+            .success(Self.clearResponse(pdfs: [], scoped: false)),
+        ])
+        let context = try makeLibrary(fetcher: fetcher)
+        let kept = context.vault.appendingPathComponent("lib/kept.pdf").path
+        let other = context.vault.appendingPathComponent("lib/other.pdf").path
+        XCTAssertEqual(
+            context.library.requestScan(
+                queueIfBusy: false,
+                origin: .highlightsSave(pdfs: [kept])
+            ),
+            .started
+        )
+        await waitUntil { fetcher.startedCount == 1 }
+        fetcher.completeNext()
+        await waitUntil { context.library.heldEditorActivePDFs == [kept] }
+        XCTAssertEqual(
+            context.library.requestScan(
+                queueIfBusy: false,
+                origin: .highlightsSave(pdfs: [other])
+            ),
+            .started
+        )
+        await waitUntil { fetcher.startedCount == 2 }
+        fetcher.completeNext()
+        await waitUntil { context.library.heldEditorActivePDFs == [kept, other] }
+        XCTAssertEqual(
+            context.library.requestScan(
+                queueIfBusy: false,
+                origin: .highlightsSave(pdfs: [other])
+            ),
+            .started
+        )
+        await waitUntil { fetcher.startedCount == 3 }
+        fetcher.completeNext()
+        await waitUntil { context.library.heldEditorActivePDFs.isEmpty }
+        XCTAssertTrue(context.library.heldEditorActivePDFs.isEmpty)
+    }
+
+    func testFailedFullResponseKeepsOutstandingHolds() async throws {
+        let fetcher = GatedScanFetcher(results: [
+            .success(Self.holdResponse(pdfs: ["lib/reading.pdf"], scoped: true)),
+            .failure(
+                BobClientError.timedOut(
+                    command: ["bob", "ref", "scan"],
+                    seconds: 150
+                )
+            ),
+        ])
+        let context = try makeLibrary(fetcher: fetcher)
+        let pdf = context.vault.appendingPathComponent("lib/reading.pdf").path
+        XCTAssertEqual(
+            context.library.requestScan(
+                queueIfBusy: false,
+                origin: .highlightsSave(pdfs: [pdf])
+            ),
+            .started
+        )
+        await waitUntil { fetcher.startedCount == 1 }
+        fetcher.completeNext()
+        await waitUntil { context.library.heldEditorActivePDFs == [pdf] }
+        XCTAssertEqual(
+            context.library.requestScan(queueIfBusy: false, origin: .panelKey),
+            .started
+        )
+        await waitUntil { fetcher.startedCount == 2 }
+        fetcher.completeNext()
+        await waitUntil {
+            if case .finished(let outcome) = context.library.scanState {
+                return outcome.kind == .failed
+            }
+            return false
+        }
+        XCTAssertEqual(context.library.heldEditorActivePDFs, [pdf])
     }
 
     func testScanRequestedDuringRenameStartsAfterRenameEnds() async throws {
@@ -1333,8 +1586,43 @@ final class RefsLibraryTests: XCTestCase {
         let openLogURL: URL
     }
 
+    private static func holdResponse(pdfs: [String], scoped: Bool) -> RefsScanResponse {
+        RefsScanResponse(
+            ok: true,
+            schemaVersion: 1,
+            writePDFs: true,
+            scope: scoped ? RefsScanScope(kind: "pdfs", pdfs: pdfs) : nil,
+            summary: RefsScanSummary(pdfs: pdfs.count, held: pdfs.count),
+            held: pdfs.map {
+                RefsScanHold(
+                    pdf: $0,
+                    note: $0.replacingOccurrences(of: "lib/", with: "ref/")
+                        .replacingOccurrences(of: ".pdf", with: ".md"),
+                    title: "Held",
+                    reason: "editor_active",
+                    message: "reading"
+                )
+            }
+        )
+    }
+
+    private static func clearResponse(pdfs: [String], scoped: Bool) -> RefsScanResponse {
+        RefsScanResponse(
+            ok: true,
+            schemaVersion: 1,
+            writePDFs: true,
+            scope: scoped ? RefsScanScope(kind: "pdfs", pdfs: pdfs) : nil,
+            summary: RefsScanSummary(pdfs: max(pdfs.count, 1))
+        )
+    }
+
+    private func makeLibrary(fetcher: RefsFetching) throws -> Context {
+        try makeContext(fetcher: fetcher)
+    }
+
     private func makeContext(
         environment: [String: String] = [:],
+        fetcher: RefsFetching? = nil,
         fileExists: @escaping (URL) -> Bool = { _ in true },
         spotlight: RefsSpotlightProviding = FakeSpotlight(),
         now: @escaping () -> Date = { Date() },
@@ -1353,8 +1641,16 @@ final class RefsLibraryTests: XCTestCase {
         )
         let snapshotURL = root.appendingPathComponent("refs-snapshot.json")
         let openLogURL = root.appendingPathComponent("refs-open-log.json")
+        let resolvedFetcher: RefsFetching
+        if let fetcher {
+            resolvedFetcher = fetcher
+        } else {
+            resolvedFetcher = BobRefsFetcher(
+                client: try bobClient(environment: environment)
+            )
+        }
         let library = RefsLibrary(
-            fetcher: BobRefsFetcher(client: try bobClient(environment: environment)),
+            fetcher: resolvedFetcher,
             snapshotStore: RefsSnapshotStore(fileURL: snapshotURL),
             openLogStore: RefsOpenLogStore(fileURL: openLogURL),
             newMarkStore: RefsNewMarkStore(
@@ -1488,6 +1784,96 @@ struct FakeSpotlight: RefsSpotlightProviding, Sendable {
             }
         }
         return result
+    }
+}
+
+final class GatedScanFetcher: RefsFetching, @unchecked Sendable {
+    private let lock = NSLock()
+    private var results: [Result<RefsScanResponse, Error>]
+    private var nextResult = 0
+    private var waiting: CheckedContinuation<RefsScanResponse, Error>?
+    private var pendingRelease = false
+    private var originsStorage: [RefsScanOrigin] = []
+    private var started = 0
+
+    init(results: [Result<RefsScanResponse, Error>]) {
+        self.results = results
+    }
+
+    var startedCount: Int {
+        lock.withLock { started }
+    }
+
+    var origins: [RefsScanOrigin] {
+        lock.withLock { originsStorage }
+    }
+
+    func completeNext() {
+        let resume: (
+            CheckedContinuation<RefsScanResponse, Error>,
+            Result<RefsScanResponse, Error>
+        )? = lock.withLock {
+            guard let waiting else {
+                pendingRelease = true
+                return nil
+            }
+            self.waiting = nil
+            return (waiting, takeResult())
+        }
+        if let resume {
+            resume.0.resume(with: resume.1)
+        }
+    }
+
+    func list(gitDates: Bool) async throws -> RefsListResponse {
+        RefsListResponse(schemaVersion: 1)
+    }
+
+    func plan() async throws -> RefsPlanResponse {
+        RefsPlanResponse(schemaVersion: 2)
+    }
+
+    func show(path: String) async throws -> RefsShowResponse {
+        RefsShowResponse(schemaVersion: 1, refs: [])
+    }
+
+    func scan() async throws -> RefsScanResponse {
+        try await scan(origin: .panelKey)
+    }
+
+    func scan(origin: RefsScanOrigin) async throws -> RefsScanResponse {
+        lock.withLock {
+            started += 1
+            originsStorage.append(origin)
+        }
+        return try await withCheckedThrowingContinuation { continuation in
+            let immediate: Result<RefsScanResponse, Error>? = lock.withLock {
+                if pendingRelease {
+                    pendingRelease = false
+                    return takeResult()
+                }
+                waiting = continuation
+                return nil
+            }
+            if let immediate {
+                continuation.resume(with: immediate)
+            }
+        }
+    }
+
+    func rename(notePath: String, name: String) async throws -> RefsRenameResponse {
+        throw BobClientError.timedOut(
+            command: ["bob", "ref", "rename", notePath, name],
+            seconds: BobRefsFetcher.renameTimeout
+        )
+    }
+
+    private func takeResult() -> Result<RefsScanResponse, Error> {
+        let index = min(nextResult, max(results.count, 1) - 1)
+        if nextResult < results.count {
+            nextResult += 1
+        }
+        return results[index]
     }
 }
 

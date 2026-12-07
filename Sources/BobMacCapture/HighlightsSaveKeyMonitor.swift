@@ -78,6 +78,7 @@ final class HighlightsSaveKeyMonitor {
     private let readCurrentDocumentPath: () async -> String?
     private let onScan: (RefsScanOrigin) -> Void
     private let onHighlightsInactive: () -> Void
+    private let onHighlightsActive: () -> Void
     private let now: () -> Date
 
     private var enabled: Bool
@@ -87,6 +88,7 @@ final class HighlightsSaveKeyMonitor {
     private var timerTask: Task<Void, Never>?
     private var fireGeneration: UInt64 = 0
     private var highlightsWasFrontmost = false
+    private var hasSyncedFrontmost = false
     private var trigger: HighlightsSaveScanTrigger
 
     /// Test seam: true while a save cycle is armed and waiting to fire.
@@ -111,7 +113,8 @@ final class HighlightsSaveKeyMonitor {
         readCurrentDocumentPath: @escaping () async -> String?,
         now: @escaping () -> Date = { Date() },
         onScan: @escaping (RefsScanOrigin) -> Void,
-        onHighlightsInactive: @escaping () -> Void = {}
+        onHighlightsInactive: @escaping () -> Void = {},
+        onHighlightsActive: @escaping () -> Void = {}
     ) {
         self.notificationCenter = notificationCenter
         self.installer = installer
@@ -124,6 +127,7 @@ final class HighlightsSaveKeyMonitor {
         self.now = now
         self.onScan = onScan
         self.onHighlightsInactive = onHighlightsInactive
+        self.onHighlightsActive = onHighlightsActive
         enabled = isEnabled()
         trigger = HighlightsSaveScanTrigger(vaultRoot: vaultRoot())
     }
@@ -158,6 +162,7 @@ final class HighlightsSaveKeyMonitor {
         timerTask = nil
         trigger.disarm()
         highlightsWasFrontmost = false
+        hasSyncedFrontmost = false
     }
 
     func sync(enabled: Bool) {
@@ -174,9 +179,14 @@ final class HighlightsSaveKeyMonitor {
 
     func sync() {
         let isFrontmost = frontmostBundleID() == expectedBundleID()
-        if highlightsWasFrontmost && !isFrontmost {
-            onHighlightsInactive()
+        if hasSyncedFrontmost {
+            if highlightsWasFrontmost && !isFrontmost {
+                onHighlightsInactive()
+            } else if !highlightsWasFrontmost && isFrontmost {
+                onHighlightsActive()
+            }
         }
+        hasSyncedFrontmost = true
         highlightsWasFrontmost = isFrontmost
         let shouldInstall = enabled && isFrontmost && isTrusted()
         if shouldInstall {

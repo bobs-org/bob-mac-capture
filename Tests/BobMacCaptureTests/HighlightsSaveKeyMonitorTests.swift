@@ -247,6 +247,47 @@ final class HighlightsSaveKeyMonitorTests: XCTestCase {
         monitor.stop()
     }
 
+    func testHighlightsTerminateFlushesHeldSaves() async {
+        let center = NotificationCenter()
+        let installer = FakeGlobalKeyMonitorInstaller()
+        var frontmost: String? = HighlightsLocator.bundleIdentifier
+        var flushes = 0
+        let monitor = makeMonitor(
+            center: center,
+            installer: installer,
+            frontmost: { frontmost },
+            onHighlightsInactive: { flushes += 1 }
+        )
+        monitor.start()
+        frontmost = nil
+        center.post(name: NSWorkspace.didTerminateApplicationNotification, object: nil)
+        await waitUntil { flushes == 1 }
+        monitor.stop()
+    }
+
+    func testHighlightsReactivationCancelsPendingFlush() async {
+        let center = NotificationCenter()
+        let installer = FakeGlobalKeyMonitorInstaller()
+        var frontmost: String? = HighlightsLocator.bundleIdentifier
+        var flushes = 0
+        var activations = 0
+        let monitor = makeMonitor(
+            center: center,
+            installer: installer,
+            frontmost: { frontmost },
+            onHighlightsInactive: { flushes += 1 },
+            onHighlightsActive: { activations += 1 }
+        )
+        monitor.start()
+        frontmost = "other.app"
+        center.post(name: NSWorkspace.didDeactivateApplicationNotification, object: nil)
+        await waitUntil { flushes == 1 }
+        frontmost = HighlightsLocator.bundleIdentifier
+        center.post(name: NSWorkspace.didActivateApplicationNotification, object: nil)
+        await waitUntil { activations == 1 }
+        monitor.stop()
+    }
+
     private func makeMonitor(
         center: NotificationCenter,
         installer: FakeGlobalKeyMonitorInstaller,
@@ -256,7 +297,8 @@ final class HighlightsSaveKeyMonitorTests: XCTestCase {
         readPath: @escaping () async -> String? = { nil },
         now: @escaping () -> Date = { Date() },
         onScan: @escaping (RefsScanOrigin) -> Void = { _ in },
-        onHighlightsInactive: @escaping () -> Void = {}
+        onHighlightsInactive: @escaping () -> Void = {},
+        onHighlightsActive: @escaping () -> Void = {}
     ) -> HighlightsSaveKeyMonitor {
         HighlightsSaveKeyMonitor(
             notificationCenter: center,
@@ -269,7 +311,8 @@ final class HighlightsSaveKeyMonitorTests: XCTestCase {
             readCurrentDocumentPath: readPath,
             now: now,
             onScan: onScan,
-            onHighlightsInactive: onHighlightsInactive
+            onHighlightsInactive: onHighlightsInactive,
+            onHighlightsActive: onHighlightsActive
         )
     }
 
