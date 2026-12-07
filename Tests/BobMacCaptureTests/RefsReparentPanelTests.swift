@@ -909,10 +909,15 @@ final class RefsReparentPanelTests: XCTestCase {
         nonisolated(unsafe) var debounceStarts = 0
         nonisolated(unsafe) var resumeFirst: (@Sendable () -> Void)?
         harness.model.reparentPreviewDebounce = {
-            debounceStarts += 1
-            if debounceStarts == 1 {
-                // Stay suspended across cancel so the old catch can run
-                // after a replacement worker is installed.
+            // Serialize the opener counter on MainActor so the first
+            // worker is the continuation and the replacement sleeps.
+            let start = await MainActor.run { () -> Int in
+                debounceStarts += 1
+                return debounceStarts
+            }
+            if start == 1 {
+                // Stay suspended across cancel so the old worker can
+                // resume after a replacement is installed.
                 await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
                     resumeFirst = { cont.resume() }
                 }
@@ -931,8 +936,12 @@ final class RefsReparentPanelTests: XCTestCase {
         await harness.waitForModel { _ in debounceStarts >= 2 }
         XCTAssertTrue(harness.model.reparentPreviewTaskIsActive)
         resumeFirst?()
-        try? await Task.sleep(nanoseconds: 40_000_000)
-        XCTAssertTrue(harness.model.reparentPreviewTaskIsActive)
+        for _ in 0..<8 {
+            try? await Task.sleep(nanoseconds: 10_000_000)
+            XCTAssertTrue(
+                harness.model.reparentPreviewTaskIsActive,
+                "replacement preview worker was dropped")
+        }
         await harness.waitForModel { $0.reparentCard?.previewState == .settled }
         XCTAssertTrue(harness.model.reparentCard?.canApply == true)
     }

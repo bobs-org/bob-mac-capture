@@ -3266,40 +3266,44 @@ public final class RefsPanelModel: ObservableObject {
         reparentPreviewWorkerID &+= 1
         let workerID = reparentPreviewWorkerID
         let debounce = reparentPreviewDebounce
-        reparentPreviewTask = Task { @MainActor [weak self, library] in
+        // Debounce is a nonisolated test seam, so the worker hops off
+        // MainActor for that await. Drain is a separate MainActor method
+        // so a cancelled opener cannot nil a replacement handle with a
+        // stale ownership read.
+        reparentPreviewTask = Task { [weak self] in
             do {
                 try await debounce()
-                try Task.checkCancellation()
             } catch {
-                // Invalidate already niled the handle and bumped the
-                // ownership token. A stale catch must not erase a newer
-                // worker installed after dismiss/reopen.
                 return
             }
-            while let next = self?.takeReparentPendingPreview(
-                token: token, workerID: workerID)
-            {
-                do {
-                    try Task.checkCancellation()
-                    let response = try await library.reparentPreview(
-                        notePath: next.notePath, route: next.route)
-                    guard !Task.isCancelled else { return }
-                    self?.applyReparentPreview(
-                        response, request: next, token: token, workerID: workerID)
-                } catch is CancellationError {
-                    return
-                } catch {
-                    guard !Task.isCancelled else { return }
-                    self?.failReparentPreview(
-                        RefsReparentProblemMapping.transportProblem(for: error),
-                        request: next,
-                        token: token,
-                        workerID: workerID
-                    )
-                }
-            }
-            self?.clearReparentPreviewWorker(id: workerID)
+            await self?.drainReparentPreviewWorker(token: token, workerID: workerID)
         }
+    }
+
+    private func drainReparentPreviewWorker(token: UInt64, workerID: UInt64) async {
+        guard !Task.isCancelled, workerID == reparentPreviewWorkerID else { return }
+        while let next = takeReparentPendingPreview(token: token, workerID: workerID) {
+            do {
+                try Task.checkCancellation()
+                let response = try await library.reparentPreview(
+                    notePath: next.notePath, route: next.route)
+                guard !Task.isCancelled else { return }
+                applyReparentPreview(
+                    response, request: next, token: token, workerID: workerID)
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled else { return }
+                failReparentPreview(
+                    RefsReparentProblemMapping.transportProblem(for: error),
+                    request: next,
+                    token: token,
+                    workerID: workerID
+                )
+            }
+        }
+        guard !Task.isCancelled, workerID == reparentPreviewWorkerID else { return }
+        reparentPreviewTask = nil
     }
 
     private func takeReparentPendingPreview(
@@ -3344,11 +3348,6 @@ public final class RefsPanelModel: ObservableObject {
         reparentPreviewTask?.cancel()
         reparentPreviewTask = nil
         reparentPendingPreview = nil
-    }
-
-    private func clearReparentPreviewWorker(id: UInt64) {
-        guard reparentPreviewWorkerID == id else { return }
-        reparentPreviewTask = nil
     }
 
     private func finishReparent(_ response: RefsReparentResponse, token: UInt64) {
