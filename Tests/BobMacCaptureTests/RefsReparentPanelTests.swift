@@ -908,9 +908,11 @@ final class RefsReparentPanelTests: XCTestCase {
         await support(harness)
         nonisolated(unsafe) var debounceStarts = 0
         nonisolated(unsafe) var resumeFirst: (@Sendable () -> Void)?
+        nonisolated(unsafe) var resumeSecond: (@Sendable () -> Void)?
         harness.model.reparentPreviewDebounce = {
             // Serialize the opener counter on MainActor so the first
-            // worker is the continuation and the replacement sleeps.
+            // worker is the cancelled continuation and the replacement
+            // stays parked across the ownership poll.
             let start = await MainActor.run { () -> Int in
                 debounceStarts += 1
                 return debounceStarts
@@ -923,8 +925,21 @@ final class RefsReparentPanelTests: XCTestCase {
                 }
                 try Task.checkCancellation()
             } else {
-                try await Task.sleep(nanoseconds: 150_000_000)
+                // Park the replacement: a 150 ms sleep can finish on CI
+                // during the poll and look like a dropped handle.
+                await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+                    resumeSecond = { cont.resume() }
+                }
+                try Task.checkCancellation()
             }
+        }
+        defer {
+            let first = resumeFirst
+            resumeFirst = nil
+            first?()
+            let second = resumeSecond
+            resumeSecond = nil
+            second?()
         }
         harness.fetcher.reparentResponse = Self.previewResponse(
             notePath: Self.notePath, route: "areas/alpha/deep")
@@ -933,15 +948,20 @@ final class RefsReparentPanelTests: XCTestCase {
         XCTAssertTrue(harness.model.reparentPreviewTaskIsActive)
         XCTAssertTrue(harness.model.perform(.escape))
         harness.model.openChangeParentCard()
-        await harness.waitForModel { _ in debounceStarts >= 2 }
+        await harness.waitForModel { _ in debounceStarts >= 2 && resumeSecond != nil }
         XCTAssertTrue(harness.model.reparentPreviewTaskIsActive)
-        resumeFirst?()
+        let first = resumeFirst
+        resumeFirst = nil
+        first?()
         for _ in 0..<8 {
             try? await Task.sleep(nanoseconds: 10_000_000)
             XCTAssertTrue(
                 harness.model.reparentPreviewTaskIsActive,
                 "replacement preview worker was dropped")
         }
+        let second = resumeSecond
+        resumeSecond = nil
+        second?()
         await harness.waitForModel { $0.reparentCard?.previewState == .settled }
         XCTAssertTrue(harness.model.reparentCard?.canApply == true)
     }

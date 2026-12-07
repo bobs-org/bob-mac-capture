@@ -395,44 +395,76 @@ private enum ReparentPreviewDrainTick: Sendable {
     case request(RefsReparentPreviewRequest)
 }
 
-/// Identity box for one preview worker. Handle release compares `===`
-/// and a lock-protected invalidated flag. Swift 5 language mode elides
-/// MainActor hops, so a cancelled opener must not consult the model's
-/// current pointer to decide whether it may nil the handle.
+/// Identity box for one preview worker. The lock-protected slot, not
+/// MainActor properties, is the live handle: Swift 5 language mode
+/// elides hops, so a cancelled opener must not nil a replacement.
 private final class ReparentPreviewWorker: @unchecked Sendable {
     var task: Task<Void, Never>?
-    private let lock = NSLock()
-    private var invalidated = false
+}
 
-    var isInvalidated: Bool {
+/// Current preview worker and task. Install, invalidate, and release
+/// take the lock so they stay correct when MainActor hops are elided.
+private final class ReparentPreviewSlot: @unchecked Sendable {
+    private let lock = NSLock()
+    private var worker: ReparentPreviewWorker?
+    private var task: Task<Void, Never>?
+
+    var isOccupied: Bool {
         lock.lock()
         defer { lock.unlock() }
-        return invalidated
+        return worker != nil
+    }
+
+    func isCurrent(_ worker: ReparentPreviewWorker) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return self.worker === worker
+    }
+
+    func occupy(_ worker: ReparentPreviewWorker) {
+        lock.lock()
+        let retiringTask = task
+        self.worker = worker
+        self.task = nil
+        lock.unlock()
+        retiringTask?.cancel()
+    }
+
+    func attach(_ task: Task<Void, Never>, to worker: ReparentPreviewWorker) {
+        lock.lock()
+        if self.worker === worker {
+            worker.task = task
+            self.task = task
+            lock.unlock()
+            return
+        }
+        lock.unlock()
+        task.cancel()
     }
 
     func invalidate() {
         lock.lock()
-        defer { lock.unlock() }
-        invalidated = true
-        task?.cancel()
+        let retiringTask = task
+        worker = nil
+        task = nil
+        lock.unlock()
+        retiringTask?.cancel()
     }
 
-    /// The live worker claims the handle-clear exactly once. A retired
-    /// opener returns false and must not touch the model's handle.
-    func claimHandleRelease() -> Bool {
+    /// True when this worker still occupied the slot and was cleared.
+    func release(_ worker: ReparentPreviewWorker) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        guard !invalidated else { return false }
-        invalidated = true
+        guard self.worker === worker else { return false }
+        self.worker = nil
+        self.task = nil
         return true
     }
 }
 
-/// Real main-queue hop. Swift 5 language mode elides `MainActor.run` inside
-/// `@MainActor` methods — including `nonisolated` ones — so a cancelled
-/// opener can nil a replacement handle with a stale ownership read.
-/// `DispatchQueue.main.async` always enqueues a fresh main-queue turn;
-/// `assumeIsolated` then runs the isolated body on that turn.
+/// Real main-queue hop for card mutations. Swift 5 language mode elides
+/// `MainActor.run` inside `@MainActor` methods, including `nonisolated`
+/// ones. Handle ownership uses `ReparentPreviewSlot` instead of this hop.
 private enum ReparentPreviewMainHop {
     static func run<T: Sendable>(
         _ body: @escaping @MainActor @Sendable () -> T
@@ -917,10 +949,9 @@ public final class RefsPanelModel: ObservableObject {
     private static let highlightsCopyBufferCap = 16
     private var renameTask: Task<Void, Never>?
     private var reparentSequence: UInt64 = 0
-    private var reparentPreviewTask: Task<Void, Never>?
+    private let reparentPreviewSlot = ReparentPreviewSlot()
     private var reparentPreviewWorkerID: UInt64 = 0
     private var reparentPendingPreview: RefsReparentPreviewRequest?
-    private var reparentPreviewWorker: ReparentPreviewWorker?
     private var reparentTask: Task<Void, Never>?
     private var reparentApplyRequest: RefsReparentApplyRequest?
     private var moveBackTask: Task<Void, Never>?
@@ -935,7 +966,7 @@ public final class RefsPanelModel: ObservableObject {
     /// write finished while the panel was hidden.
     private var reparentHiddenCompletion: ReparentHiddenCompletion?
     /// Test seam: true while the latest-wins preview worker is alive.
-    var reparentPreviewTaskIsActive: Bool { reparentPreviewTask != nil }
+    var reparentPreviewTaskIsActive: Bool { reparentPreviewSlot.isOccupied }
     /// Whether this card opening already asked the target gate for a
     /// refresh. Reset on every open so one opening costs at most one.
     private var reparentRefreshRequested = false
@@ -3354,17 +3385,18 @@ public final class RefsPanelModel: ObservableObject {
     /// worker; a newer pending selection simply supersedes the drained
     /// one, and the card drops reports for superseded requests.
     private func ensureReparentPreviewWorker(token: UInt64) {
-        guard reparentPreviewTask == nil else { return }
+        guard !reparentPreviewSlot.isOccupied else { return }
         reparentPreviewWorkerID &+= 1
         let workerID = reparentPreviewWorkerID
         let debounce = reparentPreviewDebounce
         let worker = ReparentPreviewWorker()
-        // File-level drain plus a GCD main-queue hop for live writes.
-        // Swift 5 language mode elides MainActor hops, so a cancelled
-        // opener must retire via the worker box's lock, never by reading
-        // the model's current pointer.
+        let slot = reparentPreviewSlot
+        // File-level drain plus a GCD main-queue hop for card writes.
+        // Swift 5 language mode elides MainActor hops, so handle
+        // install/release go through the lock-protected slot, never the
+        // model's isolated pointer.
         let takeTick: @Sendable () async -> ReparentPreviewDrainTick = { [weak self] in
-            if worker.isInvalidated { return ReparentPreviewDrainTick.stop }
+            if !slot.isCurrent(worker) { return ReparentPreviewDrainTick.stop }
             return await ReparentPreviewMainHop.run { () -> ReparentPreviewDrainTick in
                 guard let self else { return .stop }
                 return self.takeReparentPreviewDrainTick(
@@ -3383,7 +3415,7 @@ public final class RefsPanelModel: ObservableObject {
                 Bool =
                 { [weak self] response, request in
                     await ReparentPreviewMainHop.run {
-                        guard let self, !worker.isInvalidated,
+                        guard let self, slot.isCurrent(worker),
                             self.ownsReparentPreviewWorker(
                                 workerID: workerID, worker: worker)
                         else { return false }
@@ -3397,7 +3429,7 @@ public final class RefsPanelModel: ObservableObject {
                 Bool =
                 { [weak self] problem, request in
                     await ReparentPreviewMainHop.run {
-                        guard let self, !worker.isInvalidated,
+                        guard let self, slot.isCurrent(worker),
                             self.ownsReparentPreviewWorker(
                                 workerID: workerID, worker: worker)
                         else { return false }
@@ -3406,6 +3438,7 @@ public final class RefsPanelModel: ObservableObject {
                         return true
                     }
                 }
+        slot.occupy(worker)
         let task = Task.detached {
             await runReparentPreviewDrain(
                 debounce: debounce,
@@ -3414,29 +3447,25 @@ public final class RefsPanelModel: ObservableObject {
                 apply: apply,
                 fail: fail)
         }
-        worker.task = task
-        reparentPreviewWorker = worker
-        reparentPreviewTask = task
+        slot.attach(task, to: worker)
     }
 
     private func ownsReparentPreviewWorker(
         workerID: UInt64, worker: ReparentPreviewWorker
     ) -> Bool {
-        workerID == reparentPreviewWorkerID && reparentPreviewWorker === worker
+        workerID == reparentPreviewWorkerID && reparentPreviewSlot.isCurrent(worker)
     }
 
     private func takeReparentPreviewDrainTick(
         token: UInt64, workerID: UInt64, worker: ReparentPreviewWorker
     ) -> ReparentPreviewDrainTick {
-        guard !worker.isInvalidated, token == reparentSequence,
+        guard token == reparentSequence,
             ownsReparentPreviewWorker(workerID: workerID, worker: worker)
         else { return .stop }
         if let next = takeReparentPendingPreview(token: token, workerID: workerID) {
             return .request(next)
         }
-        guard worker.claimHandleRelease() else { return .stop }
-        reparentPreviewTask = nil
-        reparentPreviewWorker = nil
+        guard reparentPreviewSlot.release(worker) else { return .stop }
         return .done
     }
 
@@ -3479,10 +3508,7 @@ public final class RefsPanelModel: ObservableObject {
 
     private func invalidateReparentPreview() {
         reparentPreviewWorkerID &+= 1
-        reparentPreviewWorker?.invalidate()
-        reparentPreviewTask?.cancel()
-        reparentPreviewTask = nil
-        reparentPreviewWorker = nil
+        reparentPreviewSlot.invalidate()
         reparentPendingPreview = nil
     }
 
