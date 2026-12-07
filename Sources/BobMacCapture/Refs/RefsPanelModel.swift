@@ -395,9 +395,37 @@ private enum ReparentPreviewDrainTick: Sendable {
     case request(RefsReparentPreviewRequest)
 }
 
-/// Identity box for one preview worker. Handle release compares `===`.
+/// Identity box for one preview worker. Handle release compares `===`
+/// and a lock-protected invalidated flag. Swift 5 language mode elides
+/// MainActor hops, so a cancelled opener must not consult the model's
+/// current pointer to decide whether it may nil the handle.
 private final class ReparentPreviewWorker: @unchecked Sendable {
     var task: Task<Void, Never>?
+    private let lock = NSLock()
+    private var invalidated = false
+
+    var isInvalidated: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return invalidated
+    }
+
+    func invalidate() {
+        lock.lock()
+        defer { lock.unlock() }
+        invalidated = true
+        task?.cancel()
+    }
+
+    /// The live worker claims the handle-clear exactly once. A retired
+    /// opener returns false and must not touch the model's handle.
+    func claimHandleRelease() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !invalidated else { return false }
+        invalidated = true
+        return true
+    }
 }
 
 /// Real main-queue hop. Swift 5 language mode elides `MainActor.run` inside
@@ -3331,14 +3359,13 @@ public final class RefsPanelModel: ObservableObject {
         let workerID = reparentPreviewWorkerID
         let debounce = reparentPreviewDebounce
         let worker = ReparentPreviewWorker()
-        // File-level drain plus a GCD main-queue hop. Capturing this
-        // @MainActor model (or RefsLibrary) in Task.detached keeps the
-        // closure statically isolated in Swift 5 language mode, so
-        // MainActor.run is elided and a cancelled opener can nil the
-        // replacement handle. Ownership is the worker box; handle writes
-        // run on a fresh main-queue turn.
+        // File-level drain plus a GCD main-queue hop for live writes.
+        // Swift 5 language mode elides MainActor hops, so a cancelled
+        // opener must retire via the worker box's lock, never by reading
+        // the model's current pointer.
         let takeTick: @Sendable () async -> ReparentPreviewDrainTick = { [weak self] in
-            await ReparentPreviewMainHop.run {
+            if worker.isInvalidated { return ReparentPreviewDrainTick.stop }
+            return await ReparentPreviewMainHop.run { () -> ReparentPreviewDrainTick in
                 guard let self else { return .stop }
                 return self.takeReparentPreviewDrainTick(
                     token: token, workerID: workerID, worker: worker)
@@ -3356,7 +3383,7 @@ public final class RefsPanelModel: ObservableObject {
                 Bool =
                 { [weak self] response, request in
                     await ReparentPreviewMainHop.run {
-                        guard let self,
+                        guard let self, !worker.isInvalidated,
                             self.ownsReparentPreviewWorker(
                                 workerID: workerID, worker: worker)
                         else { return false }
@@ -3370,7 +3397,7 @@ public final class RefsPanelModel: ObservableObject {
                 Bool =
                 { [weak self] problem, request in
                     await ReparentPreviewMainHop.run {
-                        guard let self,
+                        guard let self, !worker.isInvalidated,
                             self.ownsReparentPreviewWorker(
                                 workerID: workerID, worker: worker)
                         else { return false }
@@ -3401,12 +3428,13 @@ public final class RefsPanelModel: ObservableObject {
     private func takeReparentPreviewDrainTick(
         token: UInt64, workerID: UInt64, worker: ReparentPreviewWorker
     ) -> ReparentPreviewDrainTick {
-        guard token == reparentSequence,
+        guard !worker.isInvalidated, token == reparentSequence,
             ownsReparentPreviewWorker(workerID: workerID, worker: worker)
         else { return .stop }
         if let next = takeReparentPendingPreview(token: token, workerID: workerID) {
             return .request(next)
         }
+        guard worker.claimHandleRelease() else { return .stop }
         reparentPreviewTask = nil
         reparentPreviewWorker = nil
         return .done
@@ -3451,6 +3479,7 @@ public final class RefsPanelModel: ObservableObject {
 
     private func invalidateReparentPreview() {
         reparentPreviewWorkerID &+= 1
+        reparentPreviewWorker?.invalidate()
         reparentPreviewTask?.cancel()
         reparentPreviewTask = nil
         reparentPreviewWorker = nil
