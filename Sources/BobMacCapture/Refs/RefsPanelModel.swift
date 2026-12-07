@@ -829,6 +829,14 @@ public final class RefsPanelModel: ObservableObject {
     private var reparentPreviewTask: Task<Void, Never>?
     private var reparentPreviewWorkerID: UInt64 = 0
     private var reparentPendingPreview: RefsReparentPreviewRequest?
+    private enum ReparentPreviewDrainTick {
+        case stop
+        case done
+        case request(RefsReparentPreviewRequest)
+    }
+    private final class ReparentPreviewWorker: @unchecked Sendable {
+        var task: Task<Void, Never>?
+    }
     private var reparentTask: Task<Void, Never>?
     private var reparentApplyRequest: RefsReparentApplyRequest?
     private var moveBackTask: Task<Void, Never>?
@@ -3266,44 +3274,94 @@ public final class RefsPanelModel: ObservableObject {
         reparentPreviewWorkerID &+= 1
         let workerID = reparentPreviewWorkerID
         let debounce = reparentPreviewDebounce
-        // Debounce is a nonisolated test seam, so the worker hops off
-        // MainActor for that await. Drain is a separate MainActor method
-        // so a cancelled opener cannot nil a replacement handle with a
-        // stale ownership read.
-        reparentPreviewTask = Task { [weak self] in
+        let worker = ReparentPreviewWorker()
+        // Debounce is a nonisolated test seam, so this unstructured Task
+        // leaves MainActor. Swift 5 language mode does not hop back for
+        // @MainActor methods; every handle mutation goes through
+        // MainActor.run and compares Task identity so a cancelled opener
+        // cannot nil a replacement worker.
+        let task = Task { [weak self, library] in
             do {
                 try await debounce()
             } catch {
                 return
             }
-            await self?.drainReparentPreviewWorker(token: token, workerID: workerID)
+            await self?.drainReparentPreviewWorker(
+                token: token, workerID: workerID, worker: worker, library: library)
+        }
+        worker.task = task
+        reparentPreviewTask = task
+    }
+
+    private func ownsReparentPreviewWorker(
+        workerID: UInt64, worker: ReparentPreviewWorker
+    ) -> Bool {
+        workerID == reparentPreviewWorkerID && reparentPreviewTask == worker.task
+    }
+
+    private func drainReparentPreviewWorker(
+        token: UInt64,
+        workerID: UInt64,
+        worker: ReparentPreviewWorker,
+        library: RefsLibrary
+    ) async {
+        while true {
+            let tick = await MainActor.run { [weak self] in
+                guard let self else { return ReparentPreviewDrainTick.stop }
+                return self.takeReparentPreviewDrainTick(
+                    token: token, workerID: workerID, worker: worker)
+            }
+            switch tick {
+            case .stop, .done:
+                return
+            case .request(let next):
+                do {
+                    try Task.checkCancellation()
+                    let response = try await library.reparentPreview(
+                        notePath: next.notePath, route: next.route)
+                    let keepGoing = await MainActor.run { [weak self] in
+                        guard let self, !Task.isCancelled,
+                            self.ownsReparentPreviewWorker(
+                                workerID: workerID, worker: worker)
+                        else { return false }
+                        self.applyReparentPreview(
+                            response, request: next, token: token, workerID: workerID)
+                        return true
+                    }
+                    if !keepGoing { return }
+                } catch is CancellationError {
+                    return
+                } catch {
+                    let keepGoing = await MainActor.run { [weak self] in
+                        guard let self, !Task.isCancelled,
+                            self.ownsReparentPreviewWorker(
+                                workerID: workerID, worker: worker)
+                        else { return false }
+                        self.failReparentPreview(
+                            RefsReparentProblemMapping.transportProblem(for: error),
+                            request: next,
+                            token: token,
+                            workerID: workerID
+                        )
+                        return true
+                    }
+                    if !keepGoing { return }
+                }
+            }
         }
     }
 
-    private func drainReparentPreviewWorker(token: UInt64, workerID: UInt64) async {
-        guard !Task.isCancelled, workerID == reparentPreviewWorkerID else { return }
-        while let next = takeReparentPendingPreview(token: token, workerID: workerID) {
-            do {
-                try Task.checkCancellation()
-                let response = try await library.reparentPreview(
-                    notePath: next.notePath, route: next.route)
-                guard !Task.isCancelled else { return }
-                applyReparentPreview(
-                    response, request: next, token: token, workerID: workerID)
-            } catch is CancellationError {
-                return
-            } catch {
-                guard !Task.isCancelled else { return }
-                failReparentPreview(
-                    RefsReparentProblemMapping.transportProblem(for: error),
-                    request: next,
-                    token: token,
-                    workerID: workerID
-                )
-            }
+    private func takeReparentPreviewDrainTick(
+        token: UInt64, workerID: UInt64, worker: ReparentPreviewWorker
+    ) -> ReparentPreviewDrainTick {
+        guard !Task.isCancelled, token == reparentSequence,
+            ownsReparentPreviewWorker(workerID: workerID, worker: worker)
+        else { return .stop }
+        if let next = takeReparentPendingPreview(token: token, workerID: workerID) {
+            return .request(next)
         }
-        guard !Task.isCancelled, workerID == reparentPreviewWorkerID else { return }
         reparentPreviewTask = nil
+        return .done
     }
 
     private func takeReparentPendingPreview(
