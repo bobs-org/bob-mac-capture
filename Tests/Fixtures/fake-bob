@@ -6963,6 +6963,26 @@ JSON
         cat "${fixtures_dir}/${today_fixture}"
       fi
       exit "${today_exit}"
+    elif [[ "${subcommand}" == "reparent" ]]; then
+      # `bob ref reparent -o -f json [-d] -- <note> <route>` and Bob's
+      # normalized move-back argv. Exit 2 models an older bob that rejects
+      # the command before it can print a JSON envelope.
+      reparent_exit="${FAKE_BOB_REF_REPARENT_EXIT:-0}"
+      if [[ "${reparent_exit}" == "2" ]]; then
+        printf "error: unrecognized subcommand 'reparent'\n" >&2
+        exit 2
+      fi
+      reparent_default="refs-reparent-applied.json"
+      if [[ " $* " == *" -d "* ]]; then
+        reparent_default="refs-reparent-preview.json"
+      fi
+      reparent_fixture="${FAKE_BOB_REF_REPARENT_FIXTURE:-${reparent_default}}"
+      if [[ "${reparent_fixture}" == */* ]]; then
+        cat "${reparent_fixture}"
+      else
+        cat "${fixtures_dir}/${reparent_fixture}"
+      fi
+      exit "${reparent_exit}"
     elif [[ "${subcommand}" == "rename" ]]; then
       # `bob ref rename -f json -- <note> <name>`. Exit 2 models an older
       # bob that rejects the command before it can print a JSON envelope.
@@ -7011,6 +7031,23 @@ JSON
       printf 'unknown fake ref command: %s\n' "${subcommand}" >&2
       exit 64
     fi
+    ;;
+  __catalog)
+    # `bob __catalog --protocol 1` for Change Parent's capability probe.
+    # FAKE_BOB_CATALOG_UNSUPPORTED=1 prints clap's failure (an older bob
+    # without the catalog), FAKE_BOB_CATALOG_FIXTURE names a fixture in this
+    # directory or an absolute path, and FAKE_BOB_CATALOG_EXIT sets the exit.
+    if [[ "${FAKE_BOB_CATALOG_UNSUPPORTED:-}" == "1" ]]; then
+      printf "error: unrecognized subcommand '__catalog'\n\nUsage: bob [COMMAND]\n" >&2
+      exit 2
+    fi
+    catalog_fixture="${FAKE_BOB_CATALOG_FIXTURE:-refs-catalog-reparent.json}"
+    if [[ "${catalog_fixture}" == */* ]]; then
+      cat "${catalog_fixture}"
+    else
+      cat "${fixtures_dir}/${catalog_fixture}"
+    fi
+    exit "${FAKE_BOB_CATALOG_EXIT:-0}"
     ;;
   plan)
     # `bob plan -f json` for the Refs Today pass.

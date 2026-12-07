@@ -1,0 +1,63 @@
+{
+  "ok": true,
+  "schema_version": 1,
+  "command": "ref reparent",
+  "mode": "dry_run",
+  "changed": true,
+  "applied": false,
+  "committed": false,
+  "references": [
+    {
+      "requested": "ref/papers/v1_closed.md",
+      "path": "ref/papers/v1_closed.md",
+      "title": "V1 Closed",
+      "outcome": "frontmatter_updated",
+      "ownership": "frontmatter_owned",
+      "from": null,
+      "to": {
+        "route": "bob",
+        "kind": "project",
+        "label": "bob.md",
+        "matched": "stem"
+      },
+      "task": null,
+      "note": {
+        "path": "ref/papers/v1_closed.md",
+        "parent_before": null,
+        "parent_after": "bob",
+        "embed_before": null,
+        "embed_after": null
+      },
+      "follow_ups": {
+        "moved": [],
+        "stayed": []
+      },
+      "marker": "follows_on_scan",
+      "repaired_files": [
+        "ref/papers/v1_closed.md"
+      ],
+      "relocated": false,
+      "needs_reconcile": false,
+      "related_family": [],
+      "undo": null,
+      "undo_hint": "there is no valid prior parent route for a reverse command"
+    }
+  ],
+  "commit": {
+    "sha": null,
+    "subject": null,
+    "paths": []
+  },
+  "sync": {
+    "ok": true,
+    "files_committed": 0,
+    "pushed": false,
+    "conflicts": [],
+    "error": null
+  },
+  "warnings": [],
+  "error": null,
+  "applied_paths": [],
+  "deferred_paths": [],
+  "recovery": null
+}

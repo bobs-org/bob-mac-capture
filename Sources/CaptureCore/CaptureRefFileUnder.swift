@@ -120,6 +120,90 @@ public enum CaptureRefFileUnder {
         return ordered
     }
 
+    /// Order the cached inbox, area, and project targets for Bob Refs'
+    /// Change Parent picker, relative to the reference's current parent:
+    ///
+    /// 1. direct child projects of the current parent (`target.parent`),
+    /// 2. siblings that share the current parent's own non-nil `parent`,
+    /// 3. the reparent last-used route,
+    /// 4. every remaining target in cache order.
+    ///
+    /// Routes are deduplicated (first occurrence wins). Two absent parents
+    /// never make targets siblings. The current parent itself stays in the
+    /// list so Bob can report a repair or no-op for it. Comparison folds
+    /// case only; this is ordering, never residence resolution, which Bob
+    /// owns. Capture's File-under order (`orderedTargets`) is unchanged.
+    public static func reparentOrderedTargets(
+        _ targets: [CaptureTarget],
+        currentParent: String?,
+        lastUsedRoute: String?
+    ) -> [CaptureTarget] {
+        let eligible = eligibleTargets(targets)
+        let current = reparentRouteKey(currentParent)
+        var ordered: [CaptureTarget] = []
+        ordered.reserveCapacity(eligible.count)
+        var seen = Set<String>()
+        func append(_ target: CaptureTarget) {
+            guard !target.route.isEmpty, seen.insert(target.route).inserted else {
+                return
+            }
+            ordered.append(target)
+        }
+        if let current {
+            for target in eligible
+            where target.kind == "project" && reparentRouteKey(target.parent) == current
+                && target.route.lowercased() != current
+            {
+                append(target)
+            }
+            let grandparent = eligible.first { $0.route.lowercased() == current }
+                .flatMap { reparentRouteKey($0.parent) }
+            if let grandparent {
+                for target in eligible
+                where reparentRouteKey(target.parent) == grandparent
+                    && target.route.lowercased() != current
+                {
+                    append(target)
+                }
+            }
+        }
+        if let lastUsed = reparentRouteKey(lastUsedRoute),
+            let target = eligible.first(where: { $0.route.lowercased() == lastUsed })
+        {
+            append(target)
+        }
+        for target in eligible {
+            append(target)
+        }
+        return ordered
+    }
+
+    /// Rank Change Parent rows for a typed query: the reparent order from
+    /// `reparentOrderedTargets`, then the same canonical-prefix,
+    /// alias-prefix, and substring buckets as File under. Equally matching
+    /// rows keep their hierarchy order.
+    public static func reparentRankedTargets(
+        _ targets: [CaptureTarget],
+        query: String,
+        currentParent: String?,
+        lastUsedRoute: String?
+    ) -> [CaptureTarget] {
+        rankedSuppliedTargets(
+            reparentOrderedTargets(
+                targets, currentParent: currentParent, lastUsedRoute: lastUsedRoute),
+            query: query
+        )
+    }
+
+    /// A lowercased, trimmed route key, or nil for an absent or blank value.
+    static func reparentRouteKey(_ route: String?) -> String? {
+        guard let route else {
+            return nil
+        }
+        let trimmed = route.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
     /// Rank the supplied targets for a typed query, preserving the input
     /// order inside each bucket: canonical prefix matches (route, label,
     /// or name) first, then alias-prefix matches, then every other
@@ -135,17 +219,26 @@ public enum CaptureRefFileUnder {
         guard !folded.isEmpty else {
             return targets
         }
-        let filtered = targets.filter { matches(target: $0, query: query) }
-        let prefix = filtered.filter { target in
-            target.route.lowercased().hasPrefix(folded)
+        // One linear pass: each matching target lands in exactly one bucket
+        // (equal targets share predicates), so this matches the old
+        // filter-and-`contains` buckets without their quadratic cost.
+        var prefix: [CaptureTarget] = []
+        var alias: [CaptureTarget] = []
+        var rest: [CaptureTarget] = []
+        for target in targets where matches(target: target, query: query) {
+            if target.route.lowercased().hasPrefix(folded)
                 || target.label.lowercased().hasPrefix(folded)
                 || target.name.lowercased().hasPrefix(folded)
+            {
+                prefix.append(target)
+            } else if target.projectNameAliases.contains(where: {
+                $0.lowercased().hasPrefix(folded)
+            }) {
+                alias.append(target)
+            } else {
+                rest.append(target)
+            }
         }
-        let alias = filtered.filter { target in
-            !prefix.contains(target)
-                && target.projectNameAliases.contains { $0.lowercased().hasPrefix(folded) }
-        }
-        let rest = filtered.filter { !prefix.contains($0) && !alias.contains($0) }
         return prefix + alias + rest
     }
 

@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "ok": true,
+  "protocol": 1,
+  "bob_version": "0.6.0",
+  "features": [
+    "clicolor-force",
+    "progress-env",
+    "props_contract_v1",
+    "props_ref_contract_v1",
+    "props_v1",
+    "run-receipt"
+  ],
+  "sections": [
+    {
+      "id": "daily",
+      "title": "Daily workflow"
+    },
+    {
+      "id": "tasks",
+      "title": "Tasks and projects"
+    },
+    {
+      "id": "vault",
+      "title": "Vault"
+    },
+    {
+      "id": "integrations",
+      "title": "Integrations"
+    },
+    {
+      "id": "setup",
+      "title": "Setup"
+    }
+  ],
+  "roots": [
+    "albums",
+    "areas",
+    "articles",
+    "attachments"
+  ],
+  "aliases": [
+    {
+      "from": [
+        "articles"
+      ],
+      "to": [
+        "prose"
+      ]
+    }
+  ],
+  "entries": [
+    {
+      "id": "ref-scan",
+      "path": [
+        "ref",
+        "scan"
+      ],
+      "fixed": [],
+      "title": "Scan Highlights library",
+      "about": "Scan the configured Highlights library",
+      "section": "vault",
+      "keywords": [
+        "pdf",
+        "scan",
+        "highlights",
+        "library",
+        "sync",
+        "annotations"
+      ],
+      "effect": "writes",
+      "network": false,
+      "presentation": "action",
+      "policy": "run",
+      "preview": [
+        "--dry-run"
+      ],
+      "confirm": null,
+      "budget_secs": 1800,
+      "args": [],
+      "exit_codes": [],
+      "adapter": "ref-scan",
+      "hosts": [],
+      "invalidates": [
+        "references",
+        "tasks"
+      ]
+    }
+  ],
+  "excluded": [
+    {
+      "path": [
+        "albums",
+        "create"
+      ],
+      "reason": "Needs a parent, stem, noun, and summary; create albums from a terminal"
+    }
+  ]
+}

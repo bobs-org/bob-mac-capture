@@ -1,0 +1,32 @@
+{
+  "ok": false,
+  "schema_version": 1,
+  "command": "ref reparent",
+  "mode": "dry_run",
+  "changed": false,
+  "applied": false,
+  "committed": false,
+  "references": [],
+  "commit": {
+    "sha": null,
+    "subject": null,
+    "paths": []
+  },
+  "sync": {
+    "ok": true,
+    "files_committed": 0,
+    "pushed": false,
+    "conflicts": [],
+    "error": null
+  },
+  "warnings": [],
+  "error": {
+    "code": "open_v1_tracker",
+    "message": "open in-note ^ref tracker; run bob ref migrate-tasks to move it into its parent note",
+    "hint": "run bob ref migrate-tasks first",
+    "candidates": []
+  },
+  "applied_paths": [],
+  "deferred_paths": [],
+  "recovery": null
+}

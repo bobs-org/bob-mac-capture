@@ -1,0 +1,90 @@
+{
+  "ok": true,
+  "schema_version": 1,
+  "command": "ref reparent",
+  "mode": "dry_run",
+  "changed": true,
+  "applied": false,
+  "committed": false,
+  "references": [
+    {
+      "requested": "ref/papers/archived.md",
+      "path": "ref/papers/archived.md",
+      "title": "Archived",
+      "outcome": "moved",
+      "ownership": "archived_task",
+      "from": {
+        "route": "sase",
+        "kind": "area",
+        "label": "sase.md",
+        "matched": "task_residence"
+      },
+      "to": {
+        "route": "bob",
+        "kind": "project",
+        "label": "bob.md",
+        "matched": "stem"
+      },
+      "task": {
+        "from": "done/sase_done.md",
+        "to": "done/bob_done.md",
+        "block_id": "ref-archived",
+        "from_line": 7,
+        "to_line": 8
+      },
+      "note": {
+        "path": "ref/papers/archived.md",
+        "parent_before": null,
+        "parent_after": "bob",
+        "embed_before": null,
+        "embed_after": "done/bob_done#^ref-archived"
+      },
+      "follow_ups": {
+        "moved": [],
+        "stayed": []
+      },
+      "marker": null,
+      "repaired_files": [
+        "bob.md",
+        "done/bob_done.md",
+        "done/sase_done.md",
+        "ref/papers/archived.md"
+      ],
+      "relocated": false,
+      "needs_reconcile": false,
+      "related_family": [],
+      "undo": {
+        "label": "move back",
+        "argv": [
+          "bob",
+          "ref",
+          "reparent",
+          "ref/papers/archived.md",
+          "sase",
+          "-b",
+          "/vault",
+          "-r",
+          "/vault/ref"
+        ]
+      },
+      "undo_hint": null
+    }
+  ],
+  "commit": {
+    "sha": null,
+    "subject": null,
+    "paths": []
+  },
+  "sync": {
+    "ok": true,
+    "files_committed": 0,
+    "pushed": false,
+    "conflicts": [],
+    "error": null
+  },
+  "warnings": [],
+  "error": null,
+  "applied_paths": [],
+  "deferred_paths": [],
+  "recovery": null
+}

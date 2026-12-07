@@ -291,6 +291,10 @@ public struct RefItem: Identifiable, Equatable, Sendable {
     /// Vault-relative pointer to the immutable Markdown saved by bob.
     public let sourceMarkdown: String?
     public let parentLabel: String?
+    /// Bob's raw `parent` value with wikilink brackets removed and none of
+    /// `parentLabel`'s v1 display heuristics. Change Parent freezes it as
+    /// the current parent for destination ordering only.
+    public let parentRoute: String?
     public let task: RefTask?
     public let author: String?
     public let published: String?
@@ -325,6 +329,7 @@ public struct RefItem: Identifiable, Equatable, Sendable {
         pdfPath: String,
         sourceMarkdown: String? = nil,
         parentLabel: String? = nil,
+        parentRoute: String? = nil,
         task: RefTask? = nil,
         author: String? = nil,
         published: String? = nil,
@@ -357,6 +362,7 @@ public struct RefItem: Identifiable, Equatable, Sendable {
         self.pdfPath = pdfPath
         self.sourceMarkdown = sourceMarkdown
         self.parentLabel = parentLabel
+        self.parentRoute = parentRoute
         self.task = task
         self.author = author
         self.published = published
@@ -432,6 +438,7 @@ extension RefItem {
             pdfPath: pdf,
             sourceMarkdown: record.sourceMarkdown,
             parentLabel: Self.parentLabel(from: record),
+            parentRoute: Self.parentRoute(from: record),
             task: record.task,
             author: record.author,
             published: record.published,
@@ -478,6 +485,17 @@ extension RefItem {
             return last
         }
         return String(last.dropLast(4))
+    }
+
+    /// Bob's `parent` value without wikilink brackets, or nil when blank.
+    static func parentRoute(from record: RefRecord) -> String? {
+        guard let raw = record.parent else {
+            return nil
+        }
+        let route = raw.replacingOccurrences(of: "[[", with: "")
+            .replacingOccurrences(of: "]]", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return route.isEmpty ? nil : route
     }
 
     static func parentLabel(from record: RefRecord) -> String? {
@@ -560,6 +578,7 @@ public enum RefsCatalog {
                     pdfPath: item.pdfPath,
                     sourceMarkdown: item.sourceMarkdown,
                     parentLabel: item.parentLabel,
+                    parentRoute: item.parentRoute,
                     task: item.task,
                     author: item.author,
                     published: item.published,

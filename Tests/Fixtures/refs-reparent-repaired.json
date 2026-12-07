@@ -1,0 +1,80 @@
+{
+  "ok": true,
+  "schema_version": 1,
+  "command": "ref reparent",
+  "mode": "offline",
+  "changed": true,
+  "applied": true,
+  "committed": true,
+  "references": [
+    {
+      "requested": "ref/papers/live_sase.md",
+      "path": "ref/papers/live_sase.md",
+      "title": "Live Sase",
+      "outcome": "repaired",
+      "ownership": "live_task",
+      "from": {
+        "route": "sase",
+        "kind": "area",
+        "label": "sase.md",
+        "matched": "task_residence"
+      },
+      "to": {
+        "route": "sase",
+        "kind": "area",
+        "label": "sase.md",
+        "matched": "stem"
+      },
+      "task": {
+        "from": "sase.md",
+        "to": "sase",
+        "block_id": "ref-live-sase",
+        "from_line": 9,
+        "to_line": 9
+      },
+      "note": {
+        "path": "ref/papers/live_sase.md",
+        "parent_before": null,
+        "parent_after": "sase",
+        "embed_before": null,
+        "embed_after": "sase#^ref-live-sase"
+      },
+      "follow_ups": {
+        "moved": [],
+        "stayed": [
+          "sase.md#^t-follow"
+        ]
+      },
+      "marker": null,
+      "repaired_files": [
+        "ref/papers/live_sase.md"
+      ],
+      "relocated": false,
+      "needs_reconcile": false,
+      "related_family": [],
+      "undo": null,
+      "undo_hint": "the reference already had this parent, so there is no earlier residence to move back to"
+    }
+  ],
+  "commit": {
+    "sha": "55e352b033f920f1f2706402ac803a301b27b48d",
+    "subject": "bob ref reparent live_sase -> sase",
+    "paths": [
+      "ref/papers/live_sase.md"
+    ]
+  },
+  "sync": {
+    "ok": true,
+    "files_committed": 0,
+    "pushed": false,
+    "conflicts": [],
+    "error": null
+  },
+  "warnings": [],
+  "error": null,
+  "applied_paths": [
+    "ref/papers/live_sase.md"
+  ],
+  "deferred_paths": [],
+  "recovery": "/state/bob-cli/ref-reparent/fixture/0"
+}

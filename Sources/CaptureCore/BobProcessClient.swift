@@ -2499,13 +2499,16 @@ public final class BobProcessClient: @unchecked Sendable {
     /// 3. Empty stdout: a non-zero exit throws `processFailed`; exit 0
     ///    throws `emptyStdout`.
     ///
-    /// Timeouts and launch errors propagate unchanged.
+    /// Timeouts and launch errors propagate unchanged. Mutations pass
+    /// `cancelsOnTaskCancellation: false` so cancelling the awaiting task
+    /// never kills a write that may already have applied.
     public func decodeReport<T: Decodable & SchemaVersioned>(
         arguments: [String],
         expectedSchema: Int,
         environmentOverrides: [String: String] = [:],
         lane: String = "default",
         cancelsPreviousInLane: Bool = true,
+        cancelsOnTaskCancellation: Bool = true,
         timeout: TimeInterval = BobProcessClient.defaultTimeout,
         allowsGuardFallback: Bool = false
     ) async throws -> T {
@@ -2514,6 +2517,7 @@ public final class BobProcessClient: @unchecked Sendable {
             environmentOverrides: environmentOverrides,
             lane: lane,
             cancelsPreviousInLane: cancelsPreviousInLane,
+            cancelsOnTaskCancellation: cancelsOnTaskCancellation,
             timeout: timeout
         )
         let stderr = boundedProcessText(result.stderr)
@@ -2534,6 +2538,7 @@ public final class BobProcessClient: @unchecked Sendable {
                 environmentOverrides: environmentOverrides,
                 lane: lane,
                 cancelsPreviousInLane: cancelsPreviousInLane,
+                cancelsOnTaskCancellation: cancelsOnTaskCancellation,
                 timeout: timeout,
                 allowsGuardFallback: true
             )

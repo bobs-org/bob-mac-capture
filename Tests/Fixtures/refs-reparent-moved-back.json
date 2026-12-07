@@ -1,0 +1,99 @@
+{
+  "ok": true,
+  "schema_version": 1,
+  "command": "ref reparent",
+  "mode": "offline",
+  "changed": true,
+  "applied": true,
+  "committed": true,
+  "references": [
+    {
+      "requested": "ref/papers/live_sase.md",
+      "path": "ref/papers/live_sase.md",
+      "title": "Live Sase",
+      "outcome": "moved",
+      "ownership": "live_task",
+      "from": {
+        "route": "bob",
+        "kind": "project",
+        "label": "bob.md",
+        "matched": "task_residence"
+      },
+      "to": {
+        "route": "sase",
+        "kind": "area",
+        "label": "sase.md",
+        "matched": "stem"
+      },
+      "task": {
+        "from": "bob.md",
+        "to": "sase",
+        "block_id": "ref-live-sase",
+        "from_line": 19,
+        "to_line": 18
+      },
+      "note": {
+        "path": "ref/papers/live_sase.md",
+        "parent_before": "bob",
+        "parent_after": "sase",
+        "embed_before": "bob#^ref-live-sase",
+        "embed_after": "sase#^ref-live-sase"
+      },
+      "follow_ups": {
+        "moved": [],
+        "stayed": [
+          "sase.md#^t-follow"
+        ]
+      },
+      "marker": null,
+      "repaired_files": [
+        "bob.md",
+        "ref/papers/live_sase.md",
+        "sase.md"
+      ],
+      "relocated": false,
+      "needs_reconcile": false,
+      "related_family": [],
+      "undo": {
+        "label": "move back",
+        "argv": [
+          "bob",
+          "ref",
+          "reparent",
+          "ref/papers/live_sase.md",
+          "bob",
+          "-b",
+          "/vault",
+          "-r",
+          "/vault/ref"
+        ]
+      },
+      "undo_hint": null
+    }
+  ],
+  "commit": {
+    "sha": "c295878abf09df5692ab4c3354da923a2fcbde4c",
+    "subject": "bob ref reparent live_sase -> sase",
+    "paths": [
+      "sase.md",
+      "ref/papers/live_sase.md",
+      "bob.md"
+    ]
+  },
+  "sync": {
+    "ok": true,
+    "files_committed": 0,
+    "pushed": false,
+    "conflicts": [],
+    "error": null
+  },
+  "warnings": [],
+  "error": null,
+  "applied_paths": [
+    "sase.md",
+    "ref/papers/live_sase.md",
+    "bob.md"
+  ],
+  "deferred_paths": [],
+  "recovery": "/state/bob-cli/ref-reparent/fixture/0"
+}

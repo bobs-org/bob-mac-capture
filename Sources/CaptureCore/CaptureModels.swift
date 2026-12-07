@@ -9927,7 +9927,7 @@ public struct CaptureTargetsResponse: Codable, Equatable {
     }
 }
 
-public struct CaptureTarget: Codable, Equatable, Identifiable {
+public struct CaptureTarget: Codable, Equatable, Identifiable, Sendable {
     public let route: String
     public let name: String
     public let label: String
@@ -9952,6 +9952,11 @@ public struct CaptureTarget: Codable, Equatable, Identifiable {
     public let summary: String?
     public let owner: String?
     public let breadcrumb: [String]?
+    /// The target note's own frontmatter `parent` route (lowercased
+    /// canonical stem), when Bob reports one. Older Bob omits it; missing or
+    /// mistyped decodes as nil. Display and ranking only — Bob alone
+    /// resolves residence.
+    public let parent: String?
 
     public var id: String { route }
 
@@ -9970,7 +9975,8 @@ public struct CaptureTarget: Codable, Equatable, Identifiable {
         title: String? = nil,
         summary: String? = nil,
         owner: String? = nil,
-        breadcrumb: [String]? = nil
+        breadcrumb: [String]? = nil,
+        parent: String? = nil
     ) {
         self.route = route
         self.name = name
@@ -9987,6 +9993,7 @@ public struct CaptureTarget: Codable, Equatable, Identifiable {
         self.summary = summary
         self.owner = owner
         self.breadcrumb = breadcrumb
+        self.parent = parent
     }
 
     public init(from decoder: Decoder) throws {
@@ -10013,6 +10020,7 @@ public struct CaptureTarget: Codable, Equatable, Identifiable {
         summary = (try? container.decodeIfPresent(String.self, forKey: .summary)) ?? nil
         owner = (try? container.decodeIfPresent(String.self, forKey: .owner)) ?? nil
         breadcrumb = (try? container.decodeIfPresent([String].self, forKey: .breadcrumb)) ?? nil
+        parent = (try? container.decodeIfPresent(String.self, forKey: .parent)) ?? nil
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -10032,6 +10040,7 @@ public struct CaptureTarget: Codable, Equatable, Identifiable {
         try container.encodeIfPresent(summary, forKey: .summary)
         try container.encodeIfPresent(owner, forKey: .owner)
         try container.encodeIfPresent(breadcrumb, forKey: .breadcrumb)
+        try container.encodeIfPresent(parent, forKey: .parent)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -10050,6 +10059,7 @@ public struct CaptureTarget: Codable, Equatable, Identifiable {
         case summary
         case owner
         case breadcrumb
+        case parent
     }
 }
 

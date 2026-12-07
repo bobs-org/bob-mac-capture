@@ -6,8 +6,10 @@ import Foundation
 /// date backfill, `refs-plan` for Today, `refs-show` for the inspector's
 /// per-note hydration, `refs-code` for the Copy card catalog, `refs-links`
 /// for recorded URI links, `refs-rename`
-/// for the non-cancelling rename, and `refs-pull` for the vault
-/// fast-forward before a panel show or refresh.
+/// for the non-cancelling rename, `refs-reparent-preview` and the
+/// non-cancelling `refs-reparent` for Change Parent (with
+/// `refs-reparent-capability` for its catalog probe), and `refs-pull` for
+/// the vault fast-forward before a panel show or refresh.
 public protocol RefsFetching: Sendable {
     func list(gitDates: Bool) async throws -> RefsListResponse
     func plan() async throws -> RefsPlanResponse
@@ -19,6 +21,17 @@ public protocol RefsFetching: Sendable {
     func linkToToday(
         notePath: String, selector: RefsTodayLinkSelector, dryRun: Bool
     ) async throws -> RefsTodayLinkResponse
+    /// Whether this Bob lists the exact `ref-reparent` catalog entry.
+    /// `recheck` forgets every remembered verdict first.
+    func reparentCapability(recheck: Bool) async -> RefsReparentCapability
+    /// `bob ref reparent` for one reference: a dry run on the cancelling
+    /// `refs-reparent-preview` lane, or an offline apply on the
+    /// non-cancelling `refs-reparent` lane.
+    func reparent(
+        notePath: String, route: String, dryRun: Bool
+    ) async throws -> RefsReparentResponse
+    /// Runs Bob's own reverse command on the `refs-reparent` lane.
+    func moveBack(_ command: RefsReparentMoveBackCommand) async throws -> RefsReparentResponse
     func pull() async throws
 }
 
@@ -56,6 +69,22 @@ public extension RefsFetching {
     func pull() async throws {
         throw RefsFetchingError.unsupported
     }
+
+    /// Fake fetchers that predate Change Parent report no support, so the
+    /// action stays hidden unless a test opts in.
+    func reparentCapability(recheck: Bool) async -> RefsReparentCapability {
+        .unsupported
+    }
+
+    func reparent(
+        notePath: String, route: String, dryRun: Bool
+    ) async throws -> RefsReparentResponse {
+        throw RefsFetchingError.unsupported
+    }
+
+    func moveBack(_ command: RefsReparentMoveBackCommand) async throws -> RefsReparentResponse {
+        throw RefsFetchingError.unsupported
+    }
 }
 
 public final class BobRefsFetcher: RefsFetching, @unchecked Sendable {
@@ -70,6 +99,7 @@ public final class BobRefsFetcher: RefsFetching, @unchecked Sendable {
     public static let todayLinkTimeout: TimeInterval = 30
 
     private let client: BobProcessClient
+    private let reparentCapabilityCache = RefsReparentCapabilityCache()
 
     public init(client: BobProcessClient) {
         self.client = client
@@ -169,6 +199,68 @@ public final class BobRefsFetcher: RefsFetching, @unchecked Sendable {
             lane: dryRun ? "refs-today-preview" : "refs-today",
             cancelsPreviousInLane: dryRun,
             timeout: dryRun ? BobProcessClient.defaultTimeout : Self.todayLinkTimeout
+        )
+    }
+
+    public static let reparentPreviewLane = "refs-reparent-preview"
+    public static let reparentLane = "refs-reparent"
+    public static let reparentCapabilityLane = "refs-reparent-capability"
+
+    /// One bounded mutation: Bob's own catalog budget for `ref reparent`.
+    public static let reparentTimeout: TimeInterval = 120
+
+    /// Probes `bob __catalog --protocol 1` on its own read lane and
+    /// remembers definitive verdicts per executable identity. Version
+    /// strings and capture-targets' `parent` never imply support.
+    public func reparentCapability(recheck: Bool = false) async -> RefsReparentCapability {
+        if recheck {
+            reparentCapabilityCache.reset()
+        }
+        let client = client
+        return await reparentCapabilityCache.resolve(
+            identity: { client.identityToken },
+            probe: {
+                do {
+                    let result = try await client.run(
+                        arguments: RefsReparentCatalog.arguments,
+                        lane: Self.reparentCapabilityLane,
+                        cancelsPreviousInLane: false
+                    )
+                    return RefsReparentCatalog.capability(
+                        exitStatus: result.exitStatus, stdout: result.stdout)
+                } catch {
+                    return .unknown
+                }
+            }
+        )
+    }
+
+    public func reparent(
+        notePath: String, route: String, dryRun: Bool
+    ) async throws -> RefsReparentResponse {
+        let arguments =
+            ["ref", "reparent", "-o", "-f", "json"] + (dryRun ? ["-d"] : [])
+            + ["--", notePath, route]
+        return try await client.decodeReport(
+            arguments: arguments,
+            expectedSchema: 1,
+            lane: dryRun ? Self.reparentPreviewLane : Self.reparentLane,
+            cancelsPreviousInLane: dryRun,
+            cancelsOnTaskCancellation: dryRun,
+            timeout: dryRun ? BobProcessClient.defaultTimeout : Self.reparentTimeout
+        )
+    }
+
+    public func moveBack(
+        _ command: RefsReparentMoveBackCommand
+    ) async throws -> RefsReparentResponse {
+        try await client.decodeReport(
+            arguments: command.arguments,
+            expectedSchema: 1,
+            lane: Self.reparentLane,
+            cancelsPreviousInLane: false,
+            cancelsOnTaskCancellation: false,
+            timeout: Self.reparentTimeout
         )
     }
 

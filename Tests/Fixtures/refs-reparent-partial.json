@@ -1,0 +1,104 @@
+{
+  "ok": false,
+  "schema_version": 1,
+  "command": "ref reparent",
+  "mode": "offline",
+  "changed": true,
+  "applied": true,
+  "committed": true,
+  "references": [
+    {
+      "requested": "ref/papers/live_sase.md",
+      "path": "ref/papers/live_sase.md",
+      "title": "Live Sase",
+      "outcome": "moved",
+      "ownership": "live_task",
+      "from": {
+        "route": "sase",
+        "kind": "area",
+        "label": "sase.md",
+        "matched": "task_residence"
+      },
+      "to": {
+        "route": "bob",
+        "kind": "project",
+        "label": "bob.md",
+        "matched": "stem"
+      },
+      "task": {
+        "from": "sase.md",
+        "to": "bob",
+        "block_id": "ref-live-sase",
+        "from_line": 9,
+        "to_line": 19
+      },
+      "note": {
+        "path": "ref/papers/live_sase.md",
+        "parent_before": null,
+        "parent_after": "bob",
+        "embed_before": null,
+        "embed_after": "bob#^ref-live-sase"
+      },
+      "follow_ups": {
+        "moved": [],
+        "stayed": [
+          "sase.md#^t-follow"
+        ]
+      },
+      "marker": null,
+      "repaired_files": [
+        "bob.md",
+        "ref/papers/live_sase.md",
+        "sase.md"
+      ],
+      "relocated": false,
+      "needs_reconcile": false,
+      "related_family": [],
+      "undo": {
+        "label": "move back",
+        "argv": [
+          "bob",
+          "ref",
+          "reparent",
+          "ref/papers/live_sase.md",
+          "sase",
+          "-b",
+          "/vault",
+          "-r",
+          "/vault/ref"
+        ]
+      },
+      "undo_hint": null
+    }
+  ],
+  "commit": {
+    "sha": "5b1c0de5b1c0de5b1c0de5b1c0de5b1c0de5b1c",
+    "subject": "bob ref reparent live_sase -> bob",
+    "paths": [
+      "bob.md",
+      "ref/papers/live_sase.md"
+    ]
+  },
+  "sync": {
+    "ok": true,
+    "files_committed": 0,
+    "pushed": false,
+    "conflicts": [],
+    "error": null
+  },
+  "warnings": [],
+  "error": {
+    "code": "partial_apply",
+    "message": "vault changed during apply; applied [bob.md, ref/papers/live_sase.md], deferred [sase.md]",
+    "hint": "inspect the recovery directory and applied files; selectors are not replayed automatically",
+    "candidates": []
+  },
+  "applied_paths": [
+    "bob.md",
+    "ref/papers/live_sase.md"
+  ],
+  "deferred_paths": [
+    "sase.md"
+  ],
+  "recovery": "/state/bob-cli/ref-reparent/fixture/0"
+}
