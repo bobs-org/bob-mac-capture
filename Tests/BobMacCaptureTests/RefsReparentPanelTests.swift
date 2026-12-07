@@ -907,18 +907,30 @@ final class RefsReparentPanelTests: XCTestCase {
         await harness.waitForSnapshot(ids: [Self.notePath])
         await support(harness)
         nonisolated(unsafe) var debounceStarts = 0
+        nonisolated(unsafe) var resumeFirst: (@Sendable () -> Void)?
         harness.model.reparentPreviewDebounce = {
             debounceStarts += 1
-            try await Task.sleep(nanoseconds: 150_000_000)
+            if debounceStarts == 1 {
+                // Stay suspended across cancel so the old catch can run
+                // after a replacement worker is installed.
+                await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+                    resumeFirst = { cont.resume() }
+                }
+                try Task.checkCancellation()
+            } else {
+                try await Task.sleep(nanoseconds: 150_000_000)
+            }
         }
         harness.fetcher.reparentResponse = Self.previewResponse(
             notePath: Self.notePath, route: "areas/alpha/deep")
         harness.model.openChangeParentCard()
-        await harness.waitForModel { _ in debounceStarts >= 1 }
+        await harness.waitForModel { _ in debounceStarts >= 1 && resumeFirst != nil }
         XCTAssertTrue(harness.model.reparentPreviewTaskIsActive)
         XCTAssertTrue(harness.model.perform(.escape))
         harness.model.openChangeParentCard()
         await harness.waitForModel { _ in debounceStarts >= 2 }
+        XCTAssertTrue(harness.model.reparentPreviewTaskIsActive)
+        resumeFirst?()
         try? await Task.sleep(nanoseconds: 40_000_000)
         XCTAssertTrue(harness.model.reparentPreviewTaskIsActive)
         await harness.waitForModel { $0.reparentCard?.previewState == .settled }

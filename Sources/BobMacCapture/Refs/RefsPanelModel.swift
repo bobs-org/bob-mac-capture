@@ -3232,6 +3232,15 @@ public final class RefsPanelModel: ObservableObject {
             let path = card.notePath
             reparentApplyRequest = request
             reparentOperationScope = currentMoveBackScope()
+            do {
+                try library.admitReparentWrite()
+            } catch {
+                failReparentWrite(
+                    RefsReparentProblemMapping.transportProblem(for: error),
+                    token: token
+                )
+                return
+            }
             reparentTask = Task { [weak self, library] in
                 do {
                     let response = try await library.reparentApply(
@@ -3256,14 +3265,15 @@ public final class RefsPanelModel: ObservableObject {
         guard reparentPreviewTask == nil else { return }
         reparentPreviewWorkerID &+= 1
         let workerID = reparentPreviewWorkerID
-        reparentPreviewTask = Task { [weak self, library] in
+        let debounce = reparentPreviewDebounce
+        reparentPreviewTask = Task { @MainActor [weak self, library] in
             do {
-                try await self?.reparentPreviewDebounce()
+                try await debounce()
+                try Task.checkCancellation()
             } catch {
-                // Cancellation lands here after invalidate already bumped
-                // the ownership token; a stale catch must not nil a newer
-                // worker.
-                self?.clearReparentPreviewWorker(id: workerID)
+                // Invalidate already niled the handle and bumped the
+                // ownership token. A stale catch must not erase a newer
+                // worker installed after dismiss/reopen.
                 return
             }
             while let next = self?.takeReparentPendingPreview(
@@ -3436,6 +3446,13 @@ public final class RefsPanelModel: ObservableObject {
         let token = reparentSequence
         reparentOperationScope = currentMoveBackScope()
         invalidateReparentPreview()
+        do {
+            try library.admitReparentWrite()
+        } catch {
+            failMoveBack(
+                RefsReparentProblemMapping.transportProblem(for: error), token: token)
+            return
+        }
         moveBackTask = Task { [weak self, library] in
             do {
                 let response = try await library.moveBack(command)

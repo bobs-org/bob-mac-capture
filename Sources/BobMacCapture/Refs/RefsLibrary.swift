@@ -210,6 +210,10 @@ public final class RefsLibrary: ObservableObject {
     /// serializing the one non-cancelling mutation lane exactly like a
     /// rename. Previews never set it: dry runs are read-only.
     private var reparentInFlight = false
+    /// Count of `admitReparentWrite` calls not yet consumed by
+    /// `reparentApply` / `moveBack`. Distinguishes a reserved writer from
+    /// an overlapping second write.
+    private var reparentWriteAdmission = 0
     /// A Link to Today write holds this while Bob writes. Previews never
     /// set it: dry runs are read-only.
     private var todayLinkInFlight = false
@@ -816,6 +820,19 @@ public final class RefsLibrary: ObservableObject {
         return try await fetcher.reparent(notePath: notePath, route: route, dryRun: true)
     }
 
+    /// Occupies the mutation lane before the async writer starts so a
+    /// Highlights save cannot start a scan in the scheduling gap between
+    /// the card entering `.applying` and `reparentApply` / `moveBack`
+    /// running. `reparentApply` and `moveBack` consume the admission.
+    func admitReparentWrite() throws {
+        guard !isWriteBusy else {
+            throw RefsLibraryError.busy
+        }
+        reparentInFlight = true
+        reparentWriteAdmission += 1
+        deferredWatcherRefresh = false
+    }
+
     /// Runs Bob's offline parent change on its independent, non-cancelling
     /// lane. Watcher churn from the move is held until Bob returns, then
     /// one final refresh observes the completed writes. Never renames
@@ -823,18 +840,10 @@ public final class RefsLibrary: ObservableObject {
     public func reparentApply(notePath: String, route: String) async throws
         -> RefsReparentResponse
     {
-        guard !isWriteBusy else {
-            throw RefsLibraryError.busy
-        }
+        try beginReparentWriteIfNeeded()
+        defer { endReparentWrite() }
         guard let fetcher else {
             throw RefsLibraryError.unavailable
-        }
-        reparentInFlight = true
-        deferredWatcherRefresh = false
-        defer {
-            reparentInFlight = false
-            deferredWatcherRefresh = false
-            startQueuedFollowUpScanIfNeeded()
         }
         do {
             let response = try await fetcher.reparent(
@@ -856,18 +865,10 @@ public final class RefsLibrary: ObservableObject {
     public func moveBack(_ command: RefsReparentMoveBackCommand) async throws
         -> RefsReparentResponse
     {
-        guard !isWriteBusy else {
-            throw RefsLibraryError.busy
-        }
+        try beginReparentWriteIfNeeded()
+        defer { endReparentWrite() }
         guard let fetcher else {
             throw RefsLibraryError.unavailable
-        }
-        reparentInFlight = true
-        deferredWatcherRefresh = false
-        defer {
-            reparentInFlight = false
-            deferredWatcherRefresh = false
-            startQueuedFollowUpScanIfNeeded()
         }
         do {
             let response = try await fetcher.moveBack(command)
@@ -881,6 +882,28 @@ public final class RefsLibrary: ObservableObject {
             }
             throw error
         }
+    }
+
+    /// Consumes a prior `admitReparentWrite`, or occupies the lane now.
+    /// A second writer still hits busy: admission is not "already in
+    /// flight, proceed".
+    private func beginReparentWriteIfNeeded() throws {
+        if reparentWriteAdmission > 0 {
+            reparentWriteAdmission -= 1
+            return
+        }
+        guard !isWriteBusy else {
+            throw RefsLibraryError.busy
+        }
+        reparentInFlight = true
+        deferredWatcherRefresh = false
+    }
+
+    private func endReparentWrite() {
+        reparentInFlight = false
+        reparentWriteAdmission = 0
+        deferredWatcherRefresh = false
+        startQueuedFollowUpScanIfNeeded()
     }
 
     private func refreshSnapshotAfterRename() async {
