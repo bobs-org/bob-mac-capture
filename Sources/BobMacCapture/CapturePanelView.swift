@@ -2732,35 +2732,37 @@ private struct TaskIDPromptCard: View {
                 return "Add ID & Capture"
             case .submitAndOpen:
                 return "Add ID, Capture & Open"
+            case .submitAndCopy:
+                return "Add ID, Capture & Copy"
             }
         case .dependency(_, _, _, let followUp, _, _):
             switch followUp {
-            case .submit, .submitAndOpen:
+            case .submit, .submitAndOpen, .submitAndCopy:
                 return "Add ID & Capture"
             case .none, .start:
                 return "Add ID & Use"
             }
         case .blockedTask(_, _, _, let followUp, _):
-            return followUp == .submit || followUp == .submitAndOpen
+            return followUp == .submit || followUp == .submitAndOpen || followUp == .submitAndCopy
                 ? "Add ID & Capture"
                 : "Add ID & Use"
         case .relation(_, _, _, let followUp, _, _):
             switch followUp {
-            case .submit, .submitAndOpen:
+            case .submit, .submitAndOpen, .submitAndCopy:
                 return "Add ID & Capture"
             case .none, .start:
                 return "Add ID & Use"
             }
         case .taskComplete(_, _, _, let followUp, _):
             switch followUp {
-            case .submit, .submitAndOpen:
+            case .submit, .submitAndOpen, .submitAndCopy:
                 return "Add ID & Complete"
             case .none, .start:
                 return "Add ID & Insert"
             }
         case .wikilinkTask(_, _, _, let followUp, _, _, _):
             switch followUp {
-            case .submit, .submitAndOpen:
+            case .submit, .submitAndOpen, .submitAndCopy:
                 return "Add ID & Capture"
             case .none, .start:
                 return "Add ID & Link"
@@ -2769,14 +2771,14 @@ private struct TaskIDPromptCard: View {
             return "Add & Select"
         case .parentTaskPicker(_, _, _, let followUp, _, _):
             switch followUp {
-            case .submit, .submitAndOpen:
+            case .submit, .submitAndOpen, .submitAndCopy:
                 return "Add ID & Capture"
             case .none, .start:
                 return "Add ID & Select"
             }
         case .projectTaskMove(_, _, _, let followUp, _):
             switch followUp {
-            case .submit, .submitAndOpen:
+            case .submit, .submitAndOpen, .submitAndCopy:
                 return "Add ID & Capture"
             case .none:
                 return "Add ID & Move"

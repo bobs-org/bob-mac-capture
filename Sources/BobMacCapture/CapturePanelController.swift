@@ -2875,7 +2875,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             model.confirmPullInChoice(openAfterCapture: true)
             return true
         case .confirmPullInChoiceAndCopy:
-            model.confirmPullInChoice(copyTaskText: true)
+            model.confirmPullInChoice(openAfterCapture: false, copyTaskText: true)
             return true
         case .chooseNoPullInOffers:
             model.chooseNoPullInOffers()
