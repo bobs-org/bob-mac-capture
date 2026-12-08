@@ -3240,7 +3240,7 @@ final class BobProcessClientTests: XCTestCase {
         _ = try await client.captureLivePreview("Task", priorityRollSeed: "fixed")
         XCTAssertTrue(client.copyTextCapabilityKnown)
         let response = try await client.capture(
-            "Task", copyTaskText: true, requireInboxRouteChoice: false)
+            "Task", requireInboxRouteChoice: false, copyTaskText: true)
 
         guard case .success(let success) = response else {
             return XCTFail("Expected Bob's copy-text success")
