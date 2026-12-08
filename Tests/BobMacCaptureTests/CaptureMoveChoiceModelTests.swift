@@ -103,7 +103,7 @@ final class CaptureMoveChoiceModelTests: XCTestCase {
         model.installCompatibleCaptureGrammarForTests()
         model.submit(openAfterCapture: false)
 
-        let idless = try XCTUnwrap(model.moveChoice?.slot?.rows.first { $0.mint != nil })
+        let idless = try XCTUnwrap(model.moveChoice?.slot.rows.first { $0.mint != nil })
         XCTAssertEqual(model.moveChoice?.answers[idless.key], .move)
         model.confirmMoveChoice()
         try await waitUntil { !model.isSubmitting }
