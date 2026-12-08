@@ -236,7 +236,7 @@ final class KeepStatusStoreTests: XCTestCase {
         let previousRefresh = store.lastRefreshedAt
         clock.advance(1)
         store.panelVisibilityDidChange(true)
-        await waitUntil { recordedInvocations(recordURL).count == 2 }
+        await waitUntil { self.recordedInvocations(recordURL).count == 2 }
         await waitUntil { store.lastRefreshedAt != previousRefresh }
         XCTAssertEqual(store.status, .hidden("unknown"))
         XCTAssertNil(store.snapshot)
