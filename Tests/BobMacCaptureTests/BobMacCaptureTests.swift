@@ -651,7 +651,7 @@ final class BobMacCaptureTests: XCTestCase {
         XCTAssertEqual(
             router.command(
                 for: commandShiftReturn,
-                context: CaptureKeyRoutingContext(pickerVisible: true, pickerHasSelection: false)
+                context: CaptureKeyRoutingContext(pickerHasSelection: false, pickerVisible: true)
             ),
             .submitAndCopy
         )
