@@ -894,6 +894,12 @@ struct CaptureAgendaRowView: View {
             WalkMarksView(marks: row.walkMarks)
                 .fixedSize()
                 .layoutPriority(1)
+            if let keepMark = row.keepMark {
+                KeepMarkView(mark: keepMark)
+                    .padding(.leading, 2)
+                    .fixedSize()
+                    .layoutPriority(1)
+            }
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(row.accessibilityLabel ?? row.text)
@@ -1970,6 +1976,117 @@ private struct WalkMarksView: View {
         let digits = hex.dropFirst()
         guard digits.count == 6, let value = UInt32(digits, radix: 16) else {
             return .accentColor
+        }
+        return Color(
+            .sRGB,
+            red: Double((value >> 16) & 0xff) / 255,
+            green: Double((value >> 8) & 0xff) / 255,
+            blue: Double(value & 0xff) / 255,
+            opacity: 1
+        )
+    }
+}
+
+/// Bob's read-only Google Keep mark. The status, tone, count, and copy
+/// come directly from `keep.indicator`; this view only paints them.
+private struct KeepMarkView: View {
+    let mark: CaptureAgendaKeepMark
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+
+    private var increaseContrast: Bool {
+        colorSchemeContrast == .increased
+    }
+
+    private var ink: Color {
+        let hex: String
+        switch (colorScheme == .dark, increaseContrast) {
+        case (false, false):
+            hex = KeepMarkTone.lightInkHex
+        case (true, false):
+            hex = KeepMarkTone.darkInkHex
+        case (false, true):
+            hex = KeepMarkTone.increasedContrastLightInkHex
+        case (true, true):
+            hex = KeepMarkTone.increasedContrastDarkInkHex
+        }
+        return color(hex: hex)
+    }
+
+    private var symbol: String {
+        switch mark.tone {
+        case .fresh:
+            "lightbulb.fill"
+        case .stale:
+            "lightbulb"
+        case .signin:
+            "lightbulb.slash"
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: symbol)
+                .font(.system(.caption2, weight: .semibold))
+            if let count = mark.count {
+                Text(String(count))
+                    .font(.system(.caption, design: .default).monospacedDigit().weight(.semibold))
+                    .contentTransition(
+                        reduceMotion ? .identity : .numericText(value: Double(count))
+                    )
+            }
+        }
+        .foregroundStyle(mark.tone == .fresh ? ink : Color.secondary)
+        .padding(.horizontal, 5)
+        .frame(height: 15)
+        .background {
+            Capsule()
+                .fill(mark.tone == .fresh ? ink.opacity(freshFillOpacity) : .clear)
+        }
+        .overlay {
+            Capsule()
+                .stroke(
+                    increaseContrast ? Color.primary.opacity(0.35) : ink.opacity(strokeOpacity),
+                    style: StrokeStyle(
+                        lineWidth: 1,
+                        dash: mark.tone == .fresh ? [] : [3, 2]
+                    )
+                )
+        }
+        .fixedSize()
+        .help(mark.help.joined(separator: "\n"))
+        .accessibilityHidden(true)
+        .transition(
+            reduceMotion
+                ? .identity
+                : .opacity.combined(with: .scale(scale: 0.6, anchor: .topTrailing))
+        )
+    }
+
+    private var freshFillOpacity: Double {
+        if increaseContrast {
+            KeepMarkTone.freshFillOpacityIncreasedContrast
+        } else if colorScheme == .dark {
+            KeepMarkTone.freshFillOpacityDark
+        } else {
+            KeepMarkTone.freshFillOpacityLight
+        }
+    }
+
+    private var strokeOpacity: Double {
+        increaseContrast
+            ? KeepMarkTone.increasedContrastStrokeOpacity
+            : mark.tone == .fresh
+                ? KeepMarkTone.freshStrokeOpacity
+                : KeepMarkTone.staleStrokeOpacity
+    }
+
+    private func color(hex: String) -> Color {
+        let digits = hex.dropFirst()
+        guard digits.count == 6, let value = UInt32(digits, radix: 16) else {
+            return .yellow
         }
         return Color(
             .sRGB,

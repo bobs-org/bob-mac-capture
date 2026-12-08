@@ -213,6 +213,14 @@ struct SettingsView: View {
                                 "Walk attention status, \(settings.walksDiagnostic)"
                             )
                     }
+                    if !settings.keepDiagnostic.isEmpty {
+                        Text(settings.keepDiagnostic)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel(
+                                "Keep mark status, \(settings.keepDiagnostic)"
+                            )
+                    }
                 }
 
                 Section("Snoozed Tasks") {

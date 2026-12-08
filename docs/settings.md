@@ -165,6 +165,7 @@ Clicking the banner or choosing `Capture` opens the capture panel; dismissing it
 | --- | --- |
 | Status | Selectable current `diagnosticStatus` string (starts as `Starting`). |
 | Signing | Live `signingDiagnostic` (`Not checked` until inspected). |
+| Agenda · Keep mark | Cache refresh time and Bob's checked time, or loading, hidden reason, setup, upgrade, or refresh error. |
 | Recent activity | Disclosure of the last 20 timestamped status strings (`HH:mm:ss`), metadata only. |
 
 Signposts, timeouts, Copy Diagnostic, menu-bar icon states, and `refs-rank` are in [Diagnostics](diagnostics.md).

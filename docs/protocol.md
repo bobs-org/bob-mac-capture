@@ -273,9 +273,10 @@ Optional commands stay hidden when absent:
 - `gcal note` JSON: list/show/preview/save/clear; [Event notes](event-notes.md)
 - [Gap Notes](gap-notes.md)
 - `walks --format json` (s/w/b title-row attention, schema 1)
+- `gkeep status -f json`
 - `bob snooze -f json`; `bob snooze add <route:block-id> +15m -f json`.
-- Wake uses latest-only `last-wake.json`, Darwin `org.bobs.bob.snooze.woken`, and a live `notifier.json` claim: `auto` selects `mac_capture` or desktop fallback; older Bob stays on desktop. See [Wake notice protocol](snooze-wake-notices.md).
-- `bob __catalog --protocol 1` (the `ref-reparent` entry gates Change Parent) and `bob ref reparent` (`-d` preview, `-o` apply, 120 s); `undo.argv` feeds ⌘Z move-back
+- Wake: latest-only file, Darwin event, live claim; `auto` selects Mac or desktop. [Details](snooze-wake-notices.md).
+- `bob __catalog --protocol 1` gates `ref reparent` (preview/apply); `undo.argv` feeds ⌘Z.
 
 ## Optional fields
 
@@ -294,7 +295,8 @@ Absent fields decode tolerantly; affected UI stays hidden:
 - `block_id` object, `picker` descriptor, `parent_replacement`, Parent Task continuation metadata, `pomodoro_start_name` context
 - `wikilink_task` `link_target`, `wikilink_replacement`
 - `open_notes`, `homes`, `task_links`, successor-offer payloads
-- `walks` `counts` (s=`walk`, legacy fallback=`commitments`; w=`excess`; b=`waiting`), `tier`/`label`/`reason`; unknown families ignored
+- `walks` counts (s=`walk`/`commitments`, w=`excess`, b=`waiting`), tiers, labels, and reasons
+- `keep.indicator` from `gkeep status`
 - `inbox_route` (candidates, destinations, `repaired_files`, `renamed_block_ids`, `needs_reconcile`) and `refused` detail on `inbox_route_refused`
 - `mail_close` on success
 - `notebook` summary (`route`, `title`, `breadcrumb`, `section`, `section_action`, `block_id`, `parent_block_id`); target/completion notebook display metadata
@@ -326,6 +328,7 @@ Absent fields decode tolerantly; affected UI stays hidden:
 | `pomodoro_start` / `pomodoro_adjust` / `pomodoro_shift` | Session, adjust, and shift rows | Omitted rows; malformed suffixes surface `bob`'s diagnostic | Upgrade `bob` for `=` / `+N` / `++N` |
 | `pomodoro_close` with `log` entries | Close card with typed Work Log | Standard card; no close preview | Upgrade `bob` before `x` |
 | `pomodoro_close.closed_name`, `next_pomodoro.shed` | Close card names the narrowed session and its shed types | Older Bob omits these details | Upgrade `bob` for merged-session close names |
+| `gkeep status` | Keep indicator | No Keep mark; nothing else changes | Upgrade `bob` |
 | `toggle_behavior` | Ensure Next vs Set Next / Open labels | Two-way labels; status and relocation still exact | Upgrade `bob` for exact labels |
 | `plan_budget`, `role` | TODAY badge and link-cap warnings | Destination row only (`-> NAME`) | Upgrade `bob` for the TODAY badge |
 | `added_theme_refs`, span/entry/row `themes` | Pill and swatch tints in the editor, agenda, previews, and Refs Today | Plain names; neutral pills only where a budget exists | Upgrade `bob` for theme tints |

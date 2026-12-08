@@ -132,6 +132,10 @@ final class AppSettings: ObservableObject {
     /// last refresh time or an error/upgrade hint. Transient, never persisted.
     @Published var walksDiagnostic = ""
 
+    /// Live status for the independent Keep mark lane. Transient, never
+    /// persisted; AppDelegate keeps it in sync with KeepStatusStore.
+    @Published var keepDiagnostic = ""
+
     /// Metadata-only wake-notice diagnostics (claim, capability, last receipt,
     /// hold reason, verification, queue counts, channel, failure). Transient,
     /// never persisted. AppDelegate refreshes it from the coordinator.

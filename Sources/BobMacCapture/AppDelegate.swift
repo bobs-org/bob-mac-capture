@@ -45,6 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let probeDisplayOverrides = ProbeDisplayOverrides()
     private var acceptanceProbe: SnoozeWakeAcceptanceProbe?
     private var walkAttentionStore: WalkAttentionStore?
+    private var keepStatusStore: KeepStatusStore?
     private var agendaCancellables: Set<AnyCancellable> = []
     private var vaultWatcher: VaultTargetWatcher?
     private let targetsCache = CaptureTargetsCache()
@@ -136,6 +137,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         self.walkAttentionStore = walkAttentionStore
         model.walkAttentionStore = walkAttentionStore
+        let keepStatusStore = KeepStatusStore(processClient: processClient)
+        self.keepStatusStore = keepStatusStore
+        model.keepStatusStore = keepStatusStore
         let eventNotePanelModel = GcalNotePanelModel(processClient: processClient) { [weak self] in
             self?.agendaStore?.refresh(reason: .show)
         }
@@ -205,6 +209,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     )
             }
             .store(in: &agendaCancellables)
+        settings.keepDiagnostic = keepStatusStore.diagnosticLine()
+        keepStatusStore.$status
+            .combineLatest(keepStatusStore.$snapshot, keepStatusStore.$lastRefreshedAt)
+            .dropFirst()
+            .sink { [weak self] status, snapshot, lastRefreshedAt in
+                self?.settings.keepDiagnostic = KeepStatusStore.diagnosticLine(
+                    status: status,
+                    snapshot: snapshot,
+                    lastRefreshedAt: lastRefreshedAt
+                )
+            }
+            .store(in: &agendaCancellables)
         panelController = CapturePanelController(
             model: model,
             eventNotes: eventNotePanelModel,
@@ -217,6 +233,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Walks scans the whole vault; keep it on its own process lane and
         // start it only after the agenda's first request has been launched.
         walkAttentionStore.refresh(reason: .launch)
+        // Keep status paints its cache first. Network refresh waits for a
+        // visible panel show and Bob's own presence gates.
+        keepStatusStore.refresh(reason: .launch)
         // A capture-landed pulse per successful submit, plus a Today
         // refresh with the snapshot marked stale so the next Refs open
         // re-reads it. A dedicated set: the stash-capacity observer guards
@@ -1473,6 +1492,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         walkAttentionStore?.processClient = processClient
         walkAttentionStore?.reset()
+        keepStatusStore?.processClient = processClient
+        keepStatusStore?.reset()
         configureVaultWatcher()
         refreshTargetsWhenPossible(reason: .recheck)
         // A new Bob executable or vault drops Change Parent's cross-vault

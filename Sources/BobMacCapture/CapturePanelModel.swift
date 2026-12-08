@@ -1819,6 +1819,15 @@ final class CapturePanelModel: ObservableObject {
         }
     }
 
+    /// Independent Keep status lane, supplied by AppDelegate. Its
+    /// same-day snapshot only affects the title-row mark.
+    var keepStatusStore: KeepStatusStore? {
+        didSet {
+            subscribeToKeepStatusStore()
+            keepStatusStore?.panelVisibilityDidChange(panelVisible && agendaEnabled)
+        }
+    }
+
     private var agendaCancellable: AnyCancellable?
     private var agendaMaxTaskLinkCountCancellable: AnyCancellable?
 
@@ -1832,6 +1841,7 @@ final class CapturePanelModel: ObservableObject {
             guard agendaEnabled != oldValue else {
                 return
             }
+            keepStatusStore?.panelVisibilityDidChange(panelVisible && agendaEnabled)
             refreshAgendaPlan()
         }
     }
@@ -1992,6 +2002,7 @@ final class CapturePanelModel: ObservableObject {
     private var agendaSnapshotCancellable: AnyCancellable?
     private var agendaDayChangeCancellable: AnyCancellable?
     private var walkAttentionSnapshotCancellable: AnyCancellable?
+    private var keepStatusSnapshotCancellable: AnyCancellable?
 
     /// Whether the panel itself is ordered front. The countdown
     /// ticker mounts only while this is true, so a hidden panel never
@@ -1999,6 +2010,7 @@ final class CapturePanelModel: ObservableObject {
     @Published private(set) var panelVisible = false {
         didSet {
             walkAttentionStore?.panelVisibilityDidChange(panelVisible)
+            keepStatusStore?.panelVisibilityDidChange(panelVisible && agendaEnabled)
             if panelVisible {
                 noteGotoSnapshotRefreshIfNeeded()
                 captureCompletionSnapshotsRefreshIfNeeded()
@@ -2175,6 +2187,7 @@ final class CapturePanelModel: ObservableObject {
     private var agendaSourceSnapshot: CaptureAgendaSnapshot?
     private var agendaSourceStatus: CaptureAgendaStoreStatus = .idle
     private var walkAttentionSourceSnapshot: WalkAttentionSnapshot?
+    private var keepStatusSourceSnapshot: KeepStatusSnapshot?
     private var agendaFiredBoundaries: Set<Date> = []
 
     /// Measures what is missing, plans, and publishes. Runs on store
@@ -2214,7 +2227,8 @@ final class CapturePanelModel: ObservableObject {
             today: day,
             now: Date(),
             isStale: stale,
-            walks: walkAttentionSourceSnapshot
+            walks: walkAttentionSourceSnapshot,
+            keep: keepStatusSourceSnapshot
         )
         publishAgendaPlan(presentation)
         scheduleCalendarBoundaryRefresh()
@@ -2317,7 +2331,8 @@ final class CapturePanelModel: ObservableObject {
         publishAgendaPlan(
             CaptureAgendaPresentation.loading(
                 today: today,
-                walks: walkAttentionSourceSnapshot
+                walks: walkAttentionSourceSnapshot,
+                keep: keepStatusSourceSnapshot
             )
         )
     }
@@ -4157,6 +4172,35 @@ final class CapturePanelModel: ObservableObject {
                 }
                 self.walkAttentionSourceSnapshot = snapshot
                 self.refreshAgendaPlan()
+            }
+    }
+
+    /// Re-plans the title row from the Keep store's emitted same-day
+    /// snapshot; the publisher emits before its backing property changes.
+    private func subscribeToKeepStatusStore() {
+        keepStatusSnapshotCancellable = nil
+        guard let keepStatusStore else {
+            keepStatusSourceSnapshot = nil
+            refreshAgendaPlan()
+            return
+        }
+        keepStatusSnapshotCancellable = keepStatusStore.$snapshot
+            .combineLatest(keepStatusStore.$status)
+            .sink { [weak self] snapshot, _ in
+                guard let self else {
+                    return
+                }
+                let update = {
+                    self.keepStatusSourceSnapshot = snapshot
+                    self.refreshAgendaPlan()
+                }
+                if keepStatusStore.consumePresentationAnimationPermission() {
+                    withAnimation(.easeOut(duration: 0.16), update)
+                } else {
+                    var transaction = Transaction()
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction, update)
+                }
             }
     }
 

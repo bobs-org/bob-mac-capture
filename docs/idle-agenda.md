@@ -61,6 +61,32 @@ change, and Recheck Bob refresh immediately. A failed refresh keeps the last goo
 same-day marks; Settings reports the error. Older Bob versions without `walks` show
 no marks and report "Upgrade bob for walk marks" in Settings.
 
+## Keep mark
+
+When Bob's `gkeep status -f json` report says `keep.indicator.show`, the idle
+title row shows a gold lightbulb and the number of Google Keep notes waiting for
+`bob gkeep pull`. It appears in the same cases as the Obsidian footer's Keep
+segment because both render Bob's `keep.indicator`; the Mac does not recalculate
+the count or visibility rule. Fresh counts use a filled bulb and gold capsule,
+stale counts use a quiet outlined bulb and dashed capsule, and an expired sign-in
+uses a slashed bulb without a count. Hidden and unsupported reports leave no mark.
+
+Hover help shows Bob's explanatory lines, the checked time for fresh counts, and
+the pull command where it applies. The mark is read-only: use Obsidian or the
+terminal to pull notes or renew sign-in. It can appear beside the walk marks and
+while the agenda is loading, but stays hidden while typing or when Settings ›
+Agenda is off. The combined title row speaks Bob's indicator label after the walk
+labels.
+
+Keep status has an independent `gkeep-status` process lane. Launch and Recheck
+Bob read the cached status; a visible panel show asks Bob for a refresh when the
+store is dirty, has not read yet, or is at least 10 seconds old (10 minutes
+while Keep is unconfigured). While visible, the store follows Bob's
+`next_check_at`; hiding cancels its timer. Wake, unlock, and clock changes mark
+the cache dirty, and a day change drops the old mark. A failed refresh keeps the
+last good same-day mark and reports the error in Settings. Older Bob versions
+without `keep.indicator` show no mark and report "Upgrade bob for the Keep mark".
+
 Directly under `Today` sits the Gap Time day ribbon when bob supplies a
 supported same-day `day_span` block with a span. Red marks counted Gap Time,
 and green marks Worked time. Its hero line leads with Bob's settled total

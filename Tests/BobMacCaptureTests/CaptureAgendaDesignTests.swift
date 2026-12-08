@@ -428,6 +428,30 @@ final class CaptureAgendaDesignTests: XCTestCase {
         // ribbon view, which static render fixtures cannot observe
         // (accessibilityReduceMotion is a get-only environment value),
         // so no separate fixture covers it.
+
+    }
+
+    func testRenderKeepMarkStatesToPNG() throws {
+        // Fresh, stale, and sign-in Keep marks both beside the walk cluster
+        // and on their own. The narrow renders exercise title truncation.
+        let keepAgenda = try agendaSnapshot("agenda-current.json")
+        for tone in [KeepIndicatorTone.fresh, .stale, .signin] {
+            for includesWalks in [false, true] {
+                let presentation = CaptureAgendaPresentation(
+                    snapshot: keepAgenda,
+                    today: keepAgenda.date ?? "",
+                    now: nil,
+                    walks: includesWalks ? walkFixture(date: keepAgenda.date) : nil,
+                    keep: keepFixture(tone: tone, day: keepAgenda.date ?? "")
+                )
+                try render(
+                    presentation: presentation,
+                    base: "keep-\(tone.rawValue)-walks-\(includesWalks)",
+                    budget: 2_000,
+                    widths: [760, 533]
+                )
+            }
+        }
     }
 
     private func render(
@@ -512,6 +536,51 @@ final class CaptureAgendaDesignTests: XCTestCase {
                     count: 3
                 ),
             ]
+        )
+    }
+
+    private func keepFixture(tone: KeepIndicatorTone, day: String) -> KeepStatusSnapshot {
+        let label: String
+        let count: Int?
+        let lines: [String]
+        switch tone {
+        case .fresh:
+            label = "3 Google Keep notes to pull"
+            count = 3
+            lines = [
+                "Google Keep · 3 notes to pull",
+                "1 new · 1 link → reading queue · 1 archive-only",
+                "1 pinned stays in Keep",
+            ]
+        case .stale:
+            label = "3 Google Keep notes to pull, as of 14:02"
+            count = 3
+            lines = [
+                "Google Keep · 3 notes to pull, as of 14:02",
+                "Offline since 14:05 · next try about 14:45",
+            ]
+        case .signin:
+            label = "Google Keep sign-in expired"
+            count = nil
+            lines = [
+                "Google Keep sign-in expired",
+                "Run bob gkeep login in a terminal",
+            ]
+        }
+        let checkedAt = ISO8601DateFormatter().date(from: "2026-08-28T14:26:00Z")
+        return KeepStatusSnapshot(
+            configured: true,
+            indicator: KeepIndicator(
+                show: true,
+                tone: tone,
+                count: count,
+                reason: tone.rawValue,
+                label: label,
+                lines: lines
+            ),
+            checkedAt: checkedAt,
+            localDay: day,
+            reason: tone.rawValue
         )
     }
 
