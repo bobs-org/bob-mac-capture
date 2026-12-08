@@ -8,6 +8,11 @@ import XCTest
 /// behavior) plus the pure size, threshold, and position math.
 @MainActor
 final class RefsPanelGeometryTests: XCTestCase {
+    func testBookPresentationUsesDossierThumbnailAndOrangeTint() {
+        XCTAssertTrue(RefsInspectorView.showsThumbnailSlot(for: .book))
+        XCTAssertEqual(RefsVisualTokens.tint(for: .book), .orange)
+    }
+
     func testPanelStyleMaskIsBorderlessNonactivating() {
         let panel = RefsPanelController.makePanel()
         XCTAssertTrue(panel.styleMask.contains(.borderless))

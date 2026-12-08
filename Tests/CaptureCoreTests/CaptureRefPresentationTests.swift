@@ -46,6 +46,39 @@ import XCTest
 //   $BOBBIN capture-parse -f json -- 'https://example.com/post @sase' > $FIX/capture-parse-ref-explicit.json
 //   $BOBBIN capture-parse -f json -- 'https://example.com/post @bob-cli' > $FIX/capture-parse-ref-alias.json
 final class CaptureRefPresentationTests: XCTestCase {
+    func testAudiobookRouteHintUsesReadableRouteChip() throws {
+        let success = try decodeCaptureSuccess(
+            """
+            {
+              "ok": true,
+              "dry_run": false,
+              "routed": false,
+              "route": null,
+              "route_label": "",
+              "relative_target": "mac_inbox.md",
+              "target": "/tmp/bob/mac_inbox.md",
+              "text": "https://www.audible.com/pd/1250834384",
+              "task_line": "",
+              "kind": "ref",
+              "created": "2026-12-08",
+              "scheduled": null,
+              "placement": "queued",
+              "ref": {
+                "url": "https://www.audible.com/pd/1250834384",
+                "cleaned_url": "https://www.audible.com/pd/1250834384",
+                "dedupe_key": "audible:us:1250834384",
+                "display": "Four Thousand Weeks",
+                "route_hint": "audiobook",
+                "library": {"verdict": "queued", "path": "xlib/books/four_thousand_weeks.md"}
+              }
+            }
+            """
+        )
+        let presentation = try XCTUnwrap(CaptureRefPresentation(capture: success))
+
+        XCTAssertEqual(presentation.chips, ["Audiobook"])
+    }
+
     func testAbsentRefObjectDecodesAsNil() throws {
         let success = try decodeCaptureSuccess(
             """

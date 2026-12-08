@@ -55,6 +55,10 @@ final class RefsModelTests: XCTestCase {
         XCTAssertNil(RefKind(refType: nil).scope)
     }
 
+    func testBookKindWordsIncludeCommonAudiobookSearchTerms() {
+        XCTAssertEqual(RefsText.kindWords(.book), ["book", "books", "audiobook", "audible"])
+    }
+
     func testScopeContains() {
         XCTAssertTrue(RefScope.all.contains(.book))
         XCTAssertTrue(RefScope.chats.contains(.chat))

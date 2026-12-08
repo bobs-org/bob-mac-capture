@@ -557,15 +557,15 @@ struct RefsInspectorView: View {
             )
     }
 
-    /// Papers, articles, docs, and podcasts (page 1 is the episode
+    /// Papers, articles, docs, podcasts, and books (page 1 is the dossier
     /// dossier card) show the page-1 thumbnail; every other kind keeps
     /// the tile.
-    private func showsThumbnailSlot(for item: RefKind) -> Bool {
-        item == .paper || item == .article || item == .doc || item == .podcast
+    static func showsThumbnailSlot(for item: RefKind) -> Bool {
+        item == .paper || item == .article || item == .doc || item == .podcast || item == .book
     }
 
     private func showsThumbnailSlot(for item: RefItem) -> Bool {
-        showsThumbnailSlot(for: item.kind)
+        Self.showsThumbnailSlot(for: item.kind)
     }
 
     private var thumbnailSlot: some View {

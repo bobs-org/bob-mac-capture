@@ -243,7 +243,9 @@ enum RefsVisualTokens {
             return .cyan
         case .meeting:
             return .mint
-        case .book, .slides, .other:
+        case .book:
+            return .orange
+        case .slides, .other:
             return .secondary
         }
     }

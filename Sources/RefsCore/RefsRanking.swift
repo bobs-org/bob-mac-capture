@@ -568,7 +568,9 @@ enum RefsText {
             return ["podcast", "episode"]
         case .meeting:
             return ["meeting", "meetings", "notes"]
-        case .book, .slides, .other:
+        case .book:
+            return ["book", "books", "audiobook", "audible"]
+        case .slides, .other:
             return []
         }
     }
