@@ -104,6 +104,9 @@ public struct CaptureAgendaRowKey: Hashable, Equatable, Sendable {
     /// Walk attention marks on the title row. Part of the measure key so
     /// the height cache invalidates when marks change.
     public let walkMarks: [CaptureAgendaWalkMark]
+    /// Keep mark on the title row's trailing edge. Part of the measure
+    /// key so the height cache invalidates when the mark changes.
+    public let keepMark: CaptureAgendaKeepMark?
     public let req: CaptureRequirementAnnotation?
     /// Later today facts for a `.snoozedRow`: time, countdown, and
     /// status wording all affect measurement.
@@ -129,6 +132,7 @@ public struct CaptureAgendaRowKey: Hashable, Equatable, Sendable {
         sessionOffClock: Bool = false,
         hintDimmed: Bool = false,
         walkMarks: [CaptureAgendaWalkMark] = [],
+        keepMark: CaptureAgendaKeepMark? = nil,
         req: CaptureRequirementAnnotation? = nil,
         snoozed: CaptureAgendaSnoozedRowData? = nil,
         woke: CaptureAgendaWokeAccent? = nil
@@ -150,6 +154,7 @@ public struct CaptureAgendaRowKey: Hashable, Equatable, Sendable {
         self.sessionOffClock = sessionOffClock
         self.hintDimmed = hintDimmed
         self.walkMarks = walkMarks
+        self.keepMark = keepMark
         self.req = req
         self.snoozed = snoozed
         self.woke = woke
@@ -208,6 +213,10 @@ public struct CaptureAgendaRow: Equatable, Sendable {
     /// Walk attention marks for the title row's trailing edge. Empty for
     /// every other row.
     public let walkMarks: [CaptureAgendaWalkMark]
+    /// Keep mark for the title row's trailing edge. Nil for every other
+    /// row and whenever the Keep snapshot is absent, hidden, from
+    /// another day, or unsupported.
+    public let keepMark: CaptureAgendaKeepMark?
     public let req: CaptureRequirementAnnotation?
     /// Later today facts for a `.snoozedRow`. Nil for every other kind.
     public let snoozed: CaptureAgendaSnoozedRowData?
@@ -239,6 +248,7 @@ public struct CaptureAgendaRow: Equatable, Sendable {
         sessionOffClock: Bool = false,
         hintDimmed: Bool = false,
         walkMarks: [CaptureAgendaWalkMark] = [],
+        keepMark: CaptureAgendaKeepMark? = nil,
         req: CaptureRequirementAnnotation? = nil,
         snoozed: CaptureAgendaSnoozedRowData? = nil,
         woke: CaptureAgendaWokeAccent? = nil
@@ -266,6 +276,7 @@ public struct CaptureAgendaRow: Equatable, Sendable {
         self.sessionOffClock = sessionOffClock
         self.hintDimmed = hintDimmed
         self.walkMarks = walkMarks
+        self.keepMark = keepMark
         self.req = req
         self.snoozed = snoozed
         self.woke = woke
@@ -276,7 +287,7 @@ public struct CaptureAgendaRow: Equatable, Sendable {
             lineLimit: lineLimit,
             hasAccessory: numberBadge != nil || accessoryText != nil
                 || titleOffClockText != nil || sessionOffClock || !walkMarks.isEmpty
-                || snoozed != nil || woke != nil,
+                || keepMark != nil || snoozed != nil || woke != nil,
             notesChip: notesChip,
             nameIsDerived: nameIsDerived,
             homeChip: homeChip,
@@ -289,6 +300,7 @@ public struct CaptureAgendaRow: Equatable, Sendable {
             sessionOffClock: sessionOffClock,
             hintDimmed: hintDimmed,
             walkMarks: walkMarks,
+            keepMark: keepMark,
             req: req,
             snoozed: snoozed,
             woke: woke
@@ -464,6 +476,10 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
     /// `w`, `b` order. Empty when the walks snapshot is nil, from
     /// another day, or unsupported.
     public let walkMarks: [CaptureAgendaWalkMark]
+    /// Keep mark for the title row's trailing edge, after the walk
+    /// marks with an 8 pt gap. Nil unless the Keep snapshot is same-day
+    /// and bob's `keep.indicator` says to show.
+    public let keepMark: CaptureAgendaKeepMark?
     /// The strip with every Later name: the unmeasured fallback for
     /// budgeting the strip; the rendered strip lists the current
     /// members.
@@ -476,11 +492,13 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
         ribbonNow: Date? = nil,
         locale: Locale = Locale.current,
         isStale: Bool = false,
-        walks: WalkAttentionSnapshot? = nil
+        walks: WalkAttentionSnapshot? = nil,
+        keep: KeepStatusSnapshot? = nil
     ) {
         self.isStale = isStale
         self.ribbonNow = ribbonNow
         walkMarks = Self.makeWalkMarks(walks: walks, today: today)
+        keepMark = Self.makeKeepMark(keep: keep, today: today)
         let titleSummary = CaptureAgendaClock.summary(
             count: snapshot.completedSummary.count,
             minutes: snapshot.completedSummary.minutes
@@ -502,7 +520,8 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
             offClockMinutes: snapshot.completedSummary.offClock.minutes,
             locale: locale,
             stale: isStale,
-            walkMarks: walkMarks
+            walkMarks: walkMarks,
+            keepMark: keepMark
         )
         let ordered = Self.orderEntries(entries)
         warningRow = openCount >= 2 ? Self.makeMultiOpenWarningRow() : nil
@@ -626,15 +645,18 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
     public static func loading(
         today: String,
         locale: Locale = Locale.current,
-        walks: WalkAttentionSnapshot? = nil
+        walks: WalkAttentionSnapshot? = nil,
+        keep: KeepStatusSnapshot? = nil
     ) -> CaptureAgendaPresentation {
         let marks = makeWalkMarks(walks: walks, today: today)
+        let keepMark = makeKeepMark(keep: keep, today: today)
         let titleRow = makeTitleRow(
             rawDate: today,
             nothingRunning: false,
             summaryText: nil,
             locale: locale,
-            walkMarks: marks
+            walkMarks: marks,
+            keepMark: keepMark
         )
         return CaptureAgendaPresentation(
             state: .loading,
@@ -653,7 +675,8 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
             groups: [],
             stateRow: makeStateRow(text: "Loading today…"),
             stripFullRow: makeStripRow(names: []),
-            walkMarks: marks
+            walkMarks: marks,
+            keepMark: keepMark
         )
     }
 
@@ -677,7 +700,8 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
         hasActiveWokeAccent: Bool = false,
         stateRow: CaptureAgendaRow?,
         stripFullRow: CaptureAgendaRow,
-        walkMarks: [CaptureAgendaWalkMark] = []
+        walkMarks: [CaptureAgendaWalkMark] = [],
+        keepMark: CaptureAgendaKeepMark? = nil
     ) {
         self.state = state
         self.titleRow = titleRow
@@ -699,6 +723,7 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
         self.stateRow = stateRow
         self.stripFullRow = stripFullRow
         self.walkMarks = walkMarks
+        self.keepMark = keepMark
     }
 
     /// Walk marks in selector order (`s`, `w`, `b`) for entries that are
@@ -737,6 +762,17 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
             .map(\.1)
     }
 
+    /// Keep mark for the title row's trailing edge, after the walk
+    /// marks. Nil unless the Keep snapshot is same-day and bob's
+    /// `keep.indicator` says to show.
+    static func makeKeepMark(
+        keep: KeepStatusSnapshot?,
+        today: String,
+        timeZone: TimeZone = .current
+    ) -> CaptureAgendaKeepMark? {
+        CaptureAgendaKeepMark.make(keep: keep, today: today, timeZone: timeZone)
+    }
+
     static func makeTitleRow(
         rawDate: String?,
         nothingRunning: Bool,
@@ -745,7 +781,8 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
         offClockMinutes: Int = 0,
         locale: Locale,
         stale: Bool = false,
-        walkMarks: [CaptureAgendaWalkMark] = []
+        walkMarks: [CaptureAgendaWalkMark] = [],
+        keepMark: CaptureAgendaKeepMark? = nil
     ) -> CaptureAgendaRow {
         let dateText = CaptureAgendaClock.titleDateText(rawDate: rawDate, locale: locale)
         var text = "Today"
@@ -778,6 +815,10 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
             spokenAccessory = spokenAccessory.isEmpty
                 ? walksSpoken : "\(spokenAccessory), \(walksSpoken)"
         }
+        if let keepMark {
+            spokenAccessory = spokenAccessory.isEmpty
+                ? keepMark.label : "\(spokenAccessory), \(keepMark.label)"
+        }
         return CaptureAgendaRow(
             kind: .title,
             text: text,
@@ -787,7 +828,8 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
             accessibilityLabel: spokenAccessory.isEmpty ? text : "\(text). \(spokenAccessory)",
             titleOffClockText: offClockChipText,
             titleSummary: titleSummary,
-            walkMarks: walkMarks
+            walkMarks: walkMarks,
+            keepMark: keepMark
         )
     }
 

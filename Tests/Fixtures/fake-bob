@@ -7229,6 +7229,34 @@ JSON
       cat "${fixtures_dir}/${logs_fixture}"
     fi
     ;;
+  gkeep)
+    # `bob gkeep status -f json [-r]` for the Keep status lane.
+    # FAKE_BOB_GKEEP_STATUS_FIXTURE names a fixture in this directory
+    # (default keep-status-fresh.json),
+    # FAKE_BOB_GKEEP_STATUS_UNSUPPORTED=1 prints clap's
+    # unrecognized-subcommand failure (an old bob without `gkeep
+    # status`), and FAKE_BOB_GKEEP_STATUS_FAIL=1 exits 1.
+    gkeep_subcommand="${1:-}"
+    shift || true
+    if [[ "${gkeep_subcommand}" != "status" ]]; then
+      printf 'unknown fake gkeep command: %s\n' "${gkeep_subcommand}" >&2
+      exit 64
+    fi
+    if [[ "${FAKE_BOB_GKEEP_STATUS_UNSUPPORTED:-}" == "1" ]]; then
+      printf "error: unrecognized subcommand 'status'\n\nUsage: bob gkeep [COMMAND]\n\nFor more information, try '--help'.\n" >&2
+      exit 2
+    fi
+    if [[ "${FAKE_BOB_GKEEP_STATUS_FAIL:-}" == "1" ]]; then
+      printf 'fake gkeep status failed\n' >&2
+      exit 1
+    fi
+    gkeep_fixture="${FAKE_BOB_GKEEP_STATUS_FIXTURE:-keep-status-fresh.json}"
+    if [[ "${gkeep_fixture}" == */* ]]; then
+      cat "${gkeep_fixture}"
+    else
+      cat "${fixtures_dir}/${gkeep_fixture}"
+    fi
+    ;;
   *)
     printf 'unknown fake command: %s\n' "${command}" >&2
     exit 64

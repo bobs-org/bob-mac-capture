@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "ok": false,
+  "error": {
+    "kind": "internal",
+    "message": "boom",
+    "hint": null
+  }
+}

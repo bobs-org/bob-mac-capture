@@ -95,6 +95,14 @@ public final class BobProcessClient: @unchecked Sendable {
     /// `completionBackgroundLane` so the two never kill each other.
     public static let completionLane = "completion"
     public static let completionBackgroundLane = "completion-background"
+    /// Independent `gkeep-status` lane for the Keep mark. It never
+    /// shares a lane with or delays the agenda, walks, or capture
+    /// lanes, and it is non-cancelling.
+    public static let keepStatusLane = "gkeep-status"
+    /// Timeout for the Keep lane: bob's never-prompting token read
+    /// (10 s) plus the 30 s snapshot deadline, with slack. The
+    /// default 20 s would kill legitimate checks.
+    public static let keepStatusTimeout: TimeInterval = 60
 
     private let executablePath: String
     private let environment: [String: String]
@@ -1246,6 +1254,101 @@ public final class BobProcessClient: @unchecked Sendable {
             return false
         }
         return stderr.contains("walks")
+    }
+
+    /// Keep status from `bob gkeep status -f json` on its own
+    /// `gkeep-status` lane, so it never cancels or delays the agenda,
+    /// walks, or capture lanes. It is non-cancelling: a `-r` check that
+    /// gets SIGTERMed mid-snapshot would spend a check and record
+    /// nothing. Byte-identical stdout is a no-op: when `previous`
+    /// matches the fresh output bytes, nothing is decoded and
+    /// `.unchanged` is returned. An older bob without `gkeep status`
+    /// fails with clap's unrecognized-subcommand error, which maps to
+    /// `BobClientError.unsupportedCommand`. An error document
+    /// (`ok: false`, exit 2) decodes as a typed bob error.
+    public func keepStatus(refresh: Bool = false, previous: Data? = nil) async throws
+        -> KeepStatusFetch
+    {
+        var arguments = ["gkeep", "status", "-f", "json"]
+        if refresh {
+            arguments.append("-r")
+        }
+        let result = try await run(
+            arguments: arguments,
+            lane: Self.keepStatusLane,
+            cancelsPreviousInLane: false,
+            timeout: Self.keepStatusTimeout
+        )
+        let command = [executablePath] + arguments
+        let stderr = boundedProcessText(result.stderr)
+
+        if result.exitStatus != 0 {
+            if Self.isUnsupportedKeepStatusFailure(
+                exitStatus: result.exitStatus, stderr: stderr)
+            {
+                throw BobClientError.unsupportedCommand("gkeep status")
+            }
+            throw BobClientError.processFailed(
+                command: command,
+                exitStatus: result.exitStatus,
+                stderr: stderr
+            )
+        }
+
+        let bytes = Data(result.stdout.utf8)
+        if let previous, previous == bytes {
+            return .unchanged
+        }
+
+        let trimmedStdout = result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedStdout.isEmpty else {
+            throw BobClientError.emptyStdout(
+                command: command,
+                exitStatus: result.exitStatus,
+                stderr: stderr
+            )
+        }
+
+        do {
+            let snapshot = try decoder.decode(
+                KeepStatusSnapshot.self,
+                from: Data(trimmedStdout.utf8)
+            )
+            guard snapshot.schemaVersion == 1 else {
+                throw BobClientError.schemaMismatch(
+                    command: command,
+                    expected: 1,
+                    actual: snapshot.schemaVersion
+                )
+            }
+            guard snapshot.ok else {
+                throw BobClientError.processFailed(
+                    command: command,
+                    exitStatus: result.exitStatus,
+                    stderr: stderr
+                )
+            }
+            return .changed(snapshot: snapshot, bytes: bytes)
+        } catch let error as BobClientError {
+            throw error
+        } catch {
+            throw BobClientError.malformedJSON(
+                command: command,
+                exitStatus: result.exitStatus,
+                stderr: stderr,
+                reason: error.localizedDescription
+            )
+        }
+    }
+
+    static func isUnsupportedKeepStatusFailure(exitStatus: Int32, stderr: String) -> Bool {
+        guard exitStatus == 2 else {
+            return false
+        }
+        guard stderr.contains("unrecognized subcommand") else {
+            return false
+        }
+        return stderr.contains("gkeep") || stderr.contains("status")
     }
 
     static func isUnsupportedSnoozeWakeFailure(

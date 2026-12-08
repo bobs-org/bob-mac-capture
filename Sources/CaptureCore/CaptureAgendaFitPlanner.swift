@@ -548,6 +548,7 @@ public enum CaptureAgendaFitPlanner {
             sessionOffClock: base.sessionOffClock,
             hintDimmed: base.hintDimmed,
             walkMarks: base.walkMarks,
+            keepMark: base.keepMark,
             req: base.req,
             snoozed: base.snoozed,
             woke: base.woke
