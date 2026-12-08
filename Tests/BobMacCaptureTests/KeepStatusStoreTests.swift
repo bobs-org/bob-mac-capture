@@ -156,7 +156,7 @@ final class KeepStatusStoreTests: XCTestCase {
         clock.advance(1)
         store.panelVisibilityDidChange(true)
         await waitUntil {
-            self.recordedInvocations(recordURL).count == 2 && store.status == .unconfigured
+            self.recordedInvocations(recordURL).count == 2 && store.status == .ready
         }
         XCTAssertEqual(recordedInvocations(recordURL)[1], "argv=gkeep status -f json -r")
         store.panelVisibilityDidChange(false)

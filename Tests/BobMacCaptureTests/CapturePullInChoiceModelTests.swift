@@ -562,6 +562,32 @@ final class CapturePullInChoiceModelTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(seeds.first), try XCTUnwrap(seeds.dropFirst().first))
     }
 
+    func testConfirmPullInChoiceAndCopyWithoutCapabilityKeepsChoice() async throws {
+        let record = temporaryRecordURL()
+        let model = makeModel(record: record, stdout: successResponse())
+        model.plainDraft = "complete task"
+        model.preview()
+        try await waitUntil { !model.isPreviewing }
+        model.installCompatibleCaptureGrammarForTests()
+        model.submit(openAfterCapture: false)
+        XCTAssertTrue(model.pullInChoiceVisible)
+        let callsBefore = try recordText(record)
+
+        var opened = 0
+        model.noteOpener = { _, completion in
+            opened += 1
+            completion(nil)
+        }
+        model.panelDismisser = {}
+        let controller = CapturePanelController(model: model)
+        XCTAssertTrue(controller.perform(.confirmPullInChoiceAndCopy))
+
+        XCTAssertTrue(model.pullInChoiceVisible)
+        XCTAssertEqual(model.errorMessage, "Update bob to copy task text with ⌘⇧↩")
+        XCTAssertEqual(try recordText(record), callsBefore)
+        XCTAssertEqual(opened, 0)
+    }
+
     func testControlReturnWithEmptySelectionDoesNotStickOpenIntent() async throws {
         let record = temporaryRecordURL()
         let model = makeModel(record: record, stdout: successResponse())
