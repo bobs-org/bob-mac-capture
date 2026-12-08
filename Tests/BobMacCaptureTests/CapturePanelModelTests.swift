@@ -139,6 +139,88 @@ final class CapturePanelModelTests: XCTestCase {
         XCTAssertEqual(dismissCount, 1)
     }
 
+    func testBobCopyRefusalsKeepDraftAndLeaveClipboardUntouched() async throws {
+        for code in [
+            "copy_needs_task",
+            "copy_needs_block_id",
+            "copy_template_unset",
+            "copy_template_invalid",
+        ] {
+            let record = temporaryURL()
+            let refusal = try encodeJSON([
+                "ok": false,
+                "code": code,
+                "error": "Bob refused copy with \(code)",
+            ])
+            let model = CapturePanelModel()
+            model.processClient = BobProcessClient(
+                executablePath: try fakeBobPath(),
+                environment: [
+                    "HOME": "/tmp",
+                    "PATH": "/usr/bin:/bin",
+                    "FAKE_BOB_RECORD_PATH": record.path,
+                    "FAKE_BOB_CAPTURE_DRY_RUN_STDOUT": try copyCapabilityPreviewJSON(),
+                    "FAKE_BOB_CAPTURE_WRITE_STDOUT": refusal,
+                    "FAKE_BOB_CAPTURE_WRITE_EXIT": "1",
+                ]
+            )
+            model.plainDraft = "Task"
+            var writes: [String] = []
+            model.copyTextPasteboardChangeCount = { 0 }
+            model.copyTextPasteboardWrite = { text in
+                writes.append(text)
+                return true
+            }
+            model.copyTextSleep = { _ in await Task.yield() }
+            model.preview()
+            await waitUntil { !model.isPreviewing }
+            model.installCompatibleCaptureGrammarForTests()
+
+            model.submit(openAfterCapture: false, copyTaskText: true)
+            await waitUntil { !model.isSubmitting }
+
+            XCTAssertEqual(model.plainDraft, "Task", code)
+            XCTAssertEqual(model.errorMessage, "Bob refused copy with \(code)", code)
+            XCTAssertEqual(writes, [], code)
+            XCTAssertTrue(recordLog(record).contains("--copy-text"), code)
+        }
+    }
+
+    func testCopyProcessFailureKeepsDraftAndLeavesClipboardUntouched() async throws {
+        let record = temporaryURL()
+        let model = CapturePanelModel()
+        model.processClient = BobProcessClient(
+            executablePath: try fakeBobPath(),
+            environment: [
+                "HOME": "/tmp",
+                "PATH": "/usr/bin:/bin",
+                "FAKE_BOB_RECORD_PATH": record.path,
+                "FAKE_BOB_CAPTURE_DRY_RUN_STDOUT": try copyCapabilityPreviewJSON(),
+                "FAKE_BOB_CAPTURE_WRITE_STDOUT": "not JSON",
+                "FAKE_BOB_CAPTURE_WRITE_EXIT": "2",
+            ]
+        )
+        model.plainDraft = "Task"
+        var writes: [String] = []
+        model.copyTextPasteboardChangeCount = { 0 }
+        model.copyTextPasteboardWrite = { text in
+            writes.append(text)
+            return true
+        }
+        model.copyTextSleep = { _ in await Task.yield() }
+        model.preview()
+        await waitUntil { !model.isPreviewing }
+        model.installCompatibleCaptureGrammarForTests()
+
+        model.submit(openAfterCapture: false, copyTaskText: true)
+        await waitUntil { !model.isSubmitting }
+
+        XCTAssertEqual(model.plainDraft, "Task")
+        XCTAssertNotNil(model.errorMessage)
+        XCTAssertEqual(writes, [])
+        XCTAssertTrue(recordLog(record).contains("--copy-text"))
+    }
+
     func testGapNoteOfferKeepsCapturePanelOpenUntilSkipped() async throws {
         let model = CapturePanelModel()
         model.processClient = BobProcessClient(
@@ -322,14 +404,24 @@ final class CapturePanelModelTests: XCTestCase {
     }
 
     func testSubmitAndOpenOpensObsidianURLBuiltFromReturnedTarget() async throws {
+        let record = temporaryURL()
         let model = CapturePanelModel()
         model.processClient = BobProcessClient(
             executablePath: try fakeBobPath(),
-            environment: ["HOME": "/tmp", "PATH": "/usr/bin:/bin"]
+            environment: [
+                "HOME": "/tmp",
+                "PATH": "/usr/bin:/bin",
+                "FAKE_BOB_RECORD_PATH": record.path,
+            ]
         )
         model.plainDraft = "Call bank @Cash"
         var openedURL: URL?
         var openCalls = 0
+        var writes: [String] = []
+        model.copyTextPasteboardWrite = { text in
+            writes.append(text)
+            return true
+        }
         model.noteOpener = { url, completion in
             openCalls += 1
             openedURL = url
@@ -348,6 +440,8 @@ final class CapturePanelModelTests: XCTestCase {
             "/tmp/bob/cash.md"
         )
         XCTAssertEqual(openCalls, 1)
+        XCTAssertFalse(recordLog(record).contains("--copy-text"))
+        XCTAssertEqual(writes, [])
     }
 
     func testSuccessfulSubmitAndOpenDismissesPanelExactlyOnceAndOpensTarget() async throws {
@@ -8948,6 +9042,28 @@ final class CapturePanelModelTests: XCTestCase {
         return packageRoot
             .appendingPathComponent("Tests/Fixtures/fake-bob")
             .path
+    }
+
+    private func temporaryURL() -> URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    }
+
+    private func copyCapabilityPreviewJSON() throws -> String {
+        let fixtures = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Fixtures", isDirectory: true)
+        let fixtureURL = fixtures.appendingPathComponent("capture-copy-text-supported.json")
+        let data = try Data(contentsOf: fixtureURL)
+        var payload = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        payload["dry_run"] = true
+        payload["copy_text"] = ["supported": true]
+        return try encodeJSON(payload)
+    }
+
+    private func encodeJSON(_ payload: [String: Any]) throws -> String {
+        let data = try JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys])
+        return try XCTUnwrap(String(data: data, encoding: .utf8))
     }
 
     private func closeSuccessFixture(_ name: String) throws -> CaptureCommandSuccess {

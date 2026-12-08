@@ -40,6 +40,67 @@ final class CaptureInboxRouteChoiceModelTests: XCTestCase {
         XCTAssertTrue(model.statusText.contains("moved to health"))
     }
 
+    func testCopyIntentSurvivesInboxRouteRefusalAndReturnRetry() async throws {
+        let record = temporaryURL()
+        let responseFile = temporaryURL()
+        try write(fixture("inbox-route-refused.json"), to: responseFile)
+        let preview = try addingCopyCapability(to: fixture("inbox-route-preview-one.json"))
+        let model = makeModel(
+            record: record,
+            responseFile: responseFile,
+            dryRunResponse: preview
+        )
+        model.plainDraft = "@mac_inbox:route-task"
+        var writes: [String] = []
+        var openCount = 0
+        model.copyTextPasteboardChangeCount = { 0 }
+        model.copyTextPasteboardWrite = { text in
+            writes.append(text)
+            return true
+        }
+        model.copyTextSleep = { _ in await Task.yield() }
+        model.noteOpener = { _, completion in
+            openCount += 1
+            completion(nil)
+        }
+        model.preview()
+        try await waitUntil { !model.isPreviewing }
+        model.installCompatibleCaptureGrammarForTests()
+        XCTAssertTrue(model.processClient?.copyTextCapabilityKnown == true)
+
+        model.submit(openAfterCapture: false, copyTaskText: true)
+        XCTAssertTrue(model.inboxRouteChoiceVisible)
+        model.selectInboxRouteDestination("health.md")
+        model.confirmInboxRouteChoice()
+        try await waitUntil { !model.isSubmitting }
+
+        XCTAssertTrue(model.inboxRouteChoiceVisible)
+        XCTAssertNotNil(model.inboxRouteChoice?.refusalMessage)
+        XCTAssertEqual(model.plainDraft, "@mac_inbox:route-task")
+        XCTAssertEqual(writes, [])
+
+        let success = try addingCopyResult(
+            to: fixture("inbox-route-moved.json"),
+            text: "the ^route-task task in the health.md file",
+            path: "health.md",
+            blockID: "route-task"
+        )
+        try write(success, to: responseFile)
+        model.confirmInboxRouteChoice()
+        try await waitUntil { !model.isSubmitting }
+
+        let calls = try recordText(record)
+        let submit = try XCTUnwrap(captureBlocks(calls).last)
+        let copyFlag = try XCTUnwrap(submit.range(of: "--copy-text"))
+        let separator = try XCTUnwrap(submit.range(of: " -- "))
+        XCTAssertLessThan(copyFlag.lowerBound, separator.lowerBound, submit)
+        XCTAssertTrue(
+            submit.contains("--inbox-route mac_inbox.md#^route-task=health.md"), submit)
+        XCTAssertEqual(writes, ["the ^route-task task in the health.md file"])
+        XCTAssertEqual(openCount, 0)
+        XCTAssertEqual(model.plainDraft, "")
+    }
+
     func testMultipleCandidatesAreAnsweredOneAtATimeInBobOrder() async throws {
         let record = temporaryURL()
         let responseFile = temporaryURL()
@@ -405,6 +466,44 @@ final class CaptureInboxRouteChoiceModelTests: XCTestCase {
             .deletingLastPathComponent()
             .appendingPathComponent("Fixtures/\(name)")
         return try String(contentsOf: url, encoding: .utf8)
+    }
+
+    private func addingCopyCapability(to json: String) throws -> String {
+        var payload = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]
+        )
+        payload["dry_run"] = true
+        payload["copy_text"] = ["supported": true]
+        return try encodeJSON(payload)
+    }
+
+    private func addingCopyResult(
+        to json: String,
+        text: String,
+        path: String,
+        blockID: String
+    ) throws -> String {
+        var payload = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]
+        )
+        payload["copy_text"] = [
+            "supported": true,
+            "template": "the ^{block_id} task in the {path} file",
+            "texts": [
+                [
+                    "item": 0,
+                    "text": text,
+                    "relative_path": path,
+                    "block_id": blockID,
+                ]
+            ],
+        ]
+        return try encodeJSON(payload)
+    }
+
+    private func encodeJSON(_ payload: [String: Any]) throws -> String {
+        let data = try JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys])
+        return try XCTUnwrap(String(data: data, encoding: .utf8))
     }
 
     private func write(_ text: String, to url: URL) throws {

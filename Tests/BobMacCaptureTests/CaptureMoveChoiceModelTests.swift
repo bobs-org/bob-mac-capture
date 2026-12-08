@@ -33,6 +33,87 @@ final class CaptureMoveChoiceModelTests: XCTestCase {
         XCTAssertEqual(try callCount(record), 2)
     }
 
+    func testCopyIntentSurvivesMoveChoiceAndOrdinaryReturnConfirmation() async throws {
+        let previewJSON = try addingCopyCapability(to: fixture("move-choice-mq5.json"))
+        let successJSON = try fixture("capture-copy-text-supported.json")
+        let (model, record) = makeModel(extra: [
+            "FAKE_BOB_MOVE_CHOICE": "0",
+            "FAKE_BOB_CAPTURE_DRY_RUN_STDOUT": previewJSON,
+            "FAKE_BOB_CAPTURE_WRITE_STDOUT": successJSON,
+        ])
+        try await preview(model)
+        XCTAssertTrue(model.processClient?.copyTextCapabilityKnown == true)
+
+        var writes: [String] = []
+        var openCount = 0
+        model.copyTextPasteboardChangeCount = { 0 }
+        model.copyTextPasteboardWrite = { text in
+            writes.append(text)
+            return true
+        }
+        model.copyTextSleep = { _ in await Task.yield() }
+        model.noteOpener = { _, completion in
+            openCount += 1
+            completion(nil)
+        }
+        model.submit(openAfterCapture: false, copyTaskText: true)
+        XCTAssertTrue(model.moveChoiceVisible)
+        model.setMoveChoiceAnswer(.move)
+        let selection = try XCTUnwrap(model.moveChoice?.selection)
+
+        // The card's ordinary Return confirms the selected move and keeps copy intent.
+        model.confirmMoveChoice()
+        try await waitUntil { !model.isSubmitting }
+
+        let submit = try XCTUnwrap(captureBlocks(try calls(record)).last)
+        let copyFlag = try XCTUnwrap(submit.range(of: "--copy-text"))
+        let separator = try XCTUnwrap(submit.range(of: " -- "))
+        XCTAssertLessThan(copyFlag.lowerBound, separator.lowerBound, submit)
+        XCTAssertTrue(submit.contains("--move-in \(selection)"), submit)
+        XCTAssertEqual(writes, ["the ^first task in the ~/bob/day.md file"])
+        XCTAssertEqual(openCount, 0)
+    }
+
+    func testEscapeAndDraftEditClearCopyIntentBeforeOrdinarySubmit() async throws {
+        let previewJSON = try addingCopyCapability(to: fixture("move-choice-mq5.json"))
+        let successJSON = try copyCapabilityOnlySuccess(
+            from: fixture("capture-copy-text-supported.json")
+        )
+        let (model, record) = makeModel(extra: [
+            "FAKE_BOB_MOVE_CHOICE": "0",
+            "FAKE_BOB_CAPTURE_DRY_RUN_STDOUT": previewJSON,
+            "FAKE_BOB_CAPTURE_WRITE_STDOUT": successJSON,
+        ])
+        try await preview(model)
+        var writes: [String] = []
+        model.copyTextPasteboardChangeCount = { 0 }
+        model.copyTextPasteboardWrite = { text in
+            writes.append(text)
+            return true
+        }
+        model.copyTextSleep = { _ in await Task.yield() }
+        model.submit(openAfterCapture: false, copyTaskText: true)
+        model.setMoveChoiceAnswer(.move)
+        model.cancelMoveChoice()
+
+        let editedDraft = draft.replacingOccurrences(of: "packet", with: "packets")
+        model.plainDraft = editedDraft
+        model.preview()
+        try await waitUntil { !model.isPreviewing }
+        model.installCompatibleCaptureGrammarForTests()
+        model.submit(openAfterCapture: false)
+
+        let idless = try XCTUnwrap(model.moveChoice?.slot?.rows.first { $0.mint != nil })
+        XCTAssertEqual(model.moveChoice?.answers[idless.key], .move)
+        model.confirmMoveChoice()
+        try await waitUntil { !model.isSubmitting }
+
+        let submit = try XCTUnwrap(captureBlocks(try calls(record)).last)
+        XCTAssertTrue(submit.contains("--move-in"), submit)
+        XCTAssertFalse(submit.contains("--copy-text"), submit)
+        XCTAssertEqual(writes, [])
+    }
+
     func testZeroMarksIsInertAndShiftReturnSendsExplicitNone() async throws {
         let (model, record) = makeModel()
         try await preview(model)
@@ -272,6 +353,41 @@ final class CaptureMoveChoiceModelTests: XCTestCase {
 
     private func calls(_ record: URL) throws -> String {
         try String(contentsOf: record, encoding: .utf8)
+    }
+
+    private func captureBlocks(_ record: String) -> [String] {
+        record.components(separatedBy: "argv=")
+            .dropFirst()
+            .filter { $0.hasPrefix("capture ") }
+    }
+
+    private func fixture(_ name: String) throws -> String {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/\(name)")
+        return try String(contentsOf: url, encoding: .utf8)
+    }
+
+    private func addingCopyCapability(to json: String) throws -> String {
+        var payload = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]
+        )
+        payload["copy_text"] = ["supported": true]
+        return try encodeJSON(payload)
+    }
+
+    private func copyCapabilityOnlySuccess(from json: String) throws -> String {
+        var payload = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]
+        )
+        payload["copy_text"] = ["supported": true]
+        return try encodeJSON(payload)
+    }
+
+    private func encodeJSON(_ payload: [String: Any]) throws -> String {
+        let data = try JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys])
+        return try XCTUnwrap(String(data: data, encoding: .utf8))
     }
 
     private func callCount(_ record: URL) throws -> Int {
