@@ -1451,6 +1451,9 @@ final class CapturePanelModel: ObservableObject {
     private let similarTasksSettleNanoseconds: UInt64
     private let gmailPeekSettleNanoseconds: UInt64
     private var analysisTask: Task<Void, Never>?
+    /// Identity of the live analysis loop. A cancelled worker must not nil a
+    /// replacement handle or take that replacement's pending request.
+    private var analysisWorkerToken: UInt64 = 0
     /// Newest draft waiting for the analysis loop. Latest-wins keeps only this
     /// request while a parse is in flight; the loop never SIGTERMs merely
     /// because a newer draft arrived.
@@ -23693,13 +23696,24 @@ final class CapturePanelModel: ObservableObject {
         guard analysisTask == nil, pendingAnalysis != nil else {
             return
         }
+        analysisWorkerToken &+= 1
+        let workerToken = analysisWorkerToken
         analysisTask = Task { [weak self] in
             var skipDebounce = false
             while !Task.isCancelled {
                 let request: PendingAnalysisRequest? = await MainActor.run {
-                    self?.takePendingAnalysis()
+                    guard let self, !Task.isCancelled else {
+                        return nil
+                    }
+                    return self.takePendingAnalysis()
                 }
                 guard let request else {
+                    break
+                }
+                if Task.isCancelled {
+                    await MainActor.run {
+                        self?.restorePendingAnalysis(request)
+                    }
                     break
                 }
                 let processClient = request.processClient
@@ -24023,11 +24037,15 @@ final class CapturePanelModel: ObservableObject {
                     }
                 }
             }
-            let cancelled = Task.isCancelled
             await MainActor.run {
-                self?.analysisTask = nil
-                if !cancelled, self?.pendingAnalysis != nil {
-                    self?.startQueuedAnalysisIfIdle()
+                guard let self else {
+                    return
+                }
+                if self.analysisWorkerToken == workerToken {
+                    self.analysisTask = nil
+                }
+                if self.pendingAnalysis != nil {
+                    self.startQueuedAnalysisIfIdle()
                 }
             }
         }
@@ -24037,6 +24055,13 @@ final class CapturePanelModel: ObservableObject {
         let next = pendingAnalysis
         pendingAnalysis = nil
         return next
+    }
+
+    private func restorePendingAnalysis(_ request: PendingAnalysisRequest) {
+        if let current = pendingAnalysis, current.generation >= request.generation {
+            return
+        }
+        pendingAnalysis = request
     }
 
     @discardableResult
@@ -26851,6 +26876,7 @@ final class CapturePanelModel: ObservableObject {
 
     private func invalidateAnalysis() {
         analysisGeneration &+= 1
+        analysisWorkerToken &+= 1
         presentationWorkerRevision &+= 1
         let workerRevision = presentationWorkerRevision
         Task { [presentationWorker] in
