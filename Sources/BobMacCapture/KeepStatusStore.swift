@@ -322,7 +322,7 @@ public final class KeepStatusStore: ObservableObject {
             lastReadAt = now()
             lastRefreshedAt = lastReadAt
             if let lastGoodSnapshot {
-                status = makeStatus(for: lastGoodSnapshot)
+                publish(lastGoodSnapshot)
             }
         case .changed(let fetched, let bytes):
             state.lastBytes = bytes
