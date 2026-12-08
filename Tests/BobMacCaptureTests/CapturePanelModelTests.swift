@@ -84,6 +84,61 @@ final class CapturePanelModelTests: XCTestCase {
         XCTAssertEqual(model.plainDraft, "")
     }
 
+    func testCopySubmitRequiresPositiveBobCapabilityAndKeepsDraft() throws {
+        let model = CapturePanelModel()
+        model.processClient = BobProcessClient(
+            executablePath: try fakeBobPath(),
+            environment: ["HOME": "/tmp", "PATH": "/usr/bin:/bin"]
+        )
+        model.plainDraft = "Task"
+
+        model.submit(openAfterCapture: false, copyTaskText: true)
+
+        XCTAssertEqual(model.plainDraft, "Task")
+        XCTAssertEqual(model.errorMessage, "Update bob to copy task text with ⌘⇧↩")
+        XCTAssertFalse(model.isSubmitting)
+    }
+
+    func testCopySubmitUsesBobTextWithoutOpeningNotes() async throws {
+        let model = CapturePanelModel()
+        model.processClient = BobProcessClient(
+            executablePath: try fakeBobPath(),
+            environment: [
+                "HOME": "/tmp",
+                "PATH": "/usr/bin:/bin",
+                "FAKE_BOB_CAPTURE_TEMPLATE_FIXTURE": "capture-copy-text-supported.json",
+            ]
+        )
+        model.plainDraft = "Task"
+        var writes: [String] = []
+        var openCount = 0
+        var dismissCount = 0
+        model.copyTextPasteboardChangeCount = { 1 }
+        model.copyTextPasteboardWrite = { text in
+            writes.append(text)
+            return true
+        }
+        model.copyTextSleep = { _ in await Task.yield() }
+        model.noteOpener = { _, completion in
+            openCount += 1
+            completion(nil)
+        }
+        model.panelDismisser = { dismissCount += 1 }
+        model.installCompatibleCaptureGrammarForTests()
+        model.preview()
+        try await waitUntil { !model.isPreviewing }
+        XCTAssertTrue(model.processClient?.copyTextCapabilityKnown == true)
+
+        model.submit(openAfterCapture: true, copyTaskText: true)
+        try await waitUntil { !model.isSubmitting }
+
+        XCTAssertEqual(model.plainDraft, "")
+        XCTAssertEqual(writes, ["the ^first task in the ~/bob/day.md file"])
+        XCTAssertEqual(model.statusText, "Copied the ^first task in the ~/bob/day.md file")
+        XCTAssertEqual(openCount, 0)
+        XCTAssertEqual(dismissCount, 1)
+    }
+
     func testGapNoteOfferKeepsCapturePanelOpenUntilSkipped() async throws {
         let model = CapturePanelModel()
         model.processClient = BobProcessClient(

@@ -190,6 +190,11 @@ render neutrally.
   keep) plus the hidden `--require-inbox-route-choice` guard; without it the app
   captures without asking.
 
+## Copy task text
+
+`capture --copy-text` requires same-executable `copy_text.supported` proof; see
+[Copy task text](copy-task-text.md) for details.
+
 Grammar 12 adds past-work `x=` recording (`pomodoro_past` mode, spans,
   summaries, windows, trims, warnings), decoded tolerantly with no synthesized
   top-level close.
@@ -198,19 +203,16 @@ Grammar 14 segment suffixes precede `!` / `=`: `~` tail, `~N` / `~N+`
 segment start/end, `~~` head. Bob returns spans, candidates, resolved segment/pin,
 and cuts. Segment-ending `-` rewrites to `~`; stale-window guards refresh previews.
 
-The app never uses a login shell to find `bob`; a Settings override must be an
-absolute path (see [Install](install.md#requirements)).
+Settings overrides must be absolute; the app resolves `bob` without a login shell
+(see [Install](install.md#requirements)).
 
 ## Move-choice submission
 
-`move_choice.supported` gates `--move-in KEY,:KEY|none`, sent before `--pull-in`.
-[Move-card protocol](task-pickers.md#move-card-protocol) documents slots, refusals,
-answer chaining, and optional decoding.
+`move_choice.supported` gates `--move-in` before `--pull-in`; see [Move-card protocol](task-pickers.md#move-card-protocol).
 
 ## Mail-close submission
 
-Dry-run JSON may carry `mail_close`; `Y` resubmits with `--mail-close`. Older
-  Bob omits it.
+Dry-run `mail_close` enables `Y` → `--mail-close`; older Bob omits it.
 
 ## Successor verdict and jump submission
 

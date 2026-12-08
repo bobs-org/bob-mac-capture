@@ -138,6 +138,9 @@ public final class BobProcessClient: @unchecked Sendable {
     /// Requirement-card support is learned only from Bob's positive
     /// `pull_in.reqs.supported` response and remains scoped to that executable.
     private var requirementChoiceCapabilityIdentities: Set<String> = []
+    /// Copy-text support is learned from a successful capture response and
+    /// remains scoped to the executable that returned it.
+    private var copyTextCapabilityIdentities: Set<String> = []
 
     public init(
         executablePath: String,
@@ -203,6 +206,14 @@ public final class BobProcessClient: @unchecked Sendable {
     public var inboxRouteCapabilityKnown: Bool {
         stateQueue.sync {
             inboxRouteCapabilityIdentities.contains(identityToken)
+        }
+    }
+
+    /// Whether this executable positively advertised `copy_text.supported`.
+    public var copyTextCapabilityKnown: Bool {
+        let identity = identityToken
+        return stateQueue.sync {
+            copyTextCapabilityIdentities.contains(identity)
         }
     }
 
@@ -2000,9 +2011,18 @@ public final class BobProcessClient: @unchecked Sendable {
         templateOrigin: String? = nil,
         expectPastWindows: String? = nil,
         expectClipSHA256: String? = nil,
-        mailCloseDigest: String? = nil
+        mailCloseDigest: String? = nil,
+        copyTaskText: Bool = false
     ) async throws -> CaptureCommandResponse {
         let requestIdentity = identityToken
+        if copyTaskText,
+            !stateQueue.sync(execute: {
+                copyTextCapabilityIdentities.contains(requestIdentity)
+            })
+        {
+            throw BobClientError.unsupportedOption(
+                "--copy-text (Update bob to copy task text with ⌘⇧↩)")
+        }
         let reqSubmission = requirementSubmission ?? CaptureRequirementSubmission()
         let hasRequirementChoices = !reqSubmission.isEmpty
         let hasRequirementMetOrDrop = reqSubmission.verdicts.contains { verdict in
@@ -2204,6 +2224,9 @@ public final class BobProcessClient: @unchecked Sendable {
         }
         if maySendTemplateOrigin, let templateOrigin, !templateOrigin.isEmpty {
             arguments += ["--template-origin", templateOrigin]
+        }
+        if copyTaskText {
+            arguments.append("--copy-text")
         }
         arguments.append("--")
         arguments.append(draft)
@@ -2780,8 +2803,14 @@ public final class BobProcessClient: @unchecked Sendable {
                     return failure.pullIn?.reqs?.supported == true
                 }
             }()
+            let copyTextAdvertised: Bool = {
+                guard case .success(let success) = response else {
+                    return false
+                }
+                return success.copyText?.supported == true
+            }()
             if requestedIdentity == identityToken,
-                inboxRouteAdvertised || requirementChoiceAdvertised
+                inboxRouteAdvertised || requirementChoiceAdvertised || copyTextAdvertised
             {
                 stateQueue.sync {
                     if inboxRouteAdvertised {
@@ -2789,6 +2818,9 @@ public final class BobProcessClient: @unchecked Sendable {
                     }
                     if requirementChoiceAdvertised {
                         _ = requirementChoiceCapabilityIdentities.insert(requestedIdentity)
+                    }
+                    if copyTextAdvertised {
+                        _ = copyTextCapabilityIdentities.insert(requestedIdentity)
                     }
                 }
             }

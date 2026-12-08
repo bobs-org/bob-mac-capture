@@ -6,6 +6,8 @@
   path: permissions.md
 - title: Capture panel
   path: capture-panel.md
+- title: Copy task text
+  path: copy-task-text.md
 - title: Pickers
   path: pickers.md
 - title: Task pickers

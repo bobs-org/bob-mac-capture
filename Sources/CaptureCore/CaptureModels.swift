@@ -4193,6 +4193,91 @@ public enum CaptureCommandResponse: Equatable, Decodable {
     }
 }
 
+/// Positive copy-text capability and Bob-rendered strings returned by
+/// `bob capture --copy-text`. Older Bob builds omit the whole object.
+public struct CaptureCopyText: Codable, Equatable, Sendable {
+    public let supported: Bool
+    public let template: String?
+    public let texts: [CaptureCopyTextEntry]
+
+    public init(
+        supported: Bool,
+        template: String? = nil,
+        texts: [CaptureCopyTextEntry] = []
+    ) {
+        self.supported = supported
+        self.template = template
+        self.texts = texts
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        supported = (try? container.decode(Bool.self, forKey: .supported)) ?? false
+        template = (try? container.decodeIfPresent(String.self, forKey: .template)) ?? nil
+        texts = (try? container.decode([CaptureCopyTextEntry].self, forKey: .texts)) ?? []
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case supported
+        case template
+        case texts
+    }
+}
+
+/// One task's exact clipboard string, rendered by Bob using the configured
+/// capture template. `item` indexes the originating `captures[]` item.
+public struct CaptureCopyTextEntry: Codable, Equatable, Sendable {
+    public let item: Int
+    public let text: String
+    public let relativePath: String
+    public let blockID: String?
+
+    public init(item: Int, text: String, relativePath: String, blockID: String? = nil) {
+        self.item = item
+        self.text = text
+        self.relativePath = relativePath
+        self.blockID = blockID
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        item = (try? container.decode(Int.self, forKey: .item)) ?? 0
+        text = (try? container.decode(String.self, forKey: .text)) ?? ""
+        relativePath = (try? container.decode(String.self, forKey: .relativePath)) ?? ""
+        blockID = (try? container.decodeIfPresent(String.self, forKey: .blockID)) ?? nil
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case item
+        case text
+        case relativePath = "relative_path"
+        case blockID = "block_id"
+    }
+}
+
+/// Short status and notification copy for a successful copy-text capture.
+public struct CaptureCopyTextNotice: Equatable, Sendable {
+    public let statusText: String
+    public let notificationTitle: String
+    public let notificationBody: String?
+
+    public init(texts: [String]) {
+        if texts.isEmpty {
+            statusText = "Captured, but nothing was copied"
+            notificationTitle = statusText
+            notificationBody = nil
+        } else if texts.count == 1, let text = texts.first {
+            statusText = "Copied \(text)"
+            notificationTitle = "Copied task text"
+            notificationBody = text
+        } else {
+            statusText = "Copied \(texts.count) task texts"
+            notificationTitle = statusText
+            notificationBody = texts.joined(separator: "\n")
+        }
+    }
+}
+
 public struct PomodoroLinkEndpoint: Codable, Equatable, Sendable {
     public let line: Int
     public let name: String?
@@ -5925,6 +6010,9 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
     /// Hint for a Gap Note offer this build could not decode. Bob supplies
     /// the line; it is shown in the capture success notification.
     public let gapNoteFallbackLine: String?
+    /// Additive Bob-rendered clipboard payload. A successful preview from
+    /// this executable advertises support even when `texts` is empty.
+    public let copyText: CaptureCopyText?
 
     public init(
         ok: Bool,
@@ -6034,7 +6122,8 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         list: CaptureListContext? = nil,
         jump: CaptureJump? = nil,
         gapNote: CaptureGapNote? = nil,
-        gapNoteFallbackLine: String? = nil
+        gapNoteFallbackLine: String? = nil,
+        copyText: CaptureCopyText? = nil
     ) {
         self.ok = ok
         self.dryRun = dryRun
@@ -6144,6 +6233,7 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         self.jump = jump
         self.gapNote = gapNote
         self.gapNoteFallbackLine = gapNoteFallbackLine
+        self.copyText = copyText
     }
 
     public init(from decoder: Decoder) throws {
@@ -6433,6 +6523,7 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
                 fallback?.offer?.display?.hint
                 ?? "◦ Bob offered a Gap Note this Bob Mac Capture build can't read"
         }
+        copyText = (try? container.decodeIfPresent(CaptureCopyText.self, forKey: .copyText)) ?? nil
         if container.contains(.openNotes) {
             if try container.decodeNil(forKey: .openNotes) {
                 openNotes = []
@@ -6561,6 +6652,7 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         case jump
         case gapNote = "gap_note"
         case gapNoteFallbackLine = "gap_note_fallback_line"
+        case copyText = "copy_text"
     }
 
     private struct CaptureGapNoteFallbackHint: Decodable {

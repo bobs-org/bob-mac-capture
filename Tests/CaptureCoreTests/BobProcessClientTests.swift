@@ -3203,6 +3203,54 @@ final class BobProcessClientTests: XCTestCase {
         XCTAssertEqual(notes.context, "wikilink_note")
     }
 
+    func testCopyTextFlagRequiresPositiveCapabilityProof() async throws {
+        let recordURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let client = BobProcessClient(
+            executablePath: try fakeBobPath(),
+            environment: [
+                "HOME": "/tmp",
+                "PATH": "/usr/bin:/bin",
+                "FAKE_BOB_RECORD_PATH": recordURL.path,
+            ]
+        )
+
+        do {
+            _ = try await client.capture("task", copyTaskText: true)
+            XCTFail("Expected the copy-text capability gate to refuse an unproven flag")
+        } catch BobClientError.unsupportedOption(let option) {
+            XCTAssertTrue(option.contains("--copy-text"))
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: recordURL.path))
+    }
+
+    func testCopyTextFlagIsSentBeforeTheDraftOnlyAfterPreviewProof() async throws {
+        let recordURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let client = BobProcessClient(
+            executablePath: try fakeBobPath(),
+            environment: [
+                "HOME": "/tmp",
+                "PATH": "/usr/bin:/bin",
+                "FAKE_BOB_RECORD_PATH": recordURL.path,
+                "FAKE_BOB_CAPTURE_TEMPLATE_FIXTURE": "capture-copy-text-supported.json",
+            ]
+        )
+
+        _ = try await client.captureLivePreview("Task", priorityRollSeed: "fixed")
+        XCTAssertTrue(client.copyTextCapabilityKnown)
+        let response = try await client.capture(
+            "Task", copyTaskText: true, requireInboxRouteChoice: false)
+
+        guard case .success(let success) = response else {
+            return XCTFail("Expected Bob's copy-text success")
+        }
+        XCTAssertEqual(success.copyText?.texts.first?.text, "the ^first task in the ~/bob/day.md file")
+        let record = try String(contentsOf: recordURL)
+        XCTAssertTrue(record.contains("argv=capture --dry-run --no-clip --format json -- Task"))
+        XCTAssertTrue(record.contains("argv=capture --format json --copy-text -- Task"))
+    }
+
     private func fakeBobPath() throws -> String {
         let source = URL(fileURLWithPath: #filePath)
         let packageRoot = source

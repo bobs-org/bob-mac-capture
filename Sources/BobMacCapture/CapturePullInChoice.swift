@@ -644,6 +644,7 @@ struct CapturePullInChoiceState: Equatable {
     let draftSnapshot: String
     let processClientIdentity: String
     var openAfterCapture: Bool
+    var copyTaskText: Bool
     let priorityRollSeed: String
     let generation: UInt64
     let requestID: UUID?
@@ -666,6 +667,7 @@ struct CapturePullInChoiceState: Equatable {
         draftSnapshot: String,
         processClientIdentity: String,
         openAfterCapture: Bool,
+        copyTaskText: Bool = false,
         priorityRollSeed: String,
         generation: UInt64,
         requestID: UUID?,
@@ -682,6 +684,7 @@ struct CapturePullInChoiceState: Equatable {
         self.draftSnapshot = draftSnapshot
         self.processClientIdentity = processClientIdentity
         self.openAfterCapture = openAfterCapture
+        self.copyTaskText = copyTaskText
         self.priorityRollSeed = priorityRollSeed
         self.generation = generation
         self.requestID = requestID

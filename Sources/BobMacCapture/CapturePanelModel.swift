@@ -309,6 +309,14 @@ enum CaptureTaskLinkFollowUp: Equatable, Sendable {
     case start
     case submit
     case submitAndOpen
+    case submitAndCopy
+
+    var submits: Bool {
+        self == .submit || self == .submitAndOpen || self == .submitAndCopy
+    }
+
+    var opens: Bool { self == .submitAndOpen }
+    var copies: Bool { self == .submitAndCopy }
 }
 
 /// Why the Add block ID prompt is open.
@@ -702,6 +710,7 @@ private struct CaptureInboxRouteSubmitContext {
     let draft: String
     let clientIdentity: String
     var openAfterCapture: Bool
+    var copyTaskText: Bool = false
     let seed: String
     let generation: UInt64
     let requestID: UUID?
@@ -724,6 +733,7 @@ private struct CaptureInboxRouteSubmitContext {
 private struct CaptureMoveChoiceSubmitContext {
     let preview: CapturePullInPreviewSnapshot
     var openAfterCapture: Bool
+    var copyTaskText: Bool = false
     var needsPreview = false
     var jumpOffer: String? = nil
     var jumpCapabilityAdvertised = false
@@ -734,6 +744,7 @@ private struct CaptureMailCloseSubmitContext {
     let draft: String
     let clientIdentity: String
     var openAfterCapture: Bool
+    var copyTaskText: Bool = false
     let seed: String
 }
 
@@ -742,6 +753,7 @@ private struct PendingExplicitSubmitIntent: Equatable {
     let processClientIdentity: String
     let analysisGeneration: UInt64
     let openAfterCapture: Bool
+    let copyTaskText: Bool
     let caretGotoOnly: Bool
 }
 
@@ -788,6 +800,7 @@ private struct PendingRewriteSubmitIntent: Equatable {
     let processClientIdentity: String
     let rewriteGeneration: UInt64
     let openAfterCapture: Bool
+    let copyTaskText: Bool
 }
 
 /// One queued analysis. Latest-wins keeps only the newest of these while a
@@ -1396,6 +1409,16 @@ final class CapturePanelModel: ObservableObject {
         }
     }
     var notificationService: NotificationService?
+    private let copyTextSequence = CaptureCopyTextSequence()
+    var copyTextPasteboardChangeCount: () -> Int = { NSPasteboard.general.changeCount }
+    var copyTextPasteboardWrite: (String) -> Bool = { text in
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        return pasteboard.setString(text, forType: .string)
+    }
+    var copyTextSleep: (UInt64) async throws -> Void = {
+        try await Task.sleep(nanoseconds: $0)
+    }
     /// Optional notification seams for model tests; production leaves these
     /// nil and posts through `notificationService`.
     var captureSuccessNotifier: ((
@@ -1403,6 +1426,7 @@ final class CapturePanelModel: ObservableObject {
         CaptureGlobalDestination?,
         CaptureOpenPlan
     ) -> Void)?
+    var captureCopyTextNotifier: ((CaptureCopyTextNotice) -> Void)?
     var captureOpenFailureNotifier: ((String) -> Void)?
     /// Capture note dispatch. Production opens bob's single
     /// `obsidian://bob-open-notes` URL through an activating workspace call
@@ -5578,6 +5602,7 @@ final class CapturePanelModel: ObservableObject {
         guard !isApplyingProgrammaticDraft else {
             return
         }
+        copyTextSequence.cancel()
 
         let draft = plainDraft
         let typedCharacterCaretUTF8 = consumeTypedCharacterIntent(
@@ -6131,6 +6156,7 @@ final class CapturePanelModel: ObservableObject {
     /// continuation is tied to that exact draft, client, and analysis.
     private func submitAfterCurrentAnalysis(
         openAfterCapture: Bool,
+        copyTaskText: Bool = false,
         caretGotoOnly: Bool = false
     ) {
         cancelPendingExplicitSubmit()
@@ -6145,6 +6171,7 @@ final class CapturePanelModel: ObservableObject {
             processClientIdentity: processClient.identityToken,
             analysisGeneration: analysisGeneration,
             openAfterCapture: openAfterCapture,
+            copyTaskText: copyTaskText,
             caretGotoOnly: caretGotoOnly
         )
         pendingExplicitSubmitIntent = intent
@@ -6186,11 +6213,14 @@ final class CapturePanelModel: ObservableObject {
     /// A held Return is replayed after its buffered edits. Those edits can
     /// start a fresh parse and preview, so keep the explicit submit attached
     /// to that final draft until its analysis completes.
-    func submitAfterTypeAheadReplay(openAfterCapture: Bool) {
+    func submitAfterTypeAheadReplay(openAfterCapture: Bool, copyTaskText: Bool = false) {
         if analysisTask != nil || pendingAnalysis != nil {
-            submitAfterCurrentAnalysis(openAfterCapture: openAfterCapture)
+            submitAfterCurrentAnalysis(
+                openAfterCapture: openAfterCapture,
+                copyTaskText: copyTaskText
+            )
         } else {
-            submit(openAfterCapture: openAfterCapture)
+            submit(openAfterCapture: openAfterCapture, copyTaskText: copyTaskText)
         }
     }
 
@@ -6198,7 +6228,11 @@ final class CapturePanelModel: ObservableObject {
     /// If Bob replaces the typed dash with `~`, submission then waits for the
     /// analysis and preview of that rewritten draft. Editing or moving the
     /// caret cancels this continuation through the rewrite generation.
-    private func waitForRewriteBeforeSubmit(inputDraft: String, openAfterCapture: Bool) {
+    private func waitForRewriteBeforeSubmit(
+        inputDraft: String,
+        openAfterCapture: Bool,
+        copyTaskText: Bool = false
+    ) {
         guard let processClient else {
             return
         }
@@ -6207,7 +6241,8 @@ final class CapturePanelModel: ObservableObject {
             inputDraft: inputDraft,
             processClientIdentity: processClient.identityToken,
             rewriteGeneration: rewriteGeneration,
-            openAfterCapture: openAfterCapture
+            openAfterCapture: openAfterCapture,
+            copyTaskText: copyTaskText
         )
     }
 
@@ -6230,14 +6265,23 @@ final class CapturePanelModel: ObservableObject {
         }
         pendingRewriteSubmitIntent = nil
         completedDeferredRewriteDraft = nil
-        submit(openAfterCapture: intent.openAfterCapture)
+        submit(
+            openAfterCapture: intent.openAfterCapture,
+            copyTaskText: intent.copyTaskText
+        )
     }
 
-    private func continueSubmitAfterDeferredRewrite(openAfterCapture: Bool) {
+    private func continueSubmitAfterDeferredRewrite(
+        openAfterCapture: Bool,
+        copyTaskText: Bool = false
+    ) {
         if analysisTask != nil || pendingAnalysis != nil {
-            submitAfterCurrentAnalysis(openAfterCapture: openAfterCapture)
+            submitAfterCurrentAnalysis(
+                openAfterCapture: openAfterCapture,
+                copyTaskText: copyTaskText
+            )
         } else {
-            submit(openAfterCapture: openAfterCapture)
+            submit(openAfterCapture: openAfterCapture, copyTaskText: copyTaskText)
         }
     }
 
@@ -6276,7 +6320,10 @@ final class CapturePanelModel: ObservableObject {
             acceptCaretGoto()
             return
         }
-        submit(openAfterCapture: intent.openAfterCapture)
+        submit(
+            openAfterCapture: intent.openAfterCapture,
+            copyTaskText: intent.copyTaskText
+        )
     }
 
     private func cancelPendingExplicitSubmit() {
@@ -6285,7 +6332,8 @@ final class CapturePanelModel: ObservableObject {
         pendingExplicitSubmitIntent = nil
     }
 
-    func submit(openAfterCapture: Bool) {
+    func submit(openAfterCapture: Bool, copyTaskText: Bool = false) {
+        let shouldOpenAfterCapture = openAfterCapture && !copyTaskText
         disarmTypeLeadPeel()
         disarmTypeExpansion()
         cancelHeldTypeExpansionReturn()
@@ -6295,7 +6343,10 @@ final class CapturePanelModel: ObservableObject {
         guard !inlinePromptVisible, !isSubmitting, hasDraft else {
             return
         }
-        if caretGoto != nil {
+        guard !copyTaskText || requireCopyTextCapability() else {
+            return
+        }
+        if caretGoto != nil, !copyTaskText {
             acceptCaretGoto()
             return
         }
@@ -6304,7 +6355,8 @@ final class CapturePanelModel: ObservableObject {
             // instead of dropping it. Caret-goto still uses the bounded wait
             // inside `submitAfterCurrentAnalysis`.
             submitAfterCurrentAnalysis(
-                openAfterCapture: openAfterCapture,
+                openAfterCapture: shouldOpenAfterCapture,
+                copyTaskText: copyTaskText,
                 caretGotoOnly: false
             )
             return
@@ -6320,13 +6372,17 @@ final class CapturePanelModel: ObservableObject {
         if rewriteTask != nil, let deferredRewriteInputDraft {
             waitForRewriteBeforeSubmit(
                 inputDraft: deferredRewriteInputDraft,
-                openAfterCapture: openAfterCapture
+                openAfterCapture: shouldOpenAfterCapture,
+                copyTaskText: copyTaskText
             )
             return
         }
         if completedDeferredRewriteDraft == plainDraft {
             completedDeferredRewriteDraft = nil
-            continueSubmitAfterDeferredRewrite(openAfterCapture: openAfterCapture)
+            continueSubmitAfterDeferredRewrite(
+                openAfterCapture: shouldOpenAfterCapture,
+                copyTaskText: copyTaskText
+            )
             return
         }
         guard !isPreviewing else {
@@ -6391,10 +6447,20 @@ final class CapturePanelModel: ObservableObject {
         if let preview, preview.moveChoice?.supported == true,
             let slot = preview.moveChoice?.slots.first(where: { !$0.answered })
         {
-            openMoveChoice(slot: slot, preview: preview, openAfterCapture: openAfterCapture)
+            openMoveChoice(
+                slot: slot,
+                preview: preview,
+                openAfterCapture: shouldOpenAfterCapture,
+                copyTaskText: copyTaskText
+            )
             return
         }
-        continueSubmit(draft: draft, openAfterCapture: openAfterCapture, preview: preview)
+        continueSubmit(
+            draft: draft,
+            openAfterCapture: shouldOpenAfterCapture,
+            copyTaskText: copyTaskText,
+            preview: preview
+        )
     }
 
     private var hasFreshAppliedParse: Bool {
@@ -6571,6 +6637,7 @@ final class CapturePanelModel: ObservableObject {
     private func continueSubmit(
         draft: String,
         openAfterCapture: Bool,
+        copyTaskText: Bool = false,
         preview: CapturePullInPreviewSnapshot?,
         moveInSelection: String? = nil,
         jumpOffer: String? = nil,
@@ -6589,7 +6656,8 @@ final class CapturePanelModel: ObservableObject {
                 planBudget: preview.planBudget,
                 draft: draft,
                 processClientIdentity: preview.clientIdentity,
-                openAfterCapture: openAfterCapture,
+                openAfterCapture: openAfterCapture && !copyTaskText,
+                copyTaskText: copyTaskText,
                 seed: preview.seed,
                 generation: preview.generation,
                 requestID: preview.requestID,
@@ -6609,7 +6677,8 @@ final class CapturePanelModel: ObservableObject {
                 ),
                 draft: draft,
                 clientIdentity: preview.clientIdentity,
-                openAfterCapture: openAfterCapture,
+                openAfterCapture: openAfterCapture && !copyTaskText,
+                copyTaskText: copyTaskText,
                 seed: preview.seed,
                 generation: preview.generation,
                 requestID: preview.requestID,
@@ -6640,7 +6709,8 @@ final class CapturePanelModel: ObservableObject {
         let capabilityAdvertised = preview?.pullIn?.supported == true
         dispatchCapture(
             draft: draft,
-            openAfterCapture: openAfterCapture,
+            openAfterCapture: openAfterCapture && !copyTaskText,
+            copyTaskText: copyTaskText,
             selection: nil,
             capabilityAdvertised: capabilityAdvertised,
             seed: preview?.seed ?? activePriorityRollSeed(),
@@ -6653,9 +6723,23 @@ final class CapturePanelModel: ObservableObject {
         )
     }
 
+    private func requireCopyTextCapability() -> Bool {
+        copyTextSequence.cancel()
+        guard processClient?.copyTextCapabilityKnown == true else {
+            let message = "Update bob to copy task text with ⌘⇧↩"
+            errorMessage = message
+            errorCode = nil
+            statusText = message
+            announceStatus(message)
+            return false
+        }
+        return true
+    }
+
     private func dispatchCapture(
         draft: String,
         openAfterCapture: Bool,
+        copyTaskText: Bool = false,
         selection: CapturePullInSelection?,
         capabilityAdvertised: Bool,
         seed: String,
@@ -6679,13 +6763,20 @@ final class CapturePanelModel: ObservableObject {
             errorCode = nil
             return
         }
+        let shouldCopyTaskText = copyTaskText || routeContext?.copyTaskText == true
+        let shouldOpenAfterCapture = !shouldCopyTaskText
+            && (openAfterCapture || routeContext?.openAfterCapture == true)
+        guard !shouldCopyTaskText || requireCopyTextCapability() else {
+            return
+        }
         let matchingPreview = currentPullInPreview(for: draft, processClient: processClient)
         let allowsOverride = routeContext?.hasOverride ?? (matchingPreview?.hasOverride == true)
         let submitContext = routeContext ?? CaptureInboxRouteSubmitContext(
             choice: CaptureInboxRouteChoiceState(),
             draft: draft,
             clientIdentity: processClient.identityToken,
-            openAfterCapture: openAfterCapture,
+            openAfterCapture: shouldOpenAfterCapture,
+            copyTaskText: shouldCopyTaskText,
             seed: seed,
             generation: matchingPreview?.generation ?? analysisGeneration,
             requestID: matchingPreview?.requestID,
@@ -6725,7 +6816,9 @@ final class CapturePanelModel: ObservableObject {
         isSubmitting = true
         errorMessage = nil
         errorCode = nil
-        statusText = openAfterCapture ? "Capturing and opening\u{2026}" : "Capturing\u{2026}"
+        statusText = shouldCopyTaskText
+            ? "Capturing and copying\u{2026}"
+            : (shouldOpenAfterCapture ? "Capturing and opening\u{2026}" : "Capturing\u{2026}")
         Task { [weak self, processClient] in
             do {
                 let response = try await CaptureSignpost.measure("submit") {
@@ -6754,14 +6847,16 @@ final class CapturePanelModel: ObservableObject {
                         templateOrigin: currentDraftHasTemplate ? templateOrigin : nil,
                         expectPastWindows: expectPastWindows,
                         expectClipSHA256: expectClipSHA256,
-                        mailCloseDigest: mailCloseDigest
+                        mailCloseDigest: mailCloseDigest,
+                        copyTaskText: shouldCopyTaskText
                     )
                 }
                 await MainActor.run {
                     self?.completeSubmit(
                         requestID: requestID,
                         response: response,
-                        openAfterCapture: openAfterCapture,
+                        openAfterCapture: shouldOpenAfterCapture,
+                        copyTaskText: shouldCopyTaskText,
                         draft: draft,
                         choiceSeed: seed,
                         processClientIdentity: processClientIdentity
@@ -6815,6 +6910,7 @@ final class CapturePanelModel: ObservableObject {
         slot: CaptureMoveChoiceSlot,
         preview: CapturePullInPreviewSnapshot,
         openAfterCapture: Bool,
+        copyTaskText: Bool = false,
         stale: Bool = false,
         needsPreview: Bool = false,
         jumpOffer: String? = nil,
@@ -6827,7 +6923,10 @@ final class CapturePanelModel: ObservableObject {
         rememberedMoveChoice = state
         moveChoice = state
         moveChoiceContext = CaptureMoveChoiceSubmitContext(
-            preview: preview, openAfterCapture: openAfterCapture, needsPreview: needsPreview,
+            preview: preview,
+            openAfterCapture: openAfterCapture && !copyTaskText,
+            copyTaskText: copyTaskText,
+            needsPreview: needsPreview,
             jumpOffer: jumpOffer, jumpCapabilityAdvertised: jumpCapabilityAdvertised
         )
         moveChoiceMessage =
@@ -6903,13 +7002,19 @@ final class CapturePanelModel: ObservableObject {
         updateMoveChoice(state)
     }
 
-    func confirmMoveChoice(none: Bool = false, openAfterCapture: Bool = false) {
+    func confirmMoveChoice(
+        none: Bool = false,
+        openAfterCapture: Bool = false,
+        copyTaskText: Bool = false
+    ) {
         guard let state = moveChoice, let context = moveChoiceContext,
             let processClient, !isSubmitting, !isPreviewing,
             context.preview.draft == plainDraft,
             context.preview.clientIdentity == processClient.identityToken,
             context.preview.generation == analysisGeneration
         else { return }
+        let shouldCopyTaskText = context.copyTaskText || copyTaskText
+        guard !shouldCopyTaskText || requireCopyTextCapability() else { return }
         if let message = state.nameRequirementMessage {
             moveChoiceMessage = message
             announceStatus(message)
@@ -6929,17 +7034,22 @@ final class CapturePanelModel: ObservableObject {
         rememberedMoveChoice = state
         moveChoice = nil
         clearEditorInputLockIfFree()
-        let shouldOpen = context.openAfterCapture || openAfterCapture
+        let shouldOpen = !shouldCopyTaskText
+            && (context.openAfterCapture || openAfterCapture)
         moveChoiceContext?.openAfterCapture = shouldOpen
+        moveChoiceContext?.copyTaskText = shouldCopyTaskText
         if context.needsPreview {
             refreshMoveChoiceBeforeSubmit(
                 context: context, selection: none ? "none" : state.selection,
-                openAfterCapture: shouldOpen, processClient: processClient
+                openAfterCapture: shouldOpen,
+                copyTaskText: shouldCopyTaskText,
+                processClient: processClient
             )
             return
         }
         continueSubmit(
             draft: context.preview.draft, openAfterCapture: shouldOpen,
+            copyTaskText: shouldCopyTaskText,
             preview: context.preview, moveInSelection: none ? "none" : state.selection,
             jumpOffer: context.jumpOffer,
             jumpCapabilityAdvertised: context.jumpCapabilityAdvertised
@@ -6953,6 +7063,7 @@ final class CapturePanelModel: ObservableObject {
         context: CaptureMoveChoiceSubmitContext,
         selection: String,
         openAfterCapture: Bool,
+        copyTaskText: Bool = false,
         processClient: BobProcessClient
     ) {
         let previous = context.preview
@@ -6987,12 +7098,15 @@ final class CapturePanelModel: ObservableObject {
                         seed: previous.seed, generation: previous.generation, requestID: requestID
                     )
                     self.moveChoiceContext = CaptureMoveChoiceSubmitContext(
-                        preview: preview, openAfterCapture: openAfterCapture,
+                        preview: preview,
+                        openAfterCapture: openAfterCapture && !copyTaskText,
+                        copyTaskText: copyTaskText,
                         jumpOffer: context.jumpOffer,
                         jumpCapabilityAdvertised: context.jumpCapabilityAdvertised
                     )
                     self.continueSubmit(
                         draft: previous.draft, openAfterCapture: openAfterCapture,
+                        copyTaskText: copyTaskText,
                         preview: preview, moveInSelection: selection,
                         jumpOffer: context.jumpOffer,
                         jumpCapabilityAdvertised: context.jumpCapabilityAdvertised
@@ -7000,7 +7114,9 @@ final class CapturePanelModel: ObservableObject {
                 case .failure:
                     self.completeSubmit(
                         requestID: requestID, response: response,
-                        openAfterCapture: openAfterCapture, draft: previous.draft,
+                        openAfterCapture: openAfterCapture,
+                        copyTaskText: copyTaskText,
+                        draft: previous.draft,
                         choiceSeed: previous.seed, processClientIdentity: previous.clientIdentity
                     )
                 }
@@ -7063,38 +7179,50 @@ final class CapturePanelModel: ObservableObject {
         draft: String,
         processClientIdentity: String,
         openAfterCapture: Bool,
+        copyTaskText: Bool = false,
         seed: String
     ) {
         mailCloseReport = report
         mailCloseMessage = nil
         mailCloseContext = CaptureMailCloseSubmitContext(
             report: report, draft: draft, clientIdentity: processClientIdentity,
-            openAfterCapture: openAfterCapture, seed: seed
+            openAfterCapture: openAfterCapture && !copyTaskText,
+            copyTaskText: copyTaskText,
+            seed: seed
         )
         editorInputLocked = true
         requestFocus(.editor)
         announceStatus(report.title)
     }
 
-    func confirmMailClose(openAfterCapture: Bool = false) {
+    func confirmMailClose(
+        openAfterCapture: Bool = false,
+        copyTaskText: Bool = false
+    ) {
         guard let context = mailCloseContext, let report = mailCloseReport,
             let processClient, !isSubmitting, !isPreviewing,
             context.draft == plainDraft,
             context.clientIdentity == processClient.identityToken
         else { return }
-        let shouldOpen = context.openAfterCapture || openAfterCapture
+        let shouldCopyTaskText = context.copyTaskText || copyTaskText
+        guard !shouldCopyTaskText || requireCopyTextCapability() else { return }
+        let shouldOpen = !shouldCopyTaskText
+            && (context.openAfterCapture || openAfterCapture)
         let digest = report.digest
         mailCloseReport = nil
         mailCloseMessage = nil
         let capturedContext = CaptureMailCloseSubmitContext(
             report: report, draft: context.draft, clientIdentity: context.clientIdentity,
-            openAfterCapture: shouldOpen, seed: context.seed
+            openAfterCapture: shouldOpen,
+            copyTaskText: shouldCopyTaskText,
+            seed: context.seed
         )
         mailCloseContext = capturedContext
         clearEditorInputLockIfFree()
         dispatchCapture(
             draft: context.draft,
             openAfterCapture: shouldOpen,
+            copyTaskText: shouldCopyTaskText,
             selection: nil,
             capabilityAdvertised: false,
             seed: context.seed,
@@ -7172,6 +7300,7 @@ final class CapturePanelModel: ObservableObject {
         draft: String,
         processClientIdentity: String,
         openAfterCapture: Bool,
+        copyTaskText: Bool = false,
         seed: String,
         generation: UInt64,
         requestID: UUID?,
@@ -7218,7 +7347,8 @@ final class CapturePanelModel: ObservableObject {
             moveInSelection: moveInSelection,
             draftSnapshot: draft,
             processClientIdentity: processClientIdentity,
-            openAfterCapture: openAfterCapture,
+            openAfterCapture: openAfterCapture && !copyTaskText,
+            copyTaskText: copyTaskText,
             priorityRollSeed: seed,
             generation: generation,
             requestID: requestID,
@@ -7605,7 +7735,10 @@ final class CapturePanelModel: ObservableObject {
         }
     }
 
-    func confirmInboxRouteChoice(openAfterCapture: Bool = false) {
+    func confirmInboxRouteChoice(
+        openAfterCapture: Bool = false,
+        copyTaskText: Bool = false
+    ) {
         guard var choice = inboxRouteChoice,
               var context = inboxRouteChoiceContext,
               !isSubmitting
@@ -7616,6 +7749,8 @@ final class CapturePanelModel: ObservableObject {
             discardInboxRouteChoiceForInvalidation()
             return
         }
+        let shouldCopyTaskText = context.copyTaskText || copyTaskText
+        guard !shouldCopyTaskText || requireCopyTextCapability() else { return }
         guard choice.currentCandidate != nil,
               let destination = choice.highlightedRow
         else {
@@ -7623,9 +7758,9 @@ final class CapturePanelModel: ObservableObject {
             return
         }
 
-        if openAfterCapture {
-            context.openAfterCapture = true
-        }
+        context.copyTaskText = shouldCopyTaskText
+        context.openAfterCapture = !shouldCopyTaskText
+            && (context.openAfterCapture || openAfterCapture)
         let advanced = choice.answerMoveCurrent(destination: destination.relativePath)
         rememberInboxRouteDestination(
             destination.relativePath,
@@ -7727,6 +7862,7 @@ final class CapturePanelModel: ObservableObject {
         dispatchCapture(
             draft: context.draft,
             openAfterCapture: context.openAfterCapture,
+            copyTaskText: context.copyTaskText,
             selection: context.pullInSelection,
             capabilityAdvertised: context.pullInCapabilityAdvertised,
             seed: context.seed,
@@ -7788,11 +7924,16 @@ final class CapturePanelModel: ObservableObject {
         confirmPullInChoice(openAfterCapture: false)
     }
 
-    func confirmPullInChoice(openAfterCapture: Bool) {
+    func confirmPullInChoice(
+        openAfterCapture: Bool,
+        copyTaskText: Bool = false
+    ) {
         clearOpenHintReveal()
         guard var choice = pullInChoice, !isSubmitting else {
             return
         }
+        let shouldCopyTaskText = choice.copyTaskText || copyTaskText
+        guard !shouldCopyTaskText || requireCopyTextCapability() else { return }
         // An active reason edit confirms first; blur also confirms once.
         if choice.activeReasonKey != nil {
             if let key = choice.activeReasonKey,
@@ -7810,10 +7951,10 @@ final class CapturePanelModel: ObservableObject {
             announceStatus("No visible successor offer is selected")
             return
         }
-        if openAfterCapture {
-            choice.openAfterCapture = true
-            pullInChoice = choice
-        }
+        choice.copyTaskText = shouldCopyTaskText
+        choice.openAfterCapture = !shouldCopyTaskText
+            && (choice.openAfterCapture || openAfterCapture)
+        pullInChoice = choice
         commitPullInChoice(choice, shiftReturn: false)
     }
 
@@ -7887,6 +8028,7 @@ final class CapturePanelModel: ObservableObject {
         dispatchCapture(
             draft: choice.draftSnapshot,
             openAfterCapture: choice.openAfterCapture,
+            copyTaskText: choice.copyTaskText,
             selection: projection.pullIn,
             capabilityAdvertised: choice.pullIn.supported,
             seed: choice.priorityRollSeed,
@@ -9220,6 +9362,7 @@ final class CapturePanelModel: ObservableObject {
     /// Records a close that keeps the draft. Closing the panel is never destructive;
     /// permanent discarding is an explicit action from the Discard button.
     func prepareForRetainedClose() {
+        copyTextSequence.cancel()
         panelVisible = false
         invalidateRecordInteraction(clearPresentation: true)
         cancelPendingExplicitSubmit()
@@ -9247,6 +9390,7 @@ final class CapturePanelModel: ObservableObject {
     }
 
     func discardDraft() {
+        copyTextSequence.cancel()
         dismissStashPicker()
         dismissTemplateShelf()
         clearInlinePrompts()
@@ -14972,6 +15116,11 @@ final class CapturePanelModel: ObservableObject {
         acceptSelectedPickerRow(followUp: .submitAndOpen)
     }
 
+    func acceptSelectedPickerRowAndSubmitAndCopy() {
+        guard requireCopyTextCapability() else { return }
+        acceptSelectedPickerRow(followUp: .submitAndCopy)
+    }
+
     private func acceptSelectedPickerRow(followUp: CaptureTaskLinkFollowUp) {
         let selectedRowID = picker?.selectedRowID
             ?? CapturePickerNavigation.first(in: pickerPresentation?.orderedRowIDs ?? [])
@@ -15195,12 +15344,12 @@ final class CapturePanelModel: ObservableObject {
                 } else {
                     announceStatus("Inserted \(row.detail.insertionPrefix)\(insertionText)")
                 }
-                if followUp == .submit || followUp == .submitAndOpen {
+                if followUp.submits {
                     if spliceIsRelation, spliceOwner == nil {
                         announceStatus("Add task text or @note+id, then capture")
                         return
                     }
-                    submitAfterCurrentAnalysis(openAfterCapture: followUp == .submitAndOpen)
+                    submitAfterCurrentAnalysis(openAfterCapture: followUp.opens, copyTaskText: followUp.copies)
                 }
                 return
             }
@@ -15230,12 +15379,12 @@ final class CapturePanelModel: ObservableObject {
             } else {
                 announceStatus("Inserted \(row.detail.insertionPrefix)\(insertionText)")
             }
-            if followUp == .submit || followUp == .submitAndOpen {
+            if followUp.submits {
                 if source.isRelationshipModifier, owner == nil {
                     announceStatus("Add task text or @note+id, then capture")
                     return
                 }
-                submitAfterCurrentAnalysis(openAfterCapture: followUp == .submitAndOpen)
+                submitAfterCurrentAnalysis(openAfterCapture: followUp.opens, copyTaskText: followUp.copies)
             }
             return
         }
@@ -15282,12 +15431,12 @@ final class CapturePanelModel: ObservableObject {
             } else {
                 announceStatus("Inserted \(row.detail.insertionPrefix)\(insertionText)")
             }
-            if followUp == .submit || followUp == .submitAndOpen {
+            if followUp.submits {
                 if source.isRelationshipModifier, owner == nil {
                     announceStatus("Add task text or @note+id, then capture")
                     return
                 }
-                submitAfterCurrentAnalysis(openAfterCapture: followUp == .submitAndOpen)
+                submitAfterCurrentAnalysis(openAfterCapture: followUp.opens, copyTaskText: followUp.copies)
             }
             return
         }
@@ -15328,14 +15477,14 @@ final class CapturePanelModel: ObservableObject {
         } else {
             announceStatus("Inserted \(row.detail.insertionPrefix)\(insertionText)")
         }
-        if followUp == .submit || followUp == .submitAndOpen {
+        if followUp.submits {
             if source.isRelationshipModifier, owner == nil {
                 // No dependent yet: keep the draft open and teach the next
                 // step instead of submitting an ownerless pick.
                 announceStatus("Add task text or @note+id, then capture")
                 return
             }
-            submitAfterCurrentAnalysis(openAfterCapture: followUp == .submitAndOpen)
+            submitAfterCurrentAnalysis(openAfterCapture: followUp.opens, copyTaskText: followUp.copies)
         }
     }
 
@@ -17089,6 +17238,19 @@ final class CapturePanelModel: ObservableObject {
             return
         }
         submitAfterCurrentAnalysis(openAfterCapture: true)
+    }
+
+    func acceptSelectedCompletionThenSubmitAndCopy() {
+        guard requireCopyTextCapability(),
+              acceptSelectedCompletion(includeLead: false),
+              !completionVisible,
+              !pickerVisible,
+              !inlinePromptVisible,
+              hasDraft
+        else {
+            return
+        }
+        submitAfterCurrentAnalysis(openAfterCapture: false, copyTaskText: true)
     }
 
     func setRecordMoreExpanded(_ expanded: Bool) {
@@ -22000,8 +22162,8 @@ final class CapturePanelModel: ObservableObject {
                 statusText = "Added ^\(success.blockID) to \(success.relativeTarget)"
                 announceStatus("Added ^\(success.blockID) to \(success.route).md and inserted \(insertion)")
                 requestFocus(.editor)
-                if followUp == .submit || followUp == .submitAndOpen {
-                    submitAfterCurrentAnalysis(openAfterCapture: followUp == .submitAndOpen)
+                if followUp.submits {
+                    submitAfterCurrentAnalysis(openAfterCapture: followUp.opens, copyTaskText: followUp.copies)
                 }
                 return
             }
@@ -22038,8 +22200,8 @@ final class CapturePanelModel: ObservableObject {
                 statusText = "Added ^\(success.blockID) to \(success.relativeTarget)"
                 announceStatus("Added ^\(success.blockID) to \(success.route).md and inserted \(link)")
                 requestFocus(.editor)
-                if followUp == .submit || followUp == .submitAndOpen {
-                    submitAfterCurrentAnalysis(openAfterCapture: followUp == .submitAndOpen)
+                if followUp.submits {
+                    submitAfterCurrentAnalysis(openAfterCapture: followUp.opens, copyTaskText: followUp.copies)
                 }
                 return
             }
@@ -22085,8 +22247,8 @@ final class CapturePanelModel: ObservableObject {
                 statusText = "Added ^\(success.blockID) to \(success.relativeTarget)"
                 announceStatus("Added ^\(success.blockID) to \(success.relativeTarget) and inserted \(replacement)")
                 requestFocus(.editor)
-                if followUp == .submit || followUp == .submitAndOpen {
-                    submitAfterCurrentAnalysis(openAfterCapture: followUp == .submitAndOpen)
+                if followUp.submits {
+                    submitAfterCurrentAnalysis(openAfterCapture: followUp.opens, copyTaskText: followUp.copies)
                 }
                 return
             }
@@ -22150,8 +22312,8 @@ final class CapturePanelModel: ObservableObject {
                 statusText = "Added ^\(success.blockID) to \(success.relativeTarget)"
                 announceStatus("Added ^\(success.blockID) to \(success.relativeTarget) and inserted \(replacement)")
                 requestFocus(.editor)
-                if followUp == .submit || followUp == .submitAndOpen {
-                    submitAfterCurrentAnalysis(openAfterCapture: followUp == .submitAndOpen)
+                if followUp.submits {
+                    submitAfterCurrentAnalysis(openAfterCapture: followUp.opens, copyTaskText: followUp.copies)
                 }
                 return
             }
@@ -22198,8 +22360,8 @@ final class CapturePanelModel: ObservableObject {
                 statusText = "Added ^\(success.blockID) to \(success.relativeTarget)"
                 announceStatus("Added ^\(success.blockID) to \(success.relativeTarget) and inserted \(replacement)")
                 requestFocus(.editor)
-                if followUp == .submit || followUp == .submitAndOpen {
-                    submitAfterCurrentAnalysis(openAfterCapture: followUp == .submitAndOpen)
+                if followUp.submits {
+                    submitAfterCurrentAnalysis(openAfterCapture: followUp.opens, copyTaskText: followUp.copies)
                 }
                 return
             }
@@ -22362,8 +22524,8 @@ final class CapturePanelModel: ObservableObject {
         statusText = "Added ^\(success.blockID) to \(success.relativeTarget)"
         announceStatus("Added ^\(success.blockID) to \(success.relativeTarget) and inserted \(replacement)")
         requestFocus(.editor)
-        if followUp == .submit || followUp == .submitAndOpen {
-            submitAfterCurrentAnalysis(openAfterCapture: followUp == .submitAndOpen)
+        if followUp.submits {
+            submitAfterCurrentAnalysis(openAfterCapture: followUp.opens, copyTaskText: followUp.copies)
         }
     }
 
@@ -22417,8 +22579,8 @@ final class CapturePanelModel: ObservableObject {
         statusText = "Added ^\(success.blockID) to \(success.relativeTarget)"
         announceStatus("Added ^\(success.blockID) to \(success.relativeTarget) and inserted \(replacement)")
         requestFocus(.editor)
-        if followUp == .submit || followUp == .submitAndOpen {
-            submitAfterCurrentAnalysis(openAfterCapture: followUp == .submitAndOpen)
+        if followUp.submits {
+            submitAfterCurrentAnalysis(openAfterCapture: followUp.opens, copyTaskText: followUp.copies)
         }
     }
 
@@ -22485,8 +22647,8 @@ final class CapturePanelModel: ObservableObject {
         statusText = "Added ^\(success.blockID) to \(success.relativeTarget)"
         announceStatus("Added ^\(success.blockID) to \(success.relativeTarget) and inserted \(insertion)")
         requestFocus(.editor)
-        if followUp == .submit || followUp == .submitAndOpen {
-            submitAfterCurrentAnalysis(openAfterCapture: followUp == .submitAndOpen)
+        if followUp.submits {
+            submitAfterCurrentAnalysis(openAfterCapture: followUp.opens, copyTaskText: followUp.copies)
         }
     }
 
@@ -22508,6 +22670,7 @@ final class CapturePanelModel: ObservableObject {
         requestID: UUID,
         response: CaptureCommandResponse,
         openAfterCapture: Bool,
+        copyTaskText: Bool = false,
         draft: String,
         choiceSeed: String,
         processClientIdentity: String
@@ -22595,6 +22758,12 @@ final class CapturePanelModel: ObservableObject {
             ) {
                 statusText += " \(routeStatus)"
             }
+            let copyTexts = success.copyText?.texts.map(\.text) ?? []
+            let copyNotice = copyTaskText ? CaptureCopyTextNotice(texts: copyTexts) : nil
+            if let copyNotice {
+                statusText = copyNotice.statusText
+                announceStatus(copyNotice.statusText)
+            }
             templateOrigin = nil
             successAnnouncementTick += 1
             savedTemplateShelf.refresh(reason: .submit)
@@ -22617,10 +22786,11 @@ final class CapturePanelModel: ObservableObject {
                 openPlan: openPlan,
                 jump: jump,
                 jumpLost: jumpLost,
-                gapNoteFallbackLine: success.gapNoteFallbackLine
+                gapNoteFallbackLine: success.gapNoteFallbackLine,
+                copyNotice: copyNotice
             )
             let gapNotePresented = presentGapNoteOffer(success.gapNote?.offer)
-            if !gapNotePresented, let landing = jumpedLanding {
+            if !copyTaskText, !gapNotePresented, let landing = jumpedLanding {
                 let jumpPlan = CaptureOpenPlan(openNotes: [landing], captures: [])
                 if let url = ObsidianOpenURL.openNotesURL(for: jumpPlan) {
                     noteOpener(url) { [weak self] error in
@@ -22638,6 +22808,16 @@ final class CapturePanelModel: ObservableObject {
             }
             if !gapNotePresented {
                 panelDismisser()
+            }
+            if copyTaskText, !copyTexts.isEmpty {
+                copyTextSequence.copy(
+                    copyTexts,
+                    changeCount: copyTextPasteboardChangeCount,
+                    write: copyTextPasteboardWrite,
+                    sleep: copyTextSleep
+                )
+            } else if copyTaskText {
+                copyTextSequence.cancel()
             }
         case .failure(let failure):
             if showRecordRefusal(failure) {
@@ -22722,7 +22902,9 @@ final class CapturePanelModel: ObservableObject {
                 openMailClose(
                     report: report, draft: draft,
                     processClientIdentity: processClientIdentity,
-                    openAfterCapture: openAfterCapture, seed: choiceSeed
+                    openAfterCapture: openAfterCapture,
+                    copyTaskText: copyTaskText,
+                    seed: choiceSeed
                 )
                 statusText = report.title
                 return
@@ -22742,7 +22924,9 @@ final class CapturePanelModel: ObservableObject {
                         hasOverride: routeContext?.hasOverride == true, moveChoice: report
                     )
                     openMoveChoice(
-                        slot: slot, preview: snapshot, openAfterCapture: openAfterCapture,
+                        slot: slot, preview: snapshot,
+                        openAfterCapture: openAfterCapture,
+                        copyTaskText: copyTaskText,
                         stale: code == "move_choice_stale", needsPreview: true,
                         jumpOffer: routeContext?.jumpOffer,
                         jumpCapabilityAdvertised: routeContext?.jumpCapabilityAdvertised
@@ -22781,6 +22965,7 @@ final class CapturePanelModel: ObservableObject {
                     draft: draft,
                     processClientIdentity: processClientIdentity,
                     openAfterCapture: openAfterCapture,
+                    copyTaskText: copyTaskText,
                     seed: choiceSeed,
                     generation: analysisGeneration,
                     requestID: requestID,
@@ -22800,6 +22985,7 @@ final class CapturePanelModel: ObservableObject {
                     dispatchCapture(
                         draft: draft,
                         openAfterCapture: openAfterCapture,
+                        copyTaskText: copyTaskText,
                         selection: nil,
                         capabilityAdvertised: true,
                         seed: choiceSeed,
@@ -22931,10 +23117,14 @@ final class CapturePanelModel: ObservableObject {
         openPlan: CaptureOpenPlan,
         jump: CaptureJump? = nil,
         jumpLost: Bool = false,
-        gapNoteFallbackLine: String? = nil
+        gapNoteFallbackLine: String? = nil,
+        copyNotice: CaptureCopyTextNotice? = nil
     ) {
         if let captureSuccessNotifier {
             captureSuccessNotifier(captures, globalDestination, openPlan)
+            if let copyNotice {
+                captureCopyTextNotifier?(copyNotice)
+            }
         } else {
             notificationService?.notifyCaptureSuccess(
                 captures: captures,
@@ -22942,7 +23132,8 @@ final class CapturePanelModel: ObservableObject {
                 openPlan: openPlan,
                 jump: jump,
                 jumpLost: jumpLost,
-                gapNoteFallbackLine: gapNoteFallbackLine
+                gapNoteFallbackLine: gapNoteFallbackLine,
+                copyNotice: copyNotice
             )
         }
     }

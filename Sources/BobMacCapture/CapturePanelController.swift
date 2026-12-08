@@ -2394,6 +2394,13 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 model.submit(openAfterCapture: true)
             }
             return true
+        case .submitAndCopy:
+            if isDispatchingReplayedKey {
+                model.submitAfterTypeAheadReplay(openAfterCapture: false, copyTaskText: true)
+            } else {
+                model.submit(openAfterCapture: false, copyTaskText: true)
+            }
+            return true
         case .recordReturn(let openAfterCapture):
             model.recordReturn(openAfterCapture: openAfterCapture)
             return true
@@ -2405,6 +2412,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             return true
         case .acceptCompletionThenSubmitAndOpen:
             model.acceptSelectedCompletionThenSubmitAndOpen()
+            return true
+        case .acceptCompletionThenSubmitAndCopy:
+            model.acceptSelectedCompletionThenSubmitAndCopy()
             return true
         case .insertNewline:
             return Self.insertNewlineInEditableTextView(
@@ -2569,6 +2579,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             return true
         case .acceptPickerRowAndSubmitAndOpen:
             model.acceptSelectedPickerRowAndSubmitAndOpen()
+            return true
+        case .acceptPickerRowAndSubmitAndCopy:
+            model.acceptSelectedPickerRowAndSubmitAndCopy()
             return true
         case .completeBlockIDGotoRow:
             model.completeSelectedBlockIDGotoRow()
@@ -2810,6 +2823,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         case .confirmMoveChoiceAndOpen:
             model.confirmMoveChoice(openAfterCapture: true)
             return true
+        case .confirmMoveChoiceAndCopy:
+            model.confirmMoveChoice(copyTaskText: true)
+            return true
         case .chooseNoMoves:
             model.confirmMoveChoice(none: true)
             return true
@@ -2818,6 +2834,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             return true
         case .confirmMailClose:
             model.confirmMailClose()
+            return true
+        case .confirmMailCloseAndCopy:
+            model.confirmMailClose(copyTaskText: true)
             return true
         case .cancelMailClose:
             model.cancelMailClose()
@@ -2854,6 +2873,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             return true
         case .confirmPullInChoiceAndOpen:
             model.confirmPullInChoice(openAfterCapture: true)
+            return true
+        case .confirmPullInChoiceAndCopy:
+            model.confirmPullInChoice(copyTaskText: true)
             return true
         case .chooseNoPullInOffers:
             model.chooseNoPullInOffers()
@@ -2943,6 +2965,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             return true
         case .confirmInboxRouteChoiceAndOpen:
             model.confirmInboxRouteChoice(openAfterCapture: true)
+            return true
+        case .confirmInboxRouteChoiceAndCopy:
+            model.confirmInboxRouteChoice(copyTaskText: true)
             return true
         case .keepInboxRouteCandidate:
             model.keepInboxRouteCandidate()

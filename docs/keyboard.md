@@ -100,6 +100,7 @@ immediately, as Command-Y L does.
 | Return | After a type expansion, consume while its lead is untouched (any pace, held Return too) or ~350 ms after a lead-free one. Else capture/close; caret Go To re-resolves and opens | Accept the selected completion; with no selected row, capture the draft as typed | Add the ID and select the task | Name the Pomodoro and select it |
 | Control-Return | Same type-expansion rule as Return. Else capture/open notes; caret Go To re-resolves and opens | Accept, then capture and open if no picker or prompt follows; no row, capture and open as typed. Relation picker: open the card | Same as Return; keep an open intent from a picker | Same as Return; keep an open intent from a picker |
 | Command-Return | Same as Control-Return | Same as Control-Return | Consume the key; do not capture | Consume the key; do not capture |
+| Command-Shift-Return | Capture and copy task text; a type expansion still consumes its lead/grace | Accept a selected row, then capture and copy | Consume | Consume |
 | Shift-Return / Option-Return | Newline; after a lone parsed `@file` or `@file#section` header needing a bullet, start `\n- `; after a Bob-reported drawer title, nest a note after `**` | Insert a newline | Add the ID and select the task | Name the Pomodoro and select it |
 | Ctrl-J | Insert an indented `- ` row; split a populated bullet before its body; use a plain newline in Bob-parsed templates; after a Bob-reported drawer title, nest a note after `**`; at the end of a close line with one inline Work Log entry, move it onto its own `- ` row | Same edit, and close completion | Native text-field behavior | Native text-field behavior |
 | Ctrl-Shift-O | Insert a blank physical line immediately above the current line and move the caret onto it | Same edit, and close completion | Native text-field behavior | Native text-field behavior |
@@ -172,7 +173,10 @@ replacement and continuation; Escape closes it; `/` rewrites to the same `#`.
 
 ## Capture picker keys
 
-Picker cards: Return accepts; Escape cancels; Backspace on an empty filter removes its trigger. In Go To, `\` types into the filter normally. Command-X switches open/completed tasks in Go To (`/`) and Notes/Archive in Go To Notes (`//`); elsewhere it stays native. Relation pickers (`~` / `~~`) flip live on `~` / `=`; Backspace on `~~` flips back; fast `==` undoes the flip into the filter, and a live `=` opener teaches `== types =` (empty-filter Space/Escape restores are in [panel](capture-panel.md#inline-completion)). In the editor, a glued `~` / `=` at a complete token's end flips without a picker; after a label only `~` flips. The Task Wikilink picker (`((`) inserts `bob`'s link on Return; Command-Return inserts and captures, Control-Return opens it too. The Move picker (`- ^` / `- :`) inserts the ID on Return, the ID plus continuation on Shift-Return. A merge-in source picker (`< +`) accepts comma or Shift-Return to keep picking on Bob's `continuation`. A refused merge-in offers one button per Bob rewrite (`Use >`, `Move before <`, `Add spaces`); buttons apply those rewrites undoably, while Return does not. See [Pickers](pickers.md) and [Relationship pickers](relationship-pickers.md).
+Picker cards accept with Return and cancel with Escape; Backspace on an empty
+filter removes its trigger. Command-X switches Go To scopes. See [Pickers](pickers.md),
+[Relationship pickers](relationship-pickers.md), and [Go To Notes](go-to-notes.md)
+for picker-specific keys.
 
 ### Go To Notes Picker
 
@@ -194,7 +198,13 @@ that continuation. With older Bob, the empty-filter slash is consumed and the
 status says **Update bob to search notes**. See [Go To Notes](go-to-notes.md) for
 the full picker behavior.
 
+Command-Shift-Return copies task text in capture pickers; Go To · Notes consumes
+it ([copy behavior](copy-task-text.md)).
+
 ## Move choices
+
+Command-Shift-Return confirms and copies from Move, Mail Close, Successor, and
+Inbox routing cards. See [Copy task text](copy-task-text.md).
 
 A first-level `- ^^` in a sealed project-note draft opens the Move card on
 Return, before any write and before successor choices or inbox routing.

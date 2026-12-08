@@ -231,7 +231,8 @@ final class NotificationService: NSObject, ObservableObject {
         openPlan: CaptureOpenPlan? = nil,
         jump: CaptureJump? = nil,
         jumpLost: Bool = false,
-        gapNoteFallbackLine: String? = nil
+        gapNoteFallbackLine: String? = nil,
+        copyNotice: CaptureCopyTextNotice? = nil
     ) {
         Task {
             try? await add(
@@ -241,7 +242,8 @@ final class NotificationService: NSObject, ObservableObject {
                     openPlan: openPlan,
                     jump: jump,
                     jumpLost: jumpLost,
-                    gapNoteFallbackLine: gapNoteFallbackLine
+                    gapNoteFallbackLine: gapNoteFallbackLine,
+                    copyNotice: copyNotice
                 ))
         }
     }
@@ -481,7 +483,8 @@ final class NotificationService: NSObject, ObservableObject {
         openPlan: CaptureOpenPlan? = nil,
         jump: CaptureJump? = nil,
         jumpLost: Bool = false,
-        gapNoteFallbackLine: String? = nil
+        gapNoteFallbackLine: String? = nil,
+        copyNotice: CaptureCopyTextNotice? = nil
     ) -> UNMutableNotificationContent {
         let openPlan = openPlan ?? CaptureOpenPlan(openNotes: nil, captures: captures)
         let presentation = successPresentation(
@@ -517,6 +520,12 @@ final class NotificationService: NSObject, ObservableObject {
             content.body +=
                 (content.body.isEmpty ? "" : "\n")
                 + "↗ Couldn't find “\(jump.label)” to jump to"
+        }
+        if let copyNotice {
+            content.title = copyNotice.notificationTitle
+            if let body = copyNotice.notificationBody {
+                content.body = body
+            }
         }
         if !openPlan.isEmpty {
             content.categoryIdentifier = captureOpenPlanCategoryIdentifier(

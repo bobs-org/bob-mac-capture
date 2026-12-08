@@ -4,6 +4,7 @@ import CaptureCore
 enum CaptureKeyCommand: Equatable {
     case submit
     case submitAndOpen
+    case submitAndCopy
     case insertNewline
     case insertBulletNewline
     case insertLineAbove
@@ -48,6 +49,7 @@ enum CaptureKeyCommand: Equatable {
     case acceptCompletion
     case toggleCompletionThemeVisibility
     case acceptCompletionThenSubmitAndOpen
+    case acceptCompletionThenSubmitAndCopy
     case nextCompletion
     case previousCompletion
     case tabEditorAssist
@@ -71,9 +73,11 @@ enum CaptureKeyCommand: Equatable {
     case relationLabelPromptBackspace
     case confirmMoveChoice
     case confirmMoveChoiceAndOpen
+    case confirmMoveChoiceAndCopy
     case chooseNoMoves
     case cancelMoveChoice
     case confirmMailClose
+    case confirmMailCloseAndCopy
     case cancelMailClose
     case hintMailClose
     case openMailCloseGmail
@@ -86,6 +90,7 @@ enum CaptureKeyCommand: Equatable {
     case deleteMoveChoiceFilter
     case confirmPullInChoice
     case confirmPullInChoiceAndOpen
+    case confirmPullInChoiceAndCopy
     case chooseNoPullInOffers
     case cancelPullInChoice
     case nextPullInOffer
@@ -116,6 +121,7 @@ enum CaptureKeyCommand: Equatable {
     case togglePullInOfferAt(String)
     case confirmInboxRouteChoice
     case confirmInboxRouteChoiceAndOpen
+    case confirmInboxRouteChoiceAndCopy
     case keepInboxRouteCandidate
     case cancelInboxRouteChoice
     case nextInboxRouteDestination
@@ -125,6 +131,7 @@ enum CaptureKeyCommand: Equatable {
     case acceptPickerRowAndContinue
     case acceptPickerRowAndSubmit
     case acceptPickerRowAndSubmitAndOpen
+    case acceptPickerRowAndSubmitAndCopy
     /// Tab on a block-ID Go To browse row: complete the row's ID into the
     /// draft (leaving the found card) instead of landing on it.
     case completeBlockIDGotoRow
@@ -820,6 +827,9 @@ struct CaptureKeyCommandRouter {
         switch event.keyCode {
         case KeyCode.return, KeyCode.keypadEnter:
             let keys = Self.strippedReturnModifiers(modifiers)
+            if context.recordCardActive, keys == [.command, .shift] {
+                return .consumeKey
+            }
             if context.recordCardActive,
                !keys.contains(.shift), !keys.contains(.option)
             {
@@ -836,16 +846,25 @@ struct CaptureKeyCommandRouter {
                     return .recordReturn(openAfterCapture: false)
                 }
             }
-            let expansionLeadReturn =
-                context.typeExpansionArmed
+            let expansionModifierEligible = !keys.contains(.shift)
+                || keys == [.command, .shift]
+            let expansionLeadReturn = context.typeExpansionArmed
                 && context.typeExpansionLeadApplied
-                && !keys.contains(.shift)
+                && expansionModifierEligible
                 && !keys.contains(.option)
-            let expansionGraceReturn =
-                context.typeExpansionArmed
+            let expansionGraceReturn = context.typeExpansionArmed
                 && context.typeExpansionReturnGraceActive
-                && !keys.contains(.shift)
+                && expansionModifierEligible
                 && !keys.contains(.option)
+            if keys == [.command, .shift] {
+                if expansionLeadReturn || expansionGraceReturn {
+                    return .typeExpansionTab
+                }
+                if context.completionVisible, context.completionHasSelection {
+                    return .acceptCompletionThenSubmitAndCopy
+                }
+                return .submitAndCopy
+            }
             if keys.contains(.command) {
                 if expansionLeadReturn || expansionGraceReturn {
                     return .typeExpansionTab
@@ -985,6 +1004,7 @@ struct CaptureKeyCommandRouter {
         case KeyCode.return, KeyCode.keypadEnter:
             guard !repeated else { return .consumeKey }
             let keys = Self.strippedReturnModifiers(modifiers)
+            if keys == [.command, .shift] { return .confirmMoveChoiceAndCopy }
             if keys == .control { return .confirmMoveChoiceAndOpen }
             if keys == .shift { return .chooseNoMoves }
             return keys.isEmpty ? .confirmMoveChoice : .consumeKey
@@ -1030,6 +1050,7 @@ struct CaptureKeyCommandRouter {
         case KeyCode.return, KeyCode.keypadEnter:
             guard !repeated else { return .consumeKey }
             let keys = Self.strippedReturnModifiers(modifiers)
+            if keys == [.command, .shift] { return .confirmMailCloseAndCopy }
             if keys == .command { return .openMailCloseGmail }
             if keys.isEmpty { return .hintMailClose }
             return .consumeKey
@@ -1104,6 +1125,7 @@ struct CaptureKeyCommandRouter {
         case KeyCode.return, KeyCode.keypadEnter:
             guard !isRepeat else { return .consumeKey }
             let keys = Self.strippedReturnModifiers(modifiers)
+            if keys == [.command, .shift] { return .confirmPullInChoiceAndCopy }
             if keys == .control {
                 return .confirmPullInChoiceAndOpen
             }
@@ -1275,6 +1297,7 @@ struct CaptureKeyCommandRouter {
         case KeyCode.return, KeyCode.keypadEnter:
             guard !isRepeat else { return .consumeKey }
             let keys = Self.strippedReturnModifiers(modifiers)
+            if keys == [.command, .shift] { return .confirmInboxRouteChoiceAndCopy }
             if keys == .control {
                 return .confirmInboxRouteChoiceAndOpen
             }
@@ -1614,6 +1637,13 @@ struct CaptureKeyCommandRouter {
             return context.keyIsRepeat || event.isARepeat ? .consumeKey : .toggleGotoClosedTasks
         case KeyCode.return, KeyCode.keypadEnter:
             let keys = Self.strippedReturnModifiers(modifiers)
+            if keys == [.command, .shift] {
+                if context.pickerSourceIsNoteGoto {
+                    return .consumeKey
+                }
+                return context.pickerHasSelection
+                    ? .acceptPickerRowAndSubmitAndCopy : .submitAndCopy
+            }
             if keys.contains(.command) {
                 if context.pickerSourceIsNoteGoto {
                     return context.pickerHasSelection ? .acceptPickerRow : .consumeKey

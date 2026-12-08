@@ -546,13 +546,10 @@ for `@route^` / `@route.` rows: Return opens; Tab completes.
 
 ## Submit
 
-A successful aggregate capture hides the panel automatically only after Bob returns
-  success for the whole draft; a failed capture keeps the panel open with its complete
-  draft and an actionable error. Control-Return opens Bob's `open_notes` through one
-  `bob-open-notes` URL, which opens tabs and lands on each captured line. This needs
-  bob-navigation-hotkeys ≥ 2.44.1; an older plugin ignores the unknown
-  `bob-open-notes` action, so nothing opens. An older bob that omits `open_notes`
-  still opens the notes as tabs, but without landing. A staged jump pin wins over
+A successful aggregate capture hides the panel; failures keep the full draft and an
+actionable error. Control-Return uses one `bob-open-notes` URL to open tabs and land
+on each captured line (bob-navigation-hotkeys ≥ 2.44.1); older plugins ignore it.
+If older Bob omits `open_notes`, tabs open without landing. A staged jump pin wins over
   this landing: the app opens the one-entry jump URL instead, so Control-Return
   behaves like Return while a pin is staged (see [Successor offers](capture-previews.md#successor-offers)).
   A successful reopen starts clean; a retained draft (Escape or failure) reopens
@@ -564,6 +561,10 @@ A successful aggregate capture hides the panel automatically only after Bob retu
   capacity-0 exceptions [below](#canceled-drafts)) and then clears it. A
   graceful quit (Quit, Restart, or the restart `just install` performs)
   stashes the live draft the same way, without clearing anything on screen.
+
+Command-Shift-Return copies Bob's task text; selected completions and picker rows
+are accepted first. See [Copy task text](copy-task-text.md) for capability,
+clipboard, and failure behavior.
 
 ## Canceled drafts
 
