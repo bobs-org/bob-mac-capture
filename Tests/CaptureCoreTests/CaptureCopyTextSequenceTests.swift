@@ -37,7 +37,7 @@ final class CaptureCopyTextSequenceTests: XCTestCase {
     }
 
     @MainActor
-    func testSingleTextWritesImmediatelyWithoutWaiting() {
+    func testSingleTextWritesImmediatelyWithoutWaiting() async {
         let sequence = CaptureCopyTextSequence()
         var writes: [String] = []
         var didSleep = false
