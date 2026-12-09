@@ -729,7 +729,7 @@ final class BobMacCaptureTests: XCTestCase {
             router.command(
                 for: keyEvent(keyCode: 36, modifiers: .control),
                 context: CaptureKeyRoutingContext(
-                    pickerVisible: true, pickerHasSelection: true)
+                    pickerHasSelection: true, pickerVisible: true)
             ),
             .acceptPickerRowAndSubmitAndOpen
         )
