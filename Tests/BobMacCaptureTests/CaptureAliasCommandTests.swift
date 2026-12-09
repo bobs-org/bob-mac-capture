@@ -28,6 +28,7 @@ final class CaptureAliasCommandTests: XCTestCase {
             CaptureKeyRoutingContext(pomodoroNamePromptVisible: true),
             CaptureKeyRoutingContext(pullInChoiceVisible: true),
             CaptureKeyRoutingContext(inboxRouteChoiceVisible: true),
+            CaptureKeyRoutingContext(refParentPickerVisible: true),
             CaptureKeyRoutingContext(pickerVisible: true),
         ]
         for context in modalContexts {

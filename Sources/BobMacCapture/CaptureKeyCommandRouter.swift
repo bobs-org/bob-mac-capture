@@ -126,6 +126,13 @@ enum CaptureKeyCommand: Equatable {
     case cancelInboxRouteChoice
     case nextInboxRouteDestination
     case previousInboxRouteDestination
+    case confirmRefParentPicker
+    case confirmRefParentPickerAndOpen
+    case confirmRefParentPickerAndCopy
+    case confirmRefParentPickerRemaining
+    case cancelRefParentPicker
+    case nextRefParentRoute
+    case previousRefParentRoute
     case acceptPickerRow
     case acceptPickerRowAndStart
     case acceptPickerRowAndContinue
@@ -241,6 +248,8 @@ struct CaptureKeyRoutingContext: Equatable {
     /// first responder while the reason draft stays untouched.
     var pullInLinkNaming = false
     var inboxRouteChoiceVisible = false
+    var refParentPickerVisible = false
+    var refParentPickerFilterFocused = false
     var keyIsRepeat = false
     /// Defaults true so omitted flags keep selected-row picker Return/Tab.
     var pickerHasSelection = true
@@ -415,6 +424,7 @@ struct CaptureKeyCommandRouter {
         static let n: UInt16 = 45
         static let o: UInt16 = 31
         static let p: UInt16 = 35
+        static let q: UInt16 = 12
         static let u: UInt16 = 32
         static let leftBracket: UInt16 = 33
         static let backslash: UInt16 = 42
@@ -678,6 +688,15 @@ struct CaptureKeyCommandRouter {
                 for: event,
                 modifiers: modifiers,
                 isRepeat: context.keyIsRepeat || event.isARepeat
+            )
+        }
+
+        if context.refParentPickerVisible {
+            return refParentPickerCommand(
+                for: event,
+                modifiers: modifiers,
+                isRepeat: context.keyIsRepeat || event.isARepeat,
+                filterFocused: context.refParentPickerFilterFocused
             )
         }
 
@@ -1328,6 +1347,54 @@ struct CaptureKeyCommandRouter {
             return modifiers == .control ? .nextInboxRouteDestination : nil
         case KeyCode.p:
             return modifiers == .control ? .previousInboxRouteDestination : nil
+        case KeyCode.t:
+            return modifiers == .control ? .consumeKey : nil
+        case KeyCode.backslash:
+            return modifiers == .command ? .consumeKey : nil
+        default:
+            return nil
+        }
+    }
+
+    private func refParentPickerCommand(
+        for event: NSEvent,
+        modifiers: NSEvent.ModifierFlags,
+        isRepeat: Bool,
+        filterFocused: Bool
+    ) -> CaptureKeyCommand? {
+        switch event.keyCode {
+        case KeyCode.return, KeyCode.keypadEnter:
+            guard !isRepeat else { return .consumeKey }
+            let keys = Self.strippedReturnModifiers(modifiers)
+            if keys == Self.copyReturnModifiers { return .confirmRefParentPickerAndCopy }
+            if keys == .control {
+                return .confirmRefParentPickerAndOpen
+            }
+            if keys == .shift {
+                return .confirmRefParentPickerRemaining
+            }
+            if keys.isEmpty {
+                return .confirmRefParentPicker
+            }
+            return .consumeKey
+        case KeyCode.escape:
+            return isRepeat ? .consumeKey : .cancelRefParentPicker
+        case KeyCode.leftBracket:
+            return modifiers == .control
+                ? (isRepeat ? .consumeKey : .cancelRefParentPicker) : nil
+        case KeyCode.arrowUp:
+            return modifiers.isEmpty ? .previousRefParentRoute : nil
+        case KeyCode.arrowDown:
+            return modifiers.isEmpty ? .nextRefParentRoute : nil
+        case KeyCode.n:
+            return modifiers == .control ? .nextRefParentRoute : nil
+        case KeyCode.p:
+            return modifiers == .control ? .previousRefParentRoute : nil
+        case KeyCode.q:
+            if !filterFocused, modifiers.subtracting(.capsLock).isEmpty {
+                return isRepeat ? .consumeKey : .cancelRefParentPicker
+            }
+            return nil
         case KeyCode.t:
             return modifiers == .control ? .consumeKey : nil
         case KeyCode.backslash:

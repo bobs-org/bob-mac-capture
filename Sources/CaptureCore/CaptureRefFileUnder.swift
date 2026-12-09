@@ -1,48 +1,64 @@
 import Foundation
 
-/// Pure File-under picker logic for a bare-URL reference draft (`mode == "ref"`).
+/// Pure File-under parent-picker logic for a queued-reference draft.
 ///
 /// Bob remains the only implementation of capture grammar, preview, and vault
-/// mutation: the panel opens this picker only when `bob capture-parse` reports
-/// `ref_parent.source == "default"` for a single-item draft whose dry-run
-/// library verdict will queue the link, inserts the chosen canonical route as
-/// ` @<route>` through the existing draft/analysis pattern, and renders the
-/// destination Bob's dry run reports. Nothing here parses grammar, computes a
-/// preview, or writes the vault.
+/// mutation: the panel opens this picker on Return when the latest finished
+/// analysis for this exact draft is either a `ref_parent_required` refusal
+/// or an older Bob's single-item queued-default dry run. Accepting inserts
+/// ` @<route>` at Bob's `insert_at` (or the end of the draft on older Bob).
+/// Nothing here parses grammar, computes a preview, or writes the vault.
 public enum CaptureRefFileUnder {
-    /// Only routes that are valid parents for queued references. Notebook,
-    /// record, and unknown future target kinds stay out of File-under.
+    /// Routes that are valid parents for queued references in Bob Refs'
+    /// Change Parent picker. Notebook, record, and unknown future target
+    /// kinds stay out. File under uses `parentPickerEligibleTargets`.
     public static func eligibleTargets(_ targets: [CaptureTarget]) -> [CaptureTarget] {
         targets.filter { ["inbox", "area", "project"].contains($0.kind) }
+    }
+
+    /// File-under parent-picker rows: area or project, hiding inboxes.
+    /// `isInbox == true` drops the row. Older Bob that omits `is_inbox`
+    /// drops only `kind == "inbox"` (area-typed inboxes may still appear).
+    public static func parentPickerEligibleTargets(_ targets: [CaptureTarget]) -> [CaptureTarget] {
+        targets.filter { target in
+            guard target.kind == "area" || target.kind == "project" else {
+                return false
+            }
+            return target.isInbox != true
+        }
     }
 
     /// The picker's header, rendered above the route rows.
     public static let headerTitle = "File under"
 
+    /// Status while a queued URL still needs a named parent.
+    public static let needsHomeStatus = "needs a home — ↩ to choose"
+
+    /// Capture failure code that opens the parent picker.
+    public static let refusalCode = "ref_parent_required"
+
     /// Library verdicts whose dry run queues a new ref job (and therefore
     /// need a parent choice). Library hits never open the picker.
     public static let queueableVerdicts: Set<String> = ["not_found", "legacy", "unknown"]
 
-    /// Whether the File-under list opens on its own for this analysis.
-    ///
-    /// - `parseMode`: `capture-parse` top-level `mode` (`"ref"` for a bare URL).
-    /// - `refParentSource`: `capture-parse` `ref_parent.source`
-    ///   (`"explicit"`|`"global"`|`"default"`, nil for older Bob).
-    /// - `itemCount`: number of capture items Bob reports (1 for a single
-    ///   bare URL; batches never auto-open, including blank-line-free
-    ///   multi-URL pastes, which Bob splits one item per line).
-    /// - `verdict`: the dry-run `ref.library.verdict` (nil while the dry run
-    ///   is still in flight, which never auto-opens).
-    /// - `urlChangedSinceDismissal`: false after Esc dismissed the list for
-    ///   this exact URL (the list does not reopen until the URL changes).
-    public static func shouldAutoOpen(
-        parseMode: String,
+    /// Trigger (a): a new Bob's dry-run or submit refusal.
+    public static func shouldOfferRefusal(code: String?) -> Bool {
+        code == refusalCode
+    }
+
+    /// Trigger (b): an older Bob's successful single-item dry run that
+    /// would queue a new ref under the default parent.
+    public static func shouldOfferQueuedDefault(
+        kind: String,
+        placement: String,
         refParentSource: String?,
         itemCount: Int,
-        verdict: String?,
-        urlChangedSinceDismissal: Bool
+        verdict: String?
     ) -> Bool {
-        guard parseMode == "ref" else {
+        guard kind.lowercased() == "ref" else {
+            return false
+        }
+        guard placement == "queued" else {
             return false
         }
         guard refParentSource == "default" else {
@@ -54,7 +70,154 @@ public enum CaptureRefFileUnder {
         guard let verdict, queueableVerdicts.contains(verdict) else {
             return false
         }
-        return urlChangedSinceDismissal
+        return true
+    }
+
+    /// Whether a remembered or accepted parent is an inbox and must be
+    /// skipped. `isInbox == true`, `kind == "inbox"`, or the route equals
+    /// the `kind == "inbox"` target's route.
+    public static func isInboxParent(
+        _ target: CaptureTarget,
+        among targets: [CaptureTarget]
+    ) -> Bool {
+        if target.isInbox == true {
+            return true
+        }
+        if target.kind == "inbox" {
+            return true
+        }
+        if let inboxRoute = targets.first(where: { $0.kind == "inbox" })?.route,
+            target.route == inboxRoute
+        {
+            return true
+        }
+        return false
+    }
+
+    public static func isInboxParent(route: String, among targets: [CaptureTarget]) -> Bool {
+        guard let target = targets.first(where: { $0.route == route }) else {
+            if let inboxRoute = targets.first(where: { $0.kind == "inbox" })?.route {
+                return route == inboxRoute
+            }
+            return false
+        }
+        return isInboxParent(target, among: targets)
+    }
+
+    /// Last-used parent when it is still a non-inbox eligible row; nil
+    /// when missing, stale, or an inbox.
+    public static func rememberedParent(
+        lastUsed: String?,
+        targets: [CaptureTarget]
+    ) -> String? {
+        guard let lastUsed, !lastUsed.isEmpty else {
+            return nil
+        }
+        guard let target = targets.first(where: { $0.route == lastUsed }) else {
+            return nil
+        }
+        guard !isInboxParent(target, among: targets) else {
+            return nil
+        }
+        guard parentPickerEligibleTargets([target]).isEmpty == false else {
+            return nil
+        }
+        return lastUsed
+    }
+
+    /// Splice `insertion` at a UTF-8 byte offset. Nil when the offset is
+    /// not a character boundary.
+    public static func splice(
+        insertion: String,
+        atUTF8Offset offset: Int,
+        into draft: String
+    ) -> String? {
+        guard let range = stringRange(in: draft, start: offset, end: offset) else {
+            return nil
+        }
+        return draft.replacingCharacters(in: range, with: insertion)
+    }
+
+    /// Splice the same insertion at several UTF-8 offsets, highest first
+    /// so earlier offsets stay valid.
+    public static func spliceDescending(
+        insertion: String,
+        atUTF8Offsets offsets: [Int],
+        into draft: String
+    ) -> String? {
+        var result = draft
+        for offset in offsets.sorted(by: >) {
+            guard let next = splice(insertion: insertion, atUTF8Offset: offset, into: result)
+            else {
+                return nil
+            }
+            result = next
+        }
+        return result
+    }
+
+    public static func pickerItems(
+        from payload: CaptureRefParentRequired
+    ) -> [CaptureRefParentPickerItem] {
+        payload.items.map { item in
+            CaptureRefParentPickerItem(
+                item: item.item,
+                url: item.url,
+                display: item.display.isEmpty ? item.url : item.display,
+                verdict: item.verdict,
+                line: item.line,
+                insertAt: item.insertAt,
+                spliceAtEnd: false
+            )
+        }
+    }
+
+    public static func queuedDefaultPickerItem(
+        from capture: CaptureCommandSuccess
+    ) -> CaptureRefParentPickerItem? {
+        guard shouldOfferQueuedDefault(
+            kind: capture.kind,
+            placement: capture.placement,
+            refParentSource: capture.ref?.parent?.source,
+            itemCount: 1,
+            verdict: capture.ref?.library.verdict
+        ) else {
+            return nil
+        }
+        let ref = capture.ref
+        return CaptureRefParentPickerItem(
+            item: 1,
+            url: ref?.url ?? capture.text,
+            display: ref?.display.isEmpty == false ? ref!.display : (ref?.url ?? capture.text),
+            verdict: ref?.library.verdict ?? "",
+            line: 1,
+            insertAt: nil,
+            spliceAtEnd: true
+        )
+    }
+
+    /// Trigger (b) for a finished dry run: a single queued-default capture.
+    public static func pickerOffer(
+        fromSuccess captures: [CaptureCommandSuccess]
+    ) -> CaptureRefParentPickerItem? {
+        guard captures.count == 1, let capture = captures.first else {
+            return nil
+        }
+        return queuedDefaultPickerItem(from: capture)
+    }
+
+    /// Trigger (a): a `ref_parent_required` failure with at least one item.
+    public static func pickerOffer(
+        fromFailure failure: CaptureCommandFailure
+    ) -> (items: [CaptureRefParentPickerItem], message: String)? {
+        guard shouldOfferRefusal(code: failure.code) else {
+            return nil
+        }
+        let items = pickerItems(from: failure.refParentRequired ?? CaptureRefParentRequired())
+        guard !items.isEmpty else {
+            return nil
+        }
+        return (items, failure.error)
     }
 
     /// Whether one query string matches a target, aliases included.
@@ -92,28 +255,27 @@ public enum CaptureRefFileUnder {
         " @\(route)"
     }
 
-    /// Order the cached inbox, area, and project targets for the picker:
-    /// the last-used parent first, then `mac_inbox`, then the cache order.
-    /// Missing entries are skipped, never duplicated.
+    /// Order parent-picker rows: last-used non-inbox parent first, then
+    /// cache order. Inbox rows never appear. Missing entries are skipped,
+    /// never duplicated.
     public static func orderedTargets(
         _ targets: [CaptureTarget],
         lastUsedParent: String?
     ) -> [CaptureTarget] {
-        let eligible = eligibleTargets(targets)
+        let eligible = parentPickerEligibleTargets(targets)
         var ordered: [CaptureTarget] = []
         var seen = Set<String>()
         func append(_ route: String) {
             guard !route.isEmpty, seen.insert(route).inserted,
-                  let target = eligible.first(where: { $0.route == route })
+                let target = eligible.first(where: { $0.route == route })
             else {
                 return
             }
             ordered.append(target)
         }
-        if let lastUsedParent, !lastUsedParent.isEmpty {
-            append(lastUsedParent)
+        if let remembered = rememberedParent(lastUsed: lastUsedParent, targets: targets) {
+            append(remembered)
         }
-        append("mac_inbox")
         for target in eligible where seen.insert(target.route).inserted {
             ordered.append(target)
         }
@@ -247,14 +409,14 @@ public enum CaptureRefFileUnder {
     /// or name) first, then alias-prefix matches, then every other
     /// substring match (aliases included). An empty query keeps the input
     /// order. Callers that reorder (File under's last-used-first list)
-    /// sort with `orderedTargets` before calling. Only inbox, area, and
-    /// project targets are ranked; notebooks, records, and unknown kinds
-    /// stay out of File under.
+    /// sort with `orderedTargets` before calling. Only area and project
+    /// non-inbox targets are ranked; notebooks, records, inboxes, and
+    /// unknown kinds stay out of File under.
     public static func rankedTargets(
         _ targets: [CaptureTarget],
         query: String
     ) -> [CaptureTarget] {
-        rankedSuppliedTargets(eligibleTargets(targets), query: query)
+        rankedSuppliedTargets(parentPickerEligibleTargets(targets), query: query)
     }
 
     /// Whether a typed query names an alias of exactly one target (used to
@@ -267,7 +429,7 @@ public enum CaptureRefFileUnder {
         guard !folded.isEmpty else {
             return nil
         }
-        let owners = eligibleTargets(targets).filter { target in
+        let owners = parentPickerEligibleTargets(targets).filter { target in
             target.projectNameAliases.contains { $0.lowercased() == folded }
         }
         return owners.count == 1 ? owners[0] : nil

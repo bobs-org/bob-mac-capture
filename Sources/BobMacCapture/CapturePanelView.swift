@@ -797,6 +797,10 @@ struct CapturePanelView: View {
                 measuredAuxiliaryContentHeight = 0
                 reportContentMetrics()
             }
+            .onChange(of: model.refParentPickerVisible) { _, _ in
+                measuredAuxiliaryContentHeight = 0
+                reportContentMetrics()
+            }
             .onChange(of: model.completionContextForShell) { _, _ in
                 measuredDirectiveMenuContentHeight = 0
                 reportContentMetrics()
@@ -943,6 +947,15 @@ struct CapturePanelView: View {
                 } action: { height in
                     updateMeasuredFooterHeight(height)
                 }
+        } else if model.refParentPickerVisible {
+            CaptureRefParentPickerFooter(model: model)
+                .fixedSize(horizontal: false, vertical: true)
+                .layoutPriority(2)
+                .onGeometryChange(for: CGFloat.self) { geometry in
+                    geometry.size.height
+                } action: { height in
+                    updateMeasuredFooterHeight(height)
+                }
         } else if model.pullInChoiceVisible {
             CapturePullInChoiceFooter(model: model)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1006,6 +1019,7 @@ struct CapturePanelView: View {
             || model.relationCapabilityWarning != nil || model.moveChoiceCapabilityWarning != nil
             || model.captureGrammarWarning != nil
             || model.inboxRouteChoiceVisible
+            || model.refParentPickerVisible
             || model.pullInChoiceVisible
     }
 
@@ -1052,6 +1066,15 @@ struct CapturePanelView: View {
             CaptureInboxRouteChoiceCard(model: model, choice: choice)
                 .layoutPriority(0)
                 .focused($focusedControl, equals: .inboxRouteRows)
+                .onGeometryChange(for: CGFloat.self) { geometry in
+                    geometry.size.height
+                } action: { height in
+                    updateMeasuredAuxiliaryContentHeight(height)
+                }
+        } else if model.refParentPickerVisible, let picker = model.refParentPicker {
+            CaptureRefParentPickerCard(model: model, picker: picker)
+                .layoutPriority(0)
+                .focused($focusedControl, equals: .refParentRows)
                 .onGeometryChange(for: CGFloat.self) { geometry in
                     geometry.size.height
                 } action: { height in
@@ -1505,7 +1528,8 @@ struct CapturePanelView: View {
         // first responder directly.
         focusedControl =
             request.target == .editor || request.target == .pullInOfferList
-                || request.target == .inboxRouteRows || request.target == .moveChoiceRows
+                || request.target == .inboxRouteRows || request.target == .refParentRows
+                || request.target == .moveChoiceRows
             ? request.target : nil
     }
 
@@ -1529,6 +1553,14 @@ struct CapturePanelView: View {
         if model.inboxRouteChoiceVisible, let choice = model.inboxRouteChoice {
             let policy = CaptureInboxRouteChoiceHeightPolicy(
                 choice: choice, displayScale: displayScale)
+            return CapturePanelAuxiliaryHeight(
+                idealHeight: max(policy.idealHeight, measuredAuxiliaryContentHeight),
+                minimumVisibleHeight: policy.minimumVisibleHeight
+            )
+        }
+        if model.refParentPickerVisible, let picker = model.refParentPicker {
+            let policy = CaptureRefParentPickerHeightPolicy(
+                picker: picker, displayScale: displayScale)
             return CapturePanelAuxiliaryHeight(
                 idealHeight: max(policy.idealHeight, measuredAuxiliaryContentHeight),
                 minimumVisibleHeight: policy.minimumVisibleHeight

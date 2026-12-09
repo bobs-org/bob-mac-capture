@@ -3,10 +3,9 @@ import XCTest
 
 @testable import CaptureCore
 
-/// File-under picker rules for a bare-URL reference draft (`mode == "ref"`):
-/// when the list opens on its own, how cached targets order (last-used
-/// parent first, then `mac_inbox`), how typing filters with aliases
-/// included, and what accepting splices into the draft.
+/// File-under parent-picker rules: Return-triggered offer for a queued
+/// default, inbox rows hidden, last-used non-inbox parent first, typing
+/// filters with aliases included, and ` @<route>` splices at UTF-8 offsets.
 final class CaptureRefFileUnderTests: XCTestCase {
     private func target(
         _ route: String,
@@ -31,106 +30,174 @@ final class CaptureRefFileUnderTests: XCTestCase {
         ]
     }
 
-    // MARK: - Auto-open
+    // MARK: - Return offer
 
-    func testAutoOpensForABareURLThatWillQueueUnderTheDefault() {
-        XCTAssertTrue(CaptureRefFileUnder.shouldAutoOpen(
-            parseMode: "ref",
-            refParentSource: "default",
-            itemCount: 1,
-            verdict: "not_found",
-            urlChangedSinceDismissal: true
-        ))
+    func testOffersQueuedDefaultForABareURLThatWillQueue() {
+        XCTAssertTrue(
+            CaptureRefFileUnder.shouldOfferQueuedDefault(
+                kind: "ref",
+                placement: "queued",
+                refParentSource: "default",
+                itemCount: 1,
+                verdict: "not_found"
+            )
+        )
+        XCTAssertTrue(CaptureRefFileUnder.shouldOfferRefusal(code: "ref_parent_required"))
+        XCTAssertFalse(CaptureRefFileUnder.shouldOfferRefusal(code: "inbox_route_choice_required"))
     }
 
-    func testAutoOpensForLegacyAndUnknownVerdicts() {
+    func testOffersQueuedDefaultForLegacyAndUnknownVerdicts() {
         for verdict in ["legacy", "unknown"] {
-            XCTAssertTrue(CaptureRefFileUnder.shouldAutoOpen(
-                parseMode: "ref",
-                refParentSource: "default",
-                itemCount: 1,
-                verdict: verdict,
-                urlChangedSinceDismissal: true
-            ), "verdict \(verdict)")
+            XCTAssertTrue(
+                CaptureRefFileUnder.shouldOfferQueuedDefault(
+                    kind: "ref",
+                    placement: "queued",
+                    refParentSource: "default",
+                    itemCount: 1,
+                    verdict: verdict
+                ),
+                "verdict \(verdict)"
+            )
         }
     }
 
-    func testNeverOpensForLibraryHits() {
+    func testNeverOffersForLibraryHits() {
         for verdict in ["in_library", "in_intake", "clipping", "duplicate"] {
-            XCTAssertFalse(CaptureRefFileUnder.shouldAutoOpen(
-                parseMode: "ref",
+            XCTAssertFalse(
+                CaptureRefFileUnder.shouldOfferQueuedDefault(
+                    kind: "ref",
+                    placement: "queued",
+                    refParentSource: "default",
+                    itemCount: 1,
+                    verdict: verdict
+                ),
+                "verdict \(verdict)"
+            )
+        }
+    }
+
+    func testNeverOffersWithoutADefaultParent() {
+        for source: String? in ["explicit", "global", nil] {
+            XCTAssertFalse(
+                CaptureRefFileUnder.shouldOfferQueuedDefault(
+                    kind: "ref",
+                    placement: "queued",
+                    refParentSource: source,
+                    itemCount: 1,
+                    verdict: "not_found"
+                ),
+                "source \(source ?? "nil")"
+            )
+        }
+    }
+
+    func testNeverOffersForNonRefKindsOrBatches() {
+        XCTAssertFalse(
+            CaptureRefFileUnder.shouldOfferQueuedDefault(
+                kind: "task",
+                placement: "queued",
                 refParentSource: "default",
                 itemCount: 1,
-                verdict: verdict,
-                urlChangedSinceDismissal: true
-            ), "verdict \(verdict)")
-        }
-    }
-
-    func testNeverOpensWithoutADefaultParent() {
-        for source: String? in ["explicit", "global", nil] {
-            XCTAssertFalse(CaptureRefFileUnder.shouldAutoOpen(
-                parseMode: "ref",
-                refParentSource: source,
+                verdict: "not_found"
+            )
+        )
+        XCTAssertFalse(
+            CaptureRefFileUnder.shouldOfferQueuedDefault(
+                kind: "ref",
+                placement: "queued",
+                refParentSource: "default",
+                itemCount: 2,
+                verdict: "not_found"
+            )
+        )
+        XCTAssertFalse(
+            CaptureRefFileUnder.shouldOfferQueuedDefault(
+                kind: "ref",
+                placement: "queued",
+                refParentSource: "default",
                 itemCount: 1,
-                verdict: "not_found",
-                urlChangedSinceDismissal: true
-            ), "source \(source ?? "nil")")
-        }
-    }
-
-    func testNeverOpensForNonRefModesBatchesOrADismissedURL() {
-        XCTAssertFalse(CaptureRefFileUnder.shouldAutoOpen(
-            parseMode: "task",
-            refParentSource: "default",
-            itemCount: 1,
-            verdict: "not_found",
-            urlChangedSinceDismissal: true
-        ))
-        XCTAssertFalse(CaptureRefFileUnder.shouldAutoOpen(
-            parseMode: "ref",
-            refParentSource: "default",
-            itemCount: 2,
-            verdict: "not_found",
-            urlChangedSinceDismissal: true
-        ))
-        XCTAssertFalse(CaptureRefFileUnder.shouldAutoOpen(
-            parseMode: "ref",
-            refParentSource: "default",
-            itemCount: 1,
-            verdict: nil,
-            urlChangedSinceDismissal: true
-        ))
-        XCTAssertFalse(CaptureRefFileUnder.shouldAutoOpen(
-            parseMode: "ref",
-            refParentSource: "default",
-            itemCount: 1,
-            verdict: "not_found",
-            urlChangedSinceDismissal: false
-        ))
+                verdict: nil
+            )
+        )
     }
 
     // MARK: - Ordering
 
-    func testLastUsedParentComesFirstThenMacInbox() {
+    func testLastUsedParentComesFirstWithoutMacInbox() {
         let ordered = CaptureRefFileUnder.orderedTargets(targets, lastUsedParent: "sase")
 
-        XCTAssertEqual(ordered.map(\.route), ["sase", "mac_inbox", "bob"])
+        XCTAssertEqual(ordered.map(\.route), ["sase", "bob"])
     }
 
-    func testMacInboxLeadsWithoutALastUsedParent() {
+    func testFirstNonInboxTargetLeadsWithoutALastUsedParent() {
         let ordered = CaptureRefFileUnder.orderedTargets(targets, lastUsedParent: nil)
 
-        XCTAssertEqual(ordered.map(\.route), ["mac_inbox", "bob", "sase"])
+        XCTAssertEqual(ordered.map(\.route), ["bob", "sase"])
     }
 
-    func testUnknownLastUsedParentFallsBackToMacInbox() {
+    func testUnknownLastUsedParentFallsBackToCacheOrder() {
         let ordered = CaptureRefFileUnder.orderedTargets(targets, lastUsedParent: "gone")
 
-        XCTAssertEqual(ordered.map(\.route), ["mac_inbox", "bob", "sase"])
+        XCTAssertEqual(ordered.map(\.route), ["bob", "sase"])
     }
 
-    func testFileUnderAllowsOnlyInboxAreasAndProjects() {
+    func testStaleInboxLastUsedParentIsIgnored() {
+        let ordered = CaptureRefFileUnder.orderedTargets(
+            targets, lastUsedParent: "mac_inbox")
+
+        XCTAssertEqual(ordered.map(\.route), ["bob", "sase"])
+        XCTAssertNil(
+            CaptureRefFileUnder.rememberedParent(lastUsed: "mac_inbox", targets: targets)
+        )
+    }
+
+    func testParentPickerHidesInboxRowsWithAndWithoutIsInbox() {
+        let gkeep = CaptureTarget(
+            route: "gkeep_inbox",
+            name: "gkeep_inbox",
+            label: "gkeep_inbox.md",
+            kind: "area",
+            relativePath: "gkeep_inbox.md",
+            isInbox: true
+        )
+        let health = CaptureTarget(
+            route: "health",
+            name: "health",
+            label: "health.md",
+            kind: "area",
+            relativePath: "health.md",
+            isInbox: false
+        )
+        let oldBobAreaInbox = CaptureTarget(
+            route: "gmail_inbox",
+            name: "gmail_inbox",
+            label: "gmail_inbox.md",
+            kind: "area",
+            relativePath: "gmail_inbox.md"
+        )
+        let candidates = targets + [gkeep, health, oldBobAreaInbox]
+
+        XCTAssertEqual(
+            CaptureRefFileUnder.parentPickerEligibleTargets(candidates).map(\.route),
+            ["bob", "sase", "health", "gmail_inbox"]
+        )
+        XCTAssertEqual(
+            CaptureRefFileUnder.eligibleTargets(candidates).map(\.route),
+            ["mac_inbox", "bob", "sase", "gkeep_inbox", "health", "gmail_inbox"]
+        )
+        XCTAssertEqual(
+            CaptureRefFileUnder.rankedTargets(candidates, query: "").map(\.route),
+            ["bob", "sase", "health", "gmail_inbox"]
+        )
+        XCTAssertEqual(
+            CaptureRefFileUnder.orderedTargets(candidates, lastUsedParent: "dev_notes").map(
+                \.route),
+            ["bob", "sase", "health", "gmail_inbox"]
+        )
+        XCTAssertNil(CaptureRefFileUnder.aliasOwner(candidates, query: "dev-notebook"))
+    }
+
+    func testFileUnderAllowsOnlyAreasAndProjects() {
         let candidates = targets + [
             target("dev_notes", kind: "notebook", aliases: ["dev-notebook"]),
             target("restaurants", kind: "record"),
@@ -142,12 +209,13 @@ final class CaptureRefFileUnderTests: XCTestCase {
             ["mac_inbox", "bob", "sase"]
         )
         XCTAssertEqual(
-            CaptureRefFileUnder.rankedTargets(candidates, query: "" ).map(\.route),
-            ["mac_inbox", "bob", "sase"]
+            CaptureRefFileUnder.rankedTargets(candidates, query: "").map(\.route),
+            ["bob", "sase"]
         )
         XCTAssertEqual(
-            CaptureRefFileUnder.orderedTargets(candidates, lastUsedParent: "dev_notes").map(\.route),
-            ["mac_inbox", "bob", "sase"]
+            CaptureRefFileUnder.orderedTargets(candidates, lastUsedParent: "dev_notes").map(
+                \.route),
+            ["bob", "sase"]
         )
         XCTAssertNil(CaptureRefFileUnder.aliasOwner(candidates, query: "dev-notebook"))
     }
@@ -180,7 +248,7 @@ final class CaptureRefFileUnderTests: XCTestCase {
     func testEmptyQueryKeepsInputOrder() {
         let ranked = CaptureRefFileUnder.rankedTargets(targets, query: "")
 
-        XCTAssertEqual(ranked.map(\.route), ["mac_inbox", "bob", "sase"])
+        XCTAssertEqual(ranked.map(\.route), ["bob", "sase"])
     }
 
     func testRankedTargetsPreservesInputOrderInsideBuckets() {
@@ -190,9 +258,9 @@ final class CaptureRefFileUnderTests: XCTestCase {
             query: "c"
         )
 
-        // `clippy` leads by canonical route prefix; `mac_inbox` (route
-        // containment) and `bob` (alias containment) follow in input order.
-        XCTAssertEqual(ranked.map(\.route), ["clippy", "mac_inbox", "bob"])
+        // `clippy` leads by canonical route prefix; `bob` (alias containment)
+        // follows. Inbox rows never rank.
+        XCTAssertEqual(ranked.map(\.route), ["clippy", "bob"])
     }
 
     func testAliasMatchesRankAfterPrefixRouteMatches() {
@@ -271,6 +339,136 @@ final class CaptureRefFileUnderTests: XCTestCase {
         )
 
         XCTAssertEqual(response.targets.map(\.projectNameAliases), [["bob-cli"]])
+    }
+
+    func testIsInboxDecodesWhenPresentAndOmitsWhenAbsent() throws {
+        let withFlag = try JSONDecoder().decode(
+            CaptureTargetsResponse.self,
+            from: Data(
+                """
+                {"ok":true,"schema_version":1,"bob_dir":"/tmp/bob","count":2,"targets":[{"route":"gkeep_inbox","name":"gkeep_inbox","label":"gkeep_inbox.md","kind":"area","relative_path":"gkeep_inbox.md","is_inbox":true},{"route":"bob","name":"bob","label":"bob.md","kind":"project","relative_path":"bob.md"}]}
+                """.utf8
+            )
+        )
+
+        XCTAssertEqual(withFlag.targets[0].isInbox, true)
+        XCTAssertNil(withFlag.targets[1].isInbox)
+    }
+
+    func testRefParentRequiredPayloadDecodesAndMistypedInsertAtDegrades() throws {
+        let decoded = try JSONDecoder().decode(
+            CaptureCommandResponse.self,
+            from: Data(
+                """
+                {
+                  "ok": false,
+                  "error": "example.com/essay would become a reference, which needs a home",
+                  "code": "ref_parent_required",
+                  "ref_parent_required": {
+                    "items": [
+                      {
+                        "item": 1,
+                        "url": "https://example.com/essay",
+                        "display": "example.com/essay",
+                        "verdict": "not_found",
+                        "line": 1,
+                        "insert_at": 25
+                      },
+                      {
+                        "item": 2,
+                        "url": "https://example.com/other",
+                        "display": "example.com/other",
+                        "verdict": "not_found",
+                        "line": 3,
+                        "insert_at": "nope"
+                      }
+                    ]
+                  }
+                }
+                """.utf8
+            )
+        )
+        guard case .failure(let failure) = decoded else {
+            return XCTFail("expected failure")
+        }
+        XCTAssertEqual(failure.code, "ref_parent_required")
+        let items = try XCTUnwrap(failure.refParentRequired?.items)
+        XCTAssertEqual(items.count, 2)
+        XCTAssertEqual(items[0].insertAt, 25)
+        XCTAssertNil(items[1].insertAt)
+        let pickerItems = CaptureRefFileUnder.pickerItems(
+            from: failure.refParentRequired ?? CaptureRefParentRequired())
+        XCTAssertTrue(pickerItems[0].isPickable)
+        XCTAssertFalse(pickerItems[1].isPickable)
+        XCTAssertNotNil(CaptureRefFileUnder.pickerOffer(fromFailure: failure))
+    }
+
+    func testQueuedDefaultPickerItemSplicesAtEnd() throws {
+        let success = try decodeCaptureSuccess(
+            """
+            {
+              "ok": true,
+              "dry_run": true,
+              "routed": false,
+              "route": null,
+              "route_label": "",
+              "relative_target": "",
+              "target": "",
+              "text": "https://example.com/post",
+              "task_line": "",
+              "kind": "ref",
+              "created": "2026-10-07",
+              "scheduled": null,
+              "placement": "queued",
+              "ref": {
+                "url": "https://example.com/post",
+                "cleaned_url": "https://example.com/post",
+                "dedupe_key": "https://example.com/post",
+                "display": "example.com/post",
+                "route_hint": "article",
+                "library": {"verdict": "not_found"},
+                "parent": {"route": "mac_inbox", "label": "mac_inbox.md", "kind": "inbox", "source": "default"}
+              }
+            }
+            """
+        )
+        let item = try XCTUnwrap(CaptureRefFileUnder.queuedDefaultPickerItem(from: success))
+        XCTAssertTrue(item.spliceAtEnd)
+        XCTAssertNil(item.insertAt)
+        XCTAssertEqual(
+            item.spliceOffset(in: success.text),
+            success.text.utf8.count
+        )
+        XCTAssertEqual(
+            CaptureRefFileUnder.pickerOffer(fromSuccess: [success])?.url,
+            "https://example.com/post"
+        )
+    }
+
+    // MARK: - UTF-8 splice
+
+    func testSpliceInsertsAtUTF8CharacterBoundary() {
+        let draft = "café"
+        XCTAssertEqual(draft.utf8.count, 5)
+        XCTAssertEqual(
+            CaptureRefFileUnder.splice(insertion: " @sase", atUTF8Offset: 5, into: draft),
+            "café @sase"
+        )
+        XCTAssertEqual(
+            CaptureRefFileUnder.splice(insertion: " @sase", atUTF8Offset: 3, into: draft),
+            "caf @saseé"
+        )
+        XCTAssertNil(CaptureRefFileUnder.splice(insertion: " @sase", atUTF8Offset: 4, into: draft))
+    }
+
+    func testSpliceDescendingKeepsEarlierOffsetsValid() {
+        let draft = "https://a.com\nhttps://b.com"
+        let spliced = CaptureRefFileUnder.spliceDescending(
+            insertion: " @sase",
+            atUTF8Offsets: [13, 27],
+            into: draft
+        )
+        XCTAssertEqual(spliced, "https://a.com @sase\nhttps://b.com @sase")
     }
 
     func testMistypedRefParentDegradesToNil() throws {

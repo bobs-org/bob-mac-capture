@@ -170,22 +170,20 @@ render neutrally.
   unknown groups as `note`. Saving links to the reading queue needs a Bob that
   emits the `ref` capture kind with the additive `ref` object, `ref` parse
   mode, and the `ref_url` span. An older Bob keeps capturing a bare link as
-  an inbox task. Filing a link needs a Bob that resolves the
-  canonical parent: the additive `ref.parent` object (`route`, `label`,
-  `kind`, `source`, `alias`) on capture results, `ref_parent` (`token`,
-  `source`) on `capture-parse` `ref` items, and `project_name_aliases` on
-  `capture-targets` entries. A bare URL queueing under the default parent
-  opens the route list on its own with the header **File under**: cached
-  inbox, area, and project targets with the last-used parent first, then
-  `mac_inbox`; typing filters with aliases included, and route completion
-  ranks alias matches after prefix route matches. Accepting inserts
-  ` @<route>`; Esc keeps the default and the list does not reopen until
-  the URL changes. Library hits never open it. The last-used parent is
-  remembered after a successful submit. An older Bob that omits `ref.parent`,
-  `ref_parent`, or `project_name_aliases` still previews and captures; the
-  Mac app decodes each as absent, keeps today's wording, never auto-opens
-  File under, and matches routes without aliases, so upgrade Bob before
-  filing links. Inbox routing needs a Bob reporting the additive `inbox_route` object on every
+  an inbox task. Filing a link needs a Bob that resolves the canonical
+  parent: additive `ref.parent` (`route`, `label`, `kind`, `source`,
+  `alias`) on capture results, `ref_parent` (`token`, `source`) on
+  `capture-parse` `ref` items, `is_inbox` on `capture-targets` rows, and a
+  `ref_parent_required` refusal with UTF-8 `insert_at` offsets. Return
+  opens the **File under** card for that refusal or an older Bob's
+  single-item queued default. The card lists area and project rows with
+  `is_inbox != true` (older Bob drops only `kind == "inbox"`), last-used
+  non-inbox parent first. Filter typing never edits the draft. Return
+  splices ` @<route>` at `insert_at` (or the end of the draft on older Bob)
+  and submits; Esc dismisses and the next Return reopens. Inbox rows are
+  never offered or remembered. Library hits and routed drafts never open
+  it. An older Bob that omits those fields still previews and captures; Mac
+  never auto-opens File under. Inbox routing needs a Bob reporting the additive `inbox_route` object on every
   capture JSON and accepting `--inbox-route KEY=<relative_path>` (or `KEY=` to
   keep) plus the hidden `--require-inbox-route-choice` guard; without it the app
   captures without asking.
@@ -357,7 +355,7 @@ Absent fields decode tolerantly; affected UI stays hidden:
 | `merged` on `pomodoro_link_destination` | Link preview reports the added type and merged destination (`merged FIX into BUGS + FIX`) | No merge row | Upgrade `bob` for merged landing details |
 | `theme_suggestion` on `ref today`, `suggested` + `suggestion_label` on rows | Suggested row preselected with reason in `rowMeta`; synthetic `New X Pomodoro` row first when `create`; Return on a suggested non-default row sends its entry | Default row selected; Return sends `.automatic`; no synthetic row | Upgrade `bob` for suggestions |
 | `ref` object | Queue preview card, footer action | Ordinary inbox task | Upgrade `bob`; `-R` disables queueing |
-| `ref.parent`, aliases | File-under prompt, alias-ranked routes | No auto-open; prefix matching only | Upgrade `bob` for filing |
+| `ref.parent`, aliases, `is_inbox`, `ref_parent_required` | Return-opened File under card; inboxes omitted; Esc dismisses | No auto-open; older Bob queues until the card intercepts a queued-default dry run | Upgrade `bob` for the refusal payload |
 | `ref list` schema 1, optional `-g` | Refs snapshot with git instants | Refresh fails on any other schema; `-g` omitted until a row still lacks `added`/`added_at` | Upgrade `bob` for Refs |
 | `blocked` on a Refs row | Blocked rows sort last in Next/Ready | Decoded as not blocked | Upgrade `bob` for blocked ranking |
 | `task` on a Refs row | Today joins on `(path, block_id)`; ⌃↵ opens the reading task | Note-path join; two tasks on one parent can both light up; ⌃↵ beeps | Upgrade `bob` for task join |

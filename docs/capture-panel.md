@@ -164,7 +164,8 @@ The agenda UI behind the store above is described in [Idle agenda](idle-agenda.m
   without inserting; Escape closes the menu. A disabled row consumes Tab,
   Return, and click without editing. The footer shows Bob's selected-row
   summary, or `⇥ take the first · type a letter · ⏎ capture as typed`
-  when nothing is selected. File-under still opens on its first row.
+  when nothing is selected. File under highlights its first eligible
+  non-inbox row (`first_run`).
 - A bare `%` opens the CAPTURE AS menu from Bob's `directive` need: token,
   name, summary, and detail in Bob's wording. Additive `group` / `kind`
   fields split Item and Task section headers and tint each row by the span
@@ -207,7 +208,7 @@ The agenda UI behind the store above is described in [Idle agenda](idle-agenda.m
   button. In a notebook
   `@route+` picker, `item_kind: "note"` rows use a book icon and note count, omit
   task status, and keep Bob's ID-less Add block ID flow. The reference File under
-  list accepts only inbox, area, and project targets.
+  card accepts only area and project targets and never offers inboxes.
   A single leading `@` and its still-typing route fragment also remain
   completion-active before the draft has enough syntax to be submitted as a routed
   capture, so an empty editor can complete the marker-only task-toggle form

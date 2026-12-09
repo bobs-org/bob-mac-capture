@@ -8,6 +8,8 @@ let moveChoiceFilterFieldAccessibilityIdentifier = "org.bobs.bob-mac-capture.mov
 let pullInFilterFieldAccessibilityIdentifier = "org.bobs.bob-mac-capture.pull-in-filter"
 let pullInReasonFieldAccessibilityIdentifier = "org.bobs.bob-mac-capture.pull-in-reason"
 let inboxRouteFilterFieldAccessibilityIdentifier = "org.bobs.bob-mac-capture.inbox-route-filter"
+let refParentPickerFilterFieldAccessibilityIdentifier =
+    "org.bobs.bob-mac-capture.ref-parent-filter"
 
 @available(macOS 26.0, *)
 final class CapturePickerFilterNSTextField: NSTextField {

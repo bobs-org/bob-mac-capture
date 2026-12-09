@@ -647,6 +647,8 @@ enum CapturePanelFocusTarget: Hashable {
     case pullInReasonField
     case inboxRouteFilter
     case inboxRouteRows
+    case refParentFilter
+    case refParentRows
 }
 
 struct CapturePanelFocusRequest: Equatable {
@@ -728,6 +730,14 @@ private struct CaptureInboxRouteSubmitContext {
     let vaultDirectoryIdentity: String
     var moveInSelection: String? = nil
     var moveInCapabilityAdvertised = false
+}
+
+private struct PendingRefParentOffer: Equatable {
+    var draft: String
+    var items: [CaptureRefParentPickerItem]
+    var message: String?
+    var generation: UInt64
+    var clientIdentity: String
 }
 
 private struct CaptureMoveChoiceSubmitContext {
@@ -1215,6 +1225,9 @@ final class CapturePanelModel: ObservableObject {
     @Published var inboxRouteChoice: CaptureInboxRouteChoiceState? {
         didSet { completionVisibilityDidChange() }
     }
+    @Published var refParentPicker: CaptureRefParentPickerState? {
+        didSet { completionVisibilityDidChange() }
+    }
     var picker: CapturePickerState? {
         get { completion.picker }
         set {
@@ -1378,6 +1391,8 @@ final class CapturePanelModel: ObservableObject {
             inboxRouteChoice = nil
             inboxRouteChoiceContext = nil
             activeInboxRouteSubmitContext = nil
+            refParentPicker = nil
+            pendingRefParentOffer = nil
             clearPreviewOutputs()
             previewState = .idle
             completionSnapshotRefreshGeneration &+= 1
@@ -1713,10 +1728,7 @@ final class CapturePanelModel: ObservableObject {
             appliedAt: appliedAt
         )
     }
-    /// The trimmed bare-URL draft Esc dismissed the File-under list for.
-    /// The list does not reopen for this URL until the draft changes to a
-    /// different URL. Cleared on accept and on successful submit.
-    private var fileUnderDismissedURL: String?
+    private var pendingRefParentOffer: PendingRefParentOffer?
     private var programmaticSelectionOffsetToIgnore: Int?
     private var priorityRollSeed: String?
     private var previewPullInSnapshot: CapturePullInPreviewSnapshot?
@@ -1900,6 +1912,7 @@ final class CapturePanelModel: ObservableObject {
         panelVisible && similarTasksEnabled && !pickerVisible && !taskIDPromptVisible
             && !pomodoroNamePromptVisible && !relationLabelPromptVisible && !pullInChoiceVisible
             && !inboxRouteChoiceVisible
+            && !refParentPickerVisible
             && !isStashPickerPresented && !isTemplateShelfPresented
     }
 
@@ -2822,6 +2835,7 @@ final class CapturePanelModel: ObservableObject {
     var inlinePromptVisible: Bool {
         taskIDPrompt != nil || pomodoroNamePrompt != nil || relationLabelPrompt != nil
             || moveChoice != nil || pullInChoice != nil || inboxRouteChoice != nil
+            || refParentPicker != nil
             || mailCloseReport != nil
     }
 
@@ -2841,6 +2855,10 @@ final class CapturePanelModel: ObservableObject {
 
     var inboxRouteChoiceVisible: Bool {
         inboxRouteChoice != nil
+    }
+
+    var refParentPickerVisible: Bool {
+        refParentPicker != nil
     }
 
     var previewInboxRoute: CaptureInboxRoute? {
@@ -6354,7 +6372,7 @@ final class CapturePanelModel: ObservableObject {
             statusText = CaptureGrammarGate.blockedMessage
             return
         }
-        guard !inlinePromptVisible, !isSubmitting, !isPreviewing, hasDraft else {
+        guard !inlinePromptVisible, !isSubmitting, hasDraft else {
             return
         }
         if intent.caretGotoOnly {
@@ -6429,7 +6447,17 @@ final class CapturePanelModel: ObservableObject {
             )
             return
         }
-        guard !isPreviewing else {
+        if isPreviewing || livePreviewTask != nil {
+            submitAfterLivePreview(
+                openAfterCapture: shouldOpenAfterCapture,
+                copyTaskText: copyTaskText
+            )
+            return
+        }
+        if offerRefParentPickerIfNeeded(
+            openAfterCapture: shouldOpenAfterCapture,
+            copyTaskText: copyTaskText
+        ) {
             return
         }
         // A pending card previews the trimmed draft, never the real one: a
@@ -10197,6 +10225,8 @@ final class CapturePanelModel: ObservableObject {
         inboxRouteChoice = nil
         inboxRouteChoiceContext = nil
         activeInboxRouteSubmitContext = nil
+        refParentPicker = nil
+        pendingRefParentOffer = nil
         clearEditorInputLockIfFree()
     }
 
@@ -10224,7 +10254,7 @@ final class CapturePanelModel: ObservableObject {
     /// The editor stays locked while the picker or a choice prompt is open.
     private func clearEditorInputLockIfFree() {
         if taskIDPrompt == nil, pomodoroNamePrompt == nil, pullInChoice == nil,
-            inboxRouteChoice == nil, moveChoice == nil, picker == nil
+            inboxRouteChoice == nil, refParentPicker == nil, moveChoice == nil, picker == nil
         {
             clearEditorInputLock()
         }
@@ -11096,9 +11126,6 @@ final class CapturePanelModel: ObservableObject {
         // the URL so the list does not reopen until the URL changes. Accept
         // paths clear the record after splicing (see
         // `applySelectedCompletionReplacement`).
-        if fileUnderActive {
-            fileUnderDismissedURL = plainDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        }
         hashItemStartRestoreArm = nil
         completionResponse = nil
         completionDraftSnapshot = nil
@@ -17905,11 +17932,7 @@ final class CapturePanelModel: ObservableObject {
         )
 
         retireAliasTipDisplayEligibility()
-        let wasFileUnder = fileUnderActive
         dismissCompletion()
-        if wasFileUnder {
-            fileUnderDismissedURL = nil
-        }
         if preDraft != d0 {
             recordCardDismissedDraft = nil
         }
@@ -17985,14 +18008,7 @@ final class CapturePanelModel: ObservableObject {
 
         retireAliasTipDisplayEligibility()
 
-        // A File-under accept files the link under the chosen route, so the
-        // Esc record for the bare URL must not survive the splice (the
-        // dismiss below runs while the draft is still bare).
-        let wasFileUnder = fileUnderActive
         dismissCompletion()
-        if wasFileUnder {
-            fileUnderDismissedURL = nil
-        }
         if plainDraft != text {
             recordCardDismissedDraft = nil
         }
@@ -22734,6 +22750,7 @@ final class CapturePanelModel: ObservableObject {
             resetMailClose()
             invalidateAnalysis()
             rememberRefParent(captures: captures)
+            pendingRefParentOffer = nil
             lastSuccess = captures.first
             lastSuccessResults = captures
             postSubmitFirstParsePending = true
@@ -22864,6 +22881,22 @@ final class CapturePanelModel: ObservableObject {
                 copyTextSequence.cancel()
             }
         case .failure(let failure):
+            if CaptureRefFileUnder.shouldOfferRefusal(code: failure.code),
+                plainDraft == draft,
+                processClient?.identityToken == processClientIdentity,
+                let offer = CaptureRefFileUnder.pickerOffer(fromFailure: failure)
+            {
+                errorMessage = nil
+                errorCode = nil
+                statusText = CaptureRefFileUnder.needsHomeStatus
+                _ = openRefParentPicker(
+                    items: offer.items,
+                    templateRefusalMessage: offer.message,
+                    openAfterCapture: openAfterCapture,
+                    copyTaskText: copyTaskText
+                )
+                return
+            }
             if showRecordRefusal(failure) {
                 return
             }
@@ -23354,7 +23387,28 @@ final class CapturePanelModel: ObservableObject {
             }
             consumeTransferOwnedStatus()
             previewState = .ready(success)
+            noteRefParentOffer(
+                captures: captures,
+                draft: draft,
+                processClientIdentity: processClientIdentity
+            )
+            if pendingRefParentOffer?.draft == draft {
+                statusText = CaptureRefFileUnder.needsHomeStatus
+            }
         case .failure(let failure):
+            if noteRefParentOffer(
+                failure: failure,
+                draft: draft,
+                processClientIdentity: processClientIdentity
+            ) {
+                clearPreviewOutputs()
+                previewPullInSnapshot = nil
+                previewState = .idle
+                errorMessage = nil
+                errorCode = nil
+                statusText = CaptureRefFileUnder.needsHomeStatus
+                return
+            }
             if showTransferFailure(failure, parseMode: latestParse?.mode) {
                 return
             }
@@ -25816,12 +25870,10 @@ final class CapturePanelModel: ObservableObject {
                         CaptureSignpost.previewSettled(generation: generation)
                         self?.errorMessage = nil
                         self?.errorCode = nil
-                        // A bare URL that will queue under the default parent
-                        // opens File under on its own; library hits never do.
-                        self?.maybeAutoOpenFileUnder(
+                        self?.noteRefParentOffer(
                             captures: captures,
                             draft: draft,
-                            trigger: trigger
+                            processClientIdentity: processClientIdentity
                         )
                         if let presentation = Self.soleTogglePresentation(for: captures) {
                             self?.statusText = presentation.statusText
@@ -25886,7 +25938,27 @@ final class CapturePanelModel: ObservableObject {
                             self?.overrideRefusalDraft = nil
                             self?.statusText = "A Pomodoro is running — review the override, then press Return again"
                         }
+                        if self?.pendingRefParentOffer?.draft == draft,
+                            self?.closePendingText == nil
+                        {
+                            self?.statusText = CaptureRefFileUnder.needsHomeStatus
+                        }
                     case .failure(let failure):
+                        if self?.noteRefParentOffer(
+                            failure: failure,
+                            draft: draft,
+                            processClientIdentity: processClientIdentity
+                        ) == true {
+                            self?.previewState = .idle
+                            self?.clearPreviewOutputs()
+                            self?.previewPullInSnapshot = nil
+                            self?.closePendingText = nil
+                            self?.closePendingAction = "Close"
+                            self?.errorMessage = nil
+                            self?.errorCode = nil
+                            self?.statusText = CaptureRefFileUnder.needsHomeStatus
+                            return
+                        }
                         if failure.code == "incomplete_merge_in",
                            let pending = failure.mergeInPending,
                            pending.need == "merge_in_source",
@@ -28048,90 +28120,240 @@ final class CapturePanelModel: ObservableObject {
         set { UserDefaults.standard.set(newValue, forKey: lastUsedRefParentKey) }
     }
 
-    /// Synthesize the File-under route list for a bare-URL draft: cached
-    /// inbox, area, and project targets with the last-used parent first,
-    /// each accepting as ` @<route>` at the end of the draft through the
-    /// existing completion-accept path. Nil when the target cache is empty.
-    private func fileUnderCompletion(draft: String) -> CaptureCompletionResponse? {
-        guard let cached = targetCacheSnapshot.targets?.targets, !cached.isEmpty else {
-            return nil
+    @discardableResult
+    private func noteRefParentOffer(
+        captures: [CaptureCommandSuccess]? = nil,
+        failure: CaptureCommandFailure? = nil,
+        draft: String,
+        processClientIdentity: String
+    ) -> Bool {
+        if pendingRefParentOffer?.draft != draft {
+            pendingRefParentOffer = nil
         }
-        let targets = CaptureRefFileUnder.eligibleTargets(cached)
-        guard !targets.isEmpty else {
-            return nil
+        if let failure, let offer = CaptureRefFileUnder.pickerOffer(fromFailure: failure) {
+            pendingRefParentOffer = PendingRefParentOffer(
+                draft: draft,
+                items: offer.items,
+                message: offer.message,
+                generation: analysisGeneration,
+                clientIdentity: processClientIdentity
+            )
+            return true
         }
-        let end = draft.utf8.count
-        guard stringRange(in: draft, start: end, end: end) != nil else {
-            return nil
+        if let captures, let item = CaptureRefFileUnder.pickerOffer(fromSuccess: captures) {
+            pendingRefParentOffer = PendingRefParentOffer(
+                draft: draft,
+                items: [item],
+                message: nil,
+                generation: analysisGeneration,
+                clientIdentity: processClientIdentity
+            )
+            return true
         }
-        let ordered = CaptureRefFileUnder.orderedTargets(
-            targets,
-            lastUsedParent: Self.lastUsedRefParent
-        )
-        return CaptureCompletionResponse(
-            ok: true,
-            cursor: end,
-            replacement: CaptureRange(start: end, end: end),
-            context: "route",
-            candidates: ordered.map { target in
-                CaptureCompletionCandidate(
-                    replacement: CaptureRefFileUnder.insertionText(route: target.route),
-                    summary: target.summary,
-                    route: target.route,
-                    label: target.label,
-                    kind: target.kind,
-                    status: target.status,
-                    title: target.title,
-                    owner: target.owner,
-                    breadcrumb: target.breadcrumb,
-                    alias: target.projectNameAliases.first
-                )
-            }
+        return false
+    }
+
+    @discardableResult
+    private func offerRefParentPickerIfNeeded(
+        openAfterCapture: Bool,
+        copyTaskText: Bool
+    ) -> Bool {
+        guard let offer = pendingRefParentOffer,
+            offer.draft == plainDraft,
+            offer.clientIdentity == processClient?.identityToken
+        else {
+            return false
+        }
+        return openRefParentPicker(
+            items: offer.items,
+            templateRefusalMessage: offer.message,
+            openAfterCapture: openAfterCapture,
+            copyTaskText: copyTaskText
         )
     }
 
-    /// Open the File-under list on its own when the finished live preview
-    /// shows a single bare-URL reference that will queue under the default
-    /// parent. Library hits never open it; Esc records the URL so it does
-    /// not reopen until the URL changes. Only `.edit` analyses open it: a
-    /// caret-only move never does.
-    private func maybeAutoOpenFileUnder(
-        captures: [CaptureCommandSuccess],
-        draft: String,
-        trigger: CompletionTrigger
+    @discardableResult
+    private func openRefParentPicker(
+        items: [CaptureRefParentPickerItem],
+        templateRefusalMessage: String?,
+        openAfterCapture: Bool,
+        copyTaskText: Bool
+    ) -> Bool {
+        guard !items.isEmpty else {
+            return false
+        }
+        let cached = targetCacheSnapshot.targets?.targets ?? []
+        let ordered = CaptureRefFileUnder.orderedTargets(
+            cached,
+            lastUsedParent: Self.lastUsedRefParent
+        )
+        var picker = CaptureRefParentPickerState(
+            draft: plainDraft,
+            items: items,
+            orderedTargets: ordered,
+            openAfterCapture: openAfterCapture && !copyTaskText,
+            copyTaskText: copyTaskText,
+            templateRefusalMessage: templateRefusalMessage
+        )
+        picker.applyInitialHighlight()
+        refParentPicker = picker
+        editorInputLocked = true
+        completionResponse = nil
+        pickerChip = nil
+        fileUnderActive = false
+        requestFocus(.refParentFilter)
+        announceStatus(picker.contextLine)
+        return true
+    }
+
+    func updateRefParentPickerFilter(_ text: String) {
+        guard var picker = refParentPicker else {
+            return
+        }
+        picker.applyFilter(text)
+        refParentPicker = picker
+    }
+
+    func focusRefParentPickerFilter() {
+        requestFocus(.refParentFilter)
+    }
+
+    func moveRefParentPickerHighlight(by delta: Int) {
+        guard var picker = refParentPicker else {
+            return
+        }
+        let previous = picker.highlightedRoute
+        picker.moveHighlight(by: delta)
+        refParentPicker = picker
+        requestFocus(.refParentRows)
+        if let route = picker.highlightedRoute, route != previous {
+            announceStatus(route)
+        }
+    }
+
+    func selectRefParentRoute(_ route: String) {
+        guard var picker = refParentPicker,
+            picker.filteredTargets.contains(where: { $0.route == route })
+        else {
+            return
+        }
+        picker.highlightedRoute = route
+        refParentPicker = picker
+        requestFocus(.refParentRows)
+        announceStatus(route)
+    }
+
+    func cancelRefParentPicker() {
+        guard refParentPicker != nil else {
+            return
+        }
+        refParentPicker = nil
+        clearEditorInputLockIfFree()
+        requestFocus(.editor)
+        announceStatus(CaptureRefFileUnder.needsHomeStatus)
+    }
+
+    func confirmRefParentPicker(
+        openAfterCapture: Bool = false,
+        copyTaskText: Bool = false,
+        applyRemaining: Bool = false
     ) {
-        guard trigger == .edit,
-              picker == nil,
-              completionResponse == nil,
-              taskIDPrompt == nil,
-              pomodoroNamePrompt == nil,
-              captures.count == 1,
-              let capture = captures.first,
-              capture.kind.lowercased() == "ref",
-              capture.placement == "queued",
-              let ref = capture.ref,
-              let parent = ref.parent,
-              parent.source == "default",
-              CaptureRefFileUnder.queueableVerdicts.contains(ref.library.verdict)
-        else {
+        guard let picker = refParentPicker, !isSubmitting else {
             return
         }
-        let url = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard url != fileUnderDismissedURL,
-              plainDraft == draft,
-              let fileUnder = fileUnderCompletion(draft: draft),
-              !fileUnder.candidates.isEmpty
-        else {
+        let shouldCopy = picker.copyTaskText || copyTaskText
+        guard !shouldCopy || requireCopyTextCapability() else {
             return
         }
-        completionResponse = fileUnder
-        completionDraftSnapshot = draft
-        selectedCompletionIndex = 0
-        fileUnderActive = true
+        let shouldOpen = !shouldCopy && (picker.openAfterCapture || openAfterCapture)
+        if applyRemaining {
+            guard let route = picker.highlightedTarget?.route,
+                let spliced = picker.spliceRemaining(route: route)
+            else {
+                announceStatus("No matching parents")
+                return
+            }
+            applyRefParentSplicedDraft(
+                spliced,
+                openAfterCapture: shouldOpen,
+                copyTaskText: shouldCopy
+            )
+            return
+        }
+        if picker.currentIsTemplate {
+            announceStatus(picker.contextLine)
+            return
+        }
+        guard let route = picker.highlightedTarget?.route,
+            let spliced = picker.spliceCurrent(route: route)
+        else {
+            announceStatus("No matching parents")
+            return
+        }
+        applyRefParentSplicedDraft(
+            spliced,
+            openAfterCapture: shouldOpen,
+            copyTaskText: shouldCopy
+        )
+    }
+
+    private func applyRefParentSplicedDraft(
+        _ spliced: String,
+        openAfterCapture: Bool,
+        copyTaskText: Bool
+    ) {
+        refParentPicker = nil
+        pendingRefParentOffer = nil
+        clearEditorInputLockIfFree()
+        let cursor = spliced.utf8.count
+        suppressedCompletionAcceptanceDraft = spliced
+        setPlainDraft(
+            spliced,
+            cursorUTF8Offset: cursor,
+            suppressSelectionCallbacks: true
+        )
+        scheduleAnalysis(
+            cursorUTF8Offset: cursor,
+            requestCompletion: false,
+            trigger: .edit
+        )
+        submitAfterCurrentAnalysis(
+            openAfterCapture: openAfterCapture,
+            copyTaskText: copyTaskText
+        )
+    }
+
+    private func submitAfterLivePreview(
+        openAfterCapture: Bool,
+        copyTaskText: Bool
+    ) {
+        let draft = plainDraft
+        let generation = analysisGeneration
+        let identity = processClient?.identityToken
+        let previewTask = livePreviewTask
+        Task { [weak self] in
+            await previewTask?.value
+            let deadline = Date().addingTimeInterval(2)
+            while let self, self.isPreviewing, Date() < deadline {
+                try? await Task.sleep(nanoseconds: 20_000_000)
+            }
+            guard let self,
+                self.plainDraft == draft,
+                self.analysisGeneration == generation,
+                self.processClient?.identityToken == identity
+            else {
+                return
+            }
+            self.submit(
+                openAfterCapture: openAfterCapture,
+                copyTaskText: copyTaskText
+            )
+        }
     }
 
     /// Remember the queued reference's parent after a successful submit so
-    /// the next File-under list opens with it first.
+    /// the next File-under list opens with it first. Inbox parents are never
+    /// stored.
     private func rememberRefParent(captures: [CaptureCommandSuccess]) {
         guard captures.count == 1,
               let capture = captures.first,
@@ -28142,8 +28364,11 @@ final class CapturePanelModel: ObservableObject {
         else {
             return
         }
+        let cached = targetCacheSnapshot.targets?.targets ?? []
+        guard !CaptureRefFileUnder.isInboxParent(route: route, among: cached) else {
+            return
+        }
         Self.lastUsedRefParent = route
-        fileUnderDismissedURL = nil
     }
 
     private func routeReplacementRange(

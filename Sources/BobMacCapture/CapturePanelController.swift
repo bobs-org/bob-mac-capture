@@ -2983,6 +2983,29 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             resignInboxRouteFilterIfFocused()
             model.moveInboxRouteDestinationHighlight(by: -1)
             return true
+        case .confirmRefParentPicker:
+            model.confirmRefParentPicker()
+            return true
+        case .confirmRefParentPickerAndOpen:
+            model.confirmRefParentPicker(openAfterCapture: true)
+            return true
+        case .confirmRefParentPickerAndCopy:
+            model.confirmRefParentPicker(copyTaskText: true)
+            return true
+        case .confirmRefParentPickerRemaining:
+            model.confirmRefParentPicker(applyRemaining: true)
+            return true
+        case .cancelRefParentPicker:
+            model.cancelRefParentPicker()
+            return true
+        case .nextRefParentRoute:
+            resignRefParentFilterIfFocused()
+            model.moveRefParentPickerHighlight(by: 1)
+            return true
+        case .previousRefParentRoute:
+            resignRefParentFilterIfFocused()
+            model.moveRefParentPickerHighlight(by: -1)
+            return true
         case .continuePickerOperator(let key):
             model.continuePickerOperator(key)
             return true
@@ -3807,6 +3830,13 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                         && model.pullInLink.selectionCanAccept,
                     pullInLinkNaming: model.pullInLinkNaming,
                     inboxRouteChoiceVisible: model.inboxRouteChoiceVisible,
+                    refParentPickerVisible: model.refParentPickerVisible,
+                    refParentPickerFilterFocused: model.refParentPickerVisible
+                        && (Self.findPickerFilterField(
+                            in: panel?.contentView,
+                            identifier: refParentPickerFilterFieldAccessibilityIdentifier,
+                            firstResponder: panel?.firstResponder
+                        )?.holdsFirstResponder ?? false),
                 keyIsRepeat: event.isARepeat,
                 pickerHasSelection: model.picker?.selectedRowID != nil,
                 pickerVisible: model.pickerVisible,
@@ -4423,6 +4453,20 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         _ = panel.makeFirstResponder(nil)
     }
 
+    private func resignRefParentFilterIfFocused() {
+        guard let panel,
+              let field = Self.findPickerFilterField(
+                in: panel.contentView,
+                identifier: refParentPickerFilterFieldAccessibilityIdentifier,
+                firstResponder: panel.firstResponder
+              ),
+              field.holdsFirstResponder
+        else {
+            return
+        }
+        _ = panel.makeFirstResponder(nil)
+    }
+
     private func noteSeparatorToggleIntentFromEvent(_ event: NSEvent) {
         Self.noteSeparatorToggleIntentIfEligible(
             event: event,
@@ -4898,6 +4942,19 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         {
             field.requestFirstResponder()
             CaptureSignpost.event("inbox-route-filter-focus-repaired")
+            return
+        }
+        if model.refParentPickerVisible,
+           model.focusRequest.target == .refParentFilter,
+           let field = Self.findPickerFilterField(
+               in: panel.contentView,
+               identifier: refParentPickerFilterFieldAccessibilityIdentifier,
+               firstResponder: panel.firstResponder
+           ),
+           !field.holdsFirstResponder
+        {
+            field.requestFirstResponder()
+            CaptureSignpost.event("ref-parent-filter-focus-repaired")
         }
     }
 

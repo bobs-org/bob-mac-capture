@@ -6,7 +6,7 @@ import XCTest
 /// Change Parent destination order: children of the current parent, then
 /// its siblings, then the reparent last-used route, then cache order, all
 /// fed through File under's prefix/alias/substring buckets. File under's
-/// own order stays unchanged.
+/// own order hides inbox rows and pins the last-used non-inbox parent.
 final class CaptureRefReparentOrderTests: XCTestCase {
     private func target(
         _ route: String,
@@ -161,7 +161,7 @@ final class CaptureRefReparentOrderTests: XCTestCase {
     func testFileUnderOrderIsUnchanged() {
         XCTAssertEqual(
             routes(CaptureRefFileUnder.orderedTargets(targets, lastUsedParent: "sase")),
-            ["sase", "mac_inbox", "dev", "health", "orphan_area", "bob", "gym", "loose"])
+            ["sase", "dev", "health", "orphan_area", "bob", "gym", "loose"])
     }
 
     // MARK: - Query ranking

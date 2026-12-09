@@ -33,7 +33,7 @@ final class CaptureRefPanelTests: XCTestCase {
         XCTAssertEqual(presentation.headline, "Save to reading queue")
         XCTAssertEqual(presentation.destinationLabel, "example.com/post")
         XCTAssertEqual(model.primaryActionTitle, "Queue")
-        XCTAssertEqual(model.statusText, "Would queue example.com/post → mac_inbox")
+        XCTAssertEqual(model.statusText, CaptureRefFileUnder.needsHomeStatus)
     }
 
     func testMixedBatchKeepsTodaysFooterTitle() async throws {

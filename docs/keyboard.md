@@ -257,6 +257,14 @@ Escape steps back: one task, then the successor card or draft. Control-T and
 Command-\ stay consumed on the route card. Full behavior is in
 [Capture previews](capture-previews.md).
 
+## File under
+
+Return opens this card for a queued reference that still needs a parent.
+The filter never edits the draft. Return files the current URL and captures;
+Shift-Return files every remaining URL; Control-Return files and opens;
+Control-Shift-Return files and copies. Up/Down or Control-N/P move the
+highlight. Escape, `q` outside the filter, and Ctrl+[ dismiss; Return reopens.
+
 ## Similar tasks keys
 
 While a similar-tasks row is focused, the strip owns its keys; any other

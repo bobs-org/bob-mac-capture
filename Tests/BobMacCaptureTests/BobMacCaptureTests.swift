@@ -713,6 +713,13 @@ final class BobMacCaptureTests: XCTestCase {
         XCTAssertEqual(
             router.command(
                 for: controlShiftReturn,
+                context: CaptureKeyRoutingContext(refParentPickerVisible: true)
+            ),
+            .confirmRefParentPickerAndCopy
+        )
+        XCTAssertEqual(
+            router.command(
+                for: controlShiftReturn,
                 context: CaptureKeyRoutingContext(mailCloseVisible: true)
             ),
             .confirmMailCloseAndCopy
@@ -802,6 +809,7 @@ final class BobMacCaptureTests: XCTestCase {
             CaptureKeyRoutingContext(moveChoiceVisible: true),
             CaptureKeyRoutingContext(pullInChoiceVisible: true),
             CaptureKeyRoutingContext(inboxRouteChoiceVisible: true),
+            CaptureKeyRoutingContext(refParentPickerVisible: true),
             CaptureKeyRoutingContext(mailCloseVisible: true),
         ] {
             XCTAssertEqual(router.command(for: retired, context: context), .consumeKey)
@@ -1595,6 +1603,12 @@ final class BobMacCaptureTests: XCTestCase {
             router.command(
                 for: controlG,
                 context: CaptureKeyRoutingContext(inboxRouteChoiceVisible: true)
+            )
+        )
+        XCTAssertNil(
+            router.command(
+                for: controlG,
+                context: CaptureKeyRoutingContext(refParentPickerVisible: true)
             )
         )
         XCTAssertNil(

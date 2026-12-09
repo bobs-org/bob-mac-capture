@@ -9217,6 +9217,10 @@ public struct CaptureCommandFailure: Codable, Equatable {
     /// `inbox_route_stale`. Older Bob omits it; a malformed value decodes
     /// as nil so it can never fail the failure decode.
     public let inboxRoute: CaptureInboxRoute?
+    /// Additive `ref_parent_required` payload: the queued-ref items that
+    /// need a named parent. Older Bob omits it; a malformed value decodes
+    /// as nil so it can never fail the failure decode.
+    public let refParentRequired: CaptureRefParentRequired?
     /// Additive batch-level move-choice payload on `move_choice_*`
     /// refusals. Older Bob omits it; malformed data degrades to nil.
     public let moveChoice: CaptureMoveChoice?
@@ -9272,6 +9276,7 @@ public struct CaptureCommandFailure: Codable, Equatable {
         mergeInPending: CaptureMergeInPending? = nil,
         offers: [TaskCompleteUnblocked] = [],
         inboxRoute: CaptureInboxRoute? = nil,
+        refParentRequired: CaptureRefParentRequired? = nil,
         moveChoice: CaptureMoveChoice? = nil,
         refused: CaptureInboxRouteRefused? = nil,
         recordDraft: String? = nil,
@@ -9289,6 +9294,7 @@ public struct CaptureCommandFailure: Codable, Equatable {
         self.mergeInPending = mergeInPending
         self.offers = offers
         self.inboxRoute = inboxRoute
+        self.refParentRequired = refParentRequired
         self.moveChoice = moveChoice
         self.refused = refused
         self.recordDraft = recordDraft
@@ -9317,6 +9323,10 @@ public struct CaptureCommandFailure: Codable, Equatable {
         offers = (try? container.decodeIfPresent([TaskCompleteUnblocked].self, forKey: .offers)) ?? []
         inboxRoute =
             (try? container.decodeIfPresent(CaptureInboxRoute.self, forKey: .inboxRoute)) ?? nil
+        refParentRequired =
+            (try? container.decodeIfPresent(
+                CaptureRefParentRequired.self, forKey: .refParentRequired
+            )) ?? nil
         moveChoice =
             (try? container.decodeIfPresent(CaptureMoveChoice.self, forKey: .moveChoice)) ?? nil
         refused =
@@ -9345,6 +9355,7 @@ public struct CaptureCommandFailure: Codable, Equatable {
         case mergeInPending = "merge_in_pending"
         case offers
         case inboxRoute = "inbox_route"
+        case refParentRequired = "ref_parent_required"
         case moveChoice = "move_choice"
         case refused
         case recordDraft = "draft"
@@ -10049,6 +10060,9 @@ public struct CaptureTarget: Codable, Equatable, Identifiable, Sendable {
     /// mistyped decodes as nil. Display and ranking only — Bob alone
     /// resolves residence.
     public let parent: String?
+    /// Whether this row is an inbox note. New Bob reports it on every
+    /// `capture-targets` row (`decodeIfPresent`); older Bob omits it.
+    public let isInbox: Bool?
 
     public var id: String { route }
 
@@ -10068,7 +10082,8 @@ public struct CaptureTarget: Codable, Equatable, Identifiable, Sendable {
         summary: String? = nil,
         owner: String? = nil,
         breadcrumb: [String]? = nil,
-        parent: String? = nil
+        parent: String? = nil,
+        isInbox: Bool? = nil
     ) {
         self.route = route
         self.name = name
@@ -10086,6 +10101,7 @@ public struct CaptureTarget: Codable, Equatable, Identifiable, Sendable {
         self.owner = owner
         self.breadcrumb = breadcrumb
         self.parent = parent
+        self.isInbox = isInbox
     }
 
     public init(from decoder: Decoder) throws {
@@ -10113,6 +10129,7 @@ public struct CaptureTarget: Codable, Equatable, Identifiable, Sendable {
         owner = (try? container.decodeIfPresent(String.self, forKey: .owner)) ?? nil
         breadcrumb = (try? container.decodeIfPresent([String].self, forKey: .breadcrumb)) ?? nil
         parent = (try? container.decodeIfPresent(String.self, forKey: .parent)) ?? nil
+        isInbox = (try? container.decodeIfPresent(Bool.self, forKey: .isInbox)) ?? nil
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -10133,6 +10150,7 @@ public struct CaptureTarget: Codable, Equatable, Identifiable, Sendable {
         try container.encodeIfPresent(owner, forKey: .owner)
         try container.encodeIfPresent(breadcrumb, forKey: .breadcrumb)
         try container.encodeIfPresent(parent, forKey: .parent)
+        try container.encodeIfPresent(isInbox, forKey: .isInbox)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -10152,6 +10170,7 @@ public struct CaptureTarget: Codable, Equatable, Identifiable, Sendable {
         case owner
         case breadcrumb
         case parent
+        case isInbox = "is_inbox"
     }
 }
 
