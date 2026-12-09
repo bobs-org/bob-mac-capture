@@ -6412,6 +6412,10 @@ final class CapturePanelModel: ObservableObject {
             acceptCaretGoto()
             return
         }
+        // Return has committed to submit (or to waiting for parse/preview
+        // first). Hide the alias tip now so a held rewrite cannot flash it
+        // while File-under waits for the in-flight live preview.
+        retireAliasTipDisplayEligibility()
         if !hasFreshAppliedParse, analysisTask != nil || pendingAnalysis != nil {
             // Queue a fast Return behind the current draft's in-flight parse
             // instead of dropping it. Caret-goto still uses the bounded wait
