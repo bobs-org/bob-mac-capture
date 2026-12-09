@@ -2018,7 +2018,7 @@ private struct KeepMarkView: View {
     private var symbol: String {
         switch mark.tone {
         case .fresh:
-            "lightbulb.fill"
+            "lightbulb"
         case .stale:
             "lightbulb"
         case .signin:
@@ -2026,10 +2026,17 @@ private struct KeepMarkView: View {
         }
     }
 
+    private var surface: Color {
+        let hex: String =
+            colorScheme == .dark
+            ? KeepMarkTone.darkSurfaceHex : KeepMarkTone.lightSurfaceHex
+        return color(hex: hex)
+    }
+
     var body: some View {
         HStack(spacing: 3) {
             Image(systemName: symbol)
-                .font(.system(.caption2, weight: .semibold))
+                .font(.system(.caption, weight: .semibold))
             if let count = mark.count {
                 Text(String(count))
                     .font(.system(.caption, design: .default).monospacedDigit().weight(.semibold))
@@ -2043,12 +2050,12 @@ private struct KeepMarkView: View {
         .frame(height: 15)
         .background {
             Capsule()
-                .fill(mark.tone == .fresh ? ink.opacity(freshFillOpacity) : .clear)
+                .fill(mark.tone == .fresh ? surface.opacity(freshFillOpacity) : .clear)
         }
         .overlay {
             Capsule()
                 .stroke(
-                    increaseContrast ? Color.primary.opacity(0.35) : ink.opacity(strokeOpacity),
+                    increaseContrast ? Color.primary.opacity(0.35) : surface.opacity(strokeOpacity),
                     style: StrokeStyle(
                         lineWidth: 1,
                         dash: mark.tone == .fresh ? [] : [3, 2]

@@ -172,10 +172,70 @@ final class KeepStatusClientTests: XCTestCase {
 
         do {
             _ = try await client.keepStatus()
-            XCTFail("Expected processFailed for ok:false")
-        } catch BobClientError.processFailed {
+            XCTFail("Expected keepFailed for ok:false")
+        } catch BobClientError.keepFailed(let kind, let message, _) {
+            XCTAssertEqual(kind, "internal")
+            XCTAssertTrue(message.contains("boom"))
+        } catch {
+            XCTFail("Expected keepFailed, got \(error)")
+        }
+    }
+
+    func testKeepStatusExit2JSONPreservesTypedError() async throws {
+        let client = BobProcessClient(
+            executablePath: try fakeBobPath(),
+            environment: [
+                "HOME": "/tmp",
+                "PATH": "/usr/bin:/bin",
+                "FAKE_BOB_GKEEP_STATUS_ERROR_EXIT2": "1",
+            ])
+
+        do {
+            _ = try await client.keepStatus()
+            XCTFail("Expected keepFailed for exit-2 JSON")
+        } catch BobClientError.keepFailed(let kind, let message, _) {
+            XCTAssertEqual(kind, "internal")
+            XCTAssertTrue(message.contains("boom"))
+        } catch {
+            XCTFail("Expected keepFailed, got \(error)")
+        }
+    }
+
+    func testKeepStatusExit2MalformedFallsBackToProcessFailed() async throws {
+        let client = BobProcessClient(
+            executablePath: try fakeBobPath(),
+            environment: [
+                "HOME": "/tmp",
+                "PATH": "/usr/bin:/bin",
+                "FAKE_BOB_GKEEP_STATUS_MALFORMED_EXIT2": "1",
+            ])
+
+        do {
+            _ = try await client.keepStatus()
+            XCTFail("Expected processFailed for malformed exit-2")
+        } catch BobClientError.processFailed(_, let exitStatus, _) {
+            XCTAssertEqual(exitStatus, 2)
         } catch {
             XCTFail("Expected processFailed, got \(error)")
+        }
+    }
+
+    func testKeepStatusUnsupportedStaysDistinct() async throws {
+        let client = BobProcessClient(
+            executablePath: try fakeBobPath(),
+            environment: [
+                "HOME": "/tmp",
+                "PATH": "/usr/bin:/bin",
+                "FAKE_BOB_GKEEP_STATUS_UNSUPPORTED": "1",
+            ])
+
+        do {
+            _ = try await client.keepStatus()
+            XCTFail("Expected unsupportedCommand")
+        } catch BobClientError.unsupportedCommand(let command) {
+            XCTAssertEqual(command, "gkeep status")
+        } catch {
+            XCTFail("Expected unsupportedCommand, got \(error)")
         }
     }
 

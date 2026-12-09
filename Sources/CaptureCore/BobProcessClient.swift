@@ -58,6 +58,31 @@ struct RelationRenameEnvelope: Decodable {
     }
 }
 
+/// Typed `bob gkeep status` failure document (`ok: false`, exit 2).
+/// Bob prints the actionable `error` on stdout with empty stderr, so
+/// the client decodes it before falling back to a generic failure.
+struct KeepStatusErrorEnvelope: Decodable {
+    let ok: Bool
+    let error: KeepStatusErrorDetails?
+
+    private enum CodingKeys: String, CodingKey {
+        case ok
+        case error
+    }
+}
+
+struct KeepStatusErrorDetails: Decodable {
+    let kind: String
+    let message: String
+    let hint: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case message
+        case hint
+    }
+}
+
 private actor SnoozeAddProcessLane {
     private var occupied = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
@@ -1299,6 +1324,16 @@ public final class BobProcessClient: @unchecked Sendable {
             {
                 throw BobClientError.unsupportedCommand("gkeep status")
             }
+            // A real exit-2 `ok:false` document carries Bob's typed
+            // error details on stdout with empty stderr; preserve its
+            // kind/message/hint instead of a generic process failure.
+            // Unknown-subcommand stays distinct for the upgrade hint;
+            // malformed/non-JSON output falls back below.
+            if let typed = Self.decodeKeepStatusError(
+                stdout: result.stdout)
+            {
+                throw typed
+            }
             throw BobClientError.processFailed(
                 command: command,
                 exitStatus: result.exitStatus,
@@ -1333,6 +1368,11 @@ public final class BobProcessClient: @unchecked Sendable {
                 )
             }
             guard snapshot.ok else {
+                if let typed = Self.decodeKeepStatusError(
+                    stdout: trimmedStdout)
+                {
+                    throw typed
+                }
                 throw BobClientError.processFailed(
                     command: command,
                     exitStatus: result.exitStatus,
@@ -1360,6 +1400,25 @@ public final class BobProcessClient: @unchecked Sendable {
             return false
         }
         return stderr.contains("gkeep") || stderr.contains("status")
+    }
+
+    /// Typed Bob error from an `ok:false` Keep status document. Returns
+    /// nil when stdout is not a valid error document, so callers fall
+    /// back to a generic process failure for malformed/non-JSON output.
+    static func decodeKeepStatusError(stdout: String) -> BobClientError? {
+        let trimmed = stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let data = trimmed.data(using: .utf8) else {
+            return nil
+        }
+        guard let envelope = try? JSONDecoder().decode(
+            KeepStatusErrorEnvelope.self, from: data),
+            !envelope.ok,
+            let details = envelope.error
+        else {
+            return nil
+        }
+        return .keepFailed(
+            kind: details.kind, message: details.message, hint: details.hint)
     }
 
     static func isUnsupportedSnoozeWakeFailure(

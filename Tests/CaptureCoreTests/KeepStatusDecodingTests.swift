@@ -168,6 +168,16 @@ final class KeepStatusDecodingTests: XCTestCase {
         XCTAssertNil(snapshot.indicator)
         XCTAssertNil(snapshot.checkedAt)
         XCTAssertNil(snapshot.localDay)
+        XCTAssertNil(snapshot.readDay)
         XCTAssertEqual(snapshot.reason, "unconfigured")
+    }
+
+    func testDecodeLeavesReadDayNilForStoreStamping() throws {
+        let snapshot = try fixture("keep-status-fresh.json")
+        XCTAssertNil(snapshot.readDay)
+        XCTAssertNotNil(snapshot.localDay)
+        let stamped = snapshot.withReadDay("2026-10-31")
+        XCTAssertEqual(stamped.readDay, "2026-10-31")
+        XCTAssertEqual(stamped.localDay, snapshot.localDay)
     }
 }

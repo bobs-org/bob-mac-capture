@@ -11,10 +11,23 @@ final class KeepStatusPresentationTests: XCTestCase {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .appendingPathComponent("Fixtures/\(name)")
-        return try JSONDecoder().decode(
+        let decoded: KeepStatusSnapshot = try JSONDecoder().decode(
             KeepStatusSnapshot.self,
             from: Data(contentsOf: url)
         )
+        // Fixtures validate on their observation day: stamp the
+        // app-local read day so the mark paints. Cross-midnight tests
+        // below stamp a different read day explicitly.
+        if let day = decoded.localDay {
+            return decoded.withReadDay(day)
+        }
+        // Auth/unverified fixtures may lack a parsable observation;
+        // validate today so Bob's `show` still paints sign-in.
+        return decoded.withReadDay("2026-10-31")
+    }
+
+    private func validated(_ snapshot: KeepStatusSnapshot, readDay: String) -> KeepStatusSnapshot {
+        snapshot.withReadDay(readDay)
     }
 
     private func agendaFixture(_ name: String) throws -> CaptureAgendaSnapshot {
@@ -187,10 +200,56 @@ final class KeepStatusPresentationTests: XCTestCase {
 
     func testLoadingThreadsMark() throws {
         let keep = try keepFixture("keep-status-fresh.json")
-        let today = try XCTUnwrap(keep.localDay)
+        let today = try XCTUnwrap(keep.readDay)
         let loading = CaptureAgendaPresentation.loading(
             today: today, keep: keep)
         XCTAssertEqual(loading.keepMark?.tone, .fresh)
         XCTAssertEqual(loading.titleRow.keepMark?.tone, .fresh)
     }
-}
+
+    func testFreshObservedYesterdayStillPaintsWhenReadToday() throws {
+        let decoded = try keepFixture("keep-status-fresh.json")
+        let observed = try XCTUnwrap(decoded.localDay)
+        // Observation yesterday, validated today: Bob's `show` wins.
+        let reread = validated(decoded, readDay: "2026-11-01")
+        XCTAssertNotEqual(observed, "2026-11-01")
+        let mark = try XCTUnwrap(
+            CaptureAgendaPresentation.makeKeepMark(
+                keep: reread, today: "2026-11-01", timeZone: utc))
+        XCTAssertEqual(mark.tone, .fresh)
+        XCTAssertEqual(mark.count, 3)
+    }
+
+    func testStaleObservedYesterdayStillPaintsWhenReadToday() throws {
+        let decoded = try keepFixture("keep-status-stale-offline.json")
+        let reread = validated(decoded, readDay: "2026-11-01")
+        let mark = try XCTUnwrap(
+            CaptureAgendaPresentation.makeKeepMark(
+                keep: reread, today: "2026-11-01", timeZone: utc))
+        XCTAssertEqual(mark.tone, .stale)
+        XCTAssertEqual(mark.count, 2)
+    }
+
+    func testSigninWithOldObservationPaintsWhenReadToday() throws {
+        let decoded = try keepFixture("keep-status-signin.json")
+        let reread = validated(decoded, readDay: "2026-11-01")
+        let mark = try XCTUnwrap(
+            CaptureAgendaPresentation.makeKeepMark(
+                keep: reread, today: "2026-11-01", timeZone: utc))
+        XCTAssertEqual(mark.tone, .signin)
+        XCTAssertNil(mark.count)
+    }
+
+    func testUnvalidatedReadNeverPaints() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/keep-status-fresh.json")
+        let decoded: KeepStatusSnapshot = try JSONDecoder().decode(
+            KeepStatusSnapshot.self, from: Data(contentsOf: url))
+        XCTAssertNil(decoded.readDay)
+        XCTAssertNil(
+            CaptureAgendaPresentation.makeKeepMark(
+                keep: decoded, today: decoded.localDay ?? "2026-10-31",
+                timeZone: utc))
+    }

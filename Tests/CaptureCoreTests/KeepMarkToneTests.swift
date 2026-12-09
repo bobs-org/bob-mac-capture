@@ -6,6 +6,8 @@ final class KeepMarkToneTests: XCTestCase {
     func testHexesArePinned() {
         XCTAssertEqual(KeepMarkTone.lightInkHex, "#7A6200")
         XCTAssertEqual(KeepMarkTone.darkInkHex, "#E8C547")
+        XCTAssertEqual(KeepMarkTone.lightSurfaceHex, "#E8C547")
+        XCTAssertEqual(KeepMarkTone.darkSurfaceHex, "#E8C547")
         XCTAssertEqual(
             KeepMarkTone.increasedContrastLightInkHex, "#5C4A00")
         XCTAssertEqual(

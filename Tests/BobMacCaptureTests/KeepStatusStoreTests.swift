@@ -1,5 +1,6 @@
 import AppKit
 import CaptureCore
+import Combine
 import Foundation
 import XCTest
 
@@ -125,7 +126,7 @@ final class KeepStatusStoreTests: XCTestCase {
         store.refresh(reason: .launch)
         await waitUntil { store.status == .ready }
 
-        XCTAssertEqual(store.snapshot?.localDay, "2026-10-31")
+        XCTAssertEqual(store.snapshot?.readDay, "2026-10-31")
         XCTAssertEqual(store.snapshot?.indicator?.count, 3)
         XCTAssertEqual(recordedInvocations(recordURL), ["argv=gkeep status -f json"])
         XCTAssertTrue(store.diagnosticLine().contains("Keep checked "))
@@ -233,12 +234,221 @@ final class KeepStatusStoreTests: XCTestCase {
         XCTAssertEqual(store.status, .hidden("unknown"))
         XCTAssertEqual(recordedInvocations(recordURL).count, 1)
 
+        // The next successful read renews read-day validity even for
+        // byte-identical stdout: Bob's `show` from yesterday paints
+        // today because the read happened today.
         let previousRefresh = store.lastRefreshedAt
         clock.advance(1)
         store.panelVisibilityDidChange(true)
         await waitUntil { self.recordedInvocations(recordURL).count == 2 }
         await waitUntil { store.lastRefreshedAt != previousRefresh }
-        XCTAssertEqual(store.status, .hidden("unknown"))
+        await waitUntil { store.status == .ready }
+        XCTAssertEqual(store.snapshot?.readDay, "2026-11-01")
+        XCTAssertEqual(store.snapshot?.indicator?.count, 3)
+        store.panelVisibilityDidChange(false)
+    }
+
+    func testCrossMidnightFreshStillPaints() async throws {
+        let day = TestDay("2026-10-31")
+        let store = try makeStore(fixture: "keep-status-fresh.json", day: day)
+        store.refresh(reason: .launch)
+        await waitUntil { store.status == .ready }
+
+        day.set("2026-11-01")
+        store.refresh(reason: .dayChanged)
+        XCTAssertNil(store.snapshot)
+
+        store.panelVisibilityDidChange(true)
+        await waitUntil { store.status == .ready }
+        XCTAssertEqual(store.snapshot?.readDay, "2026-11-01")
+        XCTAssertEqual(store.snapshot?.indicator?.tone, .fresh)
+        store.panelVisibilityDidChange(false)
+    }
+
+    func testCrossMidnightStaleStillPaints() async throws {
+        let day = TestDay("2026-10-31")
+        let store = try makeStore(fixture: "keep-status-stale-offline.json", day: day)
+        store.refresh(reason: .launch)
+        await waitUntil { store.status == .ready }
+
+        day.set("2026-11-01")
+        store.refresh(reason: .dayChanged)
+        store.panelVisibilityDidChange(true)
+        await waitUntil { store.status == .ready }
+        XCTAssertEqual(store.snapshot?.indicator?.tone, .stale)
+        XCTAssertEqual(store.snapshot?.indicator?.count, 2)
+        store.panelVisibilityDidChange(false)
+    }
+
+    func testAuthWithOldObservationPaintsSignin() async throws {
+        let day = TestDay("2026-11-01")
+        let store = try makeStore(fixture: "keep-status-signin.json", day: day)
+        store.refresh(reason: .launch)
+        await waitUntil { store.status == .ready }
+        XCTAssertEqual(store.snapshot?.indicator?.tone, .signin)
+        XCTAssertNil(store.snapshot?.indicator?.count)
+    }
+
+    func testNextDayFailureHidesInsteadOfHolding() async throws {
+        let day = TestDay("2026-10-31")
+        let store = try makeStore(day: day)
+        store.refresh(reason: .launch)
+        await waitUntil { store.status == .ready }
+
+        day.set("2026-11-01")
+        store.refresh(reason: .dayChanged)
+        store.processClient = BobProcessClient(
+            executablePath: try fakeBobPath(),
+            environment: [
+                "HOME": "/tmp",
+                "PATH": "/usr/bin:/bin",
+                "FAKE_BOB_GKEEP_STATUS_FAIL": "1",
+            ])
+        store.refresh(reason: .visibleTimer)
+        await waitUntil {
+            if case .failed = store.status { return true }
+            return false
+        }
+        XCTAssertNil(store.snapshot)
+    }
+
+    func testUnchangedRenewsReadDayAfterRollover() async throws {
+        let recordURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let day = TestDay("2026-10-31")
+        let store = try makeStore(recordURL: recordURL, day: day)
+        store.refresh(reason: .launch)
+        await waitUntil { store.status == .ready }
+
+        day.set("2026-11-01")
+        store.refresh(reason: .dayChanged)
+        store.panelVisibilityDidChange(true)
+        await waitUntil { store.status == .ready }
+        // Byte-identical second read renewed validity.
+        XCTAssertEqual(recordedInvocations(recordURL).count, 2)
+        XCTAssertEqual(recordedInvocations(recordURL)[1], "argv=gkeep status -f json -r")
+        XCTAssertEqual(store.snapshot?.readDay, "2026-11-01")
+        store.panelVisibilityDidChange(false)
+    }
+
+    func testShowDuringLaunchQueuesRefreshAndHideSuppressesNetwork() async throws {
+        let recordURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let day = TestDay("2026-10-31")
+        let clock = TestClock(Self.date("2026-10-31T14:30:00Z"))
+        // Slow the launch read so a show queues behind it.
+        let store = try makeStore(
+            environment: ["FAKE_BOB_DELAY_SECONDS": "1"],
+            recordURL: recordURL,
+            day: day,
+            clock: clock)
+        store.refresh(reason: .launch)
+        store.panelVisibilityDidChange(true)
+        // Hide before the launch finishes: the queued network work
+        // must not spawn while hidden.
+        store.panelVisibilityDidChange(false)
+        await waitUntil { store.status == .ready }
+        // Only the launch cache read ran; no `-r` while hidden.
+        await waitUntil { self.recordedInvocations(recordURL).count >= 1 }
+        try? await Task.sleep(nanoseconds: 1_300_000_000)
+        XCTAssertEqual(recordedInvocations(recordURL), ["argv=gkeep status -f json"])
+        XCTAssertEqual(store.snapshot?.readDay, "2026-10-31")
+    }
+
+    func testCacheOnlyFollowUpStaysCacheOnly() async throws {
+        let recordURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let store = try makeStore(
+            environment: ["FAKE_BOB_DELAY_SECONDS": "1"],
+            recordURL: recordURL)
+        store.refresh(reason: .launch)
+        // Queue a cache-only lifecycle follow-up behind the launch.
+        store.refresh(reason: .recheck)
+        await waitUntil { store.status == .ready }
+        await waitUntil { self.recordedInvocations(recordURL).count == 2 }
+        XCTAssertEqual(recordedInvocations(recordURL), [
+            "argv=gkeep status -f json",
+            "argv=gkeep status -f json",
+        ])
+    }
+
+    func testLifecycleDirtyingDuringRequestSurvivesCompletion() async throws {
+        let recordURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let clock = TestClock(Self.date("2026-10-31T14:30:00Z"))
+        let store = try makeStore(
+            environment: ["FAKE_BOB_DELAY_SECONDS": "1"],
+            recordURL: recordURL,
+            clock: clock)
+        store.refresh(reason: .launch)
+        // Wake during the flight marks dirty; the finish must preserve
+        // it so the next show refreshes instead of reusing the cache.
+        store.refresh(reason: .wake)
+        await waitUntil { store.status == .ready }
+        store.panelVisibilityDidChange(true)
+        await waitUntil { self.recordedInvocations(recordURL).count == 2 }
+        XCTAssertEqual(recordedInvocations(recordURL)[1], "argv=gkeep status -f json -r")
+        store.panelVisibilityDidChange(false)
+    }
+
+    func testUnchangedSuppressesEqualVisualPublication() async throws {
+        let store = try makeStore()
+        store.refresh(reason: .launch)
+        await waitUntil { store.status == .ready }
+        let snapshot = try XCTUnwrap(store.snapshot)
+        var emissions = 0
+        let cancellable = store.$snapshot.sink { _ in emissions += 1 }
+        defer { cancellable.cancel() }
+        // A second identical read renews timestamps but publishes no
+        // new visual snapshot.
+        store.refresh(reason: .recheck)
+        await waitUntil { store.lastRefreshedAt != nil }
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(store.snapshot, snapshot.withReadDay("2026-10-31"))
+        XCTAssertLessThanOrEqual(emissions, 1)
+    }
+
+    func testUnchangedRecoveryClearsFailure() async throws {
+        let store = try makeStore()
+        store.refresh(reason: .launch)
+        await waitUntil { store.status == .ready }
+        store.processClient = BobProcessClient(
+            executablePath: try fakeBobPath(),
+            environment: [
+                "HOME": "/tmp",
+                "PATH": "/usr/bin:/bin",
+                "FAKE_BOB_GKEEP_STATUS_FAIL": "1",
+            ])
+        store.refresh(reason: .visibleTimer)
+        await waitUntil {
+            if case .stale = store.status { return true }
+            return false
+        }
+        // Restore the good client with identical bytes: the unchanged
+        // renewal must clear the error and rearm without animating.
+        store.processClient = BobProcessClient(
+            executablePath: try fakeBobPath(),
+            environment: [
+                "HOME": "/tmp",
+                "PATH": "/usr/bin:/bin",
+                "FAKE_BOB_GKEEP_STATUS_FIXTURE": "keep-status-fresh.json",
+            ])
+        store.refresh(reason: .visibleTimer)
+        await waitUntil { store.status == .ready }
+        XCTAssertEqual(store.snapshot?.indicator?.count, 3)
+        XCTAssertFalse(store.consumePresentationAnimationPermission())
+    }
+
+    func testTypedExit2FailureSurfacesActionableMessage() async throws {
+        let store = try makeStore(
+            environment: ["FAKE_BOB_GKEEP_STATUS_ERROR_EXIT2": "1"])
+        store.refresh(reason: .launch)
+        await waitUntil {
+            if case .failed = store.status { return true }
+            return false
+        }
+        XCTAssertTrue(store.diagnosticLine().contains("internal"))
+        XCTAssertTrue(store.diagnosticLine().contains("boom"))
         XCTAssertNil(store.snapshot)
     }
 

@@ -46,6 +46,7 @@ public final class KeepStatusStore: ObservableObject {
                 return
             }
             state.invalidateInFlight()
+            pendingFollowUpWantsRefresh = false
         }
     }
 
@@ -54,6 +55,7 @@ public final class KeepStatusStore: ObservableObject {
     private var lastReadAt: Date?
     private var isPanelVisible = false
     private var dirty = true
+    private var pendingFollowUpWantsRefresh = false
     private var visibleCheckTask: Task<Void, Never>?
     private let today: @Sendable () -> String
     private let now: @Sendable () -> Date
@@ -140,11 +142,33 @@ public final class KeepStatusStore: ObservableObject {
                 return
             }
             refreshBob = true
-        case .visibleTimer, .followUp:
+        case .visibleTimer:
             guard state.capability != .unsupported else {
                 return
             }
+            // A visible timer only fires while visible (scheduled only
+            // then), so it is a network refresh.
+            guard isPanelVisible else {
+                return
+            }
             refreshBob = true
+        case .followUp:
+            guard state.capability != .unsupported else {
+                pendingFollowUpWantsRefresh = false
+                return
+            }
+            // Coalesced intent from triggers that arrived mid-flight:
+            // a queued visible refresh wants `-r`, a queued
+            // launch/recheck stays cache-only.
+            refreshBob = pendingFollowUpWantsRefresh
+            // Presence gate: never start queued network work while
+            // hidden; keep dirty for the next show. An already-started
+            // request finishes without cancellation.
+            if refreshBob, !isPanelVisible {
+                dirty = true
+                pendingFollowUpWantsRefresh = false
+                return
+            }
         case .launch, .recheck:
             guard reason == .recheck || state.capability != .unsupported else {
                 return
@@ -156,8 +180,27 @@ public final class KeepStatusStore: ObservableObject {
 
         cancelVisibleCheck()
         guard let generation = state.begin() else {
+            // One flight with at most one pending: remember whether the
+            // queued trigger wants network (`-r`) or stays cache-only.
+            // A refresh intent wins over cache-only and survives until
+            // the follow-up starts; cache-only never downgrades it.
+            switch reason {
+            case .show, .visibleTimer, .followUp:
+                pendingFollowUpWantsRefresh = true
+            case .launch, .recheck:
+                break
+            case .wake, .unlock, .dayChanged, .clockChanged:
+                break
+            }
             return
         }
+        // Consume the trigger and any coalesced intent: lifecycle
+        // dirtying that arrives during the flight sets `dirty` again
+        // and is preserved by the finish path.
+        if reason == .followUp {
+            pendingFollowUpWantsRefresh = false
+        }
+        dirty = false
         if !hasCurrentSnapshot {
             status = .loading
         }
@@ -185,6 +228,7 @@ public final class KeepStatusStore: ObservableObject {
     public func reset() {
         cancelVisibleCheck()
         state.reset()
+        pendingFollowUpWantsRefresh = false
         snapshot = nil
         lastGoodSnapshot = nil
         lastReadAt = nil
@@ -255,41 +299,54 @@ public final class KeepStatusStore: ObservableObject {
         guard let lastGoodSnapshot else {
             return false
         }
-        return lastGoodSnapshot.localDay == today()
+        return lastGoodSnapshot.readDay == today()
+    }
+
+    /// Assign snapshot and status only when they differ, so
+    /// byte-identical renewals do not rebuild the agenda through
+    /// `$snapshot.combineLatest($status)`.
+    private func setSnapshotAndStatus(
+        _ newSnapshot: KeepStatusSnapshot?, _ newStatus: KeepStatusStoreStatus
+    ) {
+        if snapshot != newSnapshot {
+            snapshot = newSnapshot
+        }
+        if status != newStatus {
+            status = newStatus
+        }
     }
 
     private func publish(_ fetched: KeepStatusSnapshot) {
         if fetched.configured, fetched.indicator == nil {
             state.capability = .unsupported
-            snapshot = nil
-            status = .unsupported
+            setSnapshotAndStatus(nil, .unsupported)
             return
         }
         state.capability = .supported
         lastGoodSnapshot = fetched
         guard fetched.configured else {
-            snapshot = nil
-            status = .unconfigured
+            setSnapshotAndStatus(nil, .unconfigured)
             return
         }
         guard let indicator = fetched.indicator else {
             state.capability = .unsupported
-            snapshot = nil
-            status = .unsupported
+            setSnapshotAndStatus(nil, .unsupported)
             return
         }
         guard indicator.show else {
-            snapshot = fetched.localDay == today() ? fetched : nil
-            status = makeStatus(for: fetched)
+            let visible = fetched.readDay == today() ? fetched : nil
+            setSnapshotAndStatus(visible, makeStatus(for: fetched))
             return
         }
-        guard fetched.localDay == today() else {
-            snapshot = nil
-            status = makeStatus(for: fetched)
+        // Bob's `indicator.show` is the visibility rule; `checked_at`
+        // age never hides a validated same-day read, so auth with old
+        // or absent observation still paints sign-in and fresh/stale
+        // counts observed yesterday paint when read today.
+        guard fetched.readDay == today() else {
+            setSnapshotAndStatus(nil, makeStatus(for: fetched))
             return
         }
-        snapshot = fetched
-        status = makeStatus(for: fetched)
+        setSnapshotAndStatus(fetched, makeStatus(for: fetched))
     }
 
     private func makeStatus(for fetched: KeepStatusSnapshot) -> KeepStatusStoreStatus {
@@ -302,7 +359,7 @@ public final class KeepStatusStore: ObservableObject {
         guard indicator.show else {
             return .hidden(indicator.reason)
         }
-        guard fetched.localDay == today() else {
+        guard fetched.readDay == today() else {
             return .hidden("unknown")
         }
         return .ready
@@ -317,21 +374,42 @@ public final class KeepStatusStore: ObservableObject {
         guard completion != .discarded else {
             return
         }
+        // A request that starts before midnight and completes after it
+        // stamps the completion day, so the new day's read validates
+        // even when the observation is yesterday's.
+        let readDay = today()
         switch fetch {
         case .unchanged:
             lastReadAt = now()
             lastRefreshedAt = lastReadAt
             if let lastGoodSnapshot {
-                publish(lastGoodSnapshot)
+                // Renew read-day validity even for byte-identical
+                // stdout; publish only if the visual output differs so
+                // background renewals do not rebuild the agenda. A
+                // successful unchanged read still clears a prior error,
+                // restores a legitimately hidden/current-day mark, and
+                // rearms the visible timer, without animation.
+                let renewed = lastGoodSnapshot.withReadDay(readDay)
+                publish(renewed)
+            } else {
+                // No validated report yet: still rearm the timer.
             }
         case .changed(let fetched, let bytes):
             state.lastBytes = bytes
             lastReadAt = now()
             lastRefreshedAt = lastReadAt
-            presentationAnimationAllowed = reason == .show || reason == .recheck
-            publish(fetched)
+            // User-initiated shows and Recheck animate; background
+            // timer and follow-up renewals never animate.
+            if reason == .show || reason == .recheck {
+                presentationAnimationAllowed = true
+            }
+            publish(fetched.withReadDay(readDay))
         }
-        dirty = completion == .followUp
+        // Preserve lifecycle dirtying that arrived during the flight;
+        // a queued follow-up keeps dirty until it runs.
+        if completion == .followUp {
+            dirty = true
+        }
         if completion == .followUp {
             refresh(reason: .followUp)
         } else {
@@ -369,11 +447,11 @@ public final class KeepStatusStore: ObservableObject {
         }
         dirty = true
         if hasCurrentSnapshot, let lastGoodSnapshot {
-            snapshot = lastGoodSnapshot
-            status = .stale(message)
+            // A failed refresh never revives yesterday's cache: only a
+            // same-read-day report holds while stale.
+            setSnapshotAndStatus(lastGoodSnapshot, .stale(message))
         } else {
-            snapshot = nil
-            status = .failed(message)
+            setSnapshotAndStatus(nil, .failed(message))
         }
         if completion == .followUp {
             refresh(reason: .followUp)

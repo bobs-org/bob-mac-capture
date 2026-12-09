@@ -67,9 +67,13 @@ When Bob's `gkeep status -f json` report says `keep.indicator.show`, the idle
 title row shows a gold lightbulb and the number of Google Keep notes waiting for
 `bob gkeep pull`. It appears in the same cases as the Obsidian footer's Keep
 segment because both render Bob's `keep.indicator`; the Mac does not recalculate
-the count or visibility rule. Fresh counts use a filled bulb and gold capsule,
-stale counts use a quiet outlined bulb and dashed capsule, and an expired sign-in
+the count or visibility rule. Fresh counts use an outline bulb and gold-tinted
+capsule with dark gold text, matching the footer's light yellow pill; stale
+counts use a quiet outlined bulb and dashed capsule, and an expired sign-in
 uses a slashed bulb without a count. Hidden and unsupported reports leave no mark.
+The capsule surface and border are Obsidian yellow at the footer's
+translucencies, kept separate from the dark gold count ink so the count holds
+4.5:1 contrast.
 
 Hover help shows Bob's explanatory lines, the checked time for fresh counts, and
 the pull command where it applies. The mark is read-only: use Obsidian or the
@@ -83,9 +87,13 @@ Bob read the cached status; a visible panel show asks Bob for a refresh when the
 store is dirty, has not read yet, or is at least 10 seconds old (10 minutes
 while Keep is unconfigured). While visible, the store follows Bob's
 `next_check_at`; hiding cancels its timer. Wake, unlock, and clock changes mark
-the cache dirty, and a day change drops the old mark. A failed refresh keeps the
-last good same-day mark and reports the error in Settings. Older Bob versions
-without `keep.indicator` show no mark and report "Upgrade bob for the Keep mark".
+the cache dirty, and a day change drops the old mark. The store validates each
+successful read on the current app day (`readDay`): a new read today honors
+Bob's `indicator.show` even when the observation (`checked_at`) is yesterday or
+absent, and `checked_at` only feeds the fresh `Checked HH:MM` help line. A failed
+refresh keeps the last good same-day mark and reports the error in Settings; a
+failure never revives yesterday's cache. Older Bob versions without
+`keep.indicator` show no mark and report "Upgrade bob for the Keep mark".
 
 Directly under `Today` sits the Gap Time day ribbon when bob supplies a
 supported same-day `day_span` block with a span. Red marks counted Gap Time,

@@ -106,10 +106,14 @@ public struct KeepIndicator: Decodable, Equatable, Sendable {
 
 /// Whole `bob gkeep status -f json` report (schema 1) as the Keep lane
 /// sees it. `localDay` is the `yyyy-MM-dd` of `checked_at` in the
-/// decode-time local calendar; a missing or unparseable `checked_at`
-/// leaves it nil so the same-day guard hides the mark. `reason` is the
-/// indicator reason, or `unsupportedIndicator` when a configured report
-/// carries no `keep.indicator` (an older bob), or `unconfigured` when an
+/// decode-time local calendar; it is observation metadata for help
+/// only, never a visibility predicate. `readDay` is the app-local
+/// `yyyy-MM-dd` on which the report was successfully read; only a
+/// report whose `readDay` equals the app's today paints. A missing or
+/// unparseable `checked_at` leaves `localDay` nil but never hides a
+/// validated same-day read. `reason` is the indicator reason, or
+/// `unsupportedIndicator` when a configured report carries no
+/// `keep.indicator` (an older bob), or `unconfigured` when an
 /// unconfigured report carries none.
 public struct KeepStatusSnapshot: Decodable, Equatable, Sendable {
     public let schemaVersion: Int
@@ -119,6 +123,7 @@ public struct KeepStatusSnapshot: Decodable, Equatable, Sendable {
     public let checkedAt: Date?
     public let nextCheckAt: Date?
     public let localDay: String?
+    public let readDay: String?
     public let reason: String
 
     public init(
@@ -129,6 +134,7 @@ public struct KeepStatusSnapshot: Decodable, Equatable, Sendable {
         checkedAt: Date? = nil,
         nextCheckAt: Date? = nil,
         localDay: String? = nil,
+        readDay: String? = nil,
         reason: String = "unconfigured"
     ) {
         self.schemaVersion = schemaVersion
@@ -138,7 +144,25 @@ public struct KeepStatusSnapshot: Decodable, Equatable, Sendable {
         self.checkedAt = checkedAt
         self.nextCheckAt = nextCheckAt
         self.localDay = localDay
+        self.readDay = readDay
         self.reason = reason
+    }
+
+    /// Copy stamped with the app-local read day. The store stamps every
+    /// successful read (including byte-identical renewals) with today's
+    /// day; decode leaves `readDay` nil so only validated reads paint.
+    public func withReadDay(_ day: String) -> KeepStatusSnapshot {
+        KeepStatusSnapshot(
+            schemaVersion: schemaVersion,
+            ok: ok,
+            configured: configured,
+            indicator: indicator,
+            checkedAt: checkedAt,
+            nextCheckAt: nextCheckAt,
+            localDay: localDay,
+            readDay: day,
+            reason: reason
+        )
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -171,6 +195,7 @@ public struct KeepStatusSnapshot: Decodable, Equatable, Sendable {
             indicator = nil
         }
         localDay = checkedAt.map(Self.localDayString)
+        readDay = nil
         if let indicator {
             reason = indicator.reason
         } else if configured {
@@ -206,9 +231,12 @@ public enum KeepStatusFetch: Equatable, Sendable {
 }
 
 /// The title-row Keep mark: bob's `keep.indicator` rendered as one gold
-/// capsule with an optional count. Built only from a same-day snapshot;
-/// anything else (nil, hidden, another day, older bob, or an error
-/// document) yields nil and the title row shows no mark.
+/// capsule with an optional count. Built only from a snapshot the app
+/// validated today (`readDay == today`); anything else (nil, hidden,
+/// unvalidated, older bob, or an error document) yields nil and the
+/// title row shows no mark. Bob's `checked_at` never gates visibility:
+/// a fresh or stale count observed yesterday still paints when read
+/// today, and sign-in paints with old or absent observation.
 public struct CaptureAgendaKeepMark: Hashable, Equatable, Sendable {
     public let tone: KeepIndicatorTone
     public let count: Int?
@@ -222,8 +250,9 @@ public struct CaptureAgendaKeepMark: Hashable, Equatable, Sendable {
         self.help = help
     }
 
-    /// Build the mark from a same-day snapshot. `today` is the app's
-    /// local `yyyy-MM-dd` (the same string the agenda uses). `timeZone`
+    /// Build the mark from a snapshot validated today. `today` is the
+    /// app's local `yyyy-MM-dd` (the same string the agenda uses) and
+    /// must equal the snapshot's app-local `readDay`. `timeZone`
     /// formats the fresh `Checked HH:MM` help line; production passes
     /// the current zone and tests pass UTC for determinism.
     public static func make(
@@ -238,7 +267,7 @@ public struct CaptureAgendaKeepMark: Hashable, Equatable, Sendable {
             let tone = indicator.tone,
             let label = indicator.label,
             !label.isEmpty,
-            keep.localDay == today
+            keep.readDay == today
         else {
             return nil
         }
