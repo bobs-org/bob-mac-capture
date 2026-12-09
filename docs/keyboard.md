@@ -100,7 +100,8 @@ immediately, as Command-Y L does.
 | Return | After a type expansion, consume while its lead is untouched (any pace, held Return too) or ~350 ms after a lead-free one. Else capture/close; caret Go To re-resolves and opens | Accept the selected completion; with no selected row, capture the draft as typed | Add the ID and select the task | Name the Pomodoro and select it |
 | Control-Return | Same type-expansion rule as Return. Else capture/open notes; caret Go To re-resolves and opens | Accept, then capture and open if no picker or prompt follows; no row, capture and open as typed. Relation picker: open the card | Same as Return; keep an open intent from a picker | Same as Return; keep an open intent from a picker |
 | Command-Return | Same as Control-Return | Same as Control-Return | Consume the key; do not capture | Consume the key; do not capture |
-| Command-Shift-Return | Capture and copy task text; a type expansion still consumes its lead/grace | Accept a selected row, then capture and copy | Consume | Consume |
+| Control-Shift-Return | Capture and copy task text; a type expansion still consumes its lead/grace | Accept a selected row, then capture and copy | Consume | Consume |
+| Command-Shift-Return | Consume | Consume | Consume | Consume |
 | Shift-Return / Option-Return | Newline; after a lone parsed `@file` or `@file#section` header needing a bullet, start `\n- `; after a Bob-reported drawer title, nest a note after `**` | Insert a newline | Add the ID and select the task | Name the Pomodoro and select it |
 | Ctrl-J | Insert an indented `- ` row; split a populated bullet before its body; use a plain newline in Bob-parsed templates; after a Bob-reported drawer title, nest a note after `**`; at the end of a close line with one inline Work Log entry, move it onto its own `- ` row | Same edit, and close completion | Native text-field behavior | Native text-field behavior |
 | Ctrl-Shift-O | Insert a blank physical line immediately above the current line and move the caret onto it | Same edit, and close completion | Native text-field behavior | Native text-field behavior |
@@ -198,13 +199,15 @@ that continuation. With older Bob, the empty-filter slash is consumed and the
 status says **Update bob to search notes**. See [Go To Notes](go-to-notes.md) for
 the full picker behavior.
 
-Command-Shift-Return copies task text in capture pickers; Go To · Notes consumes
-it ([copy behavior](copy-task-text.md)).
+Control-Shift-Return copies task text in capture pickers; Go To · Notes consumes
+it ([copy behavior](copy-task-text.md)). Command-Shift-Return is consumed
+everywhere and copies nothing.
 
 ## Move choices
 
-Command-Shift-Return confirms and copies from Move, Mail Close, Successor, and
+Control-Shift-Return confirms and copies from Move, Mail Close, Successor, and
 Inbox routing cards. See [Copy task text](copy-task-text.md).
+Command-Shift-Return is consumed everywhere and copies nothing.
 
 A first-level `- ^^` in a sealed project-note draft opens the Move card on
 Return, before any write and before successor choices or inbox routing.

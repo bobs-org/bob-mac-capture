@@ -562,9 +562,10 @@ If older Bob omits `open_notes`, tabs open without landing. A staged jump pin wi
   graceful quit (Quit, Restart, or the restart `just install` performs)
   stashes the live draft the same way, without clearing anything on screen.
 
-Command-Shift-Return copies Bob's task text; selected completions and picker rows
+Control-Shift-Return copies Bob's task text; selected completions and picker rows
 are accepted first. See [Copy task text](copy-task-text.md) for capability,
-clipboard, and failure behavior.
+clipboard, and failure behavior. Command-Shift-Return is consumed everywhere
+and copies nothing.
 
 ## Canceled drafts
 

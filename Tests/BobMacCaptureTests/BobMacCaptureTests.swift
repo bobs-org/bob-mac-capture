@@ -578,11 +578,11 @@ final class BobMacCaptureTests: XCTestCase {
             .acceptCompletionThenSubmitAndOpen
         )
         XCTAssertEqual(
-            router.command(for: keyEvent(keyCode: 36, modifiers: [.command, .shift])),
+            router.command(for: keyEvent(keyCode: 36, modifiers: [.control, .shift])),
             .submitAndCopy
         )
         XCTAssertEqual(
-            router.command(for: keyEvent(keyCode: 36, modifiers: [.command, .shift]), completionVisible: true),
+            router.command(for: keyEvent(keyCode: 36, modifiers: [.control, .shift]), completionVisible: true),
             .acceptCompletionThenSubmitAndCopy
         )
         XCTAssertEqual(
@@ -619,23 +619,26 @@ final class BobMacCaptureTests: XCTestCase {
         )
     }
 
-    func testCommandShiftReturnRoutesCopyByCaptureSurface() {
+    func testControlShiftReturnRoutesCopyByCaptureSurface() {
         let router = CaptureKeyCommandRouter()
-        let commandShiftReturn = keyEvent(keyCode: 36, modifiers: [.command, .shift])
-        let commandShiftEnter = keyEvent(keyCode: 76, modifiers: [.command, .shift])
+        let controlShiftReturn = keyEvent(keyCode: 36, modifiers: [.control, .shift])
+        let controlShiftEnter = keyEvent(keyCode: 76, modifiers: [.control, .shift])
+        let controlShiftCapsReturn = keyEvent(
+            keyCode: 36, modifiers: [.control, .shift, .capsLock])
 
-        XCTAssertEqual(router.command(for: commandShiftReturn), .submitAndCopy)
-        XCTAssertEqual(router.command(for: commandShiftEnter), .submitAndCopy)
+        XCTAssertEqual(router.command(for: controlShiftReturn), .submitAndCopy)
+        XCTAssertEqual(router.command(for: controlShiftEnter), .submitAndCopy)
+        XCTAssertEqual(router.command(for: controlShiftCapsReturn), .submitAndCopy)
         XCTAssertEqual(
             router.command(
-                for: commandShiftReturn,
+                for: controlShiftReturn,
                 context: CaptureKeyRoutingContext(completionVisible: true)
             ),
             .acceptCompletionThenSubmitAndCopy
         )
         XCTAssertEqual(
             router.command(
-                for: commandShiftReturn,
+                for: controlShiftReturn,
                 context: CaptureKeyRoutingContext(
                     completionVisible: true, completionHasSelection: false)
             ),
@@ -643,21 +646,21 @@ final class BobMacCaptureTests: XCTestCase {
         )
         XCTAssertEqual(
             router.command(
-                for: commandShiftReturn,
+                for: controlShiftReturn,
                 context: CaptureKeyRoutingContext(pickerVisible: true)
             ),
             .acceptPickerRowAndSubmitAndCopy
         )
         XCTAssertEqual(
             router.command(
-                for: commandShiftReturn,
+                for: controlShiftReturn,
                 context: CaptureKeyRoutingContext(pickerHasSelection: false, pickerVisible: true)
             ),
             .submitAndCopy
         )
         XCTAssertEqual(
             router.command(
-                for: commandShiftReturn,
+                for: controlShiftReturn,
                 context: CaptureKeyRoutingContext(
                     pickerVisible: true, pickerSourceIsNoteGoto: true)
             ),
@@ -668,11 +671,11 @@ final class BobMacCaptureTests: XCTestCase {
             CaptureKeyRoutingContext(taskIDPromptVisible: true),
             CaptureKeyRoutingContext(pomodoroNamePromptVisible: true),
         ] {
-            XCTAssertEqual(router.command(for: commandShiftReturn, context: context), .consumeKey)
+            XCTAssertEqual(router.command(for: controlShiftReturn, context: context), .consumeKey)
         }
         XCTAssertEqual(
             router.command(
-                for: commandShiftReturn,
+                for: controlShiftReturn,
                 context: CaptureKeyRoutingContext(
                     typeExpansionArmed: true, typeExpansionLeadApplied: true)
             ),
@@ -680,7 +683,7 @@ final class BobMacCaptureTests: XCTestCase {
         )
         XCTAssertEqual(
             router.command(
-                for: commandShiftReturn,
+                for: controlShiftReturn,
                 context: CaptureKeyRoutingContext(
                     typeExpansionArmed: true, typeExpansionReturnGraceActive: true)
             ),
@@ -688,28 +691,28 @@ final class BobMacCaptureTests: XCTestCase {
         )
         XCTAssertEqual(
             router.command(
-                for: commandShiftReturn,
+                for: controlShiftReturn,
                 context: CaptureKeyRoutingContext(moveChoiceVisible: true)
             ),
             .confirmMoveChoiceAndCopy
         )
         XCTAssertEqual(
             router.command(
-                for: commandShiftReturn,
+                for: controlShiftReturn,
                 context: CaptureKeyRoutingContext(pullInChoiceVisible: true)
             ),
             .confirmPullInChoiceAndCopy
         )
         XCTAssertEqual(
             router.command(
-                for: commandShiftReturn,
+                for: controlShiftReturn,
                 context: CaptureKeyRoutingContext(inboxRouteChoiceVisible: true)
             ),
             .confirmInboxRouteChoiceAndCopy
         )
         XCTAssertEqual(
             router.command(
-                for: commandShiftReturn,
+                for: controlShiftReturn,
                 context: CaptureKeyRoutingContext(mailCloseVisible: true)
             ),
             .confirmMailCloseAndCopy
@@ -718,6 +721,91 @@ final class BobMacCaptureTests: XCTestCase {
             router.command(for: keyEvent(keyCode: 36, modifiers: .command)),
             .submitAndOpen
         )
+        XCTAssertEqual(
+            router.command(for: keyEvent(keyCode: 36, modifiers: .control)),
+            .submitAndOpen
+        )
+        XCTAssertEqual(
+            router.command(
+                for: keyEvent(keyCode: 36, modifiers: .control),
+                context: CaptureKeyRoutingContext(
+                    pickerVisible: true, pickerHasSelection: true)
+            ),
+            .acceptPickerRowAndSubmitAndOpen
+        )
+        XCTAssertEqual(
+            router.command(
+                for: keyEvent(keyCode: 36, modifiers: .control),
+                context: CaptureKeyRoutingContext(taskIDPromptVisible: true)
+            ),
+            .submitTaskIDPrompt
+        )
+        XCTAssertEqual(
+            router.command(
+                for: keyEvent(keyCode: 36, modifiers: .control),
+                context: CaptureKeyRoutingContext(pomodoroNamePromptVisible: true)
+            ),
+            .submitPomodoroNamePrompt
+        )
+        XCTAssertEqual(
+            router.command(for: keyEvent(keyCode: 36, modifiers: .shift)),
+            .insertNewline
+        )
+        XCTAssertEqual(
+            router.command(for: keyEvent(keyCode: 36, modifiers: .option)),
+            .insertNewline
+        )
+    }
+
+    func testRetiredCommandShiftReturnRouting() {
+        let router = CaptureKeyCommandRouter()
+        let retired = keyEvent(keyCode: 36, modifiers: [.command, .shift])
+
+        XCTAssertEqual(router.command(for: retired), .consumeKey)
+        XCTAssertEqual(
+            router.command(
+                for: retired,
+                context: CaptureKeyRoutingContext(completionVisible: true)
+            ),
+            .consumeKey
+        )
+        XCTAssertEqual(
+            router.command(
+                for: retired,
+                context: CaptureKeyRoutingContext(pickerVisible: true)
+            ),
+            .consumeKey
+        )
+        XCTAssertEqual(
+            router.command(
+                for: retired,
+                context: CaptureKeyRoutingContext(pickerHasSelection: false, pickerVisible: true)
+            ),
+            .consumeKey
+        )
+        XCTAssertEqual(
+            router.command(
+                for: retired,
+                context: CaptureKeyRoutingContext(
+                    pickerVisible: true, pickerSourceIsNoteGoto: true)
+            ),
+            .consumeKey
+        )
+        for context in [
+            CaptureKeyRoutingContext(recordCardActive: true),
+            CaptureKeyRoutingContext(taskIDPromptVisible: true),
+            CaptureKeyRoutingContext(pomodoroNamePromptVisible: true),
+            CaptureKeyRoutingContext(
+                typeExpansionArmed: true, typeExpansionLeadApplied: true),
+            CaptureKeyRoutingContext(
+                typeExpansionArmed: true, typeExpansionReturnGraceActive: true),
+            CaptureKeyRoutingContext(moveChoiceVisible: true),
+            CaptureKeyRoutingContext(pullInChoiceVisible: true),
+            CaptureKeyRoutingContext(inboxRouteChoiceVisible: true),
+            CaptureKeyRoutingContext(mailCloseVisible: true),
+        ] {
+            XCTAssertEqual(router.command(for: retired, context: context), .consumeKey)
+        }
     }
 
     func testKeyRouterJoinsCalendarEventFromBlankDraft() {
@@ -868,6 +956,10 @@ final class BobMacCaptureTests: XCTestCase {
         )
         XCTAssertEqual(
             router.command(for: keyEvent(keyCode: 36, modifiers: [.control, .shift]), context: context),
+            .acceptPickerRowAndSubmitAndCopy
+        )
+        XCTAssertEqual(
+            router.command(for: keyEvent(keyCode: 36, modifiers: [.command, .shift]), context: context),
             .consumeKey
         )
         XCTAssertEqual(
@@ -947,7 +1039,7 @@ final class BobMacCaptureTests: XCTestCase {
         )
         XCTAssertEqual(
             router.command(for: keyEvent(keyCode: 36, modifiers: [.control, .shift]), context: context),
-            .consumeKey
+            .confirmPullInChoiceAndCopy
         )
         XCTAssertEqual(
             router.command(
@@ -1705,11 +1797,27 @@ final class BobMacCaptureTests: XCTestCase {
         )
         XCTAssertEqual(
             router.command(
-                for: keyEvent(keyCode: 36, modifiers: [.command, .shift]),
+                for: keyEvent(keyCode: 36, modifiers: [.control, .shift]),
                 context: CaptureKeyRoutingContext(
                     typeExpansionArmed: true, typeExpansionReturnGraceActive: true)
             ),
             .typeExpansionTab
+        )
+        XCTAssertEqual(
+            router.command(
+                for: keyEvent(keyCode: 36, modifiers: [.control, .shift]),
+                context: CaptureKeyRoutingContext(
+                    typeExpansionArmed: true, typeExpansionLeadApplied: true)
+            ),
+            .typeExpansionTab
+        )
+        XCTAssertEqual(
+            router.command(
+                for: keyEvent(keyCode: 36, modifiers: [.command, .shift]),
+                context: CaptureKeyRoutingContext(
+                    typeExpansionArmed: true, typeExpansionReturnGraceActive: true)
+            ),
+            .consumeKey
         )
         XCTAssertEqual(router.command(for: keyEvent(keyCode: 48), completionVisible: true), .acceptCompletion)
         XCTAssertEqual(router.command(for: keyEvent(keyCode: 48, modifiers: .shift)), .decreaseBulletIndentation)

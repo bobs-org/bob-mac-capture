@@ -584,7 +584,7 @@ final class CapturePullInChoiceModelTests: XCTestCase {
         XCTAssertTrue(controller.perform(.confirmPullInChoiceAndCopy))
 
         XCTAssertTrue(model.pullInChoiceVisible)
-        XCTAssertEqual(model.errorMessage, "Update bob to copy task text with ⌘⇧↩")
+        XCTAssertEqual(model.errorMessage, "Update bob to copy task text with ⌃⇧↩")
         XCTAssertEqual(try recordText(record), callsBefore)
         XCTAssertEqual(opened, 0)
     }

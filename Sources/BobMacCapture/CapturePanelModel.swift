@@ -6770,7 +6770,7 @@ final class CapturePanelModel: ObservableObject {
     private func requireCopyTextCapability() -> Bool {
         copyTextSequence.cancel()
         guard processClient?.copyTextCapabilityKnown == true else {
-            let message = "Update bob to copy task text with ⌘⇧↩"
+            let message = "Update bob to copy task text with ⌃⇧↩"
             errorMessage = message
             errorCode = nil
             statusText = message

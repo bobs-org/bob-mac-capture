@@ -300,6 +300,11 @@ struct CaptureKeyCommandRouter {
         .capsLock, .numericPad, .function, .help,
     ]
 
+    /// Control-Shift-Return copies task text (see `^ctrl-enter-copy`).
+    private static let copyReturnModifiers: NSEvent.ModifierFlags = [.control, .shift]
+    /// Retired Command-Shift-Return chord; it is swallowed everywhere.
+    private static let retiredCopyReturnModifiers: NSEvent.ModifierFlags = [.command, .shift]
+
     private static func strippedReturnModifiers(
         _ modifiers: NSEvent.ModifierFlags
     ) -> NSEvent.ModifierFlags {
@@ -827,7 +832,10 @@ struct CaptureKeyCommandRouter {
         switch event.keyCode {
         case KeyCode.return, KeyCode.keypadEnter:
             let keys = Self.strippedReturnModifiers(modifiers)
-            if context.recordCardActive, keys == [.command, .shift] {
+            if keys == Self.retiredCopyReturnModifiers {
+                return .consumeKey
+            }
+            if context.recordCardActive, keys == Self.copyReturnModifiers {
                 return .consumeKey
             }
             if context.recordCardActive,
@@ -847,7 +855,7 @@ struct CaptureKeyCommandRouter {
                 }
             }
             let expansionModifierEligible = !keys.contains(.shift)
-                || keys == [.command, .shift]
+                || keys == Self.copyReturnModifiers
             let expansionLeadReturn = context.typeExpansionArmed
                 && context.typeExpansionLeadApplied
                 && expansionModifierEligible
@@ -856,7 +864,7 @@ struct CaptureKeyCommandRouter {
                 && context.typeExpansionReturnGraceActive
                 && expansionModifierEligible
                 && !keys.contains(.option)
-            if keys == [.command, .shift] {
+            if keys == Self.copyReturnModifiers {
                 if expansionLeadReturn || expansionGraceReturn {
                     return .typeExpansionTab
                 }
@@ -1004,7 +1012,7 @@ struct CaptureKeyCommandRouter {
         case KeyCode.return, KeyCode.keypadEnter:
             guard !repeated else { return .consumeKey }
             let keys = Self.strippedReturnModifiers(modifiers)
-            if keys == [.command, .shift] { return .confirmMoveChoiceAndCopy }
+            if keys == Self.copyReturnModifiers { return .confirmMoveChoiceAndCopy }
             if keys == .control { return .confirmMoveChoiceAndOpen }
             if keys == .shift { return .chooseNoMoves }
             return keys.isEmpty ? .confirmMoveChoice : .consumeKey
@@ -1050,7 +1058,7 @@ struct CaptureKeyCommandRouter {
         case KeyCode.return, KeyCode.keypadEnter:
             guard !repeated else { return .consumeKey }
             let keys = Self.strippedReturnModifiers(modifiers)
-            if keys == [.command, .shift] { return .confirmMailCloseAndCopy }
+            if keys == Self.copyReturnModifiers { return .confirmMailCloseAndCopy }
             if keys == .command { return .openMailCloseGmail }
             if keys.isEmpty { return .hintMailClose }
             return .consumeKey
@@ -1125,7 +1133,7 @@ struct CaptureKeyCommandRouter {
         case KeyCode.return, KeyCode.keypadEnter:
             guard !isRepeat else { return .consumeKey }
             let keys = Self.strippedReturnModifiers(modifiers)
-            if keys == [.command, .shift] { return .confirmPullInChoiceAndCopy }
+            if keys == Self.copyReturnModifiers { return .confirmPullInChoiceAndCopy }
             if keys == .control {
                 return .confirmPullInChoiceAndOpen
             }
@@ -1297,7 +1305,7 @@ struct CaptureKeyCommandRouter {
         case KeyCode.return, KeyCode.keypadEnter:
             guard !isRepeat else { return .consumeKey }
             let keys = Self.strippedReturnModifiers(modifiers)
-            if keys == [.command, .shift] { return .confirmInboxRouteChoiceAndCopy }
+            if keys == Self.copyReturnModifiers { return .confirmInboxRouteChoiceAndCopy }
             if keys == .control {
                 return .confirmInboxRouteChoiceAndOpen
             }
@@ -1637,7 +1645,10 @@ struct CaptureKeyCommandRouter {
             return context.keyIsRepeat || event.isARepeat ? .consumeKey : .toggleGotoClosedTasks
         case KeyCode.return, KeyCode.keypadEnter:
             let keys = Self.strippedReturnModifiers(modifiers)
-            if keys == [.command, .shift] {
+            if keys == Self.retiredCopyReturnModifiers {
+                return .consumeKey
+            }
+            if keys == Self.copyReturnModifiers {
                 if context.pickerSourceIsNoteGoto {
                     return .consumeKey
                 }
@@ -1818,6 +1829,9 @@ struct CaptureKeyCommandRouter {
     ) -> CaptureKeyCommand? {
         switch event.keyCode {
         case KeyCode.return, KeyCode.keypadEnter:
+            if Self.strippedReturnModifiers(modifiers) == Self.copyReturnModifiers {
+                return .consumeKey
+            }
             if modifiers.contains(.command) {
                 return .consumeKey
             }

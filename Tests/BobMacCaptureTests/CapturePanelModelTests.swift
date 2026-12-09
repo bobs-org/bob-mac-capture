@@ -95,7 +95,7 @@ final class CapturePanelModelTests: XCTestCase {
         model.submit(openAfterCapture: false, copyTaskText: true)
 
         XCTAssertEqual(model.plainDraft, "Task")
-        XCTAssertEqual(model.errorMessage, "Update bob to copy task text with ⌘⇧↩")
+        XCTAssertEqual(model.errorMessage, "Update bob to copy task text with ⌃⇧↩")
         XCTAssertFalse(model.isSubmitting)
     }
 

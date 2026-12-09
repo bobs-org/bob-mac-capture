@@ -2080,7 +2080,7 @@ public final class BobProcessClient: @unchecked Sendable {
             })
         {
             throw BobClientError.unsupportedOption(
-                "--copy-text (Update bob to copy task text with ⌘⇧↩)")
+                "--copy-text (Update bob to copy task text with ⌃⇧↩)")
         }
         let reqSubmission = requirementSubmission ?? CaptureRequirementSubmission()
         let hasRequirementChoices = !reqSubmission.isEmpty

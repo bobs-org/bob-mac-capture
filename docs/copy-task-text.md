@@ -1,16 +1,16 @@
 ---
 title: "Copy task text"
-description: "Command-Shift-Return, Bob's copy-text capability, and clipboard history behavior in Mac Capture."
+description: "Control-Shift-Return, Bob's copy-text capability, and clipboard history behavior in Mac Capture."
 ---
 
 # Copy task text
 
-Press **Command-Shift-Return** to capture and copy the task text Bob renders
+Press **Control-Shift-Return** to capture and copy the task text Bob renders
 from the configured capture template.
 
 ## Keyboard behavior
 
-| Surface | Command-Shift-Return |
+| Surface | Control-Shift-Return |
 | --- | --- |
 | Editor | Capture and copy; an active type-expansion lead or grace period keeps its Return behavior |
 | Completion | Accept the selected row, then capture and copy; without a selection, submit the draft as typed |
@@ -19,14 +19,15 @@ from the configured capture template.
 | Go To · Notes, record card, Add block ID, Name Pomodoro | Consume the chord; these surfaces do not capture |
 
 Command-Return and Control-Return keep their existing open-notes behavior. Copy
-and open are mutually exclusive.
+and open are mutually exclusive. Command-Shift-Return no longer copies; the
+capture panel ignores it.
 
 ## Bob capability
 
 Mac Capture sends `bob capture --format json --copy-text` only after a successful
 preview or capture from the same executable advertises `copy_text.supported: true`.
 The app remembers that proof per executable. Without proof, the panel shows
-**Update bob to copy task text with ⌘⇧↩**, retains the draft, and sends no
+**Update bob to copy task text with ⌃⇧↩**, retains the draft, and sends no
 capture request with the unsupported option.
 
 Bob returns the exact strings to copy:
