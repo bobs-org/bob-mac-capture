@@ -565,6 +565,7 @@ final class CapturePullInChoiceModelTests: XCTestCase {
     func testConfirmPullInChoiceAndCopyWithoutCapabilityKeepsChoice() async throws {
         let record = temporaryRecordURL()
         let model = makeModel(record: record, stdout: successResponse())
+        await model.awaitCloseAliasProbeForTests()
         model.plainDraft = "complete task"
         model.preview()
         try await waitUntil { !model.isPreviewing }
