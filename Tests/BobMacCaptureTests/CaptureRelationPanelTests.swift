@@ -979,19 +979,28 @@ final class CaptureRelationPanelTests: XCTestCase {
     /// input's rows win and submit commits them.
     func testRelationLabelOutOfOrderResponseKeepsCurrentLabel() async throws {
         let model = CapturePanelModel(
-            processClient: try relationLabelClient(delaySeconds: "2"),
+            processClient: try relationLabelClient(),
             debounceNanoseconds: 9_000_000_000
         )
         model.installRelationLabelPromptForPreviews(authoredLabel: "old")
         model.updateRelationLabelPromptLabel("old")
-        model.setProcessClient(try relationLabelClient())
+        await waitUntil { model.relationLabelPrompt?.suggestionAuthoredLabel == "old" }
+        let oldResponse = relationLabelResponse(
+            query: "old",
+            candidates: [typedCandidate(label: "old", replacement: "|old")]
+        )
         model.updateRelationLabelPromptLabel("new")
         await waitUntil { model.relationLabelPrompt?.suggestionAuthoredLabel == "new" }
+        XCTAssertFalse(
+            model.applyRelationLabelSuggestions(
+                oldResponse,
+                generation: 1,
+                draftSnapshot: "New task ~tasks:target",
+                authoredLabel: "old"
+            )
+        )
         XCTAssertEqual(model.relationLabelInsertsText, "Inserts |new")
         model.submitRelationLabelPrompt()
-        XCTAssertEqual(model.plainDraft, "New task ~tasks:target|new")
-        // The delayed older response lands here and must not rewrite the draft.
-        try? await Task.sleep(nanoseconds: 2_500_000_000)
         XCTAssertEqual(model.plainDraft, "New task ~tasks:target|new")
     }
 
