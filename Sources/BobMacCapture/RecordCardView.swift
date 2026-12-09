@@ -44,6 +44,7 @@ extension CapturePanelLayout {
     static let recordCardFieldRuleHeight: CGFloat = 32
     static let recordCardChoiceWellVerticalPadding: CGFloat = 6
     static let recordCardChangesMaxRows = 3
+    static let recordCardLinksRowHeight: CGFloat = 22
 }
 
 /// Fixed-height sizing for the Record Card in the picker slot. Filtering
@@ -59,6 +60,7 @@ struct RecordCardHeightPolicy: Equatable {
     var choiceHasFieldRule = false
     var fieldHasDescriptions = false
     var fieldHasRule = false
+    var showsLinksRow = false
 
     init(
         rowCount: Int,
@@ -69,7 +71,8 @@ struct RecordCardHeightPolicy: Equatable {
         choiceHasDescriptions: Bool = false,
         choiceHasFieldRule: Bool = false,
         fieldHasDescriptions: Bool = false,
-        fieldHasRule: Bool = false
+        fieldHasRule: Bool = false,
+        showsLinksRow: Bool = false
     ) {
         self.rowCount = rowCount
         self.showsMoreControl = showsMoreControl
@@ -80,6 +83,7 @@ struct RecordCardHeightPolicy: Equatable {
         self.choiceHasFieldRule = choiceHasFieldRule
         self.fieldHasDescriptions = fieldHasDescriptions
         self.fieldHasRule = fieldHasRule
+        self.showsLinksRow = showsLinksRow
     }
 
     init(
@@ -102,7 +106,8 @@ struct RecordCardHeightPolicy: Equatable {
             choiceHasDescriptions: choiceHasDescriptions,
             choiceHasFieldRule: choiceHasFieldRule,
             fieldHasDescriptions: fieldHasDescriptions,
-            fieldHasRule: fieldHasRule
+            fieldHasRule: fieldHasRule,
+            showsLinksRow: presentation.linksRow != nil
         )
     }
 
@@ -136,6 +141,10 @@ struct RecordCardHeightPolicy: Equatable {
         showsMoreControl ? CapturePanelLayout.recordCardMoreHeight : 0
     }
 
+    var linksHeight: CGFloat {
+        showsLinksRow ? CapturePanelLayout.recordCardLinksRowHeight : 0
+    }
+
     var visibleChangeRows: Int {
         min(max(changeLineCount, 0), CapturePanelLayout.recordCardChangesMaxRows)
     }
@@ -161,6 +170,7 @@ struct RecordCardHeightPolicy: Equatable {
         CapturePanelLayout.recordCardPadding * 2
             + CapturePanelLayout.recordCardHeaderHeight
             + 1
+            + linksHeight
             + moreHeight
             + 1
             + CapturePanelLayout.recordCardFooterHeight
@@ -265,7 +275,8 @@ struct RecordCardView: View {
                 changeLineCount: changeCount,
                 fieldHasDescriptions: fields.contains {
                     !($0.description ?? "").isEmpty
-                }
+                },
+                showsLinksRow: presentation.linksRow != nil
             )
         }
         let choiceRows = activeChoiceCandidates
@@ -343,6 +354,10 @@ struct RecordCardView: View {
                 .frame(height: CapturePanelLayout.recordCardHeaderHeight)
             Divider()
             rowList
+            if presentation.linksRow != nil {
+                linksRowView
+                    .frame(height: CapturePanelLayout.recordCardLinksRowHeight)
+            }
             if policy.showsMoreControl {
                 moreControl
                     .frame(height: CapturePanelLayout.recordCardMoreHeight)
@@ -377,7 +392,46 @@ struct RecordCardView: View {
             parts.append(path)
         }
         parts.append(presentation.notesLabel)
+        if let links = presentation.linksRow {
+            parts.append(links.accessibilityLabel)
+        }
         return parts.joined(separator: ", ")
+    }
+
+    @ViewBuilder
+    private var linksRowView: some View {
+        if let links = presentation.linksRow {
+            HStack(spacing: 6) {
+                Text(links.display)
+                    .font(.caption)
+                    .foregroundStyle(
+                        links.refused
+                            ? Color(nsColor: .systemOrange)
+                            : Color.secondary
+                    )
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                if links.refused {
+                    ForEach(links.chips, id: \.self) { chip in
+                        Text(chip)
+                            .font(.caption2)
+                            .lineLimit(1)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .overlay(
+                                Capsule()
+                                    .strokeBorder(
+                                        Color(nsColor: .systemOrange).opacity(0.7),
+                                        lineWidth: 0.7
+                                    )
+                            )
+                            .foregroundStyle(Color(nsColor: .systemOrange))
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityLabel(links.accessibilityLabel)
+        }
     }
 
     private var header: some View {

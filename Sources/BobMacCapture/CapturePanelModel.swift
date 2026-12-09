@@ -295,11 +295,13 @@ struct CaptureEqualsGestureArm: Equatable {
     var postCaretUTF8: Int
     /// Pre-flip picker session for `surface == .picker`.
     var pickerSnapshot: CapturePickerState?
-    /// The first key that armed this record (`=`, `.`, or `;`).
+    /// The first key that armed this record (`=`, `.`, `;`, or `,`).
     var key: String = "="
-    /// Bob's replacement sigil (`~`, `@`, `&`, `#`, or `*`). A `#` opener
+    /// Bob's replacement sigil (`~`, `@`, `&`, `#`, `*`, or `+`). A `#` opener
     /// (Bob's item-start `.`) owns only the fast second key; Space, Escape,
-    /// and Ctrl-[ belong to `CaptureHashItemStartRestoreArm`.
+    /// and Ctrl-[ belong to `CaptureHashItemStartRestoreArm`. A `+` opener
+    /// from record_ref comma has no picker source; empty-list Space/Escape
+    /// restore uses the editor draft match.
     var sigil: String = "~"
 }
 
@@ -25185,6 +25187,7 @@ final class CapturePanelModel: ObservableObject {
             (".", "&"),
             (".", "#"),
             (";", "*"),
+            (",", "+"),
         ]
         if response.rule == "expand_sigil_alias",
            response.edits.count == 1,
@@ -27700,6 +27703,12 @@ final class CapturePanelModel: ObservableObject {
                     increaseContrast: increaseContrast
                 )
             }
+            if item.span.kind == "record_ref" {
+                color = CaptureEditorPalette.recordRefColor(
+                    state: item.span.state ?? "",
+                    increaseContrast: increaseContrast
+                )
+            }
             text[lower..<upper].foregroundColor = color
             if item.span.kind == "section",
                item.span.notebook == true
@@ -28018,6 +28027,8 @@ final class CapturePanelModel: ObservableObject {
             "off_clock",
             "record_field_key",
             "record_field_value",
+            "record_ref",
+            "record_section",
         ])
 
         return parse.spans.contains { span in

@@ -102,6 +102,7 @@ under More, which auto-expands while one of those fields is active. An update
 card shows each changed field as `before → after`, same in VoiceOver.
 `record_target` rows use the generic list with status
 plus up to two values (for example `Ninja Sushi — Liked · Sushi · Clark`).
+`record_ref` adds group/`+stem`; Links from `record.links`.
 
 While typing a field key, described rows add the rule under the label. Every
 active non-choice field paints Bob's `field_description` beneath its row,

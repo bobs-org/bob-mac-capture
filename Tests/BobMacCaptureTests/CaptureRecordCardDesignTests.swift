@@ -132,6 +132,27 @@ final class CaptureRecordCardDesignTests: XCTestCase {
         XCTAssertEqual(five.idealHeight, unchanged.idealHeight + 86)
     }
 
+    func testRecordCardHeightPolicyAddsLinksRowWithoutMixingItIntoFieldRows() throws {
+        let parse = try decodeParse("record-parse-record-ref.json")
+        let presentation = try XCTUnwrap(
+            CaptureRecordPresentation.make(parse: parse, cursor: parse.input.utf8.count)
+        )
+        XCTAssertNotNil(presentation.linksRow)
+        XCTAssertEqual(presentation.displayedRows.map(\.key), presentation.record.fields.map(\.key))
+        let withLinks = RecordCardHeightPolicy(presentation: presentation, displayScale: 1)
+        XCTAssertTrue(withLinks.showsLinksRow)
+        XCTAssertEqual(withLinks.linksHeight, CapturePanelLayout.recordCardLinksRowHeight)
+        let without = RecordCardHeightPolicy(
+            rowCount: presentation.displayedRows.count,
+            showsMoreControl: !presentation.hiddenOptionalRows.isEmpty || presentation.showsMore,
+            displayScale: 1
+        )
+        XCTAssertEqual(
+            withLinks.idealHeight,
+            without.idealHeight + CapturePanelLayout.recordCardLinksRowHeight
+        )
+    }
+
     func testRecordCardAccessibilityIdentitiesMatchPersistentState() throws {
         let parse = try decodeParse("record-parse-incomplete.json")
         let presentation = try XCTUnwrap(

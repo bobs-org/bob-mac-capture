@@ -545,6 +545,75 @@ final class CaptureModifierAliasTests: XCTestCase {
         semicolonColon.3.orderOut(nil)
     }
 
+    func testRecordRefCommaOpenerRestoresOnEmptyListAndQueryTypingDisarms() {
+        let pre = "@eat/nagi\n- note "
+        let post = "@eat/nagi\n- note +"
+        let (model, controller, textView, panel) = makeHostedEditor(text: post)
+        defer { panel.orderOut(nil) }
+        textView.string = post
+        textView.setSelectedRange(NSRange(location: (post as NSString).length, length: 0))
+        model.plainDraft = post
+        model.equalsGestureArm = CaptureEqualsGestureArm(
+            surface: .editor,
+            firstTimestamp: 1.0,
+            isOpener: true,
+            preDraft: pre,
+            preCaretUTF8: pre.utf8.count,
+            postDraft: post,
+            postCaretUTF8: post.utf8.count,
+            pickerSnapshot: nil,
+            key: ",",
+            sigil: "+"
+        )
+        XCTAssertNil(model.picker)
+        XCTAssertTrue(model.relationEqualsOpenerRestorable)
+
+        XCTAssertNil(controller.routeKeyDown(spaceEvent()))
+        XCTAssertEqual(textView.string, "@eat/nagi\n- note , ")
+        XCTAssertEqual(model.plainDraft, "@eat/nagi\n- note , ")
+        XCTAssertNil(model.equalsGestureArm)
+
+        let escapeHost = makeHostedEditor(text: post)
+        defer { escapeHost.3.orderOut(nil) }
+        escapeHost.2.string = post
+        escapeHost.2.setSelectedRange(NSRange(location: (post as NSString).length, length: 0))
+        escapeHost.0.plainDraft = post
+        escapeHost.0.equalsGestureArm = CaptureEqualsGestureArm(
+            surface: .editor,
+            firstTimestamp: 1.0,
+            isOpener: true,
+            preDraft: pre,
+            preCaretUTF8: pre.utf8.count,
+            postDraft: post,
+            postCaretUTF8: post.utf8.count,
+            pickerSnapshot: nil,
+            key: ",",
+            sigil: "+"
+        )
+        XCTAssertNil(escapeHost.1.routeKeyDown(escapeEvent()))
+        XCTAssertEqual(escapeHost.2.string, "@eat/nagi\n- note ,")
+        XCTAssertEqual(escapeHost.0.plainDraft, "@eat/nagi\n- note ,")
+
+        let typed = makeHostedEditor(text: post + "w")
+        defer { typed.3.orderOut(nil) }
+        typed.0.plainDraft = post + "w"
+        typed.0.equalsGestureArm = CaptureEqualsGestureArm(
+            surface: .editor,
+            firstTimestamp: 1.0,
+            isOpener: true,
+            preDraft: pre,
+            preCaretUTF8: pre.utf8.count,
+            postDraft: post,
+            postCaretUTF8: post.utf8.count,
+            pickerSnapshot: nil,
+            key: ",",
+            sigil: "+"
+        )
+        XCTAssertFalse(typed.0.relationEqualsOpenerRestorable)
+        XCTAssertFalse(typed.0.restoreRelationEqualsOpener(key: " "))
+        XCTAssertEqual(typed.0.plainDraft, post + "w")
+    }
+
     func testTypedSemicolonProbeRequiresPendingSemicolon() {
         let event = semicolonEvent(timestamp: 1.1)
         XCTAssertNil(CaptureKeyCommandRouter.typedEqualsProbeKey(event: event, modifiers: []))

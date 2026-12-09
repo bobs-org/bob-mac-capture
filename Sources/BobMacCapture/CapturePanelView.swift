@@ -4628,6 +4628,7 @@ private struct CompletionRow: View {
 
     private func isOutlinedBadge(_ badge: String) -> Bool {
         badge == "Add ID" || badge == "Name it"
+            || badge.hasPrefix("+")
             || (content.pastSegmentKind == "gap" && badge == "gap")
     }
 

@@ -264,6 +264,100 @@ public struct CaptureAlbumIdentity: Codable, Equatable, Sendable {
 }
 
 /// Record creation metadata from `capture-parse` (top-level and per-item).
+/// One resolved record-note link Bob reports on parse, dry-run, or commit.
+public struct CaptureRecordLink: Codable, Equatable, Sendable {
+    public let stem: String
+    public let path: String
+    public let title: String
+    public let span: CaptureRange?
+
+    public init(
+        stem: String = "",
+        path: String = "",
+        title: String = "",
+        span: CaptureRange? = nil
+    ) {
+        self.stem = stem
+        self.path = path
+        self.title = title
+        self.span = span
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        stem = (try? container.decodeIfPresent(String.self, forKey: .stem)) ?? ""
+        path = (try? container.decodeIfPresent(String.self, forKey: .path)) ?? ""
+        title = (try? container.decodeIfPresent(String.self, forKey: .title)) ?? ""
+        span = (try? container.decodeIfPresent(CaptureRange.self, forKey: .span)) ?? nil
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case stem
+        case path
+        case title
+        case span
+    }
+}
+
+/// Display-only Links row on the Record Card and committed preview.
+public struct CaptureRecordLinksRow: Equatable, Sendable {
+    public let display: String
+    public let successCopy: String?
+    public let refused: Bool
+    public let chips: [String]
+
+    public var accessibilityLabel: String {
+        var parts = [display]
+        if refused, !chips.isEmpty {
+            parts.append(chips.joined(separator: ", "))
+        }
+        if let successCopy, !successCopy.isEmpty, successCopy != display {
+            parts.append(successCopy)
+        }
+        return parts.joined(separator: ". ")
+    }
+}
+
+/// Bob-owned Links copy. The app never invents titles or counts.
+public enum CaptureRecordLinksCopy {
+    public static func cardDisplay(titles: [String]) -> String {
+        let names = titles.map { "⚓ \($0)" }.joined(separator: ", ")
+        return "🔗 Links → \(names)"
+    }
+
+    public static func successCopy(titles: [String]) -> String? {
+        guard !titles.isEmpty else {
+            return nil
+        }
+        let word = titles.count == 1 ? "link" : "links"
+        return "🔗 \(titles.count) \(word) → \(titles.joined(separator: ", "))"
+    }
+
+    public static func refusalChips(from diagnostics: [CaptureDiagnostic]) -> [String] {
+        diagnostics.compactMap { diagnostic in
+            diagnostic.code.hasPrefix("record_ref_") ? diagnostic.code : nil
+        }
+    }
+
+    public static func makeRow(
+        links: [CaptureRecordLink],
+        diagnostics: [CaptureDiagnostic]
+    ) -> CaptureRecordLinksRow? {
+        let titles = links.map(\.title).filter { !$0.isEmpty }
+        let chips = refusalChips(from: diagnostics)
+        if titles.isEmpty && chips.isEmpty {
+            return nil
+        }
+        let display = titles.isEmpty ? "🔗 Links" : cardDisplay(titles: titles)
+        return CaptureRecordLinksRow(
+            display: display,
+            successCopy: successCopy(titles: titles),
+            refused: !chips.isEmpty,
+            chips: chips
+        )
+    }
+}
+
 public struct CaptureRecord: Codable, Equatable, Sendable {
     public let action: String
     public let recordType: String
@@ -281,6 +375,9 @@ public struct CaptureRecord: Codable, Equatable, Sendable {
     /// Album identity for album-backed kinds. Config kinds and older
     /// Bob omit it; missing decodes as nil.
     public let album: CaptureAlbumIdentity?
+    /// Additive resolved record-note links. Older Bob omits the key;
+    /// malformed rows are dropped independently.
+    public let links: [CaptureRecordLink]
 
     public init(
         action: String = "",
@@ -296,7 +393,8 @@ public struct CaptureRecord: Codable, Equatable, Sendable {
         notes: Int = 0,
         fields: [CaptureRecordField] = [],
         assistVersion: Int? = nil,
-        album: CaptureAlbumIdentity? = nil
+        album: CaptureAlbumIdentity? = nil,
+        links: [CaptureRecordLink] = []
     ) {
         self.action = action
         self.recordType = recordType
@@ -312,6 +410,7 @@ public struct CaptureRecord: Codable, Equatable, Sendable {
         self.fields = fields
         self.assistVersion = assistVersion
         self.album = album
+        self.links = links
     }
 
     public init(from decoder: Decoder) throws {
@@ -331,6 +430,11 @@ public struct CaptureRecord: Codable, Equatable, Sendable {
             (try? container.decodeIfPresent([CaptureRecordField].self, forKey: .fields)) ?? []
         assistVersion = (try? container.decodeIfPresent(Int.self, forKey: .assistVersion)) ?? nil
         album = (try? container.decodeIfPresent(CaptureAlbumIdentity.self, forKey: .album)) ?? nil
+        links =
+            (try? container.decode(
+                CaptureLossyArray<CaptureRecordLink>.self,
+                forKey: .links
+            ))?.values ?? []
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -348,6 +452,7 @@ public struct CaptureRecord: Codable, Equatable, Sendable {
         case fields
         case assistVersion = "assist_version"
         case album
+        case links
     }
 }
 
@@ -642,6 +747,9 @@ public struct CaptureRecordPresentation: Equatable, Sendable {
     public let activeFieldKey: String?
     public let selectedRowKey: String?
     public let showsMore: Bool
+    /// Display-only Links row from Bob's `record.links` and `record_ref_*`
+    /// diagnostics. Never mixed into `rows` / `displayedRows`.
+    public let linksRow: CaptureRecordLinksRow?
 
     public init(
         record: CaptureRecord,
@@ -649,7 +757,8 @@ public struct CaptureRecordPresentation: Equatable, Sendable {
         rows: [CaptureRecordRow]? = nil,
         activeFieldKey: String? = nil,
         selectedRowKey: String? = nil,
-        showsMore: Bool = false
+        showsMore: Bool = false,
+        linksRow: CaptureRecordLinksRow? = nil
     ) {
         self.record = record
         self.itemIndex = itemIndex
@@ -658,6 +767,7 @@ public struct CaptureRecordPresentation: Equatable, Sendable {
         self.activeFieldKey = activeFieldKey
         self.selectedRowKey = selectedRowKey
         self.showsMore = showsMore
+        self.linksRow = linksRow
     }
 
     /// Selects the caret's parsed item; falls back to the top-level record
@@ -679,7 +789,11 @@ public struct CaptureRecordPresentation: Equatable, Sendable {
                 rows: rows,
                 activeFieldKey: active,
                 selectedRowKey: selectedRowKey ?? cursorKey ?? active,
-                showsMore: showsMore
+                showsMore: showsMore,
+                linksRow: CaptureRecordLinksCopy.makeRow(
+                    links: record.links,
+                    diagnostics: parse.diagnostics
+                )
             )
         }
         guard let item = itemContaining(cursor: cursor, in: parse.items) else {
@@ -696,7 +810,11 @@ public struct CaptureRecordPresentation: Equatable, Sendable {
             rows: rows,
             activeFieldKey: active,
             selectedRowKey: selectedRowKey ?? cursorKey ?? active,
-            showsMore: showsMore
+            showsMore: showsMore,
+            linksRow: CaptureRecordLinksCopy.makeRow(
+                links: record.links,
+                diagnostics: parse.diagnostics
+            )
         )
     }
 

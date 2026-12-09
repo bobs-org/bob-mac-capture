@@ -1336,4 +1336,89 @@ final class CaptureRecordTests: XCTestCase {
         )
         XCTAssertEqual(fields.context, "record_field")
     }
+
+    func testRecordRefObjectGroupDoesNotDropTheCandidateList() throws {
+        let response = try decodeComplete("record-complete-record-ref.json")
+        XCTAssertEqual(response.context, "record_ref")
+        XCTAssertEqual(response.initialSelection, "none")
+        XCTAssertTrue(response.opensWithoutSelection)
+        XCTAssertNil(response.picker)
+        XCTAssertNil(response.autoApply)
+        XCTAssertEqual(response.candidates.count, 2)
+        let pizza = try XCTUnwrap(response.candidates.first { $0.stem == "west_1" })
+        XCTAssertEqual(pizza.recordGroup?.key, "__needs__")
+        XCTAssertEqual(pizza.recordGroup?.label, "Needs")
+        XCTAssertEqual(pizza.group, "__needs__")
+        XCTAssertEqual(pizza.replacement, "+west_1")
+        XCTAssertFalse(pizza.alreadyLinked)
+        let linked = try XCTUnwrap(response.candidates.first { $0.stem == "cafe_moo" })
+        XCTAssertTrue(linked.alreadyLinked)
+        XCTAssertEqual(linked.recordGroup?.label, "All")
+        XCTAssertEqual(
+            CaptureRecordCompletionSurface.make(
+                context: response.context,
+                candidateCount: response.candidates.count,
+                snapshotCurrent: true,
+                isRecordCompletion: true
+            ),
+            .genericFallback
+        )
+    }
+
+    func testRecordRefMixedGroupObjectAndStringStillDecodes() throws {
+        let response = try decodeComplete("record-complete-record-ref-group-mixed.json")
+        XCTAssertEqual(response.candidates.count, 2)
+        XCTAssertEqual(response.candidates[0].recordGroup?.key, "__needs__")
+        XCTAssertEqual(response.candidates[0].group, "__needs__")
+        XCTAssertNil(response.candidates[1].recordGroup)
+        XCTAssertEqual(response.candidates[1].group, "all")
+    }
+
+    func testParseRecordLinksStayOffDisplayedRows() throws {
+        let parse = try decodeParse("record-parse-record-ref.json")
+        let record = try XCTUnwrap(parse.record)
+        XCTAssertEqual(record.links.map(\.stem), ["west_1"])
+        XCTAssertEqual(record.links.first?.title, "Pizza")
+        XCTAssertEqual(record.links.first?.path, "eat/west_1.md")
+        let span = try XCTUnwrap(parse.spans.first { $0.kind == "record_ref" })
+        XCTAssertEqual(span.state, "resolved")
+        XCTAssertEqual(span.path, "eat/west_1.md")
+        let presentation = try XCTUnwrap(
+            CaptureRecordPresentation.make(parse: parse, cursor: parse.input.utf8.count)
+        )
+        XCTAssertEqual(presentation.displayedRows.map(\.key), record.fields.map(\.key))
+        XCTAssertFalse(presentation.displayedRows.contains(where: { $0.key == "links" }))
+        let links = try XCTUnwrap(presentation.linksRow)
+        XCTAssertEqual(links.display, "🔗 Links → ⚓ Pizza")
+        XCTAssertEqual(links.successCopy, "🔗 1 link → Pizza")
+        XCTAssertFalse(links.refused)
+    }
+
+    func testParseRecordRefUnknownDiagnosticBecomesRefusalChips() throws {
+        let parse = try decodeParse("record-parse-record-ref-unknown.json")
+        let presentation = try XCTUnwrap(
+            CaptureRecordPresentation.make(parse: parse, cursor: parse.input.utf8.count)
+        )
+        XCTAssertEqual(presentation.displayedRows.map(\.key), [])
+        let links = try XCTUnwrap(presentation.linksRow)
+        XCTAssertTrue(links.refused)
+        XCTAssertEqual(links.chips, ["record_ref_unknown"])
+        XCTAssertEqual(links.display, "🔗 Links")
+    }
+
+    func testRecordLinksCopyUsesBobTitlesAndCounts() {
+        XCTAssertEqual(
+            CaptureRecordLinksCopy.cardDisplay(titles: ["Pizza", "Café Møø"]),
+            "🔗 Links → ⚓ Pizza, ⚓ Café Møø"
+        )
+        XCTAssertEqual(
+            CaptureRecordLinksCopy.successCopy(titles: ["Pizza"]),
+            "🔗 1 link → Pizza"
+        )
+        XCTAssertEqual(
+            CaptureRecordLinksCopy.successCopy(titles: ["Pizza", "Café Møø"]),
+            "🔗 2 links → Pizza, Café Møø"
+        )
+        XCTAssertNil(CaptureRecordLinksCopy.successCopy(titles: []))
+    }
 }

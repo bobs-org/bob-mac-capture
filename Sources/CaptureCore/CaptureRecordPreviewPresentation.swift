@@ -146,6 +146,9 @@ public struct CaptureNoteFile: Codable, Equatable, Sendable {
     public let markdown: String
     /// Planned line diff. `nil` when older Bob omitted the key.
     public let lines: [CaptureNoteFileLine]?
+    /// Additive resolved record-note links. Older Bob omits the key;
+    /// malformed rows are dropped independently.
+    public let links: [CaptureRecordLink]
 
     public init(
         path: String = "",
@@ -155,7 +158,8 @@ public struct CaptureNoteFile: Codable, Equatable, Sendable {
         properties: [CaptureNoteFileProperty] = [],
         body: String = "",
         markdown: String = "",
-        lines: [CaptureNoteFileLine]? = nil
+        lines: [CaptureNoteFileLine]? = nil,
+        links: [CaptureRecordLink] = []
     ) {
         self.path = path
         self.action = action
@@ -165,6 +169,7 @@ public struct CaptureNoteFile: Codable, Equatable, Sendable {
         self.body = body
         self.markdown = markdown
         self.lines = lines
+        self.links = links
     }
 
     public init(from decoder: Decoder) throws {
@@ -192,6 +197,11 @@ public struct CaptureNoteFile: Codable, Equatable, Sendable {
         } else {
             lines = nil
         }
+        links =
+            (try? container.decode(
+                CaptureLossyArray<CaptureRecordLink>.self,
+                forKey: .links
+            ))?.values ?? []
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -203,6 +213,7 @@ public struct CaptureNoteFile: Codable, Equatable, Sendable {
         case body
         case markdown
         case lines
+        case links
     }
 
     /// True when Bob sent enough to render: a destination plus the exact
@@ -256,6 +267,9 @@ public struct CaptureRecordNoteSummary: Codable, Equatable, Sendable {
     /// missing decodes as nil so headlines keep the path fallback.
     public let album: CaptureAlbumIdentity?
     public let properties: [CaptureNoteFileProperty]
+    /// Additive resolved record-note links. Older Bob omits the key;
+    /// malformed rows are dropped independently.
+    public let links: [CaptureRecordLink]
 
     public init(
         action: String = "",
@@ -264,7 +278,8 @@ public struct CaptureRecordNoteSummary: Codable, Equatable, Sendable {
         path: String = "",
         notes: Int = 0,
         album: CaptureAlbumIdentity? = nil,
-        properties: [CaptureNoteFileProperty] = []
+        properties: [CaptureNoteFileProperty] = [],
+        links: [CaptureRecordLink] = []
     ) {
         self.action = action
         self.label = label
@@ -273,6 +288,7 @@ public struct CaptureRecordNoteSummary: Codable, Equatable, Sendable {
         self.notes = notes
         self.album = album
         self.properties = properties
+        self.links = links
     }
 
     public init(from decoder: Decoder) throws {
@@ -289,6 +305,11 @@ public struct CaptureRecordNoteSummary: Codable, Equatable, Sendable {
                 CaptureLossyArray<CaptureNoteFileProperty>.self,
                 forKey: .properties
             ))?.values ?? []
+        links =
+            (try? container.decode(
+                CaptureLossyArray<CaptureRecordLink>.self,
+                forKey: .links
+            ))?.values ?? []
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -299,6 +320,7 @@ public struct CaptureRecordNoteSummary: Codable, Equatable, Sendable {
         case notes
         case album
         case properties
+        case links
     }
 }
 
@@ -444,6 +466,38 @@ public enum CaptureRecordPreviewPresentation {
         }
         parts.append(noteCountText(summary.notes))
         return parts.joined(separator: " · ")
+    }
+
+    /// Prefer the item summary's links, else the paired `note_files` entry.
+    public static func resolvedLinks(
+        summary: CaptureRecordNoteSummary?,
+        file: CaptureNoteFile
+    ) -> [CaptureRecordLink] {
+        if let summary, !summary.links.isEmpty {
+            return summary.links
+        }
+        return file.links
+    }
+
+    /// Bob's human success copy reconstructed from resolved link titles.
+    public static func linksSuccessCopy(
+        summary: CaptureRecordNoteSummary?,
+        file: CaptureNoteFile
+    ) -> String? {
+        CaptureRecordLinksCopy.successCopy(
+            titles: resolvedLinks(summary: summary, file: file).map(\.title).filter { !$0.isEmpty }
+        )
+    }
+
+    /// Display-only Links row for a committed record preview.
+    public static func linksRow(
+        summary: CaptureRecordNoteSummary?,
+        file: CaptureNoteFile
+    ) -> CaptureRecordLinksRow? {
+        CaptureRecordLinksCopy.makeRow(
+            links: resolvedLinks(summary: summary, file: file),
+            diagnostics: []
+        )
     }
 
     /// Pairs each normalized record item with its `note_files` entry.

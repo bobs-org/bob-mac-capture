@@ -59,6 +59,8 @@ public enum CaptureSemanticCategory: Equatable, Sendable {
     case recordFieldKey
     /// A field value. Tinted by Bob's field state in the editor painter.
     case recordFieldValue
+    /// A `+stem` record link in note text. Tinted by Bob's `record_ref` state.
+    case recordRef
     case templateSlot(Int)
     case neutral
 }
@@ -258,6 +260,10 @@ public func captureSemanticCategory(forSpanKind kind: String) -> CaptureSemantic
         return .recordFieldKey
     case "record_field_value":
         return .recordFieldValue
+    case "record_ref":
+        return .recordRef
+    case "record_section":
+        return .section
     default:
         return .neutral
     }
@@ -350,6 +356,9 @@ public enum CaptureCompletionContext: Equatable, Sendable {
     case recordField
     case recordValue
     case recordTarget
+    case recordRef
+    case recordTag
+    case recordSection
 
     public init?(rawContext: String?) {
         switch rawContext {
@@ -392,6 +401,9 @@ public enum CaptureCompletionContext: Equatable, Sendable {
         case "record_field": self = .recordField
         case "record_value": self = .recordValue
         case "record_target": self = .recordTarget
+        case "record_ref": self = .recordRef
+        case "record_tag": self = .recordTag
+        case "record_section": self = .recordSection
         default: return nil
         }
     }
@@ -1312,6 +1324,52 @@ public func completionRowContent(
             badges = [route]
         }
         accessibilityHint = "Updates this existing record."
+
+    case .recordRef:
+        category = .recordRef
+        symbolName = "link"
+        if let groupLabel = candidate.recordGroup?.label, !groupLabel.isEmpty {
+            contextLabel = groupLabel
+        } else {
+            contextLabel = "Link record"
+        }
+        primaryText = candidate.title ?? candidate.label ?? candidate.replacement
+        var recordParts: [String] = []
+        if let status = candidate.status, !status.isEmpty {
+            recordParts.append(status)
+        }
+        for field in candidate.recordFields.prefix(2) where !field.value.isEmpty {
+            recordParts.append(field.value)
+        }
+        secondaryText = recordParts.isEmpty ? candidate.detail : recordParts.joined(separator: " · ")
+        if candidate.alreadyLinked {
+            badges.append("Linked")
+        }
+        let stem = candidate.stem ?? candidate.key
+        if let stem, !stem.isEmpty {
+            badges.append("+\(stem)")
+        }
+        accessibilityHint = "Link record \(primaryText)."
+
+    case .recordTag:
+        category = .directive
+        symbolName = "eye.slash"
+        contextLabel = "Record tag"
+        primaryText = candidate.title ?? candidate.replacement
+        accessibilityHint = "Hides this note."
+
+    case .recordSection:
+        let isNew = candidate.creates || candidate.group == "new" || candidate.kind == "create"
+        category = isNew ? .priority : .section
+        symbolName = isNew ? "plus.square.dashed" : "list.bullet.indent"
+        contextLabel = "Record section"
+        primaryText = candidate.title ?? candidate.replacement
+        secondaryText = candidate.refused ?? candidate.detail
+        if isNew {
+            badges = [candidate.detail ?? "New section"]
+        }
+        accessibilityHint = candidate.refused ?? candidate.consequence
+            ?? "Files a note in this record section."
 
     case nil:
         category = .neutral

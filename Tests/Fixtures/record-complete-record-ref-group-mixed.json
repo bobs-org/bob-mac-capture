@@ -1,0 +1,1 @@
+{"ok":true,"schema_version":1,"grammar":47,"cursor":14,"replacement":{"start":13,"end":14},"context":"record_ref","initial_selection":"none","candidates":[{"replacement":"+west_1","stem":"west_1","title":"Pizza","group":{"key":"__needs__","label":"Needs"}},{"replacement":"+cafe_moo","stem":"cafe_moo","title":"Café Møø","group":"all"}]}

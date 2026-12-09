@@ -1508,6 +1508,13 @@ public struct CaptureSpan: Codable, Equatable, Sendable {
     /// `search` | `unresolved` | `refused`), plus an optional RFC 3339
     /// date hint. Omitted for every other span kind and by older Bob.
     public let gmail: CaptureGmailSpanMetadata?
+    /// Additive `record_ref` resolution (`resolved` | `unknown` | `self` |
+    /// `ambiguous` | `in_title` | `unsupported` | `cross_album`). Other
+    /// span kinds and older Bob omit it.
+    public let state: String?
+    /// Additive vault-relative path on a resolved `record_ref` span.
+    /// Older Bob and every other span kind omit it.
+    public let path: String?
 
     public init(
         start: Int,
@@ -1527,7 +1534,9 @@ public struct CaptureSpan: Codable, Equatable, Sendable {
         count: Int? = nil,
         key: String? = nil,
         title: String? = nil,
-        gmail: CaptureGmailSpanMetadata? = nil
+        gmail: CaptureGmailSpanMetadata? = nil,
+        state: String? = nil,
+        path: String? = nil
     ) {
         self.start = start
         self.end = end
@@ -1547,6 +1556,8 @@ public struct CaptureSpan: Codable, Equatable, Sendable {
         self.key = key
         self.title = title
         self.gmail = gmail
+        self.state = state
+        self.path = path
     }
 
     public init(from decoder: Decoder) throws {
@@ -1574,6 +1585,8 @@ public struct CaptureSpan: Codable, Equatable, Sendable {
         title = (try? container.decodeIfPresent(String.self, forKey: .title)) ?? nil
         gmail =
             (try? container.decodeIfPresent(CaptureGmailSpanMetadata.self, forKey: .gmail)) ?? nil
+        state = (try? container.decodeIfPresent(String.self, forKey: .state)) ?? nil
+        path = (try? container.decodeIfPresent(String.self, forKey: .path)) ?? nil
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -1595,6 +1608,8 @@ public struct CaptureSpan: Codable, Equatable, Sendable {
         case key
         case title
         case gmail
+        case state
+        case path
     }
 }
 
@@ -11957,6 +11972,29 @@ public struct CaptureTaskTypeLead: Codable, Equatable, Sendable {
     }
 }
 
+/// Album grouping on a `record_ref` row. Bob sends `{key,label}`; older
+/// contexts send a plain string on `group` instead.
+public struct CaptureRecordRefGroup: Codable, Equatable, Sendable {
+    public let key: String
+    public let label: String
+
+    public init(key: String = "", label: String = "") {
+        self.key = key
+        self.label = label
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        key = (try? container.decodeIfPresent(String.self, forKey: .key)) ?? ""
+        label = (try? container.decodeIfPresent(String.self, forKey: .label)) ?? key
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case key
+        case label
+    }
+}
+
 public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifiable {
     public let replacement: String
     /// Additive `directive` row fields: the literal `%` token, a one-line `summary`,
@@ -12007,6 +12045,9 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
     /// Bob omits it; decode as nil.
     public let linkTarget: String?
     public let path: String?
+    /// Additive record stem on `record_target` / `record_ref` rows. Older
+    /// Bob and every other context omit it.
+    public let stem: String?
     public let name: String?
     public let alias: String?
     public let matchKind: String?
@@ -12050,6 +12091,9 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
     public let noteKind: String?
     public let blockIDSuggestions: [String]
     public let group: String?
+    /// Additive `record_ref` grouping object. Older Bob and string-valued
+    /// `group` rows omit it; missing decodes as nil.
+    public let recordGroup: CaptureRecordRefGroup?
     public let scheduled: String?
     public let pullsForward: Bool
     /// Additive completion date for closed `task_goto` rows. Older Bob and
@@ -12253,6 +12297,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         cursorAfter: Int? = nil,
         linkTarget: String? = nil,
         path: String? = nil,
+        stem: String? = nil,
         name: String? = nil,
         alias: String? = nil,
         matchKind: String? = nil,
@@ -12281,6 +12326,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         noteKind: String? = nil,
         blockIDSuggestions: [String] = [],
         group: String? = nil,
+        recordGroup: CaptureRecordRefGroup? = nil,
         scheduled: String? = nil,
         pullsForward: Bool = false,
         closed: String? = nil,
@@ -12364,6 +12410,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         self.cursorAfter = cursorAfter
         self.linkTarget = linkTarget
         self.path = path
+        self.stem = stem
         self.name = name
         self.alias = alias
         self.matchKind = matchKind
@@ -12392,6 +12439,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         self.noteKind = noteKind
         self.blockIDSuggestions = blockIDSuggestions
         self.group = group
+        self.recordGroup = recordGroup
         self.scheduled = scheduled
         self.pullsForward = pullsForward
         self.closed = closed
@@ -12478,6 +12526,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         cursorAfter = try container.decodeIfPresent(Int.self, forKey: .cursorAfter)
         linkTarget = (try? container.decodeIfPresent(String.self, forKey: .linkTarget)) ?? nil
         path = try container.decodeIfPresent(String.self, forKey: .path)
+        stem = (try? container.decodeIfPresent(String.self, forKey: .stem)) ?? nil
         name = try container.decodeIfPresent(String.self, forKey: .name)
         alias = try container.decodeIfPresent(String.self, forKey: .alias)
         matchKind = try container.decodeIfPresent(String.self, forKey: .matchKind)
@@ -12506,7 +12555,15 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         noteKind = try container.decodeIfPresent(String.self, forKey: .noteKind)
         blockIDSuggestions =
             try container.decodeIfPresent([String].self, forKey: .blockIDSuggestions) ?? []
-        group = try container.decodeIfPresent(String.self, forKey: .group)
+        if let object = try? container.decodeIfPresent(
+            CaptureRecordRefGroup.self, forKey: .group
+        ), !object.key.isEmpty || !object.label.isEmpty {
+            recordGroup = object
+            group = object.key.isEmpty ? nil : object.key
+        } else {
+            recordGroup = nil
+            group = try? container.decodeIfPresent(String.self, forKey: .group)
+        }
         scheduled = try container.decodeIfPresent(String.self, forKey: .scheduled)
         pullsForward = try container.decodeIfPresent(Bool.self, forKey: .pullsForward) ?? false
         closed = try container.decodeIfPresent(String.self, forKey: .closed)
@@ -12606,6 +12663,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         case cursorAfter = "cursor_after"
         case linkTarget = "link_target"
         case path
+        case stem
         case name
         case alias
         case matchKind = "match_kind"

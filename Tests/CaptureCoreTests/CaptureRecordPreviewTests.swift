@@ -670,4 +670,39 @@ final class CaptureRecordPreviewTests: XCTestCase {
         XCTAssertEqual(empty.changedLines, [])
         XCTAssertEqual(empty.previewChangedLines, [])
     }
+
+    func testNoteFileAndSummaryDecodeLinksAndReconstructSuccessCopy() throws {
+        let file = try JSONDecoder().decode(
+            CaptureNoteFile.self,
+            from: Data(
+                #"""
+                {"path":"eat/nagi.md","action":"update","record_type":"restaurant",
+                "markdown":"# Nagi\n","links":[
+                  {"stem":"west_1","path":"eat/west_1.md","title":"Pizza"},
+                  {"stem":"bad"},
+                  {"stem":"cafe_moo","path":"eat/cafe_moo.md","title":"Café Møø"}
+                ]}
+                """#.utf8)
+        )
+        XCTAssertEqual(file.links.map(\.title), ["Pizza", "", "Café Møø"])
+        let summary = try JSONDecoder().decode(
+            CaptureRecordNoteSummary.self,
+            from: Data(
+                #"""
+                {"action":"update","label":"Restaurant","path":"eat/nagi.md","notes":1,
+                "links":[{"stem":"west_1","path":"eat/west_1.md","title":"Pizza"}]}
+                """#.utf8)
+        )
+        XCTAssertEqual(
+            CaptureRecordPreviewPresentation.linksSuccessCopy(summary: summary, file: file),
+            "🔗 1 link → Pizza"
+        )
+        XCTAssertEqual(
+            CaptureRecordPreviewPresentation.linksSuccessCopy(summary: nil, file: file),
+            "🔗 2 links → Pizza, Café Møø"
+        )
+        let older = CaptureNoteFile(path: "eat/nagi.md", action: "create", markdown: "# Nagi\n")
+        XCTAssertTrue(older.links.isEmpty)
+        XCTAssertNil(CaptureRecordPreviewPresentation.linksRow(summary: nil, file: older))
+    }
 }

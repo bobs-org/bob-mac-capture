@@ -26,6 +26,18 @@ final class CaptureCompletionMenuTests: XCTestCase {
         )
     }
 
+    func testRecordRefNoneOpensWithoutASelectedRow() {
+        let completion = response(
+            context: "record_ref", initialSelection: "none", suggestedIndex: nil)
+        XCTAssertTrue(completion.opensWithoutSelection)
+        XCTAssertNil(
+            CaptureCompletionMenu.initialSelectedIndex(for: completion, queryIsEmpty: true)
+        )
+        XCTAssertNil(
+            CaptureCompletionMenu.initialSelectedIndex(for: completion, queryIsEmpty: false)
+        )
+    }
+
     func testEmptyQueryPomodoroSuggestionWinsOverFirstRow() {
         let completion = response(
             context: "pomodoro_name", initialSelection: nil, suggestedIndex: 1)

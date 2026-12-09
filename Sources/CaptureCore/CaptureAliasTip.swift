@@ -31,6 +31,7 @@ public struct CaptureAliasLesson: Equatable, Sendable {
     public static let moveBulletCaret = "move_bullet_caret"
     public static let moveBulletColon = "move_bullet_colon"
     public static let parentTask = "parent_task"
+    public static let recordRef = "record_ref"
     public static let relation = "relation"
     public static let dependency = "dependency"
     public static let blockedTask = "blocked_task"
@@ -47,6 +48,7 @@ public struct CaptureAliasLesson: Equatable, Sendable {
         CaptureAliasLesson(id: moveBulletCaret, host: .picker),
         CaptureAliasLesson(id: moveBulletColon, host: .picker),
         CaptureAliasLesson(id: parentTask, host: .picker),
+        CaptureAliasLesson(id: recordRef, host: .completionList),
         CaptureAliasLesson(id: relation, host: .picker),
         CaptureAliasLesson(id: dependency, host: .picker),
         CaptureAliasLesson(id: blockedTask, host: .picker),

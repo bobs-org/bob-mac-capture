@@ -180,6 +180,8 @@ enum CaptureEditorPalette {
             return Color(nsColor: .tertiaryLabelColor)
         case .recordFieldValue:
             return .primary
+        case .recordRef:
+            return Color(nsColor: .linkColor)
         case .templateSlot(let field):
             return templateSlotColor(field: field)
         case .neutral:
@@ -210,6 +212,19 @@ enum CaptureEditorPalette {
             return .green
         default:
             return .primary
+        }
+    }
+
+    /// Ink for a `record_ref` span from Bob's resolution state. Color is
+    /// supplemental; unknown states stay the link family.
+    static func recordRefColor(state: String, increaseContrast: Bool = false) -> Color {
+        switch state {
+        case "resolved":
+            return Color(nsColor: .linkColor)
+        case "unknown", "self", "ambiguous", "in_title", "unsupported", "cross_album":
+            return increaseContrast ? Color(nsColor: .systemRed) : Color(nsColor: .systemOrange)
+        default:
+            return Color(nsColor: .linkColor)
         }
     }
 }

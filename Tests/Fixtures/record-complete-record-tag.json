@@ -1,0 +1,1 @@
+{"ok":true,"schema_version":1,"grammar":47,"cursor":15,"replacement":{"start":12,"end":15},"context":"record_tag","query":"hi","auto_apply":null,"picker":null,"candidates":[{"replacement":"#hide","title":"Hidden note","kind":"record_tag","cursor_after":18}],"record":{"type":"restaurant","dir":"eat","label":"Restaurant","emoji":"🍽️","assist_version":1}}

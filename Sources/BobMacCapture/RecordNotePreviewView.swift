@@ -48,6 +48,7 @@ struct RecordNotePreviewView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             headingRow
+            linksLine
             propertySheet
             noteBody
             markdownDisclosure
@@ -62,7 +63,30 @@ struct RecordNotePreviewView: View {
         if let summary {
             parts.append(CaptureRecordPreviewPresentation.detail(for: summary))
         }
+        if let links = linksPresentation {
+            parts.append(links.accessibilityLabel)
+        }
         return parts.joined(separator: ". ")
+    }
+
+    private var linksPresentation: CaptureRecordLinksRow? {
+        CaptureRecordPreviewPresentation.linksRow(summary: summary, file: file)
+    }
+
+    @ViewBuilder
+    private var linksLine: some View {
+        if let links = linksPresentation {
+            Text(links.successCopy ?? links.display)
+                .font(.caption)
+                .foregroundStyle(
+                    links.refused
+                        ? Color(nsColor: .systemOrange)
+                        : Color.secondary
+                )
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel(links.accessibilityLabel)
+        }
     }
 
     /// Album destination ("Restaurants · Body") when Bob named the

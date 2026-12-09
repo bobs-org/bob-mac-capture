@@ -1107,6 +1107,71 @@ final class CaptureEditorHighlightTests: XCTestCase {
         )
     }
 
+    func testRecordRefSpanUsesResolutionStateColor() throws {
+        let draft = "@eat/nagi\n- note +west_1"
+        let resolved = CaptureSpan(
+            start: 17,
+            end: 24,
+            kind: "record_ref",
+            key: "west_1",
+            title: "Pizza",
+            state: "resolved",
+            path: "eat/west_1.md"
+        )
+        let parse = CaptureParseResponse(
+            ok: true,
+            schemaVersion: 1,
+            input: draft,
+            body: "",
+            mode: "record_note",
+            spans: [resolved]
+        )
+        let ranges = try XCTUnwrap(validatedSpanRanges(in: draft, spans: [resolved]))
+        var text = AttributedString(draft)
+        XCTAssertFalse(
+            CapturePanelModel.paintHighlighting(&text, parse: parse, draft: draft, ranges: ranges)
+        )
+        let resolvedColor = NSColor(CaptureEditorPalette.recordRefColor(state: "resolved"))
+        XCTAssertEqual(
+            Self.strings(in: text, where: { run in
+                run.foregroundColor.map { NSColor($0) == resolvedColor } ?? false
+            }),
+            ["+west_1"]
+        )
+
+        let unknown = CaptureSpan(
+            start: 17,
+            end: 22,
+            kind: "record_ref",
+            key: "nope",
+            state: "unknown"
+        )
+        let unknownDraft = "@eat/nagi\n- note +nope"
+        let unknownParse = CaptureParseResponse(
+            ok: true,
+            schemaVersion: 1,
+            input: unknownDraft,
+            body: "",
+            mode: "record_note",
+            spans: [unknown]
+        )
+        let unknownRanges = try XCTUnwrap(
+            validatedSpanRanges(in: unknownDraft, spans: [unknown])
+        )
+        var unknownText = AttributedString(unknownDraft)
+        XCTAssertFalse(
+            CapturePanelModel.paintHighlighting(
+                &unknownText, parse: unknownParse, draft: unknownDraft, ranges: unknownRanges)
+        )
+        let unknownColor = NSColor(CaptureEditorPalette.recordRefColor(state: "unknown"))
+        XCTAssertEqual(
+            Self.strings(in: unknownText, where: { run in
+                run.foregroundColor.map { NSColor($0) == unknownColor } ?? false
+            }),
+            ["+nope"]
+        )
+    }
+
     func testMalformedSpansClearStaleRoutePaint() throws {
         let parse = try Self.fixtureParse("record-parse-complete.json")
         let draft = parse.input

@@ -198,6 +198,9 @@ final class CaptureAliasTipDecodingTests: XCTestCase {
         XCTAssertEqual(CaptureAliasLesson.host(for: "dependency"), .picker)
         XCTAssertEqual(CaptureAliasLesson.host(for: "blocked_task"), .picker)
         XCTAssertTrue(CaptureAliasLesson.isKnown(id: "parent_task"))
+        XCTAssertEqual(CaptureAliasLesson.host(for: "parent_task"), .picker)
+        XCTAssertTrue(CaptureAliasLesson.isKnown(id: "record_ref"))
+        XCTAssertEqual(CaptureAliasLesson.host(for: "record_ref"), .completionList)
         XCTAssertFalse(CaptureAliasLesson.isKnown(id: "nope"))
     }
 }
