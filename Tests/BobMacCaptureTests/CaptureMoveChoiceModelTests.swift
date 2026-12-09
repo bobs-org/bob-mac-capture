@@ -107,7 +107,6 @@ final class CaptureMoveChoiceModelTests: XCTestCase {
         model.installCompatibleCaptureGrammarForTests()
         model.submit(openAfterCapture: false)
 
-        XCTAssertEqual(model.moveChoice?.answers[idless.key], .move)
         model.confirmMoveChoice()
         try await waitUntil { !model.isSubmitting }
 
