@@ -6313,6 +6313,83 @@ final class CapturePanelModelTests: XCTestCase {
         )
     }
 
+    func testAcceptingItemLeadingAlbumRouteListsRecordTargets() async throws {
+        let recordURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let model = CapturePanelModel(debounceNanoseconds: 0)
+        model.processClient = BobProcessClient(
+            executablePath: try fakeBobPath(),
+            environment: [
+                "HOME": "/tmp",
+                "PATH": "/usr/bin:/bin",
+                "FAKE_BOB_RECORD_ASSIST": "1",
+                "FAKE_BOB_RECORD_PATH": recordURL.path,
+            ]
+        )
+        installTargetCache(on: model, targets: [eatAlbumTarget()])
+        let draft = "@ea"
+        model.plainDraft = draft
+        model.editorTextDidChange(cursorUTF8Offset: draft.utf8.count)
+        await waitUntil {
+            model.completionResponse?.context == "route"
+                && self.analysisSettled(for: model, recordURL: recordURL, draft: draft)
+        }
+
+        XCTAssertEqual(model.completionResponse?.candidates.first?.route, "eat/")
+        XCTAssertEqual(model.completionResponse?.candidates.first?.replacement, "eat/")
+        XCTAssertFalse(
+            model.completionResponse?.candidates.first?.recordContinuation?.nextMissingField
+                ?? true
+        )
+        XCTAssertTrue(model.acceptSelectedCompletion())
+        XCTAssertEqual(model.plainDraft, "@eat/")
+        XCTAssertEqual(model.collapsedSelectionUTF8Offset(), 5)
+
+        await waitUntil { model.completionResponse?.context == "record_target" }
+        XCTAssertEqual(model.completionResponse?.context, "record_target")
+        XCTAssertTrue(recordLog(recordURL).contains("capture-complete"))
+        XCTAssertFalse(recordLog(recordURL).contains("--next-missing-field"))
+    }
+
+    func testAcceptingItemLeadingAlbumRouteInBatchListsRecordTargets() async throws {
+        let recordURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let model = CapturePanelModel(debounceNanoseconds: 0)
+        model.processClient = BobProcessClient(
+            executablePath: try fakeBobPath(),
+            environment: [
+                "HOME": "/tmp",
+                "PATH": "/usr/bin:/bin",
+                "FAKE_BOB_RECORD_ASSIST": "1",
+                "FAKE_BOB_RECORD_PATH": recordURL.path,
+            ]
+        )
+        installTargetCache(on: model, targets: [eatAlbumTarget()])
+        let draft = "Buy milk\n\n@ea"
+        model.plainDraft = draft
+        model.editorTextDidChange(cursorUTF8Offset: draft.utf8.count)
+        await waitUntil {
+            model.completionResponse?.context == "route"
+                && self.analysisSettled(for: model, recordURL: recordURL, draft: draft)
+        }
+
+        XCTAssertEqual(model.completionResponse?.candidates.first?.route, "eat/")
+        XCTAssertEqual(model.completionResponse?.candidates.first?.replacement, "eat/")
+        XCTAssertFalse(
+            model.completionResponse?.candidates.first?.recordContinuation?.nextMissingField
+                ?? true
+        )
+        XCTAssertTrue(model.acceptSelectedCompletion())
+        let accepted = "Buy milk\n\n@eat/"
+        XCTAssertEqual(model.plainDraft, accepted)
+        XCTAssertEqual(model.collapsedSelectionUTF8Offset(), accepted.utf8.count)
+
+        await waitUntil { model.completionResponse?.context == "record_target" }
+        XCTAssertEqual(model.completionResponse?.context, "record_target")
+        XCTAssertTrue(recordLog(recordURL).contains("capture-complete"))
+        XCTAssertFalse(recordLog(recordURL).contains("--next-missing-field"))
+    }
+
     func testTitleBearingAlbumSlashStillUsesCachedRecordRoute() async throws {
         let recordURL = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)

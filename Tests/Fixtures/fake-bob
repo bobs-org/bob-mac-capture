@@ -595,6 +595,12 @@ PY
     if [[ "${FAKE_BOB_RECORD_ASSIST:-}" == "1" ]]; then
       record_parse_fixture=""
       case "${draft}" in
+        "@ea")
+          record_parse_fixture="record-parse-eat-query.json" ;;
+        $'Buy milk\n\n@ea')
+          record_parse_fixture="record-parse-eat-query-batch.json" ;;
+        $'Buy milk\n\n@eat/')
+          record_parse_fixture="record-parse-eat-bare-batch.json" ;;
         $'Ramen Nagi @eat/\n- See the [[d')
           record_parse_fixture="record-parse-create-note.json" ;;
         $'Ramen Nagi @eat/\n- See the [[de')
@@ -3198,6 +3204,8 @@ PY
     if [[ "${FAKE_BOB_RECORD_ASSIST:-}" == "1" ]]; then
       record_complete_fixture=""
       case "${draft}" in
+        $'Buy milk\n\n@eat/')
+          record_complete_fixture="record-complete-target-batch.json" ;;
         $'Ramen Nagi @eat/\n- See the [[d')
           record_complete_fixture="record-complete-create-note.json" ;;
         $'Ramen Nagi @eat/\n- See the [[de')

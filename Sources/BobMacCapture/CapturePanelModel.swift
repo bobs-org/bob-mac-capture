@@ -28049,13 +28049,12 @@ final class CapturePanelModel: ObservableObject {
         if parse.spans.contains(where: { $0.kind == "global_route" && cursor >= $0.start && cursor <= $0.end }) {
             return nil
         }
-        // A whole-draft `record_route` with the caret at its end is bob's
+        // An item-leading `record_route` with the caret at its end is Bob's
         // record list (`@eat/`), not the cached album-create row. Defer to
         // capture-complete so existing records appear after the `/`.
         if parse.spans.contains(where: { span in
             span.kind == "record_route"
-                && span.start == 0
-                && span.end == draft.utf8.count
+                && (span.start == 0 || parse.items.contains { $0.range.start == span.start })
                 && cursor == span.end
         }) {
             return nil
@@ -28067,6 +28066,20 @@ final class CapturePanelModel: ObservableObject {
         else {
             return nil
         }
+
+        let itemLeading = draft.utf8.withContiguousStorageIfAvailable { bytes -> Bool in
+            guard replacement.start > 0 else { return false }
+            let sigilStart = replacement.start - 1
+            guard sigilStart == 0 || parse.items.contains(where: { $0.range.start == sigilStart })
+            else {
+                return false
+            }
+            guard replacement.end <= bytes.count else { return false }
+            guard replacement.end < bytes.count else { return true }
+            let follower = bytes[replacement.end]
+            return follower == 0x09 || follower == 0x0A || follower == 0x0B
+                || follower == 0x0C || follower == 0x0D || follower == 0x20
+        } ?? false
 
         let queryEnd = min(cursor, replacement.end)
         guard let queryRange = stringRange(in: draft, start: replacement.start, end: queryEnd)
@@ -28087,7 +28100,10 @@ final class CapturePanelModel: ObservableObject {
             context: "route",
             candidates: matching.map { target in
                 CaptureCompletionCandidate(
-                    replacement: CaptureRecordRouteCache.insertion(for: target),
+                    replacement: CaptureRecordRouteCache.insertion(
+                        for: target,
+                        itemLeading: itemLeading
+                    ),
                     summary: target.summary,
                     route: target.route,
                     label: CaptureRecordRouteCache.label(for: target),
@@ -28101,7 +28117,8 @@ final class CapturePanelModel: ObservableObject {
                     emoji: target.emoji,
                     recordContinuation: CaptureRecordRouteCache.continuation(
                         for: target,
-                        replacementStart: replacement.start
+                        replacementStart: replacement.start,
+                        itemLeading: itemLeading
                     )
                 )
             }

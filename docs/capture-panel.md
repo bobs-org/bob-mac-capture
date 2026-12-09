@@ -201,9 +201,9 @@ The agenda UI behind the store above is described in [Idle agenda](idle-agenda.m
   and a route-only `@@route` declaration anywhere in the draft.
   Notebook route rows use Bob's `title`, `summary`, `owner`, and `breadcrumb`
   for display while preserving the route as the insertion identity. Record route
-  rows keep Bob's emoji, label, and count and add the album title, the owner
-  breadcrumb, and the dimmed `summary`. A draft of only `@eat/` lists that
-  album's existing records. A bare album route refuses with
+  rows show Bob's emoji, label, count, title, breadcrumb, and dimmed
+  `summary`. Item-start `@eat/` opens records from typed or accepted routes,
+  with the caret after `/`. A bare album route refuses with
   `album_holds_no_tasks` and offers the one-key `@stem/` rewrite as a footer
   button. In a notebook
   `@route+` picker, `item_kind: "note"` rows use a book icon and note count, omit

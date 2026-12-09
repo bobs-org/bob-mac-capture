@@ -1000,11 +1000,11 @@ public struct CaptureRecordFocusState: Equatable, Sendable {
 // MARK: - Cached route-completion preservation
 
 public enum CaptureRecordRouteCache {
-    /// Insertion text for a cached target. Record rows keep Bob's trailing
-    /// space; ordinary rows keep the bare route so a cache never turns a
-    /// record row into an ordinary note row.
-    public static func insertion(for target: CaptureTarget) -> String {
-        if target.kind == "record" {
+    /// Insertion text for a cached target. Item-leading record rows use the
+    /// bare route to open Bob's record list; title-bearing rows keep the
+    /// trailing space that starts the guided field walk.
+    public static func insertion(for target: CaptureTarget, itemLeading: Bool) -> String {
+        if target.kind == "record", !itemLeading {
             return target.route + " "
         }
         return target.route
@@ -1027,15 +1027,16 @@ public enum CaptureRecordRouteCache {
     /// Follow-up request for a cached record row. Ordinary rows have none.
     public static func continuation(
         for target: CaptureTarget,
-        replacementStart: Int
+        replacementStart: Int,
+        itemLeading: Bool
     ) -> CaptureRecordContinuation? {
         guard target.kind == "record" else {
             return nil
         }
-        let insertion = insertion(for: target)
+        let insertion = insertion(for: target, itemLeading: itemLeading)
         return CaptureRecordContinuation(
             cursor: replacementStart + insertion.utf8.count,
-            nextMissingField: true
+            nextMissingField: !itemLeading
         )
     }
 }

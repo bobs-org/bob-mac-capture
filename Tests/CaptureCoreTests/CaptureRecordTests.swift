@@ -440,7 +440,7 @@ final class CaptureRecordTests: XCTestCase {
         let response = try decodeComplete("record-complete-route.json")
         let eat = try XCTUnwrap(response.candidates.first(where: { $0.kind == "record" }))
         XCTAssertEqual(eat.route, "eat/")
-        XCTAssertEqual(eat.replacement, "eat/ ")
+        XCTAssertEqual(eat.replacement, "eat/")
         XCTAssertEqual(eat.recordType, "restaurant")
         XCTAssertEqual(eat.emoji, "🍽️")
         XCTAssertEqual(eat.count, 8)
@@ -449,7 +449,7 @@ final class CaptureRecordTests: XCTestCase {
         XCTAssertEqual(eat.owner, "body")
         XCTAssertEqual(eat.breadcrumb, ["body", "Restaurants"])
         let continuation = try XCTUnwrap(eat.recordContinuation)
-        XCTAssertTrue(continuation.nextMissingField)
+        XCTAssertFalse(continuation.nextMissingField)
     }
 
     func testCompletionSectionCreateRow() throws {
@@ -819,20 +819,45 @@ final class CaptureRecordTests: XCTestCase {
     func testRouteCachePreservesRecordRow() throws {
         let targets = try decodeTargets("record-targets.json")
         let eat = try XCTUnwrap(targets.targets.first(where: { $0.kind == "record" }))
-        XCTAssertEqual(CaptureRecordRouteCache.insertion(for: eat), "eat/ ")
+        XCTAssertEqual(
+            CaptureRecordRouteCache.insertion(for: eat, itemLeading: false),
+            "eat/ "
+        )
+        XCTAssertEqual(CaptureRecordRouteCache.insertion(for: eat, itemLeading: true), "eat/")
         XCTAssertEqual(
             CaptureRecordRouteCache.label(for: eat),
             "🍽️ New restaurant · 9"
         )
         let continuation = try XCTUnwrap(
-            CaptureRecordRouteCache.continuation(for: eat, replacementStart: 1))
+            CaptureRecordRouteCache.continuation(
+                for: eat,
+                replacementStart: 1,
+                itemLeading: false
+            ))
         XCTAssertTrue(continuation.nextMissingField)
         XCTAssertEqual(continuation.cursor, 1 + "eat/ ".utf8.count)
+        let itemLeading = try XCTUnwrap(
+            CaptureRecordRouteCache.continuation(
+                for: eat,
+                replacementStart: 1,
+                itemLeading: true
+            ))
+        XCTAssertFalse(itemLeading.nextMissingField)
+        XCTAssertEqual(itemLeading.cursor, 1 + "eat/".utf8.count)
 
         let inbox = try XCTUnwrap(targets.targets.first(where: { $0.kind == "inbox" }))
-        XCTAssertEqual(CaptureRecordRouteCache.insertion(for: inbox), "mac_inbox")
+        XCTAssertEqual(
+            CaptureRecordRouteCache.insertion(for: inbox, itemLeading: true),
+            "mac_inbox"
+        )
         XCTAssertEqual(CaptureRecordRouteCache.label(for: inbox), inbox.label)
-        XCTAssertNil(CaptureRecordRouteCache.continuation(for: inbox, replacementStart: 1))
+        XCTAssertNil(
+            CaptureRecordRouteCache.continuation(
+                for: inbox,
+                replacementStart: 1,
+                itemLeading: true
+            )
+        )
     }
 
     func testRowAccessibilityLabelAndStateSymbols() throws {
