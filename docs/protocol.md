@@ -5,8 +5,7 @@ description: "Bob Mac Capture subprocess commands, JSON boundaries, capability r
 
 Bob owns grammar, completion, previews, and writes ([thin client decision](https://bobs-org.github.io/develop/decisions/#mac-capture-is-a-thin-client)).
 
-Caret Go To decodes `task_goto`, `goto`, and `block_id.goto`; unknown responses
-render neutrally.
+Caret Go To decodes `task_goto`, `goto`, and `block_id.goto`; unknowns stay neutral.
 
 ## Capability requirements
 
@@ -237,11 +236,11 @@ Most `bob` calls time out in 20 seconds; quit cancels outstanding calls.
 Known guard refusals retry once per executable: `--refuse-override`,
 `ref scan -a` / `--attended`, and `-p` retry without the rejected flag
 on exit 2.
-`--require-pull-in-choice` and `--require-inbox-route-choice` require support
-in the matching preview and never retry. Other failures never retry; offer keys
-need a matching preview or write-free refusal.
+`--require-pull-in-choice` and `--require-inbox-route-choice` need matching-preview
+support and never retry. Other failures never retry; offer keys need a matching
+preview or write-free refusal.
 
-`--template-origin` requires that executable's successful template-list; see [Saved templates](saved-templates.md).
+`--template-origin` needs that executable's template-list; see [Saved templates](saved-templates.md).
 
 ## Required commands
 
@@ -251,7 +250,7 @@ Required commands must exist, or their feature hides or refuses:
 - `capture-complete --all-tasks [--open-first] [--closed-tasks] [--next-missing-field] [--record-field KEY] --cursor BYTE --format json` (candidates; records add `record` and `continuation`)
 - `capture-rewrite --cursor BYTE --format json` (marker and separator rewrites, relation-label attachment, sigil aliases including item-start `.`/`\` → `@`/`#`, spaced `.` → `@`/`&`, `;` → `:`/`*`, template start)
 - `capture --dry-run [--no-clip] --format json` (live preview; `--no-clip` omitted unless the accepted parse has a `%c` span) and `capture --format json` (submit)
-- `capture-pomodoros --format json --tasks` (agenda, counts, landing, `max_task_link_count`); plain `capture-pomodoros` reports the bound and running count on older Bob
+- `capture-pomodoros --format json --tasks` (agenda, counts, landing, `max_task_link_count`); plain `capture-pomodoros` reports the bound on older Bob
 - `capture-task-id` / `capture-pomodoro-name` (Add block ID / Name Pomodoro prompts)
 - `capture-targets` (route list), `capture-templates list` / `save` (template shelf)
 - `ref list -R all -A -f json` (Refs snapshot, schema 1; add `-g` while any row lacks an `added` date or git instant)
@@ -265,16 +264,15 @@ See [Bob Refs](refs.md).
 
 ## Optional commands
 
-Optional commands stay hidden when absent:
-
 - `capture-related --format json -- DRAFT` (settled matches and draft anchors, schema 1)
 - `gcal note` JSON: list/show/preview/save/clear; [Event notes](event-notes.md)
 - [Gap Notes](gap-notes.md)
 - `walks --format json` (s/w/b title-row attention, schema 1)
 - `gkeep status -f json`
 - `bob snooze -f json`; `bob snooze add <route:block-id> +15m -f json`.
-- Wake: latest-only file, Darwin event, live claim; `auto` selects Mac or desktop. [Details](snooze-wake-notices.md).
+- Wake: latest-only file, Darwin event, live claim; `auto` picks Mac or desktop. [Details](snooze-wake-notices.md).
 - `bob __catalog --protocol 1` gates `ref reparent` (preview/apply); `undo.argv` feeds ⌘Z.
+- `--version`: first line `bob <version>`; 5 s lane; hidden on failure.
 
 ## Optional fields
 

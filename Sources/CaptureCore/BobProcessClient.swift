@@ -128,6 +128,13 @@ public final class BobProcessClient: @unchecked Sendable {
     /// (10 s) plus the 30 s snapshot deadline, with slack. The
     /// default 20 s would kill legitimate checks.
     public static let keepStatusTimeout: TimeInterval = 60
+    /// Independent `bob --version` lane for the capture-panel title. It
+    /// never shares a lane with or delays agenda, walks, or capture
+    /// lanes, and it is non-cancelling.
+    public static let bobVersionLane = "bob-version"
+    /// Timeout for `bob --version`: the command is milliseconds of
+    /// work and never touches the vault.
+    public static let bobVersionTimeout: TimeInterval = 5
 
     private let executablePath: String
     private let environment: [String: String]
@@ -1290,6 +1297,23 @@ public final class BobProcessClient: @unchecked Sendable {
             return false
         }
         return stderr.contains("walks")
+    }
+
+    /// Installed bob CLI version from `bob --version` on its own
+    /// `bob-version` lane. Nonzero exit and unparseable output return
+    /// nil rather than a garbled string. Timeouts and launch failures
+    /// still throw.
+    public func bobVersion() async throws -> String? {
+        let result = try await run(
+            arguments: ["--version"],
+            lane: Self.bobVersionLane,
+            cancelsPreviousInLane: false,
+            timeout: Self.bobVersionTimeout
+        )
+        guard result.exitStatus == 0 else {
+            return nil
+        }
+        return BobVersion.parse(stdout: result.stdout)
     }
 
     /// Keep status from `bob gkeep status -f json` on its own

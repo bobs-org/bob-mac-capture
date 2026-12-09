@@ -134,6 +134,15 @@ if [[ -n "${FAKE_BOB_STDOUT:-}" ]]; then
   exit "${FAKE_BOB_EXIT:-0}"
 fi
 
+# `bob --version` for the capture-panel title. FAKE_BOB_VERSION_OUTPUT is
+# printed as stdout (default `bob 0.8.0`); FAKE_BOB_VERSION_EXIT sets the
+# status (default 0). Honored before the generic FAKE_BOB_EXIT so a
+# version-specific failure does not require every other command to fail.
+if [[ "${1:-}" == "--version" ]]; then
+  printf '%s\n' "${FAKE_BOB_VERSION_OUTPUT:-bob 0.8.0}"
+  exit "${FAKE_BOB_VERSION_EXIT:-0}"
+fi
+
 if [[ "${FAKE_BOB_EXIT:-0}" != "0" ]]; then
   exit "${FAKE_BOB_EXIT}"
 fi

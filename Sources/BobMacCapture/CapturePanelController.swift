@@ -1,5 +1,6 @@
 import AppKit
 import CaptureCore
+import Combine
 import SwiftUI
 
 /// Direction of a bullet-indentation edit across even ASCII-space authored-child
@@ -402,6 +403,11 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
     private var editorLeaderAnchor: (selection: NSRange, text: String)?
     var beep: () -> Void = { NSSound.beep() }
     private var latestContentMetrics: CapturePanelContentMetrics?
+    /// Hosted title tests compare this across version states to prove the
+    /// overlay never changes layout or the eye line.
+    var latestContentMetricsForTests: CapturePanelContentMetrics? {
+        latestContentMetrics
+    }
     private var appliedContentHeight: CGFloat?
     private var pendingRecenter = false
     private var isApplyingContentHeight = false
@@ -409,6 +415,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
     private var panelPlacement = CapturePanelPlacement()
     private var cachedEditor = CaptureEditorTextConfiguration.CachedEditorTextView()
     private weak var eventNoteReturnResponder: NSResponder?
+    private var bobVersionTitleCancellable: AnyCancellable?
 
     init(
         model: CapturePanelModel,
@@ -1018,6 +1025,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         created.contentView = hostingView
         updateAvailableScreenHeight()
         updateTitlebarSafeAreaInset()
+        subscribeToBobVersionStore()
         created.contentView?.layoutSubtreeIfNeeded()
         CaptureEditorTextConfiguration.configureEditorTextViews(
             in: created.contentView,
@@ -1053,16 +1061,49 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
     private func updateTitlebarSafeAreaInset() {
         let raw = panel?.contentView?.safeAreaInsets.top ?? 0
         let resolved: CGFloat = raw.isFinite ? max(0, raw) : 0
-        guard model.titlebarSafeAreaInset != resolved else {
+        if model.titlebarSafeAreaInset != resolved {
+            model.titlebarSafeAreaInset = resolved
+            // The cached eye line was derived from the old inset: the
+            // footer can arrive (via SwiftUI or the test) before the inset
+            // settles, so a first derivation with the pre-layout inset
+            // would pin every later show to the wrong top (CI: 607 vs 611).
+            // Drop it; the next placement re-derives from the fresh inset.
+            panelPlacement.invalidate()
+        }
+        updateTitlebarControlsCenterY()
+    }
+
+    /// Publishes the close button's center measured from the content
+    /// view's top so the title overlay shares the traffic-lights line.
+    /// Assigns only on a change. When the button is absent, falls back
+    /// to half of `titlebarSafeAreaInset`.
+    private func updateTitlebarControlsCenterY() {
+        let resolved: CGFloat
+        if let panel,
+            let closeButton = panel.standardWindowButton(.closeButton),
+            let contentView = panel.contentView
+        {
+            let buttonInWindow = closeButton.convert(closeButton.bounds, to: nil)
+            let contentInWindow = contentView.convert(contentView.bounds, to: nil)
+            let fromTop = contentInWindow.maxY - buttonInWindow.midY
+            resolved = fromTop.isFinite ? max(0, fromTop) : 0
+        } else {
+            let inset = model.titlebarSafeAreaInset
+            resolved = inset.isFinite && inset > 0 ? inset / 2 : 0
+        }
+        guard model.titlebarControlsCenterY != resolved else {
             return
         }
-        model.titlebarSafeAreaInset = resolved
-        // The cached eye line was derived from the old inset: the
-        // footer can arrive (via SwiftUI or the test) before the inset
-        // settles, so a first derivation with the pre-layout inset
-        // would pin every later show to the wrong top (CI: 607 vs 611).
-        // Drop it; the next placement re-derives from the fresh inset.
-        panelPlacement.invalidate()
+        model.titlebarControlsCenterY = resolved
+    }
+
+    private func subscribeToBobVersionStore() {
+        let store = model.bobVersionStore
+        panel?.title = store?.presentation.windowTitle ?? "Bob"
+        bobVersionTitleCancellable = store?.$presentation
+            .sink { [weak self] presentation in
+                self?.panel?.title = presentation.windowTitle
+            }
     }
 
     private static func chromeHeight(for panel: NSPanel) -> CGFloat {
@@ -1091,6 +1132,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         panel.isFloatingPanel = true
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        panel.title = "Bob"
         panel.titleVisibility = .hidden
         panel.titlebarAppearsTransparent = true
         panel.isReleasedWhenClosed = false

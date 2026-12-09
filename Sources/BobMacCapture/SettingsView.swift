@@ -31,6 +31,7 @@ struct SettingsView: View {
                     TextField("Executable override", text: $settings.bobExecutableOverride)
                     TextField("Vault path", text: $settings.bobDirectory)
                     LabeledContent("Resolved path", value: settings.resolvedBobPath)
+                    LabeledContent("Version", value: settings.bobVersionLabel)
                 }
 
                 Section("Hotkey") {

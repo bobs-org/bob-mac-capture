@@ -136,6 +136,10 @@ final class AppSettings: ObservableObject {
     /// persisted; AppDelegate keeps it in sync with KeepStatusStore.
     @Published var keepDiagnostic = ""
 
+    /// Live bob CLI version for Settings › Bob. Transient, never
+    /// persisted; AppDelegate keeps it in sync with BobVersionStore.
+    @Published var bobVersionLabel = "Not resolved"
+
     /// Metadata-only wake-notice diagnostics (claim, capability, last receipt,
     /// hold reason, verification, queue counts, channel, failure). Transient,
     /// never persisted. AppDelegate refreshes it from the coordinator.

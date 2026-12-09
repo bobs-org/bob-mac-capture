@@ -41,31 +41,33 @@ The panel owns presentation, process orchestration, and hotkeys; `bob` owns gram
   and slide-up rule. Measured heights include the full-size-content panel's titlebar
   safe-area inset. The editor's ceiling is the visible frame minus margins,
   persistent chrome, and a reserved auxiliary minimum, not a fixed line count.
-  The window's ceiling is the screen's visible frame minus the 24 pt margins. Resizing
-  is instant and unanimated so the content and window never desynchronize. Height is
-  content-owned and not user-draggable; width remains user-resizable and reflows the
-  editor.
+  The window's ceiling is the visible frame minus 24 pt margins. Resize is instant.
+  Height is content-owned; width is user-resizable and reflows the editor.
   Completion, destination, preview, and error details live in the auxiliary overflow
   region. When the budget binds, the editor scrolls internally, that middle region
   keeps its reserved minimum and scrolls, and the footer actions always stay visible.
-  Open menus pin the region at its top; previews and errors stay below. New errors
-  scroll only without a menu; closing one reveals existing errors.
-  The canceled-draft stash picker grows the panel to show its fixed **Shift-D Delete
-  All** action and up to five draft rows; longer stashes scroll only the row viewport,
-  and screen-constrained layouts preserve the fixed picker action before row height.
+  Open menus pin the region at its top. New errors scroll only without a menu.
+  The canceled-draft stash picker shows a fixed **Shift-D Delete All** action and
+  up to five draft rows; longer stashes scroll the row viewport, and a tight
+  screen keeps that action before row height.
+- **Title.** Centered on the traffic lights: menu-bar glyph, tracked `BOB`, and
+  `(<version>)` from `bob --version`, identity-cached. Launch prefetches; show
+  re-reads on identity change or failed last read; Recheck Bob resets. Unknown
+  omits parentheses; unresolved uses "!". A version change tints accent semibold
+  on first show. Master builds report the last release.
 
 Agenda requirements use the preview's teal diamond: hollow pending, filled met,
 faded moot/excluded, slashed dropped, or carried arrow. Bob's annotations control
-replacement of `[c]` bytes; older responses keep them. VoiceOver names state and level.
-See [Idle agenda](idle-agenda.md).
+replacement of `[c]` bytes; older responses keep them. VoiceOver names state and
+level ([Idle agenda](idle-agenda.md)).
 
-Canceling or completing the prompt restores focus to the capture editor. The editor starts at one visual line, tracks rendered content up to its screen-derived budget, then scrolls internally for longer drafts.
+Canceling or completing the prompt restores editor focus. The editor starts at
+one line, grows to its screen budget, then scrolls.
 
 The Go To `/` ⇄ `//` scope swap never unmounts the picker card: continuation
 and peel keep the old scope's rows on screen while the new draft analyzes,
 then replace them in place with the panel height unchanged. See
-[Go To Notes](go-to-notes.md) for the warm snapshot, loading and failure
-states, and announcements.
+[Go To Notes](go-to-notes.md).
 
 ## Editor
 

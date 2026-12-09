@@ -1351,6 +1351,10 @@ final class CapturePanelModel: ObservableObject {
     /// until the controller observes a panel. Counted in the content-height policy
     /// so measured heights describe the whole content view.
     @Published var titlebarSafeAreaInset: CGFloat = 0
+    /// Close-button center measured from the content view's top, so the
+    /// title overlay can sit on the traffic-lights' center line. 0 until
+    /// the controller observes a panel.
+    @Published var titlebarControlsCenterY: CGFloat = 0
 
     var processClient: BobProcessClient? {
         didSet {
@@ -1840,6 +1844,14 @@ final class CapturePanelModel: ObservableObject {
         }
     }
 
+    /// Independent bob-version lane, supplied by AppDelegate. The title
+    /// overlay observes this store and never the rest of the model.
+    var bobVersionStore: BobVersionStore? {
+        didSet {
+            bobVersionStore?.panelVisibilityDidChange(panelVisible)
+        }
+    }
+
     private var agendaCancellable: AnyCancellable?
     private var agendaMaxTaskLinkCountCancellable: AnyCancellable?
 
@@ -2024,6 +2036,7 @@ final class CapturePanelModel: ObservableObject {
         didSet {
             walkAttentionStore?.panelVisibilityDidChange(panelVisible)
             keepStatusStore?.panelVisibilityDidChange(panelVisible && agendaEnabled)
+            bobVersionStore?.panelVisibilityDidChange(panelVisible)
             if panelVisible {
                 noteGotoSnapshotRefreshIfNeeded()
                 captureCompletionSnapshotsRefreshIfNeeded()

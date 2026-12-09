@@ -7,6 +7,11 @@ enum CapturePanelLayout {
     static let rootPadding: CGFloat = 18
     static let titlebarDragInset: CGFloat = 28
     static let sectionSpacing: CGFloat = 12
+    static let titleGlyphPointSize: CGFloat = 13
+    static let titleFontSize: CGFloat = 11
+    static let titleWordmarkTracking: CGFloat = 2.4
+    static let titleMarkSpacing: CGFloat = 5
+    static let titleVersionSpacing: CGFloat = 4
 
     static let panelInitialContentWidth: CGFloat = 760
     static let panelMinimumContentWidth: CGFloat = 620
@@ -741,6 +746,9 @@ struct CapturePanelView: View {
                 ).contentHeight)
             }
         }
+        .overlay {
+            panelTitleOverlay
+        }
         .onChange(of: eventNotes.isPresented) { _, _ in
             reportContentMetrics()
         }
@@ -753,6 +761,30 @@ struct CapturePanelView: View {
         .onChange(of: meetingNotes.revision) { _, _ in
             reportContentMetrics()
         }
+    }
+
+    @ViewBuilder
+    private var panelTitleOverlay: some View {
+        if let store = model.bobVersionStore {
+            GeometryReader { geo in
+                CapturePanelTitleView(store: store)
+                    .position(x: geo.size.width / 2, y: titleOverlayCenterY)
+            }
+            .ignoresSafeArea(edges: .top)
+            .allowsHitTesting(false)
+        }
+    }
+
+    private var titleOverlayCenterY: CGFloat {
+        let y = model.titlebarControlsCenterY
+        if y.isFinite, y > 0 {
+            return y
+        }
+        let inset = model.titlebarSafeAreaInset
+        if inset.isFinite, inset > 0 {
+            return inset / 2
+        }
+        return 0
     }
 
     private var focusObservedContent: some View {
