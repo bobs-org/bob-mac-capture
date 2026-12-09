@@ -85,10 +85,6 @@ final class CaptureMoveChoiceModelTests: XCTestCase {
             "FAKE_BOB_CAPTURE_WRITE_STDOUT": successJSON,
         ])
         try await preview(model)
-        var state = try XCTUnwrap(model.moveChoice)
-        let idless = try XCTUnwrap(state.slot.rows.first { $0.mint != nil })
-        state.highlight(rowKey: idless.key)
-        model.updateMoveChoice(state)
         var writes: [String] = []
         model.copyTextPasteboardChangeCount = { 0 }
         model.copyTextPasteboardWrite = { text in
@@ -97,6 +93,10 @@ final class CaptureMoveChoiceModelTests: XCTestCase {
         }
         model.copyTextSleep = { _ in await Task.yield() }
         model.submit(openAfterCapture: false, copyTaskText: true)
+        var state = try XCTUnwrap(model.moveChoice)
+        let idless = try XCTUnwrap(state.slot.rows.first { $0.mint != nil })
+        state.highlight(rowKey: idless.key)
+        model.updateMoveChoice(state)
         model.setMoveChoiceAnswer(.move)
         model.cancelMoveChoice()
 
