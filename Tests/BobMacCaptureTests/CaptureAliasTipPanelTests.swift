@@ -527,17 +527,20 @@ final class CaptureAliasTipPanelTests: XCTestCase {
     func testChangedSeparatorReplyDoesNotDisableTheNextTipRequest() async throws {
         // Hosted separator rewrite stays on its own lane. The follow-up @
         // list still needs rewrite to beat capture-complete, or CI load
-        // drops the tip as late_reply on the first frame.
+        // drops the tip as late_reply on the first frame. The default
+        // 500 ms alias-tip timeout is too tight after that first rewrite
+        // has already occupied fake-bob.
         let recordURL = makeRecordURL()
         let (model, textView) = try makeHostedModel(
             recordURL: recordURL,
             extra: [
                 "FAKE_BOB_SEPARATOR_TOGGLE_REPLY": "1",
-                "FAKE_BOB_CAPTURE_COMPLETE_DELAY_SECONDS": "0.15",
+                "FAKE_BOB_CAPTURE_COMPLETE_DELAY_SECONDS": "0.5",
             ],
             debounceNanoseconds: 200_000_000,
             text: "@cash:task"
         )
+        model.aliasTipTimeout = 4
         CapturePanelController.noteSeparatorToggleIntentIfEligible(
             event: keyEvent(characters: "^", modifiers: .shift),
             firstResponder: textView,
@@ -546,7 +549,12 @@ final class CaptureAliasTipPanelTests: XCTestCase {
         )
         typeSigil("^", into: textView, model: model, modifiers: .shift)
         await waitUntil { textView.string == "@cash^task" }
-        await waitUntil { !model.aliasTipInFlightForTesting }
+        await waitUntil {
+            !model.aliasTipInFlightForTesting && !model.rewriteInFlightForTesting
+        }
+        if model.completionVisible {
+            model.dismissCompletion()
+        }
         XCTAssertEqual(model.plainDraft, "@cash^task")
         XCTAssertGreaterThanOrEqual(
             captureRewriteCount(in: recordURL, draft: "@cash:task^"),
@@ -561,12 +569,16 @@ final class CaptureAliasTipPanelTests: XCTestCase {
         restorePrefix("Buy milk ", into: textView, model: model)
         typeSigil("@", into: textView, model: model, modifiers: .shift)
         await waitUntil {
+            self.captureRewriteCount(in: recordURL, draft: "Buy milk @") >= 1
+        }
+        await waitUntil {
             model.completionVisible
                 && model.presentedAliasTip?.id == CaptureAliasLesson.routeAfterText
         }
         XCTAssertEqual(
             captureRewriteCount(in: recordURL, draft: "Buy milk @"),
-            1
+            1,
+            "dropped: \(model.aliasTipLedgerStore.load().dropped)"
         )
     }
 
