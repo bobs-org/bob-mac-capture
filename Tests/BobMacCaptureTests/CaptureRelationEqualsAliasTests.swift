@@ -723,6 +723,8 @@ final class CaptureRelationEqualsAliasTests: XCTestCase {
         let recordURL = makeRecordURL()
         let (model, controller, textView, panel) = makeHostedEditor(text: "x=2")
         defer { panel.orderOut(nil) }
+        var now: TimeInterval = 10
+        controller.typeAheadNow = { now }
         model.processClient = try processClient(
             recordURL: recordURL,
             extra: ["FAKE_BOB_PAST_SEGMENT_REWRITE_DELAY_SECONDS": "0.25"]
@@ -742,10 +744,16 @@ final class CaptureRelationEqualsAliasTests: XCTestCase {
             controller: controller
         ))
         XCTAssertNil(controller.routeKeyDown(returnEvent()))
-        try await Task.sleep(nanoseconds: 400_000_000)
+        await waitUntil {
+            (try? String(contentsOf: recordURL))?.contains("argv=capture-rewrite") == true
+        }
+        now += CaptureTypeAheadHoldDefaults.deadline + 0.01
+        controller.expireTypeAheadHoldForTesting()
 
         XCTAssertEqual(textView.string, "x=2-1+")
         XCTAssertEqual(model.plainDraft, "x=2-1+")
+        XCTAssertEqual(model.statusText, "Bob did not answer; press Return again")
+        XCTAssertFalse(model.isSubmitting)
         let record = (try? String(contentsOf: recordURL)) ?? ""
         XCTAssertFalse(record.split(separator: "\n").contains {
             $0.hasPrefix("argv=capture --format json") && !$0.contains("--dry-run")
