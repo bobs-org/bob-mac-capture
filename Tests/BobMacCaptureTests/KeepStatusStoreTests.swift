@@ -200,6 +200,8 @@ final class KeepStatusStoreTests: XCTestCase {
         store.refresh(reason: .launch)
         await waitUntil { store.status == .ready }
         let previous = store.snapshot
+        // The visible timer only fires while visible; drive it visible.
+        store.panelVisibilityDidChange(true)
         store.processClient = BobProcessClient(
             executablePath: try fakeBobPath(),
             environment: [
@@ -217,6 +219,7 @@ final class KeepStatusStoreTests: XCTestCase {
 
         XCTAssertEqual(store.snapshot, previous)
         XCTAssertTrue(store.diagnosticLine().hasPrefix("Keep mark couldn't refresh:"))
+        store.panelVisibilityDidChange(false)
     }
 
     func testDayChangeDropsMarkWithoutSpawningUntilNextShow() async throws {
@@ -294,6 +297,8 @@ final class KeepStatusStoreTests: XCTestCase {
         let store = try makeStore(day: day)
         store.refresh(reason: .launch)
         await waitUntil { store.status == .ready }
+        // Stay visible across the day boundary so the timer can fire.
+        store.panelVisibilityDidChange(true)
 
         day.set("2026-11-01")
         store.refresh(reason: .dayChanged)
@@ -310,6 +315,7 @@ final class KeepStatusStoreTests: XCTestCase {
             return false
         }
         XCTAssertNil(store.snapshot)
+        store.panelVisibilityDidChange(false)
     }
 
     func testUnchangedRenewsReadDayAfterRollover() async throws {
@@ -412,6 +418,8 @@ final class KeepStatusStoreTests: XCTestCase {
         let store = try makeStore()
         store.refresh(reason: .launch)
         await waitUntil { store.status == .ready }
+        // The visible timer only fires while visible; drive it visible.
+        store.panelVisibilityDidChange(true)
         store.processClient = BobProcessClient(
             executablePath: try fakeBobPath(),
             environment: [
@@ -437,6 +445,7 @@ final class KeepStatusStoreTests: XCTestCase {
         await waitUntil { store.status == .ready }
         XCTAssertEqual(store.snapshot?.indicator?.count, 3)
         XCTAssertFalse(store.consumePresentationAnimationPermission())
+        store.panelVisibilityDidChange(false)
     }
 
     func testTypedExit2FailureSurfacesActionableMessage() async throws {
