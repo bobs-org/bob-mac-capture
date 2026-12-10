@@ -194,7 +194,7 @@ The agenda UI behind the store above is described in [Idle agenda](idle-agenda.m
   Return variants are consumed while the lead is untouched; lead-free
   expansion keeps the ~350 ms Return grace. Paste, IME, undo, rewrites never
   expand; `=`/`x=` absorb letters, `#` or a lead one Space. Rows underline
-  `accelerator`.
+  Bob's prefix or a single-letter accelerator's first match.
 - Inline completion calls
   `bob capture-complete --all-tasks --cursor BYTE --format json -- <draft>`; accepted
   ordinary candidates apply the server-provided byte replacement range and

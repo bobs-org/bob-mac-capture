@@ -84,8 +84,11 @@ final class CaptureTypeExpansionTests: XCTestCase {
         XCTAssertEqual(
             exact.candidates.first(where: { $0.name == "FIXUP" })?.accelerator, "fixu")
         XCTAssertEqual(completionAcceleratorRange(in: "FIXUP", accelerator: "fixu"), 0..<4)
+        XCTAssertEqual(completionAcceleratorRange(in: "CLEAN", accelerator: "l"), 1..<2)
+        XCTAssertEqual(completionAcceleratorRange(in: "CHORE", accelerator: "c"), 0..<1)
         XCTAssertNil(completionAcceleratorRange(in: "FIX", accelerator: nil))
         XCTAssertNil(completionAcceleratorRange(in: "BUILD", accelerator: "x"))
+        XCTAssertNil(completionAcceleratorRange(in: "FIXUP", accelerator: "ixup"))
         XCTAssertEqual(TypeExpansionTiming.returnGrace, 0.35)
         XCTAssertNil(try fixture("task-type-complete-leading.json").autoApply)
 

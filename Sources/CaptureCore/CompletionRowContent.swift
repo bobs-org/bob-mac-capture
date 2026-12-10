@@ -421,8 +421,8 @@ public struct CompletionRowContent: Equatable, Sendable {
     /// case-insensitively, for restrained emphasis. `nil` when the query is empty or the
     /// matched field isn't the one shown as `primaryText`.
     public let primaryMatchRange: Range<Int>?
-    /// Leading characters of `primaryText` that match Bob's `accelerator`,
-    /// case-insensitively. `nil` when the field is absent or is not a prefix.
+    /// The leading match, or the first matching character for a one-character
+    /// Bob `accelerator`. `nil` when no supported match appears in `primaryText`.
     public let acceleratorRange: Range<Int>?
     public let secondaryText: String?
     public let badges: [String]
@@ -1691,20 +1691,26 @@ public func completionMatchRange(in text: String, query: String) -> Range<Int>? 
     return lowerOffset..<upperOffset
 }
 
-/// Leading character-offset range of `text` that matches `accelerator`
-/// case-insensitively. `nil` when the field is missing, empty, or is not a
-/// prefix of the displayed name.
+/// Character-offset range of `text` that matches `accelerator` case-insensitively.
+/// Prefixes keep their leading range; a one-character accelerator may match its
+/// first occurrence elsewhere in the displayed name.
 public func completionAcceleratorRange(in text: String, accelerator: String?) -> Range<Int>? {
     guard let accelerator, !accelerator.isEmpty else {
         return nil
     }
     let prefix = String(text.prefix(accelerator.count))
-    guard prefix.count == accelerator.count,
-          prefix.compare(accelerator, options: .caseInsensitive) == .orderedSame
+    if prefix.count == accelerator.count,
+       prefix.compare(accelerator, options: .caseInsensitive) == .orderedSame {
+        return 0..<accelerator.count
+    }
+    guard accelerator.count == 1,
+          let match = text.range(of: accelerator, options: [.caseInsensitive])
     else {
         return nil
     }
-    return 0..<accelerator.count
+    let lowerOffset = text.distance(from: text.startIndex, to: match.lowerBound)
+    let upperOffset = text.distance(from: text.startIndex, to: match.upperBound)
+    return lowerOffset..<upperOffset
 }
 
 /// Truncates `path` to at most `maxLength` characters, preserving the final path component
