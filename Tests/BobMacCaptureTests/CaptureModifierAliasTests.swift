@@ -609,13 +609,15 @@ final class CaptureModifierAliasTests: XCTestCase {
     }
 
     func testRecordNoteCommaRestoreAndA9StatesUseRealBobReplies() async throws {
-        let pre = "@single/only\n- note "
-        let plus = "@single/only\n- note +"
+        let pre = "@eat/nagi\n- note "
+        let plus = "@eat/nagi\n- note +"
+        let emptyPre = "@single/only\n- note "
+        let emptyPlus = "@single/only\n- note +"
         let recordAssist = ["FAKE_BOB_RECORD_ASSIST": "1"]
-        let expectedCursor = plus.utf8.count
+        let expectedCursor = emptyPlus.utf8.count
         let emptyList = recordAssist
 
-        let space = makeHostedEditor(text: pre)
+        let space = makeHostedEditor(text: emptyPre)
         defer { space.3.orderOut(nil) }
         let spaceURL = makeRecordURL()
         space.0.processClient = try processClient(
@@ -623,37 +625,35 @@ final class CaptureModifierAliasTests: XCTestCase {
         XCTAssertNotNil(
             typeKey(commaEvent(), into: space.2, model: space.0, controller: space.1)
         )
+        let spaceCompletionCall =
+            "argv=capture-complete --all-tasks --cursor \(expectedCursor) --format json -- \(emptyPlus)"
         await waitUntil {
-            guard let response = space.0.completionResponse else { return false }
-            return space.2.string == plus
+            return space.2.string == emptyPlus
                 && space.0.equalsGestureArm?.isOpener == true
-                && space.0.completionDraftSnapshotForTesting == plus
-                && response.context == "record_ref"
-                && response.query == ""
-                && response.cursor == expectedCursor
-                && response.replacement.start == expectedCursor - 1
-                && response.replacement.end == expectedCursor
-                && response.candidates.isEmpty
+                && space.0.latestCompletionContextForTesting == "record_ref"
+                && self.recordLog(spaceURL).contains(spaceCompletionCall)
                 && space.0.analysisSettledForTesting
         }
-        XCTAssertNotNil(
+        XCTAssertNil(
             space.0.completionResponse,
             "Text view: \(space.2.string); model draft: \(space.0.plainDraft); "
                 + "Bob process calls: \(recordLog(spaceURL))"
         )
-        XCTAssertEqual(space.0.completionResponse?.context, "record_ref")
-        XCTAssertEqual(space.0.completionResponse?.cursor, expectedCursor)
-        XCTAssertEqual(space.0.completionResponse?.replacement.start, expectedCursor - 1)
-        XCTAssertEqual(space.0.completionResponse?.replacement.end, expectedCursor)
-        XCTAssertEqual(space.0.completionResponse?.candidates.count, 0)
+        let spaceResponse = try XCTUnwrap(space.0.latestCompletionResponseForTesting)
+        XCTAssertEqual(spaceResponse.context, "record_ref")
+        XCTAssertEqual(spaceResponse.query, "")
+        XCTAssertEqual(spaceResponse.cursor, expectedCursor)
+        XCTAssertEqual(spaceResponse.replacement.start, expectedCursor - 1)
+        XCTAssertEqual(spaceResponse.replacement.end, expectedCursor)
+        XCTAssertTrue(spaceResponse.candidates.isEmpty)
         XCTAssertTrue(space.0.relationEqualsOpenerRestorable)
         XCTAssertNotEqual(space.0.recordCompletionSurface, .recordRefList)
         XCTAssertNil(space.1.routeKeyDown(spaceEvent()))
-        XCTAssertEqual(space.2.string, pre + ", ")
+        XCTAssertEqual(space.2.string, emptyPre + ", ")
         XCTAssertNil(space.0.equalsGestureArm)
         XCTAssertTrue(mutationCaptureCalls(in: recordLog(spaceURL)).isEmpty)
 
-        let escape = makeHostedEditor(text: pre)
+        let escape = makeHostedEditor(text: emptyPre)
         defer { escape.3.orderOut(nil) }
         let escapeURL = makeRecordURL()
         escape.0.processClient = try processClient(
@@ -661,21 +661,26 @@ final class CaptureModifierAliasTests: XCTestCase {
         XCTAssertNotNil(
             typeKey(commaEvent(), into: escape.2, model: escape.0, controller: escape.1)
         )
+        let escapeCompletionCall =
+            "argv=capture-complete --all-tasks --cursor \(expectedCursor) --format json -- \(emptyPlus)"
         await waitUntil {
-            guard let response = escape.0.completionResponse else { return false }
-            return escape.2.string == plus
+            return escape.2.string == emptyPlus
                 && escape.0.equalsGestureArm?.isOpener == true
-                && escape.0.completionDraftSnapshotForTesting == plus
-                && response.context == "record_ref"
-                && response.query == ""
-                && response.cursor == expectedCursor
-                && response.replacement.start == expectedCursor - 1
-                && response.replacement.end == expectedCursor
-                && response.candidates.isEmpty
+                && escape.0.latestCompletionContextForTesting == "record_ref"
+                && self.recordLog(escapeURL).contains(escapeCompletionCall)
                 && escape.0.analysisSettledForTesting
         }
+        XCTAssertNil(escape.0.completionResponse)
+        let escapeResponse = try XCTUnwrap(escape.0.latestCompletionResponseForTesting)
+        XCTAssertEqual(escapeResponse.context, "record_ref")
+        XCTAssertEqual(escapeResponse.query, "")
+        XCTAssertEqual(escapeResponse.cursor, expectedCursor)
+        XCTAssertEqual(escapeResponse.replacement.start, expectedCursor - 1)
+        XCTAssertEqual(escapeResponse.replacement.end, expectedCursor)
+        XCTAssertTrue(escapeResponse.candidates.isEmpty)
+        XCTAssertTrue(escape.0.relationEqualsOpenerRestorable)
         XCTAssertNil(escape.1.routeKeyDown(escapeEvent()))
-        XCTAssertEqual(escape.2.string, pre + ",")
+        XCTAssertEqual(escape.2.string, emptyPre + ",")
         XCTAssertNil(escape.0.equalsGestureArm)
         XCTAssertTrue(mutationCaptureCalls(in: recordLog(escapeURL)).isEmpty)
 

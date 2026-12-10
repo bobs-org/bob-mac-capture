@@ -644,7 +644,12 @@ final class CaptureRecordPanelTests: XCTestCase {
         XCTAssertEqual(model.plainDraft, incompleteDraft)
         XCTAssertFalse(model.plainDraft.contains("burger_joint"))
 
-        model.selectNextCompletion()
+        let statusIndex = try XCTUnwrap(
+            model.completionResponse?.candidates.firstIndex {
+                $0.recordValue == "liked"
+            }
+        )
+        model.selectedCompletionIndex = statusIndex
         XCTAssertEqual(model.selectedCompletion?.recordValue, "liked")
         XCTAssertTrue(model.acceptSelectedCompletion())
         XCTAssertEqual(model.plainDraft, "Ramen Nagi @eat/\n- status:: liked")
@@ -653,7 +658,12 @@ final class CaptureRecordPanelTests: XCTestCase {
             model.recordCompletionListVisible
                 && model.completionResponse?.record?.field == "category"
         }
-        model.selectNextCompletion()
+        let categoryIndex = try XCTUnwrap(
+            model.completionResponse?.candidates.firstIndex {
+                $0.recordValue == "Ramen"
+            }
+        )
+        model.selectedCompletionIndex = categoryIndex
         XCTAssertEqual(model.selectedCompletion?.recordValue, "Ramen")
         XCTAssertTrue(model.acceptSelectedCompletion())
         XCTAssertEqual(
@@ -917,45 +927,40 @@ final class CaptureRecordPanelTests: XCTestCase {
         XCTAssertTrue(mutationCaptureCalls(in: recordLog(logURL)).isEmpty)
     }
 
-    func testRecordNoteEmptyWikilinkReplyDoesNotOpenACompletionList() async throws {
+    func testRecordNoteLinkReturnInsertsWithoutCapturingAndRestoresCard() async throws {
         for title in ["Ramen Nagi @eat/", "@eat/nagi"] {
             let logURL = recordURL()
             let draft = title + "\n- See the [[d"
             let model = makeAssistModel(draft: draft, recordPath: logURL)
+            await waitUntil { model.recordEditorListVisible }
+            XCTAssertEqual(model.completionResponse?.context, "wikilink_note")
+            XCTAssertTrue(model.recordShowsGenericCompletionFallback)
+            XCTAssertFalse(model.recordCompletionListVisible)
+            XCTAssertNotNil(model.recordPresentation)
+            let response = try XCTUnwrap(model.completionResponse)
+            let candidate = try XCTUnwrap(response.candidates.first)
+            XCTAssertEqual(candidate.replacement, "dev]]")
+
+            model.recordReturn()
+
+            XCTAssertEqual(model.plainDraft, title + "\n- See the [[dev]]")
+            XCTAssertEqual(model.collapsedSelectionUTF8Offset(), candidate.cursorAfter)
             await waitUntil {
-                model.completionResponse?.cursor == draft.utf8.count
-                    && model.recordPresentation != nil
+                model.recordPresentation != nil && !model.recordEditorListVisible
+                    && model.latestParse?.input == model.plainDraft
             }
-            XCTAssertNotNil(
-                model.completionResponse,
-                "Bob process calls: \(recordLog(logURL))"
-            )
-
-            XCTAssertNil(model.completionResponse?.context)
-            XCTAssertTrue(model.completionResponse?.candidates.isEmpty == true)
-            XCTAssertFalse(model.recordEditorListVisible)
-            XCTAssertFalse(model.recordShowsGenericCompletionFallback)
             XCTAssertTrue(model.recordCardActive)
+            XCTAssertFalse(model.isSubmitting)
             XCTAssertTrue(mutationCaptureCalls(in: recordLog(logURL)).isEmpty)
+        }
+    }
 
-            let returnCommand = try XCTUnwrap(
-                CaptureKeyCommandRouter().command(
-                    for: keyEvent(keyCode: 36, characters: "\r"),
-                    context: CaptureKeyRoutingContext(
-                        completionVisible: model.completionVisible,
-                        recordCardActive: model.recordCardActive,
-                        recordAssistAvailable: model.recordAssistAvailable,
-                        recordCompletionListVisible: model.recordCompletionListVisible,
-                        recordEditorListVisible: model.recordEditorListVisible,
-                        recordShowsGenericCompletionFallback: model
-                            .recordShowsGenericCompletionFallback,
-                        completionHasSelection: model.selectedCompletionIndex != nil
-                    )
-                )
-            )
-            XCTAssertEqual(returnCommand, .recordReturn(openAfterCapture: false))
-
-            let tabCommand = try XCTUnwrap(
+    func testRecordNoteLinkTabInsertsWithoutCapturing() async throws {
+        for title in ["Ramen Nagi @eat/", "@eat/nagi"] {
+            let logURL = recordURL()
+            let model = makeAssistModel(draft: title + "\n- See the [[d", recordPath: logURL)
+            await waitUntil { model.recordEditorListVisible }
+            let command = try XCTUnwrap(
                 CaptureKeyCommandRouter().command(
                     for: keyEvent(keyCode: 48),
                     context: CaptureKeyRoutingContext(
@@ -970,26 +975,48 @@ final class CaptureRecordPanelTests: XCTestCase {
                     )
                 )
             )
-            XCTAssertEqual(tabCommand, .recordTab)
+            XCTAssertEqual(command, .acceptCompletion)
+            XCTAssertTrue(CapturePanelController(model: model).perform(command))
+            XCTAssertEqual(model.plainDraft, title + "\n- See the [[dev]]")
+            await waitUntil { model.recordPresentation != nil && !model.recordEditorListVisible }
+            XCTAssertTrue(mutationCaptureCalls(in: recordLog(logURL)).isEmpty)
         }
     }
 
-    func testRecordNoteEmptyWikilinkReplyEscapeDismissesCard() async {
+    func testRecordNoteListKeepsItsSlotWhileAnalysisRestarts() async {
+        for title in ["Ramen Nagi @eat/", "@eat/nagi"] {
+            let logURL = recordURL()
+            let model = makeAssistModel(draft: title + "\n- See the [[d", recordPath: logURL)
+            await waitUntil { model.recordEditorListVisible }
+            model.plainDraft += "e"
+            model.editorTextDidChange(cursorUTF8Offset: model.plainDraft.utf8.count)
+            XCTAssertNil(model.recordPresentation)
+            XCTAssertTrue(model.recordCardActive)
+            XCTAssertTrue(model.completionVisible)
+            XCTAssertTrue(model.recordEditorListVisible)
+            XCTAssertTrue(model.recordShowsGenericCompletionFallback)
+            await waitUntil {
+                model.completionResponse?.cursor == model.plainDraft.utf8.count
+                    && model.recordPresentation != nil
+            }
+            XCTAssertTrue(model.recordEditorListVisible)
+            XCTAssertEqual(model.completionResponse?.context, "wikilink_note")
+            XCTAssertTrue(mutationCaptureCalls(in: recordLog(logURL)).isEmpty)
+        }
+    }
+
+    func testRecordNoteLinkEscapeRestoresCardThenDismissesIt() async {
         for title in ["Ramen Nagi @eat/", "@eat/nagi"] {
             let logURL = recordURL()
             let draft = title + "\n- See the [[d"
             let model = makeAssistModel(draft: draft, recordPath: logURL)
-            await waitUntil {
-                model.completionResponse?.cursor == draft.utf8.count
-                    && model.recordPresentation != nil
-            }
-            XCTAssertNotNil(
-                model.completionResponse,
-                "Bob process calls: \(recordLog(logURL))"
-            )
+            await waitUntil { model.recordEditorListVisible }
+            let controller = CapturePanelController(model: model)
+            XCTAssertTrue(controller.perform(.escape))
             XCTAssertFalse(model.recordEditorListVisible)
-
-            XCTAssertTrue(CapturePanelController(model: model).perform(.escape))
+            XCTAssertFalse(model.recordShowsGenericCompletionFallback)
+            XCTAssertNotNil(model.recordPresentation)
+            XCTAssertTrue(controller.perform(.escape))
             XCTAssertFalse(model.recordCardActive)
             XCTAssertEqual(model.plainDraft, draft)
             XCTAssertTrue(mutationCaptureCalls(in: recordLog(logURL)).isEmpty)

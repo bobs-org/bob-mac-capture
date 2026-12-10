@@ -1707,6 +1707,9 @@ final class CapturePanelModel: ObservableObject {
     var aliasTipSessionForTesting: AliasTipSession { aliasTipSession }
     var completionDraftSnapshotForTesting: String? { completionDraftSnapshot }
     var latestCompletionContextForTesting: String? { latestCompletionContext }
+    var latestCompletionResponseForTesting: CaptureCompletionResponse? {
+        latestCompletionResponse
+    }
     var analysisSettledForTesting: Bool {
         analysisTask == nil && pendingAnalysis == nil
     }
@@ -2441,6 +2444,8 @@ final class CapturePanelModel: ObservableObject {
     /// Context of the latest applied completion step, or nil when the last
     /// analysis asked for none. Gates the zero-debounce analysis.
     private var latestCompletionContext: String?
+    /// The latest Bob completion before the UI omits empty responses.
+    private var latestCompletionResponse: CaptureCompletionResponse?
     /// Cursor this analysis actually passed to `capture-complete`. Token-start
     /// reuse keys off the request, not Bob's response `cursor` (often the
     /// sigil caret even when we asked at the token start).
@@ -10204,6 +10209,7 @@ final class CapturePanelModel: ObservableObject {
     private func resetAnalysisState() {
         invalidateAnalysis()
         latestCompletionContext = nil
+        latestCompletionResponse = nil
         stopClipboardPolling()
         lastPreviewTransferVerb = nil
         transferOwnedStatusText = nil
@@ -11764,6 +11770,7 @@ final class CapturePanelModel: ObservableObject {
         }
         CaptureSignpost.completionContext(completion.context, origin: "analysis")
         latestCompletionContext = completion.context
+        latestCompletionResponse = completion
         typeExpansionResolvedGeneration = generation
         guard recordCompletionDidArrive(
             completion,
@@ -12313,6 +12320,7 @@ final class CapturePanelModel: ObservableObject {
     /// nothing offered) still retires the `^` affordances per trigger.
     private func handleMissingCompletion(trigger: CompletionTrigger) {
         latestCompletionContext = nil
+        latestCompletionResponse = nil
         typeExpansionResolvedGeneration = analysisGeneration
         if picker != nil {
             deferAliasTipOpportunity(reason: .unanchored)
@@ -24283,6 +24291,7 @@ final class CapturePanelModel: ObservableObject {
                                     return false
                                 }
                                 self.latestCompletionContext = cached.context
+                                self.latestCompletionResponse = cached
                                 self.typeExpansionResolvedGeneration = generation
                                 return true
                             }
