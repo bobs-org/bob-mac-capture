@@ -76,7 +76,8 @@ struct TypeLeadPeel: Equatable {
     let range: NSRange
 }
 
-/// Armed after Bob's unique-prefix `auto_apply` lands. Ranges and carets
+/// Armed after Bob's unique-prefix `auto_apply` lands (a type field or a
+/// scoped `@<digit>` route row). Ranges and carets
 /// are UTF-16, like `TypeLeadPeel`. `draft`/`caretUTF16` are the expanded
 /// state; `peelRange` is the applied span of `draft` that one Backspace
 /// replaces with `peelText`, leaving `peeledDraft` with the caret at
@@ -109,6 +110,9 @@ struct TypeExpansionArm: Equatable {
     /// One immediate Space on `#` when the expansion appended a trailing space.
     var absorbTrailingSpace: Bool
     let context: String
+    /// A scoped route row whose Bob continuation opens the next menu (an
+    /// album's records, a prose note's sections). Route scopes have no lead.
+    var continuesIntoMenu = false
     let generation: UInt64
     let appliedAt: TimeInterval
 

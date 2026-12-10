@@ -854,6 +854,22 @@ struct CaptureKeyCommandRouter {
             if keys == Self.retiredCopyReturnModifiers {
                 return .consumeKey
             }
+            let expansionModifierEligible = !keys.contains(.shift)
+                || keys == Self.copyReturnModifiers
+            let expansionLeadReturn = context.typeExpansionArmed
+                && context.typeExpansionLeadApplied
+                && expansionModifierEligible
+                && !keys.contains(.option)
+            let expansionGraceReturn = context.typeExpansionArmed
+                && context.typeExpansionReturnGraceActive
+                && expansionModifierEligible
+                && !keys.contains(.option)
+            // A fresh expansion outranks the record card its own album
+            // continuation opens: a fast Return after `@1z` acts as Tab and
+            // never accepts a record row or submits the record.
+            if context.recordCardActive, expansionLeadReturn || expansionGraceReturn {
+                return .typeExpansionTab
+            }
             if context.recordCardActive, keys == Self.copyReturnModifiers {
                 return .consumeKey
             }
@@ -873,16 +889,6 @@ struct CaptureKeyCommandRouter {
                     return .recordReturn(openAfterCapture: false)
                 }
             }
-            let expansionModifierEligible = !keys.contains(.shift)
-                || keys == Self.copyReturnModifiers
-            let expansionLeadReturn = context.typeExpansionArmed
-                && context.typeExpansionLeadApplied
-                && expansionModifierEligible
-                && !keys.contains(.option)
-            let expansionGraceReturn = context.typeExpansionArmed
-                && context.typeExpansionReturnGraceActive
-                && expansionModifierEligible
-                && !keys.contains(.option)
             if keys == Self.copyReturnModifiers {
                 if expansionLeadReturn || expansionGraceReturn {
                     return .typeExpansionTab

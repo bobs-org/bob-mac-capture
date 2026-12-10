@@ -549,6 +549,15 @@ PY
         "Title @sase_blog_zettel/")
           route_scope_parse="route-scope-parse-trailing-album-accepted.json" ;;
         "@sase_blog_contents#") route_scope_parse="route-scope-parse-prose-accepted.json" ;;
+        # Drafts the expansion pass reaches: peels, menus, and the alias `@`.
+        "@") route_scope_parse="route-scope-parse-bare-route.json" ;;
+        "@1s") route_scope_parse="route-scope-parse-album-s.json" ;;
+        "Title @1s") route_scope_parse="route-scope-parse-trailing-album-s.json" ;;
+        "@2p") route_scope_parse="route-scope-parse-notebook-p.json" ;;
+        "@2vim") route_scope_parse="route-scope-parse-notebook-vim.json" ;;
+        "@3") route_scope_parse="route-scope-parse-prose-bare.json" ;;
+        "@3sa") route_scope_parse="route-scope-parse-prose-sa.json" ;;
+        "@python") route_scope_parse="route-scope-parse-notebook-accepted.json" ;;
       esac
       if [[ -n "${route_scope_parse}" ]]; then
         cat "${fixtures_dir}/${route_scope_parse}" | inject_parse_grammar
@@ -3132,6 +3141,36 @@ JSON
     if [[ "${closed_tasks}" == "true" && -n "${FAKE_BOB_CLOSED_TASKS_FIXTURE:-}" ]]; then
       sed "s/\"cursor\":[0-9][0-9]*/\"cursor\":${cursor}/" "${fixtures_dir}/${FAKE_BOB_CLOSED_TASKS_FIXTURE}"
       exit 0
+    fi
+    if [[ "${FAKE_BOB_ROUTE_SCOPE:-}" == "expand" ]]; then
+      # The same vault with `route_scope_expand: unique`: unique rule-B
+      # queries carry `auto_apply` and scoped rows their `accelerator`.
+      # Accepted-row continuations answer as without the setting.
+      route_scope_expand=""
+      case "${draft}" in
+        "@") route_scope_expand="route-scope-expand-complete-bare-route.json" ;;
+        "@1") route_scope_expand="route-scope-expand-complete-album-bare.json" ;;
+        "@1z") route_scope_expand="route-scope-expand-complete-album-z.json" ;;
+        "@1s") route_scope_expand="route-scope-expand-complete-album-s.json" ;;
+        "Title @1s") route_scope_expand="route-scope-expand-complete-trailing-album-s.json" ;;
+        "Title @1sa") route_scope_expand="route-scope-expand-complete-trailing-album.json" ;;
+        "@2p") route_scope_expand="route-scope-expand-complete-notebook-p.json" ;;
+        "@2py") route_scope_expand="route-scope-expand-complete-notebook-py.json" ;;
+        "@2vim") route_scope_expand="route-scope-expand-complete-notebook-vim.json" ;;
+        "@3") route_scope_expand="route-scope-expand-complete-prose-bare.json" ;;
+        "@3s") route_scope_expand="route-scope-expand-complete-prose-s.json" ;;
+        "@3sa") route_scope_expand="route-scope-expand-complete-prose-sa.json" ;;
+        "@sase_blog_zettel/")
+          route_scope_expand="route-scope-complete-album-accepted.json" ;;
+        "Title @sase_blog_zettel/")
+          route_scope_expand="route-scope-complete-trailing-album-accepted.json" ;;
+        "@sase_blog_contents#")
+          route_scope_expand="route-scope-complete-prose-accepted.json" ;;
+      esac
+      if [[ -n "${route_scope_expand}" ]]; then
+        cat "${fixtures_dir}/${route_scope_expand}"
+        exit 0
+      fi
     fi
     if [[ "${FAKE_BOB_ROUTE_SCOPE:-}" == "1" ]]; then
       # Scoped `@<digit>` menus and the drafts their accepted rows continue

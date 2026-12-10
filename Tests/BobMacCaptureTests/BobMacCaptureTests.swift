@@ -1857,6 +1857,50 @@ final class BobMacCaptureTests: XCTestCase {
         )
     }
 
+    func testKeyRouterExpansionGraceOutranksTheRecordCardItsContinuationOpens() {
+        // `@1z` expands to `@sase_blog_zettel/` and Bob's continuation opens
+        // the record menu: a Return inside the grace is still Tab, never a
+        // record-row accept or a record submit.
+        let router = CaptureKeyCommandRouter()
+        let recordMenu = CaptureKeyRoutingContext(
+            completionVisible: true,
+            recordCardActive: true,
+            recordAssistAvailable: true,
+            recordCompletionListVisible: true
+        )
+        var graced = recordMenu
+        graced.typeExpansionArmed = true
+        graced.typeExpansionReturnGraceActive = true
+        for modifiers in [NSEvent.ModifierFlags(), .command, .control, [.control, .shift]] {
+            XCTAssertEqual(
+                router.command(
+                    for: keyEvent(keyCode: 36, modifiers: modifiers), context: graced),
+                .typeExpansionTab,
+                "\(modifiers)"
+            )
+        }
+        XCTAssertEqual(
+            router.command(for: keyEvent(keyCode: 36, modifiers: .shift), context: graced),
+            .insertNewline
+        )
+        // After the grace the record card owns Return again.
+        XCTAssertEqual(
+            router.command(for: keyEvent(keyCode: 36), context: recordMenu),
+            .acceptCompletion
+        )
+        var noList = recordMenu
+        noList.recordCompletionListVisible = false
+        noList.completionVisible = false
+        XCTAssertEqual(
+            router.command(for: keyEvent(keyCode: 36), context: noList),
+            .recordReturn(openAfterCapture: false)
+        )
+        XCTAssertEqual(
+            router.command(for: keyEvent(keyCode: 36, modifiers: [.control, .shift]), context: noList),
+            .consumeKey
+        )
+    }
+
     func testKeyRouterSwitchesPanelsFromEditorAndModalSurfaces() {
         let router = CaptureKeyCommandRouter()
 

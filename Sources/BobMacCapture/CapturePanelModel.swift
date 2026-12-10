@@ -1742,6 +1742,7 @@ final class CapturePanelModel: ObservableObject {
             remainingOvertype: arm.remainingOvertype,
             absorbTrailingSpace: arm.absorbTrailingSpace,
             context: arm.context,
+            continuesIntoMenu: arm.continuesIntoMenu,
             generation: arm.generation,
             appliedAt: appliedAt
         )
@@ -5055,6 +5056,9 @@ final class CapturePanelModel: ObservableObject {
         retireAliasTipDisplayEligibility()
         dismissCompletion()
         recordCardDismissedDraft = nil
+        // A scoped album or prose row continues into Bob's record or
+        // section menu, which only Bob answers (never the warm route cache).
+        routeScopeContinuationDraft = plan.continuation != nil ? plan.expandedDraft : nil
         adoptNativeDraft(plan.expandedDraft, cursor: plan.caretUTF8)
         typeExpansionTrigger = nil
         var arm = TypeExpansionArm(
@@ -5067,12 +5071,11 @@ final class CapturePanelModel: ObservableObject {
             peelCaretUTF16: plan.peelCaretUTF16,
             lead: plan.lead,
             overtype: plan.overtype,
-            remainingOvertype: CaptureTypeExpansionContext.isPomodoroName(plan.context)
-                ? (plan.overtype ?? "")
-                : "",
+            remainingOvertype: plan.absorbableOvertype,
             absorbTrailingSpace: plan.context == "task_type"
                 && plan.replacementText.hasSuffix(" "),
             context: plan.context,
+            continuesIntoMenu: plan.continuation != nil,
             generation: generation,
             appliedAt: appliedAt
         )
@@ -5096,14 +5099,23 @@ final class CapturePanelModel: ObservableObject {
         }
         typeExpansionArm = arm
         if var held = heldTypeExpansionReturn, held.generation == generation {
-            held.expandedDraft = expandedDraft
-            heldTypeExpansionReturn = held
+            if plan.continuation != nil {
+                // Bob's continuation keeps this analysis lane busy past the
+                // Return grace, so the held key resolves now, as Tab on a
+                // lead-free arm: it never submits the unfinished route.
+                cancelHeldTypeExpansionReturn()
+            } else {
+                held.expandedDraft = expandedDraft
+                heldTypeExpansionReturn = held
+            }
         }
-        // Refresh parse and preview for the final draft; the menu stays shut.
+        // Refresh parse and preview for the final draft. The menu stays
+        // shut unless Bob's scoped row continues into its next menu.
         scheduleAnalysis(
             cursorUTF8Offset: expandedCursorUTF8,
-            requestCompletion: false,
-            trigger: .edit
+            requestCompletion: plan.continuation != nil,
+            trigger: .edit,
+            nextMissingRecordField: plan.continuation?.nextMissingField ?? false
         )
         requestFocus(.editor)
     }
@@ -5142,8 +5154,15 @@ final class CapturePanelModel: ObservableObject {
     }
 
     /// True while the expansion arm still matches the live collapsed caret.
+    /// A scoped row that continues into Bob's next menu (an album's records
+    /// and Record Card, a prose note's sections) claims Tab and Return only
+    /// inside the Return grace; after it, that continuation owns them again.
+    /// Backspace still peels the untouched expansion either way.
     var typeExpansionArmedForKeys: Bool {
         guard let arm = typeExpansionArm, matchesTypeExpansionArm(arm) else {
+            return false
+        }
+        if arm.continuesIntoMenu, !arm.returnGraceIsActive() {
             return false
         }
         return true
@@ -5934,8 +5953,11 @@ final class CapturePanelModel: ObservableObject {
         if typedLive, let typedCharacterCaretUTF8 {
             analysisCursor = typedCharacterCaretUTF8
         }
+        // A scoped `@<digit>` menu is the one `route` reply that may expand.
+        let latestRouteScoped =
+            latestCompletionResponse.map(CaptureTypeExpansionContext.isRouteScope) ?? false
         let skipsDebounce = typedLive
-            && CaptureTypeExpansionContext.contains(latestCompletionContext)
+            && (CaptureTypeExpansionContext.contains(latestCompletionContext) || latestRouteScoped)
         let generationBefore = analysisGeneration
         scheduleAnalysis(
             cursorUTF8Offset: analysisCursor,
@@ -21307,13 +21329,16 @@ final class CapturePanelModel: ObservableObject {
     /// it needs the in-progress query text, which only the model can derive from the draft,
     /// the server-reported replacement range, and the cursor.
     func rowContent(for candidate: CaptureCompletionCandidate) -> CompletionRowContent {
-        completionRowContent(
+        // A scoped `@<digit>` menu's query is Bob's text after the digit.
+        let scope = routeScopeMenuPresentation()
+        return completionRowContent(
             for: candidate,
             context: completionResponse?.context,
-            query: completionQueryText(),
+            query: scope?.query ?? completionQueryText(),
             override: completionResponse?.overrideInfo,
             temporarilyHiddenThemeKey: temporarilyHiddenThemeKey,
-            themeSuggestion: completionResponse?.themeSuggestion
+            themeSuggestion: completionResponse?.themeSuggestion,
+            routeScoped: scope != nil
         )
     }
 

@@ -584,20 +584,25 @@ public enum PomodoroThemeSwatches {
 /// `override` is Bob's top-level `override` object for a `=#` name field while a
 /// session runs (nil when idle, or on an older Bob): under `=#` open rows read as a
 /// ledger takeover and the running row teaches the restart instead of the close.
+/// `routeScoped` marks a row of a Bob-scoped `@<digit>` route menu (grammar 46),
+/// where `query` is Bob's decoded scope query: the row leads with its stem, the
+/// only text Bob matches, and the query and `accelerator` emphasis land where
+/// they begin in that stem.
 public func completionRowContent(
     for candidate: CaptureCompletionCandidate,
     context rawContext: String?,
     query: String,
     override: CaptureCompleteOverride? = nil,
     temporarilyHiddenThemeKey: String? = nil,
-    themeSuggestion: CaptureThemeSuggestion? = nil
+    themeSuggestion: CaptureThemeSuggestion? = nil,
+    routeScoped: Bool = false
 ) -> CompletionRowContent {
     let context = CaptureCompletionContext(rawContext: rawContext)
 
     let category: CaptureSemanticCategory
     let symbolName: String
     let contextLabel: String
-    let primaryText: String
+    var primaryText: String
     var secondaryText: String?
     var badges: [String] = []
     let accessibilityHint: String
@@ -671,6 +676,17 @@ public func completionRowContent(
             accessibilityHint = "Sets the prose note destination, then lists its sections."
         default:
             accessibilityHint = "Sets the capture destination."
+        }
+        // A scoped menu matches stems only, so the stem leads the row and
+        // the title, label, and breadcrumb read as its detail.
+        if routeScoped {
+            let stem = routeScopeStem(for: candidate)
+            if !stem.isEmpty, stem != primaryText {
+                let detail = [primaryText, secondaryText ?? ""]
+                    .filter { !$0.isEmpty && $0 != stem }
+                secondaryText = detail.isEmpty ? nil : detail.joined(separator: " · ")
+                primaryText = stem
+            }
         }
 
     case .section:
@@ -1481,7 +1497,16 @@ public func completionRowContent(
     let resolvedSymbolName = bookSymbolName(for: candidate, context: context) ?? symbolName
     let skipCreateMatch = context == .notebookSectionBullet
         && (candidate.creates || candidate.group == "new" || candidate.kind == "create")
-    let matchRange = skipCreateMatch ? nil : completionMatchRange(in: primaryText, query: query)
+    let scopedRoute = routeScoped && context == .route
+    let matchRange: Range<Int>?
+    if skipCreateMatch {
+        matchRange = nil
+    } else if scopedRoute {
+        let boundaryRange = routeScopeKeyRange(in: primaryText, key: query)
+        matchRange = boundaryRange ?? completionMatchRange(in: primaryText, query: query)
+    } else {
+        matchRange = completionMatchRange(in: primaryText, query: query)
+    }
     let baseAccessibilityLabel: String
     if context == .recordRef {
         var parts = ["Link record \(primaryText)"]
@@ -1520,8 +1545,9 @@ public func completionRowContent(
         contextLabel: contextLabel,
         primaryText: primaryText,
         primaryMatchRange: matchRange,
-        acceleratorRange: completionAcceleratorRange(
-            in: primaryText, accelerator: candidate.accelerator),
+        acceleratorRange: scopedRoute
+            ? routeScopeKeyRange(in: primaryText, key: candidate.accelerator)
+            : completionAcceleratorRange(in: primaryText, accelerator: candidate.accelerator),
         secondaryText: secondaryText,
         badges: badges,
         themeSwatches: themeSwatches,
@@ -1730,6 +1756,45 @@ public func completionAcceleratorRange(in text: String, accelerator: String?) ->
     let lowerOffset = text.distance(from: text.startIndex, to: match.lowerBound)
     let upperOffset = text.distance(from: text.startIndex, to: match.upperBound)
     return lowerOffset..<upperOffset
+}
+
+/// The stem a Bob-scoped route row matches on: its route without the
+/// album's trailing `/` (or, with no route, Bob's replacement without its
+/// `/` or prose `#`).
+public func routeScopeStem(for candidate: CaptureCompletionCandidate) -> String {
+    if let route = candidate.route, !route.isEmpty {
+        return route.hasSuffix("/") ? String(route.dropLast()) : route
+    }
+    var stem = candidate.replacement
+    while let last = stem.last, last == "/" || last == "#" {
+        stem.removeLast()
+    }
+    return stem
+}
+
+/// Character-offset range where a rule-B scope key (a typed query or Bob's
+/// `accelerator`) begins in `stem`, ignoring case: the stem start, or else
+/// the first `_`- or `-`-delimited segment that starts with it. Nil when
+/// neither holds, so no other position is ever emphasized.
+public func routeScopeKeyRange(in stem: String, key: String?) -> Range<Int>? {
+    guard let key, !key.isEmpty else {
+        return nil
+    }
+    let characters = Array(stem)
+    let length = key.count
+    guard length <= characters.count else {
+        return nil
+    }
+    for start in 0...(characters.count - length) {
+        guard start == 0 || characters[start - 1] == "_" || characters[start - 1] == "-" else {
+            continue
+        }
+        let window = String(characters[start..<(start + length)])
+        if window.compare(key, options: .caseInsensitive) == .orderedSame {
+            return start..<(start + length)
+        }
+    }
+    return nil
 }
 
 /// Truncates `path` to at most `maxLength` characters, preserving the final path component

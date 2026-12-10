@@ -1,7 +1,8 @@
 import Foundation
 
-/// The completion contexts where Bob may offer `auto_apply`. The Mac gates
-/// its zero-debounce analysis on Bob's own context, never on draft syntax.
+/// The completion contexts where Bob may offer `auto_apply`: three type
+/// fields plus a scoped `@<digit>` route menu. The Mac gates its
+/// zero-debounce analysis on Bob's own context, never on draft syntax.
 public enum CaptureTypeExpansionContext {
     public static let all: Set<String> = [
         "task_type",
@@ -17,6 +18,21 @@ public enum CaptureTypeExpansionContext {
     public static func isPomodoroName(_ context: String) -> Bool {
         context == "pomodoro_start_name" || context == "pomodoro_past_name"
     }
+
+    /// A Bob-scoped `@<digit>` route menu (grammar 46): Bob's `route`
+    /// context together with its `route_scope` header. A bare `route`
+    /// response never expands.
+    public static func isRouteScope(_ response: CaptureCompletionResponse) -> Bool {
+        response.context == "route"
+            && response.routeScope != nil
+            && CaptureGrammarGate.supportsRouteScopes(response.grammar)
+    }
+
+    /// True when `response` answers a context where Bob may offer
+    /// `auto_apply`: one of the type fields above, or a scoped route menu.
+    public static func admits(_ response: CaptureCompletionResponse) -> Bool {
+        contains(response.context) || isRouteScope(response)
+    }
 }
 
 /// Timing for keys pressed on an armed unique-prefix expansion.
@@ -25,11 +41,13 @@ public enum TypeExpansionTiming {
     public static let returnGrace: TimeInterval = 0.35
 }
 
-/// One Bob-proved unique-prefix expansion, resolved against the exact draft
+/// One Bob-proved unique-prefix expansion (a type field, or a scoped route
+/// row under Bob's word-boundary rule), resolved against the exact draft
 /// the response describes. Bob authors every byte: the row's `replacement`
-/// and `cursor_after`, and the peel text and caret. This type only checks
-/// that those offsets land on UTF-8 boundaries of the drafts they name and
-/// converts them to the UTF-16 ranges a native `NSTextView` edit needs.
+/// and `cursor_after` or `continuation` cursor, and the peel text and caret.
+/// This type only checks that those offsets land on UTF-8 boundaries of the
+/// drafts they name and converts them to the UTF-16 ranges a native
+/// `NSTextView` edit needs.
 public struct CaptureTypeExpansionPlan: Equatable, Sendable {
     /// The typed draft the response describes.
     public let literalDraft: String
@@ -58,6 +76,18 @@ public struct CaptureTypeExpansionPlan: Equatable, Sendable {
     public let context: String
     public let lead: CaptureTaskTypeLead?
     public let overtype: String?
+    /// Bob's `route_scope` header for a scoped route expansion (`@1z`);
+    /// nil for the type fields.
+    public let routeScope: CaptureCompletionRouteScope?
+    /// Bob's continuation for an expanded scoped route row: an album's
+    /// `dir/` opens its record menu and a prose `stem#` its section menu.
+    /// Nil when the row ends the destination (a notebook) and for types.
+    public let continuation: CaptureRecordContinuation?
+    /// Letters the keys typed right after the expansion may absorb: Bob's
+    /// `overtype` on `=`/`x=` names and on a scoped route row with no
+    /// continuation. Empty otherwise, because a row that opens a menu hands
+    /// the next letters to that menu's filter.
+    public let absorbableOvertype: String
 
     /// Returns nil unless `response` carries an `auto_apply` whose row and
     /// offsets are valid for `draft`, and applying the row changes `draft`.
@@ -67,12 +97,17 @@ public struct CaptureTypeExpansionPlan: Equatable, Sendable {
     ) -> CaptureTypeExpansionPlan? {
         guard let autoApply = response.autoApply,
               let context = response.context,
-              CaptureTypeExpansionContext.contains(context),
+              CaptureTypeExpansionContext.admits(response),
               response.candidates.indices.contains(autoApply.index)
         else {
             return nil
         }
         let row = response.candidates[autoApply.index]
+        // Scoped route rows have no lead; an album or prose row carries
+        // Bob's continuation, whose cursor Bob authored like `cursor_after`.
+        let scoped = CaptureTypeExpansionContext.isRouteScope(response)
+        let routeScope = scoped ? response.routeScope : nil
+        let continuation = scoped ? row.recordContinuation : nil
         let replacement = response.replacement
         guard replacement.start <= replacement.end,
               let literalRange = stringRange(in: draft, byteRange: replacement),
@@ -90,7 +125,7 @@ public struct CaptureTypeExpansionPlan: Equatable, Sendable {
             return nil
         }
         let appliedEnd = replacement.start + row.replacement.utf8.count
-        let caret = row.cursorAfter ?? appliedEnd
+        let caret = continuation?.cursor ?? row.cursorAfter ?? appliedEnd
         guard let caretUTF16 = utf16Range(in: expanded, start: caret, end: caret)?.location,
               let appliedRange = stringRange(
                   in: expanded, start: replacement.start, end: appliedEnd),
@@ -127,8 +162,35 @@ public struct CaptureTypeExpansionPlan: Equatable, Sendable {
             peelCaretUTF16: peelCaretUTF16,
             index: autoApply.index,
             context: context,
-            lead: row.lead,
-            overtype: autoApply.overtype
+            lead: routeScope == nil ? row.lead : nil,
+            overtype: autoApply.overtype,
+            routeScope: routeScope,
+            continuation: continuation,
+            absorbableOvertype: absorbableOvertype(
+                context: context,
+                routeScope: routeScope,
+                continuation: continuation,
+                overtype: autoApply.overtype
+            )
         )
+    }
+
+    /// Only a row that leaves the caret in plain text absorbs Bob's
+    /// `overtype`: a Pomodoro name, or a scoped route row with no
+    /// continuation. Bob decides which rows send `overtype`; this keeps a
+    /// continuation's menu filter from ever losing typed letters.
+    private static func absorbableOvertype(
+        context: String,
+        routeScope: CaptureCompletionRouteScope?,
+        continuation: CaptureRecordContinuation?,
+        overtype: String?
+    ) -> String {
+        if CaptureTypeExpansionContext.isPomodoroName(context) {
+            return overtype ?? ""
+        }
+        if routeScope != nil, continuation == nil {
+            return overtype ?? ""
+        }
+        return ""
     }
 }

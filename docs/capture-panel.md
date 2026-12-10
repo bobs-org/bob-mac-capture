@@ -195,6 +195,11 @@ The agenda UI behind the store above is described in [Idle agenda](idle-agenda.m
   expansion keeps the ~350 ms Return grace. Paste, IME, undo, rewrites never
   expand; `=`/`x=` absorb letters, `#` or a lead one Space. Rows underline
   Bob's prefix or a single-letter accelerator's first match.
+- [Route scopes](https://bobs-org.github.io/capture/#route-scope-expansion)
+  expand the same way with no lead. `@1z` → `@sase_blog_zettel/▌` and `@3s`
+  → `@sase_blog_contents#▌` open Bob's record or section menu, which owns
+  Tab and Return after the grace; `@2py` → `@python▌` absorbs `thon`.
+  Scoped rows lead with the stem, underlining Bob's `accelerator`.
 - Inline completion calls
   `bob capture-complete --all-tasks --cursor BYTE --format json -- <draft>`; accepted
   ordinary candidates apply the server-provided byte replacement range and
@@ -202,7 +207,7 @@ The agenda UI behind the store above is described in [Idle agenda](idle-agenda.m
   also covers the route side of Bob's `@route^block-id` ordinary task-with-ID marker
   and a route-only `@@route` declaration anywhere in the draft.
   Notebook route rows use Bob's `title`, `summary`, `owner`, and `breadcrumb`
-  for display while preserving the route as the insertion identity. Record route
+  for display; the route stays the insertion identity. Record route
   rows show Bob's emoji, label, count, title, breadcrumb, and dimmed
   `summary`. Item-start `@eat/` opens records from typed or accepted routes,
   with the caret after `/`. A bare album route refuses with
@@ -213,16 +218,16 @@ The agenda UI behind the store above is described in [Idle agenda](idle-agenda.m
   `@route+` picker, `item_kind: "note"` rows use a book icon and note count, omit
   task status, and keep Bob's ID-less Add block ID flow. The reference File under
   card accepts only area and project targets and never offers inboxes.
-  A leading `@` and its route fragment stay completion-active before the draft
+  A leading `@` and its fragment stay completion-active before the draft
   is routable, so an empty editor completes the marker-only `@route+block-id`
-  toggle from the keyboard. Cached route completion strips `@@` as
+  toggle. Cached route completion strips `@@` as
   Bob does. The authored ID side never
   uses the inline list: the right-hand side of `@route:` and `@route^` opens the
   Block ID Picker instead (see [Task pickers](task-pickers.md)).
   While route completion is visible, typing `+` directly after the route text accepts
   the selected route and keeps the `+`: an exact typed route (case-insensitive) is kept
   as typed, otherwise the selected candidate's route is spliced in, and the task picker
-  opens immediately without pressing Return first.
+  opens at once.
   Typing `,` after a partial route also accepts the selected route, keeps the
   comma, and asks Bob to rewrite it as the Parent Task `+` selector. An exact
   typed route leaves comma to Bob. A complete target run gets ` +` and opens
@@ -230,12 +235,11 @@ The agenda UI behind the store above is described in [Idle agenda](idle-agenda.m
   Bob's `record_ref`; native Undo restores comma in one step. First-level
   `- #`/`- /` opens sections; `#hide` hides nested bullets.
   Typing a bare `@@` after an item-local `@route` or `@route+block-id` marker calls
-  `bob capture-rewrite --cursor BYTE --format json -- <draft>` immediately on its own
-  lane. When Bob rewrites the draft, the app applies the returned text and cursor only
-  if the visible draft still matches the submitted draft, announces Bob's summary, and
-  reruns parse/preview. When Bob cannot absorb a marker such as `@route#Section`,
-  `@route^block-id`, `@route:block-id`, or a Pomodoro-note `#`, the app leaves the draft
-  untouched and announces Bob's notice.
+  `bob capture-rewrite --cursor BYTE --format json -- <draft>` at once on its own
+  lane. Bob's text and cursor apply only while the visible draft still matches;
+  the app announces Bob's summary and reruns parse/preview. A marker Bob cannot
+  absorb (`@route#Section`, `@route^block-id`, `@route:block-id`, a Pomodoro-note
+  `#`) leaves the draft untouched with Bob's notice.
   Typing `^` immediately after a complete `@route:id`, `:` after `@route^id`,
   or `+` after `@route:id` or `@route^id` uses that same rewrite lane. After `@route+block-id`,
   typing `:` or `^` switches to the corresponding `@route:id` or `@route^id`
@@ -243,20 +247,19 @@ The agenda UI behind the store above is described in [Idle agenda](idle-agenda.m
   those separators, including the sealed project-note forms; after `@route+block-id`
   it switches to `@route^block-id`, like `^`. A glued `,` after a complete `@route:id` or `@route^id`
   switches to `@route+block-id`, like `+`; after `@route+block-id` it keeps
-  opening the next parent pick. Bob decides whether the marker is eligible; the app forwards the post-key
-  draft and caret. A matching reply consumes the new character, switches the
-  separator, and leaves the caret after the unchanged ID so the keys can be
-  repeated without moving backward. The new key must sit against the ID, and
-  suffixes already inside the marker (`#name`, `+`, `=`), `@@`, `@!`, and other
+  opening the next parent pick. Bob judges eligibility from the post-key draft and
+  caret; a matching reply consumes the key, switches the separator, and leaves the
+  caret after the unchanged ID, so keys repeat without moving backward. The new
+  key must sit against the ID, and suffixes already inside the marker (`#name`, `+`, `=`), `@@`, `@!`, and other
   marker families type through. A project note is sealed with `@` instead of `+`
   (`@route^block-id@`), so `+` toggles after `@route^block-id` like it does after
   every other separator. After a sealed marker, `:` after `@route^block-id@` and `^`
   after `@route:block-id@` use the same lane to switch between the two project forms
   (an older bob leaves them literal), while the same separator or `+` after a seal
   stays literal and `@` itself is never a rewrite key. Undo after a successful rewrite
-  restores the literal post-key draft, including `.` and `,`. An unchanged key (for example bare
+  restores the literal post-key draft, including `.` and `,`. An unchanged key (e.g. bare
   `@route:` or whole-item `^`) types literally; its picker opens as usual.
-  This gesture needs a bob build that implements `switch_block_id_separator`.
+  This needs bob's `switch_block_id_separator`.
   After space or tab, `=` opens Links To; Space restores `= `, Escape restores
   `=`, and Undo restores the prior draft. Spaced `-` stays literal. At a
   first-level Work Log bullet under `x`/`x=`, `.` becomes `*` without holding
@@ -295,8 +298,8 @@ The agenda UI behind the store above is described in [Idle agenda](idle-agenda.m
   Typing `|` after a `~note:id` or `~~note:id` uses that rewrite lane too.
   Bob glues the pipe to the token when spaces or tabs separate them, then the
   completion response opens the relation card. Undo restores the literal
-  post-key draft. This gesture needs a bob build that implements
-  `attach_relation_label`; with an older bob, the space before `|` remains.
+  post-key draft. This needs bob's `attach_relation_label`; older bob keeps
+  the space before `|`.
   The relation card keeps the query field separate from the highlighted label.
   It fetches the label catalog once when it opens, filters locally, and accepts
   the selected row with Tab without another Bob request; Ctrl-N/P and Down/Up

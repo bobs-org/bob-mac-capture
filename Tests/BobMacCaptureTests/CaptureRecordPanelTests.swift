@@ -628,7 +628,7 @@ final class CaptureRecordPanelTests: XCTestCase {
         return model
     }
 
-    func testAssistChainAcceptsStatusCategoryLocationThenSubmitsOnce() async {
+    func testAssistChainAcceptsStatusCategoryLocationThenSubmitsOnce() async throws {
         let logURL = recordURL()
         let model = makeAssistModel(draft: incompleteDraft, recordPath: logURL)
 

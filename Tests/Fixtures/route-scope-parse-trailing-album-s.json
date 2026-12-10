@@ -1,0 +1,1 @@
+{"ok":true,"schema_version":1,"grammar":48,"input":"Title @1s","body":"Title","mode":"incomplete","route":null,"section":null,"block_id":null,"needs":["route"],"spans":[{"start":6,"end":9,"kind":"route_scope","title":"album","key":"1"}],"diagnostics":[]}
