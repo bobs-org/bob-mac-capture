@@ -777,7 +777,7 @@ Generated from a real Bob; never hand-edit the JSON.
 - vault: eat.md + podcasts.md + movies.md + single.md album notes, eat/nagi.md (with ## Evidence),
   eat/ramen_ya.md, eat/cafe_moo.md, eat/pizza_roma.md, eat/taco_luna.md,
   eat/thai_orchid.md, eat/burger_joint.md, eat/sushi_den.md, eat/ninja_sushi.md,
-  podcasts/techmeme.md, single/only.md (the sole record in its album, so bare `+`
+  podcasts/techmeme.md, single/only.md (the sole record in its album, so bare \`+\`
   truthfully has zero siblings); dev.md has ID-bearing Plan dinner and ID-less Book a
   table tasks
 - clock: $NOW, TZ=UTC0, isolated XDG dirs, scratch vault only
