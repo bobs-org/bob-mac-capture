@@ -28134,19 +28134,31 @@ final class CapturePanelModel: ObservableObject {
         }) ?? parse.items.first(where: {
             $0.range.start <= cursor && cursor <= $0.range.end
         })
-        guard let item = owningItem else {
+        // `items` is additive to the parse response. Older Bob versions omit
+        // it for single-item drafts, so keep using Bob's top-level mode in
+        // that case; multi-item drafts without item data cannot be classified
+        // safely and still fall through to Bob's completion endpoint.
+        let itemMode: String
+        let itemRange: CaptureRange
+        if let owningItem {
+            itemMode = owningItem.mode
+            itemRange = owningItem.range
+        } else if parse.items.isEmpty && !draft.contains("\n") {
+            itemMode = parse.mode
+            itemRange = CaptureRange(start: 0, end: draft.utf8.count)
+        } else {
             return nil
         }
-        let isReferenceItem = item.mode == "ref"
+        let isReferenceItem = itemMode == "ref"
             || parse.spans.contains(where: { span in
-                span.kind == "ref_url" && span.start < item.range.end && span.end > item.range.start
+                span.kind == "ref_url" && span.start < itemRange.end && span.end > itemRange.start
             })
         // Bare URLs without Bob-authored ref mode/spans cannot be safely
         // classified here; defer to `capture-complete` rather than showing
         // an unfiltered cached list.
-        if item.mode != "ref"
+        if itemMode != "ref"
             && !parse.spans.contains(where: { span in
-                span.kind == "ref_url" && span.start < item.range.end && span.end > item.range.start
+                span.kind == "ref_url" && span.start < itemRange.end && span.end > itemRange.start
             })
             && query.isEmpty
             && parse.spans.contains(where: { span in
@@ -28157,7 +28169,7 @@ final class CapturePanelModel: ObservableObject {
             // Fall through to non-reference handling only when the item is
             // clearly a non-reference (e.g. task mode). If the mode is
             // ambiguous, defer.
-            if item.mode != "task" && item.mode != "note" && !item.mode.isEmpty {
+            if itemMode != "task" && itemMode != "note" && !itemMode.isEmpty {
                 return nil
             }
         }

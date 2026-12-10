@@ -175,7 +175,9 @@ final class CaptureRelatedLaneTests: XCTestCase {
         let start = Date()
         model.installCompatibleCaptureGrammarForTests()
         model.submit(openAfterCapture: false)
-        await waitUntil { !model.isSubmitting }
+        await waitUntil(timeout: 7) {
+            !model.isSubmitting && model.lastSuccess != nil && model.plainDraft.isEmpty
+        }
         let elapsed = Date().timeIntervalSince(start)
         XCTAssertLessThan(elapsed, 2.0, "submit waited for the slow related lane")
         XCTAssertEqual(model.plainDraft, "")

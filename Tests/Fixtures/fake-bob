@@ -3220,6 +3220,15 @@ PY
         exit 0
       fi
     fi
+    if [[ -n "${FAKE_BOB_CAPTURE_COMPLETE_FIXTURE:-}" ]]; then
+      if [[ "${FAKE_BOB_CAPTURE_COMPLETE_FIXTURE}" == "record-complete-record-ref.json" \
+         && "${draft}" == $'@eat/nagi\n- note +ninja_sushi' ]]; then
+        cat "${fixtures_dir}/record-complete-record-ref-exact.json"
+        exit 0
+      fi
+      cat "${fixtures_dir}/${FAKE_BOB_CAPTURE_COMPLETE_FIXTURE}"
+      exit 0
+    fi
     if [[ "${FAKE_BOB_RECORD_ASSIST:-}" == "1" ]]; then
       record_complete_fixture=""
       case "${draft}" in
@@ -3310,15 +3319,6 @@ PY
         cat "${fixtures_dir}/${record_complete_fixture}"
         exit 0
       fi
-    fi
-    if [[ -n "${FAKE_BOB_CAPTURE_COMPLETE_FIXTURE:-}" ]]; then
-      if [[ "${FAKE_BOB_CAPTURE_COMPLETE_FIXTURE}" == "record-complete-record-ref.json" \
-         && "${draft}" == $'@eat/nagi\n- note +ninja_sushi' ]]; then
-        cat "${fixtures_dir}/record-complete-record-ref-exact.json"
-        exit 0
-      fi
-      cat "${fixtures_dir}/${FAKE_BOB_CAPTURE_COMPLETE_FIXTURE}"
-      exit 0
     fi
     if [[ "${FAKE_BOB_CARET_GOTO_BROWSE_FIXTURES:-}" == "1" ]]; then
       browse_fixture="$(caret_goto_browse_complete_fixture "$draft" || true)"

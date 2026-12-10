@@ -801,8 +801,10 @@ final class CaptureRecordPanelTests: XCTestCase {
                 await waitUntil {
                     model.plainDraft == linkedDraft
                         && model.latestParse?.input == linkedDraft
-                        && model.completionResponse?.context == "record_ref"
                 }
+                // Bob does not offer a completed +stem again. Tab accepts the
+                // visible row, then Return submits the now-complete draft.
+                XCTAssertNil(model.completionResponse)
             }
 
             XCTAssertEqual(model.plainDraft, linkedDraft)

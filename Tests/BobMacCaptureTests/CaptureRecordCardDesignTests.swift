@@ -138,7 +138,7 @@ final class CaptureRecordCardDesignTests: XCTestCase {
             CaptureRecordPresentation.make(parse: parse, cursor: parse.input.utf8.count)
         )
         XCTAssertNotNil(presentation.linksRow)
-        XCTAssertEqual(presentation.displayedRows.map(\.key), presentation.record.fields.map(\.key))
+        XCTAssertEqual(presentation.rows.map(\.key), presentation.record.fields.map(\.key))
         let withLinks = RecordCardHeightPolicy(presentation: presentation, displayScale: 1)
         XCTAssertTrue(withLinks.showsLinksRow)
         XCTAssertEqual(withLinks.linksHeight, CapturePanelLayout.recordCardLinksRowHeight)
