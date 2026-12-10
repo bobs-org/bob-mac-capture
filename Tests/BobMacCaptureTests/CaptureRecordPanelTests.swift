@@ -807,7 +807,7 @@ final class CaptureRecordPanelTests: XCTestCase {
             } else {
                 await waitUntil {
                     model.latestParse?.input == linkedDraft
-                        && model.latestCompletionContext == "record_ref"
+                        && model.latestCompletionContextForTesting == "record_ref"
                         && model.completionResponse == nil
                 }
                 XCTAssertEqual(model.recordCompletionSurface, .none)

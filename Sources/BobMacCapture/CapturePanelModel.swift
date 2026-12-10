@@ -1701,6 +1701,7 @@ final class CapturePanelModel: ObservableObject {
     var pendingAliasTipForTesting: CaptureSigilAliasTip? { pendingAliasTip?.tip }
     var aliasTipSessionForTesting: AliasTipSession { aliasTipSession }
     var completionDraftSnapshotForTesting: String? { completionDraftSnapshot }
+    var latestCompletionContextForTesting: String? { latestCompletionContext }
     func setCompletionDraftSnapshotForTests(_ draft: String?) {
         completionDraftSnapshot = draft
     }
