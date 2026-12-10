@@ -1029,8 +1029,11 @@ final class CaptureRecordPanelTests: XCTestCase {
             let draft = title + "\n- See the (("
             let model = makeAssistModel(draft: draft, recordPath: logURL)
             await waitUntil { model.pickerVisible }
-            XCTAssertNotNil(
-                model.completionResponse,
+            // The picker owns Bob's `((` reply and dismisses the inline list,
+            // so `completionResponse` is never published for it.
+            XCTAssertEqual(
+                model.latestCompletionResponseForTesting?.context,
+                "wikilink_task",
                 "Bob process calls: \(recordLog(logURL))"
             )
             XCTAssertTrue(model.pickerSourceIsWikilinkTask)
@@ -1063,8 +1066,11 @@ final class CaptureRecordPanelTests: XCTestCase {
             let draft = title + "\n- See the (("
             let model = makeAssistModel(draft: draft, recordPath: logURL)
             await waitUntil { model.pickerVisible }
-            XCTAssertNotNil(
-                model.completionResponse,
+            // The picker owns Bob's `((` reply and dismisses the inline list,
+            // so `completionResponse` is never published for it.
+            XCTAssertEqual(
+                model.latestCompletionResponseForTesting?.context,
+                "wikilink_task",
                 "Bob process calls: \(recordLog(logURL))"
             )
             await model.waitForPickerPresentationForTests()
