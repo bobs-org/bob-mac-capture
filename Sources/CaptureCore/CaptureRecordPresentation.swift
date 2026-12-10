@@ -318,42 +318,36 @@ public struct CaptureRecordLinksRow: Equatable, Sendable {
     }
 }
 
-/// Bob-owned Links copy. The app never invents titles or counts.
+/// Display helpers for Bob-authored record link data and copy.
 public enum CaptureRecordLinksCopy {
     public static func cardDisplay(titles: [String]) -> String {
         let names = titles.map { "⚓ \($0)" }.joined(separator: ", ")
         return "🔗 Links → \(names)"
     }
 
-    public static func successCopy(titles: [String]) -> String? {
-        guard !titles.isEmpty else {
-            return nil
-        }
-        let word = titles.count == 1 ? "link" : "links"
-        return "🔗 \(titles.count) \(word) → \(titles.joined(separator: ", "))"
-    }
-
-    public static func refusalChips(from diagnostics: [CaptureDiagnostic]) -> [String] {
+    public static func refusalMessages(from diagnostics: [CaptureDiagnostic]) -> [String] {
         diagnostics.compactMap { diagnostic in
-            diagnostic.code.hasPrefix("record_ref_") ? diagnostic.code : nil
+            diagnostic.code.hasPrefix("record_ref_") ? diagnostic.message : nil
         }
     }
 
     public static func makeRow(
         links: [CaptureRecordLink],
+        linksCopy: String? = nil,
         diagnostics: [CaptureDiagnostic]
     ) -> CaptureRecordLinksRow? {
         let titles = links.map(\.title).filter { !$0.isEmpty }
-        let chips = refusalChips(from: diagnostics)
-        if titles.isEmpty && chips.isEmpty {
+        let messages = refusalMessages(from: diagnostics)
+        let successCopy = linksCopy.flatMap { $0.isEmpty ? nil : $0 }
+        if titles.isEmpty && messages.isEmpty {
             return nil
         }
         let display = titles.isEmpty ? "🔗 Links" : cardDisplay(titles: titles)
         return CaptureRecordLinksRow(
             display: display,
-            successCopy: successCopy(titles: titles),
-            refused: !chips.isEmpty,
-            chips: chips
+            successCopy: successCopy,
+            refused: !messages.isEmpty,
+            chips: messages
         )
     }
 }
@@ -378,6 +372,9 @@ public struct CaptureRecord: Codable, Equatable, Sendable {
     /// Additive resolved record-note links. Older Bob omits the key;
     /// malformed rows are dropped independently.
     public let links: [CaptureRecordLink]
+    /// Bob-authored success copy for the record's resolved links. Older Bob
+    /// omits it; the client leaves the copy line absent in that case.
+    public let linksCopy: String?
 
     public init(
         action: String = "",
@@ -394,7 +391,8 @@ public struct CaptureRecord: Codable, Equatable, Sendable {
         fields: [CaptureRecordField] = [],
         assistVersion: Int? = nil,
         album: CaptureAlbumIdentity? = nil,
-        links: [CaptureRecordLink] = []
+        links: [CaptureRecordLink] = [],
+        linksCopy: String? = nil
     ) {
         self.action = action
         self.recordType = recordType
@@ -411,6 +409,7 @@ public struct CaptureRecord: Codable, Equatable, Sendable {
         self.assistVersion = assistVersion
         self.album = album
         self.links = links
+        self.linksCopy = linksCopy
     }
 
     public init(from decoder: Decoder) throws {
@@ -435,6 +434,7 @@ public struct CaptureRecord: Codable, Equatable, Sendable {
                 CaptureLossyArray<CaptureRecordLink>.self,
                 forKey: .links
             ))?.values ?? []
+        linksCopy = (try? container.decodeIfPresent(String.self, forKey: .linksCopy)) ?? nil
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -453,6 +453,7 @@ public struct CaptureRecord: Codable, Equatable, Sendable {
         case assistVersion = "assist_version"
         case album
         case links
+        case linksCopy = "links_copy"
     }
 }
 
@@ -792,6 +793,7 @@ public struct CaptureRecordPresentation: Equatable, Sendable {
                 showsMore: showsMore,
                 linksRow: CaptureRecordLinksCopy.makeRow(
                     links: record.links,
+                    linksCopy: record.linksCopy,
                     diagnostics: parse.diagnostics
                 )
             )
@@ -813,9 +815,23 @@ public struct CaptureRecordPresentation: Equatable, Sendable {
             showsMore: showsMore,
             linksRow: CaptureRecordLinksCopy.makeRow(
                 links: record.links,
-                diagnostics: parse.diagnostics
+                linksCopy: record.linksCopy,
+                diagnostics: diagnostics(for: item, in: parse)
             )
         )
+    }
+
+    private static func diagnostics(
+        for item: CaptureParseItem,
+        in parse: CaptureParseResponse
+    ) -> [CaptureDiagnostic] {
+        let recordItemCount = parse.items.filter { $0.record != nil }.count
+        return parse.diagnostics.filter { diagnostic in
+            guard let range = diagnostic.range else {
+                return recordItemCount <= 1
+            }
+            return range.start < item.range.end && range.end > item.range.start
+        }
     }
 
     private static func itemContaining(
@@ -1196,6 +1212,7 @@ public enum CaptureRecordCompletionSurface: Equatable, Sendable {
     case none
     case cardValue
     case cardField
+    case recordRefList
     case genericFallback
     case editorList
 
@@ -1219,6 +1236,8 @@ public enum CaptureRecordCompletionSurface: Equatable, Sendable {
             return .cardValue
         case "record_field":
             return .cardField
+        case "record_ref":
+            return .recordRefList
         default:
             return .genericFallback
         }
@@ -1229,11 +1248,11 @@ public enum CaptureRecordCompletionSurface: Equatable, Sendable {
     }
 
     public var showsGenericFallback: Bool {
-        self == .genericFallback || self == .editorList
+        self == .recordRefList || self == .genericFallback || self == .editorList
     }
 
     public var tabAcceptsVisibleList: Bool {
-        listVisibleOnCard || self == .editorList
+        listVisibleOnCard || self == .recordRefList || self == .editorList
     }
 }
 

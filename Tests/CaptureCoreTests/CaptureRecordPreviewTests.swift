@@ -671,7 +671,7 @@ final class CaptureRecordPreviewTests: XCTestCase {
         XCTAssertEqual(empty.previewChangedLines, [])
     }
 
-    func testNoteFileAndSummaryDecodeLinksAndReconstructSuccessCopy() throws {
+    func testNoteFileAndSummaryUseBobsLinksCopyVerbatim() throws {
         let file = try JSONDecoder().decode(
             CaptureNoteFile.self,
             from: Data(
@@ -681,28 +681,35 @@ final class CaptureRecordPreviewTests: XCTestCase {
                   {"stem":"west_1","path":"eat/west_1.md","title":"Pizza"},
                   {"stem":"bad"},
                   {"stem":"cafe_moo","path":"eat/cafe_moo.md","title":"Café Møø"}
-                ]}
+                ],"links_copy":"Bob file copy"}
                 """#.utf8)
         )
         XCTAssertEqual(file.links.map(\.title), ["Pizza", "", "Café Møø"])
+        XCTAssertEqual(file.linksCopy, "Bob file copy")
         let summary = try JSONDecoder().decode(
             CaptureRecordNoteSummary.self,
             from: Data(
                 #"""
                 {"action":"update","label":"Restaurant","path":"eat/nagi.md","notes":1,
-                "links":[{"stem":"west_1","path":"eat/west_1.md","title":"Pizza"}]}
+                "links":[{"stem":"west_1","path":"eat/west_1.md","title":"Pizza"}],
+                "links_copy":"Bob summary copy"}
                 """#.utf8)
         )
+        XCTAssertEqual(summary.linksCopy, "Bob summary copy")
         XCTAssertEqual(
             CaptureRecordPreviewPresentation.linksSuccessCopy(summary: summary, file: file),
-            "🔗 1 link → Pizza"
+            "Bob summary copy"
         )
         XCTAssertEqual(
             CaptureRecordPreviewPresentation.linksSuccessCopy(summary: nil, file: file),
-            "🔗 2 links → Pizza, Café Møø"
+            "Bob file copy"
         )
+        let linksRow = try XCTUnwrap(
+            CaptureRecordPreviewPresentation.linksRow(summary: summary, file: file))
+        XCTAssertEqual(linksRow.successCopy, "Bob summary copy")
         let older = CaptureNoteFile(path: "eat/nagi.md", action: "create", markdown: "# Nagi\n")
         XCTAssertTrue(older.links.isEmpty)
+        XCTAssertNil(CaptureRecordPreviewPresentation.linksSuccessCopy(summary: nil, file: older))
         XCTAssertNil(CaptureRecordPreviewPresentation.linksRow(summary: nil, file: older))
     }
 }

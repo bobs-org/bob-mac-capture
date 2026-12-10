@@ -1062,6 +1062,27 @@ final class CaptureRecordTests: XCTestCase {
                 isRecordCompletion: true
             ).showsGenericFallback
         )
+
+        let recordRef = try decodeComplete("record-complete-record-ref.json")
+        let recordRefSurface = CaptureRecordCompletionSurface.make(
+            context: recordRef.context,
+            candidateCount: recordRef.candidates.count,
+            snapshotCurrent: true,
+            isRecordCompletion: true
+        )
+        XCTAssertEqual(recordRefSurface, .recordRefList)
+        XCTAssertTrue(recordRefSurface.showsGenericFallback)
+        XCTAssertTrue(recordRefSurface.tabAcceptsVisibleList)
+        XCTAssertFalse(recordRefSurface.listVisibleOnCard)
+        XCTAssertEqual(
+            CaptureRecordCompletionSurface.make(
+                context: recordRef.context,
+                candidateCount: recordRef.candidates.count,
+                snapshotCurrent: false,
+                isRecordCompletion: true
+            ),
+            .none
+        )
     }
 
     func testEditorListsOwnTheSlotWithoutARecordCompletionSnapshot() throws {
@@ -1337,23 +1358,22 @@ final class CaptureRecordTests: XCTestCase {
         XCTAssertEqual(fields.context, "record_field")
     }
 
-    func testRecordRefObjectGroupDoesNotDropTheCandidateList() throws {
+    func testRecordRefStringGroupAndGroupKeyDoNotDropTheCandidateList() throws {
         let response = try decodeComplete("record-complete-record-ref.json")
         XCTAssertEqual(response.context, "record_ref")
         XCTAssertEqual(response.initialSelection, "none")
         XCTAssertTrue(response.opensWithoutSelection)
         XCTAssertNil(response.picker)
         XCTAssertNil(response.autoApply)
-        XCTAssertEqual(response.candidates.count, 2)
-        let pizza = try XCTUnwrap(response.candidates.first { $0.stem == "west_1" })
-        XCTAssertEqual(pizza.recordGroup?.key, "__needs__")
-        XCTAssertEqual(pizza.recordGroup?.label, "Needs")
-        XCTAssertEqual(pizza.group, "__needs__")
-        XCTAssertEqual(pizza.replacement, "+west_1")
-        XCTAssertFalse(pizza.alreadyLinked)
-        let linked = try XCTUnwrap(response.candidates.first { $0.stem == "cafe_moo" })
-        XCTAssertTrue(linked.alreadyLinked)
-        XCTAssertEqual(linked.recordGroup?.label, "All")
+        XCTAssertEqual(response.candidates.count, 1)
+        let candidate = try XCTUnwrap(response.candidates.first)
+        XCTAssertEqual(candidate.recordGroup?.key, "liked")
+        XCTAssertEqual(candidate.recordGroup?.label, "Liked")
+        XCTAssertEqual(candidate.group, "Liked")
+        XCTAssertEqual(candidate.groupKey, "liked")
+        XCTAssertEqual(candidate.replacement, "+ninja_sushi")
+        XCTAssertEqual(candidate.title, "Ninja Sushi")
+        XCTAssertFalse(candidate.alreadyLinked)
         XCTAssertEqual(
             CaptureRecordCompletionSurface.make(
                 context: response.context,
@@ -1361,7 +1381,7 @@ final class CaptureRecordTests: XCTestCase {
                 snapshotCurrent: true,
                 isRecordCompletion: true
             ),
-            .genericFallback
+            .recordRefList
         )
     }
 
@@ -1377,20 +1397,23 @@ final class CaptureRecordTests: XCTestCase {
     func testParseRecordLinksStayOffDisplayedRows() throws {
         let parse = try decodeParse("record-parse-record-ref.json")
         let record = try XCTUnwrap(parse.record)
-        XCTAssertEqual(record.links.map(\.stem), ["west_1"])
-        XCTAssertEqual(record.links.first?.title, "Pizza")
-        XCTAssertEqual(record.links.first?.path, "eat/west_1.md")
+        XCTAssertEqual(record.links.map(\.stem), ["ninja_sushi"])
+        XCTAssertEqual(record.links.first?.title, "Ninja Sushi")
+        XCTAssertEqual(record.links.first?.path, "eat/ninja_sushi.md")
         let span = try XCTUnwrap(parse.spans.first { $0.kind == "record_ref" })
         XCTAssertEqual(span.state, "resolved")
-        XCTAssertEqual(span.path, "eat/west_1.md")
+        XCTAssertEqual(span.path, "eat/ninja_sushi.md")
         let presentation = try XCTUnwrap(
             CaptureRecordPresentation.make(parse: parse, cursor: parse.input.utf8.count)
         )
-        XCTAssertEqual(presentation.displayedRows.map(\.key), record.fields.map(\.key))
+        XCTAssertEqual(
+            presentation.displayedRows.map(\.key),
+            record.fields.prefix(3).map(\.key)
+        )
         XCTAssertFalse(presentation.displayedRows.contains(where: { $0.key == "links" }))
         let links = try XCTUnwrap(presentation.linksRow)
-        XCTAssertEqual(links.display, "🔗 Links → ⚓ Pizza")
-        XCTAssertEqual(links.successCopy, "🔗 1 link → Pizza")
+        XCTAssertEqual(links.display, "🔗 Links → ⚓ Ninja Sushi")
+        XCTAssertEqual(links.successCopy, "🔗 1 link → Ninja Sushi")
         XCTAssertFalse(links.refused)
     }
 
@@ -1399,26 +1422,82 @@ final class CaptureRecordTests: XCTestCase {
         let presentation = try XCTUnwrap(
             CaptureRecordPresentation.make(parse: parse, cursor: parse.input.utf8.count)
         )
-        XCTAssertEqual(presentation.displayedRows.map(\.key), [])
+        XCTAssertEqual(presentation.displayedRows.map(\.key), ["status", "category", "location"])
         let links = try XCTUnwrap(presentation.linksRow)
         XCTAssertTrue(links.refused)
-        XCTAssertEqual(links.chips, ["record_ref_unknown"])
+        XCTAssertEqual(
+            links.chips,
+            ["no record `missing_record` in this album Write `\\+missing_record` to keep it as text"]
+        )
         XCTAssertEqual(links.display, "🔗 Links")
     }
 
-    func testRecordLinksCopyUsesBobTitlesAndCounts() {
+    func testRecordLinkDiagnosticsStayWithTheirRecordItem() throws {
+        let base = try decodeParse("record-parse-record-ref-unknown.json")
+        let record = try XCTUnwrap(base.record)
+        let input = String(repeating: "x", count: 80)
+        let first = CaptureParseItem(
+            index: 0,
+            range: CaptureRange(start: 0, end: 30),
+            lineStart: 0,
+            lineEnd: 0,
+            body: "first",
+            mode: "record_update",
+            record: record
+        )
+        let second = CaptureParseItem(
+            index: 1,
+            range: CaptureRange(start: 40, end: 70),
+            lineStart: 1,
+            lineEnd: 1,
+            body: "second",
+            mode: "record_update",
+            record: record
+        )
+        let parse = CaptureParseResponse(
+            ok: true,
+            schemaVersion: 1,
+            input: input,
+            body: input,
+            mode: "record_update",
+            diagnostics: [
+                CaptureDiagnostic(
+                    severity: "error",
+                    code: "record_ref_first",
+                    message: "first refusal",
+                    range: CaptureRange(start: 10, end: 20)
+                ),
+                CaptureDiagnostic(
+                    severity: "error",
+                    code: "record_ref_second",
+                    message: "second refusal",
+                    range: CaptureRange(start: 50, end: 60)
+                ),
+            ],
+            items: [first, second]
+        )
+
+        let firstLinks = try XCTUnwrap(
+            CaptureRecordPresentation.make(parse: parse, cursor: 15)?.linksRow)
+        XCTAssertEqual(firstLinks.chips, ["first refusal"])
+        let secondLinks = try XCTUnwrap(
+            CaptureRecordPresentation.make(parse: parse, cursor: 55)?.linksRow)
+        XCTAssertEqual(secondLinks.chips, ["second refusal"])
+    }
+
+    func testRecordLinksCopyUsesBobTextVerbatim() {
         XCTAssertEqual(
             CaptureRecordLinksCopy.cardDisplay(titles: ["Pizza", "Café Møø"]),
             "🔗 Links → ⚓ Pizza, ⚓ Café Møø"
         )
-        XCTAssertEqual(
-            CaptureRecordLinksCopy.successCopy(titles: ["Pizza"]),
-            "🔗 1 link → Pizza"
+        let links = [CaptureRecordLink(stem: "pizza", path: "eat/pizza.md", title: "Pizza")]
+        let row = CaptureRecordLinksCopy.makeRow(
+            links: links,
+            linksCopy: "Bob says this exact copy",
+            diagnostics: []
         )
-        XCTAssertEqual(
-            CaptureRecordLinksCopy.successCopy(titles: ["Pizza", "Café Møø"]),
-            "🔗 2 links → Pizza, Café Møø"
-        )
-        XCTAssertNil(CaptureRecordLinksCopy.successCopy(titles: []))
+        XCTAssertEqual(row?.successCopy, "Bob says this exact copy")
+        let noCopy = CaptureRecordLinksCopy.makeRow(links: links, diagnostics: [])
+        XCTAssertNil(noCopy?.successCopy)
     }
 }

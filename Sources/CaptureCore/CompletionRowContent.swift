@@ -1356,20 +1356,28 @@ public func completionRowContent(
         symbolName = "eye.slash"
         contextLabel = "Record tag"
         primaryText = candidate.title ?? candidate.replacement
-        accessibilityHint = "Hides this note."
+        accessibilityHint = "Hides this note and its nested bullets."
 
     case .recordSection:
-        let isNew = candidate.creates || candidate.group == "new" || candidate.kind == "create"
-        category = isNew ? .priority : .section
-        symbolName = isNew ? "plus.square.dashed" : "list.bullet.indent"
-        contextLabel = "Record section"
-        primaryText = candidate.title ?? candidate.replacement
-        secondaryText = candidate.refused ?? candidate.detail
-        if isNew {
-            badges = [candidate.detail ?? "New section"]
+        if candidate.kind == "record_tag" {
+            category = .directive
+            symbolName = "eye.slash"
+            contextLabel = "Record tag"
+            primaryText = candidate.title ?? candidate.replacement
+            accessibilityHint = "Hides this note and its nested bullets."
+        } else {
+            let isNew = candidate.creates || candidate.group == "new" || candidate.kind == "create"
+            category = isNew ? .priority : .section
+            symbolName = isNew ? "plus.square.dashed" : "list.bullet.indent"
+            contextLabel = "Record section"
+            primaryText = candidate.title ?? candidate.replacement
+            secondaryText = candidate.refused ?? candidate.detail
+            if isNew {
+                badges = [candidate.detail ?? "New section"]
+            }
+            accessibilityHint = candidate.refused ?? candidate.consequence
+                ?? "Files a note in this record section."
         }
-        accessibilityHint = candidate.refused ?? candidate.consequence
-            ?? "Files a note in this record section."
 
     case nil:
         category = .neutral
@@ -1455,12 +1463,22 @@ public func completionRowContent(
     let skipCreateMatch = context == .notebookSectionBullet
         && (candidate.creates || candidate.group == "new" || candidate.kind == "create")
     let matchRange = skipCreateMatch ? nil : completionMatchRange(in: primaryText, query: query)
-    let baseAccessibilityLabel = completionAccessibilityLabel(
-        contextLabel: contextLabel,
-        primaryText: primaryText,
-        secondaryText: secondaryText,
-        badges: badges
-    )
+    let baseAccessibilityLabel: String
+    if context == .recordRef {
+        var parts = ["Link record \(primaryText)"]
+        if let secondaryText, !secondaryText.isEmpty {
+            parts.append(secondaryText)
+        }
+        parts.append(contentsOf: badges)
+        baseAccessibilityLabel = parts.joined(separator: ", ")
+    } else {
+        baseAccessibilityLabel = completionAccessibilityLabel(
+            contextLabel: contextLabel,
+            primaryText: primaryText,
+            secondaryText: secondaryText,
+            badges: badges
+        )
+    }
     let themeAccessibilityDetails = themeContext
         ? candidate.themes.map { CaptureUnconfiguredThemePresentation.spokenColor(for: $0) }
         : []

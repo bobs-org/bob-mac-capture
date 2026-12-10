@@ -12094,6 +12094,9 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
     /// Additive `record_ref` grouping object. Older Bob and string-valued
     /// `group` rows omit it; missing decodes as nil.
     public let recordGroup: CaptureRecordRefGroup?
+    /// Additive `record_ref` group identity. New Bob sends the display label
+    /// in `group` and the stable bucket key here; older Bob omits it.
+    public let groupKey: String?
     public let scheduled: String?
     public let pullsForward: Bool
     /// Additive completion date for closed `task_goto` rows. Older Bob and
@@ -12327,6 +12330,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         blockIDSuggestions: [String] = [],
         group: String? = nil,
         recordGroup: CaptureRecordRefGroup? = nil,
+        groupKey: String? = nil,
         scheduled: String? = nil,
         pullsForward: Bool = false,
         closed: String? = nil,
@@ -12440,6 +12444,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         self.blockIDSuggestions = blockIDSuggestions
         self.group = group
         self.recordGroup = recordGroup
+        self.groupKey = groupKey
         self.scheduled = scheduled
         self.pullsForward = pullsForward
         self.closed = closed
@@ -12560,9 +12565,18 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         ), !object.key.isEmpty || !object.label.isEmpty {
             recordGroup = object
             group = object.key.isEmpty ? nil : object.key
+            groupKey = object.key.isEmpty ? nil : object.key
         } else {
-            recordGroup = nil
-            group = try? container.decodeIfPresent(String.self, forKey: .group)
+            let groupLabel = (try? container.decodeIfPresent(String.self, forKey: .group)) ?? nil
+            let decodedGroupKey =
+                (try? container.decodeIfPresent(String.self, forKey: .groupKey)) ?? nil
+            group = groupLabel
+            groupKey = decodedGroupKey
+            if let groupLabel, let decodedGroupKey {
+                recordGroup = CaptureRecordRefGroup(key: decodedGroupKey, label: groupLabel)
+            } else {
+                recordGroup = nil
+            }
         }
         scheduled = try container.decodeIfPresent(String.self, forKey: .scheduled)
         pullsForward = try container.decodeIfPresent(Bool.self, forKey: .pullsForward) ?? false
@@ -12692,6 +12706,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         case noteKind = "note_kind"
         case blockIDSuggestions = "block_id_suggestions"
         case group
+        case groupKey = "group_key"
         case scheduled
         case pullsForward = "pulls_forward"
         case closed

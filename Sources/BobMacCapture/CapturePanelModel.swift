@@ -25255,6 +25255,8 @@ final class CapturePanelModel: ObservableObject {
                       let opener = modifierAliasOpeners.first(where: {
                           $0.key == triggeredCharacter && $0.sigil == edit.replacement
                       }),
+                      opener.key != ","
+                          || response.alias?.id == CaptureAliasLesson.recordRef,
                       trigger == opener.key,
                       utf16Range(in: response.text, byteRange: edit.range) != nil,
                       let preDraft = equalsGesturePreDraft
@@ -27712,7 +27714,7 @@ final class CapturePanelModel: ObservableObject {
             }
             if item.span.kind == "record_ref" {
                 color = CaptureEditorPalette.recordRefColor(
-                    state: item.span.state ?? "",
+                    state: item.span.state,
                     increaseContrast: increaseContrast
                 )
             }

@@ -594,6 +594,10 @@ PY
       if [[ "${parse_fixture_path}" != /* ]]; then
         parse_fixture_path="${fixtures_dir}/${parse_fixture_path}"
       fi
+      if [[ "${FAKE_BOB_PARSE_FIXTURE}" == "record-parse-record-ref-empty.json" \
+         && "${draft}" == $'@eat/nagi\n- note +ninja_sushi' ]]; then
+        parse_fixture_path="${fixtures_dir}/record-parse-record-ref.json"
+      fi
       if [[ "${FAKE_BOB_PARSE_FIXTURE}" == *old-bob* ]]; then
         cat "${parse_fixture_path}"
       else
@@ -2370,6 +2374,12 @@ PY_GATE
 JSON
       exit 0
     fi
+    # Captured from the current bob-cli's capture-rewrite for a record-note
+    # comma: Bob still classifies this alias as parent_task.
+    if [[ "${draft}" == $'@eat/nagi\n- note ,' ]]; then
+      cat "${fixtures_dir}/record-comma-parent-task-rewrite.json"
+      exit 0
+    fi
     if [[ "${FAKE_BOB_REWRITE_MOVE_UNCHANGED:-}" == "1" ]]; then
       if [[ "${draft}" == $'@cash^goog-exit@\n- .' || "${draft}" == $'@cash:goog-exit@\n- ;' ]]; then
         printf '{"ok":true,"schema_version":1,"input":'
@@ -3302,6 +3312,11 @@ PY
       fi
     fi
     if [[ -n "${FAKE_BOB_CAPTURE_COMPLETE_FIXTURE:-}" ]]; then
+      if [[ "${FAKE_BOB_CAPTURE_COMPLETE_FIXTURE}" == "record-complete-record-ref.json" \
+         && "${draft}" == $'@eat/nagi\n- note +ninja_sushi' ]]; then
+        cat "${fixtures_dir}/record-complete-record-ref-exact.json"
+        exit 0
+      fi
       cat "${fixtures_dir}/${FAKE_BOB_CAPTURE_COMPLETE_FIXTURE}"
       exit 0
     fi

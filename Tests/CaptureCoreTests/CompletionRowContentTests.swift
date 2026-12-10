@@ -161,34 +161,28 @@ final class CompletionRowContentTests: XCTestCase {
         XCTAssertTrue(response.opensWithoutSelection)
         XCTAssertNil(response.picker)
         XCTAssertNil(response.autoApply)
-        let pizza = try XCTUnwrap(response.candidates.first { $0.stem == "west_1" })
-        XCTAssertEqual(pizza.recordGroup?.key, "__needs__")
-        XCTAssertEqual(pizza.recordGroup?.label, "Needs")
-        XCTAssertEqual(pizza.group, "__needs__")
-        let content = completionRowContent(for: pizza, context: "record_ref", query: "")
+        let candidate = try XCTUnwrap(response.candidates.first { $0.stem == "ninja_sushi" })
+        XCTAssertEqual(candidate.recordGroup?.key, "liked")
+        XCTAssertEqual(candidate.recordGroup?.label, "Liked")
+        XCTAssertEqual(candidate.group, "Liked")
+        XCTAssertEqual(candidate.groupKey, "liked")
+        let content = completionRowContent(for: candidate, context: "record_ref", query: "")
         XCTAssertEqual(content.category, .recordRef)
-        XCTAssertEqual(content.contextLabel, "Needs")
-        XCTAssertEqual(content.primaryText, "Pizza")
-        XCTAssertEqual(content.secondaryText, "Liked · Pizza · Westfield")
-        XCTAssertEqual(content.badges, ["+west_1"])
-        XCTAssertEqual(content.accessibilityHint, "Link record Pizza.")
-
-        let linked = try XCTUnwrap(response.candidates.first { $0.stem == "cafe_moo" })
-        XCTAssertTrue(linked.alreadyLinked)
-        let linkedContent = completionRowContent(for: linked, context: "record_ref", query: "")
-        XCTAssertEqual(linkedContent.badges, ["Linked", "+cafe_moo"])
-        XCTAssertEqual(linkedContent.contextLabel, "All")
+        XCTAssertEqual(content.contextLabel, "Liked")
+        XCTAssertEqual(content.primaryText, "Ninja Sushi")
+        XCTAssertEqual(content.badges, ["+ninja_sushi"])
+        XCTAssertTrue(content.accessibilityLabel.hasPrefix("Link record Ninja Sushi"))
+        XCTAssertEqual(content.accessibilityHint, "Link record Ninja Sushi.")
     }
 
-    func testRecordRefUnknownContextFallsBackWithoutDroppingTheRow() {
-        let candidate = CaptureCompletionCandidate(
-            replacement: "+west_1",
-            title: "Pizza",
-            stem: "west_1"
-        )
-        let content = completionRowContent(for: candidate, context: "record_future", query: "")
+    func testNewRecordRefResponseFallsBackToGenericRowsForPreDedicatedMac() throws {
+        // Before e65a72d the client doesn't know this context. It must still
+        // decode and show the Bob row through the neutral generic fallback.
+        let response = try decodeCompletionFixture("record-complete-record-ref.json")
+        let candidate = try XCTUnwrap(response.candidates.first)
+        let content = completionRowContent(for: candidate, context: "record_ref_v48", query: "")
         XCTAssertEqual(content.category, .neutral)
-        XCTAssertEqual(content.primaryText, "Pizza")
+        XCTAssertEqual(content.primaryText, "Ninja Sushi")
     }
 
     func testRecordTagRowIsAHideUtility() throws {
@@ -199,8 +193,8 @@ final class CompletionRowContentTests: XCTestCase {
         let content = completionRowContent(for: hide, context: "record_tag", query: "hi")
         XCTAssertEqual(content.category, .directive)
         XCTAssertEqual(content.contextLabel, "Record tag")
-        XCTAssertEqual(content.primaryText, "Hidden note")
-        XCTAssertEqual(content.accessibilityHint, "Hides this note.")
+        XCTAssertEqual(content.primaryText, "#hide")
+        XCTAssertEqual(content.accessibilityHint, "Hides this note and its nested bullets.")
     }
 
     func testRecordSectionRowsReuseNotebookSectionSurface() throws {
@@ -217,6 +211,13 @@ final class CompletionRowContentTests: XCTestCase {
         let newContent = completionRowContent(for: created, context: "record_section", query: "Evi")
         XCTAssertEqual(newContent.category, .priority)
         XCTAssertEqual(newContent.badges, ["New section"])
+
+        let hideResponse = try decodeCompletionFixture("record-complete-record-tag.json")
+        let hide = try XCTUnwrap(hideResponse.candidates.first)
+        let hideContent = completionRowContent(for: hide, context: "record_section", query: "hi")
+        XCTAssertEqual(hideContent.category, .directive)
+        XCTAssertEqual(hideContent.contextLabel, "Record tag")
+        XCTAssertEqual(hideContent.accessibilityHint, "Hides this note and its nested bullets.")
     }
 
     func testRouteContextPrefersRouteAsPrimaryAndSurfacesLabelKindStatusAsSecondaryBadges() {

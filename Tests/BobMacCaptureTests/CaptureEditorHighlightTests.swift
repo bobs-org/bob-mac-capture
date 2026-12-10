@@ -1170,6 +1170,41 @@ final class CaptureEditorHighlightTests: XCTestCase {
             }),
             ["+nope"]
         )
+
+        let unclassifiedSpan = CaptureSpan(
+            start: 17,
+            end: 29,
+            kind: "record_ref",
+            key: "ninja_sushi"
+        )
+        let unclassifiedDraft = "@eat/nagi\n- note +ninja_sushi"
+        let unclassifiedParse = CaptureParseResponse(
+            ok: true,
+            schemaVersion: 1,
+            input: unclassifiedDraft,
+            body: "",
+            mode: "record_note",
+            spans: [unclassifiedSpan]
+        )
+        let unclassifiedRanges = try XCTUnwrap(
+            validatedSpanRanges(in: unclassifiedDraft, spans: [unclassifiedSpan])
+        )
+        var unclassifiedText = AttributedString(unclassifiedDraft)
+        XCTAssertFalse(
+            CapturePanelModel.paintHighlighting(
+                &unclassifiedText,
+                parse: unclassifiedParse,
+                draft: unclassifiedDraft,
+                ranges: unclassifiedRanges
+            )
+        )
+        let neutralColor = NSColor(CaptureEditorPalette.recordRefColor(state: nil))
+        XCTAssertEqual(
+            Self.strings(in: unclassifiedText, where: { run in
+                run.foregroundColor.map { NSColor($0) == neutralColor } ?? false
+            }),
+            ["+ninja_sushi"]
+        )
     }
 
     func testMalformedSpansClearStaleRoutePaint() throws {

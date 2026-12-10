@@ -31,6 +31,7 @@ final class CaptureRecordPanelTests: XCTestCase {
         var environment = [
             "HOME": "/tmp",
             "PATH": "/usr/bin:/bin",
+            "FAKE_BOB_RECORD_ASSIST": "1",
             "FAKE_BOB_PARSE_FIXTURE": parseFixture,
             "FAKE_BOB_CAPTURE_COMPLETE_FIXTURE": completionFixture,
             "FAKE_BOB_RECORD_PATH": recordPath.path,
@@ -771,6 +772,48 @@ final class CaptureRecordPanelTests: XCTestCase {
         XCTAssertTrue(accepting.acceptSelectedCompletion())
         XCTAssertTrue(accepting.plainDraft.contains("@eat/burger_joint"))
         XCTAssertNotEqual(accepting.plainDraft, incompleteDraft)
+    }
+
+    func testRecordRefTabAcceptanceAndExactStemReturnSubmitOnce() async {
+        let plusDraft = "@eat/nagi\n- note +"
+        let linkedDraft = "@eat/nagi\n- note +ninja_sushi"
+        for acceptsCandidate in [true, false] {
+            let logURL = recordURL()
+            let model = makeModel(
+                parseFixture: acceptsCandidate
+                    ? "record-parse-record-ref-empty.json"
+                    : "record-parse-record-ref.json",
+                completionFixture: "record-complete-record-ref.json",
+                draft: acceptsCandidate ? plusDraft : linkedDraft,
+                recordPath: logURL
+            )
+
+            await waitUntil {
+                model.recordShowsGenericCompletionFallback
+                    && model.completionResponse?.context == "record_ref"
+            }
+            XCTAssertEqual(model.recordCompletionSurface, .recordRefList)
+            XCTAssertTrue(model.recordCompletionSurface.tabAcceptsVisibleList)
+
+            if acceptsCandidate {
+                XCTAssertNil(model.selectedCompletionIndex)
+                model.recordTab()
+                await waitUntil {
+                    model.plainDraft == linkedDraft
+                        && model.latestParse?.input == linkedDraft
+                        && model.completionResponse?.context == "record_ref"
+                }
+            }
+
+            XCTAssertEqual(model.plainDraft, linkedDraft)
+            XCTAssertNil(model.selectedCompletionIndex)
+            XCTAssertTrue(mutationCaptureCalls(in: recordLog(logURL)).isEmpty)
+
+            model.recordReturn()
+            await waitUntil { model.lastSuccess != nil }
+            XCTAssertEqual(mutationCaptureCalls(in: recordLog(logURL)).count, 1)
+            XCTAssertEqual(model.plainDraft, "")
+        }
     }
 
     func testCurrentValueNamedEditKeepsTypedSpellingWithoutSubmitting() async {
