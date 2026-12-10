@@ -443,7 +443,7 @@ final class CaptureRecordTests: XCTestCase {
         XCTAssertEqual(eat.replacement, "eat/")
         XCTAssertEqual(eat.recordType, "restaurant")
         XCTAssertEqual(eat.emoji, "🍽️")
-        XCTAssertEqual(eat.count, 8)
+        XCTAssertEqual(eat.count, 9)
         XCTAssertEqual(eat.title, "Restaurants")
         XCTAssertEqual(eat.summary, "Restaurants we have tried or want to try.")
         XCTAssertEqual(eat.owner, "body")
@@ -826,7 +826,7 @@ final class CaptureRecordTests: XCTestCase {
         XCTAssertEqual(CaptureRecordRouteCache.insertion(for: eat, itemLeading: true), "eat/")
         XCTAssertEqual(
             CaptureRecordRouteCache.label(for: eat),
-            "🍽️ New restaurant · 9"
+            "🍽️ New restaurant · 10"
         )
         let continuation = try XCTUnwrap(
             CaptureRecordRouteCache.continuation(
@@ -1086,28 +1086,44 @@ final class CaptureRecordTests: XCTestCase {
     }
 
     func testEditorListsOwnTheSlotWithoutARecordCompletionSnapshot() throws {
-        for action in ["create", "update"] {
-            let response = try decodeComplete("record-complete-\(action)-note.json")
-            XCTAssertEqual(response.context, "wikilink_note")
-            XCTAssertNil(response.record)
-            XCTAssertFalse(response.candidates.isEmpty)
-            let surface = CaptureRecordCompletionSurface.make(
+        let response = try decodeComplete("pull-in-links-note.json")
+        XCTAssertEqual(response.context, "wikilink_note")
+        XCTAssertFalse(response.candidates.isEmpty)
+        let surface = CaptureRecordCompletionSurface.make(
+            context: response.context,
+            candidateCount: response.candidates.count,
+            snapshotCurrent: false,
+            isRecordCompletion: false,
+            editorListVisible: true
+        )
+        XCTAssertEqual(surface, .editorList)
+        XCTAssertTrue(surface.showsGenericFallback)
+        XCTAssertTrue(surface.tabAcceptsVisibleList)
+        XCTAssertFalse(surface.listVisibleOnCard)
+        XCTAssertEqual(
+            CaptureRecordCompletionSurface.make(
                 context: response.context,
                 candidateCount: response.candidates.count,
-                snapshotCurrent: false,
-                isRecordCompletion: false,
-                editorListVisible: true
-            )
-            XCTAssertEqual(surface, .editorList)
-            XCTAssertTrue(surface.showsGenericFallback)
-            XCTAssertTrue(surface.tabAcceptsVisibleList)
-            XCTAssertFalse(surface.listVisibleOnCard)
+                snapshotCurrent: true,
+                isRecordCompletion: false
+            ),
+            .none
+        )
+
+        // Bob 0.8.0 returns an empty reply for wiki-link drafts in create/update
+        // record notes. The client must not keep an editor list open for that reply.
+        for action in ["create", "update"] {
+            let empty = try decodeComplete("record-complete-\(action)-note.json")
+            XCTAssertNil(empty.context)
+            XCTAssertNil(empty.record)
+            XCTAssertTrue(empty.candidates.isEmpty)
             XCTAssertEqual(
                 CaptureRecordCompletionSurface.make(
-                    context: response.context,
-                    candidateCount: response.candidates.count,
-                    snapshotCurrent: true,
-                    isRecordCompletion: false
+                    context: empty.context,
+                    candidateCount: empty.candidates.count,
+                    snapshotCurrent: false,
+                    isRecordCompletion: true,
+                    editorListVisible: true
                 ),
                 .none
             )

@@ -812,7 +812,7 @@ final class CaptureModifierAliasTests: XCTestCase {
         await waitUntil {
             textView.string == plus
                 && model.equalsGestureArm?.isOpener == true
-                && recordLog(logURL).contains("argv=capture-complete")
+                && self.recordLog(logURL).contains("argv=capture-complete")
         }
         XCTAssertFalse(model.analysisSettledForTesting)
         XCTAssertNil(controller.routeKeyDown(spaceEvent()))
