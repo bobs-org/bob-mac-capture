@@ -546,23 +546,226 @@ final class CaptureModifierAliasTests: XCTestCase {
     }
 
     func testRecordContextParentTaskCommaReplyDoesNotArmRecordRefRestore() async throws {
-        let pre = "@eat/nagi\n- note "
-        let post = "@eat/nagi\n- note +"
-        let (model, controller, textView, panel) = makeHostedEditor(text: pre)
+        // A task-draft parent_task comma still rewrites to `+` and opens
+        // the parent-task picker. It does not arm record_ref restore, so
+        // Space, Escape, and `,,` keep their pre-record_ref behavior.
+        let (model, controller, textView, panel) = makeHostedEditor(text: "@cash")
         defer { panel.orderOut(nil) }
         model.processClient = try processClient(recordURL: makeRecordURL())
 
         XCTAssertNotNil(
+            typeKey(commaEvent(), into: textView, model: model, controller: controller)
+        )
+        await waitUntil { textView.string == "@cash+" && model.pickerSourceIsParentTask }
+        XCTAssertNil(model.equalsGestureArm)
+        XCTAssertNotEqual(model.recordCompletionSurface, .recordRefList)
+        XCTAssertNil(model.completionResponse?.context)
+        XCTAssertFalse(model.relationEqualsOpenerRestorable)
+
+        XCTAssertNotNil(controller.routeKeyDown(spaceEvent()))
+        XCTAssertEqual(textView.string, "@cash+")
+
+        let escape = makeHostedEditor(text: "@cash")
+        defer { escape.3.orderOut(nil) }
+        escape.0.processClient = try processClient(recordURL: makeRecordURL())
+        XCTAssertNotNil(
+            typeKey(commaEvent(), into: escape.2, model: escape.0, controller: escape.1)
+        )
+        await waitUntil { escape.2.string == "@cash+" && escape.0.pickerSourceIsParentTask }
+        _ = escape.1.routeKeyDown(escapeEvent())
+        XCTAssertEqual(escape.2.string, "@cash+")
+        XCTAssertFalse(escape.0.relationEqualsOpenerRestorable)
+
+        let doubled = makeHostedEditor(text: "@cash")
+        defer { doubled.3.orderOut(nil) }
+        doubled.0.processClient = try processClient(recordURL: makeRecordURL())
+        XCTAssertNotNil(
             typeKey(
-                keyEvent(keyCode: 43, characters: ",", timestamp: 1.0),
-                into: textView,
-                model: model,
-                controller: controller
+                commaEvent(timestamp: 1.0),
+                into: doubled.2,
+                model: doubled.0,
+                controller: doubled.1
             )
         )
-        await waitUntil { textView.string == post && model.plainDraft == post }
-        XCTAssertNil(model.equalsGestureArm)
-        XCTAssertFalse(model.relationEqualsOpenerRestorable)
+        await waitUntil { doubled.2.string == "@cash+" && doubled.0.pickerSourceIsParentTask }
+        _ = typeKey(
+            commaEvent(timestamp: 1.1),
+            into: doubled.2,
+            model: doubled.0,
+            controller: doubled.1
+        )
+        XCTAssertNotEqual(doubled.2.string, "@cash,")
+        XCTAssertNil(doubled.0.equalsGestureArm)
+    }
+
+    func testRecordNoteCommaRestoreAndA9StatesUseRealBobReplies() async throws {
+        let pre = "@eat/nagi\n- note "
+        let plus = "@eat/nagi\n- note +"
+        let recordAssist = ["FAKE_BOB_RECORD_ASSIST": "1"]
+        let emptyList = [
+            "FAKE_BOB_RECORD_ASSIST": "1",
+            "FAKE_BOB_CAPTURE_COMPLETE_FIXTURE": "record-complete-record-ref-empty.json",
+        ]
+
+        let space = makeHostedEditor(text: pre)
+        defer { space.3.orderOut(nil) }
+        space.0.processClient = try processClient(
+            recordURL: makeRecordURL(), extra: emptyList)
+        XCTAssertNotNil(
+            typeKey(commaEvent(), into: space.2, model: space.0, controller: space.1)
+        )
+        await waitUntil {
+            space.2.string == plus && space.0.equalsGestureArm?.isOpener == true
+        }
+        XCTAssertTrue(space.0.relationEqualsOpenerRestorable)
+        XCTAssertNotEqual(space.0.recordCompletionSurface, .recordRefList)
+        XCTAssertNil(space.1.routeKeyDown(spaceEvent()))
+        XCTAssertEqual(space.2.string, pre + ", ")
+        XCTAssertNil(space.0.equalsGestureArm)
+
+        let escape = makeHostedEditor(text: pre)
+        defer { escape.3.orderOut(nil) }
+        escape.0.processClient = try processClient(
+            recordURL: makeRecordURL(), extra: emptyList)
+        XCTAssertNotNil(
+            typeKey(commaEvent(), into: escape.2, model: escape.0, controller: escape.1)
+        )
+        await waitUntil {
+            escape.2.string == plus && escape.0.equalsGestureArm?.isOpener == true
+        }
+        XCTAssertNil(escape.1.routeKeyDown(escapeEvent()))
+        XCTAssertEqual(escape.2.string, pre + ",")
+
+        let doubled = makeHostedEditor(text: pre)
+        defer { doubled.3.orderOut(nil) }
+        doubled.0.processClient = try processClient(
+            recordURL: makeRecordURL(), extra: recordAssist)
+        XCTAssertNotNil(
+            typeKey(
+                commaEvent(timestamp: 1.0),
+                into: doubled.2,
+                model: doubled.0,
+                controller: doubled.1
+            )
+        )
+        await waitUntil {
+            doubled.2.string == plus && doubled.0.equalsGestureArm?.isOpener == true
+        }
+        XCTAssertNil(
+            typeKey(
+                commaEvent(timestamp: 1.1),
+                into: doubled.2,
+                model: doubled.0,
+                controller: doubled.1
+            )
+        )
+        await waitUntil {
+            doubled.2.string == pre + "," && doubled.0.equalsProbe == nil
+        }
+        XCTAssertNil(doubled.0.equalsGestureArm)
+
+        let populated = makeHostedEditor(text: pre)
+        defer { populated.3.orderOut(nil) }
+        populated.0.processClient = try processClient(
+            recordURL: makeRecordURL(), extra: recordAssist)
+        XCTAssertNotNil(
+            typeKey(commaEvent(), into: populated.2, model: populated.0, controller: populated.1)
+        )
+        await waitUntil {
+            populated.0.recordCompletionSurface == .recordRefList
+                && populated.0.equalsGestureArm?.isOpener == true
+        }
+        XCTAssertFalse(populated.0.relationEqualsOpenerRestorable)
+        XCTAssertFalse(populated.0.restoreRelationEqualsOpener(key: " "))
+        XCTAssertNotNil(populated.1.routeKeyDown(spaceEvent()))
+        XCTAssertEqual(populated.2.string, plus)
+
+        let undo = makeHostedEditor(text: pre)
+        defer { undo.3.orderOut(nil) }
+        undo.0.processClient = try processClient(
+            recordURL: makeRecordURL(), extra: recordAssist)
+        XCTAssertNotNil(
+            typeKey(commaEvent(), into: undo.2, model: undo.0, controller: undo.1)
+        )
+        await waitUntil { undo.2.string == plus }
+        undo.2.undoManager?.undo()
+        XCTAssertEqual(undo.2.string, pre + ",")
+
+        let pasteURL = makeRecordURL()
+        let paste = makeHostedEditor(text: pre)
+        defer { paste.3.orderOut(nil) }
+        paste.0.processClient = try processClient(recordURL: pasteURL, extra: recordAssist)
+        paste.2.insertText(",", replacementRange: paste.2.selectedRange())
+        paste.0.plainDraft = paste.2.string
+        paste.0.editorTextDidChange(cursorUTF8Offset: paste.2.string.utf8.count)
+        try? await Task.sleep(nanoseconds: 400_000_000)
+        XCTAssertEqual(paste.2.string, pre + ",")
+        let pasteLog = (try? String(contentsOf: pasteURL)) ?? ""
+        XCTAssertTrue(
+            nonCloseAliasRewriteCalls(in: pasteLog).isEmpty,
+            "pasted comma must not ask Bob: \(pasteLog)"
+        )
+
+        let staleURL = makeRecordURL()
+        let stale = makeHostedEditor(text: pre)
+        defer { stale.3.orderOut(nil) }
+        stale.0.processClient = try processClient(
+            recordURL: staleURL,
+            extra: [
+                "FAKE_BOB_RECORD_ASSIST": "1",
+                "FAKE_BOB_REWRITE_DELAY_SECONDS": "0.4",
+            ]
+        )
+        XCTAssertNotNil(
+            typeKey(
+                commaEvent(timestamp: 1.0),
+                into: stale.2,
+                model: stale.0,
+                controller: stale.1
+            )
+        )
+        XCTAssertNotNil(
+            typeKey(
+                keyEvent(keyCode: 7, characters: "x", timestamp: 1.05),
+                into: stale.2,
+                model: stale.0,
+                controller: stale.1
+            )
+        )
+        await waitUntil { !stale.0.rewriteInFlightForTesting }
+        XCTAssertEqual(stale.2.string, pre + ",x")
+        XCTAssertEqual(stale.0.plainDraft, pre + ",x")
+
+        let tipURL = makeRecordURL()
+        let tip = makeHostedEditor(text: pre)
+        defer { tip.3.orderOut(nil) }
+        tip.0.processClient = try processClient(
+            recordURL: tipURL,
+            extra: [
+                "FAKE_BOB_RECORD_ASSIST": "1",
+                "FAKE_BOB_CAPTURE_COMPLETE_DELAY_SECONDS": "0.15",
+            ]
+        )
+        XCTAssertNotNil(
+            typeKey(plusEvent(), into: tip.2, model: tip.0, controller: tip.1)
+        )
+        await waitUntil {
+            tip.0.recordCompletionSurface == .recordRefList
+                && tip.0.presentedAliasTip?.id == CaptureAliasLesson.recordRef
+        }
+        XCTAssertEqual(tip.0.presentedAliasTip?.positionPhrase, "on a record note")
+        XCTAssertTrue(tip.0.completionListHostsAliasTip)
+    }
+
+    private func commaEvent(
+        timestamp: TimeInterval = 1.0,
+        isRepeat: Bool = false
+    ) -> NSEvent {
+        keyEvent(keyCode: 43, characters: ",", timestamp: timestamp, isRepeat: isRepeat)
+    }
+
+    private func plusEvent(timestamp: TimeInterval = 1.0) -> NSEvent {
+        keyEvent(keyCode: 24, characters: "+", modifiers: .shift, timestamp: timestamp)
     }
 
     func testTypedSemicolonProbeRequiresPendingSemicolon() {

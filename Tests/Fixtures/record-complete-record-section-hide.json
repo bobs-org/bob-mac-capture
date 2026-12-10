@@ -1,0 +1,1 @@
+{"ok":true,"schema_version":1,"grammar":48,"cursor":15,"replacement":{"start":12,"end":15},"context":"record_section","candidates":[{"replacement":"#hide\n  - ","title":"#hide","level":2,"kind":"record_tag","cursor_after":22}],"query":"hi","record":{"type":"restaurant","dir":"eat","label":"Restaurant","emoji":"🍽️","title":"Nagi","assist_version":1}}

@@ -672,7 +672,22 @@ final class CaptureRecordPreviewTests: XCTestCase {
     }
 
     func testNoteFileAndSummaryUseBobsLinksCopyVerbatim() throws {
-        let file = try JSONDecoder().decode(
+        let success = try decodeSuccess("record-capture-record-ref-links.json")
+        XCTAssertEqual(success.kind, "record_update")
+        let file = try XCTUnwrap(success.noteFiles.first)
+        XCTAssertEqual(file.linksCopy, "🔗 1 link → Ninja Sushi")
+        XCTAssertEqual(file.links.map(\.title), ["Ninja Sushi"])
+        let summary = try XCTUnwrap(success.recordNote)
+        XCTAssertEqual(summary.linksCopy, "🔗 1 link → Ninja Sushi")
+        XCTAssertEqual(
+            CaptureRecordPreviewPresentation.linksSuccessCopy(summary: summary, file: file),
+            "🔗 1 link → Ninja Sushi"
+        )
+        let linksRow = try XCTUnwrap(
+            CaptureRecordPreviewPresentation.linksRow(summary: summary, file: file))
+        XCTAssertEqual(linksRow.successCopy, "🔗 1 link → Ninja Sushi")
+
+        let syntheticFile = try JSONDecoder().decode(
             CaptureNoteFile.self,
             from: Data(
                 #"""
@@ -684,9 +699,9 @@ final class CaptureRecordPreviewTests: XCTestCase {
                 ],"links_copy":"Bob file copy"}
                 """#.utf8)
         )
-        XCTAssertEqual(file.links.map(\.title), ["Pizza", "", "Café Møø"])
-        XCTAssertEqual(file.linksCopy, "Bob file copy")
-        let summary = try JSONDecoder().decode(
+        XCTAssertEqual(syntheticFile.links.map(\.title), ["Pizza", "", "Café Møø"])
+        XCTAssertEqual(syntheticFile.linksCopy, "Bob file copy")
+        let syntheticSummary = try JSONDecoder().decode(
             CaptureRecordNoteSummary.self,
             from: Data(
                 #"""
@@ -695,18 +710,16 @@ final class CaptureRecordPreviewTests: XCTestCase {
                 "links_copy":"Bob summary copy"}
                 """#.utf8)
         )
-        XCTAssertEqual(summary.linksCopy, "Bob summary copy")
+        XCTAssertEqual(syntheticSummary.linksCopy, "Bob summary copy")
         XCTAssertEqual(
-            CaptureRecordPreviewPresentation.linksSuccessCopy(summary: summary, file: file),
+            CaptureRecordPreviewPresentation.linksSuccessCopy(
+                summary: syntheticSummary, file: syntheticFile),
             "Bob summary copy"
         )
         XCTAssertEqual(
-            CaptureRecordPreviewPresentation.linksSuccessCopy(summary: nil, file: file),
+            CaptureRecordPreviewPresentation.linksSuccessCopy(summary: nil, file: syntheticFile),
             "Bob file copy"
         )
-        let linksRow = try XCTUnwrap(
-            CaptureRecordPreviewPresentation.linksRow(summary: summary, file: file))
-        XCTAssertEqual(linksRow.successCopy, "Bob summary copy")
         let older = CaptureNoteFile(path: "eat/nagi.md", action: "create", markdown: "# Nagi\n")
         XCTAssertTrue(older.links.isEmpty)
         XCTAssertNil(CaptureRecordPreviewPresentation.linksSuccessCopy(summary: nil, file: older))

@@ -42,7 +42,7 @@ on the surface Bob's rewrite opens for that sigil.
 | `move_bullet_caret` | `.` | `^` | on a move bullet | Picker |
 | `move_bullet_colon` | `;` | `:` | on a move bullet | Picker |
 | `parent_task` | `,` | `+` | right after a route, or after a word | Picker |
-| `record_ref` | `,` | `+` | after whitespace on record note text | Completion list |
+| `record_ref` | `,` | `+` | on a record note | Completion list |
 | `relation` | `=` | `~` | after a word | Picker |
 | `dependency` | `.` | `&` | once routed | Picker |
 | `blocked_task` | `;` | `*` | after a word | Picker |

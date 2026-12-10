@@ -67,9 +67,7 @@ Caret Go To decodes `task_goto`, `goto`, and `block_id.goto`; unknowns stay neut
   Lists, bulk templates, and notebooks use the additive fields in the
   compatibility table. The app applies Bob's list splice and groups results
   by `list` ([Capture lists](capture-lists.md)); it never splits a draft or
-  places an ID itself. Grammar 26 adds
-  `notebook_section_bullet`, span `notebook` / `section_action`, and
-  `place_menu` chrome for drawer and notebook section menus.
+  places an ID itself.
   Task Wikilink picks require `capture-parse` spans
   `wikilink_task_delimiter` / `wikilink_task_query` to request the `wikilink_task`
   completion context (with the additive `link_target` candidate field, Bob-order
@@ -260,8 +258,6 @@ Required commands must exist, or their feature hides or refuses:
 - `ref rename` (Rename card)
 - `vault-sync -q` (Refs pull on panel show and before ⌘R)
 
-See [Bob Refs](refs.md).
-
 ## Optional commands
 
 - `capture-related --format json -- DRAFT` (settled matches and draft anchors, schema 1)
@@ -409,6 +405,8 @@ Absent fields decode tolerantly; affected UI stays hidden:
 | Notebook `capture-targets` and route fields, `item_kind: "note"`, `destination_kind: "notebook"`, per-item `notebook`, and notebook `note_files[]` | Notebook route and parent rows, safe notebook ID copy, note previews, and exact create Markdown | Missing optional metadata decodes away; ordinary capture remains usable | Upgrade `bob` for notebook-specific display |
 | Album route/record fields and `album_holds_no_tasks` | Album route names and destinations; one-key `@stem/` footer fix | Older Bob keeps the path layout; refusals stay plain | Upgrade Bob for album display |
 | Explicit unknown block-ID `intent` | Opens the New ID composer without showing task-link candidates | Missing intent keeps the legacy Link behavior | Unrecognized intents stay unsupported |
+
+pre-`e65a72d`: `record_ref` keeps string `group` as a generic list (Tab does not accept); `record_tag` is `Hidden note`; `record_section` is H2/`#hide`.
 
 `capture-related` waits 350 ms; older bob is remembered per executable.
 

@@ -1359,7 +1359,15 @@ final class CaptureRecordTests: XCTestCase {
     }
 
     func testRecordRefStringGroupAndGroupKeyDoNotDropTheCandidateList() throws {
-        let response = try decodeComplete("record-complete-record-ref.json")
+        let plus = try decodeComplete("record-complete-record-ref.json")
+        XCTAssertEqual(plus.context, "record_ref")
+        XCTAssertEqual(plus.initialSelection, "none")
+        XCTAssertTrue(plus.opensWithoutSelection)
+        XCTAssertEqual(plus.candidates.count, 8)
+        XCTAssertEqual(plus.candidates.first?.stem, "burger_joint")
+        XCTAssertTrue(plus.candidates.contains(where: { $0.stem == "ninja_sushi" }))
+
+        let response = try decodeComplete("record-complete-record-ref-exact.json")
         XCTAssertEqual(response.context, "record_ref")
         XCTAssertEqual(response.initialSelection, "none")
         XCTAssertTrue(response.opensWithoutSelection)
@@ -1408,7 +1416,7 @@ final class CaptureRecordTests: XCTestCase {
         )
         XCTAssertEqual(
             presentation.displayedRows.map(\.key),
-            record.fields.prefix(3).map(\.key)
+            ["status", "category", "location"]
         )
         XCTAssertFalse(presentation.displayedRows.contains(where: { $0.key == "links" }))
         let links = try XCTUnwrap(presentation.linksRow)

@@ -402,20 +402,22 @@ struct RecordCardView: View {
     private var linksRowView: some View {
         if let links = presentation.linksRow {
             HStack(spacing: 6) {
-                Text(links.display)
+                Text(links.successCopy ?? links.display)
                     .font(.caption)
                     .foregroundStyle(
                         links.refused
                             ? Color(nsColor: .systemOrange)
                             : Color.secondary
                     )
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                    .lineLimit(nil)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .help(links.successCopy ?? links.display)
                 if links.refused {
                     ForEach(links.chips, id: \.self) { chip in
                         Text(chip)
                             .font(.caption2)
-                            .lineLimit(1)
+                            .lineLimit(nil)
+                            .fixedSize(horizontal: false, vertical: true)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
                             .overlay(
@@ -426,6 +428,7 @@ struct RecordCardView: View {
                                     )
                             )
                             .foregroundStyle(Color(nsColor: .systemOrange))
+                            .help(chip)
                     }
                 }
             }

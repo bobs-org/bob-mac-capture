@@ -1,0 +1,1 @@
+{"ok":true,"schema_version":1,"input":"@eat/nagi\n- note ,","text":"@eat/nagi\n- note +","changed":true,"cursor":18,"rule":"expand_sigil_alias","edits":[{"range":{"start":17,"end":18},"replacement":"+"}],"summary":"Typed + for ,","alias":{"id":"record_ref","key":",","sigil":"+"}}

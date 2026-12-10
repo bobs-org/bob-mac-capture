@@ -643,7 +643,7 @@ struct CapturePanelView: View {
     private var completionViewportHeight: CGFloat {
         let includesAliasTip =
             model.completionAliasTipForShell
-            && !model.recordShowsGenericCompletionFallback
+            && model.completionListHostsAliasTip
         let base: CGFloat
         if model.completionContextForShell == "task_type" {
             base = CapturePanelLayout.taskTypeViewportHeight(
@@ -1138,7 +1138,13 @@ struct CapturePanelView: View {
                 directiveContentHeight: $measuredDirectiveMenuContentHeight
             )
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .frame(maxHeight: CapturePanelLayout.completionViewportHeight, alignment: .top)
+                .frame(
+                    maxHeight: CapturePanelLayout.completionViewportHeight
+                        + (model.completionAliasTipForShell
+                            && model.completionListHostsAliasTip
+                            ? CapturePanelLayout.aliasTipHostHeight : 0),
+                    alignment: .top
+                )
                 .layoutPriority(0)
                 .onGeometryChange(for: CGFloat.self) { geometry in
                     geometry.size.height
@@ -1657,7 +1663,10 @@ struct CapturePanelView: View {
         }
 
         if model.recordShowsGenericCompletionFallback {
-            let height = CapturePanelLayout.completionViewportHeight
+            let tipHeight =
+                model.completionAliasTipForShell && model.completionListHostsAliasTip
+                ? CapturePanelLayout.aliasTipHostHeight : 0
+            let height = CapturePanelLayout.completionViewportHeight + tipHeight
             return CapturePanelAuxiliaryHeight(
                 idealHeight: max(height, measuredAuxiliaryContentHeight),
                 minimumVisibleHeight: height
@@ -4220,7 +4229,7 @@ struct CompletionList: View {
     var body: some View {
         VStack(spacing: 0) {
             scrollBody
-            if let tip = completion.presentedAliasTip, !model.recordShowsGenericCompletionFallback {
+            if let tip = completion.presentedAliasTip, model.completionListHostsAliasTip {
                 Divider()
                 CaptureAliasTipRow(
                     presentation: CaptureAliasTipPresentation(tip: tip),
@@ -4399,7 +4408,7 @@ struct CompletionList: View {
         } else {
             base = "Completion suggestions"
         }
-        if let tip = completion.presentedAliasTip, !model.recordShowsGenericCompletionFallback {
+        if let tip = completion.presentedAliasTip, model.completionListHostsAliasTip {
             return base + " " + CaptureAliasTipPresentation(tip: tip).accessibilityLabel
         }
         return base

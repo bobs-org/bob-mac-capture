@@ -2834,6 +2834,12 @@ final class CapturePanelModel: ObservableObject {
         recordCompletionSurface.showsGenericFallback
     }
 
+    /// `record_ref` lists host Bob's alias tip; other generic-fallback
+    /// surfaces (record-target, editor lists) keep it off the list.
+    var completionListHostsAliasTip: Bool {
+        recordCompletionSurface == .recordRefList || !recordShowsGenericCompletionFallback
+    }
+
     var recordEditorListVisible: Bool {
         recordCompletionSurface == .editorList
     }
@@ -25463,6 +25469,11 @@ final class CapturePanelModel: ObservableObject {
         if let openPicker = picker {
             return modifierAliasArm(arm, owns: openPicker) && openPicker.filterText.isEmpty
         }
+        // A populated record_ref list is Bob's choice surface. Space and
+        // Escape stay on the list; only an empty alias-opened list restores.
+        if recordCompletionSurface == .recordRefList {
+            return false
+        }
         // Race window before Bob's picker or completion list appears: the
         // opener arm alone is enough, including picker-backed sigils.
         return !editorInputLocked
@@ -29134,7 +29145,7 @@ extension CapturePanelModel {
 
     fileprivate func consumePendingAliasTipOnListUpdate(draft: String) {
         let surface =
-            completionVisible && !recordShowsGenericCompletionFallback
+            completionVisible && completionListHostsAliasTip
             ? currentAliasTipSurface()
             : nil
         resolveAliasTipOpeningOpportunity(

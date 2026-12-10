@@ -7,10 +7,11 @@ Generated from a real Bob; never hand-edit the JSON.
   companions default [[kelly]]; eat also has described flat and depth-two choices,
   one deliberately undescribed field, one mixed described/undescribed choice field,
   bounded number and non-suggest text fields, and no config records: block
-- vault: eat.md + podcasts.md + movies.md album notes, eat/nagi.md, eat/ramen_ya.md, eat/cafe_moo.md,
-  eat/pizza_roma.md, eat/taco_luna.md, eat/thai_orchid.md, eat/burger_joint.md,
-  eat/sushi_den.md, podcasts/techmeme.md; dev.md has ID-bearing Plan dinner
-  and ID-less Book a table tasks
+- vault: eat.md + podcasts.md + movies.md album notes, eat/nagi.md (with ## Evidence),
+  eat/ramen_ya.md, eat/cafe_moo.md, eat/pizza_roma.md, eat/taco_luna.md,
+  eat/thai_orchid.md, eat/burger_joint.md, eat/sushi_den.md, eat/ninja_sushi.md,
+  podcasts/techmeme.md; dev.md has ID-bearing Plan dinner and ID-less Book a
+  table tasks
 - clock: 2026-10-30 09:00:00, TZ=UTC0, isolated XDG dirs, scratch vault only
 - command shapes: capture-parse (including field/value caret drafts,
   the choice-field caret,
@@ -29,7 +30,15 @@ Generated from a real Bob; never hand-edit the JSON.
   and Blaze next-missing); create/update note bullets with [[d, [[de,
   accepted [[dev]], and (( (with --all-tasks for Task Wikilink rows),
   capture-rewrite (title-less @eat/ stays
-  literal),
+  literal; record-note comma on @eat/nagi note text is record_ref;
+  @cash, stays parent_task),
+  capture-complete record_ref (+, exact +ninja_sushi with
+  initial_selection none, empty +zzzz), record_tag (- note #hi),
+  record_section (- #Evi against the Evidence heading; - #hi hide
+  utility in section context), capture-rewrite of the plus draft for
+  the record_ref sigil_alias_tip phrase,
+  capture-parse of the exact +ninja_sushi draft,
+  capture --dry-run of that draft (links_copy),
   capture --dry-run (restaurant with choice glyphs, aliased link,
   Unicode/quotes/colons, nested notes; podcast with no notes; two
   records; mixed task/record; missing, invalid, bare-album, and Blaze

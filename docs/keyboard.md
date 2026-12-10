@@ -128,7 +128,7 @@ immediately, as Command-Y L does.
 | - | Literal after a space; in past `x=` segments, `-`/`.` map to `~` | The same past-segment rewrite | Native text-field behavior | Native text-field behavior |
 | x / s | In close slots, `x`/`s` become `!`/`*` (sized too: `2xx`→`2x!`, `12xs`→`12x*`, `--1 2xx`→`--1 2x!`, `^r:id=2xs`→`^r:id=2x*`); `Plan 2xx`, `x made 2xx`, and `2Xx` stay literal prose. Time goes before `x`, numbers after it; see [Closing at a size](https://bobs-org.github.io/capture/#closing-at-a-size) | Same | Native text-field behavior | Native text-field behavior |
 | = | After space/tab, `=` → `~` opens Links To; after bare `~`/`~~` or a relation token, flips direction. Fast `==` (350 ms) types one `=` | In a relation picker, flips Links To ↔ Linked From; fast `==` undoes into the filter | Native text-field behavior | Native text-field behavior |
-| \\ or / | `/` → `#` where Bob opens it; whole-draft `/` opens Go To. `\` → `#` at item start; `\` → `%` at directives. Title text, continuation lines, and doubled `\` stay literal. For records, first-level `- /` opens H2; `#hide` hides nested bullets. `/` stays literal after album routes, in `=/`, wikilinks, or Pomodoro names; `#` opens sections. Double-tap leaves one literal; Undo restores it | Same rewrite. Empty type menu restores `\` (Space, Escape, Ctrl+[) | Native text-field behavior | Native text-field behavior |
+| \\ or / | `/` → `#` where Bob opens it; whole-draft `/` opens Go To. `\` → `#` at item start; `\` → `%` at directives. Title text, continuation lines, and doubled `\` stay literal. For records, first-level `- #` or `- /` opens H2; `#hide` hides nested bullets. `/` stays literal after album routes, in `=/`, wikilinks, or Pomodoro names; `#` opens sections. Double-tap leaves one literal; Undo restores it | Same rewrite. Empty type menu restores `\` (Space, Escape, Ctrl+[) | Native text-field behavior | Native text-field behavior |
 | Tab | Type expansion: consume on an untouched lead, re-insert a removed one, or consume. Else expand `--` to `—`, indent the continuation bullet by two spaces (max two deeper than the previous row), or use normal focus traversal | Accept the selected completion; with no selected row, take the first | In link mode cycle suggestions; in the `@route+` prompt consume the key | Consume the key; do not expand, indent, or capture |
 | Shift-Tab | Outdent the current continuation bullet by two spaces from any even depth ≥ 2 (normal reverse focus traversal otherwise) | Same outdent, then close completion | In link mode cycle suggestions backward; in the `@route+` prompt consume the key | Consume the key; do not outdent or capture |
 | Down / Ctrl-N | (normal focus traversal) | Select the next completion; with no selected row, select the first | Consume the key; do not move completion selection | Consume the key; do not move completion selection |
@@ -153,8 +153,9 @@ At create routes the existing-record list stays visible: Tab behaves as above;
 Return or click accepts the selected record. Shift-Tab requests the previous
 field, stopping at the first. Clicking asks Bob for a field; Edit applies Bob's
 exact text undoably. Return accepts a selected suggestion, waits for readiness,
-or focuses the first missing field with `Needs <field>`. Escape closes
-suggestions, then the card, then behaves normally.
+or focuses the first missing field with `Needs <field>`. Unselected
+`record_ref` Return submits; Tab still accepts. Escape closes suggestions,
+then the card, then behaves normally.
 
 Editor assists in the card's slot keep their keys. Tab and Return accept ordinary
 completion (such as a `[[` note link) without capturing. Tab opens a picker reopen

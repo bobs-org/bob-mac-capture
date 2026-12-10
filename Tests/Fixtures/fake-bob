@@ -664,6 +664,10 @@ PY
           record_parse_fixture="record-parse-mixed-incomplete.json" ;;
         "Café Møø @eat/")
           record_parse_fixture="record-parse-unicode.json" ;;
+        $'@eat/nagi\n- note +ninja_sushi')
+          record_parse_fixture="record-parse-record-ref.json" ;;
+        $'@eat/nagi\n- note +' | $'@eat/nagi\n- note +zzzz')
+          record_parse_fixture="record-parse-record-ref-empty.json" ;;
       esac
       if [[ -n "${record_parse_fixture}" ]]; then
         cat "${fixtures_dir}/${record_parse_fixture}" | inject_parse_grammar
@@ -2374,10 +2378,14 @@ PY_GATE
 JSON
       exit 0
     fi
-    # Captured from the current bob-cli's capture-rewrite for a record-note
-    # comma: Bob still classifies this alias as parent_task.
+    # Real bob capture-rewrite: a record-note comma is record_ref, and the
+    # rewritten plus draft carries the record_ref tip phrase.
     if [[ "${draft}" == $'@eat/nagi\n- note ,' ]]; then
-      cat "${fixtures_dir}/record-comma-parent-task-rewrite.json"
+      cat "${fixtures_dir}/capture-rewrite-record-ref-comma.json"
+      exit 0
+    fi
+    if [[ "${draft}" == $'@eat/nagi\n- note +' ]]; then
+      cat "${fixtures_dir}/capture-rewrite-alias-tip-record-ref.json"
       exit 0
     fi
     if [[ "${FAKE_BOB_REWRITE_MOVE_UNCHANGED:-}" == "1" ]]; then
@@ -3228,6 +3236,18 @@ PY
         exit 0
       fi
       cat "${fixtures_dir}/${FAKE_BOB_CAPTURE_COMPLETE_FIXTURE}"
+      exit 0
+    fi
+    if [[ "${draft}" == $'@eat/nagi\n- note +ninja_sushi' ]]; then
+      cat "${fixtures_dir}/record-complete-record-ref-exact.json"
+      exit 0
+    fi
+    if [[ "${draft}" == $'@eat/nagi\n- note +zzzz' ]]; then
+      cat "${fixtures_dir}/record-complete-record-ref-empty.json"
+      exit 0
+    fi
+    if [[ "${draft}" == $'@eat/nagi\n- note +' ]]; then
+      cat "${fixtures_dir}/record-complete-record-ref.json"
       exit 0
     fi
     if [[ "${FAKE_BOB_RECORD_ASSIST:-}" == "1" ]]; then

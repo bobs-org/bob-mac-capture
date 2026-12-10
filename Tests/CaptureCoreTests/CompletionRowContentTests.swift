@@ -178,11 +178,60 @@ final class CompletionRowContentTests: XCTestCase {
     func testNewRecordRefResponseFallsBackToGenericRowsForPreDedicatedMac() throws {
         // Before e65a72d the client doesn't know this context. It must still
         // decode and show the Bob row through the neutral generic fallback.
-        let response = try decodeCompletionFixture("record-complete-record-ref.json")
+        let response = try decodeCompletionFixture("record-complete-record-ref-exact.json")
         let candidate = try XCTUnwrap(response.candidates.first)
         let content = completionRowContent(for: candidate, context: "record_ref_v48", query: "")
         XCTAssertEqual(content.category, .neutral)
         XCTAssertEqual(content.primaryText, "Ninja Sushi")
+    }
+
+    func testPreE65a72dStringGroupDecoderReadsNewBobRecordContexts() throws {
+        struct PreE65a72dCandidate: Decodable {
+            let replacement: String
+            let title: String?
+            let group: String?
+            let kind: String?
+
+            init(from decoder: Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                replacement = try container.decode(String.self, forKey: .replacement)
+                title = try container.decodeIfPresent(String.self, forKey: .title)
+                group = try container.decodeIfPresent(String.self, forKey: .group)
+                kind = try container.decodeIfPresent(String.self, forKey: .kind)
+            }
+
+            private enum CodingKeys: String, CodingKey {
+                case replacement, title, group, kind
+            }
+        }
+        struct PreE65a72dResponse: Decodable {
+            let context: String
+            let candidates: [PreE65a72dCandidate]
+        }
+        func decode(_ name: String) throws -> PreE65a72dResponse {
+            let fixtures = URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent("Fixtures", isDirectory: true)
+            let data = try Data(contentsOf: fixtures.appendingPathComponent(name))
+            return try JSONDecoder().decode(PreE65a72dResponse.self, from: data)
+        }
+
+        let recordRef = try decode("record-complete-record-ref-exact.json")
+        XCTAssertEqual(recordRef.context, "record_ref")
+        XCTAssertEqual(recordRef.candidates.first?.group, "Liked")
+        XCTAssertEqual(recordRef.candidates.first?.title, "Ninja Sushi")
+        XCTAssertEqual(recordRef.candidates.first?.replacement, "+ninja_sushi")
+
+        let tag = try decode("record-complete-record-tag.json")
+        XCTAssertEqual(tag.context, "record_tag")
+        XCTAssertEqual(tag.candidates.first?.title, "Hidden note")
+        XCTAssertEqual(tag.candidates.first?.replacement, "#hide")
+
+        let section = try decode("record-complete-record-section.json")
+        XCTAssertEqual(section.context, "record_section")
+        XCTAssertEqual(section.candidates.first?.title, "Evidence")
+        XCTAssertFalse(section.candidates.isEmpty)
     }
 
     func testRecordTagRowIsAHideUtility() throws {
@@ -193,7 +242,7 @@ final class CompletionRowContentTests: XCTestCase {
         let content = completionRowContent(for: hide, context: "record_tag", query: "hi")
         XCTAssertEqual(content.category, .directive)
         XCTAssertEqual(content.contextLabel, "Record tag")
-        XCTAssertEqual(content.primaryText, "#hide")
+        XCTAssertEqual(content.primaryText, "Hidden note")
         XCTAssertEqual(content.accessibilityHint, "Hides this note and its nested bullets.")
     }
 
@@ -212,11 +261,12 @@ final class CompletionRowContentTests: XCTestCase {
         XCTAssertEqual(newContent.category, .priority)
         XCTAssertEqual(newContent.badges, ["New section"])
 
-        let hideResponse = try decodeCompletionFixture("record-complete-record-tag.json")
+        let hideResponse = try decodeCompletionFixture("record-complete-record-section-hide.json")
         let hide = try XCTUnwrap(hideResponse.candidates.first)
         let hideContent = completionRowContent(for: hide, context: "record_section", query: "hi")
         XCTAssertEqual(hideContent.category, .directive)
         XCTAssertEqual(hideContent.contextLabel, "Record tag")
+        XCTAssertEqual(hideContent.primaryText, "#hide")
         XCTAssertEqual(hideContent.accessibilityHint, "Hides this note and its nested bullets.")
     }
 

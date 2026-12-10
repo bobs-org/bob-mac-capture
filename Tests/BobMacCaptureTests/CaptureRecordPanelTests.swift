@@ -774,55 +774,122 @@ final class CaptureRecordPanelTests: XCTestCase {
         XCTAssertNotEqual(accepting.plainDraft, incompleteDraft)
     }
 
-    func testRecordRefTabAcceptanceAndExactStemReturnSubmitOnce() async {
+    func testRecordRefTabAcceptanceAndExactStemReturnSubmitOnce() async throws {
         let plusDraft = "@eat/nagi\n- note +"
         let linkedDraft = "@eat/nagi\n- note +ninja_sushi"
-        for acceptsCandidate in [true, false] {
-            let logURL = recordURL()
-            let model = makeModel(
-                parseFixture: acceptsCandidate
-                    ? "record-parse-record-ref-empty.json"
-                    : "record-parse-record-ref.json",
-                completionFixture: "record-complete-record-ref.json",
-                draft: acceptsCandidate ? plusDraft : linkedDraft,
-                recordPath: logURL
-            )
+        let returnKey = keyEvent(keyCode: 36, characters: "\r")
+        let tabKey = keyEvent(keyCode: 48, characters: "\t")
 
-            if acceptsCandidate {
-                await waitUntil {
-                    model.recordShowsGenericCompletionFallback
-                        && model.completionResponse?.context == "record_ref"
-                }
-                XCTAssertEqual(model.recordCompletionSurface, .recordRefList)
-                XCTAssertTrue(model.recordCompletionSurface.tabAcceptsVisibleList)
-                XCTAssertNil(model.selectedCompletionIndex)
-                model.recordTab()
-                await waitUntil {
-                    model.plainDraft == linkedDraft
-                        && model.latestParse?.input == linkedDraft
-                }
-                // Bob does not offer a completed +stem again. Tab accepts the
-                // visible row, then Return submits the now-complete draft.
-                XCTAssertNil(model.completionResponse)
-            } else {
-                await waitUntil {
-                    model.latestParse?.input == linkedDraft
-                        && model.latestCompletionContextForTesting == "record_ref"
-                        && model.completionResponse == nil
-                }
-                XCTAssertEqual(model.recordCompletionSurface, .none)
-                XCTAssertFalse(model.recordCompletionListVisible)
-            }
-
-            XCTAssertEqual(model.plainDraft, linkedDraft)
-            XCTAssertNil(model.selectedCompletionIndex)
-            XCTAssertTrue(mutationCaptureCalls(in: recordLog(logURL)).isEmpty)
-
-            model.recordReturn()
-            await waitUntil { model.lastSuccess != nil }
-            XCTAssertEqual(mutationCaptureCalls(in: recordLog(logURL)).count, 1)
-            XCTAssertEqual(model.plainDraft, "")
+        let exactURL = recordURL()
+        let exact = makeModel(
+            parseFixture: "record-parse-record-ref.json",
+            completionFixture: "record-complete-record-ref-exact.json",
+            draft: linkedDraft,
+            recordPath: exactURL
+        )
+        await waitUntil {
+            exact.recordShowsGenericCompletionFallback
+                && exact.completionResponse?.context == "record_ref"
+                && exact.completionResponse?.candidates.count == 1
         }
+        XCTAssertEqual(exact.recordCompletionSurface, .recordRefList)
+        XCTAssertNil(exact.selectedCompletionIndex)
+        XCTAssertTrue(mutationCaptureCalls(in: recordLog(exactURL)).isEmpty)
+        let exactController = CapturePanelController(model: exact)
+        XCTAssertEqual(
+            CaptureKeyCommandRouter().command(
+                for: returnKey,
+                context: recordRoutingContext(exact)
+            ),
+            .recordReturn(openAfterCapture: false)
+        )
+        XCTAssertNil(exactController.routeKeyDown(returnKey))
+        await waitUntil { exact.lastSuccess != nil }
+        XCTAssertEqual(mutationCaptureCalls(in: recordLog(exactURL)).count, 1)
+        XCTAssertEqual(exact.plainDraft, "")
+
+        let plusURL = recordURL()
+        let plus = makeModel(
+            parseFixture: "record-parse-record-ref-empty.json",
+            completionFixture: "record-complete-record-ref.json",
+            draft: plusDraft,
+            recordPath: plusURL
+        )
+        await waitUntil {
+            plus.recordShowsGenericCompletionFallback
+                && plus.completionResponse?.context == "record_ref"
+        }
+        XCTAssertEqual(plus.recordCompletionSurface, .recordRefList)
+        XCTAssertTrue(plus.recordCompletionSurface.tabAcceptsVisibleList)
+        XCTAssertNil(plus.selectedCompletionIndex)
+        let ninjaIndex = try XCTUnwrap(
+            plus.completionResponse?.candidates.firstIndex(where: { $0.stem == "ninja_sushi" })
+        )
+        plus.selectedCompletionIndex = ninjaIndex
+        XCTAssertEqual(
+            CaptureKeyCommandRouter().command(
+                for: tabKey,
+                context: recordRoutingContext(plus)
+            ),
+            .recordTab
+        )
+        let plusController = CapturePanelController(model: plus)
+        XCTAssertNil(plusController.routeKeyDown(tabKey))
+        await waitUntil {
+            plus.plainDraft == linkedDraft && plus.latestParse?.input == linkedDraft
+        }
+        XCTAssertTrue(mutationCaptureCalls(in: recordLog(plusURL)).isEmpty)
+        XCTAssertNil(plus.selectedCompletionIndex)
+        XCTAssertEqual(
+            CaptureKeyCommandRouter().command(
+                for: returnKey,
+                context: recordRoutingContext(plus)
+            ),
+            .recordReturn(openAfterCapture: false)
+        )
+        XCTAssertNil(plusController.routeKeyDown(returnKey))
+        await waitUntil { plus.lastSuccess != nil }
+        XCTAssertEqual(mutationCaptureCalls(in: recordLog(plusURL)).count, 1)
+
+        let acceptURL = recordURL()
+        let accepting = makeModel(
+            parseFixture: "record-parse-record-ref-empty.json",
+            completionFixture: "record-complete-record-ref.json",
+            draft: plusDraft,
+            recordPath: acceptURL
+        )
+        await waitUntil {
+            accepting.recordShowsGenericCompletionFallback
+                && accepting.completionResponse?.context == "record_ref"
+        }
+        let acceptIndex = try XCTUnwrap(
+            accepting.completionResponse?.candidates.firstIndex(where: { $0.stem == "ninja_sushi" })
+        )
+        accepting.selectedCompletionIndex = acceptIndex
+        let acceptController = CapturePanelController(model: accepting)
+        XCTAssertEqual(
+            CaptureKeyCommandRouter().command(
+                for: returnKey,
+                context: recordRoutingContext(accepting)
+            ),
+            .acceptCompletion
+        )
+        XCTAssertNil(acceptController.routeKeyDown(returnKey))
+        XCTAssertEqual(accepting.plainDraft, linkedDraft)
+        XCTAssertNil(accepting.lastSuccess)
+        XCTAssertTrue(mutationCaptureCalls(in: recordLog(acceptURL)).isEmpty)
+    }
+
+    private func recordRoutingContext(_ model: CapturePanelModel) -> CaptureKeyRoutingContext {
+        CaptureKeyRoutingContext(
+            completionVisible: model.completionVisible,
+            recordCardActive: model.recordCardActive,
+            recordAssistAvailable: model.recordAssistAvailable,
+            recordCompletionListVisible: model.recordCompletionListVisible,
+            recordEditorListVisible: model.recordEditorListVisible,
+            recordShowsGenericCompletionFallback: model.recordShowsGenericCompletionFallback,
+            completionHasSelection: model.selectedCompletionIndex != nil
+        )
     }
 
     func testCurrentValueNamedEditKeepsTypedSpellingWithoutSubmitting() async {

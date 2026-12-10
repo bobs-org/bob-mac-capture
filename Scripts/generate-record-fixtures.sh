@@ -22,9 +22,10 @@
 #       status: required choices {to_watch, watched}
 #       genre: required suggest
 #   vault:
-#     eat/nagi.md (Ramen, Clark), eat/ramen_ya.md (Ramen, Westfield),
-#       eat/cafe_moo.md (Unicode title "Café Møø"), plus five more
-#       restaurants with unique categories so value lists exceed six rows
+#     eat/nagi.md (Ramen, Clark, ## Evidence heading), eat/ramen_ya.md
+#       (Ramen, Westfield), eat/cafe_moo.md (Unicode title "Café Møø"),
+#       eat/ninja_sushi.md (Sushi, Westfield), plus five more restaurants
+#       with unique categories so value lists exceed six rows
 #     podcasts/techmeme.md, mac_inbox.md, dev.md (area for mixed items,
 #       with one ID-bearing and one ID-less task for Task Wikilink picks)
 #     movies album only (no committed movie notes; cached tests inject the
@@ -245,6 +246,8 @@ location: "Clark"
 ---
 # Nagi
 
+## Evidence
+
 ## Notes
 MD
 cat > "$vault/eat/ramen_ya.md" <<'MD'
@@ -335,6 +338,19 @@ category: "Sushi"
 location: "Westfield"
 ---
 # Sushi Den
+
+## Notes
+MD
+cat > "$vault/eat/ninja_sushi.md" <<'MD'
+---
+parent: "[[eat]]"
+type: "[[restaurant]]"
+title: "Ninja Sushi"
+status: liked
+category: "Sushi"
+location: "Westfield"
+---
+# Ninja Sushi
 
 ## Notes
 MD
@@ -593,6 +609,46 @@ run_complete "@movies/ " "$(cursor_of "@movies/ ")" record-complete-movie-empty-
 run_complete "Blaze @eat/" "$(cursor_of "Blaze @eat/")" record-complete-blaze-next-missing-first.json -n
 run_rewrite "@eat/" 5 capture-rewrite-eat-bare.json
 
+# Record-note +stem, #tag, and H2 section completion, plus the comma
+# rewrite that arms record_ref restore. Exact +stem keeps the row with
+# initial_selection none so Return can submit. Parent-task comma stays
+# on a task draft so the Mac can prove restore does not leak.
+RECORD_REF_PLUS="@eat/nagi
+- note +"
+RECORD_REF_EXACT="@eat/nagi
+- note +ninja_sushi"
+RECORD_REF_EMPTY="@eat/nagi
+- note +zzzz"
+RECORD_TAG="@eat/nagi
+- note #hi"
+RECORD_SECTION="@eat/nagi
+- #Evi"
+RECORD_COMMA="@eat/nagi
+- note ,"
+run_complete "$RECORD_REF_PLUS" "$(cursor_of "$RECORD_REF_PLUS")" \
+  record-complete-record-ref.json
+run_complete "$RECORD_REF_EXACT" "$(cursor_of "$RECORD_REF_EXACT")" \
+  record-complete-record-ref-exact.json
+run_complete "$RECORD_REF_EMPTY" "$(cursor_of "$RECORD_REF_EMPTY")" \
+  record-complete-record-ref-empty.json
+run_complete "$RECORD_TAG" "$(cursor_of "$RECORD_TAG")" \
+  record-complete-record-tag.json
+run_complete "$RECORD_SECTION" "$(cursor_of "$RECORD_SECTION")" \
+  record-complete-record-section.json
+run_rewrite "$RECORD_COMMA" "$(cursor_of "$RECORD_COMMA")" \
+  capture-rewrite-record-ref-comma.json
+run_rewrite "@cash," "$(cursor_of "@cash,")" \
+  capture-rewrite-parent-task-comma.json
+run_parse "$RECORD_REF_EXACT" record-parse-record-ref.json
+run_parse "$RECORD_REF_PLUS" record-parse-record-ref-empty.json
+run_capture_dry "$RECORD_REF_EXACT" record-capture-record-ref-links.json
+run_rewrite "$RECORD_REF_PLUS" "$(cursor_of "$RECORD_REF_PLUS")" \
+  capture-rewrite-alias-tip-record-ref.json
+RECORD_SECTION_HIDE="@eat/nagi
+- #hi"
+run_complete "$RECORD_SECTION_HIDE" "$(cursor_of "$RECORD_SECTION_HIDE")" \
+  record-complete-record-section-hide.json
+
 # Editor assists on create and update records. Keep each response truthful
 # at its exact draft/caret, including the next keystroke and accepted note.
 for action in create update; do
@@ -677,10 +733,11 @@ Generated from a real Bob; never hand-edit the JSON.
   companions default [[kelly]]; eat also has described flat and depth-two choices,
   one deliberately undescribed field, one mixed described/undescribed choice field,
   bounded number and non-suggest text fields, and no config records: block
-- vault: eat.md + podcasts.md + movies.md album notes, eat/nagi.md, eat/ramen_ya.md, eat/cafe_moo.md,
-  eat/pizza_roma.md, eat/taco_luna.md, eat/thai_orchid.md, eat/burger_joint.md,
-  eat/sushi_den.md, podcasts/techmeme.md; dev.md has ID-bearing Plan dinner
-  and ID-less Book a table tasks
+- vault: eat.md + podcasts.md + movies.md album notes, eat/nagi.md (with ## Evidence),
+  eat/ramen_ya.md, eat/cafe_moo.md, eat/pizza_roma.md, eat/taco_luna.md,
+  eat/thai_orchid.md, eat/burger_joint.md, eat/sushi_den.md, eat/ninja_sushi.md,
+  podcasts/techmeme.md; dev.md has ID-bearing Plan dinner and ID-less Book a
+  table tasks
 - clock: $NOW, TZ=UTC0, isolated XDG dirs, scratch vault only
 - command shapes: capture-parse (including field/value caret drafts,
   the choice-field caret,
@@ -699,7 +756,15 @@ Generated from a real Bob; never hand-edit the JSON.
   and Blaze next-missing); create/update note bullets with [[d, [[de,
   accepted [[dev]], and (( (with --all-tasks for Task Wikilink rows),
   capture-rewrite (title-less @eat/ stays
-  literal),
+  literal; record-note comma on @eat/nagi note text is record_ref;
+  @cash, stays parent_task),
+  capture-complete record_ref (+, exact +ninja_sushi with
+  initial_selection none, empty +zzzz), record_tag (- note #hi),
+  record_section (- #Evi against the Evidence heading; - #hi hide
+  utility in section context), capture-rewrite of the plus draft for
+  the record_ref sigil_alias_tip phrase,
+  capture-parse of the exact +ninja_sushi draft,
+  capture --dry-run of that draft (links_copy),
   capture --dry-run (restaurant with choice glyphs, aliased link,
   Unicode/quotes/colons, nested notes; podcast with no notes; two
   records; mixed task/record; missing, invalid, bare-album, and Blaze
