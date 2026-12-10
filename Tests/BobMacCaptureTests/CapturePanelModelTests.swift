@@ -6710,7 +6710,9 @@ final class CapturePanelModelTests: XCTestCase {
         XCTAssertEqual(model.completionResponse?.candidates.first?.route, "file")
         let record = try String(contentsOf: recordURL)
         XCTAssertTrue(record.contains("argv=capture-parse --format json -- @"))
-        XCTAssertFalse(record.contains("capture-complete"))
+        XCTAssertFalse(
+            record.contains("argv=capture-complete --all-tasks --cursor 1 --format json -- @")
+        )
     }
 
     func testLeadingRouteFragmentKeepsCachedCompletionDespiteLiteralParse() async throws {

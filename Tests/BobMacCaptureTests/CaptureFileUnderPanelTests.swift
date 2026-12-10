@@ -330,6 +330,8 @@ final class CaptureFileUnderPanelTests: XCTestCase {
 
     func testHeldRefParentRefusalOpensPickerWithoutPrematureWrite() async throws {
         let draft = "https://example.com/essay"
+        let recordURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
         let refusal = parentRequiredRefusal(
             error: "example.com/essay would become a reference, which needs a home",
             items: [
@@ -341,12 +343,19 @@ final class CaptureFileUnderPanelTests: XCTestCase {
                 "FAKE_BOB_CAPTURE_DRY_RUN_STDOUT": refusal,
                 "FAKE_BOB_CAPTURE_DRY_RUN_EXIT": "2",
                 "FAKE_BOB_CAPTURE_DRY_RUN_DELAY_SECONDS": "2",
+                "FAKE_BOB_RECORD_PATH": recordURL.path,
             ]
         )
         model.plainDraft = draft
         model.editorTextDidChange(cursorUTF8Offset: draft.utf8.count)
-        // Return while the dry run is held: no premature write, no draft loss.
         model.installCompatibleCaptureGrammarForTests()
+        try await waitUntil(timeout: 5) {
+            let record = (try? String(contentsOf: recordURL)) ?? ""
+            return record.contains(
+                "argv=capture --dry-run --no-clip --format json -- \(draft)"
+            )
+        }
+        // Return while the delayed dry run is held: no premature write, no draft loss.
         model.submit(openAfterCapture: false)
         XCTAssertEqual(model.plainDraft, draft)
         XCTAssertFalse(model.plainDraft.isEmpty)
@@ -358,14 +367,23 @@ final class CaptureFileUnderPanelTests: XCTestCase {
 
     func testHeldQueuedDefaultOpensPickerWithoutPrematureWrite() async throws {
         let draft = "https://example.com/post"
+        let recordURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
         let model = try fileUnderModel(
             extraEnvironment: [
                 "FAKE_BOB_CAPTURE_DRY_RUN_DELAY_SECONDS": "2",
+                "FAKE_BOB_RECORD_PATH": recordURL.path,
             ]
         )
         model.plainDraft = draft
         model.editorTextDidChange(cursorUTF8Offset: draft.utf8.count)
         model.installCompatibleCaptureGrammarForTests()
+        try await waitUntil(timeout: 5) {
+            let record = (try? String(contentsOf: recordURL)) ?? ""
+            return record.contains(
+                "argv=capture --dry-run --no-clip --format json -- \(draft)"
+            )
+        }
         model.submit(openAfterCapture: false)
         XCTAssertEqual(model.plainDraft, draft)
         try await waitUntil(timeout: 10) { model.refParentPickerVisible }

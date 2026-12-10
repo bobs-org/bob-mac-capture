@@ -3220,7 +3220,8 @@ PY
         exit 0
       fi
     fi
-    if [[ -n "${FAKE_BOB_CAPTURE_COMPLETE_FIXTURE:-}" ]]; then
+    if [[ -n "${FAKE_BOB_CAPTURE_COMPLETE_FIXTURE:-}" \
+       && !( "${FAKE_BOB_RECORD_ASSIST:-}" == "1" && "${next_missing}" == "true" ) ]]; then
       if [[ "${FAKE_BOB_CAPTURE_COMPLETE_FIXTURE}" == "record-complete-record-ref.json" \
          && "${draft}" == $'@eat/nagi\n- note +ninja_sushi' ]]; then
         cat "${fixtures_dir}/record-complete-record-ref-exact.json"

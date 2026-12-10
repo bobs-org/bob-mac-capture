@@ -788,14 +788,13 @@ final class CaptureRecordPanelTests: XCTestCase {
                 recordPath: logURL
             )
 
-            await waitUntil {
-                model.recordShowsGenericCompletionFallback
-                    && model.completionResponse?.context == "record_ref"
-            }
-            XCTAssertEqual(model.recordCompletionSurface, .recordRefList)
-            XCTAssertTrue(model.recordCompletionSurface.tabAcceptsVisibleList)
-
             if acceptsCandidate {
+                await waitUntil {
+                    model.recordShowsGenericCompletionFallback
+                        && model.completionResponse?.context == "record_ref"
+                }
+                XCTAssertEqual(model.recordCompletionSurface, .recordRefList)
+                XCTAssertTrue(model.recordCompletionSurface.tabAcceptsVisibleList)
                 XCTAssertNil(model.selectedCompletionIndex)
                 model.recordTab()
                 await waitUntil {
@@ -805,6 +804,14 @@ final class CaptureRecordPanelTests: XCTestCase {
                 // Bob does not offer a completed +stem again. Tab accepts the
                 // visible row, then Return submits the now-complete draft.
                 XCTAssertNil(model.completionResponse)
+            } else {
+                await waitUntil {
+                    model.latestParse?.input == linkedDraft
+                        && model.latestCompletionContext == "record_ref"
+                        && model.completionResponse == nil
+                }
+                XCTAssertEqual(model.recordCompletionSurface, .none)
+                XCTAssertFalse(model.recordCompletionListVisible)
             }
 
             XCTAssertEqual(model.plainDraft, linkedDraft)
