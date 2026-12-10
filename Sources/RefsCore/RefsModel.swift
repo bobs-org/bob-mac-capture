@@ -313,6 +313,10 @@ public struct RefItem: Identifiable, Equatable, Sendable {
     public let arxivID: String?
     public let doi: String?
     public let isAgentReport: Bool
+    /// The additive book rollup behind a `books` reference, nil for
+    /// non-books and older bob output. Queue rendering only; the panel
+    /// never enumerates chapters as queue items.
+    public let book: RefBookSummary?
 
     public init(
         id: String,
@@ -345,7 +349,8 @@ public struct RefItem: Identifiable, Equatable, Sendable {
         urls: [String] = [],
         arxivID: String? = nil,
         doi: String? = nil,
-        isAgentReport: Bool = false
+        isAgentReport: Bool = false,
+        book: RefBookSummary? = nil
     ) {
         self.id = id
         self.link = link
@@ -379,6 +384,7 @@ public struct RefItem: Identifiable, Equatable, Sendable {
         self.arxivID = arxivID
         self.doi = doi
         self.isAgentReport = isAgentReport
+        self.book = book
     }
 }
 
@@ -454,7 +460,8 @@ extension RefItem {
             urls: record.urls,
             arxivID: record.arxiv,
             doi: record.doi,
-            isAgentReport: record.origin == "agent-report"
+            isAgentReport: record.origin == "agent-report",
+            book: record.book
         )
     }
 
@@ -594,7 +601,8 @@ public enum RefsCatalog {
                     urls: item.urls,
                     arxivID: item.arxivID,
                     doi: item.doi,
-                    isAgentReport: item.isAgentReport
+                    isAgentReport: item.isAgentReport,
+                    book: item.book
                 )
             }
             .sorted { $0.id < $1.id }

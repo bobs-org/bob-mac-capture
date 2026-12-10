@@ -126,6 +126,10 @@ public struct RefRecord: Codable, Equatable, Sendable {
     public let doi: String?
     public let annotationCount: Int
     public let commentCount: Int
+    /// The additive book rollup behind a `books` reference, absent on
+    /// older bob output and on non-books. Invalid payloads decode as
+    /// nil so one bad rollup never drops its row.
+    public let book: RefBookSummary?
 
     public init(
         path: String,
@@ -157,7 +161,8 @@ public struct RefRecord: Codable, Equatable, Sendable {
         arxiv: String? = nil,
         doi: String? = nil,
         annotationCount: Int = 0,
-        commentCount: Int = 0
+        commentCount: Int = 0,
+        book: RefBookSummary? = nil
     ) {
         self.path = path
         self.link = link
@@ -189,6 +194,7 @@ public struct RefRecord: Codable, Equatable, Sendable {
         self.doi = doi
         self.annotationCount = annotationCount
         self.commentCount = commentCount
+        self.book = book
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -219,6 +225,7 @@ public struct RefRecord: Codable, Equatable, Sendable {
         case identity
         case annotationCount = "annotation_count"
         case commentCount = "comment_count"
+        case book
     }
 
     private enum SnapshotKeys: String, CodingKey {
@@ -295,6 +302,11 @@ public struct RefRecord: Codable, Equatable, Sendable {
         doi = identity?.doi
         annotationCount = try container.decodeIfPresent(Int.self, forKey: .annotationCount) ?? 0
         commentCount = try container.decodeIfPresent(Int.self, forKey: .commentCount) ?? 0
+        do {
+            book = try container.decodeIfPresent(RefBookSummary.self, forKey: .book)
+        } catch {
+            book = nil
+        }
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -345,6 +357,7 @@ public struct RefRecord: Codable, Equatable, Sendable {
         try identity.encodeIfPresent(doi, forKey: .doi)
         try container.encode(annotationCount, forKey: .annotationCount)
         try container.encode(commentCount, forKey: .commentCount)
+        try container.encodeIfPresent(book, forKey: .book)
     }
 }
 

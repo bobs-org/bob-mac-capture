@@ -32,6 +32,9 @@ public enum RefsCaption {
         // Each part carries the highlight ranges inside its own text,
         // when it is the matched stem or secondary field.
         var parts: [(text: String, ranges: [Range<Int>])] = [(item.kind.label, [])]
+        for kicker in RefBookCaption.kickerParts(for: item.book) {
+            parts.append((kicker, []))
+        }
         switch item.kind {
         case .paper, .article, .doc, .podcast, .meeting:
             if let author = item.author, !author.isEmpty {
