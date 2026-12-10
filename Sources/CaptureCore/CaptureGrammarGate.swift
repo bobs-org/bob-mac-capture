@@ -17,4 +17,17 @@ public enum CaptureGrammarGate: Sendable {
         }
         return grammar >= minimumRevision
     }
+
+    /// Grammar 46 admits configured `@<digit>` route scopes. Bob reports
+    /// a `route_scope` span and answers its menu with `route_scope`.
+    public static let routeScopeRevision = 46
+
+    /// True when Bob's reported revision carries route scopes. The kind
+    /// header, empty state, and scoped continuations present only then.
+    public static func supportsRouteScopes(_ grammar: Int?) -> Bool {
+        guard let grammar else {
+            return false
+        }
+        return grammar >= routeScopeRevision
+    }
 }

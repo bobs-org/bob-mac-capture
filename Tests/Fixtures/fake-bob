@@ -527,6 +527,34 @@ PY
     ;;
   capture-parse)
     draft="${*: -1}"
+    if [[ -n "${FAKE_BOB_ROUTE_SCOPE:-}" ]]; then
+      # Route-scope (`@<digit>`) drafts recorded from a real Bob by
+      # Scripts/generate-route-scope-fixtures.sh. FAKE_BOB_ROUTE_SCOPE=
+      # unconfigured replays `@1` parsed without capture.route_scopes.
+      route_scope_parse=""
+      case "${draft}" in
+        "@1")
+          if [[ "${FAKE_BOB_ROUTE_SCOPE}" == "unconfigured" ]]; then
+            route_scope_parse="route-scope-parse-unconfigured.json"
+          else
+            route_scope_parse="route-scope-parse-album-bare.json"
+          fi
+          ;;
+        "@1z") route_scope_parse="route-scope-parse-album-z.json" ;;
+        "@1q") route_scope_parse="route-scope-parse-album-empty.json" ;;
+        "Title @1sa") route_scope_parse="route-scope-parse-trailing-album.json" ;;
+        "@2py") route_scope_parse="route-scope-parse-notebook-py.json" ;;
+        "@3s") route_scope_parse="route-scope-parse-prose-s.json" ;;
+        "@sase_blog_zettel/") route_scope_parse="route-scope-parse-album-accepted.json" ;;
+        "Title @sase_blog_zettel/")
+          route_scope_parse="route-scope-parse-trailing-album-accepted.json" ;;
+        "@sase_blog_contents#") route_scope_parse="route-scope-parse-prose-accepted.json" ;;
+      esac
+      if [[ -n "${route_scope_parse}" ]]; then
+        cat "${fixtures_dir}/${route_scope_parse}" | inject_parse_grammar
+        exit 0
+      fi
+    fi
     if [[ "${FAKE_BOB_TYPE_EXPANSION:-}" == "1" ]]; then
       # Unique-prefix auto_apply drafts recorded from a real Bob by
       # Scripts/generate-task-type-fixtures.sh.
@@ -3104,6 +3132,29 @@ JSON
     if [[ "${closed_tasks}" == "true" && -n "${FAKE_BOB_CLOSED_TASKS_FIXTURE:-}" ]]; then
       sed "s/\"cursor\":[0-9][0-9]*/\"cursor\":${cursor}/" "${fixtures_dir}/${FAKE_BOB_CLOSED_TASKS_FIXTURE}"
       exit 0
+    fi
+    if [[ "${FAKE_BOB_ROUTE_SCOPE:-}" == "1" ]]; then
+      # Scoped `@<digit>` menus and the drafts their accepted rows continue
+      # into, from Scripts/generate-route-scope-fixtures.sh.
+      route_scope_complete=""
+      case "${draft}" in
+        "@1") route_scope_complete="route-scope-complete-album-bare.json" ;;
+        "@1z") route_scope_complete="route-scope-complete-album-z.json" ;;
+        "@1q") route_scope_complete="route-scope-complete-album-empty.json" ;;
+        "Title @1sa") route_scope_complete="route-scope-complete-trailing-album.json" ;;
+        "@2py") route_scope_complete="route-scope-complete-notebook-py.json" ;;
+        "@3s") route_scope_complete="route-scope-complete-prose-s.json" ;;
+        "@sase_blog_zettel/")
+          route_scope_complete="route-scope-complete-album-accepted.json" ;;
+        "Title @sase_blog_zettel/")
+          route_scope_complete="route-scope-complete-trailing-album-accepted.json" ;;
+        "@sase_blog_contents#")
+          route_scope_complete="route-scope-complete-prose-accepted.json" ;;
+      esac
+      if [[ -n "${route_scope_complete}" ]]; then
+        cat "${fixtures_dir}/${route_scope_complete}"
+        exit 0
+      fi
     fi
     if [[ "${FAKE_BOB_TYPE_EXPANSION:-}" == "1" ]]; then
       type_expansion_complete=""

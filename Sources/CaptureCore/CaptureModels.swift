@@ -10448,6 +10448,10 @@ public struct CaptureCompletionResponse: Codable, Equatable, Sendable {
     /// Additive count of closed/archive rows omitted by `--open-first`.
     /// Older Bob and non-open-first contexts omit it.
     public let omittedClosedTasks: Int?
+    /// Additive `@<digit>` route-scope header on a `route` response (grammar
+    /// 46). Older Bob and unscoped menus omit it; malformed metadata decodes
+    /// as nil so the plain route list still opens.
+    public let routeScope: CaptureCompletionRouteScope?
 
     /// Whether Bob asked for this menu to open with no selected row. Any other value,
     /// including a future one this client does not know, keeps the default selection.
@@ -10488,7 +10492,8 @@ public struct CaptureCompletionResponse: Codable, Equatable, Sendable {
             projectTaskMove: projectTaskMove,
             record: record,
             noteGoto: noteGoto,
-            omittedClosedTasks: pool.omittedClosedTasks
+            omittedClosedTasks: pool.omittedClosedTasks,
+            routeScope: routeScope
         )
     }
 
@@ -10527,7 +10532,8 @@ public struct CaptureCompletionResponse: Codable, Equatable, Sendable {
             projectTaskMove: projectTaskMove,
             record: record,
             noteGoto: noteGoto,
-            omittedClosedTasks: omittedClosedTasks
+            omittedClosedTasks: omittedClosedTasks,
+            routeScope: routeScope
         )
     }
 
@@ -10560,7 +10566,8 @@ public struct CaptureCompletionResponse: Codable, Equatable, Sendable {
         projectTaskMove: CaptureProjectTaskMoveHeader? = nil,
         record: CaptureRecordCompletionMeta? = nil,
         noteGoto: CaptureCompletionNoteGoto? = nil,
-        omittedClosedTasks: Int? = nil
+        omittedClosedTasks: Int? = nil,
+        routeScope: CaptureCompletionRouteScope? = nil
     ) {
         self.ok = ok
         self.schemaVersion = schemaVersion
@@ -10591,6 +10598,7 @@ public struct CaptureCompletionResponse: Codable, Equatable, Sendable {
         self.record = record
         self.noteGoto = noteGoto
         self.omittedClosedTasks = omittedClosedTasks
+        self.routeScope = routeScope
     }
 
     public init(from decoder: Decoder) throws {
@@ -10649,6 +10657,11 @@ public struct CaptureCompletionResponse: Codable, Equatable, Sendable {
             ?? nil
         noteGoto = try container.decodeIfPresent(CaptureCompletionNoteGoto.self, forKey: .noteGoto)
         omittedClosedTasks = (try? container.decodeIfPresent(Int.self, forKey: .omittedClosedTasks)) ?? nil
+        routeScope =
+            (try? container.decodeIfPresent(
+                CaptureCompletionRouteScope.self,
+                forKey: .routeScope
+            )) ?? nil
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -10681,8 +10694,38 @@ public struct CaptureCompletionResponse: Codable, Equatable, Sendable {
         case record
         case noteGoto = "note_goto"
         case omittedClosedTasks = "omitted_closed_tasks"
+        case routeScope = "route_scope"
     }
 
+}
+
+/// Bob's additive `route_scope` header for a configured `@<digit>` route
+/// menu: the typed digit, the note kind it narrows to (`album`, `notebook`,
+/// or `prose`), and Bob's display label (`Albums`, `Notebooks`, or
+/// `Prose notes`). Bob owns the kind set; an unknown kind still decodes.
+public struct CaptureCompletionRouteScope: Codable, Equatable, Sendable {
+    public let key: String
+    public let kind: String
+    public let label: String
+
+    public init(key: String, kind: String, label: String) {
+        self.key = key
+        self.kind = kind
+        self.label = label
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        key = try container.decode(String.self, forKey: .key)
+        kind = try container.decode(String.self, forKey: .kind)
+        label = (try? container.decodeIfPresent(String.self, forKey: .label)) ?? ""
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case key
+        case kind
+        case label
+    }
 }
 
 /// Bob's unique-prefix expansion for one completion response. `index` names

@@ -86,7 +86,9 @@ public func captureSemanticCategory(forSpanKind kind: String) -> CaptureSemantic
     switch kind {
     case "route", "task_block_id_route", "pomodoro_route", "sub_bullet_route",
          "global_route", "task_toggle_route",
-         "active_task_route":
+         "active_task_route",
+         // A configured `@<digit>` scope (grammar 46) still says where.
+         "route_scope":
         return .route
     case "section", "drawer", "drawer_bullet", "pomodoro_name", "task_toggle_pomodoro_name":
         // Drawer names, including first-level bullet titles, take the section
@@ -605,7 +607,16 @@ public func completionRowContent(
     switch context {
     case .route:
         category = .route
-        symbolName = candidate.kind == "notebook" ? "book.closed" : "signpost.right"
+        switch candidate.kind {
+        case "notebook":
+            symbolName = "book.closed"
+        case "prose":
+            // Bob's `@3` prose rows (grammar 46): a prose note holds
+            // sections, not tasks, so the row reads as a document.
+            symbolName = "doc.richtext"
+        default:
+            symbolName = "signpost.right"
+        }
         contextLabel = "Destination"
         if candidate.kind == "notebook" {
             let route = candidate.route ?? candidate.replacement
@@ -646,13 +657,21 @@ public func completionRowContent(
         {
             secondaryText = label
         }
-        if candidate.kind != "notebook" {
+        if candidate.kind == "prose" {
+            badges = ["Prose"]
+        } else if candidate.kind != "notebook" {
             badges = [candidate.kind, candidate.status].compactMap { $0 }.filter { !$0.isEmpty }
         }
-        accessibilityHint = candidate.kind == "notebook"
-            ? candidate.summary.map { "Sets the notebook destination. \($0)" }
+        switch candidate.kind {
+        case "notebook":
+            accessibilityHint =
+                candidate.summary.map { "Sets the notebook destination. \($0)" }
                 ?? "Sets the notebook destination."
-            : "Sets the capture destination."
+        case "prose":
+            accessibilityHint = "Sets the prose note destination, then lists its sections."
+        default:
+            accessibilityHint = "Sets the capture destination."
+        }
 
     case .section:
         category = .section

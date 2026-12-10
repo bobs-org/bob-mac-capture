@@ -1681,6 +1681,11 @@ final class CapturePanelModel: ObservableObject {
     // SwiftUI can deliver the text-change callback after a programmatic binding update.
     // Remember the accepted value so that callback cannot start completion analysis again.
     private var suppressedCompletionAcceptanceDraft: String?
+    /// The draft an accepted `@<digit>` scoped row left behind when Bob
+    /// authored a continuation (an album's `dir/`, a prose `stem#`). That
+    /// follow-up request goes to Bob at Bob's cursor; the warm route cache
+    /// must not answer it with the mixed route list.
+    private var routeScopeContinuationDraft: String?
     // The draft that produced the visible `completionResponse`, so a `+` commit can
     // locate the route text by byte range instead of trusting the view-supplied caret.
     private var completionDraftSnapshot: String?
@@ -2735,9 +2740,23 @@ final class CapturePanelModel: ObservableObject {
             && !inlinePromptVisible
             && completionResponse.map { response in
                 !response.candidates.isEmpty || Self.hasVisiblePlaceMenuHint(response)
+                    || Self.hasVisibleRouteScopeEmptyState(response)
             } == true
             && (completionResponse.map(Self.isRecordCompletion) != true
                 || recordCompletionSnapshotIsCurrent)
+    }
+
+    /// A Bob-scoped `@<digit>` menu with zero rows stays open as an empty
+    /// state under its kind header instead of silently closing.
+    private static func hasVisibleRouteScopeEmptyState(
+        _ response: CaptureCompletionResponse
+    ) -> Bool {
+        CaptureRouteScopeMenuPresentation(response: response)?.isEmpty == true
+    }
+
+    /// Kind header and empty state for the visible Bob-scoped route menu.
+    func routeScopeMenuPresentation() -> CaptureRouteScopeMenuPresentation? {
+        completionResponse.flatMap(CaptureRouteScopeMenuPresentation.init(response:))
     }
 
     private static func hasVisiblePlaceMenuHint(_ response: CaptureCompletionResponse) -> Bool {
@@ -12207,6 +12226,7 @@ final class CapturePanelModel: ObservableObject {
         let keepsRecordEdit = Self.isRecordCompletion(completion)
             && completion.record?.edit != nil
         let keepsEmptyPlaceMenu = Self.hasVisiblePlaceMenuHint(completion)
+            || Self.hasVisibleRouteScopeEmptyState(completion)
         let published = completion.candidates.isEmpty && !keepsRecordEdit && !keepsEmptyPlaceMenu
             ? nil : completion
         let oldResponse = completionResponse
@@ -18037,10 +18057,14 @@ final class CapturePanelModel: ObservableObject {
 
         retireAliasTipDisplayEligibility()
 
+        let scopedContinuation =
+            continuation != nil
+            && CaptureRouteScopeMenuPresentation(response: completionResponse) != nil
         dismissCompletion()
         if plainDraft != text {
             recordCardDismissedDraft = nil
         }
+        routeScopeContinuationDraft = scopedContinuation ? text : nil
         suppressedCompletionAcceptanceDraft = text
         setPlainDraft(
             text,
@@ -27987,6 +28011,8 @@ final class CapturePanelModel: ObservableObject {
         let completionSpanKinds = Set([
             "route",
             "record_route",
+            // A configured `@<digit>` scope asks Bob for its scoped menu.
+            "route_scope",
             "section",
             "task_block_id_route",
             "task_block_id",
@@ -28100,6 +28126,23 @@ final class CapturePanelModel: ObservableObject {
         // not on local grammar.
         if parse.spans.contains(where: { $0.kind == "global_route" && cursor >= $0.start && cursor <= $0.end }) {
             return nil
+        }
+        // A configured `@<digit>` scope (grammar 46) narrows the menu to one
+        // note kind. Bob owns that domain, its ranking, and its replacements,
+        // so the warm mixed-route cache never answers it; otherwise a bare
+        // `@1` would substring-match a route such as `sase_blog_v1_draft`.
+        if parse.spans.contains(where: {
+            $0.kind == "route_scope" && cursor >= $0.start && cursor <= $0.end
+        }) {
+            return nil
+        }
+        // An accepted scoped row's continuation (`Title @album/`) asks Bob at
+        // the cursor Bob authored, so Bob's record menu opens after `/`.
+        if let continuationDraft = routeScopeContinuationDraft {
+            if continuationDraft == draft {
+                return nil
+            }
+            routeScopeContinuationDraft = nil
         }
         // An item-leading `record_route` with the caret at its end is Bob's
         // record list (`@eat/`), not the cached album-create row. Defer to

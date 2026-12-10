@@ -207,15 +207,16 @@ The agenda UI behind the store above is described in [Idle agenda](idle-agenda.m
   `summary`. Item-start `@eat/` opens records from typed or accepted routes,
   with the caret after `/`. A bare album route refuses with
   `album_holds_no_tasks` and offers the one-key `@stem/` rewrite as a footer
-  button. In a notebook
+  button. [Route scopes](https://bobs-org.github.io/capture/#route-scopes)
+  bypass the warm cache; Bob's rows or empty state show under its kind
+  header (`Albums`). In a notebook
   `@route+` picker, `item_kind: "note"` rows use a book icon and note count, omit
   task status, and keep Bob's ID-less Add block ID flow. The reference File under
   card accepts only area and project targets and never offers inboxes.
-  A single leading `@` and its still-typing route fragment also remain
-  completion-active before the draft has enough syntax to be submitted as a routed
-  capture, so an empty editor can complete the marker-only task-toggle form
-  `@route+block-id` entirely from the keyboard. Cached route completion strips the
-  complete `@@` sigil just like Bob's server response. The authored ID side never
+  A leading `@` and its route fragment stay completion-active before the draft
+  is routable, so an empty editor completes the marker-only `@route+block-id`
+  toggle from the keyboard. Cached route completion strips `@@` as
+  Bob does. The authored ID side never
   uses the inline list: the right-hand side of `@route:` and `@route^` opens the
   Block ID Picker instead (see [Task pickers](task-pickers.md)).
   While route completion is visible, typing `+` directly after the route text accepts

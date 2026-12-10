@@ -1,0 +1,1 @@
+{"ok":true,"schema_version":1,"grammar":48,"input":"@3s","body":"","mode":"incomplete","route":null,"section":null,"block_id":null,"needs":["route"],"spans":[{"start":0,"end":3,"kind":"route_scope","title":"prose","key":"3"}],"diagnostics":[]}

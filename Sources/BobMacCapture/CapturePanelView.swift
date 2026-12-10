@@ -4257,6 +4257,12 @@ struct CompletionList: View {
                 || completion.selectedCompletionIndex == nil)
     }
 
+    /// Bob-scoped `@<digit>` route menu (grammar 46): its kind header and
+    /// empty state. Nil for every other menu.
+    private var routeScopeMenu: CaptureRouteScopeMenuPresentation? {
+        completion.completionResponse.flatMap(CaptureRouteScopeMenuPresentation.init(response:))
+    }
+
     private var scrollBody: some View {
         ScrollViewReader { proxy in
             ScrollView(.vertical) {
@@ -4333,6 +4339,24 @@ struct CompletionList: View {
                 .padding(.horizontal, 8)
                 .padding(.top, 4)
                 .accessibilityAddTraits(.isHeader)
+        } else if let scope = routeScopeMenu {
+            // Bob's scope label ("Albums") names the narrowed route menu.
+            Text(scope.title)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .textCase(.uppercase)
+                .padding(.horizontal, 8)
+                .padding(.top, 4)
+                .accessibilityAddTraits(.isHeader)
+            if let empty = scope.emptyStateText {
+                Text(empty)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityLabel(empty)
+            }
         }
         // Ready-to-use / Needs-block-ID grouping is specific to the `task`
         // context. The `task_type` and place menus paint their own rows.
@@ -4379,6 +4403,9 @@ struct CompletionList: View {
             if let selected = model.selectedCompletion {
                 return selected.summary ?? CaptureCompletionMenu.unselectedFooterHint
             }
+            if routeScopeMenu?.isEmpty == true {
+                return CaptureRouteScopeMenuPresentation.emptyStateFooterHint
+            }
             return CaptureCompletionMenu.unselectedFooterHint
         }()
         return Text(text)
@@ -4396,6 +4423,8 @@ struct CompletionList: View {
             base = presentation.listAccessibilityLabel
         } else if let presentation = model.placeMenuPresentation() {
             base = presentation.listAccessibilityLabel
+        } else if let scope = routeScopeMenu {
+            base = scope.accessibilityLabel
         } else if let response = completion.completionResponse, !response.candidates.isEmpty {
             // Work Log rows carry no per-row label (the `USED BEFORE`
             // header names the list), so the list names its own noun.
