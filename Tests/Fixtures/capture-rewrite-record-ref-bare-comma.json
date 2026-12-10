@@ -1,0 +1,1 @@
+{"ok":true,"schema_version":1,"input":"@single/only\n- note ,","text":"@single/only\n- note +","changed":true,"cursor":21,"rule":"expand_sigil_alias","edits":[{"range":{"start":20,"end":21},"replacement":"+"}],"summary":"Typed + for ,","alias":{"id":"record_ref","key":",","sigil":"+"}}
