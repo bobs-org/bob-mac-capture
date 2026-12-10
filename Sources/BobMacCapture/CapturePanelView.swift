@@ -4340,23 +4340,9 @@ struct CompletionList: View {
                 .padding(.top, 4)
                 .accessibilityAddTraits(.isHeader)
         } else if let scope = routeScopeMenu {
-            // Bob's scope label ("Albums") names the narrowed route menu.
-            Text(scope.title)
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .textCase(.uppercase)
-                .padding(.horizontal, 8)
-                .padding(.top, 4)
-                .accessibilityAddTraits(.isHeader)
-            if let empty = scope.emptyStateText {
-                Text(empty)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityLabel(empty)
-            }
+            // Bob's scope label ("Albums") names the narrowed route menu;
+            // a newer Bob adds its description and the digit legend.
+            CaptureRouteScopeMenuHeader(scope: scope)
         }
         // Ready-to-use / Needs-block-ID grouping is specific to the `task`
         // context. The `task_type` and place menus paint their own rows.
@@ -4547,8 +4533,10 @@ struct CompletionList: View {
     }
 }
 
+/// Internal (not private) so design tests can draw rows outside the list's
+/// `ScrollView`, whose content `ImageRenderer` leaves blank.
 @available(macOS 26.0, *)
-private struct CompletionRow: View {
+struct CompletionRow: View {
     let content: CompletionRowContent
     let selected: Bool
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
@@ -4584,6 +4572,7 @@ private struct CompletionRow: View {
                     emphasizedPrimaryText
                         .font(.system(.body, design: .monospaced))
                         .lineLimit(1)
+                        .truncationMode(content.primaryTruncatesMiddle ? .middle : .tail)
                     if !content.contextLabel.isEmpty {
                         Text(content.contextLabel)
                             .font(.caption2)
@@ -4592,7 +4581,9 @@ private struct CompletionRow: View {
                     }
                 }
 
-                if content.secondaryText != nil || !content.badges.isEmpty {
+                if content.secondaryText != nil || !content.badges.isEmpty
+                    || content.roleBadge != nil
+                {
                     HStack(spacing: 6) {
                         if let secondaryText = content.secondaryText {
                             secondaryView(secondaryText)
@@ -4600,13 +4591,28 @@ private struct CompletionRow: View {
                         ForEach(Array(content.badges.enumerated()), id: \.offset) { _, badge in
                             badgeView(badge)
                         }
+                        if let roleBadge = content.roleBadge {
+                            // Bob's task-home role, outlined like the other
+                            // marker pills and uppercased like the vault's
+                            // ROOT pill.
+                            badgeView(roleBadge, outlined: true)
+                                .textCase(.uppercase)
+                        }
                     }
                 }
                 if let detail = content.detailText, !detail.isEmpty {
-                    Text(detail)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if let limit = content.detailLineLimit {
+                        Text(detail)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(limit)
+                            .truncationMode(.tail)
+                    } else {
+                        Text(detail)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
 
@@ -4623,9 +4629,9 @@ private struct CompletionRow: View {
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 
-    private func badgeView(_ badge: String) -> some View {
-        let fill: Color = badgeFill(for: badge)
-        let stroke: Color = badgeStroke(for: badge)
+    private func badgeView(_ badge: String, outlined: Bool = false) -> some View {
+        let fill: Color = outlined ? Color.clear : badgeFill(for: badge)
+        let stroke: Color = outlined ? tint.opacity(0.55) : badgeStroke(for: badge)
         let foreground: Color = badgeForeground(for: badge)
         return Text(badge)
             .font(.caption2)

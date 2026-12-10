@@ -72,7 +72,7 @@ docs-test:
       Scripts/generate-transfer-preview-fixtures.sh Scripts/generate-merge-in-preview-fixtures.sh \
       Scripts/generate-move-choice-fixtures.sh Scripts/generate-record-fixtures.sh \
       Scripts/generate-pomodoro-past-fixtures.sh Scripts/generate-gmail-preview-fixtures.sh \
-      Scripts/generate-route-scope-fixtures.sh
+      Scripts/generate-route-scope-fixtures.sh Scripts/generate-home-scope-fixtures.sh
     python3 -B Scripts/test_docs_scripts.py
 
 # Offline script tests, including the macOS CI precommit gate.

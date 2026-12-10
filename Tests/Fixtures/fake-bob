@@ -532,6 +532,34 @@ PY
       # Scripts/generate-route-scope-fixtures.sh. FAKE_BOB_ROUTE_SCOPE=
       # unconfigured replays `@1` parsed without capture.route_scopes.
       route_scope_parse=""
+      if [[ "${FAKE_BOB_ROUTE_SCOPE}" == home* ]]; then
+        # Task-home scopes (`@4`-`@7`) from
+        # Scripts/generate-home-scope-fixtures.sh: FAKE_BOB_ROUTE_SCOPE=home
+        # (menus) or home-expand (route_scope_expand: unique).
+        case "${draft}" in
+          "@") route_scope_parse="home-scope-parse-bare-route.json" ;;
+          "@4") route_scope_parse="home-scope-parse-leaf-bare.json" ;;
+          "@5") route_scope_parse="home-scope-parse-root-bare.json" ;;
+          "@6") route_scope_parse="home-scope-parse-project-bare.json" ;;
+          "@7") route_scope_parse="home-scope-parse-area-bare.json" ;;
+          "@6sase") route_scope_parse="home-scope-parse-project-sase.json" ;;
+          "@4m") route_scope_parse="home-scope-parse-leaf-m.json" ;;
+          "@4mo") route_scope_parse="home-scope-parse-leaf-mo.json" ;;
+          "@4mon") route_scope_parse="home-scope-parse-leaf-mon.json" ;;
+          "@4post") route_scope_parse="home-scope-parse-leaf-post.json" ;;
+          "@4job") route_scope_parse="home-scope-parse-leaf-job.json" ;;
+          "@4xyz") route_scope_parse="home-scope-parse-leaf-empty.json" ;;
+          "@5xyz") route_scope_parse="home-scope-parse-root-empty.json" ;;
+          "@7xyz") route_scope_parse="home-scope-parse-area-empty.json" ;;
+          "@7c") route_scope_parse="home-scope-parse-area-c.json" ;;
+          "@sase_monitor") route_scope_parse="home-scope-parse-sase-monitor.json" ;;
+          "@sase_blog_post-2027") route_scope_parse="home-scope-parse-sase-blog-post.json" ;;
+          "@job_email_recruiters")
+            route_scope_parse="home-scope-parse-job-email-recruiters.json" ;;
+          "@cash") route_scope_parse="home-scope-parse-cash.json" ;;
+        esac
+      fi
+      if [[ -z "${route_scope_parse}" ]]; then
       case "${draft}" in
         "@1")
           if [[ "${FAKE_BOB_ROUTE_SCOPE}" == "unconfigured" ]]; then
@@ -559,6 +587,7 @@ PY
         "@3sa") route_scope_parse="route-scope-parse-prose-sa.json" ;;
         "@python") route_scope_parse="route-scope-parse-notebook-accepted.json" ;;
       esac
+      fi
       if [[ -n "${route_scope_parse}" ]]; then
         cat "${fixtures_dir}/${route_scope_parse}" | inject_parse_grammar
         exit 0
@@ -3141,6 +3170,49 @@ JSON
     if [[ "${closed_tasks}" == "true" && -n "${FAKE_BOB_CLOSED_TASKS_FIXTURE:-}" ]]; then
       sed "s/\"cursor\":[0-9][0-9]*/\"cursor\":${cursor}/" "${fixtures_dir}/${FAKE_BOB_CLOSED_TASKS_FIXTURE}"
       exit 0
+    fi
+    if [[ "${FAKE_BOB_ROUTE_SCOPE:-}" == home* ]]; then
+      # Task-home scopes (`@4`-`@7`) from Scripts/generate-home-scope-fixtures.sh.
+      # `home` replays the menus; `home-expand` adds route_scope_expand: unique.
+      # FAKE_BOB_ROUTE_SCOPE_SLOW_DRAFT answers that one draft
+      # FAKE_BOB_ROUTE_SCOPE_SLOW_SECONDS late, so a later key's reply
+      # lands first.
+      if [[ -n "${FAKE_BOB_ROUTE_SCOPE_SLOW_DRAFT:-}" \
+        && "${draft}" == "${FAKE_BOB_ROUTE_SCOPE_SLOW_DRAFT}" ]]; then
+        sleep "${FAKE_BOB_ROUTE_SCOPE_SLOW_SECONDS:-0.8}"
+      fi
+      home_scope_complete=""
+      if [[ "${FAKE_BOB_ROUTE_SCOPE}" == "home-expand" ]]; then
+        case "${draft}" in
+          "@") home_scope_complete="home-scope-expand-complete-bare-route.json" ;;
+          "@4") home_scope_complete="home-scope-expand-complete-leaf-bare.json" ;;
+          "@4m") home_scope_complete="home-scope-expand-complete-leaf-m.json" ;;
+          "@4mo") home_scope_complete="home-scope-expand-complete-leaf-mo.json" ;;
+          "@4mon") home_scope_complete="home-scope-expand-complete-leaf-mon.json" ;;
+          "@4post") home_scope_complete="home-scope-expand-complete-leaf-post.json" ;;
+          "@4job") home_scope_complete="home-scope-expand-complete-leaf-job.json" ;;
+          "@5d") home_scope_complete="home-scope-expand-complete-root-d.json" ;;
+          "@6g") home_scope_complete="home-scope-expand-complete-project-g.json" ;;
+          "@7") home_scope_complete="home-scope-expand-complete-area-bare.json" ;;
+          "@7c") home_scope_complete="home-scope-expand-complete-area-c.json" ;;
+        esac
+      else
+        case "${draft}" in
+          "@4") home_scope_complete="home-scope-complete-leaf-bare.json" ;;
+          "@5") home_scope_complete="home-scope-complete-root-bare.json" ;;
+          "@6") home_scope_complete="home-scope-complete-project-bare.json" ;;
+          "@7") home_scope_complete="home-scope-complete-area-bare.json" ;;
+          "@6sase") home_scope_complete="home-scope-complete-project-sase.json" ;;
+          "@4mon") home_scope_complete="home-scope-complete-leaf-mon.json" ;;
+          "@4xyz") home_scope_complete="home-scope-complete-leaf-empty.json" ;;
+          "@5xyz") home_scope_complete="home-scope-complete-root-empty.json" ;;
+          "@7xyz") home_scope_complete="home-scope-complete-area-empty.json" ;;
+        esac
+      fi
+      if [[ -n "${home_scope_complete}" ]]; then
+        cat "${fixtures_dir}/${home_scope_complete}"
+        exit 0
+      fi
     fi
     if [[ "${FAKE_BOB_ROUTE_SCOPE:-}" == "expand" ]]; then
       # The same vault with `route_scope_expand: unique`: unique rule-B

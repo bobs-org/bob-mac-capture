@@ -21338,7 +21338,8 @@ final class CapturePanelModel: ObservableObject {
             override: completionResponse?.overrideInfo,
             temporarilyHiddenThemeKey: temporarilyHiddenThemeKey,
             themeSuggestion: completionResponse?.themeSuggestion,
-            routeScoped: scope != nil
+            routeScoped: scope != nil,
+            routeScopeKind: scope?.kind
         )
     }
 

@@ -198,36 +198,35 @@ The agenda UI behind the store above is described in [Idle agenda](idle-agenda.m
 - [Route scopes](https://bobs-org.github.io/capture/#route-scope-expansion)
   expand the same way with no lead. `@1z` → `@sase_blog_zettel/▌` and `@3s`
   → `@sase_blog_contents#▌` open Bob's record or section menu, which owns
-  Tab and Return after the grace; `@2py` → `@python▌` absorbs `thon`.
+  Tab and Return after the grace; `@4mon` → `@sase_monitor▌` absorbs `itor`.
   Scoped rows lead with the stem, underlining Bob's `accelerator`.
 - Inline completion calls
   `bob capture-complete --all-tasks --cursor BYTE --format json -- <draft>`; accepted
   ordinary candidates apply the server-provided byte replacement range and
   `cursor_after` exactly, restoring a collapsed caret at that offset. Route completion
-  also covers the route side of Bob's `@route^block-id` ordinary task-with-ID marker
-  and a route-only `@@route` declaration anywhere in the draft.
-  Notebook route rows use Bob's `title`, `summary`, `owner`, and `breadcrumb`
-  for display; the route stays the insertion identity. Record route
-  rows show Bob's emoji, label, count, title, breadcrumb, and dimmed
-  `summary`. Item-start `@eat/` opens records from typed or accepted routes,
-  with the caret after `/`. A bare album route refuses with
+  also covers the route side of `@route^block-id` and `@@route` anywhere in the draft.
+  Notebook rows show Bob's `title`, `summary`, `owner`, and `breadcrumb`;
+  record rows its emoji, label, count, title, breadcrumb, and dimmed
+  `summary`. The route stays the insertion identity. Item-start `@eat/`
+  opens records from typed or accepted routes, with the caret after `/`. A bare album route refuses with
   `album_holds_no_tasks` and offers the one-key `@stem/` rewrite as a footer
   button. [Route scopes](https://bobs-org.github.io/capture/#route-scopes)
   bypass the warm cache; Bob's rows or empty state show under its kind
-  header (`Albums`). In a notebook
+  header (`Albums`), `description`, and digit `legend`. Home rows (`@4`–`@7`)
+  trade the filename for `breadcrumb`, `summary`, and `root` pill; empty
+  ones hint `broader` (`Try @6`). In a notebook
   `@route+` picker, `item_kind: "note"` rows use a book icon and note count, omit
   task status, and keep Bob's ID-less Add block ID flow. The reference File under
   card accepts only area and project targets and never offers inboxes.
   A leading `@` and its fragment stay completion-active before the draft
   is routable, so an empty editor completes the marker-only `@route+block-id`
   toggle. Cached route completion strips `@@` as
-  Bob does. The authored ID side never
-  uses the inline list: the right-hand side of `@route:` and `@route^` opens the
-  Block ID Picker instead (see [Task pickers](task-pickers.md)).
+  Bob does. The ID side of `@route:` and `@route^` opens the Block ID
+  Picker, never the inline list (see [Task pickers](task-pickers.md)).
   While route completion is visible, typing `+` directly after the route text accepts
   the selected route and keeps the `+`: an exact typed route (case-insensitive) is kept
   as typed, otherwise the selected candidate's route is spliced in, and the task picker
-  opens at once.
+  opens.
   Typing `,` after a partial route also accepts the selected route, keeps the
   comma, and asks Bob to rewrite it as the Parent Task `+` selector. An exact
   typed route leaves comma to Bob. A complete target run gets ` +` and opens

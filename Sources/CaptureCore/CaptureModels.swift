@@ -10701,17 +10701,38 @@ public struct CaptureCompletionResponse: Codable, Equatable, Sendable {
 
 /// Bob's additive `route_scope` header for a configured `@<digit>` route
 /// menu: the typed digit, the note kind it narrows to (`album`, `notebook`,
-/// or `prose`), and Bob's display label (`Albums`, `Notebooks`, or
-/// `Prose notes`). Bob owns the kind set; an unknown kind still decodes.
+/// `prose`, or a task-home kind such as `leaf`), and Bob's display label
+/// (`Albums`, `Leaf projects`). Bob owns the kind set; an unknown kind still
+/// decodes. Newer Bob adds a one-line `description`, the `broader` digit
+/// whose domain contains this one, and the `legend` of every configured
+/// scope; older Bob omits them and malformed values decode as absent.
 public struct CaptureCompletionRouteScope: Codable, Equatable, Sendable {
     public let key: String
     public let kind: String
     public let label: String
+    /// What the scoped menu offers (`Projects that report under another
+    /// project`). Nil on older Bob.
+    public let description: String?
+    /// The configured digit whose domain strictly contains this one
+    /// (`leaf` → `6 Projects`). Nil when Bob sends none.
+    public let broader: CaptureCompletionRouteScopeLegendEntry?
+    /// Every configured scope in key order. Empty on older Bob.
+    public let legend: [CaptureCompletionRouteScopeLegendEntry]
 
-    public init(key: String, kind: String, label: String) {
+    public init(
+        key: String,
+        kind: String,
+        label: String,
+        description: String? = nil,
+        broader: CaptureCompletionRouteScopeLegendEntry? = nil,
+        legend: [CaptureCompletionRouteScopeLegendEntry] = []
+    ) {
         self.key = key
         self.kind = kind
         self.label = label
+        self.description = description
+        self.broader = broader
+        self.legend = legend
     }
 
     public init(from decoder: Decoder) throws {
@@ -10719,12 +10740,38 @@ public struct CaptureCompletionRouteScope: Codable, Equatable, Sendable {
         key = try container.decode(String.self, forKey: .key)
         kind = try container.decode(String.self, forKey: .kind)
         label = (try? container.decodeIfPresent(String.self, forKey: .label)) ?? ""
+        description = (try? container.decodeIfPresent(String.self, forKey: .description)) ?? nil
+        broader =
+            (try? container.decodeIfPresent(
+                CaptureCompletionRouteScopeLegendEntry.self,
+                forKey: .broader
+            )) ?? nil
+        legend =
+            (try? container.decodeIfPresent(
+                [CaptureCompletionRouteScopeLegendEntry].self,
+                forKey: .legend
+            )) ?? []
     }
 
     private enum CodingKeys: String, CodingKey {
         case key
         case kind
         case label
+        case description
+        case broader
+        case legend
+    }
+}
+
+/// One configured route-scope digit and Bob's menu label for it, as Bob
+/// reports it in `route_scope.broader` and `route_scope.legend`.
+public struct CaptureCompletionRouteScopeLegendEntry: Codable, Equatable, Sendable {
+    public let key: String
+    public let label: String
+
+    public init(key: String, label: String) {
+        self.key = key
+        self.label = label
     }
 }
 
@@ -12068,6 +12115,9 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
     public let title: String?
     public let owner: String?
     public let breadcrumb: [String]?
+    /// Additive task-home role (`leaf` or `root`) on rows of Bob's scoped
+    /// `@<digit>` home menus. Older Bob and every other row omit it.
+    public let role: String?
     public let level: Int?
     public let taskRef: String?
     /// Absolute note path for read-only `task_goto` candidates. Older Bob
@@ -12328,6 +12378,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         title: String? = nil,
         owner: String? = nil,
         breadcrumb: [String]? = nil,
+        role: String? = nil,
         level: Int? = nil,
         taskRef: String? = nil,
         target: String? = nil,
@@ -12442,6 +12493,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         self.title = title
         self.owner = owner
         self.breadcrumb = breadcrumb
+        self.role = role
         self.level = level
         self.taskRef = taskRef
         self.target = target
@@ -12559,6 +12611,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         title = try container.decodeIfPresent(String.self, forKey: .title)
         owner = (try? container.decodeIfPresent(String.self, forKey: .owner)) ?? nil
         breadcrumb = (try? container.decodeIfPresent([String].self, forKey: .breadcrumb)) ?? nil
+        role = (try? container.decodeIfPresent(String.self, forKey: .role)) ?? nil
         level = try container.decodeIfPresent(Int.self, forKey: .level)
         taskRef = try container.decodeIfPresent(String.self, forKey: .taskRef)
         target = try container.decodeIfPresent(String.self, forKey: .target)
@@ -12705,6 +12758,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         case title
         case owner
         case breadcrumb
+        case role
         case level
         case taskRef = "ref"
         case target

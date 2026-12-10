@@ -446,6 +446,14 @@ public struct CompletionRowContent: Equatable, Sendable {
     /// Dimmed rows whose acceptance is a no-op (Bob's `disabled_reason` or
     /// a refused typed task type).
     public let isDisabled: Bool
+    /// Bob's task-home `role` shown as an outlined pill after `badges`
+    /// (a `root` project inside a scope that mixes roles). Nil otherwise.
+    public let roleBadge: String?
+    /// Scoped task-home stems keep their distinctive end when they truncate
+    /// (`sase_agent_ha…reliability`), since many share one prefix.
+    public let primaryTruncatesMiddle: Bool
+    /// Most lines `detailText` may take; nil lets it wrap.
+    public let detailLineLimit: Int?
 
     public init(
         category: CaptureSemanticCategory,
@@ -463,7 +471,10 @@ public struct CompletionRowContent: Equatable, Sendable {
         accessibilityHint: String,
         detailText: String? = nil,
         pastSegmentKind: String? = nil,
-        isDisabled: Bool = false
+        isDisabled: Bool = false,
+        roleBadge: String? = nil,
+        primaryTruncatesMiddle: Bool = false,
+        detailLineLimit: Int? = nil
     ) {
         self.category = category
         self.symbolName = symbolName
@@ -481,6 +492,9 @@ public struct CompletionRowContent: Equatable, Sendable {
         self.detailText = detailText
         self.pastSegmentKind = pastSegmentKind
         self.isDisabled = isDisabled
+        self.roleBadge = roleBadge
+        self.primaryTruncatesMiddle = primaryTruncatesMiddle
+        self.detailLineLimit = detailLineLimit
     }
 }
 
@@ -587,7 +601,11 @@ public enum PomodoroThemeSwatches {
 /// `routeScoped` marks a row of a Bob-scoped `@<digit>` route menu (grammar 46),
 /// where `query` is Bob's decoded scope query: the row leads with its stem, the
 /// only text Bob matches, and the query and `accelerator` emphasis land where
-/// they begin in that stem.
+/// they begin in that stem. `routeScopeKind` is that menu's Bob `kind`; a task
+/// home row (area, inbox, or project) shows Bob's parent `breadcrumb` in place
+/// of its filename, its `summary` as dimmed detail, and its `role` as a pill
+/// only when the role differs from the scope itself (a `root` project in
+/// `Projects`, never in `Root notes`; leaves never get one).
 public func completionRowContent(
     for candidate: CaptureCompletionCandidate,
     context rawContext: String?,
@@ -595,7 +613,8 @@ public func completionRowContent(
     override: CaptureCompleteOverride? = nil,
     temporarilyHiddenThemeKey: String? = nil,
     themeSuggestion: CaptureThemeSuggestion? = nil,
-    routeScoped: Bool = false
+    routeScoped: Bool = false,
+    routeScopeKind: String? = nil
 ) -> CompletionRowContent {
     let context = CaptureCompletionContext(rawContext: rawContext)
 
@@ -608,6 +627,10 @@ public func completionRowContent(
     let accessibilityHint: String
     var detailText: String?
     var pastSegmentKind: String?
+    var roleBadge: String?
+    var detailLineLimit: Int?
+    var primaryTruncatesMiddle = false
+    var spokenParts: [String]?
 
     switch context {
     case .route:
@@ -687,6 +710,23 @@ public func completionRowContent(
                 secondaryText = detail.isEmpty ? nil : detail.joined(separator: " · ")
                 primaryText = stem
             }
+        }
+        let home =
+            routeScoped
+            ? RouteScopeHomeRowDetail(
+                candidate: candidate, stem: primaryText, scopeKind: routeScopeKind)
+            : nil
+        if let home {
+            secondaryText = home.locationLine
+            detailText = home.summary
+            detailLineLimit = home.summary == nil ? nil : 1
+            roleBadge = home.roleBadge
+            primaryTruncatesMiddle = true
+            spokenParts = home.spokenParts(
+                contextLabel: contextLabel,
+                stem: primaryText,
+                badges: badges
+            )
         }
 
     case .section:
@@ -1508,7 +1548,9 @@ public func completionRowContent(
         matchRange = completionMatchRange(in: primaryText, query: query)
     }
     let baseAccessibilityLabel: String
-    if context == .recordRef {
+    if let spokenParts {
+        baseAccessibilityLabel = spokenParts.joined(separator: ", ")
+    } else if context == .recordRef {
         var parts = ["Link record \(primaryText)"]
         if let secondaryText, !secondaryText.isEmpty {
             parts.append(secondaryText)
@@ -1559,7 +1601,10 @@ public func completionRowContent(
             : accessibilityHint,
         detailText: detailText,
         pastSegmentKind: pastSegmentKind,
-        isDisabled: CaptureCompletionMenu.isDisabled(candidate)
+        isDisabled: CaptureCompletionMenu.isDisabled(candidate),
+        roleBadge: roleBadge,
+        primaryTruncatesMiddle: primaryTruncatesMiddle,
+        detailLineLimit: detailLineLimit
     )
 }
 
@@ -1770,6 +1815,81 @@ public func routeScopeStem(for candidate: CaptureCompletionCandidate) -> String 
         stem.removeLast()
     }
     return stem
+}
+
+/// Display detail for one task-home row (area, inbox, or project) of a
+/// Bob-scoped `@<digit>` menu. Every value is Bob's: `breadcrumb` (ancestor
+/// stems, top-level area first, the row itself excluded), the one-line
+/// `summary`, and `role`. Nil for album, notebook, and prose rows.
+struct RouteScopeHomeRowDetail {
+    static let homeRowKinds: Set<String> = ["area", "inbox", "project"]
+    static let breadcrumbSeparator = " › "
+
+    let breadcrumb: [String]
+    let label: String?
+    let stem: String
+    let summary: String?
+    let role: String?
+    let roleBadge: String?
+
+    init?(candidate: CaptureCompletionCandidate, stem: String, scopeKind: String?) {
+        guard let kind = candidate.kind, Self.homeRowKinds.contains(kind) else {
+            return nil
+        }
+        self.stem = stem
+        breadcrumb = (candidate.breadcrumb ?? [])
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        label = candidate.label
+        let summary = candidate.summary?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.summary = summary?.isEmpty == false ? summary : nil
+        let role = candidate.role?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.role = role?.isEmpty == false ? role : nil
+        // A root pill marks the long-lived homes inside a scope that mixes
+        // roles. It never restates the scope (`Root notes`), and leaves
+        // carry none.
+        if let role = self.role, role == "root", role != scopeKind {
+            roleBadge = role
+        } else {
+            roleBadge = nil
+        }
+    }
+
+    /// The quiet line under the stem: Bob's breadcrumb in place of the
+    /// filename. A top-level home has no breadcrumb; its bare `<stem>.md`
+    /// filename repeats the stem, so only a label that says more is kept.
+    var locationLine: String? {
+        if !breadcrumb.isEmpty {
+            return breadcrumb.joined(separator: Self.breadcrumbSeparator)
+        }
+        guard let label, !label.isEmpty, label != stem, label != "\(stem).md" else {
+            return nil
+        }
+        return label
+    }
+
+    /// VoiceOver reads the row's meaning: stem, where it lives, its kind and
+    /// status, its role, and Bob's summary.
+    func spokenParts(contextLabel: String, stem: String, badges: [String]) -> [String] {
+        var parts: [String] = []
+        if !contextLabel.isEmpty {
+            parts.append(contextLabel)
+        }
+        parts.append(stem)
+        if !breadcrumb.isEmpty {
+            parts.append("under " + breadcrumb.joined(separator: ", "))
+        } else if let line = locationLine {
+            parts.append(line)
+        }
+        parts.append(contentsOf: badges)
+        if let role {
+            parts.append("\(role) role")
+        }
+        if let summary {
+            parts.append(summary)
+        }
+        return parts
+    }
 }
 
 /// Character-offset range where a rule-B scope key (a typed query or Bob's

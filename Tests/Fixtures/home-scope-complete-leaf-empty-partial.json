@@ -1,0 +1,1 @@
+{"ok":true,"schema_version":1,"grammar":48,"cursor":5,"replacement":{"start":1,"end":5},"context":"route","initial_selection":"none","candidates":[],"query":"xyz","route_scope":{"key":"4","kind":"leaf","label":"Leaf projects","description":"Projects that report under another project","legend":[{"key":"4","label":"Leaf projects"},{"key":"5","label":"Root notes"}]}}
