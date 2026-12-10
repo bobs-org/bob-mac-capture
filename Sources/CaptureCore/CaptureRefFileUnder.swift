@@ -419,6 +419,28 @@ public enum CaptureRefFileUnder {
         rankedSuppliedTargets(parentPickerEligibleTargets(targets), query: query)
     }
 
+    /// Whether a cached `capture-targets` row is an inbox for reference
+    /// empty-query filtering. `isInbox == true` drops the row; an older
+    /// Bob that omits `is_inbox` drops only `kind == "inbox"`.
+    public static func isReferenceHiddenInbox(_ target: CaptureTarget) -> Bool {
+        if target.isInbox == true {
+            return true
+        }
+        if target.isInbox == nil && target.kind == "inbox" {
+            return true
+        }
+        return false
+    }
+
+    /// Cached route-completion pool for a reference item with an empty
+    /// `@` query: inbox rows omitted, every other kind kept in cache
+    /// order. Typed queries keep inboxes so `@mac` still finds the hatch.
+    public static func referenceEmptyQueryTargets(
+        _ targets: [CaptureTarget]
+    ) -> [CaptureTarget] {
+        targets.filter { !isReferenceHiddenInbox($0) }
+    }
+
     /// Whether a typed query names an alias of exactly one target (used to
     /// hint the canonical route before accept).
     public static func aliasOwner(

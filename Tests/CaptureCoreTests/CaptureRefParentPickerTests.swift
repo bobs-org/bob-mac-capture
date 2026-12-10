@@ -102,4 +102,39 @@ final class CaptureRefParentPickerTests: XCTestCase {
         XCTAssertEqual(state.highlightedRoute, "bob")
         XCTAssertEqual(state.highlightedTarget?.route, "bob")
     }
+
+    func testSequentialChoicesPreserveUnrelatedTaskText() {
+        // Mixed draft: an unrelated task plus two bare URLs. Choosing the
+        // first item splices only its offset; the remaining refusal carries
+        // refreshed offsets and the second choice keeps the task text.
+        let draft = "- [ ] buy milk\nhttps://a.com\nhttps://b.com"
+        // Byte offsets: task line is 14 bytes, first URL head ends at 28,
+        // second URL head ends at 42.
+        var first = CaptureRefParentPickerState(
+            draft: draft,
+            items: [
+                pickableItem(item: 1, url: "https://a.com", insertAt: 28),
+                pickableItem(item: 2, url: "https://b.com", insertAt: 42),
+            ],
+            orderedTargets: [target("sase"), target("bob")]
+        )
+        XCTAssertEqual(
+            first.spliceCurrent(route: "sase"),
+            "- [ ] buy milk\nhttps://a.com @sase\nhttps://b.com"
+        )
+        XCTAssertTrue(first.advanceAfterCurrent())
+        // After the first accept the remaining refusal reissues the second
+        // item with its refreshed offset; accepting it keeps the task.
+        let resumed = "- [ ] buy milk\nhttps://a.com @sase\nhttps://b.com"
+        var second = CaptureRefParentPickerState(
+            draft: resumed,
+            items: [pickableItem(item: 2, url: "https://b.com", insertAt: 48)],
+            orderedTargets: [target("sase"), target("bob")]
+        )
+        XCTAssertEqual(
+            second.spliceCurrent(route: "sase"),
+            "- [ ] buy milk\nhttps://a.com @sase\nhttps://b.com @sase"
+        )
+        XCTAssertFalse(second.advanceAfterCurrent())
+    }
 }

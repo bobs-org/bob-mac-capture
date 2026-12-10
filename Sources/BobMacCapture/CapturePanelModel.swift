@@ -23409,16 +23409,20 @@ final class CapturePanelModel: ObservableObject {
             noteRefParentOffer(
                 captures: captures,
                 draft: draft,
-                processClientIdentity: processClientIdentity
+                processClientIdentity: processClientIdentity,
+                generation: generation
             )
-            if pendingRefParentOffer?.draft == draft {
+            if pendingRefParentOffer?.draft == draft,
+                pendingRefParentOffer?.generation == analysisGeneration
+            {
                 statusText = CaptureRefFileUnder.needsHomeStatus
             }
         case .failure(let failure):
             if noteRefParentOffer(
                 failure: failure,
                 draft: draft,
-                processClientIdentity: processClientIdentity
+                processClientIdentity: processClientIdentity,
+                generation: generation
             ) {
                 clearPreviewOutputs()
                 previewPullInSnapshot = nil
@@ -25893,7 +25897,8 @@ final class CapturePanelModel: ObservableObject {
                         self?.noteRefParentOffer(
                             captures: captures,
                             draft: draft,
-                            processClientIdentity: processClientIdentity
+                            processClientIdentity: processClientIdentity,
+                            generation: generation
                         )
                         if let presentation = Self.soleTogglePresentation(for: captures) {
                             self?.statusText = presentation.statusText
@@ -25959,6 +25964,7 @@ final class CapturePanelModel: ObservableObject {
                             self?.statusText = "A Pomodoro is running — review the override, then press Return again"
                         }
                         if self?.pendingRefParentOffer?.draft == draft,
+                            self?.pendingRefParentOffer?.generation == self?.analysisGeneration,
                             self?.closePendingText == nil
                         {
                             self?.statusText = CaptureRefFileUnder.needsHomeStatus
@@ -25967,7 +25973,8 @@ final class CapturePanelModel: ObservableObject {
                         if self?.noteRefParentOffer(
                             failure: failure,
                             draft: draft,
-                            processClientIdentity: processClientIdentity
+                            processClientIdentity: processClientIdentity,
+                            generation: generation
                         ) == true {
                             self?.previewState = .idle
                             self?.clearPreviewOutputs()
@@ -28116,7 +28123,49 @@ final class CapturePanelModel: ObservableObject {
         }
 
         let query = String(draft[queryRange]).lowercased()
-        let matching = rankedTargets(targets, query: query)
+        // Reference-context inbox filter for empty-query `@`: omit inbox
+        // rows even on a warm cache, using only Bob-authored mode/spans/item
+        // context and `isInbox`. Never classify the draft with a Swift URL
+        // regex. Typed queries keep inboxes so `@mac` still finds the hatch.
+        let owningItem = parse.items.first(where: {
+            $0.range.start <= replacement.start && replacement.start <= $0.range.end
+        }) ?? parse.items.first(where: {
+            $0.range.start <= cursor && cursor <= $0.range.end
+        })
+        guard let item = owningItem else {
+            return nil
+        }
+        let isReferenceItem = item.mode == "ref"
+            || parse.spans.contains(where: { span in
+                span.kind == "ref_url" && span.start < item.range.end && span.end > item.range.start
+            })
+        // Bare URLs without Bob-authored ref mode/spans cannot be safely
+        // classified here; defer to `capture-complete` rather than showing
+        // an unfiltered cached list.
+        if item.mode != "ref"
+            && !parse.spans.contains(where: { span in
+                span.kind == "ref_url" && span.start < item.range.end && span.end > item.range.start
+            })
+            && query.isEmpty
+            && parse.spans.contains(where: { span in
+                span.kind == "route" && replacement.start >= span.start
+                    && replacement.start <= span.end
+            })
+        {
+            // Fall through to non-reference handling only when the item is
+            // clearly a non-reference (e.g. task mode). If the mode is
+            // ambiguous, defer.
+            if item.mode != "task" && item.mode != "note" && !item.mode.isEmpty {
+                return nil
+            }
+        }
+        let filteredTargets: [CaptureTarget]
+        if isReferenceItem && query.isEmpty {
+            filteredTargets = CaptureRefFileUnder.referenceEmptyQueryTargets(targets)
+        } else {
+            filteredTargets = targets
+        }
+        let matching = rankedTargets(filteredTargets, query: query)
         guard !matching.isEmpty else {
             return nil
         }
@@ -28170,8 +28219,17 @@ final class CapturePanelModel: ObservableObject {
         captures: [CaptureCommandSuccess]? = nil,
         failure: CaptureCommandFailure? = nil,
         draft: String,
-        processClientIdentity: String
+        processClientIdentity: String,
+        generation: UInt64? = nil
     ) -> Bool {
+        // Stale results never clear a fresh offer nor authorize a picker.
+        let resultGeneration = generation ?? analysisGeneration
+        guard resultGeneration == analysisGeneration else {
+            return false
+        }
+        guard processClientIdentity == processClient?.identityToken else {
+            return false
+        }
         if pendingRefParentOffer?.draft != draft {
             pendingRefParentOffer = nil
         }
@@ -28180,7 +28238,7 @@ final class CapturePanelModel: ObservableObject {
                 draft: draft,
                 items: offer.items,
                 message: offer.message,
-                generation: analysisGeneration,
+                generation: resultGeneration,
                 clientIdentity: processClientIdentity
             )
             return true
@@ -28190,10 +28248,16 @@ final class CapturePanelModel: ObservableObject {
                 draft: draft,
                 items: [item],
                 message: nil,
-                generation: analysisGeneration,
+                generation: resultGeneration,
                 clientIdentity: processClientIdentity
             )
             return true
+        }
+        // A current result that needs no parent retires a same-draft offer:
+        // a library hit or unrelated refusal must not leave "needs a home"
+        // behind nor reopen the picker.
+        if pendingRefParentOffer?.draft == draft {
+            pendingRefParentOffer = nil
         }
         return false
     }
@@ -28205,7 +28269,8 @@ final class CapturePanelModel: ObservableObject {
     ) -> Bool {
         guard let offer = pendingRefParentOffer,
             offer.draft == plainDraft,
-            offer.clientIdentity == processClient?.identityToken
+            offer.clientIdentity == processClient?.identityToken,
+            offer.generation == analysisGeneration
         else {
             return false
         }

@@ -328,6 +328,68 @@ final class CaptureFileUnderPanelTests: XCTestCase {
         XCTAssertEqual(model.refParentPicker?.orderedTargets.first?.route, "sase")
     }
 
+    func testHeldRefParentRefusalOpensPickerWithoutPrematureWrite() async throws {
+        let draft = "https://example.com/essay"
+        let refusal = parentRequiredRefusal(
+            error: "example.com/essay would become a reference, which needs a home",
+            items: [
+                ParentRequiredItem(url: draft, display: "example.com/essay", insertAt: 25)
+            ]
+        )
+        let model = try fileUnderModel(
+            extraEnvironment: [
+                "FAKE_BOB_CAPTURE_DRY_RUN_STDOUT": refusal,
+                "FAKE_BOB_CAPTURE_DRY_RUN_EXIT": "2",
+                "FAKE_BOB_CAPTURE_DRY_RUN_DELAY_SECONDS": "2",
+            ]
+        )
+        model.plainDraft = draft
+        model.editorTextDidChange(cursorUTF8Offset: draft.utf8.count)
+        // Return while the dry run is held: no premature write, no draft loss.
+        model.installCompatibleCaptureGrammarForTests()
+        model.submit(openAfterCapture: false)
+        XCTAssertEqual(model.plainDraft, draft)
+        XCTAssertFalse(model.plainDraft.isEmpty)
+        try await waitUntil(timeout: 10) { model.refParentPickerVisible }
+        XCTAssertEqual(model.plainDraft, draft)
+        XCTAssertFalse(model.isSubmitting)
+        XCTAssertEqual(model.refParentPicker?.items.first?.insertAt, 25)
+    }
+
+    func testHeldQueuedDefaultOpensPickerWithoutPrematureWrite() async throws {
+        let draft = "https://example.com/post"
+        let model = try fileUnderModel(
+            extraEnvironment: [
+                "FAKE_BOB_CAPTURE_DRY_RUN_DELAY_SECONDS": "2",
+            ]
+        )
+        model.plainDraft = draft
+        model.editorTextDidChange(cursorUTF8Offset: draft.utf8.count)
+        model.installCompatibleCaptureGrammarForTests()
+        model.submit(openAfterCapture: false)
+        XCTAssertEqual(model.plainDraft, draft)
+        try await waitUntil(timeout: 10) { model.refParentPickerVisible }
+        XCTAssertEqual(model.plainDraft, draft)
+        XCTAssertFalse(model.isSubmitting)
+    }
+
+    func testEditingDraftAfterPendingOfferPreventsStaleReopen() async throws {
+        let draft = "https://example.com/post"
+        let model = try await openedPicker(draft: draft)
+        model.cancelRefParentPicker()
+        XCTAssertEqual(model.statusText, CaptureRefFileUnder.needsHomeStatus)
+        // Edit to a routed draft: the new analysis needs no parent, so the
+        // same-draft offer must retire and Return must submit, not reopen.
+        let routed = "https://example.com/post @sase"
+        model.plainDraft = routed
+        model.editorTextDidChange(cursorUTF8Offset: routed.utf8.count)
+        try await waitUntil { model.previewResult != nil }
+        model.installCompatibleCaptureGrammarForTests()
+        model.submit(openAfterCapture: false)
+        try await waitUntil { !model.isSubmitting }
+        XCTAssertFalse(model.refParentPickerVisible)
+    }
+
     // MARK: - Helpers
 
     private struct ParentRequiredItem {

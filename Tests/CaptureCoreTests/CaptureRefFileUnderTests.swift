@@ -508,6 +508,63 @@ final class CaptureRefFileUnderTests: XCTestCase {
         XCTAssertEqual(presentation.statusText, "Would queue for clipping → reading queue")
     }
 
+    func testReferenceEmptyQueryOmitsInboxesKeepsOtherKinds() {
+        let inbox = target("mac_inbox", kind: "inbox")
+        let newInbox = CaptureTarget(
+            route: "gkeep_inbox",
+            name: "gkeep_inbox",
+            label: "gkeep_inbox.md",
+            kind: "area",
+            relativePath: "gkeep_inbox.md",
+            isInbox: true
+        )
+        let area = CaptureTarget(
+            route: "health",
+            name: "health",
+            label: "health.md",
+            kind: "area",
+            relativePath: "health.md",
+            isInbox: false
+        )
+        let oldBobInbox = target("gmail_inbox", kind: "area")
+        let project = target("sase")
+        let notebook = target("notes", kind: "notebook")
+        let record = target("eat/", kind: "record")
+        let cached = [inbox, newInbox, area, oldBobInbox, project, notebook, record]
+
+        // New Bob: `isInbox == true` rows drop; `isInbox == false` stays.
+        XCTAssertEqual(
+            CaptureRefFileUnder.referenceEmptyQueryTargets(cached).map(\.route),
+            ["health", "gmail_inbox", "sase", "notes", "eat/"]
+        )
+        // Older Bob omits `is_inbox`: only `kind == "inbox"` drops.
+        XCTAssertTrue(CaptureRefFileUnder.isReferenceHiddenInbox(inbox))
+        XCTAssertTrue(CaptureRefFileUnder.isReferenceHiddenInbox(newInbox))
+        XCTAssertFalse(CaptureRefFileUnder.isReferenceHiddenInbox(area))
+        XCTAssertFalse(CaptureRefFileUnder.isReferenceHiddenInbox(oldBobInbox))
+        XCTAssertFalse(CaptureRefFileUnder.isReferenceHiddenInbox(project))
+    }
+
+    func testReferenceEmptyQueryKeepsTypedInboxHatch() {
+        // Typed `@mac` still finds the hatch: the empty-query filter is the
+        // only place inboxes drop, so ranked targets keep them for prefixes.
+        let cached = [
+            target("mac_inbox", kind: "inbox"),
+            target("sase"),
+            target("bob"),
+        ]
+        XCTAssertEqual(
+            CaptureRefFileUnder.rankedSuppliedTargets(cached, query: "mac").map(\.route),
+            ["mac_inbox"]
+        )
+        XCTAssertEqual(
+            CaptureRefFileUnder.rankedSuppliedTargets(
+                CaptureRefFileUnder.referenceEmptyQueryTargets(cached), query: ""
+            ).map(\.route),
+            ["sase", "bob"]
+        )
+    }
+
     private enum CaptureFixtureError: Error {
         case expectedSuccess
     }
