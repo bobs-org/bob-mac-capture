@@ -638,7 +638,8 @@ final class CaptureModifierAliasTests: XCTestCase {
         }
         XCTAssertNotNil(
             space.0.completionResponse,
-            "Bob process calls: \(recordLog(spaceURL))"
+            "Text view: \(space.2.string); model draft: \(space.0.plainDraft); "
+                + "Bob process calls: \(recordLog(spaceURL))"
         )
         XCTAssertEqual(space.0.completionResponse?.context, "record_ref")
         XCTAssertEqual(space.0.completionResponse?.cursor, expectedCursor)

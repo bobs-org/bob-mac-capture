@@ -926,6 +926,10 @@ final class CaptureRecordPanelTests: XCTestCase {
                 model.completionResponse?.cursor == draft.utf8.count
                     && model.recordPresentation != nil
             }
+            XCTAssertNotNil(
+                model.completionResponse,
+                "Bob process calls: \(recordLog(logURL))"
+            )
 
             XCTAssertNil(model.completionResponse?.context)
             XCTAssertTrue(model.completionResponse?.candidates.isEmpty == true)
@@ -979,6 +983,10 @@ final class CaptureRecordPanelTests: XCTestCase {
                 model.completionResponse?.cursor == draft.utf8.count
                     && model.recordPresentation != nil
             }
+            XCTAssertNotNil(
+                model.completionResponse,
+                "Bob process calls: \(recordLog(logURL))"
+            )
             XCTAssertFalse(model.recordEditorListVisible)
 
             XCTAssertTrue(CapturePanelController(model: model).perform(.escape))
@@ -994,6 +1002,10 @@ final class CaptureRecordPanelTests: XCTestCase {
             let draft = title + "\n- See the (("
             let model = makeAssistModel(draft: draft, recordPath: logURL)
             await waitUntil { model.pickerVisible }
+            XCTAssertNotNil(
+                model.completionResponse,
+                "Bob process calls: \(recordLog(logURL))"
+            )
             XCTAssertTrue(model.pickerSourceIsWikilinkTask)
             XCTAssertTrue(model.recordCardYieldsToEditorAssist)
             XCTAssertFalse(model.recordShowsGenericCompletionFallback)
@@ -1024,6 +1036,10 @@ final class CaptureRecordPanelTests: XCTestCase {
             let draft = title + "\n- See the (("
             let model = makeAssistModel(draft: draft, recordPath: logURL)
             await waitUntil { model.pickerVisible }
+            XCTAssertNotNil(
+                model.completionResponse,
+                "Bob process calls: \(recordLog(logURL))"
+            )
             await model.waitForPickerPresentationForTests()
             let candidate = try XCTUnwrap(
                 model.picker?.candidates.first(where: { $0.requiresBlockID })
