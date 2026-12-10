@@ -28154,6 +28154,7 @@ final class CapturePanelModel: ObservableObject {
             || parse.spans.contains(where: { span in
                 span.kind == "ref_url" && span.start < itemRange.end && span.end > itemRange.start
             })
+        let bobNeedsRoute = parse.needs.contains("route")
         // Bare URLs without Bob-authored ref mode/spans cannot be safely
         // classified here; defer to `capture-complete` rather than showing
         // an unfiltered cached list.
@@ -28168,9 +28169,11 @@ final class CapturePanelModel: ObservableObject {
             })
         {
             // Fall through to non-reference handling only when the item is
-            // clearly a non-reference (e.g. task mode). If the mode is
-            // ambiguous, defer.
-            if itemMode != "task" && itemMode != "note" && !itemMode.isEmpty {
+            // clearly a non-reference (e.g. task mode), or when Bob explicitly
+            // reports the missing route for an item-leading `@`. A bare `@`
+            // can have `mode: incomplete`; its route span and `needs: route`
+            // are Bob's semantic signal, so the warm cache can answer it.
+            if itemMode != "task" && itemMode != "note" && !bobNeedsRoute && !itemMode.isEmpty {
                 return nil
             }
         }
