@@ -3143,6 +3143,49 @@ JSON
         sed "s/\"cursor\":[0-9][0-9]*/\"cursor\":${cursor}/" "${fixtures_dir}/${FAKE_BOB_LINKS_ONLY_FIXTURE}"
         exit 0
       fi
+      if [[ "${FAKE_BOB_RECORD_ASSIST:-}" == "1" ]]; then
+        record_link_fixture=""
+        record_task_link="false"
+        case "${draft}" in
+          $'Ramen Nagi @eat/\n- See the [[d')
+            record_link_fixture="record-complete-create-note.json" ;;
+          $'@eat/nagi\n- See the [[d')
+            record_link_fixture="record-complete-update-note.json" ;;
+          $'Ramen Nagi @eat/\n- See the ((' | $'@eat/nagi\n- See the ((')
+            record_link_fixture="pull-in-links-tasks.json"
+            record_task_link="true" ;;
+        esac
+        if [[ -n "${record_link_fixture}" ]]; then
+          python3 - "${fixtures_dir}/${record_link_fixture}" "${cursor}" "${draft}" "${record_task_link}" <<'PY'
+import json
+import pathlib
+import sys
+
+payload = json.loads(pathlib.Path(sys.argv[1]).read_text())
+cursor = int(sys.argv[2])
+draft = sys.argv[3]
+is_task_link = sys.argv[4] == "true"
+payload["cursor"] = cursor
+if is_task_link:
+    marker_index = draft.rfind("((")
+    marker_start = len(draft[:marker_index].encode("utf-8"))
+    payload["query"] = draft[marker_index + 2 :]
+    payload["replacement"] = {"start": marker_start, "end": cursor}
+    picker = payload["picker"]
+    picker["marker_range"] = {"start": marker_start, "end": cursor}
+    picker["trigger_removal_range"] = {"start": marker_start + 1, "end": cursor}
+    for candidate in payload["candidates"]:
+        replacement = candidate.get("replacement", "")
+        if replacement:
+            candidate["cursor_after"] = marker_start + len(replacement.encode("utf-8"))
+else:
+    payload["replacement"] = {"start": cursor, "end": cursor}
+json.dump(payload, sys.stdout, ensure_ascii=False)
+print()
+PY
+          exit 0
+        fi
+      fi
       if [[ "${task_links}" == "true" && "${draft}" == *"(("* && "${draft}" != *"[["* ]]; then
         # `((` task links in plain prose, like `bob capture-complete
         # --links-only --task-links`: the `wikilink_task` rows of a real

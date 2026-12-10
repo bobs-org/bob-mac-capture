@@ -653,6 +653,7 @@ final class CaptureRecordPanelTests: XCTestCase {
             model.recordCompletionListVisible
                 && model.completionResponse?.record?.field == "category"
         }
+        model.selectNextCompletion()
         XCTAssertEqual(model.selectedCompletion?.recordValue, "Ramen")
         XCTAssertTrue(model.acceptSelectedCompletion())
         XCTAssertEqual(

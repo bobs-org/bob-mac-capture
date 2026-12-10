@@ -636,6 +636,10 @@ final class CaptureModifierAliasTests: XCTestCase {
                 && response.candidates.isEmpty
                 && space.0.analysisSettledForTesting
         }
+        XCTAssertNotNil(
+            space.0.completionResponse,
+            "Bob process calls: \(recordLog(spaceURL))"
+        )
         XCTAssertEqual(space.0.completionResponse?.context, "record_ref")
         XCTAssertEqual(space.0.completionResponse?.cursor, expectedCursor)
         XCTAssertEqual(space.0.completionResponse?.replacement.start, expectedCursor - 1)
