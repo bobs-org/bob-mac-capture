@@ -186,6 +186,16 @@ final class CaptureModifierAliasTests: XCTestCase {
         FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     }
 
+    private func recordLog(_ url: URL) -> String {
+        (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+    }
+
+    private func mutationCaptureCalls(in log: String) -> [String] {
+        log.split(separator: "\n").map(String.init).filter { line in
+            line.hasPrefix("argv=capture --") && !line.contains("--dry-run")
+        }
+    }
+
     private func weeklyHitCount(_ model: CapturePanelModel, id: String) -> Int {
         model.aliasTipLedgerStore.load().weeks.values
             .compactMap { $0[id]?.hits }
@@ -599,42 +609,70 @@ final class CaptureModifierAliasTests: XCTestCase {
     }
 
     func testRecordNoteCommaRestoreAndA9StatesUseRealBobReplies() async throws {
-        let pre = "@eat/nagi\n- note "
-        let plus = "@eat/nagi\n- note +"
+        let pre = "@single/only\n- note "
+        let plus = "@single/only\n- note +"
         let recordAssist = ["FAKE_BOB_RECORD_ASSIST": "1"]
-        let emptyList = [
-            "FAKE_BOB_RECORD_ASSIST": "1",
-            "FAKE_BOB_CAPTURE_COMPLETE_FIXTURE": "record-complete-record-ref-empty.json",
-        ]
+        let expectedCursor = plus.utf8.count
+        let emptyList = recordAssist
 
         let space = makeHostedEditor(text: pre)
         defer { space.3.orderOut(nil) }
+        let spaceURL = makeRecordURL()
         space.0.processClient = try processClient(
-            recordURL: makeRecordURL(), extra: emptyList)
+            recordURL: spaceURL, extra: emptyList)
         XCTAssertNotNil(
             typeKey(commaEvent(), into: space.2, model: space.0, controller: space.1)
         )
         await waitUntil {
-            space.2.string == plus && space.0.equalsGestureArm?.isOpener == true
+            guard let response = space.0.completionResponse else { return false }
+            return space.2.string == plus
+                && space.0.equalsGestureArm?.isOpener == true
+                && space.0.completionDraftSnapshotForTesting == plus
+                && response.context == "record_ref"
+                && response.query == ""
+                && response.cursor == expectedCursor
+                && response.replacement.start == expectedCursor - 1
+                && response.replacement.end == expectedCursor
+                && response.candidates.isEmpty
+                && space.0.analysisSettledForTesting
         }
+        XCTAssertEqual(space.0.completionResponse?.context, "record_ref")
+        XCTAssertEqual(space.0.completionResponse?.cursor, expectedCursor)
+        XCTAssertEqual(space.0.completionResponse?.replacement.start, expectedCursor - 1)
+        XCTAssertEqual(space.0.completionResponse?.replacement.end, expectedCursor)
+        XCTAssertEqual(space.0.completionResponse?.candidates.count, 0)
         XCTAssertTrue(space.0.relationEqualsOpenerRestorable)
         XCTAssertNotEqual(space.0.recordCompletionSurface, .recordRefList)
         XCTAssertNil(space.1.routeKeyDown(spaceEvent()))
         XCTAssertEqual(space.2.string, pre + ", ")
         XCTAssertNil(space.0.equalsGestureArm)
+        XCTAssertTrue(mutationCaptureCalls(in: recordLog(spaceURL)).isEmpty)
 
         let escape = makeHostedEditor(text: pre)
         defer { escape.3.orderOut(nil) }
+        let escapeURL = makeRecordURL()
         escape.0.processClient = try processClient(
-            recordURL: makeRecordURL(), extra: emptyList)
+            recordURL: escapeURL, extra: emptyList)
         XCTAssertNotNil(
             typeKey(commaEvent(), into: escape.2, model: escape.0, controller: escape.1)
         )
         await waitUntil {
-            escape.2.string == plus && escape.0.equalsGestureArm?.isOpener == true
+            guard let response = escape.0.completionResponse else { return false }
+            return escape.2.string == plus
+                && escape.0.equalsGestureArm?.isOpener == true
+                && escape.0.completionDraftSnapshotForTesting == plus
+                && response.context == "record_ref"
+                && response.query == ""
+                && response.cursor == expectedCursor
+                && response.replacement.start == expectedCursor - 1
+                && response.replacement.end == expectedCursor
+                && response.candidates.isEmpty
+                && escape.0.analysisSettledForTesting
         }
         XCTAssertNil(escape.1.routeKeyDown(escapeEvent()))
         XCTAssertEqual(escape.2.string, pre + ",")
+        XCTAssertNil(escape.0.equalsGestureArm)
+        XCTAssertTrue(mutationCaptureCalls(in: recordLog(escapeURL)).isEmpty)
 
         let doubled = makeHostedEditor(text: pre)
         defer { doubled.3.orderOut(nil) }
@@ -755,6 +793,35 @@ final class CaptureModifierAliasTests: XCTestCase {
         }
         XCTAssertEqual(tip.0.presentedAliasTip?.positionPhrase, "on a record note")
         XCTAssertTrue(tip.0.completionListHostsAliasTip)
+    }
+
+    func testRecordNoteCommaRestoreWorksBeforeTheEmptyCompletionSettles() async throws {
+        let pre = "@single/only\n- note "
+        let plus = "@single/only\n- note +"
+        let logURL = makeRecordURL()
+        let (model, controller, textView, panel) = makeHostedEditor(text: pre)
+        defer { panel.orderOut(nil) }
+        model.processClient = try processClient(
+            recordURL: logURL,
+            extra: [
+                "FAKE_BOB_RECORD_ASSIST": "1",
+                "FAKE_BOB_CAPTURE_COMPLETE_DELAY_SECONDS": "0.4",
+            ]
+        )
+        XCTAssertNotNil(typeKey(commaEvent(), into: textView, model: model, controller: controller))
+        await waitUntil {
+            textView.string == plus
+                && model.equalsGestureArm?.isOpener == true
+                && recordLog(logURL).contains("argv=capture-complete")
+        }
+        XCTAssertFalse(model.analysisSettledForTesting)
+        XCTAssertNil(controller.routeKeyDown(spaceEvent()))
+        XCTAssertEqual(textView.string, pre + ", ")
+        XCTAssertNil(model.equalsGestureArm)
+        try await Task.sleep(nanoseconds: 500_000_000)
+        XCTAssertEqual(textView.string, pre + ", ")
+        XCTAssertEqual(model.plainDraft, pre + ", ")
+        XCTAssertTrue(mutationCaptureCalls(in: recordLog(logURL)).isEmpty)
     }
 
     private func commaEvent(

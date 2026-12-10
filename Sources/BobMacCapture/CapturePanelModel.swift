@@ -1702,6 +1702,9 @@ final class CapturePanelModel: ObservableObject {
     var aliasTipSessionForTesting: AliasTipSession { aliasTipSession }
     var completionDraftSnapshotForTesting: String? { completionDraftSnapshot }
     var latestCompletionContextForTesting: String? { latestCompletionContext }
+    var analysisSettledForTesting: Bool {
+        analysisTask == nil && pendingAnalysis == nil
+    }
     func setCompletionDraftSnapshotForTests(_ draft: String?) {
         completionDraftSnapshot = draft
     }

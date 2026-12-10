@@ -19,6 +19,7 @@
 #       status: required choices {to_try, subscribed}
 #       category: required suggest
 #     movie (dir movies, label Movie, emoji 🎬)
+#     item (dir single, label Item; one current record and no sibling records)
 #       status: required choices {to_watch, watched}
 #       genre: required suggest
 #   vault:
@@ -28,6 +29,7 @@
 #       with unique categories so value lists exceed six rows
 #     podcasts/techmeme.md, mac_inbox.md, dev.md (area for mixed items,
 #       with one ID-bearing and one ID-less task for Task Wikilink picks)
+#     single/only.md (the sole record in its album; bare `+` is empty),
 #     movies album only (no committed movie notes; cached tests inject the
 #       movies/ target and the follow-up uses the title-bearing
 #       "The Little Mermaid @movies/ " draft)
@@ -65,7 +67,7 @@ config="$scratch_root/config.yml"
 cache="$scratch_root/cache"
 NOW="2026-10-30 09:00:00"
 mkdir -p "$scratch_root/config" "$scratch_root/state" "$cache"
-mkdir -p "$vault/.obsidian/plugins/obsidian-tasks-plugin" "$vault/2026" "$vault/eat" "$vault/podcasts" "$vault/movies"
+mkdir -p "$vault/.obsidian/plugins/obsidian-tasks-plugin" "$vault/2026" "$vault/eat" "$vault/podcasts" "$vault/movies" "$vault/single"
 
 cat > "$vault/.obsidian/plugins/obsidian-tasks-plugin/data.json" <<'JSON'
 {
@@ -247,6 +249,35 @@ location: "Clark"
 # Nagi
 
 ## Evidence
+
+## Notes
+MD
+cat > "$vault/single.md" <<'MD'
+---
+parent: "[[body]]"
+type: "[[album]]"
+summary: The isolated one-record album used to prove a settled empty sibling list.
+record:
+  noun: item
+  label: Item
+  fields:
+    status:
+      required: true
+      values:
+        open: Open
+---
+# Single
+
+One current record with no siblings.
+MD
+cat > "$vault/single/only.md" <<'MD'
+---
+parent: "[[single]]"
+type: "[[item]]"
+title: "Only Record"
+status: open
+---
+# Only Record
 
 ## Notes
 MD
@@ -619,6 +650,10 @@ RECORD_REF_EXACT="@eat/nagi
 - note +ninja_sushi"
 RECORD_REF_EMPTY="@eat/nagi
 - note +zzzz"
+RECORD_REF_BARE_EMPTY="@single/only
+- note +"
+RECORD_REF_BARE_COMMA="@single/only
+- note ,"
 RECORD_TAG="@eat/nagi
 - note #hi"
 RECORD_SECTION="@eat/nagi
@@ -631,16 +666,21 @@ run_complete "$RECORD_REF_EXACT" "$(cursor_of "$RECORD_REF_EXACT")" \
   record-complete-record-ref-exact.json
 run_complete "$RECORD_REF_EMPTY" "$(cursor_of "$RECORD_REF_EMPTY")" \
   record-complete-record-ref-empty.json
+run_complete "$RECORD_REF_BARE_EMPTY" "$(cursor_of "$RECORD_REF_BARE_EMPTY")" \
+  record-complete-record-ref-bare-empty.json
 run_complete "$RECORD_TAG" "$(cursor_of "$RECORD_TAG")" \
   record-complete-record-tag.json
 run_complete "$RECORD_SECTION" "$(cursor_of "$RECORD_SECTION")" \
   record-complete-record-section.json
 run_rewrite "$RECORD_COMMA" "$(cursor_of "$RECORD_COMMA")" \
   capture-rewrite-record-ref-comma.json
+run_rewrite "$RECORD_REF_BARE_COMMA" "$(cursor_of "$RECORD_REF_BARE_COMMA")" \
+  capture-rewrite-record-ref-bare-comma.json
 run_rewrite "@cash," "$(cursor_of "@cash,")" \
   capture-rewrite-parent-task-comma.json
 run_parse "$RECORD_REF_EXACT" record-parse-record-ref.json
 run_parse "$RECORD_REF_PLUS" record-parse-record-ref-empty.json
+run_parse "$RECORD_REF_BARE_EMPTY" record-parse-record-ref-bare-empty.json
 run_capture_dry "$RECORD_REF_EXACT" record-capture-record-ref-links.json
 run_rewrite "$RECORD_REF_PLUS" "$(cursor_of "$RECORD_REF_PLUS")" \
   capture-rewrite-alias-tip-record-ref.json

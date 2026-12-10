@@ -666,6 +666,8 @@ PY
           record_parse_fixture="record-parse-unicode.json" ;;
         $'@eat/nagi\n- note +ninja_sushi')
           record_parse_fixture="record-parse-record-ref.json" ;;
+        $'@single/only\n- note +')
+          record_parse_fixture="record-parse-record-ref-bare-empty.json" ;;
         $'@eat/nagi\n- note +' | $'@eat/nagi\n- note +zzzz')
           record_parse_fixture="record-parse-record-ref-empty.json" ;;
       esac
@@ -2380,6 +2382,10 @@ JSON
     fi
     # Real bob capture-rewrite: a record-note comma is record_ref, and the
     # rewritten plus draft carries the record_ref tip phrase.
+    if [[ "${draft}" == $'@single/only\n- note ,' ]]; then
+      cat "${fixtures_dir}/capture-rewrite-record-ref-bare-comma.json"
+      exit 0
+    fi
     if [[ "${draft}" == $'@eat/nagi\n- note ,' ]]; then
       cat "${fixtures_dir}/capture-rewrite-record-ref-comma.json"
       exit 0
@@ -3244,6 +3250,10 @@ PY
     fi
     if [[ "${draft}" == $'@eat/nagi\n- note +zzzz' ]]; then
       cat "${fixtures_dir}/record-complete-record-ref-empty.json"
+      exit 0
+    fi
+    if [[ "${draft}" == $'@single/only\n- note +' ]]; then
+      cat "${fixtures_dir}/record-complete-record-ref-bare-empty.json"
       exit 0
     fi
     if [[ "${draft}" == $'@eat/nagi\n- note +' ]]; then
