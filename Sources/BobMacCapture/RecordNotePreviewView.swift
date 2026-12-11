@@ -510,21 +510,28 @@ private struct RecordChangeLineText: View {
     var body: some View {
         if let split = RecordNoteStampLead.split(text) {
             let parsed = TaskDisplayText(parsing: split.body)
-            (Text(split.stamp)
+            var lead = Text(split.stamp)
                 .font((compact ? Font.caption : Font.callout).italic().monospacedDigit())
                 .foregroundStyle(.secondary)
+            if let actor = split.actor {
+                lead =
+                    lead
+                    + Text(" · 🤖 \(actor)")
+                    .font((compact ? Font.caption2 : Font.caption).italic())
+                    .foregroundStyle(.tertiary)
+            }
+            (lead
                 + Text(" — ").foregroundStyle(.secondary)
                 + Text(
                     CapturePickerRichText.displayText(
                         parsed.text,
                         segments: parsed.segments,
                         matches: []
-                    ))
-            )
-            .font(compact ? .caption : .callout)
-            .lineLimit(compact ? 1 : nil)
-            .truncationMode(.tail)
-            .fixedSize(horizontal: false, vertical: !compact)
+                    )))
+                .font(compact ? .caption : .callout)
+                .lineLimit(compact ? 1 : nil)
+                .truncationMode(.tail)
+                .fixedSize(horizontal: false, vertical: !compact)
         } else {
             Text(text)
                 .font(compact ? .caption : .callout)
@@ -560,9 +567,17 @@ private struct RecordNoteBodyLine: View {
                             .foregroundStyle(.secondary)
                             .accessibilityHidden(true)
                     }
-                    (Text(split.stamp)
+                    var lead = Text(split.stamp)
                         .font(Font.callout.italic().monospacedDigit())
                         .foregroundStyle(.secondary)
+                    if let actor = split.actor {
+                        lead =
+                            lead
+                            + Text(" · 🤖 \(actor)")
+                            .font(.caption.italic())
+                            .foregroundStyle(.tertiary)
+                    }
+                    (lead
                         + Text(" — ").foregroundStyle(.secondary)
                         + Text(
                             CapturePickerRichText.displayText(
@@ -570,8 +585,8 @@ private struct RecordNoteBodyLine: View {
                                 segments: parsed.segments,
                                 matches: []
                             )))
-                    .font(.callout)
-                    .fixedSize(horizontal: false, vertical: true)
+                        .font(.callout)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             } else {
                 let bullet = stripped.hasPrefix("- ") ? String(stripped.dropFirst(2)) : stripped

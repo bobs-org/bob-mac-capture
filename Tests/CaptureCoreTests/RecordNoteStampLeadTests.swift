@@ -6,7 +6,25 @@ final class RecordNoteStampLeadTests: XCTestCase {
     func testCanonicalSplitsStampAndBody() {
         let split = RecordNoteStampLead.split("*2026-12-03 12:59* — Spicy tuna was great")
         XCTAssertEqual(split?.stamp, "2026-12-03 12:59")
+        XCTAssertNil(split?.actor)
         XCTAssertEqual(split?.body, "Spicy tuna was great")
+    }
+
+    func testSignedCanonicalSplitsActorAndAccessibleText() {
+        let line = "*2026-12-03 12:59 · 🤖 research.91.grk* — Spicy tuna was great"
+        let split = RecordNoteStampLead.split(line)
+        XCTAssertEqual(split?.stamp, "2026-12-03 12:59")
+        XCTAssertEqual(split?.actor, "research.91.grk")
+        XCTAssertEqual(split?.body, "Spicy tuna was great")
+        XCTAssertEqual(
+            RecordNoteStampLead.accessibleLineText(line),
+            "2026-12-03 12:59, agent research.91.grk, Spicy tuna was great")
+    }
+
+    func testSignedLeadRequiresValidActorName() {
+        XCTAssertNil(RecordNoteStampLead.split("*2026-12-03 12:59 · 🤖 1* — Lunch"))
+        XCTAssertNil(RecordNoteStampLead.split("*2026-12-03 12:59 · 🤖 agent name* — Lunch"))
+        XCTAssertNil(RecordNoteStampLead.split("*2026-12-03 12:59 · 🤖 _name* — Lunch"))
     }
 
     func testBulletAndIndentationStillSplit() {
