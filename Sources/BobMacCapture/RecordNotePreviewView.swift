@@ -510,16 +510,12 @@ private struct RecordChangeLineText: View {
     var body: some View {
         if let split = RecordNoteStampLead.split(text) {
             let parsed = TaskDisplayText(parsing: split.body)
-            var lead = Text(split.stamp)
-                .font((compact ? Font.caption : Font.callout).italic().monospacedDigit())
-                .foregroundStyle(.secondary)
-            if let actor = split.actor {
-                lead =
-                    lead
-                    + Text(" · 🤖 \(actor)")
-                    .font((compact ? Font.caption2 : Font.caption).italic())
-                    .foregroundStyle(.tertiary)
-            }
+            let lead = recordNoteStampLeadText(
+                stamp: split.stamp,
+                actor: split.actor,
+                stampFont: (compact ? Font.caption : Font.callout).italic().monospacedDigit(),
+                actorFont: (compact ? Font.caption2 : Font.caption).italic()
+            )
             (lead
                 + Text(" — ").foregroundStyle(.secondary)
                 + Text(
@@ -567,16 +563,12 @@ private struct RecordNoteBodyLine: View {
                             .foregroundStyle(.secondary)
                             .accessibilityHidden(true)
                     }
-                    var lead = Text(split.stamp)
-                        .font(Font.callout.italic().monospacedDigit())
-                        .foregroundStyle(.secondary)
-                    if let actor = split.actor {
-                        lead =
-                            lead
-                            + Text(" · 🤖 \(actor)")
-                            .font(.caption.italic())
-                            .foregroundStyle(.tertiary)
-                    }
+                    let lead = recordNoteStampLeadText(
+                        stamp: split.stamp,
+                        actor: split.actor,
+                        stampFont: Font.callout.italic().monospacedDigit(),
+                        actorFont: Font.caption.italic()
+                    )
                     (lead
                         + Text(" — ").foregroundStyle(.secondary)
                         + Text(
@@ -612,6 +604,23 @@ private struct RecordNoteBodyLine: View {
         .padding(.leading, CGFloat(indent / 2) * 12)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+}
+
+@available(macOS 26.0, *)
+private func recordNoteStampLeadText(
+    stamp: String,
+    actor: String?,
+    stampFont: Font,
+    actorFont: Font
+) -> Text {
+    let stampText = Text(stamp)
+        .font(stampFont)
+        .foregroundColor(.secondary)
+    guard let actor else { return stampText }
+    return stampText
+        + Text(" · 🤖 \(actor)")
+        .font(actorFont)
+        .foregroundColor(.tertiary)
 }
 
 /// Inline record refusal: Bob's message, the missing/invalid field
