@@ -10,12 +10,19 @@ final class RefsFooterTests: XCTestCase {
         XCTAssertEqual(
             RefsFooter.hintsText(openHint: "↵ Open in Highlights"),
             "↵ Open in Highlights  ⌘↵ Note  ⌥↵ Reveal  ⌘Y Copy  ⌘N Today  ⌘K Actions  "
-                + "⌘S Scan  ⌘0 Newest  ⌘1–5 Scope  ⌘T Tabs  esc Close"
+                + "⌘S Scan  ⌘0 Newest  ⌘1–5 Scope  ⌘P Scope  ⌘T Tabs  esc Close"
         )
         XCTAssertEqual(
             RefsFooter.hintsText(openHint: "↵ Open note"),
             "↵ Open note  ⌘↵ Note  ⌥↵ Reveal  ⌘Y Copy  ⌘N Today  ⌘K Actions  ⌘S Scan  "
-                + "⌘0 Newest  ⌘1–5 Scope  ⌘T Tabs  esc Close"
+                + "⌘0 Newest  ⌘1–5 Scope  ⌘P Scope  ⌘T Tabs  esc Close"
+        )
+        // Only the widest variant names the ⌘P scope filter.
+        XCTAssertEqual(
+            RefsFooter.hintVariants(openHint: "↵ Open note").map {
+                $0.contains("⌘P Scope")
+            },
+            [true, false, false]
         )
         XCTAssertEqual(
             RefsFooter.hintVariants(openHint: "↵ Open note").map {
@@ -167,7 +174,7 @@ final class RefsFooterTests: XCTestCase {
         XCTAssertEqual(
             RefsFooter.hintsText(openHint: "↵ Switch", tabsFilter: true),
             "↵ Switch  ⌃X Close Tab  ⌘↵ Note  ⌥↵ Reveal  ⌘Y Copy  ⌘N Today  "
-                + "⌘K Actions  ⌘T Library  ⌘1–5 Scope  esc Close"
+                + "⌘K Actions  ⌘T Library  ⌘1–5 Scope  ⌘P Scope  esc Close"
         )
         let variants = RefsFooter.hintVariants(
             openHint: "↵ Switch",
@@ -199,7 +206,7 @@ final class RefsFooterTests: XCTestCase {
                 newestOn: true
             ),
             "↵ Open in Highlights  ⌘↵ Note  ⌥↵ Reveal  ⌘Y Copy  ⌘N Today  "
-                + "⌘K Actions  ⌘S Scan  ⌘0 Library  ⌘1–5 Scope  ⌘T Tabs  esc Close"
+                + "⌘K Actions  ⌘S Scan  ⌘0 Library  ⌘1–5 Scope  ⌘P Scope  ⌘T Tabs  esc Close"
         )
         let variants = RefsFooter.hintVariants(
             openHint: "↵ Open in Highlights",

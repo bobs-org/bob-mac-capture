@@ -28,7 +28,9 @@ struct RefsFooter: View {
 
     private var hints: some View {
         Group {
-            if model.reparentCard != nil {
+            if model.scopeFilterCard != nil {
+                Text(RefsScopeFilterPresentation.cardHints)
+            } else if model.reparentCard != nil {
                 Text(RefsReparentPresentation.cardHints)
             } else if let card = model.todayLinkCard {
                 Text(RefsTodayLinkPresentation.hints(query: card.query))
@@ -80,7 +82,7 @@ struct RefsFooter: View {
             let compactCore =
                 "\(openHint)  ⌃X Close Tab  ⌘↵ Note  ⌘Y Copy  ⌘N Today  ⌘K Actions"
             return [
-                "\(core)  ⌘T Library  ⌘1–5 Scope  esc Close",
+                "\(core)  ⌘T Library  ⌘1–5 Scope  ⌘P Scope  esc Close",
                 "\(core)  ⌘T Library  esc Close",
                 "\(core)  ⌘T Library",
                 "\(compactCore)  ⌘T Library",
@@ -89,13 +91,13 @@ struct RefsFooter: View {
         let core = "\(openHint)  ⌘↵ Note  ⌥↵ Reveal  ⌘Y Copy  ⌘N Today  ⌘K Actions"
         if newestOn {
             return [
-                "\(core)  ⌘S Scan  ⌘0 Library  ⌘1–5 Scope  ⌘T Tabs  esc Close",
+                "\(core)  ⌘S Scan  ⌘0 Library  ⌘1–5 Scope  ⌘P Scope  ⌘T Tabs  esc Close",
                 "\(core)  ⌘0 Library  esc Close",
                 "\(core)  ⌘0 Library",
             ]
         }
         return [
-            "\(core)  ⌘S Scan  ⌘0 Newest  ⌘1–5 Scope  ⌘T Tabs  esc Close",
+            "\(core)  ⌘S Scan  ⌘0 Newest  ⌘1–5 Scope  ⌘P Scope  ⌘T Tabs  esc Close",
             "\(core)  ⌘S Scan  ⌘0 Newest  esc Close",
             "\(core)  esc Close",
         ]

@@ -20,6 +20,7 @@ public enum RefsAction: Equatable, Sendable {
     case openSourceURL(URL)
     case openNarration(URL)
     case openDefaultApp
+    case filterByScope
     case refreshLibrary
     case scanLibrary
 
@@ -53,6 +54,8 @@ public enum RefsAction: Equatable, Sendable {
             return "Open Narration"
         case .openDefaultApp:
             return "Open in Default App"
+        case .filterByScope:
+            return "Filter by Project or Area…"
         case .refreshLibrary:
             return "Refresh Library"
         case .scanLibrary:
@@ -61,8 +64,8 @@ public enum RefsAction: Equatable, Sendable {
     }
 
     /// The shortcut hint the menu shows, mirroring the panel keys:
-    /// the opens carry ↵, ⌘↵, ⌃↵, and ⌥↵, Close Tab carries ⌃X, Refresh
-    /// carries ⌘R, and Scan carries ⌘S.
+    /// the opens carry ↵, ⌘↵, ⌃↵, and ⌥↵, Close Tab carries ⌃X, the
+    /// scope filter carries ⌘P, Refresh carries ⌘R, and Scan carries ⌘S.
     public var keyEquivalent: String {
         switch self {
         case .openHighlights, .openNote, .openTask, .reveal:
@@ -73,6 +76,8 @@ public enum RefsAction: Equatable, Sendable {
             return "r"
         case .scanLibrary:
             return "s"
+        case .filterByScope:
+            return "p"
         case .copy:
             return "y"
         case .rename:
@@ -88,7 +93,7 @@ public enum RefsAction: Equatable, Sendable {
 
     public var keyEquivalentModifierMask: NSEvent.ModifierFlags {
         switch self {
-        case .openNote, .refreshLibrary, .scanLibrary:
+        case .openNote, .refreshLibrary, .scanLibrary, .filterByScope:
             return .command
         case .reveal, .markSeen, .markNew:
             return .option
@@ -119,11 +124,11 @@ public enum RefsNewMenuState: Equatable, Sendable {
 /// selected row. Sections render with separators between them.
 public enum RefsActionsMenu {
     /// The menu sections for an item: opens, copies and sources, then
-    /// the default-app open, refresh, and scan. "Open Source URL"
-    /// appears only when `urls` is non-empty; "Open Narration" only
-    /// when `audio` is set and resolves. "Open Reading Task" appears only
-    /// when bob reports a reading task. Scan comes last in the closing
-    /// section, after Refresh Library.
+    /// the default-app open, the ⌘P scope filter, refresh, and scan.
+    /// "Open Source URL" appears only when `urls` is non-empty; "Open
+    /// Narration" only when `audio` is set and resolves. "Open Reading
+    /// Task" appears only when bob reports a reading task. Scan comes
+    /// last in the closing section, after Refresh Library.
     public static func sections(
         for item: RefItem,
         audioURL: URL?,
@@ -159,7 +164,9 @@ public enum RefsActionsMenu {
         if let audioURL {
             middle.append(.openNarration(audioURL))
         }
-        let closing: [RefsAction] = [.openDefaultApp, .refreshLibrary, .scanLibrary]
+        let closing: [RefsAction] = [
+            .openDefaultApp, .filterByScope, .refreshLibrary, .scanLibrary,
+        ]
         return [opens, middle, closing]
     }
 }

@@ -147,6 +147,11 @@ public enum RefsCommand: Equatable, Sendable {
     case showRenameCard
     case showTodayLinkCard
     case showChangeParentCard
+    /// Opens the ⌘P project/area scope picker. Consumed even when the
+    /// older-bob banner shows instead.
+    case showScopeFilterCard
+    /// Sets the ⌘P scope filter, used by the token's clear button.
+    case setScopeFilter(RefsScopeFilter)
     /// Toggle the selected row's NEW state (⌥N). Always consumed.
     case toggleNew
     case scan
@@ -520,6 +525,9 @@ private func runReparentPreviewDrain(
 public final class RefsPanelModel: ObservableObject {
     @Published public var query: String = ""
     @Published public private(set) var scope: RefScope = .all
+    /// The ⌘P project/area scope filter: a second scope axis beside the
+    /// kind scope, in memory only and never persisted.
+    @Published public private(set) var scopeFilter: RefsScopeFilter = .all
     @Published public private(set) var listing: RefsListing
     /// Library vs Newest order. Tabs is exclusive with Newest.
     @Published public private(set) var listOrder: RefsListOrder = .ranked
@@ -654,6 +662,13 @@ public final class RefsPanelModel: ObservableObject {
     /// The live ⌘Z move-back offer after a successful move, or nil when
     /// no offer is active.
     @Published public private(set) var moveBackOffer: RefsReparentMoveBackOffer?
+    /// The ⌘P scope picker, or nil when closed. Rows and counts freeze
+    /// when it opens; only its query and selection change.
+    @Published public private(set) var scopeFilterCard: RefsScopeFilterPicker?
+    /// A brief note under the picker, such as a committed route that
+    /// vanished from the latest snapshot.
+    @Published public private(set) var scopeFilterCardNote: String?
+    @Published public private(set) var scopeFilterCardGeneration: UInt64 = 0
 
     public var isRenaming: Bool {
         renameCard?.phase == .running
@@ -696,7 +711,7 @@ public final class RefsPanelModel: ObservableObject {
     /// additionally yields to a focused editor holding native undo.
     public var moveBackOfferAvailable: Bool {
         moveBackOffer?.canTrigger == true && reparentCard == nil && renameCard == nil
-            && todayLinkCard == nil && copyCard == nil
+            && todayLinkCard == nil && copyCard == nil && scopeFilterCard == nil
     }
 
     /// Flags only affect an open card (including its picker layer) or a
@@ -852,6 +867,14 @@ public final class RefsPanelModel: ObservableObject {
     /// Requests one target-cache refresh through AppDelegate's existing
     /// gate. Set by the app delegate; a no-op in tests without one.
     public var requestTargetRefresh: () -> Void = {}
+    /// Returns keyboard focus to the search field after the scope picker
+    /// closes. The panel controller sets this.
+    public var searchFieldFocuser: () -> Void = {}
+    /// Announces scope filter changes ("Filtered to sase, 259
+    /// references", "Scope filter cleared").
+    public var scopeFilterAnnouncer: (String) -> Void = {
+        AccessibilityNotification.Announcement($0).post()
+    }
 
     private let library: RefsLibrary
     private let opener: RefsOpening
@@ -888,6 +911,7 @@ public final class RefsPanelModel: ObservableObject {
     private struct RefsRememberedView {
         var query: String
         var scope: RefScope
+        var scopeFilter: RefsScopeFilter
         var listOrder: RefsListOrder
         var tabsFilter: Bool
         var selectedID: String?
@@ -915,8 +939,19 @@ public final class RefsPanelModel: ObservableObject {
     private var pendingRefreshRerank = false
     /// The library item ids the visible listing was last ranked from.
     /// `libraryDidPublish` diffs the current ids against this set to find
-    /// arrivals that landed while the panel was open.
-    private var rankedItemIDs: Set<String> = []
+    /// arrivals that landed while the panel was open. Every fresh ranking
+    /// lists whatever the scope filter admits, so it also forgets the
+    /// rows a refresh dropped from the scope.
+    private var rankedItemIDs: Set<String> = [] {
+        didSet { scopeDepartedIDs = [] }
+    }
+    /// Rows a refresh dropped because they left the active scope filter.
+    /// One that the filter admits again (⌘Z move back, an edit undone in
+    /// Obsidian) returns at the next publication that may re-rank.
+    private var scopeDepartedIDs: Set<String> = []
+    /// The banner that explained the last scope exit, so a move back can
+    /// retire it once it is no longer true.
+    private var scopeExitBanner: RefsBanner?
     /// First-seen library ids waiting to reset an ordinary show.
     private var arrivals: RefsArrivalTracker
     /// Deadline after which a visible arrival only joins. Armed by a
@@ -1154,6 +1189,7 @@ public final class RefsPanelModel: ObservableObject {
         if !isReparenting, !isMoveBackRunning, reparentCard?.isFailed != true {
             closeChangeParentCard()
         }
+        closeScopeFilterCard()
         if scanNoticeSeen {
             scanNotice = nil
             scanNoticeSeen = false
@@ -1231,6 +1267,7 @@ public final class RefsPanelModel: ObservableObject {
         } else {
             closeChangeParentCard()
         }
+        closeScopeFilterCard()
         heldTabsOpen = false
         pendingClosedTab = nil
         preserveTabsSelectionOnNextSnapshot = false
@@ -1335,6 +1372,7 @@ public final class RefsPanelModel: ObservableObject {
         highlightsKeySession = RefsRememberedView(
             query: query,
             scope: scope,
+            scopeFilter: scopeFilter,
             listOrder: listOrder,
             tabsFilter: tabsFilter,
             selectedID: selectedID,
@@ -1354,6 +1392,7 @@ public final class RefsPanelModel: ObservableObject {
         inspectorFocus = nil
         query = stash.query
         scope = stash.scope
+        scopeFilter = stash.scopeFilter
         listOrder = stash.listOrder
         if stash.tabsFilter {
             tabsFilter = true
@@ -1427,6 +1466,7 @@ public final class RefsPanelModel: ObservableObject {
     ) {
         query = ""
         scope = .all
+        scopeFilter = .all
         listOrder = .ranked
         heldTabsOpen = false
         pendingClosedTab = nil
@@ -1584,6 +1624,10 @@ public final class RefsPanelModel: ObservableObject {
                 }
                 return true
             }
+            if scopeFilterCard != nil {
+                cancelScopeFilterCard()
+                return true
+            }
             if copyCard != nil {
                 closeCopyCard()
                 return true
@@ -1612,6 +1656,10 @@ public final class RefsPanelModel: ObservableObject {
             }
             if listOrder == .newest {
                 setNewest(false)
+                return true
+            }
+            if scopeFilter != .all {
+                setScopeFilter(.all)
                 return true
             }
             guard scope != .all else {
@@ -1714,6 +1762,13 @@ public final class RefsPanelModel: ObservableObject {
                 return true
             }
             openChangeParentCard()
+            return true
+        case .showScopeFilterCard:
+            if isMutationBusy { return true }
+            openScopeFilterCard()
+            return true
+        case .setScopeFilter(let next):
+            setScopeFilter(next)
             return true
         case .toggleNew:
             toggleSelectedNew()
@@ -1908,6 +1963,7 @@ public final class RefsPanelModel: ObservableObject {
             items: library.items,
             query: query,
             scope: scope,
+            scopeFilter: scopeFilter,
             signals: library.signals,
             recency: tabsSession.recency,
             highlightsIsFrontmost: tabsHighlightsIsFrontmost
@@ -2419,7 +2475,8 @@ public final class RefsPanelModel: ObservableObject {
         scanNotice: RefsScanOutcome? = nil,
         inspector: [String: RefsInspectorContent]? = nil,
         thumbnails: [String: NSImage]? = nil,
-        images: [String: NSImage] = [:]
+        images: [String: NSImage] = [:],
+        scopeFilter: RefsScopeFilter = .all
     ) {
         library.installSnapshotForPreviews(
             items: items,
@@ -2429,6 +2486,7 @@ public final class RefsPanelModel: ObservableObject {
         library.installScanStateForPreviews(scanState)
         self.query = query
         self.scope = scope
+        self.scopeFilter = scopeFilter
         self.listOrder = listOrder
         if listOrder == .newest, tabsFilter {
             leaveTabsFilter()
@@ -2445,6 +2503,7 @@ public final class RefsPanelModel: ObservableObject {
                 items,
                 query: query,
                 scope: scope,
+                scopeFilter: scopeFilter,
                 order: listOrder,
                 signals: signals
             )
@@ -2656,6 +2715,8 @@ public final class RefsPanelModel: ObservableObject {
             _ = NSWorkspace.shared.open(url)
         case .openDefaultApp:
             _ = openSelected(.defaultApp)
+        case .filterByScope:
+            _ = perform(.showScopeFilterCard)
         case .refreshLibrary:
             perform(.refresh)
         case .scanLibrary:
@@ -2901,6 +2962,7 @@ public final class RefsPanelModel: ObservableObject {
         closeTodayLinkCard()
         closeRenameCard()
         closeChangeParentCard()
+        closeScopeFilterCard()
         closeCopyCard()
         guard let item = selectedItem,
             listing.contains(id: item.id),
@@ -3018,6 +3080,7 @@ public final class RefsPanelModel: ObservableObject {
         }
         closeTodayLinkCard()
         closeChangeParentCard()
+        closeScopeFilterCard()
         closeCopyCard()
         closeRenameCard()
         renameStatus = nil
@@ -3165,6 +3228,7 @@ public final class RefsPanelModel: ObservableObject {
         closeCopyCard()
         closeRenameCard()
         closeTodayLinkCard()
+        closeScopeFilterCard()
         closeChangeParentCard()
         reparentCardGeneration &+= 1
         reparentRefreshRequested = false
@@ -3557,6 +3621,14 @@ public final class RefsPanelModel: ObservableObject {
                 discardInspector(id: itemID)
                 presentReparentCompletion(
                     status: status, hint: hint, canMoveBack: moveBackOffer != nil)
+                // The library refreshed before Bob's apply returned. A move
+                // outside the active scope keeps the scope and says why.
+                if scopeFilter != .all, let moved = library.item(id: itemID),
+                    !scopeFilter.admits(moved)
+                {
+                    reconcileScopeEligibility()
+                    presentScopeExit(moved, destination: completion.route)
+                }
             }
             settleReparentOperation()
         }
@@ -3655,6 +3727,7 @@ public final class RefsPanelModel: ObservableObject {
                 reparentStatus = status
                 discardInspector(id: offer.notePath)
                 presentReparentCompletion(status: status, hint: nil, canMoveBack: false)
+                restoreScopeAfterMoveBack(id: offer.notePath)
             } else {
                 moveBackOffer = nil
             }
@@ -3764,6 +3837,169 @@ public final class RefsPanelModel: ObservableObject {
         moveBackOffer = nil
     }
 
+    // MARK: - Scope filter card
+
+    /// Opens the ⌘P project/area scope picker over the latest snapshot.
+    /// An older bob that sends no `parent_chain` gets a one-line banner
+    /// instead. A repeated ⌘P never stacks a second card, and opening it
+    /// closes any other idle card. It needs no selected row.
+    public func openScopeFilterCard() {
+        guard !isMutationBusy, scopeFilterCard == nil else { return }
+        guard library.hasSnapshot else {
+            beep()
+            return
+        }
+        let items = library.items
+        if !items.isEmpty, !items.contains(where: { $0.parentChain != nil }) {
+            banner = RefsBanner(
+                kind: .warning,
+                message: RefsScopeFilterPresentation.olderBobBanner,
+                actions: []
+            )
+            return
+        }
+        closeCopyCard()
+        closeRenameCard()
+        closeTodayLinkCard()
+        closeChangeParentCard()
+        // The open picker is user interaction: an arrival never resets
+        // the view underneath it.
+        visibleArrivalDeadline = nil
+        scopeFilterCardNote = nil
+        scopeFilterCardGeneration &+= 1
+        scopeFilterCard = RefsScopeFilterPicker(
+            items: items,
+            kindScope: scope,
+            activeFilter: scopeFilter,
+            enrichment: scopeFilterEnrichment()
+        )
+        scopeFilterAnnouncer(RefsScopeFilterPresentation.openAnnouncement)
+    }
+
+    /// The event monitor asks the pure key map first so keys it does not
+    /// own continue into AppKit's editable filter field.
+    public func scopeFilterCardKeyCommand(
+        keyCode: UInt16,
+        modifiers: RefsCopyKeyModifiers,
+        hasMarkedText: Bool,
+        filterIsFocused: Bool = true
+    ) -> RefsScopeFilterKeyCommand? {
+        guard scopeFilterCard != nil else { return nil }
+        return RefsScopeFilterKeyMap.command(
+            keyCode: keyCode,
+            modifiers: modifiers,
+            hasMarkedText: hasMarkedText,
+            filterIsFocused: filterIsFocused
+        )
+    }
+
+    /// Applies one scope picker key.
+    public func handleScopeFilterCardKey(_ command: RefsScopeFilterKeyCommand) {
+        guard var card = scopeFilterCard else { return }
+        switch command {
+        case .ignore:
+            return
+        case .cancel:
+            cancelScopeFilterCard()
+        case .move(let delta):
+            card.moveSelection(by: delta)
+            scopeFilterCard = card
+        case .submit:
+            commitScopeFilterCard()
+        }
+    }
+
+    /// Updates the picker filter. Matching stays local over the frozen
+    /// rows; "All" stays pinned first.
+    public func editScopeFilterQuery(_ value: String) {
+        guard var card = scopeFilterCard, card.query != value else { return }
+        card.editQuery(value)
+        scopeFilterCard = card
+        scopeFilterCardNote = nil
+    }
+
+    /// A click selects the visible row and commits it, like Return.
+    public func scopeFilterRowTapped(_ index: Int) {
+        guard var card = scopeFilterCard, card.visibleRows.indices.contains(index) else {
+            return
+        }
+        card.select(route: card.visibleRows[index].route)
+        scopeFilterCard = card
+        commitScopeFilterCard()
+    }
+
+    /// Resolves Return through the core state (A4). A committed route is
+    /// revalidated against the latest snapshot first; a vanished route
+    /// keeps the card open with a brief note.
+    private func commitScopeFilterCard() {
+        guard let card = scopeFilterCard else { return }
+        switch card.commit() {
+        case .none:
+            return
+        case .close:
+            cancelScopeFilterCard()
+        case .clear:
+            closeScopeFilterCard()
+            setScopeFilter(.all)
+            searchFieldFocuser()
+        case .apply(let route):
+            if card.revalidate(route: route, items: library.items) == .vanished {
+                scopeFilterCardNote = RefsScopeFilterPresentation.vanishedNote(route: route)
+                return
+            }
+            closeScopeFilterCard()
+            setScopeFilter(.route(route))
+            searchFieldFocuser()
+        }
+    }
+
+    /// Cancel changes nothing and returns focus to the search field.
+    private func cancelScopeFilterCard() {
+        guard scopeFilterCard != nil else { return }
+        closeScopeFilterCard()
+        searchFieldFocuser()
+    }
+
+    private func closeScopeFilterCard() {
+        guard scopeFilterCard != nil else { return }
+        scopeFilterCard = nil
+        scopeFilterCardNote = nil
+        scopeFilterCardGeneration &+= 1
+    }
+
+    /// Applies or clears the ⌘P scope filter. A change re-ranks; the
+    /// selected reference stays selected while the new scope still lists
+    /// it, otherwise the first row is selected.
+    private func setScopeFilter(_ next: RefsScopeFilter) {
+        guard next != scopeFilter else { return }
+        heldTabsOpen = false
+        banner = nil
+        scopeFilter = next
+        freshListingKeepingSelection()
+        switch next {
+        case .all:
+            scopeFilterAnnouncer(RefsScopeFilterPresentation.clearedAnnouncement)
+        case .route(let route):
+            scopeFilterAnnouncer(
+                RefsScopeFilterPresentation.appliedAnnouncement(
+                    route: route, count: listing.totalCount))
+        }
+    }
+
+    /// Search aliases from the shared capture-targets cache. Enrichment
+    /// only labels and searches rows bob's chains already produced.
+    private func scopeFilterEnrichment() -> [String: RefsScopeFilterEnrichment] {
+        guard let targets = reparentTargetSnapshot?.targets?.targets else { return [:] }
+        var enrichment: [String: RefsScopeFilterEnrichment] = [:]
+        for target in targets where !target.projectNameAliases.isEmpty {
+            if enrichment[target.route] == nil {
+                enrichment[target.route] = RefsScopeFilterEnrichment(
+                    aliases: target.projectNameAliases)
+            }
+        }
+        return enrichment
+    }
+
     /// Opens Bob's Link to Today card for the selected real reference.
     /// The first dry run is the source of the default, rows, and preview.
     public func openTodayLinkCard() {
@@ -3777,6 +4013,7 @@ public final class RefsPanelModel: ObservableObject {
         closeCopyCard()
         closeRenameCard()
         closeChangeParentCard()
+        closeScopeFilterCard()
         closeTodayLinkCard()
         todayLinkSequence &+= 1
         let token = todayLinkSequence
@@ -4431,6 +4668,7 @@ public final class RefsPanelModel: ObservableObject {
             library.items,
             query: query ?? self.query,
             scope: scope,
+            scopeFilter: scopeFilter,
             order: listOrder,
             signals: library.signals
         )
@@ -4491,12 +4729,21 @@ public final class RefsPanelModel: ObservableObject {
         // items and signals separately). Keep flags for every id that is
         // still missing from the library instead.
         unavailableIDs = unavailable.union(unavailableIDs.subtracting(available))
-        let joinedIDs = Set(library.items.map(\.id)).subtracting(rankedItemIDs)
-        let arrivalsCanJoin =
-            !joinedIDs.isEmpty && !tabsFilter && copyCard == nil && renameCard == nil
-            && todayLinkCard == nil && reparentCard == nil && !isMutationBusy
+        let departed = reconcileScopeEligibility()
+        // Under a scope filter, only arrivals the filter admits join the
+        // open listing and are announced.
+        let joinedIDs = Set(library.items.map(\.id)).subtracting(rankedItemIDs).filter { id in
+            library.item(id: id).map { scopeFilter.admits($0) } ?? false
+        }
+        let returnedIDs = scopeReturnedIDs()
+        let rowsCanJoin =
+            !tabsFilter && copyCard == nil && renameCard == nil
+            && todayLinkCard == nil && reparentCard == nil && scopeFilterCard == nil
+            && !isMutationBusy
             && pendingOpen == nil
             && (selectedID == nil || available.contains(selectedID!))
+        let arrivalsCanJoin = !joinedIDs.isEmpty && rowsCanJoin
+        let returnsCanJoin = !returnedIDs.isEmpty && rowsCanJoin
         if shouldResetForVisibleArrival() {
             resetForArrival()
         } else if pendingRefreshRerank, library.refreshState != .refreshing {
@@ -4507,15 +4754,105 @@ public final class RefsPanelModel: ObservableObject {
                         ? "1 new reference" : "\(joinedIDs.count) new references"
                 ).post()
             }
-        } else if arrivalsCanJoin {
+        } else if arrivalsCanJoin || returnsCanJoin {
             freshListingKeepingSelection()
-            AccessibilityNotification.Announcement(
-                joinedIDs.count == 1
-                    ? "1 new reference" : "\(joinedIDs.count) new references"
-            ).post()
-        } else if next.orderedIDs.isEmpty {
+            if arrivalsCanJoin {
+                AccessibilityNotification.Announcement(
+                    joinedIDs.count == 1
+                        ? "1 new reference" : "\(joinedIDs.count) new references"
+                ).post()
+            }
+        } else if listing.orderedIDs.isEmpty {
             selectedID = nil
         }
+        if let departed {
+            presentScopeExit(departed, destination: nil)
+        }
+    }
+
+    /// Drops listed rows the active scope filter no longer admits after a
+    /// refresh, keeping every other row in its place. A selected row that
+    /// left the scope clears the actionable selection, so Return never
+    /// opens whichever row inherited its index. Vanished rows stay
+    /// unavailable as before. Returns the selected item that left.
+    @discardableResult
+    private func reconcileScopeEligibility() -> RefItem? {
+        guard scopeFilter != .all else { return nil }
+        let ineligible = Set(
+            listing.orderedIDs.filter { id in
+                guard let item = library.item(id: id) else { return false }
+                return !scopeFilter.admits(item)
+            })
+        guard !ineligible.isEmpty else { return nil }
+        let departed = selectedID.flatMap { id in
+            ineligible.contains(id) ? library.item(id: id) : nil
+        }
+        // Counts stay frozen with the rows, as in `refreshingContent`:
+        // only the dropped rows come off them.
+        let openStates: Set<RefState> = [.reading, .next, .ready]
+        let droppedOpen = ineligible.compactMap { library.item(id: $0) }
+            .filter { openStates.contains($0.state) }.count
+        let trimmed = listing.removing(
+            ids: ineligible,
+            totalCount: max(listing.totalCount - ineligible.count, 0),
+            openCount: max(listing.openCount - droppedOpen, 0)
+        )
+        listing = trimmed
+        scopeDepartedIDs.formUnion(ineligible)
+        if tabsFilter, let tabsListing {
+            self.tabsListing = RefsTabsListing(
+                listing: trimmed,
+                tabs: tabsListing.tabs.filter { !ineligible.contains($0.key) },
+                preselectedID: tabsListing.preselectedID.flatMap {
+                    ineligible.contains($0) ? nil : $0
+                },
+                currentID: tabsListing.currentID.flatMap {
+                    ineligible.contains($0) ? nil : $0
+                }
+            )
+        }
+        if departed != nil {
+            selectedID = nil
+        }
+        return departed
+    }
+
+    /// Explains why the selected reference left an active scope. The
+    /// scope itself always stays; only the user changes it.
+    private func presentScopeExit(_ item: RefItem, destination: String?) {
+        guard panelIsVisible(), case .route(let route) = scopeFilter else { return }
+        let exit = RefsBanner(
+            kind: .warning,
+            message: RefsScopeFilterPresentation.movedOutBanner(
+                title: item.title.text, scope: route, destination: destination),
+            actions: []
+        )
+        banner = exit
+        scopeExitBanner = exit
+    }
+
+    /// Dropped rows the active scope filter admits again and the listing
+    /// does not hold yet.
+    private func scopeReturnedIDs() -> Set<String> {
+        guard scopeFilter != .all else { return [] }
+        return scopeDepartedIDs.filter { id in
+            !listing.contains(id: id)
+                && (library.item(id: id).map { scopeFilter.admits($0) } ?? false)
+        }
+    }
+
+    /// A completed ⌘Z move back that returns the reference to the active
+    /// scope puts its row back, selected, and retires the exit banner.
+    private func restoreScopeAfterMoveBack(id: String) {
+        guard scopeFilter != .all, !listing.contains(id: id),
+            let item = library.item(id: id), scopeFilter.admits(item)
+        else { return }
+        if let scopeExitBanner, banner == scopeExitBanner {
+            banner = nil
+        }
+        scopeExitBanner = nil
+        selectedID = id
+        freshListingKeepingSelection()
     }
 
     /// Merges the library's related publisher events into one pass. The
@@ -4544,6 +4881,7 @@ public final class RefsPanelModel: ObservableObject {
             renameCard == nil,
             todayLinkCard == nil,
             reparentCard == nil,
+            scopeFilterCard == nil,
             !isMutationBusy,
             pendingOpen == nil
         else {
@@ -4701,6 +5039,18 @@ public final class RefsPanelModel: ObservableObject {
         }
         guard let item = library.item(id: id) else {
             return false
+        }
+        // A refresh can move the selected reference outside the scope
+        // before the listing reconciles: check eligibility as well as
+        // identity, and never open a reference the scope no longer lists.
+        if case .route(let route) = scopeFilter, !scopeFilter.admits(item) {
+            banner = RefsBanner(
+                kind: .warning,
+                message: RefsScopeFilterPresentation.ineligibleOpenBanner(
+                    title: item.title.text, scope: route),
+                actions: []
+            )
+            return true
         }
         switch target {
         case .highlights:

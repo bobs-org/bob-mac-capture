@@ -10,6 +10,8 @@ let refsFilterFieldAccessibilityIdentifier = "org.bobs.bob-mac-capture.refs-filt
 let refsRenameFieldAccessibilityIdentifier = "org.bobs.bob-mac-capture.refs-rename-stem"
 let refsChangeParentFieldAccessibilityIdentifier =
     "org.bobs.bob-mac-capture.refs-change-parent-filter"
+let refsScopeFilterFieldAccessibilityIdentifier =
+    "org.bobs.bob-mac-capture.refs-scope-filter"
 
 /// The borderless non-activating glass panel. `canBecomeKey` is true so
 /// the search field takes keystrokes; `canBecomeMain` stays false so
@@ -89,6 +91,7 @@ public final class RefsPanelController: NSObject {
             self?.reparentSucceeded(status: status, hint: hint, hasMoveBack: hasMoveBack)
         }
         model.panelIsVisible = { [weak self] in self?.isVisible == true }
+        model.searchFieldFocuser = { [weak self] in self?.focusFilterField() }
         inspectorScrollCancellable = model.inspectorScrolls.sink { [weak self] direction in
             self?.scrollInspector(direction)
         }
@@ -299,7 +302,7 @@ public final class RefsPanelController: NSObject {
                     item.isEnabled = false
                 }
                 if action == .rename || action == .linkToday || action == .changeParent
-                    || action == .copy,
+                    || action == .copy || action == .filterByScope,
                     model.isMutationBusy
                 {
                     item.isEnabled = false
@@ -456,7 +459,7 @@ public final class RefsPanelController: NSObject {
         // switching so a held key never ping-pongs.
         if RefsKeyRouter.isPanelSwitch(keyCode: event.keyCode, modifiers: event.modifierFlags) {
             if markedTextInFilterField() || markedTextInRenameField() || markedTextInTodayLinkField()
-                || markedTextInChangeParentField()
+                || markedTextInChangeParentField() || markedTextInScopeFilterField()
             {
                 return event
             }
@@ -481,6 +484,18 @@ public final class RefsPanelController: NSObject {
                 )
                 return nil
             }
+        }
+        if model.scopeFilterCard != nil {
+            guard let command = model.scopeFilterCardKeyCommand(
+                keyCode: event.keyCode,
+                modifiers: Self.copyModifiers(event.modifierFlags),
+                hasMarkedText: markedTextInScopeFilterField(),
+                filterIsFocused: scopeFilterFieldIsFocused()
+            ) else {
+                return event
+            }
+            model.handleScopeFilterCardKey(command)
+            return nil
         }
         if model.reparentCard != nil {
             guard let command = model.reparentCardKeyCommand(
@@ -587,6 +602,7 @@ public final class RefsPanelController: NSObject {
             context: RefsKeyContext(
                 queryIsEmpty: model.query.isEmpty,
                 scopeIsAll: model.scope == .all,
+                scopeFilterOn: model.scopeFilter != .all,
                 tabsFilterOn: model.tabsFilter,
                 newestOn: model.listOrder == .newest,
                 markedTextPresent: markedTextInFilterField(),
@@ -644,6 +660,21 @@ public final class RefsPanelController: NSObject {
     /// types a literal letter instead of dismissing the card.
     private func changeParentFieldIsFocused() -> Bool {
         Self.findChangeParentField(in: panel?.contentView)?.currentEditor() != nil
+    }
+
+    private func markedTextInScopeFilterField() -> Bool {
+        guard let field = Self.findScopeFilterField(in: panel?.contentView),
+              let editor = field.currentEditor() as? NSTextView
+        else {
+            return false
+        }
+        return editor.hasMarkedText()
+    }
+
+    /// True when the scope picker's filter holds first responder, so q
+    /// types a literal letter instead of cancelling the card.
+    private func scopeFilterFieldIsFocused() -> Bool {
+        Self.findScopeFilterField(in: panel?.contentView)?.currentEditor() != nil
     }
 
     /// Whether the Refs search field is focused and holds native undo.
@@ -783,6 +814,19 @@ public final class RefsPanelController: NSObject {
         }
         for subview in view.subviews {
             if let found = findChangeParentField(in: subview) { return found }
+        }
+        return nil
+    }
+
+    static func findScopeFilterField(in view: NSView?) -> CapturePickerFilterNSTextField? {
+        guard let view else { return nil }
+        if let field = view as? CapturePickerFilterNSTextField,
+           field.accessibilityIdentifier() == refsScopeFilterFieldAccessibilityIdentifier
+        {
+            return field
+        }
+        for subview in view.subviews {
+            if let found = findScopeFilterField(in: subview) { return found }
         }
         return nil
     }

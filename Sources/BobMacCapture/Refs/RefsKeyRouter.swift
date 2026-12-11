@@ -2,8 +2,9 @@ import AppKit
 import Foundation
 
 /// What the panel knows about the key event's context: whether the
-/// query is empty, whether the scope is All, whether the Highlights
-/// Tabs filter is on, whether Newest is on, whether the field editor
+/// query is empty, whether the scope is All, whether a ⌘P scope filter
+/// is on, whether the Highlights Tabs filter is on, whether Newest is
+/// on, whether the field editor
 /// holds marked (IME-composing) text, whether the selection is an open
 /// tab, and whether Option-↑/↓ may jump sections. A banner in flight
 /// needs no router flag: the model's Esc ladder dismisses it first.
@@ -11,6 +12,7 @@ import Foundation
 public struct RefsKeyContext: Equatable, Sendable {
     public var queryIsEmpty: Bool
     public var scopeIsAll: Bool
+    public var scopeFilterOn: Bool
     public var tabsFilterOn: Bool
     public var newestOn: Bool
     public var markedTextPresent: Bool
@@ -21,6 +23,7 @@ public struct RefsKeyContext: Equatable, Sendable {
     public init(
         queryIsEmpty: Bool = true,
         scopeIsAll: Bool = true,
+        scopeFilterOn: Bool = false,
         tabsFilterOn: Bool = false,
         newestOn: Bool = false,
         markedTextPresent: Bool = false,
@@ -29,6 +32,7 @@ public struct RefsKeyContext: Equatable, Sendable {
     ) {
         self.queryIsEmpty = queryIsEmpty
         self.scopeIsAll = scopeIsAll
+        self.scopeFilterOn = scopeFilterOn
         self.tabsFilterOn = tabsFilterOn
         self.newestOn = newestOn
         self.markedTextPresent = markedTextPresent
@@ -152,7 +156,13 @@ public enum RefsKeyRouter {
         case KeyCode.end:
             return flags.isEmpty ? .move(.last) : nil
         case KeyCode.p:
-            return flags == .control ? .move(.previous) : nil
+            if flags == .control { return .move(.previous) }
+            // ⌘P opens the project/area scope picker. Caps Lock never
+            // blocks it; while IME-composing it belongs to the text system.
+            if flags.subtracting(.capsLock) == .command, !context.markedTextPresent {
+                return .showScopeFilterCard
+            }
+            return nil
         case KeyCode.n:
             if flags == .control { return .move(.next) }
             if flags.subtracting(.capsLock) == .command, !context.markedTextPresent {
@@ -261,10 +271,12 @@ public enum RefsKeyRouter {
         case KeyCode.delete:
             // Only unmodified Backspace on an empty query removes a
             // token: the Tabs or Newest token first (even under scope
-            // All), then the scope. `perform` re-checks, so a token
-            // must be on for a non-nil result here too.
+            // All), then the ⌘P scope filter, then the kind scope.
+            // `perform` re-checks, so a token must be on for a non-nil
+            // result here too.
             if flags.isEmpty, context.queryIsEmpty,
-                context.tabsFilterOn || context.newestOn || !context.scopeIsAll
+                context.tabsFilterOn || context.newestOn || context.scopeFilterOn
+                    || !context.scopeIsAll
             {
                 return .deleteBackwardOnEmpty
             }

@@ -108,7 +108,19 @@ public struct RefsPanelView: View {
 
     @ViewBuilder
     private var content: some View {
-        if model.tabsFilter {
+        if model.scopeFilterCard != nil {
+            // The ⌘P picker needs no selected row, so it shows over an
+            // empty, loading, or Tabs-state well too.
+            if model.listing.orderedIDs.isEmpty {
+                HStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    scopeFilterCard.frame(maxWidth: 640)
+                    Spacer(minLength: 0)
+                }
+            } else {
+                listContent()
+            }
+        } else if model.tabsFilter {
             // Tabs mode never waits for the library snapshot: every
             // tab simply reads unmatched until library data exists.
             tabsContent
@@ -137,7 +149,9 @@ public struct RefsPanelView: View {
             switch model.tabsState {
             case .off, .loaded:
                 if model.listing.orderedIDs.isEmpty {
-                    RefsTabsEmptyView(query: model.query, scope: model.scope)
+                    RefsTabsEmptyView(
+                        query: model.query, scope: model.scope,
+                        scopeFilter: model.scopeFilter)
                 } else {
                     listContent()
                 }
@@ -196,7 +210,9 @@ public struct RefsPanelView: View {
             }
         } else {
             Group {
-                if model.reparentCard != nil {
+                if model.scopeFilterCard != nil {
+                    scopeFilterCard
+                } else if model.reparentCard != nil {
                     reparentCard
                 } else if model.todayLinkCard != nil {
                     todayLinkCard
@@ -215,7 +231,7 @@ public struct RefsPanelView: View {
                 copyCardAnimation,
                 value: model.copyCard != nil || model.renameCard != nil
                     || model.todayLinkCard != nil || model.reparentCard != nil
-                    || model.pendingHighlightsCopy != nil
+                    || model.scopeFilterCard != nil || model.pendingHighlightsCopy != nil
             )
         }
     }
@@ -229,7 +245,9 @@ public struct RefsPanelView: View {
     @ViewBuilder
     private func inspector(layout: RefsInspectorLayout) -> some View {
         Group {
-            if model.reparentCard != nil {
+            if model.scopeFilterCard != nil {
+                readableCard(scopeFilterCard, layout: layout)
+            } else if model.reparentCard != nil {
                 readableCard(reparentCard, layout: layout)
             } else if model.todayLinkCard != nil {
                 readableCard(todayLinkCard, layout: layout)
@@ -278,11 +296,11 @@ public struct RefsPanelView: View {
             copyCardAnimation,
             value: model.copyCard != nil || model.renameCard != nil
                 || model.todayLinkCard != nil || model.reparentCard != nil
-                || model.pendingHighlightsCopy != nil
+                || model.scopeFilterCard != nil || model.pendingHighlightsCopy != nil
         )
     }
 
-    /// Constrains the Copy, Rename, Today Link, and Change Parent cards
+    /// Constrains the Copy, Rename, Today Link, Change Parent, and scope cards
     /// to the same readable content column as the wide inspector (max
     /// 720, centered), so nothing stretches edge to edge on large
     /// displays. Compact keeps today's full-column cards.
@@ -373,6 +391,23 @@ public struct RefsPanelView: View {
                     onRowTap: { model.reparentRowTapped($0) }
                 )
                 .id(model.reparentCardGeneration)
+                .transition(copyCardTransition)
+            }
+        }
+    }
+
+    private var scopeFilterCard: some View {
+        Group {
+            if let card = model.scopeFilterCard {
+                RefsScopeFilterCardView(
+                    card: card,
+                    note: model.scopeFilterCardNote,
+                    focusSequence: model.scopeFilterCardGeneration,
+                    previewMode: previewMode,
+                    onQueryChange: { model.editScopeFilterQuery($0) },
+                    onRowTap: { model.scopeFilterRowTapped($0) }
+                )
+                .id(model.scopeFilterCardGeneration)
                 .transition(copyCardTransition)
             }
         }

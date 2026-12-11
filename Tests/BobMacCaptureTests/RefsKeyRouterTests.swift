@@ -129,6 +129,31 @@ final class RefsKeyRouterTests: XCTestCase {
             ))
     }
 
+    func testCommandPOpensScopeFilterAndControlPStillMoves() {
+        XCTAssertEqual(route(KeyCode.p, .command), .showScopeFilterCard)
+        XCTAssertEqual(route(KeyCode.p, [.command, .capsLock]), .showScopeFilterCard)
+        XCTAssertEqual(route(KeyCode.p, .control), .move(.previous))
+        XCTAssertNil(route(KeyCode.p, [.command, .shift]))
+        XCTAssertNil(route(KeyCode.p, [.command, .option]))
+        XCTAssertNil(route(KeyCode.p))
+        XCTAssertNil(
+            route(
+                KeyCode.p,
+                .command,
+                context: RefsKeyContext(markedTextPresent: true)
+            ),
+            "IME composition keeps ⌘P"
+        )
+        XCTAssertEqual(
+            route(
+                KeyCode.p,
+                .control,
+                context: RefsKeyContext(markedTextPresent: true)
+            ),
+            .move(.previous)
+        )
+    }
+
     func testCommandKMasksActionsMenu() {
         XCTAssertEqual(route(KeyCode.k, .command), .showActions)
     }
@@ -449,6 +474,25 @@ final class RefsKeyRouterTests: XCTestCase {
             newestOn: true
         )
         XCTAssertNil(route(KeyCode.delete, [], context: typing))
+    }
+
+    func testDeleteBackwardOnEmptyRemovesScopeFilterToken() {
+        let filtered = RefsKeyContext(
+            queryIsEmpty: true,
+            scopeIsAll: true,
+            scopeFilterOn: true
+        )
+        XCTAssertEqual(
+            route(KeyCode.delete, [], context: filtered),
+            .deleteBackwardOnEmpty
+        )
+        let typing = RefsKeyContext(
+            queryIsEmpty: false,
+            scopeIsAll: true,
+            scopeFilterOn: true
+        )
+        XCTAssertNil(route(KeyCode.delete, [], context: typing))
+        XCTAssertNil(route(KeyCode.delete, .option, context: filtered))
     }
 
     func testEscapeChain() {

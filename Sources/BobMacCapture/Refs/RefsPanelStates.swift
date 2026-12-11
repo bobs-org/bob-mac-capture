@@ -1,3 +1,4 @@
+import RefsCore
 import SwiftUI
 
 /// The orange banner above the list, with its action buttons. It is
@@ -92,6 +93,15 @@ struct RefsEmptyStateView: View {
 
     private var message: String {
         let query = model.query.trimmingCharacters(in: .whitespaces)
+        if case .route(let route) = model.scopeFilter {
+            // A scope that lost its last reference keeps its token and
+            // says how to clear it.
+            return RefsScopeFilterPresentation.emptyState(
+                route: route,
+                kindLabel: model.scope == .all ? nil : model.scope.label,
+                query: query
+            )
+        }
         if model.scope == .all {
             return "No references match “\(query)”"
         }

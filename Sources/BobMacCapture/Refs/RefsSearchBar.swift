@@ -58,9 +58,9 @@ struct RefsFilterField: NSViewRepresentable {
 }
 
 /// The 52 pt search bar drawn directly on the glass: a magnifying
-/// glass, the search field, the Newest or Tabs token, the scope token
-/// when the scope is not All, and the trailing count plus a refresh
-/// spinner.
+/// glass, the search field, the Newest or Tabs token, the ⌘P scope
+/// filter token (the bare route), the kind scope token when the scope is
+/// not All, and the trailing count plus a refresh spinner.
 @available(macOS 26.0, *)
 struct RefsSearchBar: View {
     @ObservedObject var model: RefsPanelModel
@@ -101,6 +101,9 @@ struct RefsSearchBar: View {
                 newestToken
             } else if model.tabsFilter {
                 tabsToken
+            }
+            if case .route(let route) = model.scopeFilter {
+                scopeFilterToken(route)
             }
             if model.scope != .all {
                 scopeToken
@@ -161,6 +164,32 @@ struct RefsSearchBar: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Tabs filter. Activate to clear.")
+    }
+
+    /// The ⌘P scope filter token: the bare route in an accent capsule,
+    /// between the Newest or Tabs token and the kind capsule. Activating
+    /// it clears the filter.
+    private func scopeFilterToken(_ route: String) -> some View {
+        Button {
+            model.perform(.setScopeFilter(.all))
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "folder")
+                    .font(.system(size: 12, weight: .semibold))
+                Text(route)
+                    .font(.callout.weight(.semibold))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Image(systemName: "xmark")
+                    .font(.system(size: 11, weight: .bold))
+            }
+            .foregroundStyle(Color.accentColor)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(Color.accentColor.opacity(0.16), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Filtered to \(route). Activate to clear the scope.")
     }
 
     private var scopeToken: some View {

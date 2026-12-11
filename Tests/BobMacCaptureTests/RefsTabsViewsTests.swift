@@ -38,6 +38,14 @@ final class RefsTabsViewsTests: XCTestCase {
             RefsTabsEmptyView.message(query: "", scope: .all),
             "No documents are open in Highlights."
         )
+        XCTAssertEqual(
+            RefsTabsEmptyView.message(query: "", scope: .papers, scopeFilter: .route("sase")),
+            "No tabs in sase are open · ⌘P changes the scope"
+        )
+        XCTAssertEqual(
+            RefsTabsEmptyView.message(query: "agents", scope: .all, scopeFilter: .route("sase")),
+            "No tabs match “agents”"
+        )
     }
 
     func testTabsFailedText() {

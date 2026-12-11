@@ -1141,8 +1141,11 @@ final class RefsInspectorLoaderTests: XCTestCase {
         )
         XCTAssertEqual(
             sections.last,
-            [.openDefaultApp, .refreshLibrary, .scanLibrary]
+            [.openDefaultApp, .filterByScope, .refreshLibrary, .scanLibrary]
         )
+        XCTAssertEqual(RefsAction.filterByScope.title, "Filter by Project or Area…")
+        XCTAssertEqual(RefsAction.filterByScope.keyEquivalent, "p")
+        XCTAssertEqual(RefsAction.filterByScope.keyEquivalentModifierMask, .command)
         XCTAssertEqual(RefsAction.scanLibrary.title, "Scan for New References")
         XCTAssertEqual(RefsAction.scanLibrary.keyEquivalent, "s")
         XCTAssertEqual(

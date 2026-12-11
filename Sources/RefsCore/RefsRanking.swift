@@ -448,6 +448,38 @@ public struct RefsListing: Equatable, Sendable {
             unavailable
         )
     }
+
+    /// Drops rows that no longer belong in this listing — a reference a
+    /// refresh moved outside the active scope filter — while every other
+    /// row keeps its order and section. Sections left empty disappear.
+    /// The caller passes the reconciled counts because only it knows the
+    /// current library.
+    public func removing(
+        ids removed: Set<String>,
+        totalCount: Int,
+        openCount: Int
+    ) -> RefsListing {
+        guard !removed.isEmpty else { return self }
+        let keptSections = sections.compactMap { section -> RefsSection? in
+            let ids = section.ids.filter { !removed.contains($0) }
+            guard !ids.isEmpty || section.ids.isEmpty else { return nil }
+            return RefsSection(kind: section.kind, ids: ids)
+        }
+        return RefsListing(
+            mode: mode,
+            scope: scope,
+            sections: keptSections,
+            orderedIDs: orderedIDs.filter { !removed.contains($0) },
+            matches: matches.filter { !removed.contains($0.key) },
+            totalCount: totalCount,
+            openCount: openCount,
+            unavailableIDs: unavailableIDs.subtracting(removed),
+            unavailableItems: unavailableItems.filter { !removed.contains($0.key) },
+            highlightsCurrentIDs: highlightsCurrentIDs.subtracting(removed),
+            highlightsTabIDs: highlightsTabIDs.subtracting(removed),
+            order: order
+        )
+    }
 }
 
 /// Merges sorted positions into ranges of consecutive offsets, copied

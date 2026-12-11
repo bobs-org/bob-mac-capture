@@ -38,6 +38,8 @@ without `-a`. An older `bob` that rejects `-a` is retried without it.
   `archived`; `block_id` `ref` on frozen v1 trackers) names the
   reference's single ordinary reading task: where it lives is the
   reference's parent, and a `done/` path reads as archived.
+  `parent_chain` drives the [scope filter](#scope-filter-card); with it
+  on no row, ⌘P shows "Scope filter needs a newer bob".
 - Today: `bob plan -f json` (schema version 2). Today entries join on
   `(task.path, task.block_id)`, so two references whose tasks share one
   parent note no longer both light up when only one is linked; rows
@@ -71,9 +73,9 @@ without `-a`. An older `bob` that rejects `-a` is retried without it.
 
 ### Updates
 
-Bob Refs remembers its query, kind scope, Newest and Tabs filters, selected
-reference, revealed highlight pages, and list and preview positions in memory
-for the app's lifetime. Every ordinary show restores that view using fresh
+Bob Refs remembers its query, kind scope, scope filter, Newest and Tabs
+filters, selected reference, revealed highlight pages, and list and
+preview positions in memory for the app's lifetime. Every ordinary show restores that view using fresh
 library or Tabs data, except when a reference was added since the panel was
 last shown and its `added` day is within the 3-day NEW window (renames and
 moves of older notes do not count): that show resets to the fresh-launch
@@ -116,8 +118,8 @@ query, scope, frozen listing, and id-based selection: late library data
 refreshes row content
 in place; arrivals that land while the panel is open join the visible
 list on their own when the Tabs filter is off, no rename, Today-link,
-Change Parent, or copy card is open or in flight, there is no pending
-open, and the
+Change Parent, scope filter, or copy card is open or in flight, there is
+no pending open, the scope filter admits them, and the
 selected id is nil or still available (otherwise they join at the next
 re-rank, with a "1 new reference" / "N new references" VoiceOver
 announcement when they join; ⌘R re-ranks from the new data once the
@@ -166,18 +168,13 @@ uncapped), Now (references whose reading task has a Task Link under today's open
 Pomodoros, in ledger order),
 Reading, Next (blocked rows last), Ready by added desc (blocked rows
 last), Recently opened (read/dropped/unknown opened within 14 days,
-capped at 5), then the Library by last activity. The Now section header
-reads `NOW`, distinct from Newest's `TODAY` date group. NEW is Mac-local
-presentation state: it never runs `bob`, never writes the vault, and is
-not the review walk's NEW freshness tier. A marked row's new-since is
+capped at 5), then the Library by last activity. A marked row's new-since is
 the mark instant; an arrived row uses `addedAt` when known, else the
 start of its `added` day. Day counts use the
 panel calendar, so NEW, Recently opened, recency, and Library
 activity never shift by a day in US evenings. Each item appears in the
 first section that admits it; over-cap rows fall through; empty sections
-are omitted; the final tie-break everywhere is the note path. Tabs mode
-orders the current tab first, then recent tabs, with tab-bar order as the
-tie-break and unmatched tabs last. A typed
+are omitted; the final tie-break everywhere is the note path. A typed
 query collapses the sections into one ranked list with tiers that never
 cross: T0 exact (title/stem equality or a pasted arXiv id, DOI, or URL),
 T1 title/stem word prefix (any length; a 2-character prefix counts),
@@ -188,9 +185,7 @@ quality, prefix bonus 0.15, whole-word bonus 0.10, lane prior (Now
 0.20, reading 0.15, next 0.12, ready 0.08, blocked −0.02, dropped −0.20,
 read/unknown 0), frecency weight 0.25 (half-life
 `frecencyHalfLifeDays`), and added-date recency weight 0.10; ties break
-on shorter title, newer added, then path. The dropped prior is −0.20 rather than the planned −0.10: at −0.10 a
-dropped title-prefix match (prefix bonus +0.15) outscored a Ready
-non-prefix word match, failing the "sinks the dropped row" golden.
+on shorter title, newer added, then path.
 
 **Newest** (`RefsListOrder.newest`) lists every reference of the scope in
 a date-grouped timeline instead of the sections above, with the same
@@ -261,8 +256,6 @@ sections; search mode prints
 (the bare day when only the day is known, `undated` when neither), so
 `bob ref list -R all -A -f json -g | swift run refs-rank --newest`
 shows the timeline against live output.
-`--new-marks refs-new-marks.json` loads Mac-local NEW marks into the
-same ranker.
 The target is never bundled: `Scripts/bundle.sh` copies only the
 `BobMacCapture` product.
 
@@ -273,10 +266,8 @@ The target is never bundled: `Scripts/bundle.sh` copies only the
 width − 96)` by `min(1000, visible height − 72)`, centered on both
 axes — 1344 × 798 pt on a 1440 × 870 pt MacBook; the Copy card covers
 the list below 760 pt wide). The SwiftUI content sits in an
-`NSGlassEffectView` (corner radius 20); the SwiftUI root itself
-carries no glass modifier so the `ImageRenderer` design fixtures
-stay reviewable. Under Reduce Transparency an opaque window
-background paints beneath the content. It prewarms at launch
+`NSGlassEffectView` (corner radius 20). Under Reduce Transparency an
+opaque window background paints beneath the content. It prewarms at launch
 (already at the show size), recomputes its frame on every show,
 fades in over 0.12 s as
 content scales 0.98 to 1.0 (fade only under
@@ -286,7 +277,8 @@ the panel never calls `NSApp.activate`. The height is fixed while
 the panel is visible; filtering never resizes it.
 
 Layout: the 52 pt search bar (magnifier, 20 pt field,
-Newest or Tabs token, scope token, "`N open · M`" or "`k of M`" count, refresh spinner),
+Newest or Tabs token, scope tokens, "`N open · M`" or "`k of M`" count,
+refresh spinner),
 the banner when one is up, the content well (list beside the
 inspector on `.regularMaterial` at radius 12 with a hairline
 stroke), and the 30 pt footer (key hints including "⌘S Scan", plus the library
@@ -316,11 +308,10 @@ new reference resets the view, and a re-rank selecting the first row
 returns the list to its
 top. Moving up lands the selection under its section header. The NEW header leads with the same accent
 dot; a selected NEW-section row trails "⌥N Mark Seen"
-or "⌥N Mark New". Newest rows are date groups (`TODAY`,
-`YESTERDAY`, a weekday, a month, `UNDATED`) with the count after the
-title and a trailing day on day groups (`Oct 18`). The Newest token is
-an accent capsule with the text "Newest" and an `xmark`; activating it
-returns to library sections. VoiceOver reads each row as one element —
+or "⌥N Mark New". Newest date-group headers add the count after
+the title. The Newest and scope
+filter tokens are accent capsules with an `xmark`; activating one
+removes it. VoiceOver reads each row as one element —
 "Title, Paper, Ready, added today, 22 pages, Now in BLOG
 Pomodoro, new" — with the kind said once and the selected
 row carrying `.isSelected`. The inspector fills instantly from the
@@ -338,8 +329,7 @@ unavailable rows that never open whatever slid into their index. A scan
 finishing while the panel is visible re-ranks once like ⌘R, puts
 Just scanned first with its first row selected, and
 announces the outcome to VoiceOver; while hidden it posts a macOS notification instead ("Added N
-references", or the failure), and clicking it shows Bob Refs with the
-section on top. A writing scan that refreshed an open PDF — or that
+references", or the failure). A writing scan that refreshed an open PDF — or that
 could not because Highlights did not answer — notifies or updates
 the footer as in [Open PDFs in Highlights](#open-pdfs-in-highlights).
 Problem scans raise a banner: a Copy Diagnostic warning for
@@ -364,19 +354,20 @@ you.
 | Option-Up/Option-Down | First row of the previous/next section (browse and Newest) |
 | Command-0 | Toggle Newest: every reference by date added, newest first, grouped by day then month; typing still filters |
 | Command-1 … Command-6 | Scope All, Chats, Papers, Articles, Docs, Meetings |
+| Command-P | Filter to one project or area ([Scope filter card](#scope-filter-card)) |
 | Command-R | Refresh library, Today, and git dates now; re-rank |
-| Command-S | Scan for new references now (`bob ref scan -a -w` in the background; an older `bob` is retried without `-a`); a second ⌘S while one runs does nothing |
+| Command-S | Scan for new references now (`bob ref scan -a -w` in the background); a second ⌘S while one runs does nothing |
 | Command-K | Actions menu for the selected row |
 | Command-Y | Open the Copy card for the selected row |
 | Command-B / Command-L | Open the Copy card for the selected row with its code / link picker pressed |
 | Command-N | Open the Link to Today card for the selected reference |
 | Option-N | Mark the selected Ready or Next reference Seen, or New again; the row stays put until the next re-rank; other rows beep |
 | Command-Shift-R | Open the Rename card for the selected row |
-| Backspace on an empty query | Remove the Tabs or Newest token first, then the scope token |
+| Backspace on an empty query | Remove the Tabs or Newest, scope filter, then kind scope token |
 | Esc, Ctrl-[ | Open card, then banner, then close while keeping the view |
 | Shift-Tab | Consumed (no-op) |
 
-While IME-composing, Return, Command-Y, Command-B, Command-L, Ctrl-D, Ctrl-U, Ctrl-C, Ctrl-X,
+While IME-composing, Return, Command-P, Command-Y, Command-B, Command-L, Ctrl-D, Ctrl-U, Ctrl-C, Ctrl-X,
 and Shift-Command-T pass through to the text system. Ctrl-C
 always resets the view, even with defaults, and Ctrl-D and
 Ctrl-U consume the key even when the preview is hidden, short, empty, or
@@ -517,6 +508,25 @@ and ledger change; when hidden, Bob Refs posts a system notification instead.
 VoiceOver announces visible successes. Escape closes the card; an in-progress
 link finishes if the panel hides.
 
+### Scope filter card
+
+Command-P or Filter by Project or Area… (⌘K) opens "Filter by project or
+area": the list keeps references whose `parent` or `parent_chain` names
+the route, so `sase` covers `sase_ref`. Rows run projects, areas,
+then other parents with badge, crumb, and counts; closed projects dim and
+book projects are omitted. "All references" is pinned first and
+preselected until you type. Return or a click applies a row as a
+search-bar token; on "All references" it clears the filter and never
+opens a PDF. Return on the active route or unfiltered All just closes;
+with no match it does nothing; a route emptied since opening keeps the
+card open with a note.
+
+The filter lives in memory, combines with the kind scope, query, and
+Tabs, and clears with its ✕, Backspace, Ctrl-C, or a fresh-defaults
+show, never on a refresh. A refresh drops rows that left the scope; a
+selected row that left clears the selection with a banner. An emptied
+scope shows "No references in sase — ⌘P or ⌫ clears".
+
 ### Opening Bob Refs
 
 - Control-Shift-Command-O toggles Refs; Settings can turn it off.
@@ -543,9 +553,6 @@ link finishes if the panel hides.
   Command-T then Control-Return would. Failures land on Tabs with a reason,
   and Settings › References can turn it Off. It yields to visible Bob Refs
   and Capture, so Capture's own Control-Return keeps working over Highlights.
-- Ordinary and Ctrl+Tab shows restore the remembered view as in
-  [Updates](#updates); only a newly added reference resets an ordinary show
-  and selects it.
 - Clicking a scan notification opens the default view with Just scanned
   at the top and its first row selected. Clicking an open-PDF update
   notification opens Bob Refs and selects that reference when it is in
@@ -560,14 +567,9 @@ link finishes if the panel hides.
   stale, so the next open re-reads it. Recheck Bob re-points the Refs
   fetcher, restarts its watcher, and refreshes the snapshot alongside
   the capture ones.
-- Settings › References also shows the resolved Highlights app (name,
-  version, and path, or "Not found"), with Choose… (limited to `.app`)
-  and Use Default, plus Reset Open History… behind a confirmation
-  dialog. It also sets Preview highlights per page (1–20, default 5) for
-  the inspector, or
-  `defaults write org.bobs.bob-mac-capture refsInspectorNotesPageSize -int 5`,
-  and the "Tell me when Bob updates an open PDF" toggle (on by default;
-  off suppresses notifications only).
+- Settings › References holds the Highlights app override, Reset Open
+  History…, preview page size, and open-PDF notices; see
+  [Settings](settings.md#references).
 - Diagnostics: a failed global or takeover registration reports
   "Refs hotkey conflict: …"; free the shortcut and use Recheck Bob.
   Toggling the References settings re-registers immediately.
@@ -579,7 +581,8 @@ reference note row. A collision or a file outside the library stays in
 the list as a dim row with its filename and a clear match status.
 
 Inside Bob Refs, Command-T toggles Tabs; the filter combines with kind
-scopes and keeps the current query. The current tab comes first; the rest
+scopes and the scope filter, which hides collision and unmatched tabs, and
+keeps the current query. The current tab comes first; the rest
 follow most-recently-active order, tab-bar order breaking ties, unmatched
 tabs last. Every Tabs preselection selects the focused PDF. The
 Control-Return task key lands here on failure, with its reason in a

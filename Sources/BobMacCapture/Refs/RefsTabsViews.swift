@@ -155,20 +155,26 @@ struct RefsTabsFailedNotice: View {
 
 /// The empty well in Tabs mode: a centered magnifying glass plus what
 /// missed. A typed query that matches nothing names the query; an
-/// empty query under a kind scope names the scope; anything else is
-/// the no-documents line. Never the library scan hint: ⌘S scans the
-/// library, not Highlights.
+/// empty query under a scope filter names the route, and under a kind
+/// scope names the scope; anything else is the no-documents line.
+/// Never the library scan hint: ⌘S scans the library, not Highlights.
 @available(macOS 26.0, *)
 struct RefsTabsEmptyView: View {
     let query: String
     let scope: RefScope
+    var scopeFilter: RefsScopeFilter = .all
 
     /// The empty-well message. Pure so tests pin the wording without
     /// building the view.
-    static func message(query: String, scope: RefScope) -> String {
+    static func message(
+        query: String, scope: RefScope, scopeFilter: RefsScopeFilter = .all
+    ) -> String {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
         if !trimmed.isEmpty {
             return "No tabs match “\(trimmed)”"
+        }
+        if case .route(let route) = scopeFilter {
+            return "No tabs in \(route) are open · ⌘P changes the scope"
         }
         if scope != .all {
             return "No \(scope.label) tabs open · ⌘1 shows All"
@@ -181,14 +187,14 @@ struct RefsTabsEmptyView: View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 28))
                 .foregroundStyle(.tertiary)
-            Text(Self.message(query: query, scope: scope))
+            Text(Self.message(query: query, scope: scope, scopeFilter: scopeFilter))
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(Self.message(query: query, scope: scope))
+        .accessibilityLabel(Self.message(query: query, scope: scope, scopeFilter: scopeFilter))
     }
 }
 
