@@ -620,7 +620,7 @@ private func recordNoteStampLeadText(
     return stampText
         + Text(" · 🤖 \(actor)")
         .font(actorFont)
-        .foregroundColor(.tertiary)
+        .foregroundStyle(.tertiary)
 }
 
 /// Inline record refusal: Bob's message, the missing/invalid field
