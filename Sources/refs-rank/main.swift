@@ -7,7 +7,7 @@ import RefsCore
 ///
 /// Usage:
 ///   swift run refs-rank [--plan plan.json] [--opens open-log.json]
-///     [--new-marks refs-new-marks.json] [--scope chats]
+///     [--new-marks refs-new-marks.json] [--scope chats] [--project ROUTE]
 ///     [--now 2026-10-08T09:00:00] [--tz America/New_York]
 ///     [--newest] [query...] < ref-list.json
 ///
@@ -36,6 +36,7 @@ var planPath: String?
 var opensPath: String?
 var newMarksPath: String?
 var scopeName = "all"
+var projectRoute: String?
 var nowOverride: String?
 var tzName: String?
 var newest = false
@@ -56,6 +57,12 @@ while let argument = arguments.first {
     case "--scope":
         arguments = arguments.dropFirst()
         scopeName = arguments.first ?? "all"
+    case "--project":
+        arguments = arguments.dropFirst()
+        guard let value = arguments.first, !value.hasPrefix("--") else {
+            fail("--project requires a route")
+        }
+        projectRoute = value
     case "--now":
         arguments = arguments.dropFirst()
         nowOverride = arguments.first
@@ -191,9 +198,15 @@ let signals = RefsSignals(
 )
 let snapshot = RefsSnapshot(fetchedAt: now, records: listResponse.refs)
 let items = RefsCatalog.items(from: snapshot)
+let scopeFilter = projectRoute.map(RefsScopeFilter.route) ?? .all
 let query = queryWords.joined(separator: " ")
 let listing = RefsRanker.listing(
-    items, query: query, scope: scope, order: newest ? .newest : .ranked, signals: signals
+    items,
+    query: query,
+    scope: scope,
+    scopeFilter: scopeFilter,
+    order: newest ? .newest : .ranked,
+    signals: signals
 )
 let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
 

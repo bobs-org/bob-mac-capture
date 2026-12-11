@@ -33,6 +33,7 @@ public enum RefsTabsRanker {
         items: [RefItem],
         query: String,
         scope: RefScope,
+        scopeFilter: RefsScopeFilter = .all,
         signals: RefsSignals,
         recency: RefsTabRecency,
         highlightsIsFrontmost: Bool
@@ -44,8 +45,11 @@ public enum RefsTabsRanker {
                 guard let itemID = tab.itemID, let item = itemsByID[itemID] else {
                     return false
                 }
-                return scope.contains(item.kind)
+                return scope.contains(item.kind) && scopeFilter.admits(item)
             case .collision:
+                guard scopeFilter == .all else {
+                    return false
+                }
                 return tab.candidateIDs.contains { itemID in
                     guard let item = itemsByID[itemID] else {
                         return false
@@ -53,7 +57,7 @@ public enum RefsTabsRanker {
                     return scope.contains(item.kind)
                 }
             case .none:
-                return scope == .all
+                return scope == .all && scopeFilter == .all
             }
         }
         let tabMap = Dictionary(inScope.map { ($0.rowID, $0) }, uniquingKeysWith: { first, _ in first })

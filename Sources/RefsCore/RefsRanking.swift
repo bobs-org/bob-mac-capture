@@ -636,10 +636,13 @@ public enum RefsRanker {
         _ items: [RefItem],
         query: String,
         scope: RefScope,
+        scopeFilter: RefsScopeFilter = .all,
         order: RefsListOrder = .ranked,
         signals: RefsSignals
     ) -> RefsListing {
-        let scoped = items.filter { scope.contains($0.kind) }
+        let scoped = items.filter {
+            scope.contains($0.kind) && scopeFilter.admits($0)
+        }
         let openStates: Set<RefState> = [.reading, .next, .ready]
         let openCount = scoped.filter { openStates.contains($0.state) }.count
         let tokens = RefsText.queryTokens(query)

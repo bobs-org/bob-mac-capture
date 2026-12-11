@@ -57,6 +57,50 @@ final class RefsDecodingTests: XCTestCase {
         XCTAssertNil(record.sourcePDF)
     }
 
+    func testParentChainDistinguishesOlderBobFromReportedNoHomeAndRoundTrips() throws {
+        let older = try JSONDecoder().decode(
+            RefRecord.self,
+            from: Data(
+                """
+                {"path":"ref/chat/old.md","link":"[[ref/chat/old]]","title":"Old"}
+                """.utf8)
+        )
+        XCTAssertNil(older.parentChain)
+
+        let empty = try JSONDecoder().decode(
+            RefRecord.self,
+            from: Data(
+                """
+                {"path":"ref/chat/empty.md","link":"[[ref/chat/empty]]","title":"Empty",
+                 "parent_chain":[]}
+                """.utf8)
+        )
+        XCTAssertEqual(empty.parentChain, [])
+
+        let populated = try JSONDecoder().decode(
+            RefRecord.self,
+            from: Data(
+                """
+                {"path":"ref/chat/home.md","link":"[[ref/chat/home]]","title":"Home",
+                 "parent_chain":[{"route":"sase","kind":"future-home","closed":true}]}
+                """.utf8)
+        )
+        XCTAssertEqual(
+            populated.parentChain,
+            [RefParentChainEntry(route: "sase", kind: "future-home", closed: true)]
+        )
+
+        let roundTrip = try JSONDecoder().decode(
+            RefRecord.self,
+            from: JSONEncoder().encode(populated)
+        )
+        XCTAssertEqual(roundTrip, populated)
+        let encoded = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: JSONEncoder().encode(empty)) as? [String: Any]
+        )
+        XCTAssertEqual((encoded["parent_chain"] as? [Any])?.count, 0)
+    }
+
     func testUnknownFieldsAreIgnored() throws {
         let record = try JSONDecoder().decode(
             RefRecord.self,

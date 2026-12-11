@@ -295,6 +295,9 @@ public struct RefItem: Identifiable, Equatable, Sendable {
     /// `parentLabel`'s v1 display heuristics. Change Parent freezes it as
     /// the current parent for destination ordering only.
     public let parentRoute: String?
+    /// Bob's nearest-first home ancestry. Nil means an older bob; an empty
+    /// array means the reference has no resolvable home.
+    public let parentChain: [RefParentChainEntry]?
     public let task: RefTask?
     public let author: String?
     public let published: String?
@@ -334,6 +337,7 @@ public struct RefItem: Identifiable, Equatable, Sendable {
         sourceMarkdown: String? = nil,
         parentLabel: String? = nil,
         parentRoute: String? = nil,
+        parentChain: [RefParentChainEntry]? = nil,
         task: RefTask? = nil,
         author: String? = nil,
         published: String? = nil,
@@ -368,6 +372,7 @@ public struct RefItem: Identifiable, Equatable, Sendable {
         self.sourceMarkdown = sourceMarkdown
         self.parentLabel = parentLabel
         self.parentRoute = parentRoute
+        self.parentChain = parentChain
         self.task = task
         self.author = author
         self.published = published
@@ -445,6 +450,7 @@ extension RefItem {
             sourceMarkdown: record.sourceMarkdown,
             parentLabel: Self.parentLabel(from: record),
             parentRoute: Self.parentRoute(from: record),
+            parentChain: record.parentChain,
             task: record.task,
             author: record.author,
             published: record.published,
@@ -586,6 +592,7 @@ public enum RefsCatalog {
                     sourceMarkdown: item.sourceMarkdown,
                     parentLabel: item.parentLabel,
                     parentRoute: item.parentRoute,
+                    parentChain: item.parentChain,
                     task: item.task,
                     author: item.author,
                     published: item.published,

@@ -88,6 +88,32 @@ public struct RefTask: Codable, Equatable, Sendable {
     }
 }
 
+/// One entry in bob's parent ancestry, nearest first. `kind` remains a
+/// string so newer home kinds do not make an otherwise usable row fail to
+/// decode.
+public struct RefParentChainEntry: Codable, Equatable, Sendable {
+    public let route: String
+    public let kind: String
+    public let closed: Bool
+
+    public init(route: String, kind: String, closed: Bool = false) {
+        self.route = route
+        self.kind = kind
+        self.closed = closed
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case route, kind, closed
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        route = try container.decode(String.self, forKey: .route)
+        kind = try container.decode(String.self, forKey: .kind)
+        closed = try container.decodeIfPresent(Bool.self, forKey: .closed) ?? false
+    }
+}
+
 /// One `bob ref list` row. Only `path`, `link`, and `title` are required;
 /// everything else tolerates absence so older `bob` output still decodes.
 /// Encodes with the same snake_case keys so the snapshot cache round-trips.
@@ -104,6 +130,9 @@ public struct RefRecord: Codable, Equatable, Sendable {
     public let readingState: String?
     public let blocked: Bool
     public let parent: String?
+    /// Bob's nearest-first home ancestry. Nil means an older bob; an empty
+    /// array means the reference has no resolvable home.
+    public let parentChain: [RefParentChainEntry]?
     public let task: RefTask?
     public let author: String?
     public let published: String?
@@ -144,6 +173,7 @@ public struct RefRecord: Codable, Equatable, Sendable {
         readingState: String? = nil,
         blocked: Bool = false,
         parent: String? = nil,
+        parentChain: [RefParentChainEntry]? = nil,
         task: RefTask? = nil,
         author: String? = nil,
         published: String? = nil,
@@ -176,6 +206,7 @@ public struct RefRecord: Codable, Equatable, Sendable {
         self.readingState = readingState
         self.blocked = blocked
         self.parent = parent
+        self.parentChain = parentChain
         self.task = task
         self.author = author
         self.published = published
@@ -209,6 +240,7 @@ public struct RefRecord: Codable, Equatable, Sendable {
         case readingState = "reading_state"
         case blocked
         case parent
+        case parentChain = "parent_chain"
         case task
         case author
         case published
@@ -280,6 +312,10 @@ public struct RefRecord: Codable, Equatable, Sendable {
         readingState = try container.decodeIfPresent(String.self, forKey: .readingState)
         blocked = try container.decodeIfPresent(Bool.self, forKey: .blocked) ?? false
         parent = try container.decodeIfPresent(String.self, forKey: .parent)
+        parentChain = try container.decodeIfPresent(
+            [RefParentChainEntry].self,
+            forKey: .parentChain
+        )
         task = try container.decodeIfPresent(RefTask.self, forKey: .task)
         author = try container.decodeIfPresent(String.self, forKey: .author)
         published = try container.decodeIfPresent(String.self, forKey: .published)
@@ -328,6 +364,7 @@ public struct RefRecord: Codable, Equatable, Sendable {
         try container.encodeIfPresent(readingState, forKey: .readingState)
         try container.encode(blocked, forKey: .blocked)
         try container.encodeIfPresent(parent, forKey: .parent)
+        try container.encodeIfPresent(parentChain, forKey: .parentChain)
         try container.encodeIfPresent(task, forKey: .task)
         try container.encodeIfPresent(author, forKey: .author)
         try container.encodeIfPresent(published, forKey: .published)
