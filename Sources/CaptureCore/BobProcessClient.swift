@@ -1578,7 +1578,7 @@ public final class BobProcessClient: @unchecked Sendable {
         return response
     }
 
-    /// `true` `includeClosedTasks` requests Bob's closed-only Go To list.
+    /// `true` `includeClosedTasks` requests Bob's closed-only task list.
     /// `true` `includeArchivedNotes` appends `--archived-notes` for the
     /// Notes archive catalog. Record parameters are default-off:
     /// `nextMissingField` sends `--next-missing-field` and `recordField`

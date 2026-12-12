@@ -175,9 +175,9 @@ replacement and continuation; Escape closes it; `/` rewrites to the same `#`.
 ## Capture picker keys
 
 Picker cards accept with Return and cancel with Escape; Backspace on an empty
-filter removes its trigger. Command-X switches Go To scopes. See [Pickers](pickers.md),
-[Relationship pickers](relationship-pickers.md), and [Go To Notes](go-to-notes.md)
-for picker-specific keys.
+filter removes its trigger. Command-X switches Go To and `((` scopes. For
+picker-specific keys, see [Pickers](pickers.md),
+[Relationship pickers](relationship-pickers.md), [Go To Notes](go-to-notes.md).
 
 ### Go To Notes Picker
 

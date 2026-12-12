@@ -3591,7 +3591,7 @@ PY
       exit 0
     fi
     delay_request="false"
-    if [[ ("${draft}" == "/" || "${draft}" == "/dee") && "${all_tasks}" == "true" ]]; then
+    if [[ ("${draft}" == "/" || "${draft}" == "/dee" || "${draft}" == *"(("*) && "${all_tasks}" == "true" ]]; then
       if [[ "${closed_tasks}" == "true" ]]; then
         delay_marker="${FAKE_BOB_GOTO_DELAY_CLOSED_MARKER:-}"
         fail_marker="${FAKE_BOB_GOTO_FAIL_CLOSED_MARKER:-}"
@@ -4767,6 +4767,15 @@ JSON
       # Shift-Return chaining: the fresh item reopens the Complete picker
       # (real `bob capture-complete` output for the trailing `!`).
       sed "s/\"cursor\":[0-9][0-9]*/\"cursor\":${cursor}/" "${fixtures_dir}/task-complete-complete-full.json"
+    elif [[ "${draft}" == "Follow up (("* && "${closed_tasks}" == "true" ]]; then
+      # Command-X and the no-open-match history load: Bob's closed-only list.
+      sed "s/\"cursor\":[0-9][0-9]*/\"cursor\":${cursor}/" "${fixtures_dir}/wikilink-task-complete-closed.json"
+    elif [[ "${draft}" == "Follow up (("* && "${open_first}" == "true" ]]; then
+      # Like real bob, the query and the unclosed token's end follow the caret.
+      sed -e "s/\"cursor\":[0-9][0-9]*/\"cursor\":${cursor}/" \
+          -e "s/\"query\":\"\"/\"query\":\"${draft:12:$((cursor - 12))}\"/" \
+          -e "s/\"replacement\":{\"start\":10,\"end\":12}/\"replacement\":{\"start\":10,\"end\":${cursor}}/" \
+          "${fixtures_dir}/wikilink-task-complete-open-first.json"
     elif [[ "${draft}" == "Follow up ((" ]]; then
       sed "s/\"cursor\":[0-9][0-9]*/\"cursor\":${cursor}/" "${fixtures_dir}/wikilink-task-complete-full.json"
     elif [[ "${draft}" == "Follow up ((s" || "${draft}" == "Follow up ((no-idle" ]]; then

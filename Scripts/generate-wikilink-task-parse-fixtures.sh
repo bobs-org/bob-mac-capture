@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Generate truthful wikilink-task parse fixtures from this checkout's built Bob.
-# Uses an isolated vault and the same BOB_BIN convention as sibling generators.
+# Generate truthful wikilink-task parse fixtures, plus the open-first and
+# completed `((` candidate lists, from this checkout's built Bob. Uses an
+# isolated vault and the same BOB_BIN convention as sibling generators.
 set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 bob_bin="${BOB_BIN:-}"
@@ -42,4 +43,47 @@ data["spans"] = [
 destination.write_text(json.dumps(data, indent=2) + "\n")
 PY
 
-echo "Generated wikilink-task parse fixtures with $("$bob_bin" --version | head -n 1)"
+# The vault behind wikilink-task-complete-full.json, plus dated history: the
+# open-first list the `((` picker opens with, and the `--closed-tasks` list
+# Command-X shows. Close dates sit in 2020 so the app always renders the year.
+cat > "$scratch_root/mac_inbox.md" <<'MD'
+- [ ] #task Inbox chore ^inbox-chore
+- [ ] #task Inbox plain
+- [ ] #task Inbox hidden #hide ^inbox-hidden
+MD
+cat > "$scratch_root/home.md" <<'MD'
+# Home
+- [ ] #task Buy milk ^milk
+- [/] #task Cook dinner ^dinner
+- [ ] #task No id yet
+- [x] #task Done deed ^done-deed
+- [-] #task Cancelled chore ^cancelled-chore
+- [x] #task Clean the oven [completion:: 2020-10-18]
+MD
+cat > "$scratch_root/cash.md" <<'MD'
+- [ ] #task Confirm grocery budget ^budget
+- [*] #task Plan meals ^meals
+MD
+cat > "$scratch_root/sase_cleanup.md" <<'MD'
+- [/] #task Stop idling when no agents run ^no-idle
+- [ ] #task Fix deep bug ^deep-fix
+- [x] #task Stop the idle footprint leak [completion:: 2020-10-31] ^footprint-leak
+- [-] #task Measure the footprint twice [cancelled:: 2020-10-29] ^footprint-twice
+MD
+mkdir -p "$scratch_root/done"
+cat > "$scratch_root/done/sase_old.md" <<'MD'
+- [x] #task Report footprint per machine [completion:: 2020-10-20] ^footprint-report
+- [x] #task Retire the footprint script [completion:: 2020-10-19]
+MD
+
+complete() {
+  local flag="$1"; local out="$2"
+  BOB_DIR="$scratch_root" BOB_NOW="2026-09-30 09:02:00" "$bob_bin" capture-complete \
+    --all-tasks "$flag" --cursor 12 --format json -- 'Follow up ((' \
+    > "$repo_root/Tests/Fixtures/$out"
+}
+
+complete --open-first wikilink-task-complete-open-first.json
+complete --closed-tasks wikilink-task-complete-closed.json
+
+echo "Generated wikilink-task fixtures with $("$bob_bin" --version | head -n 1)"

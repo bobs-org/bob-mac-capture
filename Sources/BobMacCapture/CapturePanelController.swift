@@ -2632,8 +2632,8 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         case .completeBlockIDGotoRow:
             model.completeSelectedBlockIDGotoRow()
             return true
-        case .toggleGotoClosedTasks:
-            model.toggleGotoClosedTasks()
+        case .togglePickerClosedTasks:
+            model.togglePickerClosedTasks()
             return true
         case .toggleGotoArchivedNotes:
             model.toggleGotoArchivedNotes()
@@ -3889,6 +3889,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 pickerSourceIsTaskLink: model.pickerSourceIsTaskLink,
                 pickerSourceIsTaskComplete: model.pickerSourceIsTaskComplete,
                 pickerSourceIsTaskGoto: model.pickerSourceIsTaskGoto,
+                pickerSourceIsWikilinkTask: model.pickerSourceIsWikilinkTask,
                 pickerSourceIsBlockIDGoto: model.pickerSourceIsBlockIDGoto,
                 pickerSourceIsNoteGoto: model.pickerSourceIsNoteGoto,
                 pickerSourceIsParentTask: model.pickerSourceIsParentTask,

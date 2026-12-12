@@ -283,7 +283,8 @@ final class CapturePanelPublishTests: XCTestCase {
             .linksTo(candidates),
             .linkedFrom(candidates),
             .taskComplete(candidates),
-            .wikilinkTask(candidates),
+            .wikilinkTask(candidates, includesClosedTasks: false),
+            .wikilinkTask(candidates, includesClosedTasks: true),
             .blockID(
                 field: nil,
                 candidates: candidates,

@@ -157,6 +157,12 @@ public enum CapturePickerSource: Equatable, Sendable {
         return false
     }
 
+    /// True when Command-X switches this picker between open and completed
+    /// tasks: the Go To Tasks (`/`) and Link to Task (`((`) pickers.
+    public var supportsClosedTaskScope: Bool {
+        self == .taskGoto || isWikilinkTask
+    }
+
     /// Server-authored wikilink-task context when this source is `.wikilinkTask`.
     public var wikilinkTaskContext: WikilinkTaskPickerContext? {
         if case .wikilinkTask(let context) = self {
@@ -342,6 +348,9 @@ public enum CapturePickerSource: Equatable, Sendable {
     ) -> String {
         if self == .taskGoto, includesClosedTasks {
             return "Go To · Completed"
+        }
+        if isWikilinkTask, includesClosedTasks {
+            return "Link to Task · Completed"
         }
         if self == .noteGoto, includesArchivedNotes {
             return "Go To · Archive"
@@ -801,6 +810,7 @@ public enum CapturePickerSource: Equatable, Sendable {
                 ("↑↓", "Move"),
                 ("↩", "Insert link"),
                 ("⌘↩", "Insert & Capture"),
+                ("⌘X", includesClosedTasks ? "Show Open" : "Show Completed"),
                 ("esc", "Clear / Cancel"),
             ]
         case .blockID(let context):
@@ -883,7 +893,12 @@ public enum CapturePickerSource: Equatable, Sendable {
         case .taskComplete:
             return "Picker keys: up and down to move, Return to insert, Shift Return to insert and start the next, Command Return to insert and capture, Control Return to complete and open, Escape to clear or cancel."
         case .wikilinkTask(_):
-            return "Picker keys: up and down to move, Return to insert the link, Command Return to insert and capture, Control Return to insert, capture, and open, Escape to clear or cancel."
+            let toggle =
+                includesClosedTasks
+                ? "Command X to show open tasks"
+                : "Command X to show completed tasks"
+            return
+                "Picker keys: up and down to move, Return to insert the link, Command Return to insert and capture, \(toggle), Control Return to insert, capture, and open, Escape to clear or cancel."
         case .blockID(let context):
             if context.field?.goto?.eligible == true {
                 return "Picker keys: up and down to move, Return or Control Return to open in Obsidian without writing, Tab to complete the ID, Escape to clear or cancel."

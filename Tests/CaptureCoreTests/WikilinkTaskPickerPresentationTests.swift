@@ -271,6 +271,170 @@ final class WikilinkTaskPickerPresentationTests: XCTestCase {
         XCTAssertEqual(row?.blockID, "inbox-chore")
     }
 
+    // MARK: - Completed scope
+
+    private static let source = CapturePickerSource.wikilinkTask(
+        WikilinkTaskPickerContext(
+            markerRange: CaptureRange(start: 10, end: 12),
+            triggerRemovalRange: CaptureRange(start: 11, end: 12),
+            query: ""
+        )
+    )
+
+    /// Bob's real `--closed-tasks` answer for `Follow up ((`, written by
+    /// `Scripts/generate-wikilink-task-parse-fixtures.sh`.
+    private func closedIndex() throws -> WikilinkTaskPickerIndex {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/wikilink-task-complete-closed.json")
+        let response = try JSONDecoder().decode(
+            CaptureCompletionResponse.self,
+            from: Data(contentsOf: url)
+        )
+        XCTAssertNil(response.omittedClosedTasks)
+        return WikilinkTaskPickerIndex(
+            candidates: response.candidates,
+            includesClosedTasks: true
+        )
+    }
+
+    func testOnlyTheTwoScopePickersSupportCompletedTasks() {
+        XCTAssertTrue(CapturePickerSource.taskGoto.supportsClosedTaskScope)
+        XCTAssertTrue(Self.source.supportsClosedTaskScope)
+        for source in [
+            CapturePickerSource.activeTask, .taskLink, .noteGoto, .dependency, .blockedTask,
+            .linksTo, .linkedFrom, .taskComplete,
+        ] {
+            XCTAssertFalse(source.supportsClosedTaskScope, "\(source)")
+        }
+    }
+
+    func testCompletedScopeCaptionAndFooterHints() {
+        XCTAssertEqual(Self.source.scopeCaption(includesClosedTasks: false), "Link to Task")
+        XCTAssertEqual(
+            Self.source.scopeCaption(includesClosedTasks: true),
+            "Link to Task · Completed"
+        )
+        XCTAssertEqual(
+            Self.source.keyHintItems().map(\.keys),
+            ["↑↓", "↩", "⌘↩", "⌘X", "⌃↩", "esc"]
+        )
+        XCTAssertEqual(
+            Self.source.keyHintItems().first { $0.keys == "⌘X" }?.action,
+            "Show Completed"
+        )
+        XCTAssertEqual(
+            Self.source.keyHintItems(includesClosedTasks: true).first { $0.keys == "⌘X" }?.action,
+            "Show Open"
+        )
+        // The narrow footer drops only the Control-Return hint.
+        XCTAssertEqual(
+            Self.source.keyHintVariants(includesClosedTasks: true).map { $0.map(\.keys) },
+            [
+                ["↑↓", "↩", "⌘↩", "⌘X", "⌃↩", "esc"],
+                ["↑↓", "↩", "⌘↩", "⌘X", "esc"],
+            ]
+        )
+        XCTAssertTrue(
+            Self.source.keyHintsAccessibilityLabel()
+                .contains("Command X to show completed tasks")
+        )
+        XCTAssertTrue(
+            Self.source.keyHintsAccessibilityLabel(includesClosedTasks: true)
+                .contains("Command X to show open tasks")
+        )
+    }
+
+    func testCompletedScopeEmptyStatesNameCompletedTasks() throws {
+        let empty = WikilinkTaskPickerIndex(candidates: [], includesClosedTasks: true)
+        XCTAssertEqual(empty.presentation(filter: "").emptyState, .noCompletedTasks)
+        XCTAssertEqual(
+            try closedIndex().presentation(filter: "zzz").emptyState,
+            .noMatches(query: "zzz", noun: "completed tasks")
+        )
+        let open = WikilinkTaskPickerIndex(candidates: try decodeCandidates())
+        XCTAssertEqual(
+            open.presentation(filter: "zzz").emptyState,
+            .noMatches(query: "zzz", noun: "tasks")
+        )
+        XCTAssertEqual(
+            WikilinkTaskPickerIndex(candidates: []).presentation(filter: "").emptyState,
+            .noOpenTasks
+        )
+    }
+
+    func testCompletedRowsShowTheirCloseDateInBobOrder() throws {
+        let presentation = try closedIndex().presentation(filter: "")
+        XCTAssertEqual(presentation.sections.map(\.title), ["Completed history"])
+        let rows = presentation.sections.flatMap(\.rows)
+        XCTAssertEqual(
+            rows.map(\.displayText),
+            [
+                "Stop the idle footprint leak",
+                "Measure the footprint twice",
+                "Report footprint per machine",
+                "Retire the footprint script",
+                "Clean the oven",
+                "Done deed",
+                "Cancelled chore",
+            ]
+        )
+        XCTAssertEqual(
+            rows.map(\.chipText),
+            [
+                "Done Oct 31, 2020",
+                "Cancelled Oct 29, 2020",
+                "Done Oct 20, 2020",
+                "Done Oct 19, 2020",
+                "Done Oct 18, 2020",
+                "Done",
+                "Cancelled",
+            ]
+        )
+        XCTAssertTrue(rows[0].accessibilityLabel.contains("Closed Oct 31, 2020."))
+        XCTAssertFalse(rows[5].accessibilityLabel.contains("Closed"))
+        XCTAssertEqual(rows[0].insertion, "[[sase_cleanup#^footprint-leak]]")
+        XCTAssertEqual(rows[3].badgeText, "archived tasks can't get an id")
+        XCTAssertNil(rows[3].pendingBlockID)
+        // Bob still suggests an ID there, but the row can never have one.
+        XCTAssertNil(rows[3].blockID)
+        XCTAssertFalse(rows[3].accessibilityLabel.contains("suggested block"))
+        XCTAssertNotNil(rows[4].pendingBlockID)
+        XCTAssertEqual(rows[4].blockID, "clean-oven")
+
+        // The filtered list shows the same capsule.
+        let filtered = try closedIndex().presentation(filter: "oven")
+        XCTAssertEqual(
+            filtered.orderedRowIDs.compactMap { filtered.row(id: $0)?.chipText },
+            ["Done Oct 18, 2020"]
+        )
+    }
+
+    func testBobOrderBreaksScoreTiesInCompletedScope() {
+        // Newest close date first, with note paths that would sort the other
+        // way: only Bob's order can produce this result.
+        let candidates = ["c.md", "b.md", "a.md"].enumerated().map { index, note in
+            CaptureCompletionCandidate(
+                replacement: "",
+                taskRef: "\(index):same",
+                requiresBlockID: true,
+                statusSymbol: "x",
+                statusName: "Done",
+                text: "Gadget review",
+                group: "completed",
+                closed: "2020-10-0\(9 - index)",
+                notePath: note,
+                locator: "same"
+            )
+        }
+        let index = WikilinkTaskPickerIndex(candidates: candidates, includesClosedTasks: true)
+        XCTAssertEqual(
+            index.presentation(filter: "gadget").orderedRowIDs,
+            ["c.md|0:same", "b.md|1:same", "a.md|2:same"]
+        )
+    }
+
     func testSourcePresentation() {
         let source = CapturePickerSource.wikilinkTask(
             WikilinkTaskPickerContext(

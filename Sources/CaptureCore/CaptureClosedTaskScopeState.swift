@@ -1,12 +1,13 @@
 import Foundation
 
-/// Scope and candidate provenance for one Go To picker session.
+/// Open/completed scope and candidate provenance for one `/` or `((` picker
+/// session.
 ///
 /// The requested scope can move ahead of the displayed rows while Bob is
 /// fetching. `appliedIncludesClosedTasks` always describes `candidates`; a
 /// failed request returns the desired scope to that applied snapshot. `true`
-/// requests and describes Bob's closed-only Go To list.
-public struct CaptureTaskGotoScopeState: Equatable {
+/// requests and describes Bob's closed-only list.
+public struct CaptureClosedTaskScopeState: Equatable {
     public struct Snapshot: Equatable {
         public let candidates: [CaptureCompletionCandidate]
         public let appliedIncludesClosedTasks: Bool

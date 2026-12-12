@@ -49,8 +49,8 @@ struct CapturePickerState: Equatable {
     /// is empty, typing one closes the picker and types the key so `!!`
     /// falls back to prose and `![` hands off to embed completion.
     var taskCompleteContinuationKeys: [String] = []
-    /// Whether this Go To session shows Bob's closed-only list.
-    /// `true` describes the closed-only scope. New `/` sessions start
+    /// Whether this `/` or `((` session shows Bob's closed-only list.
+    /// `true` describes the closed-only scope. New sessions start
     /// open-only; Escape carries this into its chip.
     var includesClosedTasks = false
     /// Whether this Go To Notes session shows Bob's archived catalog.
@@ -87,7 +87,7 @@ struct CapturePickerChipState: Equatable {
     /// refetch-free reopen keeps the capture-and-open gate. Nil for other
     /// sources and ownerless picks.
     var dependencyOwner: DependencyOwner? = nil
-    /// Go To's completed-task toggle for this session.
+    /// The `/` or `((` completed-task toggle for this session.
     /// This is the desired scope; `snapshotIncludesClosedTasks` records the
     /// scope actually represented by `candidates` while a refetch is pending.
     var includesClosedTasks = false
@@ -100,6 +100,9 @@ struct CapturePickerChipState: Equatable {
     var taskGotoContinuationKeys: [String] = []
     var noteGoto: CaptureCompletionNoteGoto? = nil
     var triggerRemovalRange: CaptureRange? = nil
+    /// Bob's `--open-first` omission count for an open `((` snapshot, so a
+    /// reopened picker can still load history when nothing open matches.
+    var omittedClosedTasks: Int? = nil
 }
 
 /// Whether an analysis was triggered by a draft edit or by a caret-only
@@ -210,7 +213,7 @@ enum CapturePickerIndexRequest: Sendable {
     case linksTo([CaptureCompletionCandidate])
     case linkedFrom([CaptureCompletionCandidate])
     case taskComplete([CaptureCompletionCandidate])
-    case wikilinkTask([CaptureCompletionCandidate])
+    case wikilinkTask([CaptureCompletionCandidate], includesClosedTasks: Bool)
     case blockID(
         field: CaptureBlockIDField?,
         candidates: [CaptureCompletionCandidate],
@@ -259,8 +262,13 @@ enum CapturePickerIndexRequest: Sendable {
             )
         case .taskComplete(let candidates):
             return .taskComplete(TaskCompletePickerIndex(candidates: candidates))
-        case .wikilinkTask(let candidates):
-            return .wikilinkTask(WikilinkTaskPickerIndex(candidates: candidates))
+        case .wikilinkTask(let candidates, let includesClosedTasks):
+            return .wikilinkTask(
+                WikilinkTaskPickerIndex(
+                    candidates: candidates,
+                    includesClosedTasks: includesClosedTasks
+                )
+            )
         case .blockID(let field, let candidates, let route, let scope, let markerLine):
             return .blockID(
                 BlockIDPickerIndex(

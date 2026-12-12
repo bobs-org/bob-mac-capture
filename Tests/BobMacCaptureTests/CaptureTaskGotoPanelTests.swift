@@ -255,7 +255,7 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
                 for: keyEvent(keyCode: 7, modifiers: .command, characters: "x"),
                 context: context
             ),
-            .toggleGotoClosedTasks
+            .togglePickerClosedTasks
         )
         XCTAssertEqual(
             router.command(
@@ -324,7 +324,7 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
         model.updatePickerFilter("fix")
         await model.waitForPickerPresentationForTests()
 
-        model.toggleGotoClosedTasks()
+        model.togglePickerClosedTasks()
         await model.waitForPickerPresentationForTests()
         await waitUntil {
             model.picker?.includesClosedTasks == true
@@ -343,7 +343,7 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
         )
         XCTAssertEqual(model.statusText, "Showing completed tasks, 3 tasks")
 
-        model.toggleGotoClosedTasks()
+        model.togglePickerClosedTasks()
         await model.waitForPickerPresentationForTests()
         await waitUntil {
             model.picker?.includesClosedTasks == false
@@ -374,7 +374,7 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
         model.plainDraft = "/"
         model.editorTextDidChange(cursorUTF8Offset: 1)
         await waitUntil { model.pickerVisible }
-        model.toggleGotoClosedTasks()
+        model.togglePickerClosedTasks()
         await waitUntil { model.picker?.candidates.count == 3 }
 
         model.escapePicker()
@@ -392,7 +392,7 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
         model.editorTextDidChange(cursorUTF8Offset: 1)
         await waitUntil { model.pickerVisible }
 
-        model.toggleGotoClosedTasks()
+        model.togglePickerClosedTasks()
         await waitUntil {
             model.picker?.warnings.contains("Update bob to show completed tasks") == true
         }
@@ -409,11 +409,11 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
         model.editorTextDidChange(cursorUTF8Offset: 1)
         await waitUntil { model.pickerVisible }
 
-        model.toggleGotoClosedTasks()
+        model.togglePickerClosedTasks()
         await waitUntil {
             (try? String(contentsOf: recordURL))?.contains("--closed-tasks") == true
         }
-        model.toggleGotoClosedTasks()
+        model.togglePickerClosedTasks()
         await waitUntil { model.statusText == "Showing open tasks, 8 tasks" }
         try? await Task.sleep(nanoseconds: 500_000_000)
 
@@ -428,7 +428,7 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
         await waitUntil { model.pickerVisible }
         armGotoMarker("delay-closed", recordURL: recordURL)
 
-        model.toggleGotoClosedTasks()
+        model.togglePickerClosedTasks()
         await waitUntil { Self.record(recordURL, contains: "--closed-tasks") }
         await waitUntil { !Self.markerExists("delay-closed", recordURL: recordURL) }
         model.escapePicker()
@@ -453,11 +453,11 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
         model.plainDraft = "/"
         model.editorTextDidChange(cursorUTF8Offset: 1)
         await waitUntil { model.pickerVisible }
-        model.toggleGotoClosedTasks()
+        model.togglePickerClosedTasks()
         await waitUntil { model.picker?.candidates.count == 3 }
         armGotoMarker("delay-open", recordURL: recordURL)
 
-        model.toggleGotoClosedTasks()
+        model.togglePickerClosedTasks()
         await waitUntil {
             Self.recordCount(recordURL, contains: "argv=capture-complete --all-tasks --cursor") >= 2
         }
@@ -518,7 +518,7 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
         armGotoMarker("delay-closed", recordURL: recordURL)
         armGotoMarker("fail-closed", recordURL: recordURL)
 
-        model.toggleGotoClosedTasks()
+        model.togglePickerClosedTasks()
         await waitUntil { Self.record(recordURL, contains: "--closed-tasks") }
         await waitUntil { !Self.markerExists("delay-closed", recordURL: recordURL) }
         await waitUntil { !Self.markerExists("fail-closed", recordURL: recordURL) }
@@ -541,14 +541,15 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
         model.editorTextDidChange(cursorUTF8Offset: 1)
         await waitUntil { model.pickerVisible }
         model.updatePickerFilter("Call")
-        let selected = model.picker?.selectedRowID
+        await model.waitForPickerPresentationForTests()
+        let selected = try XCTUnwrap(model.picker?.selectedRowID)
         armGotoMarker("delay-closed", recordURL: recordURL)
 
-        model.toggleGotoClosedTasks()
+        model.togglePickerClosedTasks()
         await waitUntil { Self.record(recordURL, contains: "--closed-tasks") }
         await waitUntil { !Self.markerExists("delay-closed", recordURL: recordURL) }
         armGotoMarker("fail-open", recordURL: recordURL)
-        model.toggleGotoClosedTasks()
+        model.togglePickerClosedTasks()
         await waitUntil { model.statusText.contains("controlled Go To fixture failure") }
 
         XCTAssertFalse(model.picker?.includesClosedTasks ?? true)
@@ -566,7 +567,7 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
         model.editorTextDidChange(cursorUTF8Offset: 1)
         await waitUntil { model.pickerVisible }
         await model.waitForPickerPresentationForTests()
-        model.toggleGotoClosedTasks()
+        model.togglePickerClosedTasks()
         await model.waitForPickerPresentationForTests()
         await waitUntil { model.picker?.candidates.count == 3 }
         await model.waitForPickerPresentationForTests()
@@ -574,14 +575,14 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
         model.selectPickerRow(id: completedID)
         armGotoMarker("delay-open", recordURL: recordURL)
 
-        model.toggleGotoClosedTasks()
+        model.togglePickerClosedTasks()
         await model.waitForPickerPresentationForTests()
         await waitUntil {
             Self.recordCount(recordURL, contains: "argv=capture-complete --all-tasks --cursor") >= 2
         }
         await waitUntil { !Self.markerExists("delay-open", recordURL: recordURL) }
         armGotoMarker("fail-closed", recordURL: recordURL)
-        model.toggleGotoClosedTasks()
+        model.togglePickerClosedTasks()
         await model.waitForPickerPresentationForTests()
         await waitUntil { model.statusText.contains("controlled Go To fixture failure") }
 
@@ -601,7 +602,7 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
         armGotoMarker("delay-closed", recordURL: recordURL)
         armGotoMarker("fail-closed", recordURL: recordURL)
 
-        model.toggleGotoClosedTasks()
+        model.togglePickerClosedTasks()
         await waitUntil { Self.record(recordURL, contains: "--closed-tasks") }
         await waitUntil { !Self.markerExists("delay-closed", recordURL: recordURL) }
         await waitUntil { !Self.markerExists("fail-closed", recordURL: recordURL) }
@@ -629,7 +630,7 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
         armGotoMarker("delay-closed", recordURL: recordURL)
         armGotoMarker("unsupported-closed", recordURL: recordURL)
 
-        model.toggleGotoClosedTasks()
+        model.togglePickerClosedTasks()
         await waitUntil { Self.record(recordURL, contains: "--closed-tasks") }
         await waitUntil { !Self.markerExists("delay-closed", recordURL: recordURL) }
         await waitUntil { !Self.markerExists("unsupported-closed", recordURL: recordURL) }
@@ -660,7 +661,7 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
         armGotoMarker("delay-closed", recordURL: recordURL)
         armGotoMarker("fail-closed", recordURL: recordURL)
 
-        model.toggleGotoClosedTasks()
+        model.togglePickerClosedTasks()
         await waitUntil { Self.record(recordURL, contains: "--closed-tasks") }
         await waitUntil { !Self.markerExists("delay-closed", recordURL: recordURL) }
         await waitUntil { !Self.markerExists("fail-closed", recordURL: recordURL) }
@@ -685,12 +686,12 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
         model.plainDraft = "/"
         model.editorTextDidChange(cursorUTF8Offset: 1)
         await waitUntil { model.pickerVisible }
-        model.toggleGotoClosedTasks()
+        model.togglePickerClosedTasks()
         await waitUntil { model.picker?.candidates.count == 3 }
         let completedID = "done/old.md|12:deadbeef"
         model.selectPickerRow(id: completedID)
 
-        model.toggleGotoClosedTasks()
+        model.togglePickerClosedTasks()
         await waitUntil { model.statusText == "Showing open tasks, 8 tasks" }
 
         let selectedID = try XCTUnwrap(model.picker?.selectedRowID)
@@ -707,7 +708,7 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
         model.plainDraft = "/"
         model.editorTextDidChange(cursorUTF8Offset: 1)
         await waitUntil { model.pickerVisible }
-        model.toggleGotoClosedTasks()
+        model.togglePickerClosedTasks()
         await waitUntil { model.picker?.candidates.count == 3 }
         model.discardDraft()
         XCTAssertFalse(model.pickerVisible)
@@ -731,7 +732,7 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
         model.editorTextDidChange(cursorUTF8Offset: 1)
         await waitUntil { model.pickerVisible }
         await model.waitForPickerPresentationForTests()
-        model.toggleGotoClosedTasks()
+        model.togglePickerClosedTasks()
         await model.waitForPickerPresentationForTests()
         await waitUntil { model.picker?.candidates.count == 3 }
         await model.waitForPickerPresentationForTests()

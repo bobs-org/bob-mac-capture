@@ -57,6 +57,56 @@ enum RenderFixtureWriter {
         try pngData(for: image, name: name).write(to: url)
     }
 
+    /// Like `write`, but draws a live `NSHostingView` in a window, so
+    /// scrolling lists and AppKit fields appear. `ImageRenderer` leaves
+    /// them blank.
+    @MainActor
+    static func writeHosted<V: View>(
+        _ view: V,
+        name: String,
+        size: CGSize,
+        appearance: NSAppearance.Name
+    ) throws {
+        guard
+            let renderDir = ProcessInfo.processInfo.environment["BOB_MAC_CAPTURE_RENDER_DIR"],
+            !renderDir.isEmpty
+        else {
+            throw XCTSkip("Set BOB_MAC_CAPTURE_RENDER_DIR to render the \(name) images.")
+        }
+        _ = NSApplication.shared
+        let dark = appearance == .darkAqua
+        let host = NSHostingView(
+            rootView:
+                view
+                .frame(width: size.width, height: size.height, alignment: .topLeading)
+                .background(Color(nsColor: .windowBackgroundColor))
+                .environment(\.colorScheme, dark ? .dark : .light)
+        )
+        host.appearance = NSAppearance(named: appearance)
+        host.frame = NSRect(origin: .zero, size: size)
+        let window = NSWindow(
+            contentRect: host.frame,
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.appearance = host.appearance
+        window.contentView = host
+        window.orderFront(nil)
+        defer { window.close() }
+        host.layoutSubtreeIfNeeded()
+        window.displayIfNeeded()
+        let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: rep)
+        let png = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+        let directory = URL(fileURLWithPath: renderDir, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try png.write(
+            to: directory.appendingPathComponent("\(name)-\(dark ? "dark" : "light").png")
+        )
+    }
+
     private static func pngData(for image: NSImage, name: String) throws
         -> Data
     {

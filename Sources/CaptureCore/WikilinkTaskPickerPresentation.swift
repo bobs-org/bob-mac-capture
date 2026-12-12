@@ -32,11 +32,18 @@ public struct WikilinkTaskPickerContext: Equatable, Sendable {
 /// section per note for other open tasks, then Completed history. `#hide`
 /// rows are subdued and ordered last within their section. A non-empty
 /// filter becomes one ranked flat list (spaces are AND terms) with open
-/// matches ahead of completed ones at equal score.
+/// matches ahead of completed ones at equal score; Bob's order breaks the
+/// remaining ties, so a closed-only list stays newest close date first.
 public struct WikilinkTaskPickerIndex: Sendable {
     private let entries: [WikilinkTaskPickerIndexEntry]
+    /// True when this snapshot is Bob's closed-only list.
+    public let includesClosedTasks: Bool
 
-    public init(candidates: [CaptureCompletionCandidate]) {
+    public init(
+        candidates: [CaptureCompletionCandidate],
+        includesClosedTasks: Bool = false
+    ) {
+        self.includesClosedTasks = includesClosedTasks
         var seen: Set<String> = []
         var entries: [WikilinkTaskPickerIndexEntry] = []
         for candidate in candidates {
@@ -91,7 +98,7 @@ public struct WikilinkTaskPickerIndex: Sendable {
                 totalCount: entries.count,
                 matchCount: entries.count,
                 countText: countText,
-                emptyState: entries.isEmpty ? .noOpenTasks : nil,
+                emptyState: entries.isEmpty ? emptyState : nil,
                 visibleRowBudget: budget
             )
         }
@@ -116,9 +123,17 @@ public struct WikilinkTaskPickerIndex: Sendable {
             totalCount: entries.count,
             matchCount: rows.count,
             countText: "\(rows.count) of \(entries.count)",
-            emptyState: rows.isEmpty ? .noMatches(query: filter, noun: "tasks") : nil,
+            emptyState: rows.isEmpty ? .noMatches(query: filter, noun: emptyNoun) : nil,
             visibleRowBudget: budget
         )
+    }
+
+    private var emptyState: CapturePickerEmptyState {
+        includesClosedTasks ? .noCompletedTasks : .noOpenTasks
+    }
+
+    private var emptyNoun: String {
+        includesClosedTasks ? "completed tasks" : "tasks"
     }
 
     // MARK: - Grouped view
@@ -375,17 +390,17 @@ public struct WikilinkTaskPickerIndex: Sendable {
         }
         switch entry.group {
         case .completed:
-            switch entry.status {
-            case .done:
-                return "Done"
-            case .canceled:
-                return "Cancelled"
-            default:
-                return "Done"
-            }
+            let word = entry.status == .canceled ? "Cancelled" : "Done"
+            return closedDateText(for: entry).map { "\(word) \($0)" } ?? word
         default:
             return nil
         }
+    }
+
+    /// `Oct 3` for a row Bob sent a close date for. Only `--closed-tasks`
+    /// rows carry one.
+    private func closedDateText(for entry: WikilinkTaskPickerIndexEntry) -> String? {
+        entry.candidate.closed.map { TaskLinkPickerIndex.formattedScheduledDate($0) }
     }
 
     private func summary(for entry: WikilinkTaskPickerIndexEntry) -> String {
@@ -430,6 +445,9 @@ public struct WikilinkTaskPickerIndex: Sendable {
             !entry.candidate.requiresBlockID
         {
             parts.append("Inserts [[\(link)#^\(blockID)]]")
+        }
+        if let closed = closedDateText(for: entry) {
+            parts.append("Closed \(closed)")
         }
         parts.append(summary(for: entry))
         return parts.joined(separator: ". ") + "."
@@ -499,6 +517,10 @@ struct WikilinkTaskPickerIndexEntry: Sendable {
         self.group = WikilinkTaskGroup(wireValue: candidate.group)
         if let blockID = candidate.blockID, !blockID.isEmpty {
             self.effectiveBlockID = blockID
+        } else if candidate.disabledReason != nil {
+            // Bob refuses to name this task, so a suggestion would show a
+            // block that can never exist.
+            self.effectiveBlockID = nil
         } else {
             self.effectiveBlockID = candidate.blockIDSuggestions.first
         }

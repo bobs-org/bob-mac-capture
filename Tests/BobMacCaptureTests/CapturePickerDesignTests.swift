@@ -341,6 +341,27 @@ final class CapturePickerDesignTests: XCTestCase {
                 .first(where: { $0.keys == "⌘X" })?.action,
             "Show Open"
         )
+        let wikilinkTask = CapturePickerSource.wikilinkTask(
+            WikilinkTaskPickerContext(
+                markerRange: CaptureRange(start: 0, end: 2),
+                triggerRemovalRange: CaptureRange(start: 1, end: 2),
+                query: ""
+            )
+        )
+        XCTAssertEqual(
+            CapturePickerKeyHints.items(for: wikilinkTask).map { $0.keys },
+            ["↑↓", "↩", "⌘↩", "⌘X", "⌃↩", "esc"]
+        )
+        XCTAssertEqual(
+            CapturePickerKeyHints.items(for: wikilinkTask)
+                .first(where: { $0.keys == "⌘X" })?.action,
+            "Show Completed"
+        )
+        XCTAssertEqual(
+            CapturePickerKeyHints.items(for: wikilinkTask, includesClosedTasks: true)
+                .first(where: { $0.keys == "⌘X" })?.action,
+            "Show Open"
+        )
         XCTAssertEqual(
             CapturePickerKeyHints.items(for: .noteGoto).map { $0.keys },
             ["↑↓", "↩", "⌫", "⌘X", "esc"]
@@ -807,6 +828,38 @@ final class CapturePickerDesignTests: XCTestCase {
             }
         }
 
+        // Completed scope: Bob's closed-only rows under the "· Completed"
+        // caption. The full panel shows the `⌘X Show Open` footer, and the
+        // hosted card shows the rows with their dated capsules.
+        for width in [760, 620] as [CGFloat] {
+            for appearance in [NSAppearance.Name.aqua, NSAppearance.Name.darkAqua] {
+                for filter in ["", "footprint"] {
+                    let model = CapturePanelModel()
+                    model.installWikilinkTaskPickerForPreviews(
+                        candidates: try Self.wikilinkTaskClosedCandidates(),
+                        filter: filter,
+                        draft: "Follow up ((",
+                        replacement: CaptureRange(start: 10, end: 12),
+                        includesClosedTasks: true
+                    )
+                    let state = filter.isEmpty ? "completed" : "completed-filtered"
+                    let size = width == 760 ? "wide" : "minimum"
+                    try RenderFixtureWriter.write(
+                        CapturePanelView(model: model).frame(width: width),
+                        name: "capture-picker-wikilink-task-\(state)-\(size)",
+                        width: width,
+                        appearance: appearance
+                    )
+                    try RenderFixtureWriter.writeHosted(
+                        CapturePickerCard(model: model).frame(width: width),
+                        name: "capture-picker-wikilink-task-\(state)-rows-\(size)",
+                        size: CGSize(width: width, height: 420),
+                        appearance: appearance
+                    )
+                }
+            }
+        }
+
         // ID prompt: accept the ID-less This-note row so the panel shows the
         // wikilink-mode Add block ID prompt, then render the full panel.
         for width in [760, 620] as [CGFloat] {
@@ -966,6 +1019,19 @@ final class CapturePickerDesignTests: XCTestCase {
                 locator: "home"
             ),
         ]
+    }
+
+    /// Completed-scope fixture: Bob's real `--closed-tasks` answer, with
+    /// dated, undated, cancelled, ID-less, and archived rows.
+    private static func wikilinkTaskClosedCandidates() throws -> [CaptureCompletionCandidate] {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/wikilink-task-complete-closed.json")
+        return try JSONDecoder().decode(
+            CaptureCompletionResponse.self,
+            from: Data(contentsOf: url)
+        ).candidates
     }
 
     /// ID-less-selected fixture: the same rows in Bob order with the ID-less

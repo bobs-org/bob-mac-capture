@@ -142,7 +142,7 @@ enum CaptureKeyCommand: Equatable {
     /// Tab on a block-ID Go To browse row: complete the row's ID into the
     /// draft (leaving the found card) instead of landing on it.
     case completeBlockIDGotoRow
-    case toggleGotoClosedTasks
+    case togglePickerClosedTasks
     case toggleGotoArchivedNotes
     case showNoteGotoUpgradeHint
     case nextPickerRow
@@ -257,6 +257,7 @@ struct CaptureKeyRoutingContext: Equatable {
     var pickerSourceIsTaskLink = false
     var pickerSourceIsTaskComplete = false
     var pickerSourceIsTaskGoto = false
+    var pickerSourceIsWikilinkTask = false
     var pickerSourceIsBlockIDGoto = false
     var pickerSourceIsNoteGoto = false
     var pickerSourceIsParentTask = false
@@ -1712,10 +1713,13 @@ struct CaptureKeyCommandRouter {
                 return context.keyIsRepeat || event.isARepeat
                     ? .consumeKey : .toggleGotoArchivedNotes
             }
-            guard modifiers == .command, context.pickerSourceIsTaskGoto else {
+            guard modifiers == .command,
+                context.pickerSourceIsTaskGoto || context.pickerSourceIsWikilinkTask
+            else {
+                // Every other picker keeps native Cut in its filter field.
                 return nil
             }
-            return context.keyIsRepeat || event.isARepeat ? .consumeKey : .toggleGotoClosedTasks
+            return context.keyIsRepeat || event.isARepeat ? .consumeKey : .togglePickerClosedTasks
         case KeyCode.return, KeyCode.keypadEnter:
             let keys = Self.strippedReturnModifiers(modifiers)
             if keys == Self.retiredCopyReturnModifiers {

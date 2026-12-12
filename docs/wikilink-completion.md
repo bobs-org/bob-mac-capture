@@ -85,28 +85,32 @@ like `H2`, a short block preview, `^block-id`, `Add ID`, `N links`, or `Empty`.
 
 Typing `((` anywhere free text is allowed in a capture draft — task text,
 sub-bullets, bulk-draft lines — opens the Task Wikilink picker over every
-task in the vault, including tasks with no block ID yet and completed
-history. Choosing a task replaces the `((query` token with a plain Obsidian
-block link such as `[[sase_cleanup#^no-idle]]`; the draft never stores the
-`((` itself. `bob` owns the trigger grammar, the candidate list and order,
-the replacement bytes, and the block-ID write; the app only filters locally,
-renders, and splices what `bob` returns.
+open task in the vault, including tasks with no block ID yet. Command-X
+switches to completed tasks. Choosing a task replaces the `((query` token
+with a plain Obsidian block link such as `[[sase_cleanup#^no-idle]]`; the
+draft never stores the `((` itself. `bob` owns the trigger grammar, the
+candidate list and order, the replacement bytes, and the block-ID write; the
+app only filters locally, renders, and splices what `bob` returns.
 The picker opens because `bob capture-parse` marks the `((` token with task
 wikilink spans, which the app uses to request completion.
 
 The card groups an empty filter in `bob`'s order — This note, In Progress,
-Next, one section per note, then Completed history — and a non-empty filter
-becomes one ranked flat list with open matches ahead of completed ones at
-equal score. Rows show the status glyph, the task text (`` `code` `` on a
-faint fill, `[[links]]` and Markdown `[labels](url)` accent-tinted by their
-label), and a trailing locator drawn as the link it will insert (`note` in
-the wikilink target color, `#^` in the delimiter color, `id` in the
-block-ID color). ID-less rows show the note plus an Add ID badge; guarded
-rows are dimmed with `bob`'s reason; completed rows carry a quiet
-Done / Cancelled capsule. The detail strip names the exact insert
+Next, then one section per note — and a non-empty filter becomes one ranked
+flat list. `bob` sends open tasks first; when a filter matches none of them,
+the app loads completed history once and adds its matches to the list, open
+matches ahead of completed ones at equal score.
+
+Rows show the status glyph, the task text (`` `code` `` on a faint fill,
+`[[links]]` and Markdown `[labels](url)` accent-tinted by their label), and a
+trailing locator drawn as the link it will insert (`note` in the wikilink
+target color, `#^` in the delimiter color, `id` in the block-ID color).
+ID-less rows show the note plus an Add ID badge; guarded rows are dimmed with
+`bob`'s reason; completed rows carry a quiet capsule with their outcome and
+close date (`Done Oct 3`, `Cancelled Oct 3`), or just `Done` / `Cancelled`
+when the task has no date. The detail strip names the exact insert
 (`↩ inserts [[note#^id]]`, or `↩ names it ^suggestion in note.md, then
 links it`), and the footer reads `↑↓ Move · ↩ Insert link · ⌘↩ Insert &
-Capture · ⌃↩ Capture & Open · esc Clear/Cancel`.
+Capture · ⌘X Show Completed · ⌃↩ Capture & Open · esc Clear/Cancel`.
 
 Accepting an ID-less row opens the Add block ID prompt in Task Wikilink
 mode: the field is prefilled with `bob`'s first suggestion fully selected,
@@ -119,6 +123,24 @@ Keys match the shared picker contract: Return inserts, Command-Return
 inserts and captures, Control-Return inserts, captures, and opens, Escape
 clears a non-empty filter or cancels, and Backspace on an empty filter
 deletes the trigger back to one literal `(`.
+
+Command-X switches between open and completed tasks while the picker is open,
+and keeps the typed filter. The selected row stays selected if it is in both
+lists; otherwise the first row is selected. The title reads
+**Link to Task · Completed** and the footer **⌘X Show Open** while completed
+tasks show. The rows on screen stay until `bob` answers, and a second Command-X
+overrides one that is still loading.
+
+The completed list holds done and cancelled tasks from the whole vault,
+including done archives, newest close date first and undated tasks last. A
+filter ranks by match score, then in that order. Return works as it does on
+open tasks: a task with no block ID opens the Add block ID prompt, and Escape
+there returns to the completed list. A task in a done archive with no block ID
+is dimmed, because archived tasks cannot be given one.
+
+Escape and the reopen chip keep the list you were on; a new `((` starts on open
+tasks. With an older `bob` the picker stays on open tasks and shows
+**Update bob to show completed tasks**.
 
 Unlike `[[^^` vault block search — which finds existing block IDs anywhere
 in the vault — `((` lists tasks (including ID-less ones that `[[^^` can

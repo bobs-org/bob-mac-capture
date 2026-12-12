@@ -12192,8 +12192,8 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
     public let groupKey: String?
     public let scheduled: String?
     public let pullsForward: Bool
-    /// Additive completion date for closed `task_goto` rows. Older Bob and
-    /// every other completion context omit it.
+    /// Additive close date for `--closed-tasks` rows in the `task_goto` and
+    /// `wikilink_task` contexts. Older Bob and every other response omit it.
     public let closed: String?
     // Additive `task_dependency` fields from Bob's vault-wide prerequisite
     // scanner: the exact vault-relative note path including extension (never

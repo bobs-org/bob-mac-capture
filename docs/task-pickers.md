@@ -126,7 +126,9 @@ Go To Picker keys: Return/Tab/Command-Return/Control-Return Go To, Command-X
 Show Completed / Show Open, Shift-Return consumed, Escape Clear/Cancel, Backspace on
 empty filter removes `/`; `\` types into the filter normally; Control-C
 discards. Command-X
-replaces the native cut shortcut only while the Go To picker is open.
+replaces the native cut shortcut only while a picker that switches scope is
+open: Go To, [Go To Notes](go-to-notes.md), or
+[Task Wikilink](wikilink-completion.md#task-wikilinks).
 
 ## Go To Notes Picker
 

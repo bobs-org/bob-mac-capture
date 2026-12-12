@@ -945,17 +945,17 @@ private struct CapturePickerRowView: View {
                     .truncationMode(.tail)
                     .layoutPriority(1)
                 if showsChip, let chip = row.chipText {
-                    let isQuietWikilinkChip =
-                        completion.picker?.source.isWikilinkTask == true
-                        && (chip == "Hidden" || chip == "Done" || chip == "Cancelled")
+                    // Link to Task capsules (Hidden, Done, Cancelled, with or
+                    // without a date) are context, never a warning.
+                    let isQuietChip = completion.picker?.source.isWikilinkTask == true
                     Text(chip)
                         .font(.caption2)
-                        .foregroundStyle(isQuietWikilinkChip ? Color.secondary : Color.pink)
+                        .foregroundStyle(isQuietChip ? Color.secondary : Color.pink)
                         .lineLimit(1)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
                         .background(
-                            isQuietWikilinkChip
+                            isQuietChip
                                 ? Color.secondary.opacity(0.15)
                                 : Color.pink.opacity(0.12),
                             in: Capsule()

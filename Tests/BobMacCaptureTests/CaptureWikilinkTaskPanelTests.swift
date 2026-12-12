@@ -10,8 +10,9 @@ import XCTest
 /// Backspace; closed and multiword chip reopen; Escape suppression;
 /// Backspace leaving `(`; accept/caret/no inline list; missing-replacement
 /// no-op; filter clearing without a refetch; stale guard; the ID prompt
-/// success/failure/Escape/filter-restoration/old-Bob paths; and
-/// `--allow-closed` for Done and Cancelled history.
+/// success/failure/Escape/filter-restoration/old-Bob paths;
+/// `--allow-closed` for Done and Cancelled history; and the Command-X
+/// completed scope with the automatic history load around it.
 @MainActor
 final class CaptureWikilinkTaskPanelTests: XCTestCase {
     private func identifiedCandidate() -> CaptureCompletionCandidate {
@@ -466,6 +467,441 @@ final class CaptureWikilinkTaskPanelTests: XCTestCase {
         try await Task.sleep(nanoseconds: 500_000_000)
         XCTAssertTrue(model.taskIDPromptVisible)
         XCTAssertTrue(model.taskIDPrompt?.errorMessage?.contains("too old") ?? false)
+    }
+
+    // MARK: - Completed scope (Command-X)
+
+    private static let closedArgv =
+        "argv=capture-complete --all-tasks --closed-tasks --cursor 12 --format json -- Follow up (("
+    private static let openArgv =
+        "argv=capture-complete --all-tasks --open-first --cursor 12 --format json -- Follow up (("
+    private static let closedCount = 7
+    private static let openCount = 10
+    private static let closedIdentifiedRow = "sase_cleanup.md|3:c8f10177"
+    private static let closedIdlessRow = "home.md|7:11586997"
+
+    func testRouterSendsCommandXToTheWikilinkPicker() {
+        let router = CaptureKeyCommandRouter()
+        func command(_ context: CaptureKeyRoutingContext) -> CaptureKeyCommand? {
+            router.command(for: commandXEvent(), context: context)
+        }
+        XCTAssertEqual(
+            command(
+                CaptureKeyRoutingContext(pickerVisible: true, pickerSourceIsWikilinkTask: true)
+            ),
+            .togglePickerClosedTasks
+        )
+        XCTAssertEqual(
+            command(
+                CaptureKeyRoutingContext(
+                    keyIsRepeat: true,
+                    pickerVisible: true,
+                    pickerSourceIsWikilinkTask: true
+                )
+            ),
+            .consumeKey
+        )
+        // Other task pickers leave Command-X to the system.
+        XCTAssertNil(command(CaptureKeyRoutingContext(pickerVisible: true)))
+        XCTAssertNil(
+            command(CaptureKeyRoutingContext(pickerVisible: true, pickerSourceIsTaskLink: true))
+        )
+        XCTAssertNil(command(CaptureKeyRoutingContext(pickerSourceIsWikilinkTask: true)))
+    }
+
+    func testCommandXSwitchesScopeBothWaysAndKeepsTheFilter() async throws {
+        let (model, recordURL) = try scopeModel()
+        await openPicker(model)
+        XCTAssertEqual(model.picker?.candidates.count, Self.openCount)
+        XCTAssertFalse(model.picker?.includesClosedTasks ?? true)
+        // "stop" matches one open row and one completed row.
+        model.updatePickerFilter("stop")
+        await model.waitForPickerPresentationForTests()
+        XCTAssertEqual(model.picker?.selectedRowID, "sase_cleanup.md|1:fa53e656")
+
+        model.togglePickerClosedTasks()
+        // The open rows stay up while Bob answers.
+        XCTAssertEqual(model.statusText, "Loading completed tasks…")
+        XCTAssertEqual(model.picker?.candidates.count, Self.openCount)
+        await waitForScope(model, closed: true)
+        XCTAssertEqual(model.picker?.filterText, "stop")
+        XCTAssertTrue(
+            model.picker?.candidates.allSatisfy { $0.group == "completed" } ?? false
+        )
+        // The open row is gone, so the selection falls to the first match.
+        XCTAssertEqual(model.picker?.selectedRowID, Self.closedIdentifiedRow)
+        XCTAssertEqual(model.statusText, "Showing completed tasks, 7 tasks")
+
+        model.togglePickerClosedTasks()
+        XCTAssertEqual(model.statusText, "Loading open tasks…")
+        await waitForScope(model, closed: false)
+        XCTAssertEqual(model.picker?.filterText, "stop")
+        XCTAssertEqual(model.picker?.selectedRowID, "sase_cleanup.md|1:fa53e656")
+        XCTAssertEqual(model.statusText, "Showing open tasks, 10 tasks")
+
+        // One request opened the picker, then one per toggle. Both ask Bob
+        // for the full pool at the cursor just past `((`.
+        XCTAssertEqual(argvLines(recordURL), [Self.openArgv, Self.closedArgv, Self.openArgv])
+        XCTAssertEqual(model.plainDraft, "Follow up ((")
+    }
+
+    func testCommandXAsksForTheFullPoolWhenTheDraftHasAQuery() async throws {
+        let (model, recordURL) = try scopeModel()
+        await openPicker(model, draft: "Follow up ((s")
+        XCTAssertEqual(model.picker?.filterText, "s")
+
+        model.togglePickerClosedTasks()
+        await waitForScope(model, closed: true)
+        XCTAssertEqual(model.picker?.filterText, "s")
+        model.updatePickerFilter("")
+        await model.waitForPickerPresentationForTests()
+        XCTAssertEqual(model.pickerPresentation?.orderedRowIDs.count, Self.closedCount)
+        XCTAssertEqual(argvLines(recordURL).last, Self.closedArgv + "s")
+    }
+
+    func testSecondCommandXBeatsASlowFirstOne() async throws {
+        let (model, recordURL) = try scopeModel()
+        await openPicker(model)
+        arm("delay-closed", recordURL)
+        model.togglePickerClosedTasks()
+        await waitUntil { !Self.isArmed("delay-closed", recordURL) }
+
+        model.togglePickerClosedTasks()
+        await waitUntil { model.statusText == "Showing open tasks, 10 tasks" }
+        // Long enough for the delayed completed reply to land.
+        try await Task.sleep(nanoseconds: 600_000_000)
+        XCTAssertFalse(model.picker?.includesClosedTasks ?? true)
+        XCTAssertEqual(model.picker?.candidates.count, Self.openCount)
+        XCTAssertEqual(model.statusText, "Showing open tasks, 10 tasks")
+    }
+
+    func testFailedCommandXKeepsTheRowsAndCanBeRetried() async throws {
+        let (model, recordURL) = try scopeModel()
+        await openPicker(model)
+        model.updatePickerFilter("stop")
+        await model.waitForPickerPresentationForTests()
+        let selected = model.picker?.selectedRowID
+        arm("fail-closed", recordURL)
+
+        model.togglePickerClosedTasks()
+        await waitUntil { model.statusText.contains("controlled Go To fixture failure") }
+        XCTAssertTrue(model.pickerVisible)
+        XCTAssertFalse(model.picker?.includesClosedTasks ?? true)
+        XCTAssertEqual(model.picker?.candidates.count, Self.openCount)
+        XCTAssertEqual(model.picker?.filterText, "stop")
+        XCTAssertEqual(model.picker?.selectedRowID, selected)
+
+        model.togglePickerClosedTasks()
+        await waitForScope(model, closed: true)
+
+        arm("fail-open", recordURL)
+        model.togglePickerClosedTasks()
+        await waitUntil { model.statusText.contains("controlled Go To fixture failure") }
+        XCTAssertTrue(model.picker?.includesClosedTasks ?? false)
+        XCTAssertEqual(model.picker?.candidates.count, Self.closedCount)
+    }
+
+    func testBobWithoutClosedTasksKeepsOpenRowsAndAsksForAnUpdate() async throws {
+        let (model, _) = try scopeModel(environment: ["FAKE_BOB_CLOSED_TASKS_UNSUPPORTED": "1"])
+        await openPicker(model)
+
+        model.togglePickerClosedTasks()
+        await waitUntil { model.statusText == "Update bob to show completed tasks" }
+        XCTAssertTrue(model.pickerVisible)
+        XCTAssertFalse(model.picker?.includesClosedTasks ?? true)
+        XCTAssertEqual(model.picker?.candidates.count, Self.openCount)
+        XCTAssertEqual(model.picker?.warnings, ["Update bob to show completed tasks"])
+
+        // A second try repeats the status without stacking the warning.
+        model.togglePickerClosedTasks()
+        await waitUntil { model.statusText == "Update bob to show completed tasks" }
+        XCTAssertEqual(model.picker?.warnings, ["Update bob to show completed tasks"])
+    }
+
+    func testCompletedScopeSurvivesEscapeToChipAndReopen() async throws {
+        let (model, _) = try scopeModel()
+        await openPicker(model)
+        model.togglePickerClosedTasks()
+        await waitForScope(model, closed: true)
+
+        model.escapePicker()
+        XCTAssertEqual(model.pickerChip?.includesClosedTasks, true)
+        model.openPickerFromChip()
+        await model.waitForPickerPresentationForTests()
+        XCTAssertTrue(model.picker?.includesClosedTasks ?? false)
+        XCTAssertEqual(model.picker?.candidates.count, Self.closedCount)
+
+        // Command-X still works after the reopen.
+        model.togglePickerClosedTasks()
+        await waitForScope(model, closed: false)
+    }
+
+    func testPendingShowCompletedSurvivesEscapeToChipAndReopen() async throws {
+        let (model, recordURL) = try scopeModel()
+        await openPicker(model)
+        arm("delay-closed", recordURL)
+        model.togglePickerClosedTasks()
+        await waitUntil { !Self.isArmed("delay-closed", recordURL) }
+        model.escapePicker()
+        XCTAssertEqual(model.pickerChip?.includesClosedTasks, true)
+        XCTAssertEqual(model.pickerChip?.snapshotIncludesClosedTasks, false)
+
+        model.openPickerFromChip()
+        XCTAssertFalse(model.picker?.includesClosedTasks ?? true)
+        await waitForScope(model, closed: true)
+        try await Task.sleep(nanoseconds: 600_000_000)
+        XCTAssertTrue(model.picker?.includesClosedTasks ?? false)
+        XCTAssertEqual(model.picker?.candidates.count, Self.closedCount)
+    }
+
+    func testPendingShowOpenSurvivesEscapeToChipAndReopen() async throws {
+        let (model, recordURL) = try scopeModel()
+        await openPicker(model)
+        model.togglePickerClosedTasks()
+        await waitForScope(model, closed: true)
+        arm("delay-open", recordURL)
+        model.togglePickerClosedTasks()
+        await waitUntil { !Self.isArmed("delay-open", recordURL) }
+        model.escapePicker()
+        XCTAssertEqual(model.pickerChip?.includesClosedTasks, false)
+        XCTAssertEqual(model.pickerChip?.snapshotIncludesClosedTasks, true)
+
+        model.openPickerFromChip()
+        XCTAssertTrue(model.picker?.includesClosedTasks ?? false)
+        await waitForScope(model, closed: false)
+        try await Task.sleep(nanoseconds: 600_000_000)
+        XCTAssertFalse(model.picker?.includesClosedTasks ?? true)
+        XCTAssertEqual(model.picker?.candidates.count, Self.openCount)
+        // The reopen asked for open rows the way a fresh `((` does.
+        XCTAssertEqual(argvLines(recordURL).last, Self.openArgv)
+    }
+
+    func testNewTokenStartsOnOpenTasks() async throws {
+        let (model, _) = try scopeModel()
+        await openPicker(model)
+        model.togglePickerClosedTasks()
+        await waitForScope(model, closed: true)
+        model.discardDraft()
+        XCTAssertFalse(model.pickerVisible)
+
+        await openPicker(model)
+        XCTAssertFalse(model.picker?.includesClosedTasks ?? true)
+        XCTAssertEqual(model.picker?.candidates.count, Self.openCount)
+    }
+
+    func testAcceptingACompletedRowInsertsBobsLink() async throws {
+        let (model, _) = try scopeModel()
+        await openPicker(model)
+        model.togglePickerClosedTasks()
+        await waitForScope(model, closed: true)
+
+        model.acceptPickerRow(id: Self.closedIdentifiedRow, submitAfterInsert: false)
+        XCTAssertEqual(model.plainDraft, "Follow up [[sase_cleanup#^footprint-leak]]")
+        XCTAssertFalse(model.pickerVisible)
+    }
+
+    func testArchivedRowWithoutAnIDStaysDisabledInCompletedScope() async throws {
+        let (model, _) = try scopeModel()
+        await openPicker(model)
+        model.togglePickerClosedTasks()
+        await waitForScope(model, closed: true)
+
+        model.acceptPickerRow(id: "done/sase_old.md|2:018b8d4c", submitAfterInsert: false)
+        XCTAssertTrue(model.pickerVisible)
+        XCTAssertFalse(model.taskIDPromptVisible)
+        XCTAssertEqual(model.plainDraft, "Follow up ((")
+        XCTAssertEqual(model.statusText, "archived tasks can't get an id")
+    }
+
+    func testIDPromptEscapeReturnsToTheCompletedRows() async throws {
+        let (model, _) = try scopeModel()
+        await openPicker(model)
+        model.togglePickerClosedTasks()
+        await waitForScope(model, closed: true)
+        model.updatePickerFilter("oven")
+        await model.waitForPickerPresentationForTests()
+
+        model.acceptPickerRow(id: Self.closedIdlessRow, submitAfterInsert: false)
+        XCTAssertTrue(model.taskIDPromptIsWikilinkTask)
+        guard case .wikilinkTask(_, _, _, _, _, let allowClosed, _) = model.taskIDPrompt?.purpose
+        else {
+            return XCTFail("expected wikilinkTask purpose")
+        }
+        XCTAssertTrue(allowClosed)
+
+        model.cancelTaskIDPrompt()
+        await model.waitForPickerPresentationForTests()
+        XCTAssertTrue(model.picker?.includesClosedTasks ?? false)
+        XCTAssertEqual(model.picker?.filterText, "oven")
+        XCTAssertEqual(model.picker?.candidates.count, Self.closedCount)
+        XCTAssertEqual(model.picker?.selectedRowID, Self.closedIdlessRow)
+
+        model.togglePickerClosedTasks()
+        await waitForScope(model, closed: false)
+        XCTAssertEqual(model.picker?.filterText, "oven")
+    }
+
+    func testIDPromptOnACompletedRowAllowsClosedTasks() async throws {
+        let (model, recordURL) = try scopeModel()
+        await openPicker(model)
+        model.togglePickerClosedTasks()
+        await waitForScope(model, closed: true)
+        model.acceptPickerRow(id: Self.closedIdlessRow, submitAfterInsert: false)
+        let authored = try XCTUnwrap(model.taskIDPrompt?.authoredID)
+        model.submitTaskIDPrompt()
+        await waitUntil { !model.taskIDPromptVisible }
+        XCTAssertTrue(model.plainDraft.contains("#^\(authored)]]"))
+        let request = try XCTUnwrap(
+            recordedLines(recordURL).first { $0.hasPrefix("argv=capture-task-id") }
+        )
+        XCTAssertTrue(request.contains("--allow-closed"), request)
+    }
+
+    // MARK: - Completed scope and the automatic history load
+
+    func testAnOpenFilterMissStillLoadsCompletedHistory() async throws {
+        let (model, recordURL) = try scopeModel()
+        await openPicker(model)
+        model.updatePickerFilter("footprint")
+        await waitUntil { model.picker?.candidates.count == Self.openCount + Self.closedCount }
+        await model.waitForPickerPresentationForTests()
+        XCTAssertFalse(model.picker?.includesClosedTasks ?? true)
+        XCTAssertEqual(model.pickerPresentation?.orderedRowIDs.count, 4)
+        XCTAssertEqual(argvLines(recordURL), [Self.openArgv, Self.closedArgv])
+
+        // Command-X keeps the selected row, because it is in both lists.
+        model.selectPickerRow(id: "done/sase_old.md|1:f6055975")
+        model.togglePickerClosedTasks()
+        await waitForScope(model, closed: true)
+        XCTAssertEqual(model.picker?.selectedRowID, "done/sase_old.md|1:f6055975")
+        XCTAssertEqual(
+            model.pickerPresentation?.orderedRowIDs,
+            [
+                Self.closedIdentifiedRow, "sase_cleanup.md|4:a79d4f05",
+                "done/sase_old.md|1:f6055975", "done/sase_old.md|2:018b8d4c",
+            ]
+        )
+
+        // Back on open rows the same filter misses again and reloads history.
+        model.togglePickerClosedTasks()
+        await waitUntil {
+            model.picker?.includesClosedTasks == false
+                && model.picker?.candidates.count == Self.openCount + Self.closedCount
+        }
+    }
+
+    func testLateHistoryReplyCannotReplaceCompletedScope() async throws {
+        let (model, recordURL) = try scopeModel()
+        await openPicker(model)
+        arm("delay-closed", recordURL)
+        model.updatePickerFilter("footprint")
+        await waitUntil { !Self.isArmed("delay-closed", recordURL) }
+
+        // The history reply is still on its way when Command-X asks again.
+        model.togglePickerClosedTasks()
+        await waitForScope(model, closed: true)
+        try await Task.sleep(nanoseconds: 600_000_000)
+        XCTAssertTrue(model.picker?.includesClosedTasks ?? false)
+        XCTAssertEqual(model.picker?.candidates.count, Self.closedCount)
+        XCTAssertEqual(model.statusText, "Showing completed tasks, 7 tasks")
+    }
+
+    func testHistoryReplyCannotCancelAPendingCommandX() async throws {
+        let (model, recordURL) = try scopeModel()
+        await openPicker(model)
+        arm("delay-closed", recordURL)
+        model.updatePickerFilter("footprint")
+        await waitUntil { !Self.isArmed("delay-closed", recordURL) }
+        try await Task.sleep(nanoseconds: 150_000_000)
+
+        // Both replies are delayed, so the history reply would land first.
+        arm("delay-closed", recordURL)
+        model.togglePickerClosedTasks()
+        await waitUntil { !Self.isArmed("delay-closed", recordURL) }
+        await waitForScope(model, closed: true)
+        XCTAssertEqual(model.picker?.candidates.count, Self.closedCount)
+        XCTAssertEqual(model.picker?.filterText, "footprint")
+        XCTAssertEqual(model.statusText, "Showing completed tasks, 7 tasks")
+    }
+
+    /// A panel on fake-bob's one-shot delay and failure markers.
+    private func scopeModel(
+        environment: [String: String] = [:]
+    ) throws -> (CapturePanelModel, URL) {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        var values = [
+            "FAKE_BOB_RECORD_PATH": url.path,
+            "FAKE_BOB_GOTO_DELAY_CLOSED_MARKER": url.path + ".delay-closed",
+            "FAKE_BOB_GOTO_DELAY_OPEN_MARKER": url.path + ".delay-open",
+            "FAKE_BOB_GOTO_FAIL_CLOSED_MARKER": url.path + ".fail-closed",
+            "FAKE_BOB_GOTO_FAIL_OPEN_MARKER": url.path + ".fail-open",
+            "FAKE_BOB_GOTO_DELAY_SECONDS": "0.4",
+        ]
+        values.merge(environment) { _, replacement in replacement }
+        return (try liveModel(environment: values), url)
+    }
+
+    private func openPicker(
+        _ model: CapturePanelModel,
+        draft: String = "Follow up (("
+    ) async {
+        model.plainDraft = draft
+        model.editorTextDidChange(cursorUTF8Offset: draft.utf8.count)
+        await waitUntil { model.pickerVisible }
+        await model.waitForPickerPresentationForTests()
+        XCTAssertTrue(model.pickerSourceIsWikilinkTask)
+    }
+
+    private func waitForScope(
+        _ model: CapturePanelModel,
+        closed: Bool,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) async {
+        let count = closed ? Self.closedCount : Self.openCount
+        await waitUntil(file: file, line: line) {
+            model.picker?.includesClosedTasks == closed
+                && model.picker?.candidates.count == count
+        }
+        await model.waitForPickerPresentationForTests(file: file, line: line)
+    }
+
+    private func arm(_ marker: String, _ recordURL: URL) {
+        XCTAssertTrue(
+            FileManager.default.createFile(
+                atPath: recordURL.path + "." + marker,
+                contents: Data()
+            )
+        )
+    }
+
+    private static func isArmed(_ marker: String, _ recordURL: URL) -> Bool {
+        FileManager.default.fileExists(atPath: recordURL.path + "." + marker)
+    }
+
+    private func recordedLines(_ recordURL: URL) -> [String] {
+        ((try? String(contentsOf: recordURL, encoding: .utf8)) ?? "")
+            .components(separatedBy: "\n")
+    }
+
+    private func argvLines(_ recordURL: URL) -> [String] {
+        recordedLines(recordURL).filter { $0.hasPrefix("argv=capture-complete") }
+    }
+
+    private func commandXEvent() -> NSEvent {
+        NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: .command,
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            characters: "x",
+            charactersIgnoringModifiers: "x",
+            isARepeat: false,
+            keyCode: 7
+        )!
     }
 
     private func liveModel(environment: [String: String] = [:]) throws -> CapturePanelModel {

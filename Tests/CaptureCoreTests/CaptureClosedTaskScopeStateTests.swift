@@ -2,7 +2,7 @@ import XCTest
 
 @testable import CaptureCore
 
-final class CaptureTaskGotoScopeStateTests: XCTestCase {
+final class CaptureClosedTaskScopeStateTests: XCTestCase {
     private func candidate(_ ref: String) -> CaptureCompletionCandidate {
         CaptureCompletionCandidate(replacement: "", taskRef: ref)
     }
@@ -10,7 +10,7 @@ final class CaptureTaskGotoScopeStateTests: XCTestCase {
     func testLatestToggleAppliesScopeAndCandidatesTogether() throws {
         let open = candidate("open")
         let completed = candidate("completed")
-        var state = CaptureTaskGotoScopeState()
+        var state = CaptureClosedTaskScopeState()
         state.beginSession(candidates: [open], appliedIncludesClosedTasks: false)
 
         let show = try XCTUnwrap(state.toggle())
@@ -34,7 +34,7 @@ final class CaptureTaskGotoScopeStateTests: XCTestCase {
     func testLatestFailureRestoresTheAppliedSnapshotScope() throws {
         let open = candidate("open")
         let completed = candidate("completed")
-        var state = CaptureTaskGotoScopeState()
+        var state = CaptureClosedTaskScopeState()
         state.beginSession(candidates: [open, completed], appliedIncludesClosedTasks: true)
 
         let hide = try XCTUnwrap(state.request(includesClosedTasks: false))
@@ -49,7 +49,7 @@ final class CaptureTaskGotoScopeStateTests: XCTestCase {
     func testChipSnapshotKeepsAppliedAndDesiredScopeProvenance() throws {
         let open = candidate("open")
         let completed = candidate("completed")
-        var state = CaptureTaskGotoScopeState()
+        var state = CaptureClosedTaskScopeState()
         state.beginSession(candidates: [open, completed], appliedIncludesClosedTasks: true)
         let request = try XCTUnwrap(state.request(includesClosedTasks: false))
 
@@ -67,7 +67,7 @@ final class CaptureTaskGotoScopeStateTests: XCTestCase {
     func testNewIdenticalDraftSessionRejectsOldResponse() throws {
         let open = candidate("open")
         let completed = candidate("completed")
-        var state = CaptureTaskGotoScopeState()
+        var state = CaptureClosedTaskScopeState()
         state.beginSession(candidates: [open], appliedIncludesClosedTasks: false)
         let oldRequest = try XCTUnwrap(state.request(includesClosedTasks: true))
 
