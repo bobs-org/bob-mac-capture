@@ -200,6 +200,54 @@ final class CaptureRouteScopePanelTests: XCTestCase {
         )
     }
 
+    /// The accepted header only lacks its note. Bob refuses to capture it, so
+    /// the panel skips that dry run and stays calm instead of showing
+    /// "python.md is a notebook and holds no tasks" in red.
+    func testLoneNotebookHeaderAsksForItsNoteInsteadOfFailingThePreview() async throws {
+        let recordURL = temporaryURL()
+        let model = try scopedModel(recordURL: recordURL)
+
+        type("@python", into: model)
+        await waitUntil { model.statusText == CapturePickerNeed.notebookNote.statusText }
+
+        let parse = try XCTUnwrap(model.latestParse)
+        XCTAssertEqual(parse.input, "@python")
+        XCTAssertEqual(CapturePanelModel.pickerNeed(in: parse), .notebookNote)
+        XCTAssertEqual(model.previewState, .idle)
+        XCTAssertNil(model.errorMessage)
+        XCTAssertNil(model.errorCode)
+
+        // Nothing else is queued once the analysis settles: no doomed preview.
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertFalse(
+            recordLog(recordURL).split(separator: "\n").contains {
+                $0.hasPrefix("argv=capture ") && $0.hasSuffix("-- @python")
+            }
+        )
+        XCTAssertEqual(model.previewState, .idle)
+    }
+
+    func testARealPickerNeedOutranksAPendingNotebookNote() {
+        XCTAssertEqual(
+            CapturePickerNeedRules.resolve(
+                needs: ["notebook_note", "active_task"],
+                itemNeeds: [["notebook_note"], ["active_task"]],
+                hasTransferSource: false,
+                scopes: []
+            ),
+            .activeTask
+        )
+        XCTAssertEqual(
+            CapturePickerNeedRules.resolve(
+                needs: [],
+                itemNeeds: [[], ["notebook_note"]],
+                hasTransferSource: false,
+                scopes: []
+            ),
+            .notebookNote
+        )
+    }
+
     // MARK: - Helpers
 
     private func scopedModel(recordURL: URL, scope: String = "1") throws -> CapturePanelModel {

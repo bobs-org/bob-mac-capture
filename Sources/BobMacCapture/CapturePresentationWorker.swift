@@ -282,6 +282,7 @@ enum CapturePickerNeedRules {
         }) {
             return .pomodoroStart
         }
+        if hasNeed("notebook_note") { return .notebookNote }
         return nil
     }
 }

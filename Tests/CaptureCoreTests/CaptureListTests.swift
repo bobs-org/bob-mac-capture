@@ -628,6 +628,21 @@ final class CaptureListTests: XCTestCase {
         )
     }
 
+    func testNotebookNoteNeedIsACalmStatusNotAnError() throws {
+        XCTAssertEqual(
+            CapturePickerNeed.notebookNote.statusText,
+            "Type the note for this notebook"
+        )
+        // Nothing to pick, so analysis never fetches a candidate pool for it.
+        XCTAssertFalse(CapturePickerNeed.notebookNote.usesTokenStartPool)
+
+        let header = try parse("route-scope-parse-notebook-accepted.json")
+        XCTAssertEqual(header.mode, "notebook_note")
+        XCTAssertEqual(header.needs, ["notebook_note"])
+        XCTAssertEqual(header.items.first?.needs, ["notebook_note"])
+        XCTAssertTrue(header.diagnostics.isEmpty)
+    }
+
     func testUnterminatedSectionReportsTheSectionNeed() throws {
         let incomplete = try parse("list-parse-section-incomplete.json")
 

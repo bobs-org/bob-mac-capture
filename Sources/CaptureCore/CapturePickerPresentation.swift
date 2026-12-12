@@ -971,7 +971,8 @@ public enum CapturePickerSource: Equatable, Sendable {
 /// `activeTask`, then `taskLink`, then `taskGoto`, then `taskParent`, then
 /// `dependency`, then `blockedTask`, then `taskComplete`, then
 /// `wikilinkTask`, then `dependencyTarget`, then `pomodoroID`, then `blockID`,
-/// then `templateRow`, then `listItem`, then `section`, then `pomodoroStart`.
+/// then `templateRow`, then `listItem`, then `section`, then `pomodoroStart`,
+/// then `notebookNote`.
 /// A bare `&` reports both `task_dependency` and `dependency_target`; the
 /// picker need wins so the list opens instead of the owner hint.
 public enum CapturePickerNeed: Equatable, Sendable {
@@ -999,6 +1000,9 @@ public enum CapturePickerNeed: Equatable, Sendable {
     /// An unterminated quoted section selector (`@route#"…`): finish the
     /// quoted name instead of flashing Bob's `incomplete_section` refusal.
     case section
+    /// A notebook route with no note text yet (`@python`). Nothing to pick:
+    /// the next step is typing, so it yields to every other need.
+    case notebookNote
     /// A lone `^` / `:` move bullet in a sealed project-note item.
     case projectTaskMove
 
@@ -1013,7 +1017,8 @@ public enum CapturePickerNeed: Equatable, Sendable {
             .projectTaskMove:
             return true
         case .relationLabel, .pomodoroID, .pomodoroStart, .pomodoroSplitType,
-            .pomodoroMergeDestination, .templateRow, .listItem, .section:
+            .pomodoroMergeDestination, .templateRow, .listItem, .section,
+            .notebookNote:
             return false
         }
     }
@@ -1062,6 +1067,8 @@ public enum CapturePickerNeed: Equatable, Sendable {
             return "Add a bullet under the header \u{2014} Shift-Return starts one"
         case .section:
             return "Finish the quoted section name \u{2014} pick a section"
+        case .notebookNote:
+            return "Type the note for this notebook"
         case .projectTaskMove:
             return "Pick a task to move — press Tab to browse"
         }

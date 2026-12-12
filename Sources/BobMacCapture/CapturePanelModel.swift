@@ -17040,8 +17040,8 @@ final class CapturePanelModel: ObservableObject {
     /// `note_goto`, then `task_parent`, then `task_dependency`, then `blocked_task`, then
     /// `task_complete`, then `dependency_target`, then `pomodoro_id`, then
     /// `block_id`, then `template_row`, then `list_item`, then `section`,
-    /// then the `=<X>#` named-start incomplete, checked top-level or in any
-    /// item.
+    /// then the `=<X>#` named-start incomplete, then `notebook_note`, checked
+    /// top-level or in any item.
     /// Suffix-only states such as `@sase:x#` (`pomodoro_name` without a
     /// `pomodoro_start` object) keep today's behavior.
     static func pickerNeed(in parse: CaptureParseResponse) -> CapturePickerNeed? {

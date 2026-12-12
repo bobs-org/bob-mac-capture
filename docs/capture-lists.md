@@ -9,6 +9,7 @@ A line that holds only `@file` or `@file#section`, followed by bullets, is a lis
 
 - A lone header with no bullet yet reports the `list_item` need. The panel keeps the preview calm and shows `Add a bullet under the header — Shift-Return starts one` instead of a refusal.
 - Shift-Return or Option-Return with the caret at the end of that header inserts `\n- `, so the next keystroke is the first bullet. It acts only on the header line of the item Bob's parse of the current draft reports as needing a `list_item`, and not when a row already sits under the header. Anywhere else the key inserts a plain newline. Ctrl-J already starts an indentation-aware `- ` row.
+- A lone header that names a notebook (`@python`) reports the `notebook_note` need instead. The panel keeps the preview calm and shows `Type the note for this notebook`.
 
 ## Task IDs on bullets
 
