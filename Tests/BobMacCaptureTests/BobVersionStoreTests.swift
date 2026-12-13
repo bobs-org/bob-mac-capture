@@ -350,6 +350,9 @@ final class BobVersionStoreTests: XCTestCase {
         let client = try makeClient(identity: IdentityBox("bob-a"))
         let store = makeStore(client: client, defaults: defaults)
         store.refresh(reason: .launch)
+        // The app flag is set at init; wait for the CLI read too, or the
+        // label assertion races the still-pending first read.
+        await waitUntil { store.presentation.cli.fullText == "0.8.0" }
         await waitUntil { store.presentation.app.updated }
         XCTAssertFalse(store.presentation.cli.updated)
         XCTAssertEqual(

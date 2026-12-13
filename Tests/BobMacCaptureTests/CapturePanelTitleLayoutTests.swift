@@ -331,24 +331,18 @@ final class CapturePanelTitleLayoutTests: XCTestCase {
         return out
     }
 
-    func testTitleMidYMatchesCloseButton() async throws {
-        let store = try await makeStore(titleCases[0])
-        let (_, _, panel) = try makeHostedPanel(store: store)
-        defer { panel.orderOut(nil) }
-        guard let title = waitForTitle(panel) else {
-            XCTFail("Expected capture-panel title anchor")
-            return
-        }
-        guard let closeButton = panel.standardWindowButton(.closeButton) else {
-            XCTFail("Expected close button")
-            return
-        }
-        let titleInWindow = title.convert(title.bounds, to: nil)
-        let closeInWindow = closeButton.convert(closeButton.bounds, to: nil)
-        XCTAssertEqual(titleInWindow.midY, closeInWindow.midY, accuracy: 1)
+    private struct TitleSnapshot {
+        let name: String
+        let maxY: CGFloat
+        let metrics: CapturePanelContentMetrics?
+        let editorMaxY: CGFloat
+        let footerHeight: CGFloat
     }
 
-    func testTitleCenteredAndClearOfZoomInEveryState() async throws {
+    /// One panel per title state, measured at both widths: the title shares
+    /// the traffic-lights line, stays centred, and clears the zoom button,
+    /// while the eye line and content metrics never move across states.
+    func testTitleGeometryAndMetricsInEveryState() async throws {
         var stores: [(String, BobVersionStore)] = []
         for titleCase in titleCases {
             stores.append((titleCase.name, try await makeStore(titleCase)))
@@ -357,23 +351,42 @@ final class CapturePanelTitleLayoutTests: XCTestCase {
             CapturePanelLayout.panelInitialContentWidth,
             CapturePanelLayout.panelMinimumContentWidth,
         ]
-        for width in widths {
-            for (name, store) in stores {
-                let (_, _, panel) = try makeHostedPanel(store: store)
-                defer { panel.orderOut(nil) }
+        var snapshotsByWidth: [CGFloat: [TitleSnapshot]] = [:]
+        for (name, store) in stores {
+            let (model, controller, panel) = try makeHostedPanel(store: store)
+            defer { panel.orderOut(nil) }
+            for width in widths {
                 panel.setContentSize(
                     NSSize(width: width, height: panel.contentLayoutRect.height)
                 )
                 guard let title = waitForTitle(panel) else {
-                    XCTFail("Expected capture-panel title anchor at width \(width) (\(name))")
+                    XCTFail(
+                        "Expected capture-panel title anchor "
+                            + "at width \(width) (\(name))"
+                    )
+                    return
+                }
+                guard let closeButton = panel.standardWindowButton(.closeButton)
+                else {
+                    XCTFail("Expected close button (\(name))")
                     return
                 }
                 guard let contentView = panel.contentView else {
-                    XCTFail("Expected content view")
+                    XCTFail("Expected content view (\(name))")
                     return
                 }
                 let titleInWindow = title.convert(title.bounds, to: nil)
-                let contentInWindow = contentView.convert(contentView.bounds, to: nil)
+                let closeInWindow = closeButton.convert(closeButton.bounds, to: nil)
+                XCTAssertEqual(
+                    titleInWindow.midY,
+                    closeInWindow.midY,
+                    accuracy: 1,
+                    "title midY at width \(width) (\(name))"
+                )
+                let contentInWindow = contentView.convert(
+                    contentView.bounds,
+                    to: nil
+                )
                 XCTAssertEqual(
                     titleInWindow.midX,
                     contentInWindow.midX,
@@ -387,47 +400,55 @@ final class CapturePanelTitleLayoutTests: XCTestCase {
                         "title intersects zoom at width \(width) (\(name))"
                     )
                 }
+                settlePanel(panel)
+                let editors = editableTextViews(in: panel.contentView)
+                let editorMaxY =
+                    editors.first.map {
+                        $0.convert($0.bounds, to: nil).maxY
+                    } ?? 0
+                snapshotsByWidth[width, default: []].append(
+                    TitleSnapshot(
+                        name: name,
+                        maxY: panel.frame.maxY,
+                        metrics: controller.latestContentMetricsForTests,
+                        editorMaxY: editorMaxY,
+                        footerHeight: model.footerHeight
+                    )
+                )
             }
         }
-    }
-
-    func testContentMetricsAndEyeLineUnchangedAcrossVersionStates() async throws {
-        var snapshots:
-            [(
-                maxY: CGFloat,
-                metrics: CapturePanelContentMetrics?,
-                editorMaxY: CGFloat,
-                footerHeight: CGFloat
-            )] = []
-        var names: [String] = []
-        for titleCase in titleCases {
-            let store = try await makeStore(titleCase)
-            names.append(titleCase.name)
-            let (model, controller, panel) = try makeHostedPanel(store: store)
-            defer { panel.orderOut(nil) }
-            _ = waitForTitle(panel)
-            settlePanel(panel)
-            let editors = editableTextViews(in: panel.contentView)
-            let editorMaxY =
-                editors.first.map {
-                    $0.convert($0.bounds, to: nil).maxY
-                } ?? 0
-            snapshots.append(
-                (
-                    maxY: panel.frame.maxY,
-                    metrics: controller.latestContentMetricsForTests,
-                    editorMaxY: editorMaxY,
-                    footerHeight: model.footerHeight
+        for width in widths {
+            guard let snapshots = snapshotsByWidth[width],
+                snapshots.count == stores.count
+            else {
+                XCTFail("Missing snapshots at width \(width)")
+                continue
+            }
+            let first = snapshots[0]
+            for snapshot in snapshots.dropFirst() {
+                XCTAssertEqual(
+                    snapshot.maxY,
+                    first.maxY,
+                    accuracy: 0.5,
+                    "\(snapshot.name) at \(width)"
                 )
-            )
-        }
-        XCTAssertEqual(snapshots.count, titleCases.count)
-        let first = snapshots[0]
-        for (index, snapshot) in snapshots.dropFirst().enumerated() {
-            XCTAssertEqual(snapshot.maxY, first.maxY, accuracy: 0.5, names[index + 1])
-            XCTAssertEqual(snapshot.metrics, first.metrics, names[index + 1])
-            XCTAssertEqual(snapshot.editorMaxY, first.editorMaxY, accuracy: 0.5, names[index + 1])
-            XCTAssertEqual(snapshot.footerHeight, first.footerHeight, names[index + 1])
+                XCTAssertEqual(
+                    snapshot.metrics,
+                    first.metrics,
+                    "\(snapshot.name) at \(width)"
+                )
+                XCTAssertEqual(
+                    snapshot.editorMaxY,
+                    first.editorMaxY,
+                    accuracy: 0.5,
+                    "\(snapshot.name) at \(width)"
+                )
+                XCTAssertEqual(
+                    snapshot.footerHeight,
+                    first.footerHeight,
+                    "\(snapshot.name) at \(width)"
+                )
+            }
         }
     }
 }
