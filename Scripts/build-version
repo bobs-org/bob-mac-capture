@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# Print this checkout's display identity. Always exits 0; never fails a build.
+#
+#   Scripts/build-version           display string (one line)
+#   Scripts/build-version --commit  full SHA, or empty when unstamped
+#   Scripts/build-version --count   total commit count, or empty when unknown
+#
+# Grammar (sha_length = 7):
+#   0.1.0                         clean HEAD exactly at v<base>
+#   0.1.0+926.gca8f86c            clean; count is tag distance, or total
+#                                 commits when the repo has no v* tag
+#   0.1.0+926.gca8f86c.dirty      tracked edits, or untracked files under Sources/
+#   0.1.0+gca8f86c                SHA known but count is not (shallow, or
+#                                 v<base> is missing / not an ancestor)
+#   0.1.0+unstamped               no git, no commit, or a nested copy of the
+#                                 sources sitting inside another checkout
+set -uo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+sha_len=7
+
+read_base() {
+  sed -n '/<key>CFBundleShortVersionString<\/key>/{
+    n
+    s/.*<string>\([^<]*\)<\/string>.*/\1/p
+    q
+  }' "${root}/Resources/Info.plist" 2>/dev/null
+}
+
+base="$(read_base)"
+if [[ -z "${base}" ]]; then
+  base="0.0.0"
+fi
+
+mode="version"
+case "${1:-}" in
+  --commit) mode="commit" ;;
+  --count) mode="count" ;;
+  "" ) mode="version" ;;
+  *)
+    printf '%s+unstamped\n' "${base}"
+    exit 0
+    ;;
+esac
+
+emit() {
+  local commit="${1:-}"
+  local total="${2:-}"
+  local version="${3:-}"
+  case "${mode}" in
+    commit) printf '%s\n' "${commit}" ;;
+    count) printf '%s\n' "${total}" ;;
+    *) printf '%s\n' "${version}" ;;
+  esac
+  exit 0
+}
+
+unstamped() {
+  emit "" "" "${base}+unstamped"
+}
+
+g() {
+  # Ignore ambient git directory overrides so a nested copy, a test harness,
+  # or a parent Makefile cannot stamp us with someone else's commit.
+  env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE \
+    -u GIT_OBJECT_DIRECTORY -u GIT_ALTERNATE_OBJECT_DIRECTORIES \
+    -u GIT_COMMON_DIR -u GIT_PREFIX \
+    git --no-optional-locks -C "${root}" "$@" 2>/dev/null
+}
+
+sha="$(g rev-parse --verify 'HEAD^{commit}')" || sha=""
+prefix="$(g rev-parse --show-prefix)" || prefix="?"
+if [[ -z "${sha}" || -n "${prefix}" ]]; then
+  unstamped
+fi
+
+edits="$(g status --porcelain --untracked-files=no)" || edits="?"
+extra="$(g ls-files --others --exclude-standard -- Sources)" || extra="?"
+dirty=""
+if [[ -n "${edits}${extra}" ]]; then
+  dirty=".dirty"
+fi
+
+shallow="$(g rev-parse --is-shallow-repository)" || shallow="true"
+total=""
+if [[ "${shallow}" != true ]]; then
+  total="$(g rev-list --count HEAD)" || total=""
+fi
+
+display_count=""
+if [[ "${shallow}" != true ]]; then
+  tags="$(g tag -l 'v*')" || tags=""
+  if [[ -z "${tags}" ]]; then
+    display_count="${total}"
+  else
+    tag_commit="$(g rev-parse --verify "refs/tags/v${base}^{commit}")" || tag_commit=""
+    if [[ -n "${tag_commit}" ]] && g merge-base --is-ancestor "${tag_commit}" "${sha}"; then
+      display_count="$(g rev-list --count "${tag_commit}..${sha}")" || display_count=""
+    fi
+  fi
+fi
+
+short="${sha:0:${sha_len}}"
+version="${base}+g${short}${dirty}"
+if [[ -n "${display_count}" ]]; then
+  if [[ -z "${dirty}" && "${display_count}" == 0 ]]; then
+    version="${base}"
+  else
+    version="${base}+${display_count}.g${short}${dirty}"
+  fi
+fi
+
+emit "${sha}" "${total}" "${version}"

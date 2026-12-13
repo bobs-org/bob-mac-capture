@@ -13,11 +13,15 @@ from a throwaway branch without opening a pull request. Formatting runs first, a
 Swift parse error there skips Build, Test, Bundle, and the install gates, so a red lint
 step can hide compile errors further down. Before the Swift toolchain steps, CI runs the
 offline Python script tests (`Scripts/test_docs_scripts.py`,
-`Scripts/test_macos_ci_check.py`, and `Scripts/test_capture_perf_report.py`)
+`Scripts/test_macos_ci_check.py`, `Scripts/test_capture_perf_report.py`, and
+`Scripts/test_build_version.py`)
 with the runner's Python; those tests never invoke the
-live gate. The workflow
+live gate. Checkout uses `fetch-depth: 0` so the bundle stamp can include the
+commit count. The workflow
 checks Swift formatting, `swift build`, `swift test`, bundle assembly, `plutil -lint`,
-signature verification, and the bundle identifier. It also launches the bundled app and
+signature verification, the bundle identifier, and the stamped
+`BobDisplayVersion` / `BobGitCommit` / `CFBundleVersion` (a `.dirty` stamp fails
+the job; do not strip the marker). It also launches the bundled app and
 requires the `launch-complete` signpost to appear in the unified log before quitting it,
 so a broken entry point (no delegate assigned, no menu bar item, no hotkey) fails CI
 instead of shipping silently. The installer gate then installs into a temporary `HOME`

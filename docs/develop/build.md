@@ -31,6 +31,26 @@ Ad-hoc signatures are useful for local development, but notification permissions
 
 `just signing-check` runs the identity check without building. `just signing-identity` creates the stable local signing identity from a GUI Terminal.
 
+## Build identity
+
+`Scripts/build-version` prints the display identity for this checkout and always
+exits 0. `just bundle` and `just install` run it before compiling, then write the
+result into the *copied* `Info.plist` with `PlistBuddy` before `codesign`. The
+source `Resources/Info.plist` stays `0.1.0` / `1`.
+
+| Plist key | What it holds |
+| --- | --- |
+| `CFBundleShortVersionString` | `0.1.0` (Apple marketing version; digits and periods only) |
+| `BobDisplayVersion` | Display string, for example `0.1.0+926.gca8f86c` |
+| `BobGitCommit` | Full SHA when git can name this checkout |
+| `CFBundleVersion` | Total commit count when it is knowable; otherwise left at `1` |
+
+A clean checkout of a commit past any `v*` tag uses tag distance in
+`BobDisplayVersion`. This repository has no tags yet, so the count is the total
+number of commits. A nested copy without `.git` (the scratch tree AGENTS.md tells
+agents to rsync) stamps `0.1.0+unstamped` and still bundles. The SHA in the
+display string is seven hex characters.
+
 ## Toolchain selection
 
 macOS 26 with Command Line Tools for Xcode 26+ or Xcode 26+. SwiftPM from the selected Apple toolchain. `justfile`, `Scripts/bundle.sh`, and CI all route Swift invocations through `Scripts/xcode-swift.sh`, which resolves `swift` via `xcrun` from `DEVELOPER_DIR` or `xcode-select --print-path` rather than trusting a bare `swift` on `PATH`. This accepts either `/Library/Developer/CommandLineTools` or a full Xcode developer directory when the selected tools provide a macOS 26+ SDK and Apple Swift executable. It also keeps a Swift.org / Swiftly installation, or any other shadowing `swift`, from compiling ordinary targets while `swift test` later fails at `import XCTest`. Compare what's actually selected:

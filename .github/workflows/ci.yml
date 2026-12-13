@@ -15,12 +15,15 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Check scripts
         run: |
           python3 -B Scripts/test_docs_scripts.py
           python3 -B Scripts/test_macos_ci_check.py
           python3 -B Scripts/test_capture_perf_report.py
+          python3 -B Scripts/test_build_version.py
 
       - name: Show toolchain
         run: |
@@ -109,10 +112,33 @@ jobs:
         run: |
           set -euo pipefail
           app=".build/bundle/Bob Mac Capture.app"
-          plutil -lint "${app}/Contents/Info.plist"
+          plist="${app}/Contents/Info.plist"
+          buddy=/usr/libexec/PlistBuddy
+          plutil -lint "${plist}"
           codesign --verify --deep --strict "${app}"
-          identifier="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "${app}/Contents/Info.plist")"
+          identifier="$("${buddy}" -c 'Print :CFBundleIdentifier' "${plist}")"
           test "${identifier}" = "org.bobs.bob-mac-capture"
+          short="$("${buddy}" -c 'Print :CFBundleShortVersionString' "${plist}")"
+          test "${short}" = "0.1.0"
+          source_short="$("${buddy}" -c 'Print :CFBundleShortVersionString' Resources/Info.plist)"
+          test "${source_short}" = "0.1.0"
+          expected="$(./Scripts/build-version)"
+          display="$("${buddy}" -c 'Print :BobDisplayVersion' "${plist}")"
+          test "${display}" = "${expected}"
+          case "${display}" in
+            *.dirty)
+              echo "::error::BobDisplayVersion is dirty: ${display}"
+              git status --porcelain
+              git diff
+              exit 1
+              ;;
+          esac
+          printf '%s\n' "${display}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+\+[0-9]+\.g[0-9a-f]{7}$'
+          commit="$("${buddy}" -c 'Print :BobGitCommit' "${plist}")"
+          test "${commit}" = "$(git rev-parse HEAD)"
+          bundle_version="$("${buddy}" -c 'Print :CFBundleVersion' "${plist}")"
+          test "${bundle_version}" = "$(./Scripts/build-version --count)"
+          test "${bundle_version}" -ge 1
           # The install helper is a repository-side tool and must not land in the app.
           test ! -e "${app}/Contents/MacOS/BobMacCaptureInstallHelper"
           test "$(ls -1 "${app}/Contents/MacOS")" = "BobMacCapture"

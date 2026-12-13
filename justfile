@@ -64,7 +64,7 @@ docs-check:
 
 # Offline importer and preview-wrapper behavior tests.
 docs-test:
-    bash -n Scripts/docs-media.sh Scripts/docs-check.sh Scripts/snooze-accept.sh \
+    bash -n Scripts/build-version Scripts/docs-media.sh Scripts/docs-check.sh Scripts/snooze-accept.sh \
       Scripts/generate-task-type-fixtures.sh \
       Scripts/generate-directive-fixtures.sh Scripts/generate-drawer-fixtures.sh \
       Scripts/generate-list-fixtures.sh Scripts/generate-newline-edit-fixture.sh \
@@ -79,3 +79,4 @@ docs-test:
 check-scripts: docs-test
     python3 -B Scripts/test_macos_ci_check.py
     python3 -B Scripts/test_capture_perf_report.py
+    python3 -B Scripts/test_build_version.py

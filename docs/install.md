@@ -133,6 +133,16 @@ Verify an install with:
 codesign -d -r- ~/Applications/"Bob Mac Capture.app"
 ```
 
+Read the stamped build from the installed copy (the source `Resources/Info.plist`
+does not carry these keys):
+
+```bash
+plist=~/Applications/"Bob Mac Capture.app"/Contents/Info.plist
+/usr/libexec/PlistBuddy -c 'Print :BobDisplayVersion' "${plist}"
+/usr/libexec/PlistBuddy -c 'Print :BobGitCommit' "${plist}"
+/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "${plist}"
+```
+
 A stable install shows `certificate leaf = H"…"`; an ad-hoc one shows a `cdhash`
 designated requirement instead.
 
