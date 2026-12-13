@@ -15,6 +15,7 @@ public enum BobVersionRefreshReason: Equatable, Sendable {
 /// launch and held for the life of the process.
 @MainActor
 public final class BobVersionStore: ObservableObject {
+    private typealias Title = CapturePanelTitlePresentation
     public static let acknowledgedVersionDefaultsKey = "bobVersionAcknowledged"
     public static let appAcknowledgedVersionDefaultsKey = "bobAppVersionAcknowledged"
 
@@ -74,8 +75,8 @@ public final class BobVersionStore: ObservableObject {
             defaults.set(acknowledged, forKey: Self.appAcknowledgedVersionDefaultsKey)
         }
         presentation = CapturePanelTitlePresentation(
-            cli: .cliHalf(state: .pending, version: nil, updated: false),
-            app: .appHalf(
+            cli: Title.cliHalf(state: .pending, version: nil, updated: false),
+            app: Title.appHalf(
                 state: appVersion != nil ? .known : .unknown,
                 version: appVersion,
                 updated: false
@@ -252,17 +253,17 @@ public final class BobVersionStore: ObservableObject {
     private func rebuildPresentation() {
         let cliHalf: CapturePanelTitlePresentation.Half
         if processClient == nil {
-            cliHalf = .cliHalf(state: .notFound, version: nil, updated: false)
+            cliHalf = Title.cliHalf(state: .notFound, version: nil, updated: false)
         } else if let version = currentVersion {
-            cliHalf = .cliHalf(
+            cliHalf = Title.cliHalf(
                 state: .known,
                 version: version,
                 updated: cliAcknowledgement.isUpdated
             )
         } else if !cliHasCompletedRead {
-            cliHalf = .cliHalf(state: .pending, version: nil, updated: false)
+            cliHalf = Title.cliHalf(state: .pending, version: nil, updated: false)
         } else {
-            cliHalf = .cliHalf(
+            cliHalf = Title.cliHalf(
                 state: .unknown,
                 version: nil,
                 updated: cliAcknowledgement.isUpdated
@@ -270,13 +271,13 @@ public final class BobVersionStore: ObservableObject {
         }
         let appHalf: CapturePanelTitlePresentation.Half
         if let appVersion {
-            appHalf = .appHalf(
+            appHalf = Title.appHalf(
                 state: .known,
                 version: appVersion,
                 updated: appAcknowledgement.isUpdated
             )
         } else {
-            appHalf = .appHalf(state: .unknown, version: nil, updated: false)
+            appHalf = Title.appHalf(state: .unknown, version: nil, updated: false)
         }
         let next = CapturePanelTitlePresentation(cli: cliHalf, app: appHalf)
         if presentation != next {
