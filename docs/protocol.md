@@ -268,7 +268,8 @@ Required commands must exist, or their feature hides or refuses:
 - `bob snooze -f json`; `bob snooze add <route:block-id> +15m -f json`.
 - Wake: latest-only file, Darwin event, live claim; `auto` picks Mac or desktop. [Details](snooze-wake-notices.md).
 - `bob __catalog --protocol 1` gates `ref reparent` (preview/apply); `undo.argv` feeds ⌘Z.
-- `--version`: first line `bob <version>`; 5 s lane; hidden on failure.
+- `--version`: first line `bob <version>` naming the commit; 5 s lane;
+  unreadable output shows `unknown` in the title.
 
 ## Optional fields
 

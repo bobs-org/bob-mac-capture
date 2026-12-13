@@ -6,10 +6,150 @@ import XCTest
 
 /// Hosted geometry for the capture-panel title overlay: alignment with the
 /// traffic lights, centering at both widths, and zero layout change across
-/// version states.
+/// every title state, including both-halves-dirty and a longer future
+/// version.
 @MainActor
 final class CapturePanelTitleLayoutTests: XCTestCase {
+    private static let appVersion = "0.1.0+926.gca8f86d"
+    private static let dirtyAppVersion = "0.1.0+926.gca8f86d.dirty"
+
+    private struct TitleCase {
+        let name: String
+        let versionOutput: String?
+        let versionExit: String?
+        let delaySeconds: String?
+        let acknowledgedCli: String?
+        let acknowledgedApp: String?
+        let appVersion: String?
+        let usesNilClient: Bool
+        let expectedCliText: String?
+        let expectCliUpdated: Bool
+        let expectAppUpdated: Bool
+    }
+
     private var controllers: [CapturePanelController] = []
+
+    private var titleCases: [TitleCase] {
+        [
+            TitleCase(
+                name: "clean",
+                versionOutput: "bob 0.8.0+130.g9b60a31",
+                versionExit: nil,
+                delaySeconds: nil,
+                acknowledgedCli: nil,
+                acknowledgedApp: Self.appVersion,
+                appVersion: Self.appVersion,
+                usesNilClient: false,
+                expectedCliText: "0.8.0+130.g9b60a31",
+                expectCliUpdated: false,
+                expectAppUpdated: false
+            ),
+            TitleCase(
+                name: "tagged",
+                versionOutput: "bob 0.8.0",
+                versionExit: nil,
+                delaySeconds: nil,
+                acknowledgedCli: nil,
+                acknowledgedApp: Self.appVersion,
+                appVersion: Self.appVersion,
+                usesNilClient: false,
+                expectedCliText: "0.8.0",
+                expectCliUpdated: false,
+                expectAppUpdated: false
+            ),
+            TitleCase(
+                name: "pending",
+                versionOutput: "bob 0.8.0+130.g9b60a31",
+                versionExit: nil,
+                delaySeconds: "120",
+                acknowledgedCli: nil,
+                acknowledgedApp: nil,
+                appVersion: Self.appVersion,
+                usesNilClient: false,
+                expectedCliText: "…",
+                expectCliUpdated: false,
+                expectAppUpdated: false
+            ),
+            TitleCase(
+                name: "unknown",
+                versionOutput: nil,
+                versionExit: "1",
+                delaySeconds: nil,
+                acknowledgedCli: nil,
+                acknowledgedApp: nil,
+                appVersion: Self.appVersion,
+                usesNilClient: false,
+                expectedCliText: "unknown",
+                expectCliUpdated: false,
+                expectAppUpdated: false
+            ),
+            TitleCase(
+                name: "notFound",
+                versionOutput: nil,
+                versionExit: nil,
+                delaySeconds: nil,
+                acknowledgedCli: nil,
+                acknowledgedApp: nil,
+                appVersion: Self.appVersion,
+                usesNilClient: true,
+                expectedCliText: "not found",
+                expectCliUpdated: false,
+                expectAppUpdated: false
+            ),
+            TitleCase(
+                name: "updatedCli",
+                versionOutput: "bob 0.8.0+130.g9b60a31",
+                versionExit: nil,
+                delaySeconds: nil,
+                acknowledgedCli: "0.7.0",
+                acknowledgedApp: Self.appVersion,
+                appVersion: Self.appVersion,
+                usesNilClient: false,
+                expectedCliText: "0.8.0+130.g9b60a31",
+                expectCliUpdated: true,
+                expectAppUpdated: false
+            ),
+            TitleCase(
+                name: "dirtyWorst",
+                versionOutput: "bob 0.8.0+130.g9b60a31.dirty",
+                versionExit: nil,
+                delaySeconds: nil,
+                acknowledgedCli: nil,
+                acknowledgedApp: Self.dirtyAppVersion,
+                appVersion: Self.dirtyAppVersion,
+                usesNilClient: false,
+                expectedCliText: "0.8.0+130.g9b60a31.dirty",
+                expectCliUpdated: false,
+                expectAppUpdated: false
+            ),
+            TitleCase(
+                name: "futureLong",
+                versionOutput: "bob 0.10.12+1234.g9b60a31.dirty",
+                versionExit: nil,
+                delaySeconds: nil,
+                acknowledgedCli: nil,
+                acknowledgedApp: Self.appVersion,
+                appVersion: Self.appVersion,
+                usesNilClient: false,
+                expectedCliText: "0.10.12+1234.g9b60a31.dirty",
+                expectCliUpdated: false,
+                expectAppUpdated: false
+            ),
+            TitleCase(
+                name: "updatedApp",
+                versionOutput: "bob 0.8.0+130.g9b60a31",
+                versionExit: nil,
+                delaySeconds: nil,
+                acknowledgedCli: "0.8.0+130.g9b60a31",
+                acknowledgedApp: "0.1.0+925.gca8f86d",
+                appVersion: Self.appVersion,
+                usesNilClient: false,
+                expectedCliText: "0.8.0+130.g9b60a31",
+                expectCliUpdated: false,
+                expectAppUpdated: true
+            ),
+        ]
+    }
 
     private func fakeBobPath() throws -> String {
         URL(fileURLWithPath: #filePath)
@@ -43,38 +183,76 @@ final class CapturePanelTitleLayoutTests: XCTestCase {
         }
     }
 
-    private func makeClient(environment: [String: String] = [:]) throws
-        -> BobProcessClient
-    {
+    private func makeClient(_ titleCase: TitleCase) throws -> BobProcessClient {
         var full = [
             "HOME": "/tmp",
             "PATH": "/usr/bin:/bin",
             "FAKE_BOB_VERSION_OUTPUT": "bob 0.8.0",
         ]
-        for (key, value) in environment {
-            full[key] = value
+        if let versionOutput = titleCase.versionOutput {
+            full["FAKE_BOB_VERSION_OUTPUT"] = versionOutput
+        }
+        if let versionExit = titleCase.versionExit {
+            full["FAKE_BOB_VERSION_EXIT"] = versionExit
+        }
+        if let delaySeconds = titleCase.delaySeconds {
+            full["FAKE_BOB_DELAY_SECONDS"] = delaySeconds
         }
         return BobProcessClient(executablePath: try fakeBobPath(), environment: full)
     }
 
-    private func makeStore(
-        environment: [String: String] = [:],
-        acknowledged: String? = nil
-    ) async throws -> BobVersionStore {
+    private func makeStore(_ titleCase: TitleCase) async throws -> BobVersionStore {
         let defaults = makeDefaults()
-        if let acknowledged {
-            defaults.set(acknowledged, forKey: BobVersionStore.acknowledgedVersionDefaultsKey)
+        if let acknowledgedCli = titleCase.acknowledgedCli {
+            defaults.set(
+                acknowledgedCli,
+                forKey: BobVersionStore.acknowledgedVersionDefaultsKey
+            )
         }
-        let client = try makeClient(environment: environment)
-        let store = BobVersionStore(processClient: client, defaults: defaults)
-        store.refresh(reason: .launch)
-        if environment["FAKE_BOB_VERSION_EXIT"] == "1" {
-            await waitUntil { store.settingsLabel == "Unknown" }
-        } else if acknowledged != nil {
-            await waitUntil { store.presentation.emphasis == .updated }
+        if let acknowledgedApp = titleCase.acknowledgedApp {
+            defaults.set(
+                acknowledgedApp,
+                forKey: BobVersionStore.appAcknowledgedVersionDefaultsKey
+            )
+        }
+        let store: BobVersionStore
+        if titleCase.usesNilClient {
+            store = BobVersionStore(
+                processClient: nil,
+                defaults: defaults,
+                appVersion: titleCase.appVersion
+            )
         } else {
-            await waitUntil { store.presentation.versionText == "(0.8.0)" }
+            store = BobVersionStore(
+                processClient: try makeClient(titleCase),
+                defaults: defaults,
+                appVersion: titleCase.appVersion
+            )
         }
+        if titleCase.delaySeconds != nil {
+            // The read stays in flight for the whole test: the title must be
+            // measured while still pending.
+            store.refresh(reason: .launch)
+            XCTAssertEqual(store.presentation.cli.state, .pending, titleCase.name)
+        } else if !titleCase.usesNilClient {
+            store.refresh(reason: .launch)
+            if titleCase.versionExit != nil {
+                await waitUntil { store.presentation.cli.state == .unknown }
+            } else {
+                await waitUntil {
+                    store.presentation.cli.fullText == titleCase.expectedCliText
+                }
+                await waitUntil {
+                    store.presentation.cli.updated == titleCase.expectCliUpdated
+                        && store.presentation.app.updated == titleCase.expectAppUpdated
+                }
+            }
+        }
+        XCTAssertEqual(
+            store.presentation.cli.fullText,
+            titleCase.expectedCliText,
+            titleCase.name
+        )
         return store
     }
 
@@ -154,7 +332,7 @@ final class CapturePanelTitleLayoutTests: XCTestCase {
     }
 
     func testTitleMidYMatchesCloseButton() async throws {
-        let store = try await makeStore()
+        let store = try await makeStore(titleCases[0])
         let (_, _, panel) = try makeHostedPanel(store: store)
         defer { panel.orderOut(nil) }
         guard let title = waitForTitle(panel) else {
@@ -170,54 +348,50 @@ final class CapturePanelTitleLayoutTests: XCTestCase {
         XCTAssertEqual(titleInWindow.midY, closeInWindow.midY, accuracy: 1)
     }
 
-    func testTitleCenteredAndClearOfZoomAtBothWidths() async throws {
-        let store = try await makeStore()
-        let (_, _, panel) = try makeHostedPanel(store: store)
-        defer { panel.orderOut(nil) }
+    func testTitleCenteredAndClearOfZoomInEveryState() async throws {
+        var stores: [(String, BobVersionStore)] = []
+        for titleCase in titleCases {
+            stores.append((titleCase.name, try await makeStore(titleCase)))
+        }
         let widths = [
             CapturePanelLayout.panelInitialContentWidth,
             CapturePanelLayout.panelMinimumContentWidth,
         ]
         for width in widths {
-            panel.setContentSize(
-                NSSize(width: width, height: panel.contentLayoutRect.height)
-            )
-            guard let title = waitForTitle(panel) else {
-                XCTFail("Expected capture-panel title anchor at width \(width)")
-                return
-            }
-            guard let contentView = panel.contentView else {
-                XCTFail("Expected content view")
-                return
-            }
-            let titleInWindow = title.convert(title.bounds, to: nil)
-            let contentInWindow = contentView.convert(contentView.bounds, to: nil)
-            XCTAssertEqual(
-                titleInWindow.midX,
-                contentInWindow.midX,
-                accuracy: 1,
-                "title midX at width \(width)"
-            )
-            if let zoom = panel.standardWindowButton(.zoomButton) {
-                let zoomInWindow = zoom.convert(zoom.bounds, to: nil)
-                XCTAssertFalse(
-                    titleInWindow.intersects(zoomInWindow),
-                    "title intersects zoom at width \(width)"
+            for (name, store) in stores {
+                let (_, _, panel) = try makeHostedPanel(store: store)
+                defer { panel.orderOut(nil) }
+                panel.setContentSize(
+                    NSSize(width: width, height: panel.contentLayoutRect.height)
                 )
+                guard let title = waitForTitle(panel) else {
+                    XCTFail("Expected capture-panel title anchor at width \(width) (\(name))")
+                    return
+                }
+                guard let contentView = panel.contentView else {
+                    XCTFail("Expected content view")
+                    return
+                }
+                let titleInWindow = title.convert(title.bounds, to: nil)
+                let contentInWindow = contentView.convert(contentView.bounds, to: nil)
+                XCTAssertEqual(
+                    titleInWindow.midX,
+                    contentInWindow.midX,
+                    accuracy: 1,
+                    "title midX at width \(width) (\(name))"
+                )
+                if let zoom = panel.standardWindowButton(.zoomButton) {
+                    let zoomInWindow = zoom.convert(zoom.bounds, to: nil)
+                    XCTAssertFalse(
+                        titleInWindow.intersects(zoomInWindow),
+                        "title intersects zoom at width \(width) (\(name))"
+                    )
+                }
             }
         }
     }
 
     func testContentMetricsAndEyeLineUnchangedAcrossVersionStates() async throws {
-        let unknown = try await makeStore(environment: ["FAKE_BOB_VERSION_EXIT": "1"])
-        let quiet = try await makeStore()
-        let updated = try await makeStore(acknowledged: "0.7.0")
-        XCTAssertNil(unknown.presentation.versionText)
-        XCTAssertEqual(quiet.presentation.versionText, "(0.8.0)")
-        XCTAssertEqual(quiet.presentation.emphasis, .quiet)
-        XCTAssertEqual(updated.presentation.versionText, "(0.8.0)")
-        XCTAssertEqual(updated.presentation.emphasis, .updated)
-
         var snapshots:
             [(
                 maxY: CGFloat,
@@ -225,7 +399,10 @@ final class CapturePanelTitleLayoutTests: XCTestCase {
                 editorMaxY: CGFloat,
                 footerHeight: CGFloat
             )] = []
-        for store in [unknown, quiet, updated] {
+        var names: [String] = []
+        for titleCase in titleCases {
+            let store = try await makeStore(titleCase)
+            names.append(titleCase.name)
             let (model, controller, panel) = try makeHostedPanel(store: store)
             defer { panel.orderOut(nil) }
             _ = waitForTitle(panel)
@@ -244,13 +421,13 @@ final class CapturePanelTitleLayoutTests: XCTestCase {
                 )
             )
         }
-        XCTAssertEqual(snapshots.count, 3)
+        XCTAssertEqual(snapshots.count, titleCases.count)
         let first = snapshots[0]
-        for snapshot in snapshots.dropFirst() {
-            XCTAssertEqual(snapshot.maxY, first.maxY, accuracy: 0.5)
-            XCTAssertEqual(snapshot.metrics, first.metrics)
-            XCTAssertEqual(snapshot.editorMaxY, first.editorMaxY, accuracy: 0.5)
-            XCTAssertEqual(snapshot.footerHeight, first.footerHeight, accuracy: 0.5)
+        for (index, snapshot) in snapshots.dropFirst().enumerated() {
+            XCTAssertEqual(snapshot.maxY, first.maxY, accuracy: 0.5, names[index + 1])
+            XCTAssertEqual(snapshot.metrics, first.metrics, names[index + 1])
+            XCTAssertEqual(snapshot.editorMaxY, first.editorMaxY, accuracy: 0.5, names[index + 1])
+            XCTAssertEqual(snapshot.footerHeight, first.footerHeight, names[index + 1])
         }
     }
 }

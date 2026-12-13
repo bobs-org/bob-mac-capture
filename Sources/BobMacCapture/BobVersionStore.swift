@@ -9,13 +9,16 @@ public enum BobVersionRefreshReason: Equatable, Sendable {
     case recheck
 }
 
-/// In-memory, identity-keyed `bob --version` report. It uses its own
-/// non-cancelling process lane and never delays agenda or capture work.
+/// In-memory, identity-keyed `bob --version` report plus the running app's
+/// stamped identity. The bob lane uses its own non-cancelling process lane
+/// and never delays agenda or capture work. The app half is read once at
+/// launch and held for the life of the process.
 @MainActor
 public final class BobVersionStore: ObservableObject {
     public static let acknowledgedVersionDefaultsKey = "bobVersionAcknowledged"
+    public static let appAcknowledgedVersionDefaultsKey = "bobAppVersionAcknowledged"
 
-    @Published public private(set) var presentation = CapturePanelTitlePresentation.unresolved
+    @Published public private(set) var presentation: CapturePanelTitlePresentation
     @Published public private(set) var settingsLabel = "Not resolved"
 
     /// The client this lane reads from. Replacing it retires in-flight
@@ -31,17 +34,20 @@ public final class BobVersionStore: ObservableObject {
                 cachedIdentity = nil
                 lastReadFailed = true
                 currentVersion = nil
-                acknowledgement.publish(version: nil)
+                cliAcknowledgement.publish(version: nil)
                 rebuildPresentation()
             }
         }
     }
 
     private var state = CaptureAgendaRefreshState()
-    private var acknowledgement: BobVersionAcknowledgement
+    private var cliAcknowledgement: BobVersionAcknowledgement
+    private var appAcknowledgement: BobVersionAcknowledgement
     private var cachedIdentity: String?
     private var currentVersion: String?
+    private let appVersion: String?
     private var lastReadFailed = true
+    private var cliHasCompletedRead = false
     private var isPanelVisible = false
     private var identityCheckRunning = false
     private var pendingReason: BobVersionRefreshReason?
@@ -49,12 +55,32 @@ public final class BobVersionStore: ObservableObject {
 
     public init(
         processClient: BobProcessClient? = nil,
-        defaults: UserDefaults = .standard
+        defaults: UserDefaults = .standard,
+        appVersion: String? = AppVersion.current
     ) {
         self.processClient = processClient
         self.defaults = defaults
+        self.appVersion = appVersion
         let acknowledged = defaults.string(forKey: Self.acknowledgedVersionDefaultsKey)
-        acknowledgement = BobVersionAcknowledgement(acknowledged: acknowledged)
+        cliAcknowledgement = BobVersionAcknowledgement(acknowledged: acknowledged)
+        let appAcknowledged = defaults.string(forKey: Self.appAcknowledgedVersionDefaultsKey)
+        appAcknowledgement = BobVersionAcknowledgement(acknowledged: appAcknowledged)
+        // The app half never re-reads: publish once so the first launch
+        // adopts silently and later launches compare.
+        appAcknowledgement.publish(version: appVersion)
+        if appAcknowledgement.acknowledged != appAcknowledged,
+            let acknowledged = appAcknowledgement.acknowledged
+        {
+            defaults.set(acknowledged, forKey: Self.appAcknowledgedVersionDefaultsKey)
+        }
+        presentation = CapturePanelTitlePresentation(
+            cli: .cliHalf(state: .pending, version: nil, updated: false),
+            app: .appHalf(
+                state: appVersion != nil ? .known : .unknown,
+                version: appVersion,
+                updated: false
+            )
+        )
         rebuildPresentation()
     }
 
@@ -67,12 +93,23 @@ public final class BobVersionStore: ObservableObject {
         }
         isPanelVisible = visible
         if visible {
-            acknowledgement.panelShown()
+            cliAcknowledgement.panelShown()
+            appAcknowledgement.panelShown()
             rebuildPresentation()
             refresh(reason: .show)
-        } else if let version = acknowledgement.panelHidden() {
-            persistAcknowledged(version)
-            rebuildPresentation()
+        } else {
+            var changed = false
+            if let version = cliAcknowledgement.panelHidden() {
+                persistAcknowledged(version)
+                changed = true
+            }
+            if let version = appAcknowledgement.panelHidden() {
+                defaults.set(version, forKey: Self.appAcknowledgedVersionDefaultsKey)
+                changed = true
+            }
+            if changed {
+                rebuildPresentation()
+            }
         }
     }
 
@@ -81,7 +118,7 @@ public final class BobVersionStore: ObservableObject {
     public func refresh(reason: BobVersionRefreshReason) {
         guard let client = processClient else {
             currentVersion = nil
-            acknowledgement.publish(version: nil)
+            cliAcknowledgement.publish(version: nil)
             rebuildPresentation()
             return
         }
@@ -178,15 +215,16 @@ public final class BobVersionStore: ObservableObject {
         }
         cachedIdentity = identity
         lastReadFailed = failed
+        cliHasCompletedRead = true
         if failed {
             currentVersion = nil
         } else {
             currentVersion = version
         }
-        let previousAcknowledged = acknowledgement.acknowledged
-        acknowledgement.publish(version: failed ? nil : version)
-        if acknowledgement.acknowledged != previousAcknowledged,
-            let acknowledged = acknowledgement.acknowledged
+        let previousAcknowledged = cliAcknowledgement.acknowledged
+        cliAcknowledgement.publish(version: failed ? nil : version)
+        if cliAcknowledgement.acknowledged != previousAcknowledged,
+            let acknowledged = cliAcknowledgement.acknowledged
         {
             persistAcknowledged(acknowledged)
         }
@@ -212,17 +250,40 @@ public final class BobVersionStore: ObservableObject {
     }
 
     private func rebuildPresentation() {
-        let resolved = processClient != nil
-        let next = CapturePanelTitlePresentation(
-            version: resolved ? currentVersion : nil,
-            resolved: resolved,
-            updated: acknowledgement.isUpdated
-        )
+        let cliHalf: CapturePanelTitlePresentation.Half
+        if processClient == nil {
+            cliHalf = .cliHalf(state: .notFound, version: nil, updated: false)
+        } else if let version = currentVersion {
+            cliHalf = .cliHalf(
+                state: .known,
+                version: version,
+                updated: cliAcknowledgement.isUpdated
+            )
+        } else if !cliHasCompletedRead {
+            cliHalf = .cliHalf(state: .pending, version: nil, updated: false)
+        } else {
+            cliHalf = .cliHalf(
+                state: .unknown,
+                version: nil,
+                updated: cliAcknowledgement.isUpdated
+            )
+        }
+        let appHalf: CapturePanelTitlePresentation.Half
+        if let appVersion {
+            appHalf = .appHalf(
+                state: .known,
+                version: appVersion,
+                updated: appAcknowledgement.isUpdated
+            )
+        } else {
+            appHalf = .appHalf(state: .unknown, version: nil, updated: false)
+        }
+        let next = CapturePanelTitlePresentation(cli: cliHalf, app: appHalf)
         if presentation != next {
             presentation = next
         }
         let label: String
-        if !resolved {
+        if processClient == nil {
             label = "Not resolved"
         } else if let version = currentVersion {
             label = "bob \(version)"

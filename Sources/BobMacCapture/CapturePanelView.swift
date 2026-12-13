@@ -7,11 +7,12 @@ enum CapturePanelLayout {
     static let rootPadding: CGFloat = 18
     static let titlebarDragInset: CGFloat = 28
     static let sectionSpacing: CGFloat = 12
-    static let titleGlyphPointSize: CGFloat = 13
+    static let titleGlyphPointSize: CGFloat = 14
     static let titleFontSize: CGFloat = 11
-    static let titleWordmarkTracking: CGFloat = 2.4
-    static let titleMarkSpacing: CGFloat = 5
-    static let titleVersionSpacing: CGFloat = 4
+    static let titleLabelFontSize: CGFloat = 9.5
+    static let titleGlyphSpacing: CGFloat = 5
+    static let titleLabelSpacing: CGFloat = 3
+    static let titleSeparatorSpacing: CGFloat = 6
 
     static let panelInitialContentWidth: CGFloat = 760
     static let panelMinimumContentWidth: CGFloat = 620

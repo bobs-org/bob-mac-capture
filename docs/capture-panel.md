@@ -18,12 +18,11 @@ The panel owns presentation, process orchestration, and hotkeys; `bob` owns gram
   dialog.
   Restart refuses to quit (reporting a failure instead) when the running process is not
   launched from an installed `.app` bundle or that bundle no longer exists on disk. See
-  [Install](install.md#updating-reinstalling-and-rollback) for automatic install restart and the
-  manual Restart item.
+  [Install](install.md#updating-reinstalling-and-rollback).
 - Production hotkey (the default): Control-Shift-Command-I.
 - Development/rollback hotkey: Control-Shift-Command-R, selectable in Settings.
-- `Command-\` also opens Capture. It is on by default (Settings › Hotkey) and is independent of the production/development choice. Pressing it again while Capture is focused opens today's Pomodoro ([Keyboard](keyboard.md)).
-- The hotkey path uses a pre-warmed non-activating `NSPanel`; subprocess work is kept
+- `Command-\` also opens Capture. It is on by default (Settings › Hotkey), independent of the production/development choice. Pressing it again while Capture is focused opens today's Pomodoro ([Keyboard](keyboard.md)).
+- The hotkey path uses a pre-warmed non-activating `NSPanel`; subprocess work stays
   off that path. A show (hotkey or Ctrl+Tab) skips re-spawning `capture-targets` when
   the last targets refresh started less than 5 s ago; vault watchers, Recheck Bob,
   launch, and failure recovery always refresh. The idle agenda still revalidates on
@@ -50,11 +49,12 @@ The panel owns presentation, process orchestration, and hotkeys; `bob` owns gram
   The canceled-draft stash picker shows a fixed **Shift-D Delete All** action and
   up to five draft rows; longer stashes scroll the row viewport, and a tight
   screen keeps that action before row height.
-- **Title.** Centered on the traffic lights: menu-bar glyph, tracked `BOB`, and
-  `(<version>)` from `bob --version`, identity-cached. Launch prefetches; show
-  re-reads on identity change or failed last read; Recheck Bob resets. Unknown
-  omits parentheses; unresolved uses "!". A version change tints accent semibold
-  on first show. Master builds report the last release.
+- **Title.** Bullet-b glyph plus `CLI <bob>` and `APP <mac>` versions,
+  centered on the traffic lights, identity-cached. Launch prefetches; show
+  re-reads on change or failure; Recheck Bob resets. Clean builds name the
+  commit, tagged ones the bare number. `.dirty`, `+unstamped`, `unknown`,
+  `not found` warn orange (`!` if bob is missing). First reads show `…`;
+  updates tint accent for one show. Tight space drops counts only.
 
 Agenda requirements use the preview's teal diamond: hollow pending, filled met,
 faded moot/excluded, slashed dropped, or carried arrow. Bob's annotations control
