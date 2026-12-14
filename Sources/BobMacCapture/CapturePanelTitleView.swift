@@ -21,6 +21,9 @@ private struct CapturePanelTitleAnchor: NSViewRepresentable {
 @available(macOS 26.0, *)
 struct CapturePanelTitleView: View {
     @ObservedObject var store: BobVersionStore
+    /// Design fixtures pass false: the anchor is transparent in production,
+    /// but `ImageRenderer` paints AppKit-backed views as an opaque badge.
+    var showsAnchor = true
     @Environment(\.controlActiveState) private var controlActiveState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -62,7 +65,11 @@ struct CapturePanelTitleView: View {
         .opacity(controlActiveState == .key ? 1 : 0.5)
         .animation(versionAnimation, value: presentation.cli)
         .animation(versionAnimation, value: presentation.app)
-        .background(CapturePanelTitleAnchor())
+        .background {
+            if showsAnchor {
+                CapturePanelTitleAnchor()
+            }
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(presentation.accessibilityLabel)
         .accessibilityAddTraits(.isHeader)

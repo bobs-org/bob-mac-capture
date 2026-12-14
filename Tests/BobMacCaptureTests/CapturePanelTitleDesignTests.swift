@@ -223,7 +223,7 @@ final class CapturePanelTitleDesignTests: XCTestCase {
         for state in states {
             let store = try await makeStore(state)
             for width in [760, 620] as [CGFloat] {
-                let view = CapturePanelTitleView(store: store)
+                let view = CapturePanelTitleView(store: store, showsAnchor: false)
                     .environment(\.controlActiveState, .key)
                 try RenderFixtureWriter.write(
                     view,
