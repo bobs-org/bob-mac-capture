@@ -34,10 +34,13 @@ public final class BobVersionStore: ObservableObject {
             if processClient == nil {
                 cachedIdentity = nil
                 lastReadFailed = true
+                cliHasCompletedRead = false
                 currentVersion = nil
                 cliAcknowledgement.publish(version: nil)
-                rebuildPresentation()
             }
+            // A bob found after "not found" is pending until its first read
+            // lands; replacing one bob with another holds the last version.
+            rebuildPresentation()
         }
     }
 

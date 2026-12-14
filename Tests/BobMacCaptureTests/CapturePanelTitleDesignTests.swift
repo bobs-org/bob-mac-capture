@@ -8,6 +8,10 @@ import XCTest
 /// Rendered-image review for the capture-panel title: every honest state at
 /// both panel widths, in both appearances. Download the CI
 /// `render-fixtures` artifact and look at these before landing.
+///
+/// The dark fixtures show the glyph dimmer than the app does: `ImageRenderer`
+/// mistints template images in dark mode. On screen the glyph matches the
+/// secondary version text.
 @available(macOS 26.0, *)
 @MainActor
 final class CapturePanelTitleDesignTests: XCTestCase {

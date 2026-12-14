@@ -75,20 +75,6 @@ public struct CapturePanelTitlePresentation: Equatable, Sendable {
             }
         }
 
-        /// `fullText` with the commit count dropped for narrow space. The SHA
-        /// is never dropped; state words are unchanged.
-        public var compactText: String {
-            switch state {
-            case .pending, .unknown, .notFound:
-                return fullText
-            case .known:
-                guard let display else {
-                    return version ?? "unknown"
-                }
-                return display.compactMainText + (display.warningToken ?? "")
-            }
-        }
-
         /// The trailing warning token when only part of the text warns
         /// (`.dirty`, `+unstamped`), else nil. `unknown` and `not found`
         /// warn as a whole; see `warnsWholeText`.
@@ -105,15 +91,6 @@ public struct CapturePanelTitlePresentation: Equatable, Sendable {
                 return fullText
             }
             return display.mainText
-        }
-
-        /// `mainText` with the commit count dropped for narrow space. The SHA
-        /// is never dropped.
-        public var compactMainText: String {
-            guard state == .known, let display else {
-                return fullText
-            }
-            return display.compactMainText
         }
 
         /// True when the whole text renders in the warning color.

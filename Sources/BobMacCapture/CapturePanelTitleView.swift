@@ -54,29 +54,24 @@ struct CapturePanelTitleView: View {
     }
 
     var body: some View {
-        // Bounded by the overlay's width: the compact row drops the commit
-        // counts only when the full row does not fit. Never truncated and
-        // never without a SHA.
-        ViewThatFits(in: .horizontal) {
-            titleRow(compactCounts: false)
-            titleRow(compactCounts: true)
-        }
-        .lineLimit(1)
-        .opacity(controlActiveState == .key ? 1 : 0.5)
-        .animation(versionAnimation, value: presentation.cli)
-        .animation(versionAnimation, value: presentation.app)
-        .background {
-            if showsAnchor {
-                CapturePanelTitleAnchor()
+        titleRow
+            .lineLimit(1)
+            .fixedSize()
+            .opacity(controlActiveState == .key ? 1 : 0.5)
+            .animation(versionAnimation, value: presentation.cli)
+            .animation(versionAnimation, value: presentation.app)
+            .background {
+                if showsAnchor {
+                    CapturePanelTitleAnchor()
+                }
             }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(presentation.accessibilityLabel)
-        .accessibilityAddTraits(.isHeader)
-        .accessibilityIdentifier("capture-panel-title")
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(presentation.accessibilityLabel)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("capture-panel-title")
     }
 
-    private func titleRow(compactCounts: Bool) -> some View {
+    private var titleRow: some View {
         HStack(alignment: .center, spacing: 0) {
             Image(nsImage: StatusItemGlyph.image(for: glyphState))
                 .renderingMode(.template)
@@ -93,7 +88,7 @@ struct CapturePanelTitleView: View {
             HStack(alignment: .firstTextBaseline, spacing: 0) {
                 titleLabel("CLI")
                     .padding(.trailing, CapturePanelLayout.titleLabelSpacing)
-                titleHalf(presentation.cli, compactCounts: compactCounts)
+                titleHalf(presentation.cli)
                 Text("·")
                     .font(labelFont)
                     .foregroundStyle(.tertiary)
@@ -101,7 +96,7 @@ struct CapturePanelTitleView: View {
                     .accessibilityHidden(true)
                 titleLabel("APP")
                     .padding(.trailing, CapturePanelLayout.titleLabelSpacing)
-                titleHalf(presentation.app, compactCounts: compactCounts)
+                titleHalf(presentation.app)
             }
         }
     }
@@ -114,10 +109,7 @@ struct CapturePanelTitleView: View {
     }
 
     @ViewBuilder
-    private func titleHalf(
-        _ half: CapturePanelTitlePresentation.Half,
-        compactCounts: Bool
-    ) -> some View {
+    private func titleHalf(_ half: CapturePanelTitlePresentation.Half) -> some View {
         if half.warnsWholeText {
             Text(half.fullText)
                 .font(versionFont)
@@ -128,7 +120,7 @@ struct CapturePanelTitleView: View {
                 .foregroundStyle(.tertiary)
         } else {
             Group {
-                Text(compactCounts ? half.compactMainText : half.mainText)
+                Text(half.mainText)
                     .foregroundStyle(
                         half.updated
                             ? AnyShapeStyle(Color.accentColor)

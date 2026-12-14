@@ -300,6 +300,42 @@ final class BobVersionStoreTests: XCTestCase {
         )
     }
 
+    func testBobFoundAgainIsPendingUntilItsFirstRead() async throws {
+        let store = makeStore(client: try makeClient(identity: IdentityBox("bob-a")))
+        store.refresh(reason: .launch)
+        await waitUntil { store.presentation.cli.fullText == "0.8.0" }
+
+        store.processClient = nil
+        XCTAssertEqual(store.presentation.cli.state, .notFound)
+        XCTAssertEqual(store.presentation.glyph, .unresolved)
+
+        // Neither "not found" nor "unknown" is true while the first read of
+        // the new executable is still running.
+        store.processClient = try makeClient(
+            environment: ["FAKE_BOB_VERSION_OUTPUT": "bob 0.9.0"],
+            identity: IdentityBox("bob-b")
+        )
+        XCTAssertEqual(store.presentation.cli.state, .pending)
+        XCTAssertEqual(store.presentation.glyph, .ready)
+        store.reset()
+        XCTAssertEqual(store.presentation.cli.state, .pending)
+        await waitUntil { store.presentation.cli.fullText == "0.9.0" }
+    }
+
+    func testBobReplacementHoldsLastVersionUntilItsRead() async throws {
+        let store = makeStore(client: try makeClient(identity: IdentityBox("bob-a")))
+        store.refresh(reason: .launch)
+        await waitUntil { store.presentation.cli.fullText == "0.8.0" }
+
+        store.processClient = try makeClient(
+            environment: ["FAKE_BOB_VERSION_OUTPUT": "bob 0.9.0"],
+            identity: IdentityBox("bob-b")
+        )
+        store.reset()
+        XCTAssertEqual(store.presentation.cli.fullText, "0.8.0")
+        await waitUntil { store.presentation.cli.fullText == "0.9.0" }
+    }
+
     func testMissingAppIdentityShowsUnknownApp() async throws {
         let client = try makeClient(identity: IdentityBox("bob-a"))
         let store = makeStore(client: client, appVersion: nil)

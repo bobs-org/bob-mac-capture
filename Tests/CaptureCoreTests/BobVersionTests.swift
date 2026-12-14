@@ -87,7 +87,6 @@ final class DisplayVersionTests: XCTestCase {
         XCTAssertFalse(display?.isDirty ?? true)
         XCTAssertFalse(display?.isUnstamped ?? true)
         XCTAssertEqual(display?.mainText, "0.8.0")
-        XCTAssertEqual(display?.compactMainText, "0.8.0")
         XCTAssertNil(display?.warningToken)
         XCTAssertEqual(display?.spoken, "0.8.0")
         XCTAssertTrue(display?.isCleanCommit ?? false)
@@ -100,7 +99,6 @@ final class DisplayVersionTests: XCTestCase {
         XCTAssertEqual(display?.sha, "9b60a31")
         XCTAssertFalse(display?.isDirty ?? true)
         XCTAssertEqual(display?.mainText, "0.8.0+130.g9b60a31")
-        XCTAssertEqual(display?.compactMainText, "0.8.0+g9b60a31")
         XCTAssertNil(display?.warningToken)
         XCTAssertEqual(display?.spoken, "0.8.0 plus 130 commits")
         XCTAssertTrue(display?.isCleanCommit ?? false)
@@ -110,7 +108,6 @@ final class DisplayVersionTests: XCTestCase {
         let display = DisplayVersion.parse("0.8.0+130.g9b60a31.dirty")
         XCTAssertTrue(display?.isDirty ?? false)
         XCTAssertEqual(display?.mainText, "0.8.0+130.g9b60a31")
-        XCTAssertEqual(display?.compactMainText, "0.8.0+g9b60a31")
         XCTAssertEqual(display?.warningToken, ".dirty")
         XCTAssertEqual(display?.spoken, "0.8.0 plus 130 commits, uncommitted changes")
         XCTAssertFalse(display?.isCleanCommit ?? true)
@@ -121,7 +118,6 @@ final class DisplayVersionTests: XCTestCase {
         XCTAssertNil(display?.commitCount)
         XCTAssertEqual(display?.sha, "9b60a31")
         XCTAssertEqual(display?.mainText, "0.8.0+g9b60a31")
-        XCTAssertEqual(display?.compactMainText, "0.8.0+g9b60a31")
         XCTAssertNil(display?.warningToken)
         XCTAssertEqual(display?.spoken, "0.8.0")
         XCTAssertTrue(display?.isCleanCommit ?? false)
@@ -228,16 +224,6 @@ final class CapturePanelTitlePresentationTests: XCTestCase {
         XCTAssertEqual(presentation.cli.warningToken, "+unstamped")
         XCTAssertEqual(presentation.cli.fullText, "0.8.0+unstamped")
         XCTAssertEqual(presentation.cli.spoken, "CLI 0.8.0 unstamped build")
-    }
-
-    func testCompactDropsCountsButKeepsSha() {
-        let presentation = bothKnown(
-            cli: "0.10.12+1234.g9b60a31.dirty",
-            app: "0.1.0+926.gca8f86d.dirty"
-        )
-        XCTAssertEqual(presentation.cli.compactText, "0.10.12+g9b60a31.dirty")
-        XCTAssertEqual(presentation.app.compactText, "0.1.0+gca8f86d.dirty")
-        XCTAssertEqual(bothKnown(cli: "0.8.0").cli.compactText, "0.8.0")
     }
 
     func testUpdatedFlagsPerHalf() {

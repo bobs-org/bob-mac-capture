@@ -18,7 +18,7 @@ The panel owns presentation, process orchestration, and hotkeys; `bob` owns gram
   dialog.
   Restart refuses to quit (reporting a failure instead) when the running process is not
   launched from an installed `.app` bundle or that bundle no longer exists on disk. See
-  [Install](install.md#updating-reinstalling-and-rollback).
+  [Install](install.md#updating-reinstalling-and-rollback) for install and manual restart.
 - Production hotkey (the default): Control-Shift-Command-I.
 - Development/rollback hotkey: Control-Shift-Command-R, selectable in Settings.
 - `Command-\` also opens Capture. It is on by default (Settings › Hotkey), independent of the production/development choice. Pressing it again while Capture is focused opens today's Pomodoro ([Keyboard](keyboard.md)).
@@ -54,7 +54,7 @@ The panel owns presentation, process orchestration, and hotkeys; `bob` owns gram
   re-reads on change or failure; Recheck Bob resets. Clean builds name the
   commit, tagged ones the bare number. `.dirty`, `+unstamped`, `unknown`,
   `not found` warn orange (`!` if bob is missing). First reads show `…`;
-  updates tint accent for one show. Tight space drops counts only.
+  updates tint accent for one show.
 
 Agenda requirements use the preview's teal diamond: hollow pending, filled met,
 faded moot/excluded, slashed dropped, or carried arrow. Bob's annotations control

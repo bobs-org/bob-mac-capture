@@ -150,15 +150,6 @@ public struct DisplayVersion: Equatable, Sendable {
         return "\(base)+g\(sha)"
     }
 
-    /// `mainText` with the commit count dropped for narrow space. The SHA is
-    /// never dropped.
-    public var compactMainText: String {
-        guard let sha else {
-            return mainText
-        }
-        return "\(base)+g\(sha)"
-    }
-
     /// The trailing warning token (`.dirty`, `+unstamped`), or nil when the
     /// whole main text uses the normal version color.
     public var warningToken: String? {
