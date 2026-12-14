@@ -171,13 +171,11 @@ final class BobVersionStoreTests: XCTestCase {
         )
         let store = makeStore(client: client)
         store.refresh(reason: .launch)
-        // Init already publishes Unknown, so wait for the launch spawn rather
-        // than the label or the assertion races the process.
-        await waitUntil {
-            self.recordedVersionInvocations(recordURL).count == 1
-                && store.settingsLabel == "Unknown"
-        }
-        XCTAssertEqual(store.presentation.cli.state, .unknown)
+        // The settings label reads Unknown from init and the spawn is recorded
+        // before bob exits, so only the title half shows the failed read landed.
+        await waitUntil { store.presentation.cli.state == .unknown }
+        XCTAssertEqual(recordedVersionInvocations(recordURL).count, 1)
+        XCTAssertEqual(store.settingsLabel, "Unknown")
         XCTAssertEqual(store.presentation.cli.fullText, "unknown")
         XCTAssertTrue(store.presentation.cli.warnsWholeText)
         XCTAssertEqual(
