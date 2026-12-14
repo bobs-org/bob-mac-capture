@@ -18,7 +18,9 @@ Install identity and executable search are in [Install](install.md). Permission 
 | Executable override | empty | Absolute path to a `bob` executable. Relative paths are refused. The app never uses a login shell to find `bob`. |
 | Vault path | empty | Passed to `bob` as the vault root when set. |
 | Resolved path | `Not resolved` | Read-only. Recheck Bob from the menu-bar item refreshes it. |
-| Version | `Not resolved` | Read-only. Same store as the capture-panel title: `bob 0.8.0`, `Unknown`, or `Not resolved`. Recheck Bob refreshes it. |
+| Bob CLI | `Not resolved` | Read-only, monospaced, selectable. Same store as the capture-panel title, without the old `bob ` prefix: a stamped version, `Checking…`, `Unknown`, or `Not resolved`. Recheck Bob refreshes it. |
+| Bob Mac Capture | the running app's stamp | Read-only, monospaced, selectable. Fixed for this process. Shows `<short>+unstamped` without a stamp, or `Unknown` without a usable plist. |
+| Copy Versions | — | Copies `bob-cli …`, `bob-mac-capture …`, and `bob: ~…` when bob is resolved. Home shortens to `~`. The button reads Copied briefly. Never includes the vault path or the environment. |
 
 Candidate locations when the override is empty are in [Install](install.md#requirements).
 

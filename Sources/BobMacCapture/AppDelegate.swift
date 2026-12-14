@@ -79,12 +79,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let savedTemplateShelf = SavedTemplateShelf()
         self.savedTemplateShelf = savedTemplateShelf
         observeCanceledDraftStashCapacity()
+        let bobVersionStore = BobVersionStore(processClient: nil)
+        self.bobVersionStore = bobVersionStore
         // Settings lives in an app-owned non-activating panel, not the
         // SwiftUI Settings scene: activation requests from the status menu
         // are declined on macOS 26, and the panel takes focus on its own.
         let settingsWindowController = SettingsWindowController {
             SettingsView(
                 settings: settings,
+                bobVersionStore: bobVersionStore,
                 notificationService: notificationService,
                 canceledDraftStash: canceledDraftStash,
                 savedTemplateShelf: savedTemplateShelf,
@@ -141,8 +144,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let keepStatusStore = KeepStatusStore(processClient: processClient)
         self.keepStatusStore = keepStatusStore
         model.keepStatusStore = keepStatusStore
-        let bobVersionStore = BobVersionStore(processClient: processClient)
-        self.bobVersionStore = bobVersionStore
+        let bobVersionStore: BobVersionStore
+        if let existing = self.bobVersionStore {
+            bobVersionStore = existing
+            bobVersionStore.processClient = processClient
+        } else {
+            bobVersionStore = BobVersionStore(processClient: processClient)
+            self.bobVersionStore = bobVersionStore
+        }
         model.bobVersionStore = bobVersionStore
         let eventNotePanelModel = GcalNotePanelModel(processClient: processClient) { [weak self] in
             self?.agendaStore?.refresh(reason: .show)

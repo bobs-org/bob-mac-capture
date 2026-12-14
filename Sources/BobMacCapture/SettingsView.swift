@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @ObservedObject var settings: AppSettings
+    @ObservedObject var bobVersionStore: BobVersionStore
     @ObservedObject var notificationService: NotificationService
     @ObservedObject var canceledDraftStash: CanceledDraftStash
     @ObservedObject var savedTemplateShelf: SavedTemplateShelf
@@ -27,12 +28,10 @@ struct SettingsView: View {
     var body: some View {
         SettingsScrollContainer {
             Form {
-                Section("Bob") {
-                    TextField("Executable override", text: $settings.bobExecutableOverride)
-                    TextField("Vault path", text: $settings.bobDirectory)
-                    LabeledContent("Resolved path", value: settings.resolvedBobPath)
-                    LabeledContent("Version", value: settings.bobVersionLabel)
-                }
+                SettingsBobSection(
+                    settings: settings,
+                    bobVersionStore: bobVersionStore
+                )
 
                 Section("Hotkey") {
                     Toggle(
@@ -614,6 +613,84 @@ extension View {
         font(.caption)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// Settings › Bob: paths plus both display versions from the title store,
+/// and Copy Versions. Isolated so design tests can render this section
+/// without the rest of Settings.
+struct SettingsBobSection: View {
+    @ObservedObject var settings: AppSettings
+    @ObservedObject var bobVersionStore: BobVersionStore
+    var homeDirectory: String = FileManager.default.homeDirectoryForCurrentUser.path
+    var copyToPasteboard: (String) -> Void = { text in
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+    var copiedOverride: Bool = false
+    @State private var copied = false
+    @State private var copyResetTask: Task<Void, Never>?
+
+    var body: some View {
+        Section("Bob") {
+            TextField("Executable override", text: $settings.bobExecutableOverride)
+            TextField("Vault path", text: $settings.bobDirectory)
+            LabeledContent("Resolved path", value: settings.resolvedBobPath)
+            versionRow(
+                "Bob CLI",
+                text: CaptureSettingsVersions.rowText(for: bobVersionStore.presentation.cli)
+            )
+            versionRow(
+                "Bob Mac Capture",
+                text: CaptureSettingsVersions.rowText(for: bobVersionStore.presentation.app)
+            )
+            Button(showsCopied ? "Copied" : "Copy Versions") {
+                copyVersions()
+            }
+            .accessibilityLabel("Copy Versions")
+            .accessibilityValue(showsCopied ? "Copied" : "Ready")
+        }
+    }
+
+    private var showsCopied: Bool {
+        copiedOverride || copied
+    }
+
+    private func versionRow(_ label: String, text: String) -> some View {
+        LabeledContent(label) {
+            Text(text)
+                .font(.system(.body, design: .monospaced))
+                .textSelection(.enabled)
+                .multilineTextAlignment(.trailing)
+        }
+    }
+
+    private func copyVersions() {
+        let resolvedPath: String?
+        if bobVersionStore.presentation.cli.state == .notFound
+            || settings.resolvedBobPath == "Not resolved"
+            || settings.resolvedBobPath.isEmpty
+        {
+            resolvedPath = nil
+        } else {
+            resolvedPath = settings.resolvedBobPath
+        }
+        let text = CaptureSettingsVersions.copyText(
+            cli: bobVersionStore.presentation.cli,
+            app: bobVersionStore.presentation.app,
+            resolvedPath: resolvedPath,
+            homeDirectory: homeDirectory
+        )
+        copyToPasteboard(text)
+        copied = true
+        copyResetTask?.cancel()
+        copyResetTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            guard !Task.isCancelled else {
+                return
+            }
+            copied = false
+        }
     }
 }
 

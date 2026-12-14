@@ -123,7 +123,7 @@ final class BobVersionStoreTests: XCTestCase {
 
         store.refresh(reason: .launch)
         await waitUntil { store.presentation.cli.fullText == "0.8.0" }
-        XCTAssertEqual(store.settingsLabel, "bob 0.8.0")
+        XCTAssertEqual(store.settingsLabel, "0.8.0")
         XCTAssertEqual(recordedVersionInvocations(recordURL).count, 1)
 
         store.panelVisibilityDidChange(true)
@@ -140,6 +140,7 @@ final class BobVersionStoreTests: XCTestCase {
         let store = makeStore(client: client)
         XCTAssertEqual(store.presentation.cli.state, .pending)
         XCTAssertEqual(store.presentation.cli.fullText, "…")
+        XCTAssertEqual(store.settingsLabel, "Checking…")
         XCTAssertEqual(store.presentation.app.state, .known)
         XCTAssertEqual(store.presentation.app.fullText, Self.appVersion)
         XCTAssertEqual(store.presentation.glyph, .ready)
@@ -171,8 +172,6 @@ final class BobVersionStoreTests: XCTestCase {
         )
         let store = makeStore(client: client)
         store.refresh(reason: .launch)
-        // The settings label reads Unknown from init and the spawn is recorded
-        // before bob exits, so only the title half shows the failed read landed.
         await waitUntil { store.presentation.cli.state == .unknown }
         XCTAssertEqual(recordedVersionInvocations(recordURL).count, 1)
         XCTAssertEqual(store.settingsLabel, "Unknown")
@@ -235,7 +234,7 @@ final class BobVersionStoreTests: XCTestCase {
         await waitUntil { store.presentation.cli.fullText == "0.9.0" }
         try? await Task.sleep(nanoseconds: 500_000_000)
         XCTAssertEqual(store.presentation.cli.fullText, "0.9.0")
-        XCTAssertEqual(store.settingsLabel, "bob 0.9.0")
+        XCTAssertEqual(store.settingsLabel, "0.9.0")
     }
 
     func testRecheckForcesReread() async throws {
@@ -424,6 +423,23 @@ final class BobVersionStoreTests: XCTestCase {
         store.refresh(reason: .launch)
         await waitUntil { store.presentation.cli.fullText == "0.8.0" }
         XCTAssertEqual(panel.title, "Bob · CLI 0.8.0 · APP \(Self.appVersion)")
-        XCTAssertEqual(store.settingsLabel, "bob 0.8.0")
+        XCTAssertEqual(store.settingsLabel, "0.8.0")
+        XCTAssertEqual(
+            CaptureSettingsVersions.rowText(for: store.presentation.cli),
+            store.settingsLabel
+        )
+        XCTAssertEqual(
+            CaptureSettingsVersions.copyText(
+                cli: store.presentation.cli,
+                app: store.presentation.app,
+                resolvedPath: "/Users/bryan/.cargo/bin/bob",
+                homeDirectory: "/Users/bryan"
+            ),
+            """
+            bob-cli 0.8.0
+            bob-mac-capture \(Self.appVersion)
+            bob: ~/.cargo/bin/bob
+            """
+        )
     }
 }

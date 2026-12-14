@@ -286,14 +286,7 @@ public final class BobVersionStore: ObservableObject {
         if presentation != next {
             presentation = next
         }
-        let label: String
-        if processClient == nil {
-            label = "Not resolved"
-        } else if let version = currentVersion {
-            label = "bob \(version)"
-        } else {
-            label = "Unknown"
-        }
+        let label = CaptureSettingsVersions.rowText(for: next.cli)
         if settingsLabel != label {
             settingsLabel = label
         }
