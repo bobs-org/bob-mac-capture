@@ -183,10 +183,10 @@ The agenda UI behind the store above is described in [Idle agenda](idle-agenda.m
   `place_menu` object. First-level notebook section bullets use the
   `notebook_section_bullet` completion context; ordinary bullets under a note remain
   plain note content.
-- Type leads: Bob previews configured task leads (`Fix…`). Menu
-  Tab/Return/click inserts one (`#f` → `#fix Fix ▌`); Backspace/⌘Z removes
-  it; Control/Command-Return skips it. Space after `#fix` adds none; `\`
-  opens the menu. See [Typing tasks with `#<type>`](https://bobs-org.github.io/capture/#typing-tasks-with-type).
+- Type leads: Bob previews leads (`Fix…`); accept a row (`#f` → `#fix Fix ▌`).
+  With a space/tab suffix (`#f stranded`), insertion is `#fix Fix stranded`.
+  Control/Command-Return skips it; `\` opens the menu.
+  See [Typing tasks with `#<type>`](https://bobs-org.github.io/capture/#typing-tasks-with-type).
 - One live key expands unique prefixes with `auto_apply` (`#b` → `#build ▌`,
   `=b` → `=build▌`, `x=2b` → `x=2build▌`); a `task_type` row's `lead` lands
   as a second undo edit (`#w` → `#write Write ▌`). Backspace/⌘Z remove lead,

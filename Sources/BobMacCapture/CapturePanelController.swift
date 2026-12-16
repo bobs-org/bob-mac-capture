@@ -76,6 +76,13 @@ struct TypeLeadPeel: Equatable {
     let range: NSRange
 }
 
+/// One-key Backspace peel for a type lead, including the caret Bob parked
+/// after the accepted marker when an automatic expansion owns that state.
+struct TypeLeadBackspaceEdit: Equatable {
+    let range: NSRange
+    let caretUTF16: Int
+}
+
 /// Armed after Bob's unique-prefix `auto_apply` lands (a type field or a
 /// scoped `@<digit>` route row). Ranges and carets
 /// are UTF-16, like `TypeLeadPeel`. `draft`/`caretUTF16` are the expanded
@@ -2376,7 +2383,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         }
         let selection = textView.selectedRange()
         guard selection.length == 0,
-              let deletionRange = model.consumeTypeLeadBackspace(
+              let deletion = model.consumeTypeLeadBackspace(
                   caretLocation: selection.location,
                   text: textView.string
               )
@@ -2386,8 +2393,8 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
 
         model.dismissCompletion()
         textView.breakUndoCoalescing()
-        textView.insertText("", replacementRange: deletionRange)
-        let caret = NSRange(location: deletionRange.location, length: 0)
+        textView.insertText("", replacementRange: deletion.range)
+        let caret = NSRange(location: deletion.caretUTF16, length: 0)
         textView.setSelectedRange(caret)
         textView.scrollRangeToVisible(caret)
         textView.breakUndoCoalescing()

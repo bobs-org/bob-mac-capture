@@ -293,6 +293,30 @@ final class CaptureTypeExpansionHostedTests: XCTestCase {
         XCTAssertEqual(hosted.textView.string, "#")
     }
 
+    func testSeparatedSuffixBackspaceRestoresParkedMarkerCaret() async throws {
+        let hosted = try makeHostedEditor(draft: "# stranded", caretUTF16: 1)
+        defer { hosted.panel.orderOut(nil) }
+
+        typeKey("f", hosted)
+        await waitUntil { hosted.model.plainDraft == "#fix Fix stranded" }
+        XCTAssertEqual(hosted.textView.string, "#fix Fix stranded")
+        XCTAssertEqual(hosted.textView.selectedRange(), NSRange(location: 9, length: 0))
+
+        XCTAssertTrue(hosted.controller.perform(.deleteBackward))
+        XCTAssertEqual(hosted.textView.string, "#fix stranded")
+        XCTAssertEqual(
+            hosted.textView.selectedRange(),
+            NSRange(location: 4, length: 0),
+            "the caret returns to Bob's parked marker position before the separator"
+        )
+        sync(hosted)
+        XCTAssertFalse(hosted.model.typeExpansionArmForTests()?.leadApplied ?? true)
+
+        XCTAssertTrue(hosted.controller.perform(.deleteBackward))
+        XCTAssertEqual(hosted.textView.string, "#f stranded")
+        XCTAssertEqual(hosted.textView.selectedRange(), NSRange(location: 2, length: 0))
+    }
+
     func testCommandZUndoesLeadThenExpansionAndDoesNotReexpand() async throws {
         let hosted = try makeHostedEditor(draft: "#")
         defer { hosted.panel.orderOut(nil) }

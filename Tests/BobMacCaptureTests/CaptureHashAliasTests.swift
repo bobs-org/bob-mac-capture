@@ -312,6 +312,26 @@ final class CaptureHashAliasTests: XCTestCase {
         XCTAssertEqual(model.hashItemStartRestoreArm?.key, "\\")
     }
 
+    func testItemStartBackslashPreservesSeparatedTitleSuffix() async throws {
+        let (model, controller, textView, panel) = try makeHostedEditor(
+            text: " stranded",
+            extraEnvironment: ["FAKE_BOB_TASK_TYPE_CHOOSER": "1"]
+        )
+        defer { panel.orderOut(nil) }
+        textView.setSelectedRange(NSRange(location: 0, length: 0))
+        model.editorSelection = AttributedTextSelection(
+            insertionPoint: model.attributedDraft.startIndex
+        )
+
+        typeBackslash(model: model, controller: controller, textView: textView)
+        await waitUntil { model.completionResponse?.context == "task_type" }
+
+        XCTAssertEqual(textView.string, "# stranded")
+        XCTAssertEqual(model.plainDraft, "# stranded")
+        XCTAssertEqual(textView.selectedRange(), NSRange(location: 1, length: 0))
+        XCTAssertEqual(model.hashItemStartRestoreArm?.key, "\\")
+    }
+
     func testItemStartRestoreSpaceEscapeAndCtrlBracketUseOneNativeEdit() async throws {
         let restoreKeys: [(String, NSEvent, String)] = [
             ("space", keyEvent(keyCode: 49, characters: " "), "\\ "),

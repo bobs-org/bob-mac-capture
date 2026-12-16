@@ -4842,7 +4842,10 @@ final class CapturePanelModel: ObservableObject {
 
     /// Returns the native deletion range when the collapsed caret still sits
     /// on an armed, untouched type lead, else nil. A match consumes the arm.
-    func consumeTypeLeadBackspace(caretLocation: Int, text: String) -> NSRange? {
+    func consumeTypeLeadBackspace(
+        caretLocation: Int,
+        text: String
+    ) -> TypeLeadBackspaceEdit? {
         guard let peel = typeLeadPeel else {
             return nil
         }
@@ -4850,6 +4853,7 @@ final class CapturePanelModel: ObservableObject {
             return nil
         }
         typeLeadPeel = nil
+        var caretUTF16 = peel.range.location
         if var arm = typeExpansionArm,
            arm.leadApplied,
            matchesTypeExpansionLeadState(
@@ -4858,12 +4862,20 @@ final class CapturePanelModel: ObservableObject {
                caretUTF16: caretLocation
            )
         {
-            // The native deletion returns the editor to the parked
-            // marker-only expansion state.
-            arm.leadApplied = false
-            typeExpansionArm = arm
+            let restored = (text as NSString).replacingCharacters(
+                in: peel.range,
+                with: ""
+            )
+            if restored == arm.draft {
+                // A separated suffix can put the lead after the caret Bob
+                // parked at the marker. Restore that caret so the next
+                // Backspace peels the marker expansion as a distinct edit.
+                caretUTF16 = arm.caretUTF16
+                arm.leadApplied = false
+                typeExpansionArm = arm
+            }
         }
-        return peel.range
+        return TypeLeadBackspaceEdit(range: peel.range, caretUTF16: caretUTF16)
     }
 
     // MARK: - Unique-prefix type expansion
