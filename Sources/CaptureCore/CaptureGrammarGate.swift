@@ -30,4 +30,18 @@ public enum CaptureGrammarGate: Sendable {
         }
         return grammar >= routeScopeRevision
     }
+
+    /// Grammar 50 replaces the per-tag `%o`/`%a` directives with one
+    /// `%o:<tag>` family: `task_tag_sigil`/`task_tag` spans, the
+    /// `task_tag` need, and the `task_tag` completion context (the TAGS menu).
+    public static let taskTagRevision = 50
+
+    /// True when Bob's reported revision carries the `%o:<tag>` family. The
+    /// TAGS menu and tag expansion present only then.
+    public static func supportsTaskTags(_ grammar: Int?) -> Bool {
+        guard let grammar else {
+            return false
+        }
+        return grammar >= taskTagRevision
+    }
 }

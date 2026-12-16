@@ -57,6 +57,20 @@ enum CapturePanelLayout {
         let rows = min(max(rowCount, 1), taskTypeVisibleRows)
         return 12 + taskTypeHeaderHeight + CGFloat(rows) * taskTypeRowHeight + taskTypeFooterHeight
     }
+    /// `%o:` TAGS menu metrics: Bob-portable policy in
+    /// `CaptureTaskTagMenuLayout` (pinned header and footer, a row viewport
+    /// that scrolls past six compact rows).
+    static let taskTagRowHeight = CGFloat(CaptureTaskTagMenuLayout.rowHeight)
+    static let taskTagRowSpacing = CGFloat(CaptureTaskTagMenuLayout.rowSpacing)
+    static let taskTagHeaderHeight = CGFloat(CaptureTaskTagMenuLayout.headerHeight)
+    static let taskTagFooterHeight = CGFloat(CaptureTaskTagMenuLayout.footerHeight)
+    static let taskTagVerticalPadding = CGFloat(CaptureTaskTagMenuLayout.verticalPadding)
+    static func taskTagRowsViewportHeight(rowCount: Int) -> CGFloat {
+        CGFloat(CaptureTaskTagMenuLayout.rowsViewportHeight(rowCount: rowCount))
+    }
+    static func taskTagViewportHeight(rowCount: Int) -> CGFloat {
+        CGFloat(CaptureTaskTagMenuLayout.viewportHeight(rowCount: rowCount))
+    }
     static let placeMenuVisibleRows = 8
     static let placeMenuRowHeight: CGFloat = 28
     static let placeMenuHeaderHeight: CGFloat = 22
@@ -648,6 +662,10 @@ struct CapturePanelView: View {
         let base: CGFloat
         if model.completionContextForShell == "task_type" {
             base = CapturePanelLayout.taskTypeViewportHeight(
+                rowCount: model.completionCountForShell
+            )
+        } else if model.taskTagMenuVisibleForShell {
+            base = CapturePanelLayout.taskTagViewportHeight(
                 rowCount: model.completionCountForShell
             )
         } else if model.placeMenuVisibleForShell {
@@ -4229,7 +4247,19 @@ struct CompletionList: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            scrollBody
+            if let tags = model.taskTagMenuPresentation() {
+                // The TAGS menu owns its bounded row viewport and pins its
+                // header and footer, so it never nests in the shared scroll.
+                CaptureTaskTagMenuView(
+                    presentation: tags,
+                    selectedIndex: completion.selectedCompletionIndex
+                ) { index in
+                    completion.selectedCompletionIndex = index
+                    model.acceptSelectedCompletion()
+                }
+            } else {
+                scrollBody
+            }
             if let tip = completion.presentedAliasTip, model.completionListHostsAliasTip {
                 Divider()
                 CaptureAliasTipRow(
@@ -4406,7 +4436,9 @@ struct CompletionList: View {
 
     private var listAccessibilityLabel: String {
         let base: String
-        if let presentation = model.taskTypeMenuPresentation() {
+        if let presentation = model.taskTagMenuPresentation() {
+            base = presentation.listAccessibilityLabel
+        } else if let presentation = model.taskTypeMenuPresentation() {
             base = presentation.listAccessibilityLabel
         } else if let presentation = model.placeMenuPresentation() {
             base = presentation.listAccessibilityLabel

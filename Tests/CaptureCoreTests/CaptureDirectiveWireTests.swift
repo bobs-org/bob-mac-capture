@@ -348,12 +348,14 @@ final class CaptureDirectiveWireTests: XCTestCase {
             completionRowContent(for: fresh, context: "directive", query: "").category,
             .directive
         )
+        // Frozen older-Bob row: grammar 50 retired the `off_clock` kind, so
+        // the row still lists but paints neutral.
         let offClock = try XCTUnwrap(response.candidates.first { $0.token == "%o" })
         XCTAssertEqual(offClock.kind, "off_clock")
         XCTAssertNil(offClock.recordContinuation)
         XCTAssertEqual(
             completionRowContent(for: offClock, context: "directive", query: "").category,
-            .offClock
+            .neutral
         )
     }
 
@@ -372,13 +374,15 @@ final class CaptureDirectiveWireTests: XCTestCase {
         )
     }
 
-    func testOffClockSpanAndCandidateDecodeKindOffClock() throws {
+    func testOlderBobOffClockSpanAndCandidateDegradeToNeutral() throws {
+        // Grammar 50 retired the `off_clock` mapping. An older Bob's `%o`
+        // still decodes and lists; it just paints as ordinary text.
         let parsed = try parseFixture("directive-parse-offclock.json")
         XCTAssertEqual(parsed.mode, "task")
         XCTAssertEqual(parsed.spans, [CaptureSpan(start: 9, end: 11, kind: "off_clock")])
         XCTAssertEqual(
             captureSemanticCategory(forSpanKind: "off_clock"),
-            .offClock
+            .neutral
         )
 
         let response = try completionFixture("directive-complete-offclock.json")
@@ -389,7 +393,7 @@ final class CaptureDirectiveWireTests: XCTestCase {
             completionRowContent(
                 for: response.candidates[0], context: "directive", query: "o"
             ).category,
-            .offClock
+            .neutral
         )
     }
 

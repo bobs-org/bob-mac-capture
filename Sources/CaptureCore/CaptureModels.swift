@@ -1515,6 +1515,13 @@ public struct CaptureSpan: Codable, Equatable, Sendable {
     /// Additive vault-relative path on a resolved `record_ref` span.
     /// Older Bob and every other span kind omit it.
     public let path: String?
+    /// Additive Bob hue on a `task_tag` span (grammar 50) naming a catalog
+    /// tag that has one (`agent*` violet, `on` green). Bob omits it for a
+    /// muted tag (`off`, `hide`, personal tags); every other span omits it.
+    public let hue: PomodoroHomeHue?
+    /// Additive canonical `#name` on a `task_tag` span whose name is a
+    /// catalog tag. Omitted while the name is unknown and on other spans.
+    public let tag: String?
 
     public init(
         start: Int,
@@ -1536,7 +1543,9 @@ public struct CaptureSpan: Codable, Equatable, Sendable {
         title: String? = nil,
         gmail: CaptureGmailSpanMetadata? = nil,
         state: String? = nil,
-        path: String? = nil
+        path: String? = nil,
+        hue: PomodoroHomeHue? = nil,
+        tag: String? = nil
     ) {
         self.start = start
         self.end = end
@@ -1558,6 +1567,8 @@ public struct CaptureSpan: Codable, Equatable, Sendable {
         self.gmail = gmail
         self.state = state
         self.path = path
+        self.hue = hue
+        self.tag = tag
     }
 
     public init(from decoder: Decoder) throws {
@@ -1587,6 +1598,8 @@ public struct CaptureSpan: Codable, Equatable, Sendable {
             (try? container.decodeIfPresent(CaptureGmailSpanMetadata.self, forKey: .gmail)) ?? nil
         state = (try? container.decodeIfPresent(String.self, forKey: .state)) ?? nil
         path = (try? container.decodeIfPresent(String.self, forKey: .path)) ?? nil
+        hue = (try? container.decodeIfPresent(PomodoroHomeHue.self, forKey: .hue)) ?? nil
+        tag = (try? container.decodeIfPresent(String.self, forKey: .tag)) ?? nil
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -1610,6 +1623,8 @@ public struct CaptureSpan: Codable, Equatable, Sendable {
         case gmail
         case state
         case path
+        case hue
+        case tag
     }
 }
 
@@ -12107,8 +12122,12 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
     public let matchKeys: [String]?
     /// Bob-authored kind tier used only to break equal note-match scores.
     public let rank: Int?
-    /// Bob's area hue for the note row. Other contexts omit it.
+    /// Bob's area hue for the note row, or a `task_tag` row's tag hue
+    /// (grammar 50; omitted for a muted tag). Other contexts omit it.
     public let hue: PomodoroHomeHue?
+    /// Additive canonical `#name` on a `task_tag` row (grammar 50). Older
+    /// Bob and every other context omit it.
+    public let tag: String?
     /// Additive target role for the + picker; note rows are notebook bullets.
     public let itemKind: String?
     public let status: String?
@@ -12341,6 +12360,8 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         [
             replacement,
             token,
+            // Disabled `task_tag` rows share an empty replacement.
+            tag,
             route,
             notePath,
             locator,
@@ -12373,6 +12394,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         matchKeys: [String]? = nil,
         rank: Int? = nil,
         hue: PomodoroHomeHue? = nil,
+        tag: String? = nil,
         itemKind: String? = nil,
         status: String? = nil,
         title: String? = nil,
@@ -12488,6 +12510,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         self.matchKeys = matchKeys
         self.rank = rank
         self.hue = hue
+        self.tag = tag
         self.itemKind = itemKind
         self.status = status
         self.title = title
@@ -12606,6 +12629,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         matchKeys = try container.decodeIfPresent([String].self, forKey: .matchKeys)
         rank = try container.decodeIfPresent(Int.self, forKey: .rank)
         hue = try container.decodeIfPresent(PomodoroHomeHue.self, forKey: .hue)
+        tag = (try? container.decodeIfPresent(String.self, forKey: .tag)) ?? nil
         itemKind = (try? container.decodeIfPresent(String.self, forKey: .itemKind)) ?? nil
         status = try container.decodeIfPresent(String.self, forKey: .status)
         title = try container.decodeIfPresent(String.self, forKey: .title)
@@ -12753,6 +12777,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         case matchKeys = "match_keys"
         case rank
         case hue
+        case tag
         case itemKind = "item_kind"
         case status
         case title

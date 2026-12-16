@@ -19,6 +19,31 @@ print()
 '
 }
 
+# `%o:<tag>` (grammar 50) drafts recorded from a real Bob by
+# Scripts/generate-task-tag-fixtures.sh, keyed by the fixture stem.
+task_tag_fixture_stem() {
+  case "$1" in
+    "Review %") printf 'percent' ;;
+    "Review %o") printf 'bare' ;;
+    "Review %o:") printf 'sigil' ;;
+    "Review %o;") printf 'semicolon' ;;
+    "Review %o:a") printf 'a' ;;
+    "Review %o:agent") printf 'agent' ;;
+    "Review %o:agent_") printf 'agent-underscore' ;;
+    "Review %o:agent_p") printf 'agent-p' ;;
+    "Review %o:agent_plan") printf 'agent-plan' ;;
+    "Review %o:p") printf 'p' ;;
+    "Review %o:o") printf 'o' ;;
+    "Review %o:of") printf 'of' ;;
+    "Review %o:off") printf 'off' ;;
+    "Review %o:h") printf 'h' ;;
+    "Review %o:hide") printf 'hide' ;;
+    "Review %o:off %o:") printf 'off-sigil' ;;
+    "Review %o:off %o:hide") printf 'off-hide' ;;
+    "Review %o:agnet") printf 'agnet' ;;
+  esac
+}
+
 release_record_lock() {
   if [[ -n "${FAKE_BOB_RECORD_PATH:-}" ]]; then
     local record_lock_path="${FAKE_BOB_RECORD_PATH}.lock"
@@ -527,6 +552,16 @@ PY
     ;;
   capture-parse)
     draft="${*: -1}"
+    if [[ -n "${FAKE_BOB_TASK_TAGS:-}" ]]; then
+      # FAKE_BOB_TASK_TAGS=1|agent|catalog-20|catalog-100 replays the
+      # grammar-50 `%o:<tag>` fixtures; every config parses alike.
+      task_tag_stem="$(task_tag_fixture_stem "${draft}")"
+      if [[ -n "${task_tag_stem}" \
+        && -f "${fixtures_dir}/task-tag-parse-${task_tag_stem}.json" ]]; then
+        cat "${fixtures_dir}/task-tag-parse-${task_tag_stem}.json"
+        exit 0
+      fi
+    fi
     if [[ -n "${FAKE_BOB_ROUTE_SCOPE:-}" ]]; then
       # Route-scope (`@<digit>`) drafts recorded from a real Bob by
       # Scripts/generate-route-scope-fixtures.sh. FAKE_BOB_ROUTE_SCOPE=
@@ -2446,6 +2481,11 @@ PY_GATE
 JSON
       exit 0
     fi
+    # Real bob capture-rewrite of the `%o;` typo (grammar 50).
+    if [[ -n "${FAKE_BOB_TASK_TAGS:-}" && "${draft}" == "Review %o;" ]]; then
+      cat "${fixtures_dir}/task-tag-rewrite-semicolon.json"
+      exit 0
+    fi
     # Real bob capture-rewrite: a record-note comma is record_ref, and the
     # rewritten plus draft carries the record_ref tip phrase.
     if [[ "${draft}" == $'@single/only\n- note ,' ]]; then
@@ -3170,6 +3210,32 @@ JSON
     if [[ "${closed_tasks}" == "true" && -n "${FAKE_BOB_CLOSED_TASKS_FIXTURE:-}" ]]; then
       sed "s/\"cursor\":[0-9][0-9]*/\"cursor\":${cursor}/" "${fixtures_dir}/${FAKE_BOB_CLOSED_TASKS_FIXTURE}"
       exit 0
+    fi
+    if [[ -n "${FAKE_BOB_TASK_TAGS:-}" ]]; then
+      # Grammar-50 TAGS menus from Scripts/generate-task-tag-fixtures.sh.
+      # `1` is the built-in catalog; `agent` signs the capture as an agent;
+      # `catalog-20` / `catalog-100` list that many configured tags.
+      # FAKE_BOB_TASK_TAG_SLOW_DRAFT answers that one draft
+      # FAKE_BOB_TASK_TAG_SLOW_SECONDS late.
+      task_tag_stem="$(task_tag_fixture_stem "${draft}")"
+      task_tag_complete=""
+      case "${FAKE_BOB_TASK_TAGS}:${task_tag_stem}" in
+        agent:sigil) task_tag_complete="task-tag-complete-agent-signed.json" ;;
+        agent:a) task_tag_complete="task-tag-complete-agent-signed-a.json" ;;
+        catalog-20:sigil) task_tag_complete="task-tag-complete-catalog-20.json" ;;
+        catalog-100:sigil) task_tag_complete="task-tag-complete-catalog-100.json" ;;
+      esac
+      if [[ -z "${task_tag_complete}" && -n "${task_tag_stem}" ]]; then
+        task_tag_complete="task-tag-complete-${task_tag_stem}.json"
+      fi
+      if [[ -n "${task_tag_complete}" && -f "${fixtures_dir}/${task_tag_complete}" ]]; then
+        if [[ -n "${FAKE_BOB_TASK_TAG_SLOW_DRAFT:-}" \
+          && "${draft}" == "${FAKE_BOB_TASK_TAG_SLOW_DRAFT}" ]]; then
+          sleep "${FAKE_BOB_TASK_TAG_SLOW_SECONDS:-0.8}"
+        fi
+        cat "${fixtures_dir}/${task_tag_complete}"
+        exit 0
+      fi
     fi
     if [[ "${FAKE_BOB_ROUTE_SCOPE:-}" == home* ]]; then
       # Task-home scopes (`@4`-`@7`) from Scripts/generate-home-scope-fixtures.sh.

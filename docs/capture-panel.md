@@ -196,10 +196,11 @@ The agenda UI behind the store above is described in [Idle agenda](idle-agenda.m
   expand; `=`/`x=` absorb letters, `#` or a lead one Space. Rows underline
   Bob's prefix or a single-letter accelerator's first match.
 - [Route scopes](https://bobs-org.github.io/capture/#route-scope-expansion)
-  expand the same way with no lead. `@1z` → `@sase_blog_zettel/▌` and `@3s`
-  → `@sase_blog_contents#▌` open Bob's record or section menu, which owns
-  Tab and Return after the grace; `@4mon` → `@sase_monitor▌` absorbs `itor`.
-  Scoped rows lead with the stem, underlining Bob's `accelerator`.
+  and [task tags](task-tags.md) expand likewise, with no lead. `@1z` →
+  `@sase_blog_zettel/▌` and `@3s` → `@sase_blog_contents#▌` open Bob's record or
+  section menu, which owns Tab and Return after the grace; `@4mon` →
+  `@sase_monitor▌` absorbs `itor`. Scoped rows lead with the stem, underlining
+  Bob's `accelerator`.
 - Inline completion calls
   `bob capture-complete --all-tasks --cursor BYTE --format json -- <draft>`; accepted
   ordinary candidates apply the server-provided byte replacement range and

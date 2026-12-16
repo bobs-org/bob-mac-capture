@@ -82,6 +82,21 @@ enum CaptureEditorPalette {
         empty ? .secondary : color(for: .section)
     }
 
+    /// Ink for a `%o:<tag>` name: Bob's tag hue in the current appearance,
+    /// or muted secondary ink when Bob sends none (`off`, `hide`, personal
+    /// tags). The editor and the TAGS menu share it.
+    static func taskTagColor(hue: PomodoroHomeHue?) -> Color {
+        guard let hue, hue.lightHex != nil || hue.darkHex != nil else {
+            return Color(nsColor: .secondaryLabelColor)
+        }
+        let dynamic = NSColor(name: nil) { appearance in
+            let dark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            let hex = dark ? (hue.darkHex ?? hue.lightHex) : (hue.lightHex ?? hue.darkHex)
+            return hex.flatMap(NSColor.init(pomodoroHomeHex:)) ?? .secondaryLabelColor
+        }
+        return Color(nsColor: dynamic)
+    }
+
     static func color(for category: CaptureSemanticCategory) -> Color {
         switch category {
         case .route:
@@ -97,10 +112,12 @@ enum CaptureEditorPalette {
         case .fresh:
             // Reviewed Next / keep family: the same blue as `[*]` Next.
             return .blue
-        case .offClock:
-            // Off the clock: muted gray, the inactive family shared with
-            // drops. Distinct from the active schedule/priority/fresh hues.
-            return .gray
+        case .taskTagSigil:
+            // `%o:` recedes behind the tag name it introduces: the
+            // directive teal at reduced strength.
+            return Color.teal.opacity(0.6)
+        case .taskTag(let hue):
+            return taskTagColor(hue: hue)
         case .directive:
             return .teal
         case .requirementMarker:

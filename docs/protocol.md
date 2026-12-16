@@ -316,12 +316,12 @@ Absent fields decode tolerantly; affected UI stays hidden:
 | `note_goto` context, `note_goto` object (`vault_root`, `listed`, `archived`), and `note_goto` picker descriptor | Go To Notes catalog, grouped rows, Archive scope, and Bob-authored `//` peel range | No Notes picker; `/` stays Go To · Tasks, which asks for an updated Bob when the slash continuation is missing | Upgrade `bob` |
 | `task_goto` picker descriptor with `/` continuation | Empty-filter `/` opens Go To Notes | Slash is consumed and the picker says **Update bob to search notes** | Upgrade `bob` |
 | `picker` descriptor, `parent_replacement`, Parent Task continuation metadata | Vault-wide `+` picks, ID-less splice, comma alias, and accept-and-continue | Inline list only; comma filters and Shift-Return stays consumed | Upgrade `bob` |
-| `pomodoro_name` completion | `#` completion after resolved markers | No rows on older Bob | Upgrade `bob` |
+| `pomodoro_name` completion | `#` completion after resolved markers | No rows | Upgrade `bob` |
 | `creates_pomodoro` | Explicit Create row | Captures without the explicit row | Upgrade `bob` to see it |
 | `pomodoro_start` / `pomodoro_adjust` / `pomodoro_shift` | Session, adjust, and shift rows | Omitted rows; malformed suffixes surface `bob`'s diagnostic | Upgrade `bob` for `=` / `+N` / `++N` |
 | `pomodoro_close` with `log` entries | Close card with typed Work Log | Standard card; no close preview | Upgrade `bob` before `x` |
 | `pomodoro_close.closed_name`, `next_pomodoro.shed` | Close card names the narrowed session and its shed types | Older Bob omits these details | Upgrade `bob` for merged-session close names |
-| `gkeep status` | Keep indicator | No Keep mark; nothing else changes | Upgrade `bob` |
+| `gkeep status` | Keep indicator | No Keep mark | Upgrade `bob` |
 | `toggle_behavior` | Ensure Next vs Set Next / Open labels | Two-way labels; status and relocation still exact | Upgrade `bob` for exact labels |
 | `plan_budget`, `role` | TODAY badge and link-cap warnings | Destination row only (`-> NAME`) | Upgrade `bob` for the TODAY badge |
 | `added_theme_refs`, span/entry/row `themes` | Pill and swatch tints in the editor, agenda, previews, and Refs Today | Plain names; neutral pills only where a budget exists | Upgrade `bob` for theme tints |
@@ -332,11 +332,12 @@ Absent fields decode tolerantly; affected UI stays hidden:
 | `type_relocation` on `capture --format json` items | Ledger line (`BUILD → FIX · running entry renamed`, `moved under FIX`, …) beside the type row | No ledger line | Upgrade `bob` for typed relocation |
 | `task_type` completion context, `subject`, candidate `current` / `inherited` / `effect` / `refused` / optional `lead` | Compact type menu with header, consequence footer, Ctrl+D hide/show, refused typed rows as no-ops; `lead` adds a hint, footer, VoiceOver, and typing (`#f` → `#fix Fix ▌`) | No type menu; older responses omit `lead` | Upgrade `bob` for `#` completion and leads |
 | `auto_apply` (`index`, `peel`, `overtype`), candidate `accelerator` | One key applies row `index`; a `task_type` lead uses a second undo step. Backspace / ⌘Z peel lead, then marker | No expansion | Upgrade `bob` for type expansion |
+| Grammar 50 `task_tag` context, spans | [Task tags](task-tags.md) | Generic list | Upgrade `bob` |
 | Grammar 26 `notebook_section_bullet`, notebook `section` completion, `place_menu` | Notebook section menus for glued `@route#` and first-level bullets, using Bob's chrome | Older Bob: ordinary section completion and the legacy drawer menu | Upgrade `bob` for notebook section menus |
 | `grammar` ≥ 5 on `capture-parse` | Capture with whole-item `=/` split and `=*` merge syntax | Capture disabled; "Update bob to use Pomodoro split and merge syntax"; the draft stays | Upgrade `bob` for split and merge |
 | `grammar` 12 / 14, `pomodoro_past` / `pomodoro_past_segment`, `--expect-past-windows` / `pomodoro_past_windows_changed` | Past stacks/windows/trims; segment picker/card; stale preview refresh | Older Bob omits past cards and the stale guard | Upgrade `bob` for past segments |
 | `pomodoro_split` / `pomodoro_merge` spans, modes, and summaries | Split/merge previews show before/after names, created/absorbed entries, and destination | Older Bob omits previews; these tokens do not parse | Upgrade `bob` for split and merge |
-| `source_role`, `absorbed[].role`, and `explicit` on `pomodoro_merge` | Implied-pick **Current** / **Next** capsules and the `Same as` caption | Older bob omits them and the card renders as before | Upgrade `bob` for implied-merge captions |
+| `source_role`, `absorbed[].role`, and `explicit` on `pomodoro_merge` | Implied-pick **Current** / **Next** capsules and the `Same as` caption | Older bob omits them | Upgrade `bob` for implied-merge captions |
 | `pomodoro_split_type` / `pomodoro_merge_dest` needs and completion contexts | Bob's candidates drive the type and destination pickers | No picker rows; the incomplete draft stays visible | Upgrade `bob` for split and merge pickers |
 | `drawer` completion context, `target`, candidate `group` / `detail` / `entry_count` / `note_count` / `last_seen` / `creates` / `refused` / `consequence` | New drawer in This task/Recent groups; Bob's counts; refused rows dim, no-op on Return; selected-row consequence footer | Older Bob lacks the context (requires grammar 5); without `detail`, hide counts; without `consequence`, keep the key hint | Upgrade `bob` for the full menu |
 | `req: {depth, state}` on preview block lines and agenda `items[].lines[]` | One teal requirement mark from Bob's state; indentation carries depth | Missing or malformed objects render ordinarily; unknown states use pending | Upgrade `bob` for requirement marks |
@@ -367,7 +368,7 @@ Absent fields decode tolerantly; affected UI stays hidden:
 | `open_notes` | Control-Return lands on captured lines | Tabs open without landing | Upgrade `bob`; needs plugin 2.44.1+ |
 | `headline`, `snoozed`, `woke_at` / `snoozed_target`, `snooze` | Headline row; Later today band with woken accents; `%z` schedule tint | Neither row nor band; neutral `%z` | Upgrade `bob` |
 | `day_span` schema 1 (`version: 1`) | Gap Time ribbon with totals, live edge, minute ticks, and warnings | No ribbon; agenda unchanged | Upgrade `bob` |
-| `bob walks` | s/w/b title-row marks | No marks, nothing else changes | Upgrade `bob` |
+| `bob walks` | s/w/b title-row marks | No marks | Upgrade `bob` |
 | `--tasks` on `capture-pomodoros` | Agenda, counts, `=name` names | Agenda hidden; counts from plain output | Upgrade `bob`, then Recheck |
 | `pomodoro_start_name` | Start list for `=name` | No rows | Upgrade `bob` |
 | Template spans, `%t` | Template rows, shelf, preview capsule | Ordinary drafts keep working; `%t` may be refused before writing | Upgrade `bob` for templates |

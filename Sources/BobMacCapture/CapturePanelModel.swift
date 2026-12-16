@@ -1302,6 +1302,7 @@ final class CapturePanelModel: ObservableObject {
     @Published private(set) var placeMenuGroupHeaderCountForShell = 0
     @Published private(set) var placeMenuShowsEmptyHintForShell = false
     @Published private(set) var placeMenuVisibleForShell = false
+    @Published private(set) var taskTagMenuVisibleForShell = false
     @Published private(set) var recordPreviewChangeLineCountForShell = 0
     @Published private(set) var focusRequest = CapturePanelFocusRequest(sequence: 0, target: .editor)
     @Published private(set) var editorInputLocked = false {
@@ -2632,6 +2633,11 @@ final class CapturePanelModel: ObservableObject {
         let placeVisible = completion.preparedPlaceMenu != nil
         if placeMenuVisibleForShell != placeVisible {
             placeMenuVisibleForShell = placeVisible
+        }
+        let taskTagVisible =
+            completion.completionResponse.map(CaptureTypeExpansionContext.isTaskTag) ?? false
+        if taskTagMenuVisibleForShell != taskTagVisible {
+            taskTagMenuVisibleForShell = taskTagVisible
         }
     }
 
@@ -5953,11 +5959,15 @@ final class CapturePanelModel: ObservableObject {
         if typedLive, let typedCharacterCaretUTF8 {
             analysisCursor = typedCharacterCaretUTF8
         }
-        // A scoped `@<digit>` menu is the one `route` reply that may expand.
+        // A scoped `@<digit>` menu is the one `route` reply that may expand,
+        // and a grammar-50 TAGS menu expands a `%o:` tag the same way.
         let latestRouteScoped =
             latestCompletionResponse.map(CaptureTypeExpansionContext.isRouteScope) ?? false
+        let latestTaskTag =
+            latestCompletionResponse.map(CaptureTypeExpansionContext.isTaskTag) ?? false
         let skipsDebounce = typedLive
-            && (CaptureTypeExpansionContext.contains(latestCompletionContext) || latestRouteScoped)
+            && (CaptureTypeExpansionContext.contains(latestCompletionContext)
+                || latestRouteScoped || latestTaskTag)
         let generationBefore = analysisGeneration
         scheduleAnalysis(
             cursorUTF8Offset: analysisCursor,
@@ -21462,6 +21472,18 @@ final class CapturePanelModel: ObservableObject {
         )
     }
 
+    /// Bob's grammar-50 `%o:` TAGS menu. Nil for every other context and for
+    /// an older Bob, which keeps the generic completion list.
+    func taskTagMenuPresentation() -> CaptureTaskTagMenuPresentation? {
+        guard let completionResponse else {
+            return nil
+        }
+        return CaptureTaskTagMenuPresentation(
+            response: completionResponse,
+            selectedIndex: selectedCompletionIndex
+        )
+    }
+
     func taskTypeMenuPresentation() -> CaptureTaskTypeMenuPresentation? {
         if let cached = completion.preparedTaskTypeMenu {
             return cached
@@ -28088,6 +28110,8 @@ final class CapturePanelModel: ObservableObject {
             "dependency_target", "task_complete", "wikilink_task", "block_id", "project_task_move",
             "transfer_destination", "task_type",
             "directive", "record_field", "record_value", "record_create",
+            // Bare `%o` / `%o:` (grammar 50) open the TAGS menu.
+            "task_tag",
         ])
         if !completionNeeds.isDisjoint(with: Set(parse.needs)) {
             return true
@@ -28176,7 +28200,10 @@ final class CapturePanelModel: ObservableObject {
             "schedule",
             "snooze",
             "priority",
-            "off_clock",
+            // `%o:<tag>` (grammar 50): a caret on the sigil or the name
+            // re-asks Bob for the TAGS menu.
+            "task_tag_sigil",
+            "task_tag",
             "record_field_key",
             "record_field_value",
             "record_ref",

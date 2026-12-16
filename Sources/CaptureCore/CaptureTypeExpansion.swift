@@ -1,8 +1,9 @@
 import Foundation
 
 /// The completion contexts where Bob may offer `auto_apply`: three type
-/// fields plus a scoped `@<digit>` route menu. The Mac gates its
-/// zero-debounce analysis on Bob's own context, never on draft syntax.
+/// fields, a scoped `@<digit>` route menu, and the `%o:` TAGS menu. The Mac
+/// gates its zero-debounce analysis on Bob's own context, never on draft
+/// syntax.
 public enum CaptureTypeExpansionContext {
     public static let all: Set<String> = [
         "task_type",
@@ -28,10 +29,18 @@ public enum CaptureTypeExpansionContext {
             && CaptureGrammarGate.supportsRouteScopes(response.grammar)
     }
 
+    /// Bob's `task_tag` context (grammar 50): the `%o:` TAGS menu. Bob proves
+    /// a unique tag over its whole catalog; the Mac never matches names.
+    public static func isTaskTag(_ response: CaptureCompletionResponse) -> Bool {
+        response.context == "task_tag"
+            && CaptureGrammarGate.supportsTaskTags(response.grammar)
+    }
+
     /// True when `response` answers a context where Bob may offer
-    /// `auto_apply`: one of the type fields above, or a scoped route menu.
+    /// `auto_apply`: one of the type fields above, a scoped route menu, or
+    /// the TAGS menu.
     public static func admits(_ response: CaptureCompletionResponse) -> Bool {
-        contains(response.context) || isRouteScope(response)
+        contains(response.context) || isRouteScope(response) || isTaskTag(response)
     }
 }
 
@@ -84,9 +93,9 @@ public struct CaptureTypeExpansionPlan: Equatable, Sendable {
     /// Nil when the row ends the destination (a notebook) and for types.
     public let continuation: CaptureRecordContinuation?
     /// Letters the keys typed right after the expansion may absorb: Bob's
-    /// `overtype` on `=`/`x=` names and on a scoped route row with no
-    /// continuation. Empty otherwise, because a row that opens a menu hands
-    /// the next letters to that menu's filter.
+    /// `overtype` on `=`/`x=` names, on a `%o:` tag, and on a scoped route
+    /// row with no continuation. Empty otherwise, because a row that opens a
+    /// menu hands the next letters to that menu's filter.
     public let absorbableOvertype: String
 
     /// Returns nil unless `response` carries an `auto_apply` whose row and
@@ -176,16 +185,17 @@ public struct CaptureTypeExpansionPlan: Equatable, Sendable {
     }
 
     /// Only a row that leaves the caret in plain text absorbs Bob's
-    /// `overtype`: a Pomodoro name, or a scoped route row with no
-    /// continuation. Bob decides which rows send `overtype`; this keeps a
-    /// continuation's menu filter from ever losing typed letters.
+    /// `overtype`: a Pomodoro name, a `%o:` tag (letters and `_` alike, never
+    /// a trailing Space), or a scoped route row with no continuation. Bob
+    /// decides which rows send `overtype`; this keeps a continuation's menu
+    /// filter from ever losing typed letters.
     private static func absorbableOvertype(
         context: String,
         routeScope: CaptureCompletionRouteScope?,
         continuation: CaptureRecordContinuation?,
         overtype: String?
     ) -> String {
-        if CaptureTypeExpansionContext.isPomodoroName(context) {
+        if CaptureTypeExpansionContext.isPomodoroName(context) || context == "task_tag" {
             return overtype ?? ""
         }
         if routeScope != nil, continuation == nil {

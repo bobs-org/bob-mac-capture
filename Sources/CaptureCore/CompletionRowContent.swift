@@ -11,8 +11,12 @@ public enum CaptureSemanticCategory: Equatable, Sendable {
     case priority
     /// A `%f` / `%f0` freshness stamp. Blue, the same reviewed family as `[*]` Next.
     case fresh
-    /// A `%o` off-clock tag. Muted gray, the inactive family: off the clock.
-    case offClock
+    /// The `%o:` sigil of a task-tag directive (grammar 50). A receded
+    /// directive tint, so the tag name reads first.
+    case taskTagSigil
+    /// The name of a `%o:<tag>` directive in Bob's tag hue. A nil hue
+    /// (`off`, `hide`, personal tags, unknown names) paints muted tag ink.
+    case taskTag(PomodoroHomeHue?)
     case directive
     case wikilinkDelimiter
     case wikilinkTarget
@@ -150,8 +154,12 @@ public func captureSemanticCategory(forSpanKind kind: String) -> CaptureSemantic
         return .priority
     case "fresh":
         return .fresh
-    case "off_clock":
-        return .offClock
+    case "task_tag_sigil":
+        return .taskTagSigil
+    case "task_tag":
+        // Kind alone carries no hue; `captureSemanticCategory(forSpan:)`
+        // reads Bob's span `hue`.
+        return .taskTag(nil)
     case "directive":
         return .directive
     case "wikilink_delimiter":
@@ -297,6 +305,8 @@ public func captureSemanticCategory(
         return .relationCancelLabel
     case "relation_label" where span.offersSource:
         return .relationSuccessorLabel
+    case "task_tag":
+        return .taskTag(span.hue)
     case "task_block_id", "pomodoro_block_id", "project_note_separator":
         // Inside a sealed project-note marker the block ID is the new note's
         // name and the separator follows the form: the create form seals brown,
@@ -355,6 +365,8 @@ public enum CaptureCompletionContext: Equatable, Sendable {
     case projectTaskMove
     case directive
     case snooze
+    /// The TAGS menu (grammar 50): one row per listed catalog tag.
+    case taskTag
     case recordField
     case recordValue
     case recordTarget
@@ -400,6 +412,7 @@ public enum CaptureCompletionContext: Equatable, Sendable {
         case "project_task_move": self = .projectTaskMove
         case "directive": self = .directive
         case "snooze": self = .snooze
+        case "task_tag": self = .taskTag
         case "record_field": self = .recordField
         case "record_value": self = .recordValue
         case "record_target": self = .recordTarget
@@ -1316,7 +1329,10 @@ public func completionRowContent(
         }
 
     case .directive:
-        if let kind = candidate.kind, !kind.isEmpty {
+        if candidate.kind == "task_tag" {
+            // The Stage-1 Tag row inserts `%o:`, so it takes the sigil tint.
+            category = .taskTagSigil
+        } else if let kind = candidate.kind, !kind.isEmpty {
             category = captureSemanticCategory(forSpanKind: kind)
         } else {
             category = .directive
@@ -1342,6 +1358,16 @@ public func completionRowContent(
             secondaryText = candidate.replacement
         }
         accessibilityHint = "Inserts this snooze time."
+
+    case .taskTag:
+        category = .taskTag(candidate.hue)
+        symbolName = "number"
+        contextLabel = "Tag"
+        primaryText = CaptureTaskTagMenuPresentation.displayTag(for: candidate)
+        secondaryText = candidate.disabledReason ?? candidate.summary
+        accessibilityHint = candidate.disabledReason == nil
+            ? (candidate.summary ?? "Adds this tag.")
+            : "Unavailable here."
 
     case .recordField:
         category = .recordFieldKey
@@ -1544,6 +1570,8 @@ public func completionRowContent(
     } else if scopedRoute {
         let boundaryRange = routeScopeKeyRange(in: primaryText, key: query)
         matchRange = boundaryRange ?? completionMatchRange(in: primaryText, query: query)
+    } else if context == .taskTag {
+        matchRange = CaptureTaskTagMenuPresentation.displayMatchRange(for: candidate, query: query)
     } else {
         matchRange = completionMatchRange(in: primaryText, query: query)
     }
@@ -1589,6 +1617,9 @@ public func completionRowContent(
         primaryMatchRange: matchRange,
         acceleratorRange: scopedRoute
             ? routeScopeKeyRange(in: primaryText, key: candidate.accelerator)
+            : context == .taskTag
+            ? CaptureTaskTagMenuPresentation.displayKeyRange(
+                for: candidate, key: candidate.accelerator)
             : completionAcceleratorRange(in: primaryText, accelerator: candidate.accelerator),
         secondaryText: secondaryText,
         badges: badges,

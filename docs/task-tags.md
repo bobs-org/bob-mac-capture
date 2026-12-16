@@ -1,0 +1,72 @@
+---
+title: "Mac Capture task tags"
+description: "How Bob Mac Capture paints `%o:<tag>`, lists Bob's TAGS menu, and expands a tag after one typed key."
+---
+
+Bob Mac Capture presents the `%o:<tag>` directive; Bob owns it. Bob parses the tag,
+lists the catalog, decides which rows are disabled, and proves when one typed key names
+exactly one tag. The app paints, lists, and applies what Bob sends. See
+[Tags](https://bobs-org.github.io/capture/#tags) for the grammar and
+[Tag expansion](https://bobs-org.github.io/capture/#tag-expansion) for Bob's rules.
+
+## Editor paint
+
+- The `%o:` sigil (`task_tag_sigil` span) uses the directive teal at reduced strength,
+  so it recedes behind the name.
+- The name (`task_tag` span) uses Bob's `hue` in the current appearance, with the same
+  light and dark values as Pomodoro homes. A tag without a hue, such as `off` or
+  `hide`, uses muted secondary ink.
+- A caret on the sigil or the name asks Bob for the TAGS menu again.
+
+## The TAGS menu
+
+- The `%` CAPTURE AS menu lists Bob's Tag row (`%o`). Accepting it types `%o:` and opens
+  the TAGS menu at the caret.
+- Bare `%o` and `%o:` open the menu with nothing selected: Return captures as typed, Tab
+  takes the first row, and Down selects it. Bare `%o` also shows Bob's
+  `incomplete_task_tag` note, and each row writes the whole `%o:<name>`.
+- Each compact row shows the hue-tinted `#name`, Bob's summary on a second line, and
+  `personal` for a tag from `capture.tags`. Bob's `accelerator` is underlined where it
+  starts: `a` in `#agent`, `p` at the `plan` segment of `#agent_plan`, `of` in `#off`.
+  Typed text is bold where it matches.
+- Disabled rows are greyed and show Bob's reason; an agent-signed capture, for example,
+  cannot add `#agent`. Tab, Return, and click on a disabled row consume the key without
+  editing.
+- The header reads TAGS and adds a count once the catalog outgrows six rows. The footer
+  shows the selected row's description or disabled reason, else the shared key hint.
+- The menu reserves at most six 38 pt rows. Longer catalogs scroll inside that viewport
+  between the pinned header and footer, so the footer stays visible at 20 or 100 tags.
+- A typed `%o;` follows Bob's `;` → `:` rewrite and opens the menu. A tag Bob does not
+  know shows Bob's `tag_not_configured` diagnostic and its rewrite, with no menu.
+
+## Expansion
+
+When Bob's menu reply carries `auto_apply`, one live typed key expands the tag through
+the same machinery as type and route-scope expansion.
+
+| Typed | Expands to | Backspace peels to |
+| --- | --- | --- |
+| `%o:a` | `%o:agent▌` | `%o:` |
+| `%o:p` | `%o:agent_plan▌` | `%o:` |
+| `%o:agent_p` | `%o:agent_plan▌` | `%o:agent_` |
+| `%o:of` | `%o:off▌` | `%o:o` |
+| `%o:h` | `%o:hide▌` | `%o:` |
+
+- The expansion is one undo step and opens no menu. Backspace on the untouched expansion
+  peels to Bob's `peel` and reopens the menu; ⌘Z restores the typed key and never
+  re-expands it.
+- Typing the rest of the name, `_` included, is absorbed case-insensitively: `%o:a` then
+  `gent` stays `%o:agent`. A tag adds no trailing Space, so the next Space types
+  normally.
+- Tab is consumed while the expansion is untouched. Return within about 350 ms acts as
+  Tab, and a Return held while Bob's reply is in flight lands the expansion instead of
+  capturing the typed key. After that, Return captures.
+- Paste, IME, undo, and rewrites never expand. An exact name (`%o:agent`), a shared
+  prefix (`%o:o`), and disabled rows keep the menu.
+
+## Mixed versions
+
+The TAGS menu, tag paint, and tag expansion need `grammar` 50 or later on Bob's reply. A
+`task_tag` completion reply from an older grammar keeps the generic completion list and
+never expands, and an `off_clock` span from a Bob before grammar 50 paints as neutral
+text. Upgrade `bob` for `%o:<tag>`.
