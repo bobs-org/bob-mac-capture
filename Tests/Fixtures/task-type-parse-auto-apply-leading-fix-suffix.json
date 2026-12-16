@@ -1,0 +1,1 @@
+{"ok":true,"schema_version":1,"grammar":50,"input":"#f stranded","body":"stranded","mode":"task","route":null,"section":null,"block_id":null,"needs":[],"spans":[{"start":0,"end":2,"kind":"task_type","themes":[{"key":"f","name":"F","hue":null,"hue_source":"unconfigured","known":false,"configured":false,"start":1,"end":2}]}],"diagnostics":[]}

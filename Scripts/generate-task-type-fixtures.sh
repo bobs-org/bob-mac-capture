@@ -198,6 +198,16 @@ parse() {
   assert_json "$out"
 }
 
+rewrite_at() {
+  local draft="$1"
+  local cursor="$2"
+  local out="$3"
+  "$bob_bin" capture-rewrite -c "$cursor" --format json -- "$draft" \
+    > "$scratch_root/raw.json"
+  persist "$scratch_root/raw.json" "$out"
+  assert_json "$out"
+}
+
 capture_dry() {
   local out="$1"
   shift
@@ -228,6 +238,7 @@ capture_commit() {
 
 # Parse: edges, child, literals, refused, prose, routed,
 # incomplete task type, wikilink coexistence, retired `t:` (prose).
+rewrite_at '\ stranded' 1 capture-rewrite-backslash-alias-item-start-separated-suffix.json
 parse '#' task-type-parse-empty.json
 parse '#fix Fix it' task-type-parse-leading.json
 parse 'Fix it #fix' task-type-parse-trailing.json
@@ -300,6 +311,30 @@ BOB_CONFIG_FILE="$config_leads" parse \
 BOB_CONFIG_FILE="$config_leads" parse \
   '#write Write ' task-type-parse-auto-apply-leading-write-expanded.json
 BOB_CONFIG_FILE="$config_leads" parse '#write ' task-type-parse-auto-apply-leading-write-peeled.json
+
+# The Mac client's separated-suffix caret fixture needs FIX to have one
+# unambiguous `f` prefix while retaining FIX's configured lead.
+config_fix_lead="$scratch_root/config-fix-lead.yml"
+cat > "$config_fix_lead" <<'EOF'
+plan:
+  default_type: BUILD
+  max_themes: 30
+capture:
+  type_leads:
+    FIX: Fix
+types:
+  BUILD: yellow
+  FIX: blue
+  PREFIX: magenta
+  "DEEP WORK": violet
+  WRITE: magenta
+EOF
+BOB_CONFIG_FILE="$config_fix_lead" complete_at \
+  '#f stranded' 2 task-type-complete-auto-apply-leading-fix-suffix.json
+BOB_CONFIG_FILE="$config_fix_lead" parse \
+  '#f stranded' task-type-parse-auto-apply-leading-fix-suffix.json
+BOB_CONFIG_FILE="$config_fix_lead" parse \
+  '#fix Fix stranded' task-type-parse-auto-apply-leading-fix-expanded-suffix.json
 
 # Unique-prefix auto_apply. The FIX/FIXUP pair keeps `#f` and an exact
 # `#fix` a menu; `#fixu` expands to FIXUP. `=`/`x=` expand without a space

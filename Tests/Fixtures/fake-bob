@@ -651,6 +651,10 @@ PY
         "#write Write ")
           type_expansion_parse="task-type-parse-auto-apply-leading-write-expanded.json" ;;
         "#write ") type_expansion_parse="task-type-parse-auto-apply-leading-write-peeled.json" ;;
+        "#f stranded")
+          type_expansion_parse="task-type-parse-auto-apply-leading-fix-suffix.json" ;;
+        "#fix Fix stranded")
+          type_expansion_parse="task-type-parse-auto-apply-leading-fix-expanded-suffix.json" ;;
       esac
       if [[ -n "${type_expansion_parse}" ]]; then
         cat "${fixtures_dir}/${type_expansion_parse}" | inject_parse_grammar
@@ -2763,6 +2767,8 @@ JSON
       printf '%s\n' '{"ok":true,"schema_version":1,"input":"☕ Buy milk\n\n\\","text":"☕ Buy milk\n\n\\","changed":false,"cursor":15,"edits":[],"sigil_alias_tip":null}'
     elif [[ "${draft}" == $'☕ Buy milk\n\n\\' ]]; then
       cat "${fixtures_dir}/capture-rewrite-backslash-alias-item-start-later.json"
+    elif [[ "${draft}" == '\ stranded' ]]; then
+      cat "${fixtures_dir}/capture-rewrite-backslash-alias-item-start-separated-suffix.json"
     elif [[ "${draft}" == '\' ]]; then
       cat "${fixtures_dir}/capture-rewrite-backslash-alias-item-start.json"
     elif [[ "${draft}" == 'jot idea \' && "${FAKE_BOB_OLD_HASH_ALIAS:-}" == "1" ]]; then
@@ -3346,6 +3352,8 @@ JSON
         "@sase #w") type_expansion_complete="task-type-complete-auto-apply-route-write.json" ;;
         $'#w\n- check the lexer')
           type_expansion_complete="task-type-complete-auto-apply-child-write.json" ;;
+        "#f stranded")
+          type_expansion_complete="task-type-complete-auto-apply-leading-fix-suffix.json" ;;
       esac
       if [[ -n "${type_expansion_complete}" ]]; then
         cat "${fixtures_dir}/${type_expansion_complete}"
