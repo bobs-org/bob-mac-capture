@@ -2429,6 +2429,35 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         return true
     }
 
+    /// Backspace: delete Bob's auto-inserted task-tag colon in one native
+    /// edit, restoring `%o` without reinserting the colon. Runs before the
+    /// empty-bullet cleanup so the untouched colon is removed as one step.
+    static func deleteTaskTagColonInEditableTextView(
+        firstResponder: NSResponder?,
+        model: CapturePanelModel
+    ) -> Bool {
+        guard let textView = editableTextView(firstResponder),
+              !textView.hasMarkedText()
+        else {
+            return false
+        }
+        let selection = textView.selectedRange()
+        guard selection.length == 0,
+              let deletionRange = model.consumeTaskTagColonBackspace(
+                  caretLocation: selection.location,
+                  text: textView.string
+              )
+        else {
+            return false
+        }
+
+        model.dismissCompletion()
+        textView.breakUndoCoalescing()
+        textView.insertText("", replacementRange: deletionRange)
+        textView.breakUndoCoalescing()
+        return true
+    }
+
     /// Applies a routed key command. Returns `true` when the key event is consumed.
     @discardableResult
     func perform(_ command: CaptureKeyCommand) -> Bool {
@@ -2553,6 +2582,12 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 return true
             }
             if Self.deleteDrawerMarkerInEditableTextView(
+                firstResponder: panel?.firstResponder,
+                model: model
+            ) {
+                return true
+            }
+            if Self.deleteTaskTagColonInEditableTextView(
                 firstResponder: panel?.firstResponder,
                 model: model
             ) {
@@ -3602,6 +3637,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         if absorbDrawerMarkerOvertypeIfNeeded(event) {
             return nil
         }
+        if absorbTaskTagColonOvertypeIfNeeded(event) {
+            return nil
+        }
         if event.keyCode == 14 || event.keyCode == 46 {
             let editor = panel?.firstResponder as? NSTextView
             let command = keyRouter.command(
@@ -3939,6 +3977,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             }
             noteRequirementMarkerExpansionIntentFromEvent(event)
             noteDrawerMarkerExpansionIntentFromEvent(event)
+            noteTaskTagColonInsertionIntentFromEvent(event)
             noteSeparatorToggleIntentFromEvent(event)
             noteTypedSigilIntentFromEvent(event)
             noteTypedCharacterIntentFromEvent(event)
@@ -4601,6 +4640,35 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         )
     }
 
+    /// Records a physical lowercase `o` for the task-tag colon rewrite lane.
+    /// Shift, Command, Control, and Option stay native, as do repeats, marked
+    /// text, and selections. Bob decides eligibility; this only avoids asking
+    /// on paste or unrelated edits.
+    private func noteTaskTagColonInsertionIntentFromEvent(_ event: NSEvent) {
+        let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let eligibleKey = event.characters == "o"
+            && !event.isARepeat
+            && modifiers.intersection([.command, .control, .option, .shift]).isEmpty
+        guard let textView = Self.editableTextView(panel?.firstResponder),
+              isDraftEditorResponder(textView),
+              !textView.hasMarkedText()
+        else {
+            model.noteTaskTagColonInsertionIntent(
+                typed: "",
+                text: "",
+                selectedRange: NSRange(location: 0, length: 0),
+                hasMarkedText: true
+            )
+            return
+        }
+        model.noteTaskTagColonInsertionIntent(
+            typed: eligibleKey ? "o" : "",
+            text: textView.string,
+            selectedRange: textView.selectedRange(),
+            hasMarkedText: textView.hasMarkedText()
+        )
+    }
+
     /// Absorbs the one `*` that may already be queued when Bob's drawer
     /// expansion reply lands. Grammar and eligibility stay in Bob; the Mac
     /// only keeps the caret between Bob's returned pairs.
@@ -4648,6 +4716,36 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             return true
         }
         return model.absorbDrawerMarkerOvertype(
+            typed: canAbsorb ? event.characters : nil,
+            text: textView.string,
+            caretUTF8: caretUTF8,
+            canAbsorb: canAbsorb
+        )
+    }
+
+    /// Absorbs exactly one `:` or `;` already queued at the untouched
+    /// auto-inserted task-tag colon. Grammar and eligibility stay in Bob;
+    /// the Mac only keeps the caret after Bob's colon.
+    private func absorbTaskTagColonOvertypeIfNeeded(_ event: NSEvent) -> Bool {
+        guard event.keyCode != 51 else {
+            return false
+        }
+        guard let textView = Self.editableTextView(panel?.firstResponder),
+              isDraftEditorResponder(textView)
+        else {
+            model.cancelTaskTagColonOvertype()
+            return false
+        }
+        let selection = textView.selectedRange()
+        let caretUTF8 = selection.length == 0
+            ? utf8Offset(in: textView.string, utf16Offset: selection.location)
+            : nil
+        let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let canAbsorb = !event.isARepeat
+            && !textView.hasMarkedText()
+            && selection.length == 0
+            && modifiers.intersection([.command, .control, .option, .shift]).isEmpty
+        return model.absorbTaskTagColonOvertype(
             typed: canAbsorb ? event.characters : nil,
             text: textView.string,
             caretUTF8: caretUTF8,

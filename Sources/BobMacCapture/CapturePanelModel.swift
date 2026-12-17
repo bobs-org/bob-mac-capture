@@ -138,6 +138,23 @@ private struct DrawerMarkerOvertypeArm: Equatable {
     let caretUTF8: Int
 }
 
+/// A physical lowercase `o` immediately after `%`. Bob's rewrite resolver
+/// remains the sole authority on whether the bare `%o` opens the TAGS menu;
+/// this intent only avoids asking on paste or on unrelated edits.
+private struct TaskTagColonInsertionIntent: Equatable {
+    let expectedDraft: String
+    let expectedCaretUTF8: Int
+}
+
+/// One-shot absorption after Bob inserts the task-tag colon (`Review %o`
+/// becomes `Review %o:`). The caret stays after Bob's colon while one
+/// already-queued `:` or `;` in the user's typing stream is swallowed.
+private struct TaskTagColonOvertypeArm: Equatable {
+    let draft: String
+    let colonUTF8: Int
+    let caretUTF8: Int
+}
+
 private struct DrawerTitleExpansionSession: Equatable {
     let titleStartUTF8: Int
     var draft: String
@@ -1670,6 +1687,8 @@ final class CapturePanelModel: ObservableObject {
     private var requirementMarkerOvertypeArm: RequirementMarkerOvertypeArm?
     private var pendingDrawerMarkerExpansionIntent: DrawerMarkerExpansionIntent?
     private var drawerMarkerOvertypeArm: DrawerMarkerOvertypeArm?
+    private var pendingTaskTagColonInsertionIntent: TaskTagColonInsertionIntent?
+    private var taskTagColonOvertypeArm: TaskTagColonOvertypeArm?
     private var drawerTitleExpansionSession: DrawerTitleExpansionSession?
     private var pendingDrawerTitleTypingIntent: DrawerTitleTypingIntent?
     /// A `\` sent to the rewrite lane whose reply has not landed: the
@@ -4588,6 +4607,69 @@ final class CapturePanelModel: ObservableObject {
         return intent
     }
 
+    /// Records only a physical lowercase `o` immediately after `%`.
+    /// Bob's rewrite resolver remains the sole authority on whether the bare
+    /// `%o` opens the TAGS menu; this intent only avoids asking on paste,
+    /// IME, repeats, selection replacement, cursor movement, restoration,
+    /// undo, or programmatic completion.
+    func noteTaskTagColonInsertionIntent(
+        typed: String,
+        text: String,
+        selectedRange: NSRange,
+        hasMarkedText: Bool
+    ) {
+        pendingTaskTagColonInsertionIntent = nil
+        guard typed == "o", !hasMarkedText, selectedRange.length == 0,
+              let caretUTF8 = utf8Offset(in: text, utf16Offset: selectedRange.location)
+        else {
+            return
+        }
+        let bytes = Array(text.utf8)
+        guard caretUTF8 >= 1, caretUTF8 <= bytes.count,
+              bytes[caretUTF8 - 1] == 0x25
+        else {
+            return
+        }
+        let nsText = text as NSString
+        guard selectedRange.location <= nsText.length else {
+            return
+        }
+        let expectedDraft = nsText.replacingCharacters(in: selectedRange, with: typed)
+        guard let expectedCaretUTF8 = utf8Offset(
+            in: expectedDraft,
+            utf16Offset: selectedRange.location + 1
+        ) else {
+            return
+        }
+        pendingTaskTagColonInsertionIntent = TaskTagColonInsertionIntent(
+            expectedDraft: expectedDraft,
+            expectedCaretUTF8: expectedCaretUTF8
+        )
+    }
+
+    /// Consumes the matching key-down intent after AppKit has inserted the
+    /// `o`. A pasted or programmatically inserted `%o` never reaches Bob's
+    /// rewrite endpoint.
+    private func consumeTaskTagColonInsertionIntent(
+        draft: String,
+        cursorUTF8Offset: Int?
+    ) -> TaskTagColonInsertionIntent? {
+        guard let intent = pendingTaskTagColonInsertionIntent else {
+            return nil
+        }
+        pendingTaskTagColonInsertionIntent = nil
+        guard draft == intent.expectedDraft else {
+            return nil
+        }
+        if let cursorUTF8Offset,
+           cursorUTF8Offset != intent.expectedCaretUTF8,
+           cursorUTF8Offset + 1 != intent.expectedCaretUTF8
+        {
+            return nil
+        }
+        return intent
+    }
+
     /// Absorbs the `]` and then space that may already be in the user's
     /// typing stream when Bob's native `- [ ` rewrite lands. The caret stays
     /// after Bob's inserted `[ ] ` marker.
@@ -4818,6 +4900,52 @@ final class CapturePanelModel: ObservableObject {
               range.length == 4,
               range.location + 2 == caretLocation,
               String((text as NSString).substring(with: range)) == "****"
+        else {
+            return nil
+        }
+        return range
+    }
+
+    /// Absorbs exactly one immediately following `:` or `;` at the untouched
+    /// auto-inserted colon, including a replayed key. Any other key clears
+    /// the arm. Punctuation after a pasted or menu-inserted prefix is never
+    /// swallowed because the arm only exists for Bob's own insertion.
+    func absorbTaskTagColonOvertype(
+        typed: String?,
+        text: String,
+        caretUTF8: Int?,
+        canAbsorb: Bool
+    ) -> Bool {
+        guard let arm = taskTagColonOvertypeArm else {
+            return false
+        }
+        guard canAbsorb, text == arm.draft, caretUTF8 == arm.caretUTF8 else {
+            taskTagColonOvertypeArm = nil
+            return false
+        }
+        guard typed == ":" || typed == ";" else {
+            taskTagColonOvertypeArm = nil
+            return false
+        }
+        taskTagColonOvertypeArm = nil
+        return true
+    }
+
+    func cancelTaskTagColonOvertype() {
+        taskTagColonOvertypeArm = nil
+    }
+
+    /// Backspace on the untouched auto-inserted colon restores `%o` without
+    /// reinserting the colon. The native edit deletes the single colon byte;
+    /// the arm is cleared so the next `o` is a fresh gesture.
+    func consumeTaskTagColonBackspace(caretLocation: Int, text: String) -> NSRange? {
+        let arm = taskTagColonOvertypeArm
+        taskTagColonOvertypeArm = nil
+        guard let caretUTF8 = utf8Offset(in: text, utf16Offset: caretLocation),
+              let arm, arm.draft == text, arm.caretUTF8 == caretUTF8,
+              arm.colonUTF8 + 1 == arm.caretUTF8,
+              let range = utf16Range(in: text, start: arm.colonUTF8, end: arm.caretUTF8),
+              String((text as NSString).substring(with: range)) == ":"
         else {
             return nil
         }
@@ -5774,6 +5902,9 @@ final class CapturePanelModel: ObservableObject {
         if drawerMarkerOvertypeArm?.draft != draft {
             drawerMarkerOvertypeArm = nil
         }
+        if taskTagColonOvertypeArm?.draft != draft {
+            taskTagColonOvertypeArm = nil
+        }
         disarmTypeLeadPeelIfStale(
             draft: draft,
             caretUTF8: cursorUTF8Offset ?? collapsedSelectionUTF8Offset()
@@ -5877,6 +6008,7 @@ final class CapturePanelModel: ObservableObject {
             pendingTypedSigilIntent = nil
             pendingRequirementMarkerExpansionIntent = nil
             pendingDrawerMarkerExpansionIntent = nil
+            pendingTaskTagColonInsertionIntent = nil
             return
         }
 
@@ -5899,6 +6031,10 @@ final class CapturePanelModel: ObservableObject {
             draft: draft,
             cursorUTF8Offset: insertionOffset
         )
+        let taskTagColonIntent = consumeTaskTagColonInsertionIntent(
+            draft: draft,
+            cursorUTF8Offset: insertionOffset
+        )
         var analysisCursor = insertionOffset
         let requestCompletion = insertionOffset != nil
         var completionGate: Task<Void, Never>?
@@ -5915,6 +6051,14 @@ final class CapturePanelModel: ObservableObject {
                 draft: draft,
                 cursorUTF8Offset: intent.expectedCaretUTF8,
                 triggeredCharacter: "*",
+                holdInputUntilRewrite: true
+            )
+            analysisCursor = intent.expectedCaretUTF8
+        } else if let intent = taskTagColonIntent {
+            completionGate = startCaptureRewrite(
+                draft: draft,
+                cursorUTF8Offset: intent.expectedCaretUTF8,
+                triggeredCharacter: "o",
                 holdInputUntilRewrite: true
             )
             analysisCursor = intent.expectedCaretUTF8
@@ -6089,6 +6233,11 @@ final class CapturePanelModel: ObservableObject {
            (arm.draft != plainDraft || insertionOffset != arm.caretUTF8)
         {
             drawerMarkerOvertypeArm = nil
+        }
+        if let arm = taskTagColonOvertypeArm,
+           (arm.draft != plainDraft || insertionOffset != arm.caretUTF8)
+        {
+            taskTagColonOvertypeArm = nil
         }
         disarmTypeLeadPeelIfStale(draft: plainDraft, caretUTF8: insertionOffset)
         disarmTypeExpansionIfStale(draft: plainDraft, caretUTF8: insertionOffset)
@@ -25150,6 +25299,7 @@ final class CapturePanelModel: ObservableObject {
                 || response.rule == "attach_relation_label"
                 || response.rule == "expand_sigil_alias"
                 || response.rule == "toggle_relation_direction"
+                || response.rule == "insert_task_tag_colon"
             {
                 applyNativeSingleEditRewrite(
                     response,
@@ -25288,6 +25438,20 @@ final class CapturePanelModel: ObservableObject {
         } else {
             drawerMarkerOvertypeArm = nil
             cancelDrawerTitleExpansionSession()
+        }
+        if response.rule == "insert_task_tag_colon",
+           let colonCursor = response.cursor,
+           colonCursor >= 1,
+           response.text.utf8.count >= colonCursor,
+           Array(response.text.utf8)[colonCursor - 1] == 0x3A
+        {
+            taskTagColonOvertypeArm = TaskTagColonOvertypeArm(
+                draft: response.text,
+                colonUTF8: colonCursor - 1,
+                caretUTF8: colonCursor
+            )
+        } else {
+            taskTagColonOvertypeArm = nil
         }
         if let summary = response.summary, !summary.isEmpty {
             announceStatus(summary)
@@ -25451,7 +25615,8 @@ final class CapturePanelModel: ObservableObject {
         scheduleAnalysis(
             cursorUTF8Offset: cursorUTF8Offset,
             requestCompletion: response.rule == "attach_relation_label"
-                || response.rule == "expand_sigil_alias",
+                || response.rule == "expand_sigil_alias"
+                || response.rule == "insert_task_tag_colon",
             trigger: .edit,
             writtenRange: aliasWrittenRange,
             debounceNanoseconds: 0
@@ -27408,6 +27573,8 @@ final class CapturePanelModel: ObservableObject {
         requirementMarkerOvertypeArm = nil
         pendingDrawerMarkerExpansionIntent = nil
         drawerMarkerOvertypeArm = nil
+        pendingTaskTagColonInsertionIntent = nil
+        taskTagColonOvertypeArm = nil
         pendingHashAlias = nil
         hashAliasProbe = nil
         equalsGestureArm = nil

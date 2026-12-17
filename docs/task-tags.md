@@ -38,6 +38,11 @@ exactly one tag. The app paints, lists, and applies what Bob sends. See
   between the pinned header and footer, so the footer stays visible at 20 or 100 tags.
 - A typed `%o;` follows Bob's `;` → `:` rewrite and opens the menu. A tag Bob does not
   know shows Bob's `tag_not_configured` diagnostic and its rewrite, with no menu.
+- Typing lowercase `o` immediately after `%` asks Bob for the colon: `Review %o`
+  becomes `Review %o:` with the caret after the colon, TAGS open, no selection,
+  and no trailing space. Typing `h` next gives `Review %o:hide` with no extra key,
+  tag choice, or submission on the `o` itself. The backslash alias still supplies
+  the `%`, so `Review \oh` reaches `Review %o:hide` the same way.
 
 ## Expansion
 
@@ -64,9 +69,24 @@ the same machinery as type and route-scope expansion.
 - Paste, IME, undo, and rewrites never expand. An exact name (`%o:agent`), a shared
   prefix (`%o:o`), and disabled rows keep the menu.
 
+## Auto-inserted colon
+
+- The inserted colon is one undo step. Backspace or one ⌘Z on the untouched
+  `Review %o:` restores `Review %o` without reinserting the colon. Backspace after
+  an expanded tag still peels to `Review %o:`.
+- Exactly one immediately following `:` or `;` at the untouched auto-inserted
+  colon is absorbed, including a replayed key. Any other key, edit, selection
+  change, client change, or dismissal clears the arm. Punctuation after a pasted
+  or menu-inserted prefix is never swallowed.
+- A fast tag letter or Return cannot race the edit: the bounded type-ahead queue
+  holds input until Bob's rewrite reply lands, preserving edits in order and
+  dropping unsafe queued submits. Timeouts, cancellations, and failures keep the
+  literal draft and never flash the bare-token fix or launch two parses.
+
 ## Mixed versions
 
 The TAGS menu, tag paint, and tag expansion need `grammar` 50 or later on Bob's reply. A
 `task_tag` completion reply from an older grammar keeps the generic completion list and
 never expands, and an `off_clock` span from a Bob before grammar 50 paints as neutral
-text. Upgrade `bob` for `%o:<tag>`.
+text. An older Bob that leaves `Review %o` unchanged keeps the ordinary bare menu and
+manual input. Upgrade `bob` for `%o:<tag>`.
