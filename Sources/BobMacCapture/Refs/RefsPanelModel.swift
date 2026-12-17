@@ -2711,6 +2711,8 @@ public final class RefsPanelModel: ObservableObject {
             _ = perform(.closeTab(id: selectedID))
         case .openSourceURL(let url):
             _ = NSWorkspace.shared.open(url)
+        case .openAgentPage(let url):
+            _ = NSWorkspace.shared.open(url)
         case .openNarration(let url):
             _ = NSWorkspace.shared.open(url)
         case .openDefaultApp:

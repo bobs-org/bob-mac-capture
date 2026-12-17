@@ -353,6 +353,104 @@ final class RefsModelTests: XCTestCase {
         XCTAssertFalse(RefItem.make(from: other, gitAddedDates: [:])!.isAgentReport)
     }
 
+    func testAgentMappingKeepsNameAndDropsUnsafeURL() throws {
+        let response = try JSONDecoder().decode(
+            RefsListResponse.self,
+            from: Self.fixtureData("refs-list-agent.json")
+        )
+        let items = RefsCatalog.items(
+            from: RefsSnapshot(
+                fetchedAt: Date(timeIntervalSince1970: 1),
+                records: response.refs
+            )
+        )
+        let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
+        XCTAssertEqual(items.count, 5)
+
+        // Neither field: nils, source actions unchanged.
+        let plain = try XCTUnwrap(byID["ref/papers/plain_paper.md"])
+        XCTAssertNil(plain.agentName)
+        XCTAssertNil(plain.agentURL)
+        XCTAssertNil(plain.agentPageURL)
+        XCTAssertNil(plain.agentHost)
+
+        // Name only: URL stays nil but the row and name survive.
+        let nameOnly = try XCTUnwrap(byID["ref/chat/name_only_report.md"])
+        XCTAssertEqual(nameOnly.agentName, "research.9n.final")
+        XCTAssertNil(nameOnly.agentURL)
+        XCTAssertNil(nameOnly.agentPageURL)
+
+        // Valid pair: both survive with host.
+        let paired = try XCTUnwrap(byID["ref/chat/paired_report.md"])
+        XCTAssertEqual(paired.agentName, "research.9n.final")
+        XCTAssertEqual(
+            paired.agentURL,
+            "https://github.com/bobs-org/bob-cli--agents/blob/main/agents/bbugyi200.apollo.research.9n.final/README.md"
+        )
+        XCTAssertEqual(paired.agentPageURL?.host, "github.com")
+        XCTAssertEqual(paired.agentHost, "github.com")
+
+        // Malformed URL: name kept, URL dropped, row kept.
+        let bad = try XCTUnwrap(byID["ref/chat/bad_url_report.md"])
+        XCTAssertEqual(bad.agentName, "research.9n.linker")
+        XCTAssertNil(bad.agentURL)
+        XCTAssertNil(bad.agentPageURL)
+
+        // Simultaneous source and agent URLs: both intact.
+        let both = try XCTUnwrap(byID["ref/blogs/both_urls_post.md"])
+        XCTAssertEqual(both.urls, ["https://example.com/post"])
+        XCTAssertEqual(both.agentName, "solo.1")
+        XCTAssertEqual(both.agentURL, "https://example.com/agents/solo.1")
+        XCTAssertEqual(both.agentHost, "example.com")
+    }
+
+    func testAgentValidationRejectsUnsafeURLs() {
+        XCTAssertNil(RefItem.validatedAgentURL(nil))
+        XCTAssertNil(RefItem.validatedAgentURL(""))
+        XCTAssertNil(RefItem.validatedAgentURL("nota url"))
+        XCTAssertNil(RefItem.validatedAgentURL("ftp://example.com/x"))
+        XCTAssertNil(RefItem.validatedAgentURL("https://user@example.com/x"))
+        XCTAssertNil(RefItem.validatedAgentURL("https://example.com/white space"))
+        XCTAssertNil(RefItem.validatedAgentURL("https://example.com/back\\slash"))
+        XCTAssertNil(RefItem.validatedAgentURL("https://example.com/bad%2Gescape"))
+        XCTAssertEqual(
+            RefItem.validatedAgentURL("https://Example.com/Case%2fPath?q=X#Part"),
+            "https://Example.com/Case%2fPath?q=X#Part"
+        )
+    }
+
+    func testDuplicateTitlesPreserveAgentAttribution() throws {
+        let left = RefRecord(
+            path: "ref/chat/dup_a.md",
+            link: "[[ref/chat/dup_a]]",
+            title: "Same Title",
+            sourcePDF: "lib/chat/dup_a.pdf",
+            agent: "research.9n.final",
+            agentURL: "https://example.com/agents/final"
+        )
+        let right = RefRecord(
+            path: "ref/chat/dup_b.md",
+            link: "[[ref/chat/dup_b]]",
+            title: "Same Title",
+            sourcePDF: "lib/chat/dup_b.pdf"
+        )
+        let items = RefsCatalog.items(
+            from: RefsSnapshot(
+                fetchedAt: Date(timeIntervalSince1970: 1),
+                records: [left, right]
+            )
+        )
+        let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
+        let dupA = try XCTUnwrap(byID["ref/chat/dup_a.md"])
+        let dupB = try XCTUnwrap(byID["ref/chat/dup_b.md"])
+        XCTAssertEqual(dupA.titleDisambiguator, "dup_a")
+        XCTAssertEqual(dupB.titleDisambiguator, "dup_b")
+        XCTAssertEqual(dupA.agentName, "research.9n.final")
+        XCTAssertEqual(dupA.agentURL, "https://example.com/agents/final")
+        XCTAssertNil(dupB.agentName)
+        XCTAssertNil(dupB.agentURL)
+    }
+
     func testPathsNeedingGitDates() throws {
         let response = try JSONDecoder().decode(
             RefsListResponse.self,

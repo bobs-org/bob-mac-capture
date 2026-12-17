@@ -29,7 +29,7 @@ without `-a`. An older `bob` that rejects `-a` is retried without it.
   with `decodeIfPresent`, so an older `bob` still works: no `blocked`
   reads as not blocked, a row without `task` joins Today on the note
   path, and unknown fields are ignored. Any other schema version is
-  rejected like any other refresh failure.
+  rejected as a refresh failure.
   `added_at` is the most precise instant `bob` knows on the row's `added`
   day (RFC 3339, for example `2026-10-17T09:12:44-04:00`) and is `null`
   when `bob` knows only the day; older or malformed values decode as nil
@@ -38,6 +38,8 @@ without `-a`. An older `bob` that rejects `-a` is retried without it.
   `archived`; `block_id` `ref` on frozen v1 trackers) names the
   reference's single ordinary reading task: where it lives is the
   reference's parent, and a `done/` path reads as archived.
+  `agent`/`agent_url` are optional attribution (lossy: a bad URL
+  drops the URL, never the row); older `bob` omits both.
   `parent_chain` drives the [scope filter](#scope-filter-card); with it
   on no row, ⌘P shows "Scope filter needs a newer bob".
 - Today: `bob plan -f json` (schema version 2). Today entries join on
@@ -412,32 +414,33 @@ PDF" (on by default) suppresses notifications only; footer clauses stay.
 
 Command-Y opens an in-panel Copy card for the selected reference or focused
 Highlights PDF (see [Opening Bob Refs](#opening-bob-refs)). Fixed keys copy
-`I` marker ID, `T` title, `W` wiki link, `U` source URL, `X` arXiv ID, `D` DOI,
-`N` note path, `O` Obsidian link, `P` PDF path, `F` PDF file, `R` reading-task
-link, and `S` research reference. `C` opens a code picker with a preview
+`I` marker ID, `T` title, `W` wiki link, `U` source URL, `G` agent page,
+`E` agent name, `X` arXiv ID, `D` DOI,
+`N` note path, `O` Obsidian link, `P` PDF path, `F` PDF file, `R` reading-task,
+and `S` research reference. `C` opens a code picker with a preview
 (`Loading code…` while fetching); `M` copies saved Markdown (Option-M its `~`
-path). `L` opens the link picker on references bob created from Markdown or a
-web page; elsewhere it copies the Markdown link. Option-U always copies that
-link. A `p. N in Highlights` chip marks the focused tab. Hidden C/L/M keys
-explain why. Command-B Return and Command-L Return copy the page's code block
+path). `L` opens the link picker on Markdown or web-page references;
+elsewhere it copies the Markdown link (Option-U always does).
+A `p. N in Highlights` chip marks the focused tab; hidden C/L/M keys
+explain why. Command-B/L Return copies the page's code block
 and link in one chord; Command-L Shift-Return also opens its link in the default
-browser. See [Keyboard](keyboard.md).
+browser (see [Keyboard](keyboard.md)).
 
 `1`–`9` copy visible commented highlights with page and block-link provenance.
 `A` copies all commented highlights, standalone notes, and Bob's notes under
-`### <Title>` with supplied section descriptions as blockquotes, then
+`### <Title>` with section descriptions as blockquotes, then
 `### Other highlights` and `### Notes`. Empty or uncommented-only sections
 are omitted; older unsectioned responses keep the previous A payload. `H`
 opens a picker for every highlight and standalone note (digits copy its window,
-arrows scroll, `A` copies all). Section titles repeat when a window starts
-mid-section. Return copies the selected marker ID when available, otherwise its
+arrows scroll, `A` copies all; section titles repeat across windows).
+Return copies the selected marker ID when available, otherwise its
 wiki link.
 
 Code, link, and highlight pickers put the count first (`13 CODE BLOCKS`,
 `8 LINKS`, `9 HIGHLIGHTS`); code and link add ` · ● 2 ON THIS PAGE` when
 known. A scope line names the selection and visible range
 (`Block 7 of 13 · showing 6–8`). Off-screen lists show a rail with a
-selected notch and on-page ticks (code and link). Hints name the live
+selected notch and on-page ticks; hints name the live
 range (`1–3 pick`).
 
 The link picker opens at the current Highlights page's first link when available.
@@ -450,7 +453,7 @@ hides Refs without a HUD or pasteboard change; failures restore an error banner.
 `L` explains when links or saved Markdown are unavailable; typing during load
 queues like `C`.
 
-Home-folder paths copy with `~` (for example, `~/bob/lib/…`); only the
+Home-folder paths copy with `~` (`~/bob/lib/…`); only the
 Obsidian link and the PDF and narration file copies stay absolute.
 
 Hold Option to preview alternates: `W` a titled wiki link, `P` the absolute PDF
@@ -472,8 +475,7 @@ Command-Shift-R or Rename… in the ⌘K menu opens a card for the selected
 reference. Edit the filename stem; the `.pdf` suffix stays fixed. Return
 runs `bob ref rename` for the selected note, and Escape closes the card.
 Ordinary typing and editing shortcuts stay in the filename field. Bob's
-refusal message and hint appear inline, and the draft stays editable for
-another attempt. The card explains that the note and inbound links move
+refusal message and hint appear inline; the draft stays editable. The card explains that the note and inbound links move
 with the PDF while the reading task keeps its identity. Close the PDF in
 Highlights first. Hiding the panel does not cancel a rename already in
 progress; completion while hidden posts a notification.

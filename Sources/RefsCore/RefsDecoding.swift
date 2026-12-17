@@ -153,6 +153,11 @@ public struct RefRecord: Codable, Equatable, Sendable {
     public let urls: [String]
     public let arxiv: String?
     public let doi: String?
+    /// Optional synthesis-agent attribution from bob (`agent`, `agent_url`).
+    /// Both decode lossily so an older bob still works and a malformed
+    /// optional URL never drops its row; validation happens in `RefItem`.
+    public let agent: String?
+    public let agentURL: String?
     public let annotationCount: Int
     public let commentCount: Int
     /// The additive book rollup behind a `books` reference, absent on
@@ -190,6 +195,8 @@ public struct RefRecord: Codable, Equatable, Sendable {
         urls: [String] = [],
         arxiv: String? = nil,
         doi: String? = nil,
+        agent: String? = nil,
+        agentURL: String? = nil,
         annotationCount: Int = 0,
         commentCount: Int = 0,
         book: RefBookSummary? = nil
@@ -223,6 +230,8 @@ public struct RefRecord: Codable, Equatable, Sendable {
         self.urls = urls
         self.arxiv = arxiv
         self.doi = doi
+        self.agent = agent
+        self.agentURL = agentURL
         self.annotationCount = annotationCount
         self.commentCount = commentCount
         self.book = book
@@ -255,6 +264,8 @@ public struct RefRecord: Codable, Equatable, Sendable {
         case snapshot
         case urls
         case identity
+        case agent
+        case agentURL = "agent_url"
         case annotationCount = "annotation_count"
         case commentCount = "comment_count"
         case book
@@ -336,6 +347,8 @@ public struct RefRecord: Codable, Equatable, Sendable {
         let identity = try container.decodeIfPresent(IdentityPayload.self, forKey: .identity)
         arxiv = identity?.arxiv
         doi = identity?.doi
+        agent = try container.decodeIfPresent(String.self, forKey: .agent)
+        agentURL = try container.decodeIfPresent(String.self, forKey: .agentURL)
         annotationCount = try container.decodeIfPresent(Int.self, forKey: .annotationCount) ?? 0
         commentCount = try container.decodeIfPresent(Int.self, forKey: .commentCount) ?? 0
         do {
@@ -392,6 +405,8 @@ public struct RefRecord: Codable, Equatable, Sendable {
         var identity = container.nestedContainer(keyedBy: IdentityKeys.self, forKey: .identity)
         try identity.encodeIfPresent(arxiv, forKey: .arxiv)
         try identity.encodeIfPresent(doi, forKey: .doi)
+        try container.encodeIfPresent(agent, forKey: .agent)
+        try container.encodeIfPresent(agentURL, forKey: .agentURL)
         try container.encode(annotationCount, forKey: .annotationCount)
         try container.encode(commentCount, forKey: .commentCount)
         try container.encodeIfPresent(book, forKey: .book)

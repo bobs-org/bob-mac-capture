@@ -806,7 +806,9 @@ final class RefsCopyTests: XCTestCase {
         arxivID: String? = nil,
         doi: String? = nil,
         researchRef: String? = nil,
-        task: RefTask? = nil
+        task: RefTask? = nil,
+        agentName: String? = nil,
+        agentURL: String? = nil
     ) -> RefItem {
         RefItem(
             id: "ref/chat/example.md",
@@ -823,7 +825,79 @@ final class RefsCopyTests: XCTestCase {
             task: task,
             urls: urls,
             arxivID: arxivID,
-            doi: doi
+            doi: doi,
+            agentName: agentName,
+            agentURL: agentURL
+        )
+    }
+
+    func testAgentCopyRowsAreIndependentOfSource() {
+        // Valid pair alongside a source URL: three independent rows.
+        let item = makeItem(
+            urls: ["https://example.com/post"],
+            agentName: "research.9n.final",
+            agentURL: "https://example.com/agents/final"
+        )
+        let catalog = RefsCopyCatalog(
+            item: item, absolutePDFPath: nil, pdfExists: false,
+            notes: .loaded(RefsShowRow(path: item.id)), noteCapacity: 2
+        )
+        XCTAssertEqual(RefsCopyKey.parse("g"), .agentPage)
+        XCTAssertEqual(RefsCopyKey.parse("G"), .agentPage)
+        XCTAssertEqual(RefsCopyKey.parse("e"), .agentName)
+        XCTAssertEqual(RefsCopyKey.parse("E"), .agentName)
+        XCTAssertEqual(RefsCopyKey.agentPage.glyph, "G")
+        XCTAssertEqual(RefsCopyKey.agentName.glyph, "E")
+        let page = try? XCTUnwrap(catalog.row(for: .agentPage))
+        XCTAssertEqual(page?.label, "Agent page")
+        XCTAssertEqual(page?.payload, .text("https://example.com/agents/final"))
+        XCTAssertEqual(page?.preview, "https://example.com/agents/final")
+        XCTAssertEqual(page?.confirmationTitle, "Copied Agent Page")
+        let name = try? XCTUnwrap(catalog.row(for: .agentName))
+        XCTAssertEqual(name?.label, "Agent name")
+        XCTAssertEqual(name?.payload, .text("research.9n.final"))
+        XCTAssertEqual(name?.confirmationTitle, "Copied Agent Name")
+        // Existing source rows are unchanged.
+        XCTAssertEqual(
+            catalog.row(for: .sourceURL)?.payload,
+            .text("https://example.com/post")
+        )
+        XCTAssertNil(catalog.hiddenReason(for: .agentPage))
+        XCTAssertNil(catalog.hiddenReason(for: .agentName))
+        XCTAssertNil(catalog.hiddenReason(for: .sourceURL))
+    }
+
+    func testAgentCopyRowsOmitUnavailableActions() {
+        // Name only: name copies, page explains absence.
+        let nameOnly = RefsCopyCatalog(
+            item: makeItem(agentName: "solo.1"), absolutePDFPath: nil,
+            pdfExists: false,
+            notes: .loaded(RefsShowRow(path: "ref/chat/example.md")),
+            noteCapacity: 2
+        )
+        XCTAssertNotNil(nameOnly.row(for: .agentName))
+        XCTAssertNil(nameOnly.row(for: .agentPage))
+        XCTAssertEqual(
+            nameOnly.hiddenReason(for: .agentPage),
+            "No agent page for this reference"
+        )
+        XCTAssertNil(nameOnly.hiddenReason(for: .agentName))
+
+        // Neither field: both explain absence, sources unchanged.
+        let absent = RefsCopyCatalog(
+            item: makeItem(), absolutePDFPath: nil, pdfExists: false,
+            notes: .loaded(RefsShowRow(path: "ref/chat/example.md")),
+            noteCapacity: 2
+        )
+        XCTAssertNil(absent.row(for: .agentPage))
+        XCTAssertNil(absent.row(for: .agentName))
+        XCTAssertEqual(
+            absent.hiddenReason(for: .agentPage),
+            "No agent page for this reference"
+        )
+        XCTAssertEqual(
+            absent.hiddenReason(for: .agentName),
+            "No agent name for this reference"
         )
     }
 }

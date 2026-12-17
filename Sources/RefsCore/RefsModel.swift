@@ -315,6 +315,13 @@ public struct RefItem: Identifiable, Equatable, Sendable {
     public let urls: [String]
     public let arxivID: String?
     public let doi: String?
+    /// Optional synthesis-agent attribution from bob. `agentName` is the
+    /// stored `agent` value (nil when absent); `agentURL` is the stored
+    /// `agent_url` only when it parses as a safe absolute HTTP(S) URL,
+    /// otherwise nil while the name is kept so a malformed URL never
+    /// drops its row.
+    public let agentName: String?
+    public let agentURL: String?
     public let isAgentReport: Bool
     /// The additive book rollup behind a `books` reference, nil for
     /// non-books and older bob output. Queue rendering only; the panel
@@ -353,6 +360,8 @@ public struct RefItem: Identifiable, Equatable, Sendable {
         urls: [String] = [],
         arxivID: String? = nil,
         doi: String? = nil,
+        agentName: String? = nil,
+        agentURL: String? = nil,
         isAgentReport: Bool = false,
         book: RefBookSummary? = nil
     ) {
@@ -388,6 +397,8 @@ public struct RefItem: Identifiable, Equatable, Sendable {
         self.urls = urls
         self.arxivID = arxivID
         self.doi = doi
+        self.agentName = agentName
+        self.agentURL = agentURL
         self.isAgentReport = isAgentReport
         self.book = book
     }
@@ -466,9 +477,105 @@ extension RefItem {
             urls: record.urls,
             arxivID: record.arxiv,
             doi: record.doi,
+            agentName: Self.agentName(from: record),
+            agentURL: Self.validatedAgentURL(record.agentURL),
             isAgentReport: record.origin == "agent-report",
             book: record.book
         )
+    }
+
+    /// The validated agent page URL, or nil when bob reported no URL or
+    /// the stored value is not a safe absolute HTTP(S) URL. The row is
+    /// never dropped for a malformed optional URL.
+    public var agentPageURL: URL? {
+        guard let agentURL, !agentURL.isEmpty else {
+            return nil
+        }
+        return URL(string: agentURL)
+    }
+
+    /// The agent page host for display, or nil when there is no valid URL.
+    public var agentHost: String? {
+        guard let host = agentPageURL?.host, !host.isEmpty else {
+            return nil
+        }
+        return host
+    }
+
+    static func agentName(from record: RefRecord) -> String? {
+        guard let raw = record.agent else {
+            return nil
+        }
+        let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? nil : name
+    }
+
+    /// Validate an optional stored `agent_url` without losing the row:
+    /// absolute HTTP(S) with a host, no whitespace/control/backslash,
+    /// no userinfo, and valid percent escapes. Returns the original
+    /// spelling when safe, otherwise nil.
+    static func validatedAgentURL(_ raw: String?) -> String? {
+        guard let raw, !raw.isEmpty else {
+            return nil
+        }
+        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty,
+            !value.contains("\\"),
+            !value.contains(where: {
+                $0.isWhitespace || $0.isNewline || $0.unicodeScalars.contains(where: {
+                    $0.properties.isDefaultIgnorableCodePoint
+                })
+            })
+        else {
+            return nil
+        }
+        guard Self.hasValidPercentEscapes(value) else {
+            return nil
+        }
+        guard let url = URL(string: value),
+            let scheme = url.scheme?.lowercased(),
+            (scheme == "http" || scheme == "https"),
+            let host = url.host, !host.isEmpty,
+            url.user == nil, url.password == nil
+        else {
+            return nil
+        }
+        if let range = value.range(of: "://") {
+            let authority = value[range.upperBound...].prefix(while: {
+                $0 != "/" && $0 != "?" && $0 != "#"
+            })
+            if authority.contains("@") {
+                return nil
+            }
+        } else {
+            return nil
+        }
+        return value
+    }
+
+    private static func hasValidPercentEscapes(_ value: String) -> Bool {
+        let bytes = Array(value.utf8)
+        var index = 0
+        while index < bytes.count {
+            if bytes[index] == UInt8(ascii: "%") {
+                guard index + 2 < bytes.count,
+                    Self.isHexDigit(bytes[index + 1]),
+                    Self.isHexDigit(bytes[index + 2])
+                else {
+                    return false
+                }
+                index += 3
+            } else {
+                index += 1
+            }
+        }
+        return true
+    }
+
+    private static func isHexDigit(_ byte: UInt8) -> Bool {
+        (byte >= UInt8(ascii: "0") && byte <= UInt8(ascii: "9"))
+            || (byte >= UInt8(ascii: "a") && byte <= UInt8(ascii: "f"))
+            || (byte >= UInt8(ascii: "A") && byte <= UInt8(ascii: "F"))
     }
 
     /// Whether a stored PDF path resolves inside the vault: relative
@@ -608,6 +715,8 @@ public enum RefsCatalog {
                     urls: item.urls,
                     arxivID: item.arxivID,
                     doi: item.doi,
+                    agentName: item.agentName,
+                    agentURL: item.agentURL,
                     isAgentReport: item.isAgentReport,
                     book: item.book
                 )

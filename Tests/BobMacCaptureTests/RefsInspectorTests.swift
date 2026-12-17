@@ -1157,6 +1157,128 @@ final class RefsInspectorLoaderTests: XCTestCase {
         XCTAssertEqual(RefsAction.linkToday.keyEquivalentModifierMask, .command)
     }
 
+    func testActionsMenuPlacesAgentPageAfterSourceURL() throws {
+        let agentURL = URL(string: "https://example.com/agents/final")!
+        let sourceURL = URL(string: "https://example.com/post")!
+        let item = RefItem(
+            id: "ref/chat/paired.md",
+            link: "[[ref/chat/paired]]",
+            rawTitle: "Paired Report",
+            stem: "paired",
+            kind: .chat,
+            state: .reading,
+            isBlocked: false,
+            pdfPath: "lib/chat/paired.pdf",
+            urls: ["https://example.com/post"],
+            agentName: "research.9n.final",
+            agentURL: "https://example.com/agents/final"
+        )
+        XCTAssertEqual(RefsAction.openAgentPage(agentURL).title, "Open Agent Page")
+        let sections = RefsActionsMenu.sections(for: item, audioURL: nil)
+        let middle = try XCTUnwrap(sections.dropFirst().first)
+        let sourceIndex = try XCTUnwrap(middle.firstIndex(of: .openSourceURL(sourceURL)))
+        let agentIndex = try XCTUnwrap(middle.firstIndex(of: .openAgentPage(agentURL)))
+        XCTAssertEqual(agentIndex, sourceIndex + 1)
+    }
+
+    func testActionsMenuOmitsAgentPageWithoutAValidURL() {
+        let nameOnly = RefItem(
+            id: "ref/chat/name_only.md",
+            link: "[[ref/chat/name_only]]",
+            rawTitle: "Name Only",
+            stem: "name_only",
+            kind: .chat,
+            state: .reading,
+            isBlocked: false,
+            pdfPath: "lib/chat/name_only.pdf",
+            agentName: "solo.1"
+        )
+        let nameOnlyActions = RefsActionsMenu.sections(
+            for: nameOnly,
+            audioURL: nil
+        ).dropFirst().first ?? []
+        XCTAssertFalse(nameOnlyActions.contains(where: {
+            if case .openAgentPage = $0 { return true }
+            return false
+        }))
+        let plain = RefItem(
+            id: "ref/papers/plain.md",
+            link: "[[ref/papers/plain]]",
+            rawTitle: "Plain",
+            stem: "plain",
+            kind: .paper,
+            state: .ready,
+            isBlocked: false,
+            pdfPath: "lib/papers/plain.pdf"
+        )
+        let plainActions = RefsActionsMenu.sections(
+            for: plain,
+            audioURL: nil
+        ).dropFirst().first ?? []
+        XCTAssertFalse(plainActions.contains(where: {
+            if case .openAgentPage = $0 { return true }
+            return false
+        }))
+        XCTAssertFalse(plainActions.contains(where: {
+            if case .openSourceURL = $0 { return true }
+            return false
+        }))
+    }
+
+    func testInspectorBylineAndAgentFactUseTheSameName() {
+        let view = RefsInspectorView(
+            content: RefsRowContent(
+                item: nil,
+                title: "Refs",
+                caption: "Library",
+                whyHere: "test",
+                match: nil,
+                section: nil,
+                isNew: false,
+                isMissingPDF: false,
+                isUnavailable: false
+            ),
+            signals: RefsSignals()
+        )
+        let paired = RefItem(
+            id: "ref/chat/paired.md",
+            link: "[[ref/chat/paired]]",
+            rawTitle: "Paired Report",
+            stem: "paired__final",
+            kind: .chat,
+            state: .reading,
+            isBlocked: false,
+            pdfPath: "lib/chat/paired.pdf",
+            parentLabel: "sase",
+            urls: ["https://example.com/post"],
+            agentName: "research.9n.final",
+            agentURL: "https://example.com/agents/final"
+        )
+        let byline = view.bylineText(for: paired)
+        XCTAssertTrue(byline.contains("research.9n.final"))
+        XCTAssertTrue(byline.contains("Agent research.9n.final"))
+        XCTAssertEqual(
+            view.agentAccessibilityLabel(for: paired),
+            "Agent, research.9n.final, https://example.com/agents/final"
+        )
+        let nameOnly = RefItem(
+            id: "ref/chat/name_only.md",
+            link: "[[ref/chat/name_only]]",
+            rawTitle: "Name Only",
+            stem: "name_only",
+            kind: .chat,
+            state: .reading,
+            isBlocked: false,
+            pdfPath: "lib/chat/name_only.pdf",
+            agentName: "solo.1"
+        )
+        XCTAssertTrue(view.bylineText(for: nameOnly).contains("Agent solo.1"))
+        XCTAssertEqual(
+            view.agentAccessibilityLabel(for: nameOnly),
+            "Agent, solo.1"
+        )
+    }
+
     func testCopyActionOpensCardAndCopiesItsSelectedRow() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)

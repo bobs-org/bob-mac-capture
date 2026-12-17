@@ -704,13 +704,16 @@ struct RefsInspectorView: View {
             .accessibilityLabel(bylineText(for: item))
     }
 
-    private func bylineText(for item: RefItem) -> String {
+    func bylineText(for item: RefItem) -> String {
         if item.kind == .chat {
             var parts = ["Agent report"]
             if let parent = item.parentLabel, !parent.isEmpty {
                 parts.append(parent)
             }
             parts.append(contentsOf: reportSuffix(for: item.stem))
+            if let agent = item.agentName, !agent.isEmpty {
+                parts.append("Agent \(agent)")
+            }
             return parts.joined(separator: " · ")
         }
         var parts: [String] = []
@@ -727,6 +730,9 @@ struct RefsInspectorView: View {
             parts.append("arXiv:\(arxiv)")
         } else if let doi = item.doi, !doi.isEmpty {
             parts.append(doi)
+        }
+        if let agent = item.agentName, !agent.isEmpty {
+            parts.append("Agent \(agent)")
         }
         return parts.joined(separator: " · ")
     }
@@ -748,7 +754,7 @@ struct RefsInspectorView: View {
         return ["Researcher draft (\(suffix))"]
     }
 
-    private func sourceHost(for item: RefItem) -> String? {
+    func sourceHost(for item: RefItem) -> String? {
         guard let first = item.urls.first,
             let host = URL(string: first)?.host,
             !host.isEmpty
@@ -777,6 +783,9 @@ struct RefsInspectorView: View {
             factRow(label: "Notes", value: notesText(for: item))
             if item.task != nil {
                 readingTaskRow(for: item)
+            }
+            if item.agentName != nil {
+                agentRow(for: item)
             }
             if let inspector, !inspector.showFailed, inspector.openTaskCount > 0 {
                 factRow(
@@ -843,6 +852,54 @@ struct RefsInspectorView: View {
         }
         let parent = item.parentLabel ?? task.path
         return "\(parent) · \(RefsCaption.stateLabel(item))"
+    }
+
+    /// The synthesis-agent attribution: the stored `agent` name with a
+    /// safe external link when `agent_url` validates. A malformed URL
+    /// degrades to the name alone so the row is never lost.
+    private func agentRow(for item: RefItem) -> some View {
+        GridRow {
+            Text("Agent")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(width: RefsVisualTokens.factLabelWidth, alignment: .trailing)
+                .gridColumnAlignment(.trailing)
+            agentValue(for: item)
+                .gridColumnAlignment(.leading)
+        }
+        .accessibilityLabel(agentAccessibilityLabel(for: item))
+    }
+
+    @ViewBuilder
+    private func agentValue(for item: RefItem) -> some View {
+        if let name = item.agentName, !name.isEmpty,
+            let pageURL = item.agentPageURL
+        {
+            Link(destination: pageURL) {
+                Text(name)
+                    .font(.callout)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            .accessibilityLabel(
+                "Open SASE agent \(name) on \(item.agentHost ?? pageURL.host ?? "agent page")"
+            )
+        } else if let name = item.agentName, !name.isEmpty {
+            Text(name)
+                .font(.callout)
+                .lineLimit(1)
+                .truncationMode(.tail)
+        }
+    }
+
+    func agentAccessibilityLabel(for item: RefItem) -> String {
+        guard let name = item.agentName, !name.isEmpty else {
+            return "Agent"
+        }
+        if let pageURL = item.agentPageURL {
+            return "Agent, \(name), \(pageURL.absoluteString)"
+        }
+        return "Agent, \(name)"
     }
 
     private func addedText(for item: RefItem) -> String {

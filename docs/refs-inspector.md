@@ -102,6 +102,12 @@ notes and intrinsics are ready; a hidden panel hydrates when shown.
   show as bob writes them (`Page 1` stays `Page 1`).
 - Chats name consolidated reports and researcher drafts in the
   byline from the stem (`__final`, `__x`).
+- The byline appends the synthesis agent as `Agent <name>` whenever
+  `bob` reports `agent`, for every kind.
+- The Agent fact shows the same stored `agent` name, linked to the
+  validated `agent_url` when it is a safe absolute HTTP(S) URL; a
+  malformed URL degrades to the name alone and never drops the row.
+  Rows from an older `bob` omit the fact.
 - The Reading task fact names where the reference's task lives: the
   `book` symbol, the real parent route, and the lane label
   (`sase · Next`), or `Archived · done/sase_done` once archived.
@@ -123,7 +129,9 @@ center when the row frame is unknown): Open in Highlights (↵), Close Tab
 Note (⌘↵), Open Reading Task (⌃↵, only when `bob` reports a reading task), Reveal in Finder (⌥↵), Copy… (⌘Y), Rename… (⌘⇧R),
 Link to Today… (⌘N), Mark as Seen or Mark as New (⌥N, Ready and Next
 rows), Open
-Source URL (only with `urls`), Open Narration (only with `audio`, in
+Source URL (only with `urls`), Open Agent Page (only with a valid
+`agent_url`, right after the source URL), Open Narration (only with
+`audio`, in
 the default app), Open in Default App, Refresh Library (⌘R), and Scan
 for New References (⌘S, last; disabled while a scan runs). Copy…,
 Rename…, and Link to Today… open their matching cards. ⌥N flips NEW

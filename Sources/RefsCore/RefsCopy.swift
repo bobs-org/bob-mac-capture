@@ -22,6 +22,8 @@ public enum RefsCopyKey: Equatable, Hashable, Sendable {
     case wikiLink
     case sourceURL
     case markdownLink
+    case agentPage
+    case agentName
     case arxiv
     case doi
     case notePath
@@ -44,6 +46,8 @@ public enum RefsCopyKey: Equatable, Hashable, Sendable {
         case .wikiLink: "W"
         case .sourceURL: "U"
         case .markdownLink, .linkPicker: "L"
+        case .agentPage: "G"
+        case .agentName: "E"
         case .arxiv: "X"
         case .doi: "D"
         case .notePath: "N"
@@ -67,6 +71,8 @@ public enum RefsCopyKey: Equatable, Hashable, Sendable {
         case "w": .wikiLink
         case "u": .sourceURL
         case "l": .markdownLink
+        case "g": .agentPage
+        case "e": .agentName
         case "x": .arxiv
         case "d": .doi
         case "n": .notePath
@@ -335,6 +341,25 @@ public struct RefsCopyCatalog: Equatable, Sendable {
                 ))
             }
         }
+        if let agentURL = item.agentURL, !agentURL.isEmpty, item.agentPageURL != nil {
+            built.append(Self.valueRow(
+                key: .agentPage,
+                group: .sources,
+                label: "Agent page",
+                value: agentURL,
+                confirmationTitle: "Copied Agent Page"
+            ))
+        }
+        if let agentName = item.agentName, !agentName.isEmpty {
+            built.append(Self.valueRow(
+                key: .agentName,
+                group: .sources,
+                label: "Agent name",
+                value: agentName,
+                truncation: .tail,
+                confirmationTitle: "Copied Agent Name"
+            ))
+        }
         if let arxiv = item.arxivID, !arxiv.isEmpty {
             built.append(Self.valueRow(
                 key: .arxiv,
@@ -530,6 +555,10 @@ public struct RefsCopyCatalog: Equatable, Sendable {
         case .sourceURL, .markdownLink:
             return item.urls.first(where: { !$0.isEmpty }) == nil
                 ? "No source URL for this reference" : nil
+        case .agentPage:
+            return item.agentPageURL == nil ? "No agent page for this reference" : nil
+        case .agentName:
+            return item.agentName?.isEmpty != false ? "No agent name for this reference" : nil
         case .arxiv:
             return item.arxivID?.isEmpty != false ? "No arXiv ID for this reference" : nil
         case .doi:

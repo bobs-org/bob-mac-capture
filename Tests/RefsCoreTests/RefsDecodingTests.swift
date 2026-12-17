@@ -235,6 +235,84 @@ final class RefsDecodingTests: XCTestCase {
         XCTAssertEqual(roundTripped, snapshot)
     }
 
+    func testAgentVectorsDecodeWithoutLosingRows() throws {
+        let response = try JSONDecoder().decode(
+            RefsListResponse.self,
+            from: fixtureData("refs-list-agent.json")
+        )
+        XCTAssertEqual(response.schemaVersion, 1)
+        let byPath = Dictionary(uniqueKeysWithValues: response.refs.map { ($0.path, $0) })
+        XCTAssertEqual(byPath.count, 5)
+
+        // Neither field (older bob): both nil.
+        let plain = try XCTUnwrap(byPath["ref/papers/plain_paper.md"])
+        XCTAssertNil(plain.agent)
+        XCTAssertNil(plain.agentURL)
+
+        // Name only: kept verbatim at decode time.
+        let nameOnly = try XCTUnwrap(byPath["ref/chat/name_only_report.md"])
+        XCTAssertEqual(nameOnly.agent, "research.9n.final")
+        XCTAssertNil(nameOnly.agentURL)
+
+        // Valid pair: both kept verbatim at decode time.
+        let paired = try XCTUnwrap(byPath["ref/chat/paired_report.md"])
+        XCTAssertEqual(paired.agent, "research.9n.final")
+        XCTAssertEqual(
+            paired.agentURL,
+            "https://github.com/bobs-org/bob-cli--agents/blob/main/agents/bbugyi200.apollo.research.9n.final/README.md"
+        )
+
+        // Malformed optional URL still decodes the row and keeps the raw value.
+        let bad = try XCTUnwrap(byPath["ref/chat/bad_url_report.md"])
+        XCTAssertEqual(bad.agent, "research.9n.linker")
+        XCTAssertEqual(bad.agentURL, "nota url with spaces")
+
+        // Simultaneous source and agent URLs coexist.
+        let both = try XCTUnwrap(byPath["ref/blogs/both_urls_post.md"])
+        XCTAssertEqual(both.urls, ["https://example.com/post"])
+        XCTAssertEqual(both.agent, "solo.1")
+        XCTAssertEqual(both.agentURL, "https://example.com/agents/solo.1")
+    }
+
+    func testAgentFieldsRoundTripThroughTheSnapshotCache() throws {
+        let response = try JSONDecoder().decode(
+            RefsListResponse.self,
+            from: fixtureData("refs-list-agent.json")
+        )
+        let snapshot = RefsSnapshot(
+            fetchedAt: Date(timeIntervalSince1970: 1_760_000_000),
+            records: response.refs
+        )
+        let data = try RefsStoreCodecs.encoder().encode(snapshot)
+        let roundTripped = try RefsStoreCodecs.decoder().decode(
+            RefsSnapshot.self,
+            from: data
+        )
+        XCTAssertEqual(roundTripped, snapshot)
+        let byPath = Dictionary(
+            uniqueKeysWithValues: roundTripped.records.map { ($0.path, $0) }
+        )
+        XCTAssertEqual(
+            byPath["ref/chat/paired_report.md"]?.agent,
+            "research.9n.final"
+        )
+        XCTAssertEqual(
+            byPath["ref/chat/paired_report.md"]?.agentURL,
+            "https://github.com/bobs-org/bob-cli--agents/blob/main/agents/bbugyi200.apollo.research.9n.final/README.md"
+        )
+    }
+
+    func testRowWithoutAgentKeysDecodesAsNilForOlderBob() throws {
+        let record = try JSONDecoder().decode(
+            RefRecord.self,
+            from: Data("""
+            {"path":"ref/chat/x.md","link":"[[ref/chat/x]]","title":"X"}
+            """.utf8)
+        )
+        XCTAssertNil(record.agent)
+        XCTAssertNil(record.agentURL)
+    }
+
     func decodeGoldenList() throws -> RefsListResponse {
         try JSONDecoder().decode(
             RefsListResponse.self,

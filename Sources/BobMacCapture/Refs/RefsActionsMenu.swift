@@ -18,6 +18,7 @@ public enum RefsAction: Equatable, Sendable {
     case markSeen
     case markNew
     case openSourceURL(URL)
+    case openAgentPage(URL)
     case openNarration(URL)
     case openDefaultApp
     case filterByScope
@@ -50,6 +51,8 @@ public enum RefsAction: Equatable, Sendable {
             return "Mark as New"
         case .openSourceURL:
             return "Open Source URL"
+        case .openAgentPage:
+            return "Open Agent Page"
         case .openNarration:
             return "Open Narration"
         case .openDefaultApp:
@@ -86,7 +89,7 @@ public enum RefsAction: Equatable, Sendable {
             return "m"
         case .linkToday, .markSeen, .markNew:
             return "n"
-        case .openSourceURL, .openNarration, .openDefaultApp:
+        case .openSourceURL, .openAgentPage, .openNarration, .openDefaultApp:
             return ""
         }
     }
@@ -107,7 +110,7 @@ public enum RefsAction: Equatable, Sendable {
             return .command
         case .closeTab, .openTask:
             return .control
-        case .openHighlights, .openSourceURL, .openNarration, .openDefaultApp:
+        case .openHighlights, .openSourceURL, .openAgentPage, .openNarration, .openDefaultApp:
             return []
         }
     }
@@ -126,9 +129,11 @@ public enum RefsActionsMenu {
     /// The menu sections for an item: opens, copies and sources, then
     /// the default-app open, the ⌘P scope filter, refresh, and scan.
     /// "Open Source URL" appears only when `urls` is non-empty; "Open
-    /// Narration" only when `audio` is set and resolves. "Open Reading
-    /// Task" appears only when bob reports a reading task. Scan comes
-    /// last in the closing section, after Refresh Library.
+    /// Agent Page" only when a valid `agent_url` is present, right after
+    /// the source URL; "Open Narration" only when `audio` is set and
+    /// resolves. "Open Reading Task" appears only when bob reports a
+    /// reading task. Scan comes last in the closing section, after
+    /// Refresh Library.
     public static func sections(
         for item: RefItem,
         audioURL: URL?,
@@ -160,6 +165,9 @@ public enum RefsActionsMenu {
         }
         if let source = item.urls.compactMap(URL.init(string:)).first {
             middle.append(.openSourceURL(source))
+        }
+        if let agentPage = item.agentPageURL {
+            middle.append(.openAgentPage(agentPage))
         }
         if let audioURL {
             middle.append(.openNarration(audioURL))
