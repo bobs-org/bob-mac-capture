@@ -6043,6 +6043,13 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
     /// Additive Bob-rendered clipboard payload. A successful preview from
     /// this executable advertises support even when `texts` is empty.
     public let copyText: CaptureCopyText?
+    /// Additive dry-run `past_record` offer for a whole-item `!note:id` close.
+    /// Older Bob omits it; a present but unreadable eligible payload degrades
+    /// to a supported eligible stub so an unguarded close cannot proceed.
+    public let pastRecord: CapturePastRecord?
+    /// Additive per-item Took receipt from `-T/--took`. Older Bob and
+    /// ordinary `!` closes omit it; a skipped receipt omits `row`.
+    public let took: CaptureTookReceipt?
 
     public init(
         ok: Bool,
@@ -6153,7 +6160,9 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         jump: CaptureJump? = nil,
         gapNote: CaptureGapNote? = nil,
         gapNoteFallbackLine: String? = nil,
-        copyText: CaptureCopyText? = nil
+        copyText: CaptureCopyText? = nil,
+        pastRecord: CapturePastRecord? = nil,
+        took: CaptureTookReceipt? = nil
     ) {
         self.ok = ok
         self.dryRun = dryRun
@@ -6264,6 +6273,8 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         self.gapNote = gapNote
         self.gapNoteFallbackLine = gapNoteFallbackLine
         self.copyText = copyText
+        self.pastRecord = pastRecord
+        self.took = took
     }
 
     public init(from decoder: Decoder) throws {
@@ -6554,6 +6565,14 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
                 ?? "◦ Bob offered a Gap Note this Bob Mac Capture build can't read"
         }
         copyText = (try? container.decodeIfPresent(CaptureCopyText.self, forKey: .copyText)) ?? nil
+        if container.contains(.pastRecord), !(try container.decodeNil(forKey: .pastRecord)) {
+            pastRecord =
+                (try? container.decode(CapturePastRecord.self, forKey: .pastRecord))
+                ?? CapturePastRecord(supported: true, eligible: true)
+        } else {
+            pastRecord = nil
+        }
+        took = (try? container.decodeIfPresent(CaptureTookReceipt.self, forKey: .took)) ?? nil
         if container.contains(.openNotes) {
             if try container.decodeNil(forKey: .openNotes) {
                 openNotes = []
@@ -6683,6 +6702,8 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         case gapNote = "gap_note"
         case gapNoteFallbackLine = "gap_note_fallback_line"
         case copyText = "copy_text"
+        case pastRecord = "past_record"
+        case took
     }
 
     private struct CaptureGapNoteFallbackHint: Decodable {

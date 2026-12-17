@@ -109,6 +109,11 @@ if [[ -n "${FAKE_BOB_STDERR:-}" ]]; then
   printf '%s\n' "${FAKE_BOB_STDERR}" >&2
 fi
 
+if [[ "${FAKE_BOB_TOOK_FLAG_UNSUPPORTED:-}" == "1" && " $* " == *" -T "* ]]; then
+  printf "error: unexpected argument '-T' found\n\nUsage: bob capture [OPTIONS] -- <TEXT>\n" >&2
+  exit 2
+fi
+
 if [[ "${FAKE_BOB_REFUSE_OVERRIDE_FLAG_UNSUPPORTED:-}" == "1" && " $* " == *" --refuse-override "* ]]; then
   printf "error: unexpected argument '--refuse-override' found\n\nUsage: bob capture [OPTIONS] -- <TEXT>\n" >&2
   exit 2

@@ -173,6 +173,11 @@ public final class BobProcessClient: @unchecked Sendable {
     /// Copy-text support is learned from a successful capture response and
     /// remains scoped to the executable that returned it.
     private var copyTextCapabilityIdentities: Set<String> = []
+    /// Took (`-T/--took`) support is learned from a decoded
+    /// `past_record.supported == true` response and remains scoped to that
+    /// executable. Older binaries file unknown flags as text, so `-T` is
+    /// never emitted without this proof.
+    private var tookCapabilityIdentities: Set<String> = []
 
     public init(
         executablePath: String,
@@ -259,6 +264,18 @@ public final class BobProcessClient: @unchecked Sendable {
             return nil
         }
         return CaptureRequirementCapabilityProof(executableIdentity: identity)
+    }
+
+    /// A proof that this executable advertised `past_record.supported`.
+    /// Replacing Bob changes the identity and makes this return nil.
+    public var tookCapabilityProof: CaptureTookCapabilityProof? {
+        let identity = identityToken
+        guard stateQueue.sync(execute: {
+            tookCapabilityIdentities.contains(identity)
+        }) else {
+            return nil
+        }
+        return CaptureTookCapabilityProof(executableIdentity: identity)
     }
 
     /// Records that the current executable advertised inbox-route support.
@@ -2093,6 +2110,8 @@ public final class BobProcessClient: @unchecked Sendable {
         inboxRouteCapabilityAdvertised: Bool = false,
         templateOrigin: String? = nil,
         expectPastWindows: String? = nil,
+        tookAnswer: String? = nil,
+        tookCapabilityProof: CaptureTookCapabilityProof? = nil,
         expectClipSHA256: String? = nil,
         mailCloseDigest: String? = nil,
         copyTaskText: Bool = false
@@ -2152,12 +2171,28 @@ public final class BobProcessClient: @unchecked Sendable {
         if inboxRouteAnswers != nil, !inboxCapabilityKnown {
             throw BobClientError.unsupportedOption("--inbox-route")
         }
+        let hasTookCapability = tookCapabilityProofIsCurrent(
+            tookCapabilityProof,
+            identity: requestIdentity
+        )
+        if let tookAnswer {
+            guard !tookAnswer.isEmpty else {
+                throw BobClientError.unsupportedOption(
+                    "-T/--took requires an opaque answer")
+            }
+            guard hasTookCapability else {
+                throw BobClientError.unsupportedOption("-T/--took")
+            }
+        }
         var arguments = ["capture", "--format", "json"]
         if dryRun {
             arguments.append("--dry-run")
         }
         if !readClipboard {
             arguments.append("--no-clip")
+        }
+        if let tookAnswer {
+            arguments += ["-T", tookAnswer]
         }
         if let expectPastWindows, !expectPastWindows.isEmpty {
             arguments += ["--expect-past-windows", expectPastWindows]
@@ -2347,6 +2382,18 @@ public final class BobProcessClient: @unchecked Sendable {
         }
         return stateQueue.sync {
             requirementChoiceCapabilityIdentities.contains(identity)
+        }
+    }
+
+    private func tookCapabilityProofIsCurrent(
+        _ proof: CaptureTookCapabilityProof?,
+        identity: String
+    ) -> Bool {
+        if let proof {
+            return proof.applies(to: identity)
+        }
+        return stateQueue.sync {
+            tookCapabilityIdentities.contains(identity)
         }
     }
 
@@ -2892,8 +2939,20 @@ public final class BobProcessClient: @unchecked Sendable {
                 }
                 return success.copyText?.supported == true
             }()
+            let tookAdvertised: Bool = {
+                guard case .success(let success) = response else {
+                    return false
+                }
+                if success.pastRecord?.supported == true {
+                    return true
+                }
+                return success.normalizedCaptures.contains {
+                    $0.pastRecord?.supported == true
+                }
+            }()
             if requestedIdentity == identityToken,
                 inboxRouteAdvertised || requirementChoiceAdvertised || copyTextAdvertised
+                    || tookAdvertised
             {
                 stateQueue.sync {
                     if inboxRouteAdvertised {
@@ -2904,6 +2963,9 @@ public final class BobProcessClient: @unchecked Sendable {
                     }
                     if copyTextAdvertised {
                         _ = copyTextCapabilityIdentities.insert(requestedIdentity)
+                    }
+                    if tookAdvertised {
+                        _ = tookCapabilityIdentities.insert(requestedIdentity)
                     }
                 }
             }

@@ -1,0 +1,390 @@
+import Foundation
+import XCTest
+
+@testable import CaptureCore
+
+final class CaptureTookTests: XCTestCase {
+    private func fixtureData(_ name: String) throws -> Data {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/\(name)")
+        return try Data(contentsOf: url)
+    }
+
+    private func decodeSuccess(_ name: String) throws -> CaptureCommandSuccess {
+        let response = try JSONDecoder().decode(
+            CaptureCommandResponse.self,
+            from: fixtureData(name)
+        )
+        guard case .success(let success) = response else {
+            throw NSError(domain: "CaptureTookTests", code: 1)
+        }
+        return success
+    }
+
+    private func decodeJSON(_ text: String) throws -> CaptureCommandSuccess {
+        let response = try JSONDecoder().decode(
+            CaptureCommandResponse.self,
+            from: Data(text.utf8)
+        )
+        guard case .success(let success) = response else {
+            throw NSError(domain: "CaptureTookTests", code: 2)
+        }
+        return success
+    }
+
+    private func baseSuccess(
+        kind: String = "task_complete",
+        action: String? = "completed",
+        pastRecord: CapturePastRecord? = nil,
+        pomodoroPast: PomodoroPastSummary? = nil,
+        captures: [CaptureCommandSuccess] = [],
+        took: CaptureTookReceipt? = nil
+    ) -> CaptureCommandSuccess {
+        CaptureCommandSuccess(
+            ok: true,
+            dryRun: true,
+            routed: false,
+            route: "dev",
+            routeLabel: "dev.md",
+            relativeTarget: "dev.md",
+            target: "/tmp/dev.md",
+            text: "!dev:task",
+            taskLine: "- [x] #task Read Claude reset support request ^task",
+            kind: kind,
+            created: "2026-12-16",
+            placement: "updated",
+            pomodoroPast: pomodoroPast,
+            taskComplete: action.map {
+                CaptureTaskComplete(action: $0, text: "Read Claude reset support request")
+            },
+            captures: captures,
+            pastRecord: pastRecord,
+            took: took
+        )
+    }
+
+    private func usableOffer() -> CapturePastRecord {
+        CapturePastRecord(
+            supported: true,
+            eligible: true,
+            defaultChoice: CapturePastRecordDefault(slot: 0, n: 1, answer: "1"),
+            slots: [
+                CapturePastRecordSlot(
+                    key: "now",
+                    kind: "now",
+                    label: "ending now",
+                    edge: "1453",
+                    rounded: 0,
+                    options: [
+                        CapturePastRecordOption(
+                            n: 1,
+                            minutes: 5,
+                            verdict: "ok",
+                            answer: "1",
+                            window: "1450-1455",
+                            manual: "x=1read"
+                        )
+                    ]
+                )
+            ]
+        )
+    }
+
+    private func pastItem(start: String, end: String) -> CaptureCommandSuccess {
+        baseSuccess(
+            kind: "pomodoro_past",
+            action: nil,
+            pomodoroPast: PomodoroPastSummary(
+                window: PomodoroPastWindow(start: start, end: end, minutes: 25)
+            )
+        )
+    }
+
+    func testCleanOfferFixtureDecodesAndSelectsTheCompletedItem() throws {
+        let success = try decodeSuccess("took-offer-clean.json")
+        XCTAssertEqual(success.kind, "task_complete")
+        XCTAssertEqual(success.taskComplete?.action, "completed")
+        let offer = try XCTUnwrap(success.pastRecord)
+        XCTAssertTrue(offer.supported)
+        XCTAssertTrue(offer.eligible)
+        XCTAssertEqual(offer.defaultChoice?.answer, "1")
+        XCTAssertEqual(offer.clock, "on")
+        guard case .eligible(let binding) = CaptureTookOffer.availability(in: success) else {
+            return XCTFail("clean offer should be eligible")
+        }
+        XCTAssertEqual(binding.itemIndex, 0)
+        XCTAssertEqual(binding.offer.defaultChoice?.n, 1)
+        let roundTrip = try JSONDecoder().decode(
+            CapturePastRecord.self,
+            from: JSONEncoder().encode(offer)
+        )
+        XCTAssertEqual(roundTrip.supported, offer.supported)
+        XCTAssertEqual(roundTrip.eligible, offer.eligible)
+        XCTAssertEqual(roundTrip.defaultChoice, offer.defaultChoice)
+    }
+
+    func testOffClockFixtureKeepsClockOptionalHueAndNeighbours() throws {
+        let success = try decodeSuccess("took-offer-off-clock.json")
+        let offer = try XCTUnwrap(success.pastRecord)
+        XCTAssertEqual(offer.clock, "off")
+        _ = offer.hue
+        _ = offer.ribbon?.before
+        _ = offer.source?.name
+        guard case .eligible = CaptureTookOffer.availability(in: success) else {
+            return XCTFail("off-clock offer should stay eligible")
+        }
+    }
+
+    func testAnnotatedGapFixtureKeepsTheGapNote() throws {
+        let success = try decodeSuccess("took-offer-annotated-gap.json")
+        let offer = try XCTUnwrap(success.pastRecord)
+        let annotated = try XCTUnwrap(offer.slots?.first { $0.gap?.note != nil })
+        XCTAssertFalse(annotated.gap?.note?.isEmpty ?? true)
+        guard case .eligible = CaptureTookOffer.availability(in: success) else {
+            return XCTFail("annotated gap offer should stay eligible")
+        }
+    }
+
+    func testTrimFixtureKeepsTrimCostOnTheOption() throws {
+        let success = try decodeSuccess("took-offer-trim.json")
+        let offer = try XCTUnwrap(success.pastRecord)
+        let trimmed = offer.slots?.flatMap(\.options).first { $0.verdict == "trim" }
+        XCTAssertEqual(trimmed?.verdict, "trim")
+        XCTAssertFalse(trimmed?.trim?.name.isEmpty ?? true)
+        XCTAssertGreaterThan(trimmed?.trim?.minutes ?? 0, 0)
+        XCTAssertNotNil(trimmed?.answer)
+        XCTAssertNotNil(trimmed?.window)
+    }
+
+    func testRefusalFixtureOmitsAnswerAndWindow() throws {
+        let success = try decodeSuccess("took-offer-refusal.json")
+        let offer = try XCTUnwrap(success.pastRecord)
+        let refused = try XCTUnwrap(
+            offer.slots?.flatMap(\.options).first { $0.verdict == "refuse" })
+        XCTAssertNil(refused.answer)
+        XCTAssertNil(refused.window)
+        XCTAssertNil(refused.manual)
+        _ = refused.code
+        _ = refused.message
+    }
+
+    func testRunningSessionLeavesTheNormalPath() throws {
+        let success = try decodeSuccess("took-offer-running-session.json")
+        let offer = try XCTUnwrap(success.pastRecord)
+        XCTAssertTrue(offer.supported)
+        XCTAssertFalse(offer.eligible)
+        XCTAssertEqual(offer.reason, "running_session")
+        XCTAssertNil(offer.slots)
+        XCTAssertEqual(CaptureTookOffer.availability(in: success), .none)
+    }
+
+    func testMixedBatchSelectsTheSingleCompletedItem() throws {
+        let success = try decodeSuccess("took-offer-mixed-batch.json")
+        XCTAssertGreaterThan(success.normalizedCaptures.count, 1)
+        let completed = success.normalizedCaptures.filter {
+            $0.taskComplete?.action == "completed"
+        }
+        XCTAssertEqual(completed.count, 1)
+        guard case .eligible(let binding) = CaptureTookOffer.availability(in: success) else {
+            return XCTFail("mixed batch should select the completed close")
+        }
+        XCTAssertEqual(
+            success.normalizedCaptures[binding.itemIndex].taskComplete?.action,
+            "completed"
+        )
+    }
+
+    func testRecordedReceiptFixtureDecodesWindowAndOmitsNothingRequired() throws {
+        let success = try decodeSuccess("took-receipt-recorded.json")
+        let took = try XCTUnwrap(success.took)
+        XCTAssertEqual(took.answer, "1")
+        XCTAssertEqual(took.outcome, "recorded")
+        XCTAssertEqual(took.row?.window, "1450-1455")
+        XCTAssertEqual(took.row?.minutes, 5)
+        XCTAssertEqual(took.row?.clock, "on")
+        let roundTrip = try JSONDecoder().decode(
+            CaptureTookReceipt.self,
+            from: JSONEncoder().encode(took)
+        )
+        XCTAssertEqual(roundTrip.row?.window, took.row?.window)
+    }
+
+    func testZeroReceiptOmitsTheRow() throws {
+        let success = try decodeSuccess("took-receipt-zero.json")
+        let took = try XCTUnwrap(success.took)
+        XCTAssertEqual(took.answer, "0")
+        XCTAssertEqual(took.outcome, "skipped")
+        XCTAssertEqual(took.disposition, "consumed")
+        XCTAssertNil(took.row)
+        _ = took.source.name
+    }
+
+    func testAbsentOfferLeavesTheNormalPath() {
+        let success = baseSuccess(pastRecord: nil)
+        XCTAssertEqual(CaptureTookOffer.availability(in: success), .none)
+    }
+
+    func testAlreadyDoneLedgerPathIsIgnored() {
+        let success = baseSuccess(action: "already_done", pastRecord: usableOffer())
+        XCTAssertEqual(CaptureTookOffer.availability(in: success), .none)
+    }
+
+    func testNestedRelationCloseIsIgnored() {
+        let nested = baseSuccess(pastRecord: usableOffer())
+        let wrapper = CaptureCommandSuccess(
+            ok: true,
+            dryRun: true,
+            routed: false,
+            route: "dev",
+            routeLabel: "dev.md",
+            relativeTarget: "dev.md",
+            target: "/tmp/dev.md",
+            text: "batch",
+            taskLine: "- [ ] Task",
+            kind: "task",
+            created: "2026-12-16",
+            placement: "updated",
+            relationCompletes: [
+                CaptureRelationComplete(
+                    taskComplete: nested.taskComplete
+                )
+            ]
+        )
+        XCTAssertEqual(CaptureTookOffer.availability(in: wrapper), .none)
+    }
+
+    func testTwoCompletedClosesAreNotSelected() {
+        let item = baseSuccess(pastRecord: usableOffer())
+        let batch = baseSuccess(
+            kind: "batch",
+            action: "completed",
+            pastRecord: usableOffer(),
+            captures: [item, item]
+        )
+        XCTAssertEqual(CaptureTookOffer.availability(in: batch), .none)
+    }
+
+    func testUnrelatedItemsAreAllowedBesideOneClose() {
+        let past = pastItem(start: "0830", end: "0855")
+        let close = baseSuccess(pastRecord: usableOffer())
+        let batch = baseSuccess(
+            kind: "batch",
+            action: nil,
+            captures: [past, close]
+        )
+        guard case .eligible(let binding) = CaptureTookOffer.availability(in: batch) else {
+            return XCTFail("unrelated past item should not block Took")
+        }
+        XCTAssertEqual(binding.itemIndex, 1)
+    }
+
+    func testAdvertisedEligiblePayloadWithoutSlotsIsUnusable() throws {
+        let success = try decodeJSON(
+            """
+            {"ok":true,"dry_run":true,"routed":false,"route_label":"","relative_target":"dev.md",\
+            "target":"/tmp/dev.md","text":"!dev:task","task_line":"- [x] Task","kind":"task_complete",\
+            "created":"2026-12-16","placement":"updated","task_complete":{"action":"completed"},\
+            "past_record":{"supported":true,"eligible":true}}
+            """
+        )
+        XCTAssertEqual(
+            CaptureTookOffer.availability(in: success),
+            .unusable(message: CaptureTookOffer.unusableRefreshMessage)
+        )
+    }
+
+    func testMalformedEligibleObjectNeverAuthorizesAnUnguardedClose() throws {
+        let success = try decodeJSON(
+            """
+            {"ok":true,"dry_run":true,"routed":false,"route_label":"","relative_target":"dev.md",\
+            "target":"/tmp/dev.md","text":"!dev:task","task_line":"- [x] Task","kind":"task_complete",\
+            "created":"2026-12-16","placement":"updated","task_complete":{"action":"completed"},\
+            "past_record":{"supported":true,"eligible":true,"slots":"bogus"}}
+            """
+        )
+        XCTAssertEqual(
+            CaptureTookOffer.availability(in: success),
+            .unusable(message: CaptureTookOffer.unusableRefreshMessage)
+        )
+    }
+
+    func testUnknownVerdictCannotSubmit() {
+        let offer = CapturePastRecord(
+            supported: true,
+            eligible: true,
+            defaultChoice: CapturePastRecordDefault(slot: 0, n: 1, answer: "1"),
+            slots: [
+                CapturePastRecordSlot(
+                    key: "now",
+                    kind: "now",
+                    label: "ending now",
+                    edge: "1453",
+                    rounded: 0,
+                    options: [
+                        CapturePastRecordOption(n: 1, minutes: 5, verdict: "maybe", answer: "1")
+                    ]
+                )
+            ]
+        )
+        XCTAssertFalse(CaptureTookOffer.isUsable(offer))
+    }
+
+    func testWindowBuilderMixedOrdersZeroAndIncomplete() {
+        let past = pastItem(start: "0830", end: "0855")
+        let close = baseSuccess(pastRecord: usableOffer())
+        let pastThenClose = CaptureTookWindows.expectedPastWindows(
+            captures: [past, close],
+            tookItemIndex: 1,
+            tookWindow: "1450-1455"
+        )
+        XCTAssertTrue(pastThenClose.isComplete)
+        XCTAssertEqual(pastThenClose.expectPastWindows, "0830-0855,1450-1455")
+
+        let closeThenPast = CaptureTookWindows.expectedPastWindows(
+            captures: [close, past],
+            tookItemIndex: 0,
+            tookWindow: "1450-1455"
+        )
+        XCTAssertTrue(closeThenPast.isComplete)
+        XCTAssertEqual(closeThenPast.expectPastWindows, "1450-1455,0830-0855")
+
+        let zero = CaptureTookWindows.expectedPastWindows(
+            captures: [past, close],
+            tookItemIndex: 1,
+            tookWindow: nil
+        )
+        XCTAssertTrue(zero.isComplete)
+        XCTAssertEqual(zero.expectPastWindows, "0830-0855")
+
+        let zeroOnly = CaptureTookWindows.expectedPastWindows(
+            captures: [close],
+            tookItemIndex: 0,
+            tookWindow: nil
+        )
+        XCTAssertTrue(zeroOnly.isComplete)
+        XCTAssertNil(zeroOnly.expectPastWindows)
+
+        let incompletePast = CaptureTookWindows.expectedPastWindows(
+            captures: [baseSuccess(kind: "pomodoro_past", action: nil), close],
+            tookItemIndex: 1,
+            tookWindow: "1450-1455"
+        )
+        XCTAssertFalse(incompletePast.isComplete)
+
+        let emptyTookWindow = CaptureTookWindows.expectedPastWindows(
+            captures: [close],
+            tookItemIndex: 0,
+            tookWindow: "  "
+        )
+        XCTAssertFalse(emptyTookWindow.isComplete)
+
+        let outOfRange = CaptureTookWindows.expectedPastWindows(
+            captures: [close],
+            tookItemIndex: 4,
+            tookWindow: "1450-1455"
+        )
+        XCTAssertFalse(outOfRange.isComplete)
+    }
+}

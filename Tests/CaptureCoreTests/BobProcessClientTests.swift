@@ -3251,6 +3251,194 @@ final class BobProcessClientTests: XCTestCase {
         XCTAssertTrue(record.contains("argv=capture --format json --copy-text -- Task"))
     }
 
+    func testTookAnswerRequiresCurrentProofAndKeepsLegacyArgvStable() async throws {
+        let recordURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let client = BobProcessClient(
+            executablePath: try fakeBobPath(),
+            environment: [
+                "HOME": "/tmp",
+                "PATH": "/usr/bin:/bin",
+                "FAKE_BOB_RECORD_PATH": recordURL.path,
+                "FAKE_BOB_STDOUT": tookCapabilityResponse(),
+            ]
+        )
+
+        do {
+            _ = try await client.capture(
+                "!dev:task",
+                dryRun: false,
+                readClipboard: false,
+                tookAnswer: "1"
+            )
+            XCTFail("A Took answer needs a current Bob capability proof")
+        } catch BobClientError.unsupportedOption(let option) {
+            XCTAssertEqual(option, "-T/--took")
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: recordURL.path))
+
+        _ = try await client.captureLivePreview("!dev:task", priorityRollSeed: "seed")
+        let proof = try XCTUnwrap(client.tookCapabilityProof)
+
+        _ = try await client.capture(
+            "!dev:task",
+            dryRun: false,
+            readClipboard: false,
+            expectPastWindows: "1450-1455",
+            tookAnswer: "1",
+            tookCapabilityProof: proof
+        )
+        _ = try await client.capture(
+            "x=fix !dev:task",
+            dryRun: false,
+            readClipboard: false,
+            expectPastWindows: "0830-0855,1450-1455",
+            tookAnswer: "1",
+            tookCapabilityProof: proof
+        )
+        _ = try await client.capture(
+            "!dev:task x=fix",
+            dryRun: false,
+            readClipboard: false,
+            expectPastWindows: "1450-1455,0830-0855",
+            tookAnswer: "1",
+            tookCapabilityProof: proof
+        )
+        _ = try await client.capture(
+            "!dev:task",
+            dryRun: true,
+            readClipboard: false,
+            tookAnswer: "3!",
+            tookCapabilityProof: proof
+        )
+        _ = try await client.capture(
+            "!dev:task",
+            dryRun: false,
+            readClipboard: false,
+            tookAnswer: "0",
+            tookCapabilityProof: proof
+        )
+        _ = try await client.capture(
+            "x=2~1!",
+            dryRun: false,
+            readClipboard: false,
+            expectPastWindows: "0830-0840,0840-0855"
+        )
+        _ = try await client.captureLivePreview("buy milk", priorityRollSeed: "seed")
+
+        let record = try String(contentsOf: recordURL)
+        XCTAssertTrue(
+            record.contains(
+                "argv=capture --dry-run --no-clip --format json -- !dev:task"),
+            record)
+        XCTAssertTrue(
+            record.contains(
+                "argv=capture --format json --no-clip -T 1 --expect-past-windows 1450-1455 -- !dev:task"
+            ),
+            record)
+        XCTAssertTrue(
+            record.contains(
+                "argv=capture --format json --no-clip -T 1 --expect-past-windows "
+                    + "0830-0855,1450-1455 -- x=fix !dev:task"
+            ),
+            record)
+        XCTAssertTrue(
+            record.contains(
+                "argv=capture --format json --no-clip -T 1 --expect-past-windows "
+                    + "1450-1455,0830-0855 -- !dev:task x=fix"
+            ),
+            record)
+        XCTAssertTrue(
+            record.contains(
+                "argv=capture --format json --dry-run --no-clip -T 3! -- !dev:task"),
+            record)
+        XCTAssertTrue(
+            record.contains(
+                "argv=capture --format json --no-clip -T 0 -- !dev:task"),
+            record)
+        XCTAssertTrue(
+            record.contains(
+                "argv=capture --format json --no-clip --expect-past-windows 0830-0840,0840-0855 -- x=2~1!"
+            ),
+            record)
+        XCTAssertTrue(
+            record.contains("argv=capture --dry-run --no-clip --format json -- buy milk"),
+            record)
+        XCTAssertFalse(record.contains("-T buy milk"), record)
+    }
+
+    func testTookProofExpiresWithReplacedBinaryAndNeverRetriesWithoutTook() async throws {
+        let staleRecord = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let client = BobProcessClient(
+            executablePath: try fakeBobPath(),
+            environment: [
+                "HOME": "/tmp",
+                "PATH": "/usr/bin:/bin",
+                "FAKE_BOB_RECORD_PATH": staleRecord.path,
+                "FAKE_BOB_STDOUT": tookCapabilityResponse(),
+            ]
+        )
+        var identity = "bob-first"
+        client.identityTokenProvider = { identity }
+        _ = try await client.captureLivePreview("!dev:task", priorityRollSeed: "seed")
+        let proof = try XCTUnwrap(client.tookCapabilityProof)
+
+        identity = "bob-replaced"
+        do {
+            _ = try await client.capture(
+                "!dev:task",
+                readClipboard: false,
+                tookAnswer: "1",
+                tookCapabilityProof: proof
+            )
+            XCTFail("A proof from a replaced Bob executable must expire")
+        } catch BobClientError.unsupportedOption(let option) {
+            XCTAssertEqual(option, "-T/--took")
+        }
+        XCTAssertEqual(
+            try String(contentsOf: staleRecord).components(separatedBy: "argv=capture").count - 1,
+            1)
+
+        let retryRecord = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let retryClient = BobProcessClient(
+            executablePath: try fakeBobPath(),
+            environment: [
+                "HOME": "/tmp",
+                "PATH": "/usr/bin:/bin",
+                "FAKE_BOB_RECORD_PATH": retryRecord.path,
+                "FAKE_BOB_STDOUT": tookCapabilityResponse(),
+                "FAKE_BOB_TOOK_FLAG_UNSUPPORTED": "1",
+            ]
+        )
+        _ = try await retryClient.captureLivePreview("!dev:task", priorityRollSeed: "seed")
+        let retryProof = try XCTUnwrap(retryClient.tookCapabilityProof)
+        do {
+            _ = try await retryClient.capture(
+                "!dev:task",
+                readClipboard: false,
+                tookAnswer: "1",
+                tookCapabilityProof: retryProof
+            )
+            XCTFail("Unexpected -T must not be retried without Took")
+        } catch BobClientError.processFailed(_, let exitStatus, _) {
+            XCTAssertEqual(exitStatus, 2)
+        } catch BobClientError.emptyStdout(_, let exitStatus, _) {
+            XCTAssertEqual(exitStatus, 2)
+        }
+        XCTAssertEqual(
+            try String(contentsOf: retryRecord).components(separatedBy: "argv=capture").count - 1,
+            2)
+        XCTAssertEqual(
+            try String(contentsOf: retryRecord).components(separatedBy: " -T 1 ").count - 1,
+            1)
+    }
+
+    private func tookCapabilityResponse() -> String {
+        #"{"ok":true,"dry_run":true,"routed":false,"route_label":"","relative_target":"dev.md","target":"/tmp/dev.md","text":"!dev:task","task_line":"- [ ] Task","kind":"task_complete","created":"2026-12-16","placement":"updated","task_complete":{"action":"completed"},"past_record":{"supported":true,"eligible":true,"default":{"slot":0,"n":1,"answer":"1"},"slots":[{"key":"now","kind":"now","label":"ending now","edge":"1453","rounded":0,"options":[{"n":1,"minutes":5,"verdict":"ok","answer":"1","window":"1450-1455"}]}]}}"#
+    }
+
     private func fakeBobPath() throws -> String {
         let source = URL(fileURLWithPath: #filePath)
         let packageRoot = source
