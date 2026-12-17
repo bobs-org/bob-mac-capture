@@ -331,6 +331,50 @@ final class CaptureTookTests: XCTestCase {
         XCTAssertFalse(CaptureTookOffer.isUsable(offer))
     }
 
+    func testRawReceiptMustMatchThePreviewedItemAndOpaqueAnswer() throws {
+        let receipt = try decodeSuccess("took-receipt-recorded.json")
+        let batch = baseSuccess(
+            kind: "batch", action: nil,
+            captures: [pastItem(start: "0830", end: "0855"), receipt]
+        )
+        XCTAssertEqual(
+            CaptureTookSubmission.acceptRawReceipt(answer: "1", success: batch, itemIndex: 1),
+            .accepted(CaptureTookAcceptedAnswer(answer: "1", window: "1450-1455", isRaw: true))
+        )
+        for (index, token) in [(0, "1"), (1, "2"), (2, "1")] {
+            guard
+                case .refused = CaptureTookSubmission.acceptRawReceipt(
+                    answer: token, success: batch, itemIndex: index)
+            else { return XCTFail("Accepted a receipt for a different answer or item") }
+        }
+        let zero = try decodeSuccess("took-receipt-zero.json")
+        XCTAssertEqual(
+            CaptureTookSubmission.acceptRawReceipt(answer: "0", success: zero),
+            .accepted(
+                CaptureTookAcceptedAnswer(answer: "0", window: nil, isSkip: true, isRaw: true))
+        )
+    }
+
+    func testSubmissionWindowsPreservePositionsAndRejectIncompleteItems() throws {
+        let past = pastItem(start: "0830", end: "0855")
+        let close = baseSuccess(pastRecord: usableOffer())
+        let missing = baseSuccess(kind: "pomodoro_past", action: nil)
+        XCTAssertNil(CaptureTookSubmission.pastWindows(in: [missing, close]))
+        let windows = try XCTUnwrap(CaptureTookSubmission.pastWindows(in: [past, close]))
+        XCTAssertNotEqual(windows, CaptureTookSubmission.pastWindows(in: [close, past]))
+        let staged = CaptureTookSubmitContext(
+            binding: CaptureTookOfferBinding(itemIndex: 1, offer: usableOffer()),
+            draft: "x=fix\n!dev:task", clientIdentity: "bob", proofIdentity: "bob",
+            vaultDirectoryIdentity: "/vault", generation: 1, seed: "seed", pastWindows: windows
+        )
+        XCTAssertFalse(staged.guardWindows().isComplete)
+        let answer = CaptureTookAcceptedAnswer(answer: "1", window: "1450-1455")
+        XCTAssertEqual(
+            staged.accepting(answer).guardWindows().expectPastWindows, "0830-0855,1450-1455")
+        let skip = CaptureTookAcceptedAnswer(answer: "0", window: nil, isSkip: true)
+        XCTAssertEqual(staged.accepting(skip).guardWindows().expectPastWindows, "0830-0855")
+    }
+
     func testWindowBuilderMixedOrdersZeroAndIncomplete() {
         let past = pastItem(start: "0830", end: "0855")
         let close = baseSuccess(pastRecord: usableOffer())

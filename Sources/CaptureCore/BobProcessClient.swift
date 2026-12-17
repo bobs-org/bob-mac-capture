@@ -2363,7 +2363,7 @@ public final class BobProcessClient: @unchecked Sendable {
             arguments: arguments,
             environmentOverrides: environmentOverrides,
             lane: lane,
-            allowsGuardFallback: sendRefuseOverride || requireInboxGuard
+            allowsGuardFallback: tookAnswer == nil && (sendRefuseOverride || requireInboxGuard)
         )
     }
 

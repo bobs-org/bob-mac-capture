@@ -44,6 +44,7 @@ public struct CaptureTookSubmitContext: Equatable, Sendable {
     public let seed: String
     public let requestID: String?
     public let pastWindows: [CaptureTookPastWindow]
+    public let moveInSelection: String?
     public let accepted: CaptureTookAcceptedAnswer?
 
     public init(
@@ -56,6 +57,7 @@ public struct CaptureTookSubmitContext: Equatable, Sendable {
         seed: String,
         requestID: String? = nil,
         pastWindows: [CaptureTookPastWindow] = [],
+        moveInSelection: String? = nil,
         accepted: CaptureTookAcceptedAnswer? = nil
     ) {
         self.binding = binding
@@ -67,6 +69,7 @@ public struct CaptureTookSubmitContext: Equatable, Sendable {
         self.seed = seed
         self.requestID = requestID
         self.pastWindows = pastWindows
+        self.moveInSelection = moveInSelection
         self.accepted = accepted
     }
 
@@ -83,7 +86,7 @@ public struct CaptureTookSubmitContext: Equatable, Sendable {
             && self.generation == generation
     }
 
-    public func accepting(_ answer: CaptureTookAcceptedAnswer) -> CaptureTookSubmitContext {
+    public func accepting(_ answer: CaptureTookAcceptedAnswer?) -> CaptureTookSubmitContext {
         CaptureTookSubmitContext(
             binding: binding,
             draft: draft,
@@ -94,6 +97,7 @@ public struct CaptureTookSubmitContext: Equatable, Sendable {
             seed: seed,
             requestID: requestID,
             pastWindows: pastWindows,
+            moveInSelection: moveInSelection,
             accepted: answer
         )
     }
@@ -141,6 +145,16 @@ public enum CaptureTookSubmission {
     public static let notApplicableMessage =
         "Bob no longer takes a duration for this close. Review the preview."
 
+    public static func requiresReview(_ code: String) -> Bool {
+        switch code {
+        case "pomodoro_past_windows_changed", notApplicableCode,
+            "took_ambiguous", "took_needs_close":
+            return true
+        default:
+            return false
+        }
+    }
+
     public static let staleMessage =
         "The Took answer is stale. Review the preview."
 
@@ -164,7 +178,7 @@ public enum CaptureTookSubmission {
             guard !trimmed.isEmpty else {
                 return .refused(message: "Type a duration answer first.")
             }
-            return .needsRawValidation(answer: trimmed)
+            return .needsRawValidation(answer: raw)
         case .accept(let answer, let window):
             return acceptDirect(answer: answer, window: window, offer: offer)
         }
@@ -207,20 +221,25 @@ public enum CaptureTookSubmission {
     /// teaching error with the text retained.
     public static func acceptRawReceipt(
         answer: String,
-        success: CaptureCommandSuccess
+        success: CaptureCommandSuccess,
+        itemIndex: Int = 0
     ) -> CaptureTookAcceptResult {
-        guard let took = success.took, took.answer == answer else {
+        let items = success.normalizedCaptures
+        guard items.indices.contains(itemIndex),
+            items[itemIndex].taskComplete?.action == "completed",
+            let took = items[itemIndex].took, took.answer == answer
+        else {
             return .refused(message: "Bob did not confirm that duration. Edit the answer.")
         }
         switch took.outcome {
-        case "recorded":
+        case "recorded" where answer != "0":
             guard let window = took.row?.window, !window.isEmpty else {
                 return .refused(
                     message: "Bob confirmed the duration without a window. Review the preview.")
             }
             return .accepted(
                 CaptureTookAcceptedAnswer(answer: answer, window: window, isRaw: true))
-        case "skipped":
+        case "skipped" where answer == "0" && took.row == nil:
             return .accepted(
                 CaptureTookAcceptedAnswer(answer: answer, window: nil, isSkip: true, isRaw: true))
         default:
@@ -231,28 +250,16 @@ public enum CaptureTookSubmission {
     /// Collect `pomodoro_past` windows in normalized order for a snapshot.
     public static func pastWindows(
         in captures: [CaptureCommandSuccess]
-    ) -> [CaptureTookPastWindow] {
+    ) -> [CaptureTookPastWindow]? {
         var windows: [CaptureTookPastWindow] = []
-        for (index, capture) in captures.enumerated() {
-            guard capture.kind == "pomodoro_past",
-                let window = capture.pomodoroPast?.window,
-                !window.start.isEmpty,
-                !window.end.isEmpty
-            else {
-                continue
-            }
+        for (index, capture) in captures.enumerated() where capture.kind == "pomodoro_past" {
+            guard let window = capture.pomodoroPast?.window,
+                !window.start.isEmpty, !window.end.isEmpty
+            else { return nil }
             windows.append(
                 CaptureTookPastWindow(
                     itemIndex: index, window: "\(window.start)-\(window.end)"))
         }
         return windows
-    }
-
-    /// Reject drift between the previewed `x=` windows and a later dry run.
-    public static func pastWindowsMatch(
-        _ left: [CaptureTookPastWindow],
-        _ right: [CaptureTookPastWindow]
-    ) -> Bool {
-        left.map(\.window) == right.map(\.window)
     }
 }

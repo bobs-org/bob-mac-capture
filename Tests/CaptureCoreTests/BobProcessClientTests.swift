@@ -3435,6 +3435,33 @@ final class BobProcessClientTests: XCTestCase {
             1)
     }
 
+    func testGuardedTookDoesNotRetryAfterUnknownOverrideFlag() async throws {
+        let record = FileManager.default.temporaryDirectory.appendingPathComponent(
+            UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: record) }
+        let client = BobProcessClient(
+            executablePath: try fakeBobPath(),
+            environment: [
+                "HOME": "/tmp", "PATH": "/usr/bin:/bin",
+                "FAKE_BOB_RECORD_PATH": record.path,
+                "FAKE_BOB_STDOUT": tookCapabilityResponse(),
+                "FAKE_BOB_REFUSE_OVERRIDE_FLAG_UNSUPPORTED": "1",
+            ]
+        )
+        _ = try await client.captureLivePreview("!dev:task", priorityRollSeed: "seed")
+        let proof = try XCTUnwrap(client.tookCapabilityProof)
+        do {
+            _ = try await client.capture(
+                "!dev:task", refuseOverride: true, tookAnswer: "0", tookCapabilityProof: proof)
+            XCTFail("A refused guarded write must return to review")
+        } catch BobClientError.processFailed(_, let status, _) {
+            XCTAssertEqual(status, 2)
+        }
+        let log = try String(contentsOf: record, encoding: .utf8)
+        XCTAssertEqual(log.components(separatedBy: "argv=capture ").count - 1, 2, log)
+        XCTAssertEqual(log.components(separatedBy: " -T 0 ").count - 1, 1, log)
+    }
+
     private func tookCapabilityResponse() -> String {
         #"{"ok":true,"dry_run":true,"routed":false,"route_label":"","relative_target":"dev.md","target":"/tmp/dev.md","text":"!dev:task","task_line":"- [ ] Task","kind":"task_complete","created":"2026-12-16","placement":"updated","task_complete":{"action":"completed"},"past_record":{"supported":true,"eligible":true,"default":{"slot":0,"n":1,"answer":"1"},"slots":[{"key":"now","kind":"now","label":"ending now","edge":"1453","rounded":0,"options":[{"n":1,"minutes":5,"verdict":"ok","answer":"1","window":"1450-1455"}]}]}}"#
     }
