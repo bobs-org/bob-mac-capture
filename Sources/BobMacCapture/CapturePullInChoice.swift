@@ -661,6 +661,9 @@ struct CapturePullInChoiceState: Equatable {
     var savedPriorRequirementChoice: CaptureRequirementStagedVerdict? = nil
     var consequenceMessage: String?
     var verdictRefusalMessage: String?
+    /// Accepted Took answer carried past the successor choice. Revalidated at
+    /// commit; stale answers return to review instead of a plain write.
+    var took: CaptureTookSubmitContext? = nil
 
     init(
         moveInSelection: String? = nil,

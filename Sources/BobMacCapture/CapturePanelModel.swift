@@ -719,6 +719,17 @@ private struct CapturePullInPreviewSnapshot {
     let offers: [TaskCompleteUnblocked]
     let stillBlocked: [TaskCompleteStillBlocked]
     let hasOverride: Bool
+    /// Validated Took offer bound to this exact preview, plus the ordered
+    /// `pomodoro_past` windows for the final `--expect-past-windows` guard.
+    /// A held preview can stay visible during refresh but this binding alone
+    /// never authorizes a write: every consumer revalidates the accepted
+    /// answer against current draft, identity, vault, generation and proof.
+    var tookBinding: CaptureTookOfferBinding? = nil
+    var tookPastWindows: [CaptureTookPastWindow] = []
+    /// Set when Bob advertised an eligible payload that cannot authorize a
+    /// close. Fail safely with this refresh message instead of submitting.
+    var tookUnusableMessage: String? = nil
+    let vaultDirectoryIdentity: String
     var moveChoice: CaptureMoveChoice? = nil
     /// Bob's `clip_sha256` for this preview: the digest of the clipboard
     /// values the user saw. Nil when the preview did not read the clipboard
@@ -749,6 +760,10 @@ private struct CaptureInboxRouteSubmitContext {
     let vaultDirectoryIdentity: String
     var moveInSelection: String? = nil
     var moveInCapabilityAdvertised = false
+    /// Accepted Took answer bound to the preview that produced this context.
+    /// Revalidated at confirmation and dispatch; stale answers return to
+    /// review instead of falling through to a plain write.
+    var took: CaptureTookSubmitContext? = nil
 }
 
 private struct PendingRefParentOffer: Equatable {
@@ -775,6 +790,9 @@ private struct CaptureMailCloseSubmitContext {
     var openAfterCapture: Bool
     var copyTaskText: Bool = false
     let seed: String
+    /// Accepted Took answer preserved across the mail confirmation refusal
+    /// path, revalidated before the resumed dispatch.
+    var took: CaptureTookSubmitContext? = nil
 }
 
 private struct PendingExplicitSubmitIntent: Equatable {
@@ -1410,6 +1428,7 @@ final class CapturePanelModel: ObservableObject {
             captureGrammarWarning = nil
             cancelSimilarTasks(clear: true)
             previewPullInSnapshot = nil
+            invalidateTookStaging()
             resetMoveChoice()
             resetMailClose()
             inboxRouteChoice = nil
@@ -1771,6 +1790,16 @@ final class CapturePanelModel: ObservableObject {
     private var programmaticSelectionOffsetToIgnore: Int?
     private var priorityRollSeed: String?
     private var previewPullInSnapshot: CapturePullInPreviewSnapshot?
+    /// Staged Took answer bound to the current preview. Set by the Took card
+    /// (begin/accept) before submit; consumed into the submit chain by
+    /// `continueSubmit` and cleared by any invalidation: draft or client or
+    /// vault replacement, a superseding preview, generation changes,
+    /// hide/reset and cancellation.
+    private var tookSubmitContext: CaptureTookSubmitContext?
+    /// Inline teaching error for a failed raw Took validation. The draft
+    /// stays editable; no write is attempted.
+    var tookValidationMessage: String? = nil
+    private var tookRawValidationID: UUID? = nil
     private var inboxRouteChoiceContext: CaptureInboxRouteSubmitContext?
     private var activeInboxRouteSubmitContext: CaptureInboxRouteSubmitContext?
     private var overrideRefusalDraft: String?
@@ -6959,9 +6988,40 @@ final class CapturePanelModel: ObservableObject {
         preview: CapturePullInPreviewSnapshot?,
         moveInSelection: String? = nil,
         jumpOffer: String? = nil,
-        jumpCapabilityAdvertised: Bool = false
+        jumpCapabilityAdvertised: Bool = false,
+        took: CaptureTookSubmitContext? = nil
     ) {
         guard let processClient else { return }
+        // An advertised-but-unusable eligible payload must never authorize an
+        // unguarded close. Fail safely with a refresh message and no write.
+        if let message = preview?.tookUnusableMessage {
+            invalidateTookStaging()
+            guard plainDraft == draft else { return }
+            errorMessage = message
+            errorCode = nil
+            statusText = message
+            announceStatus(message)
+            scheduleAnalysis(
+                cursorUTF8Offset: nil,
+                requestCompletion: false,
+                trigger: .selection
+            )
+            return
+        }
+        // Carry an accepted Took answer past the Took check. A staged answer
+        // that no longer revalidates returns to review instead of falling
+        // through to a plain write; nothing staged keeps the normal path.
+        let chainTook = revalidateChainTook(
+            took ?? stagedTookForSubmit(preview: preview), preview: preview)
+        // An accepted answer that no longer revalidates — stale proof,
+        // replaced executable or vault, drifted windows, a vanished offer —
+        // returns to review. It never falls through to a plain write.
+        if chainTook == nil,
+            took?.accepted != nil || tookSubmitContext?.accepted != nil
+        {
+            refuseStaleTook(CaptureTookSubmission.staleMessage, draft: draft)
+            return
+        }
         if let preview,
             preview.pullIn?.supported == true,
             Self.pullInCardHasOpenableRows(
@@ -6979,7 +7039,8 @@ final class CapturePanelModel: ObservableObject {
                 seed: preview.seed,
                 generation: preview.generation,
                 requestID: preview.requestID,
-                moveInSelection: moveInSelection
+                moveInSelection: moveInSelection,
+                took: chainTook
             )
             return
         }
@@ -7014,7 +7075,8 @@ final class CapturePanelModel: ObservableObject {
                 hasOverride: preview.hasOverride,
                 vaultDirectoryIdentity: processClient.vaultDirectoryIdentity,
                 moveInSelection: moveInSelection,
-                moveInCapabilityAdvertised: preview.moveChoice?.supported == true
+                moveInCapabilityAdvertised: preview.moveChoice?.supported == true,
+                took: chainTook
             )
             if openInboxRouteChoice(inboxRoute, context: context) {
                 return
@@ -7025,20 +7087,44 @@ final class CapturePanelModel: ObservableObject {
         // `pull_in.supported`. Without that proof no flag is sent, so an
         // older bob files the clean draft instead of a junk flag task.
         let capabilityAdvertised = preview?.pullIn?.supported == true
-        dispatchCapture(
-            draft: draft,
-            openAfterCapture: openAfterCapture && !copyTaskText,
-            copyTaskText: copyTaskText,
-            selection: nil,
-            capabilityAdvertised: capabilityAdvertised,
-            seed: preview?.seed ?? activePriorityRollSeed(),
-            inboxRouteCapabilityAdvertised: preview?.inboxRoute?.supported == true,
-            moveInSelection: moveInSelection,
-            moveInCapabilityAdvertised: preview?.moveChoice?.supported == true,
-            requirementCapabilityProof: processClient.requirementChoiceCapabilityProof,
-            jumpOffer: jumpOffer,
-            jumpCapabilityAdvertised: jumpCapabilityAdvertised
-        )
+        switch tookDispatchFields(chainTook, draft: draft) {
+        case .invalid(let message):
+            refuseStaleTook(message, draft: draft)
+            return
+        case .ready(let answer, let windows, let proof):
+            dispatchCapture(
+                draft: draft,
+                openAfterCapture: openAfterCapture && !copyTaskText,
+                copyTaskText: copyTaskText,
+                selection: nil,
+                capabilityAdvertised: capabilityAdvertised,
+                seed: preview?.seed ?? activePriorityRollSeed(),
+                inboxRouteCapabilityAdvertised: preview?.inboxRoute?.supported == true,
+                moveInSelection: moveInSelection,
+                moveInCapabilityAdvertised: preview?.moveChoice?.supported == true,
+                requirementCapabilityProof: processClient.requirementChoiceCapabilityProof,
+                jumpOffer: jumpOffer,
+                jumpCapabilityAdvertised: jumpCapabilityAdvertised,
+                tookAnswer: answer,
+                tookWindows: windows,
+                tookCapabilityProof: proof
+            )
+        case .none:
+            dispatchCapture(
+                draft: draft,
+                openAfterCapture: openAfterCapture && !copyTaskText,
+                copyTaskText: copyTaskText,
+                selection: nil,
+                capabilityAdvertised: capabilityAdvertised,
+                seed: preview?.seed ?? activePriorityRollSeed(),
+                inboxRouteCapabilityAdvertised: preview?.inboxRoute?.supported == true,
+                moveInSelection: moveInSelection,
+                moveInCapabilityAdvertised: preview?.moveChoice?.supported == true,
+                requirementCapabilityProof: processClient.requirementChoiceCapabilityProof,
+                jumpOffer: jumpOffer,
+                jumpCapabilityAdvertised: jumpCapabilityAdvertised
+            )
+        }
     }
 
     private func requireCopyTextCapability() -> Bool {
@@ -7073,13 +7159,33 @@ final class CapturePanelModel: ObservableObject {
         requirementCapabilityProof: CaptureRequirementCapabilityProof? = nil,
         jumpOffer: String? = nil,
         jumpCapabilityAdvertised: Bool = false,
-        mailCloseDigest: String? = nil
+        mailCloseDigest: String? = nil,
+        tookAnswer: String? = nil,
+        tookWindows: String? = nil,
+        tookCapabilityProof: CaptureTookCapabilityProof? = nil
     ) {
         cancelSimilarTasks(clear: true)
         guard let processClient else {
             errorMessage = "Bob is not resolved. Check Settings and Recheck Bob."
             errorCode = nil
             return
+        }
+        // Backstop: never emit a selected `-T` without a current same-
+        // executable proof. The chain revalidates before dispatch; this guard
+        // keeps any future caller from spawning an unguarded write.
+        if tookAnswer != nil {
+            let proofCurrent: Bool = {
+                guard case .some = tookCapabilityProof,
+                    case .some = processClient.tookCapabilityProof
+                else {
+                    return false
+                }
+                return true
+            }()
+            guard proofCurrent else {
+                refuseStaleTook(CaptureTookSubmission.staleMessage, draft: draft)
+                return
+            }
         }
         let shouldCopyTaskText = copyTaskText || routeContext?.copyTaskText == true
         let shouldOpenAfterCapture = !shouldCopyTaskText
@@ -7121,7 +7227,12 @@ final class CapturePanelModel: ObservableObject {
         activeInboxRouteSubmitContext = submitContext
         retireAliasTipDisplayEligibility()
         invalidateRewrite()
-        let expectPastWindows = expectedPastWindows(for: draft, processClient: processClient)
+        // A guarded Took close sends the ordered past-plus-Took guard bound
+        // to the accepted answer; anything else keeps the plain past guard.
+        let expectPastWindows =
+            tookAnswer != nil
+            ? tookWindows
+            : expectedPastWindows(for: draft, processClient: processClient)
         // The digest of the clipboard the user previewed, for this exact
         // draft from this executable. Bob refuses `clip_changed` before
         // writing anything when the clipboard moved since.
@@ -7166,6 +7277,8 @@ final class CapturePanelModel: ObservableObject {
                         expectPastWindows: expectPastWindows,
                         expectClipSHA256: expectClipSHA256,
                         mailCloseDigest: mailCloseDigest,
+                        tookAnswer: tookAnswer,
+                        tookCapabilityProof: tookCapabilityProof,
                         copyTaskText: shouldCopyTaskText
                     )
                 }
@@ -7415,6 +7528,30 @@ final class CapturePanelModel: ObservableObject {
                         draft: previous.draft, processClientIdentity: previous.clientIdentity,
                         seed: previous.seed, generation: previous.generation, requestID: requestID
                     )
+                    // A refreshed Move preview rebinds the in-flight Took
+                    // answer onto the new snapshot. Direct answers survive
+                    // only while Bob still offers the same pair; anything
+                    // else returns to review instead of a plain write.
+                    let carriedTook: CaptureTookSubmitContext? = {
+                        guard let staged = self.tookSubmitContext,
+                            staged.accepted != nil
+                        else {
+                            return nil
+                        }
+                        return self.rebindTookForRefreshedSnapshot(
+                            staged, snapshot: preview)
+                    }()
+                    if carriedTook == nil, self.tookSubmitContext?.accepted != nil {
+                        self.isPreviewing = false
+                        self.clearEditorInputLockIfFree()
+                        self.invalidateTookStaging()
+                        self.errorMessage = CaptureTookSubmission.staleMessage
+                        self.errorCode = nil
+                        self.statusText = CaptureTookSubmission.staleMessage
+                        self.announceStatus(CaptureTookSubmission.staleMessage)
+                        return
+                    }
+                    self.tookSubmitContext = carriedTook ?? self.tookSubmitContext
                     self.moveChoiceContext = CaptureMoveChoiceSubmitContext(
                         preview: preview,
                         openAfterCapture: openAfterCapture && !copyTaskText,
@@ -7427,7 +7564,8 @@ final class CapturePanelModel: ObservableObject {
                         copyTaskText: copyTaskText,
                         preview: preview, moveInSelection: selection,
                         jumpOffer: context.jumpOffer,
-                        jumpCapabilityAdvertised: context.jumpCapabilityAdvertised
+                        jumpCapabilityAdvertised: context.jumpCapabilityAdvertised,
+                        took: carriedTook
                     )
                 case .failure:
                     self.completeSubmit(
@@ -7498,7 +7636,8 @@ final class CapturePanelModel: ObservableObject {
         processClientIdentity: String,
         openAfterCapture: Bool,
         copyTaskText: Bool = false,
-        seed: String
+        seed: String,
+        took: CaptureTookSubmitContext? = nil
     ) {
         mailCloseReport = report
         mailCloseMessage = nil
@@ -7506,7 +7645,8 @@ final class CapturePanelModel: ObservableObject {
             report: report, draft: draft, clientIdentity: processClientIdentity,
             openAfterCapture: openAfterCapture && !copyTaskText,
             copyTaskText: copyTaskText,
-            seed: seed
+            seed: seed,
+            took: took
         )
         editorInputLocked = true
         requestFocus(.editor)
@@ -7533,20 +7673,53 @@ final class CapturePanelModel: ObservableObject {
             report: report, draft: context.draft, clientIdentity: context.clientIdentity,
             openAfterCapture: shouldOpen,
             copyTaskText: shouldCopyTaskText,
-            seed: context.seed
+            seed: context.seed,
+            took: context.took
         )
         mailCloseContext = capturedContext
         clearEditorInputLockIfFree()
-        dispatchCapture(
-            draft: context.draft,
-            openAfterCapture: shouldOpen,
-            copyTaskText: shouldCopyTaskText,
-            selection: nil,
-            capabilityAdvertised: false,
-            seed: context.seed,
-            inboxRouteCapabilityAdvertised: false,
-            mailCloseDigest: digest
-        )
+        // The mail confirmation refusal path preserves the accepted Took
+        // answer: resume with the still-valid full context or return to
+        // review instead of a plain write.
+        let chainTook = revalidateChainTook(
+            capturedContext.took,
+            preview: processClient.flatMap {
+                currentPullInPreview(for: context.draft, processClient: $0)
+            })
+        if chainTook == nil, capturedContext.took?.accepted != nil {
+            refuseStaleTook(CaptureTookSubmission.staleMessage, draft: context.draft)
+            return
+        }
+        switch tookDispatchFields(chainTook, draft: context.draft) {
+        case .invalid(let message):
+            refuseStaleTook(message, draft: context.draft)
+            return
+        case .ready(let answer, let windows, let proof):
+            dispatchCapture(
+                draft: context.draft,
+                openAfterCapture: shouldOpen,
+                copyTaskText: shouldCopyTaskText,
+                selection: nil,
+                capabilityAdvertised: false,
+                seed: context.seed,
+                inboxRouteCapabilityAdvertised: false,
+                mailCloseDigest: digest,
+                tookAnswer: answer,
+                tookWindows: windows,
+                tookCapabilityProof: proof
+            )
+        case .none:
+            dispatchCapture(
+                draft: context.draft,
+                openAfterCapture: shouldOpen,
+                copyTaskText: shouldCopyTaskText,
+                selection: nil,
+                capabilityAdvertised: false,
+                seed: context.seed,
+                inboxRouteCapabilityAdvertised: false,
+                mailCloseDigest: digest
+            )
+        }
     }
 
     func cancelMailClose() {
@@ -7622,7 +7795,8 @@ final class CapturePanelModel: ObservableObject {
         seed: String,
         generation: UInt64,
         requestID: UUID?,
-        moveInSelection: String? = nil
+        moveInSelection: String? = nil,
+        took: CaptureTookSubmitContext? = nil
     ) -> Bool {
         guard pullIn.supported else {
             return false
@@ -7661,7 +7835,7 @@ final class CapturePanelModel: ObservableObject {
                 $0.offer.n == $1.offer.n ? $0.offer.key < $1.offer.key : $0.offer.n < $1.offer.n
             }
             .first?.offer.key
-        pullInChoice = CapturePullInChoiceState(
+        var choiceState = CapturePullInChoiceState(
             moveInSelection: moveInSelection,
             draftSnapshot: draft,
             processClientIdentity: processClientIdentity,
@@ -7675,6 +7849,8 @@ final class CapturePanelModel: ObservableObject {
             rows: rows,
             highlightedKey: firstRequirementKey ?? firstOfferKey
         )
+        choiceState.took = took
+        pullInChoice = choiceState
         editorInputLocked = true
         completionResponse = nil
         pickerChip = nil
@@ -8177,20 +8353,58 @@ final class CapturePanelModel: ObservableObject {
             announceStatus("Route choice is incomplete")
             return
         }
-        dispatchCapture(
-            draft: context.draft,
-            openAfterCapture: context.openAfterCapture,
-            copyTaskText: context.copyTaskText,
-            selection: context.pullInSelection,
-            capabilityAdvertised: context.pullInCapabilityAdvertised,
-            seed: context.seed,
-            inboxRouteAnswers: answers,
-            inboxRouteCapabilityAdvertised: context.inboxRouteCapabilityAdvertised,
-            routeContext: context,
-            requirementSubmission: context.requirementSubmission,
-            requirementCapabilityProof: context.requirementCapabilityAdvertised
-                ? processClient?.requirementChoiceCapabilityProof : nil
-        )
+        // Preserve the accepted Took answer through inbox routing. A stale
+        // answer returns to review instead of falling through to a plain
+        // write; nothing carried keeps the existing behavior.
+        let chainTook = revalidateChainTook(
+            context.took,
+            preview: processClient.flatMap {
+                currentPullInPreview(for: context.draft, processClient: $0)
+            })
+        if chainTook == nil, context.took?.accepted != nil {
+            discardInboxRouteChoiceForInvalidation()
+            refuseStaleTook(CaptureTookSubmission.staleMessage, draft: context.draft)
+            return
+        }
+        switch tookDispatchFields(chainTook, draft: context.draft) {
+        case .invalid(let message):
+            discardInboxRouteChoiceForInvalidation()
+            refuseStaleTook(message, draft: context.draft)
+            return
+        case .ready(let answer, let windows, let proof):
+            dispatchCapture(
+                draft: context.draft,
+                openAfterCapture: context.openAfterCapture,
+                copyTaskText: context.copyTaskText,
+                selection: context.pullInSelection,
+                capabilityAdvertised: context.pullInCapabilityAdvertised,
+                seed: context.seed,
+                inboxRouteAnswers: answers,
+                inboxRouteCapabilityAdvertised: context.inboxRouteCapabilityAdvertised,
+                routeContext: context,
+                requirementSubmission: context.requirementSubmission,
+                requirementCapabilityProof: context.requirementCapabilityAdvertised
+                    ? processClient?.requirementChoiceCapabilityProof : nil,
+                tookAnswer: answer,
+                tookWindows: windows,
+                tookCapabilityProof: proof
+            )
+        case .none:
+            dispatchCapture(
+                draft: context.draft,
+                openAfterCapture: context.openAfterCapture,
+                copyTaskText: context.copyTaskText,
+                selection: context.pullInSelection,
+                capabilityAdvertised: context.pullInCapabilityAdvertised,
+                seed: context.seed,
+                inboxRouteAnswers: answers,
+                inboxRouteCapabilityAdvertised: context.inboxRouteCapabilityAdvertised,
+                routeContext: context,
+                requirementSubmission: context.requirementSubmission,
+                requirementCapabilityProof: context.requirementCapabilityAdvertised
+                    ? processClient?.requirementChoiceCapabilityProof : nil
+            )
+        }
     }
 
     func backInboxRouteChoice() {
@@ -8341,26 +8555,68 @@ final class CapturePanelModel: ObservableObject {
             }
             return key
         }()
+        // Carry the accepted Took answer past the successor choice. A stale
+        // answer returns to review instead of falling through to a plain
+        // write; nothing carried keeps the existing behavior.
+        let chainTook = revalidateChainTook(
+            choice.took,
+            preview: processClient.flatMap {
+                currentPullInPreview(for: choice.draftSnapshot, processClient: $0)
+            })
+        if chainTook == nil, choice.took?.accepted != nil {
+            pullInChoice = nil
+            clearEditorInputLockIfFree()
+            refuseStaleTook(CaptureTookSubmission.staleMessage, draft: choice.draftSnapshot)
+            return
+        }
         pullInChoice = nil
         clearEditorInputLockIfFree()
-        dispatchCapture(
-            draft: choice.draftSnapshot,
-            openAfterCapture: choice.openAfterCapture,
-            copyTaskText: choice.copyTaskText,
-            selection: projection.pullIn,
-            capabilityAdvertised: choice.pullIn.supported,
-            seed: choice.priorityRollSeed,
-            inboxRouteCapabilityAdvertised: processClient?.inboxRouteCapabilityKnown == true,
-            pullInChoiceForBack: choice,
-            moveInSelection: choice.moveInSelection,
-            moveInCapabilityAdvertised: choice.moveInSelection != nil,
-            offerVerdicts: verdicts,
-            offerCloseCapabilityAdvertised: choice.pullIn.close?.supported == true,
-            requirementSubmission: requirements,
-            requirementCapabilityProof: processClient?.requirementChoiceCapabilityProof,
-            jumpOffer: jumpOffer,
-            jumpCapabilityAdvertised: choice.pullIn.jump?.supported == true
-        )
+        switch tookDispatchFields(chainTook, draft: choice.draftSnapshot) {
+        case .invalid(let message):
+            refuseStaleTook(message, draft: choice.draftSnapshot)
+            return
+        case .ready(let answer, let windows, let proof):
+            dispatchCapture(
+                draft: choice.draftSnapshot,
+                openAfterCapture: choice.openAfterCapture,
+                copyTaskText: choice.copyTaskText,
+                selection: projection.pullIn,
+                capabilityAdvertised: choice.pullIn.supported,
+                seed: choice.priorityRollSeed,
+                inboxRouteCapabilityAdvertised: processClient?.inboxRouteCapabilityKnown == true,
+                pullInChoiceForBack: choice,
+                moveInSelection: choice.moveInSelection,
+                moveInCapabilityAdvertised: choice.moveInSelection != nil,
+                offerVerdicts: verdicts,
+                offerCloseCapabilityAdvertised: choice.pullIn.close?.supported == true,
+                requirementSubmission: requirements,
+                requirementCapabilityProof: processClient?.requirementChoiceCapabilityProof,
+                jumpOffer: jumpOffer,
+                jumpCapabilityAdvertised: choice.pullIn.jump?.supported == true,
+                tookAnswer: answer,
+                tookWindows: windows,
+                tookCapabilityProof: proof
+            )
+        case .none:
+            dispatchCapture(
+                draft: choice.draftSnapshot,
+                openAfterCapture: choice.openAfterCapture,
+                copyTaskText: choice.copyTaskText,
+                selection: projection.pullIn,
+                capabilityAdvertised: choice.pullIn.supported,
+                seed: choice.priorityRollSeed,
+                inboxRouteCapabilityAdvertised: processClient?.inboxRouteCapabilityKnown == true,
+                pullInChoiceForBack: choice,
+                moveInSelection: choice.moveInSelection,
+                moveInCapabilityAdvertised: choice.moveInSelection != nil,
+                offerVerdicts: verdicts,
+                offerCloseCapabilityAdvertised: choice.pullIn.close?.supported == true,
+                requirementSubmission: requirements,
+                requirementCapabilityProof: processClient?.requirementChoiceCapabilityProof,
+                jumpOffer: jumpOffer,
+                jumpCapabilityAdvertised: choice.pullIn.jump?.supported == true
+            )
+        }
     }
 
     func cancelPullInChoiceFromKeyboard() {
@@ -10329,6 +10585,7 @@ final class CapturePanelModel: ObservableObject {
             }
         }
         clipChangedNotice = nil
+        invalidateTookStaging()
         disarmTypeLeadPeel()
         clearTypeExpansionState()
         invalidateRecordInteraction(clearPresentation: true)
@@ -23093,6 +23350,7 @@ final class CapturePanelModel: ObservableObject {
             postSubmitFirstParsePending = true
             lastSuccessGlobalDestination = success.globalDestination
             previewPullInSnapshot = nil
+            invalidateTookStaging()
             clearPreviewOutputs()
             lastPreviewTransferVerb = nil
             transferOwnedStatusText = nil
@@ -23260,6 +23518,29 @@ final class CapturePanelModel: ObservableObject {
                 announceStatus(failure.error)
                 return
             }
+            // A write-free Took refusal keeps the draft, explains the error
+            // and refreshes for explicit review. The retired answer never
+            // authorizes a retry on its own. Uncertain transport errors stay
+            // separate from this path.
+            if failure.code == CaptureTookSubmission.notApplicableCode {
+                invalidateTookStaging()
+                guard plainDraft == draft,
+                      processClient?.identityToken == processClientIdentity
+                else {
+                    return
+                }
+                scheduleAnalysis(
+                    cursorUTF8Offset: nil,
+                    requestCompletion: false,
+                    trigger: .selection
+                )
+                errorMessage = failure.error.isEmpty
+                    ? CaptureTookSubmission.notApplicableMessage : failure.error
+                errorCode = failure.code
+                statusText = errorMessage ?? failure.error
+                announceStatus(statusText)
+                return
+            }
             if failure.code == CaptureClipChangedNotice.code {
                 // The clipboard moved after the preview. Nothing was written:
                 // keep the panel and the draft, refresh the preview against
@@ -23318,7 +23599,8 @@ final class CapturePanelModel: ObservableObject {
                     processClientIdentity: processClientIdentity,
                     openAfterCapture: openAfterCapture,
                     copyTaskText: copyTaskText,
-                    seed: choiceSeed
+                    seed: choiceSeed,
+                    took: routeContext?.took
                 )
                 statusText = report.title
                 return
@@ -23335,7 +23617,9 @@ final class CapturePanelModel: ObservableObject {
                         seed: choiceSeed, generation: analysisGeneration, requestID: requestID,
                         pullIn: failure.pullIn, inboxRoute: failure.inboxRoute,
                         planBudget: nil, offers: failure.offers, stillBlocked: [],
-                        hasOverride: routeContext?.hasOverride == true, moveChoice: report
+                        hasOverride: routeContext?.hasOverride == true,
+                        vaultDirectoryIdentity: processClient?.vaultDirectoryIdentity ?? "",
+                        moveChoice: report
                     )
                     openMoveChoice(
                         slot: slot, preview: snapshot,
@@ -23371,6 +23655,19 @@ final class CapturePanelModel: ObservableObject {
                     statusText = "Successor offers need refresh"
                     return
                 }
+                // A successor refusal after a guarded Took submit keeps the
+                // accepted answer on the reopened card. A stale answer
+                // returns to review instead of a plain write.
+                let reopenedTook = revalidateChainTook(
+                    routeContext?.took,
+                    preview: currentPullInPreview(
+                        for: draft, processClient: processClient))
+                if reopenedTook == nil, routeContext?.took?.accepted != nil {
+                    errorMessage = CaptureTookSubmission.staleMessage
+                    errorCode = nil
+                    statusText = CaptureTookSubmission.staleMessage
+                    return
+                }
                 let opened = openPullInChoice(
                     offers: failure.offers,
                     stillBlocked: [],
@@ -23383,7 +23680,8 @@ final class CapturePanelModel: ObservableObject {
                     seed: choiceSeed,
                     generation: analysisGeneration,
                     requestID: requestID,
-                    moveInSelection: routeContext?.moveInSelection
+                    moveInSelection: routeContext?.moveInSelection,
+                    took: reopenedTook
                 )
                 if opened {
                     return
@@ -23396,31 +23694,68 @@ final class CapturePanelModel: ObservableObject {
                    routeContext?.requirementCapabilityAdvertised != true,
                    let proof = processClient.requirementChoiceCapabilityProof
                 {
-                    dispatchCapture(
-                        draft: draft,
-                        openAfterCapture: openAfterCapture,
-                        copyTaskText: copyTaskText,
-                        selection: nil,
-                        capabilityAdvertised: true,
-                        seed: choiceSeed,
-                        inboxRouteCapabilityAdvertised:
-                            routeContext?.inboxRouteCapabilityAdvertised
-                            ?? processClient.inboxRouteCapabilityKnown,
-                        routeContext: nil,
-                        pullInChoiceForBack: routeContext?.pullInChoiceForBack,
-                        moveInSelection: routeContext?.moveInSelection,
-                        moveInCapabilityAdvertised: routeContext?.moveInCapabilityAdvertised
-                            ?? false,
-                        offerVerdicts: routeContext?.offerVerdicts,
-                        offerCloseCapabilityAdvertised:
-                            routeContext?.offerCloseCapabilityAdvertised ?? false,
-                        requirementSubmission: routeContext?.requirementSubmission,
-                        requirementCapabilityProof: proof,
-                        jumpOffer: routeContext?.jumpOffer,
-                        jumpCapabilityAdvertised: routeContext?.jumpCapabilityAdvertised
-                            ?? false
-                    )
-                    return
+                    switch tookDispatchFields(reopenedTook, draft: draft) {
+                    case .invalid(let message):
+                        errorMessage = message
+                        errorCode = nil
+                        statusText = message
+                        return
+                    case .ready(let answer, let windows, let tookProof):
+                        dispatchCapture(
+                            draft: draft,
+                            openAfterCapture: openAfterCapture,
+                            copyTaskText: copyTaskText,
+                            selection: nil,
+                            capabilityAdvertised: true,
+                            seed: choiceSeed,
+                            inboxRouteCapabilityAdvertised:
+                                routeContext?.inboxRouteCapabilityAdvertised
+                                ?? processClient.inboxRouteCapabilityKnown,
+                            routeContext: nil,
+                            pullInChoiceForBack: routeContext?.pullInChoiceForBack,
+                            moveInSelection: routeContext?.moveInSelection,
+                            moveInCapabilityAdvertised: routeContext?.moveInCapabilityAdvertised
+                                ?? false,
+                            offerVerdicts: routeContext?.offerVerdicts,
+                            offerCloseCapabilityAdvertised:
+                                routeContext?.offerCloseCapabilityAdvertised ?? false,
+                            requirementSubmission: routeContext?.requirementSubmission,
+                            requirementCapabilityProof: proof,
+                            jumpOffer: routeContext?.jumpOffer,
+                            jumpCapabilityAdvertised: routeContext?.jumpCapabilityAdvertised
+                                ?? false,
+                            tookAnswer: answer,
+                            tookWindows: windows,
+                            tookCapabilityProof: tookProof
+                        )
+                        return
+                    case .none:
+                        dispatchCapture(
+                            draft: draft,
+                            openAfterCapture: openAfterCapture,
+                            copyTaskText: copyTaskText,
+                            selection: nil,
+                            capabilityAdvertised: true,
+                            seed: choiceSeed,
+                            inboxRouteCapabilityAdvertised:
+                                routeContext?.inboxRouteCapabilityAdvertised
+                                ?? processClient.inboxRouteCapabilityKnown,
+                            routeContext: nil,
+                            pullInChoiceForBack: routeContext?.pullInChoiceForBack,
+                            moveInSelection: routeContext?.moveInSelection,
+                            moveInCapabilityAdvertised: routeContext?.moveInCapabilityAdvertised
+                                ?? false,
+                            offerVerdicts: routeContext?.offerVerdicts,
+                            offerCloseCapabilityAdvertised:
+                                routeContext?.offerCloseCapabilityAdvertised ?? false,
+                            requirementSubmission: routeContext?.requirementSubmission,
+                            requirementCapabilityProof: proof,
+                            jumpOffer: routeContext?.jumpOffer,
+                            jumpCapabilityAdvertised: routeContext?.jumpCapabilityAdvertised
+                                ?? false
+                        )
+                        return
+                    }
                 }
                 errorMessage =
                     "Bob requested a successor choice but returned no usable offer keys. Preview again before submitting."
@@ -23797,6 +24132,18 @@ final class CapturePanelModel: ObservableObject {
         {
             rememberedMoveChoice = nil
         }
+        var tookBinding: CaptureTookOfferBinding? = nil
+        var tookPastWindows: [CaptureTookPastWindow] = []
+        var tookUnusableMessage: String? = nil
+        switch CaptureTookOffer.availability(in: success) {
+        case .eligible(let binding):
+            tookBinding = binding
+            tookPastWindows = CaptureTookSubmission.pastWindows(in: captures)
+        case .unusable(let message):
+            tookUnusableMessage = message
+        case .none:
+            break
+        }
         return CapturePullInPreviewSnapshot(
             draft: draft,
             clientIdentity: processClientIdentity,
@@ -23811,8 +24158,416 @@ final class CapturePanelModel: ObservableObject {
             hasOverride: captures.contains { capture in
                 CapturePomodoroStartPresentation(capture: capture)?.isOverride == true
             },
+            tookBinding: tookBinding,
+            tookPastWindows: tookPastWindows,
+            tookUnusableMessage: tookUnusableMessage,
+            vaultDirectoryIdentity: processClient?.vaultDirectoryIdentity ?? "",
             moveChoice: success.moveChoice,
             clipSHA256: success.clipSHA256
+        )
+    }
+
+    // MARK: - Took submission
+
+    /// Snapshot-scoped Took offer for the current preview, if Bob advertised
+    /// exactly one usable eligible whole-item completion.
+    var currentTookBinding: CaptureTookOfferBinding? {
+        guard let snapshot = previewPullInSnapshot,
+            snapshot.draft == plainDraft,
+            snapshot.clientIdentity == processClient?.identityToken,
+            snapshot.generation == analysisGeneration
+        else {
+            return nil
+        }
+        return snapshot.tookBinding
+    }
+
+    /// Staged Took context, only when it still matches the current preview.
+    /// Anything else is treated as absent: the normal path stays intact and
+    /// an advertised-but-unusable payload can never authorize a close.
+    private func stagedTookForSubmit(
+        preview: CapturePullInPreviewSnapshot?
+    ) -> CaptureTookSubmitContext? {
+        guard let staged = tookSubmitContext,
+            let accepted = staged.accepted,
+            let preview,
+            staged.draft == preview.draft,
+            staged.clientIdentity == preview.clientIdentity,
+            staged.proofIdentity == preview.clientIdentity,
+            staged.vaultDirectoryIdentity == preview.vaultDirectoryIdentity,
+            staged.generation == preview.generation,
+            staged.seed == preview.seed,
+            let binding = preview.tookBinding,
+            binding.itemIndex == staged.binding.itemIndex
+        else {
+            return nil
+        }
+        if accepted.isSkip {
+            return staged.accepting(accepted)
+        }
+        if accepted.isRaw {
+            // A raw answer was validated against this exact preview: it
+            // survives only while the past windows still match.
+            guard preview.tookPastWindows == staged.pastWindows else {
+                return nil
+            }
+            return staged.accepting(accepted)
+        }
+        guard
+            case .accepted(let revalidated) = CaptureTookSubmission.acceptDirect(
+                answer: accepted.answer, window: accepted.window ?? "", offer: binding.offer)
+        else {
+            return nil
+        }
+        return staged.accepting(revalidated)
+    }
+
+    /// Revalidate a submit-chain Took answer (choice or route context) against
+    /// the current preview. Returns the context to dispatch, or nil when there
+    /// is nothing current to carry.
+    private func revalidateChainTook(
+        _ took: CaptureTookSubmitContext?,
+        preview: CapturePullInPreviewSnapshot?
+    ) -> CaptureTookSubmitContext? {
+        guard let took, took.accepted != nil else { return nil }
+        guard let processClient,
+            took.draft == plainDraft,
+            took.clientIdentity == processClient.identityToken,
+            took.proofIdentity == processClient.identityToken,
+            took.vaultDirectoryIdentity == processClient.vaultDirectoryIdentity,
+            took.generation == analysisGeneration,
+            processClient.hasCurrentTookCapability
+        else {
+            return nil
+        }
+        guard let preview else {
+            return took
+        }
+        guard took.draft == preview.draft,
+            took.clientIdentity == preview.clientIdentity,
+            took.proofIdentity == preview.clientIdentity,
+            took.vaultDirectoryIdentity == preview.vaultDirectoryIdentity,
+            took.generation == preview.generation,
+            took.seed == preview.seed,
+            let binding = preview.tookBinding,
+            binding.itemIndex == took.binding.itemIndex
+        else {
+            return nil
+        }
+        return revalidateDetachedTook(took, binding: binding, preview: preview)
+    }
+
+    /// Revalidate a chain-carried answer against a fresh preview binding when
+    /// staging itself is gone (choice and route contexts outlive staging).
+    private func revalidateDetachedTook(
+        _ took: CaptureTookSubmitContext,
+        binding: CaptureTookOfferBinding,
+        preview: CapturePullInPreviewSnapshot
+    ) -> CaptureTookSubmitContext? {
+        guard let accepted = took.accepted else { return nil }
+        let rebased = CaptureTookSubmitContext(
+            binding: binding,
+            draft: took.draft,
+            clientIdentity: took.clientIdentity,
+            proofIdentity: took.proofIdentity,
+            vaultDirectoryIdentity: took.vaultDirectoryIdentity,
+            generation: took.generation,
+            seed: took.seed,
+            requestID: took.requestID,
+            pastWindows: preview.tookPastWindows,
+            accepted: nil
+        )
+        if accepted.isSkip {
+            return rebased.accepting(accepted)
+        }
+        if accepted.isRaw {
+            guard preview.tookPastWindows == took.pastWindows else { return nil }
+            return rebased.accepting(accepted)
+        }
+        guard case .accepted(let revalidated) = CaptureTookSubmission.acceptDirect(
+            answer: accepted.answer, window: accepted.window ?? "", offer: binding.offer)
+        else {
+            return nil
+        }
+        return rebased.accepting(revalidated)
+    }
+
+    /// Rebind an in-flight Took answer onto a refreshed snapshot (Move
+    /// refresh). Direct answers survive only when Bob still offers the same
+    /// answer and window; skip survives while the offer stays eligible; raw
+    /// answers never survive a refresh and return to review.
+    private func rebindTookForRefreshedSnapshot(
+        _ took: CaptureTookSubmitContext,
+        snapshot: CapturePullInPreviewSnapshot
+    ) -> CaptureTookSubmitContext? {
+        guard let accepted = took.accepted,
+            took.draft == snapshot.draft,
+            took.clientIdentity == snapshot.clientIdentity,
+            took.proofIdentity == snapshot.clientIdentity,
+            took.vaultDirectoryIdentity == snapshot.vaultDirectoryIdentity,
+            took.generation == snapshot.generation,
+            took.seed == snapshot.seed,
+            let binding = snapshot.tookBinding,
+            processClient?.hasCurrentTookCapability == true
+        else {
+            return nil
+        }
+        if accepted.isSkip {
+            return CaptureTookSubmitContext(
+                binding: binding,
+                draft: took.draft,
+                clientIdentity: took.clientIdentity,
+                proofIdentity: took.proofIdentity,
+                vaultDirectoryIdentity: took.vaultDirectoryIdentity,
+                generation: took.generation,
+                seed: took.seed,
+                requestID: took.requestID,
+                pastWindows: snapshot.tookPastWindows,
+                accepted: accepted
+            )
+        }
+        guard !accepted.isRaw,
+            case .accepted(let revalidated) = CaptureTookSubmission.acceptDirect(
+                answer: accepted.answer, window: accepted.window ?? "", offer: binding.offer)
+        else {
+            return nil
+        }
+        return CaptureTookSubmitContext(
+            binding: binding,
+            draft: took.draft,
+            clientIdentity: took.clientIdentity,
+            proofIdentity: took.proofIdentity,
+            vaultDirectoryIdentity: took.vaultDirectoryIdentity,
+            generation: took.generation,
+            seed: took.seed,
+            requestID: took.requestID,
+            pastWindows: snapshot.tookPastWindows,
+            accepted: revalidated
+        )
+    }
+
+    /// Model entry point for the Took card: bind the current preview offer.
+    /// Returns false when no usable offer is available.
+    func beginTook() -> Bool {
+        guard let processClient,
+            let snapshot = previewPullInSnapshot,
+            snapshot.draft == plainDraft,
+            snapshot.clientIdentity == processClient.identityToken,
+            snapshot.generation == analysisGeneration,
+            let binding = snapshot.tookBinding,
+            processClient.hasCurrentTookCapability
+        else {
+            return false
+        }
+        tookSubmitContext = CaptureTookSubmitContext(
+            binding: binding,
+            draft: snapshot.draft,
+            clientIdentity: snapshot.clientIdentity,
+            proofIdentity: processClient.identityToken,
+            vaultDirectoryIdentity: snapshot.vaultDirectoryIdentity,
+            generation: snapshot.generation,
+            seed: snapshot.seed,
+            requestID: snapshot.requestID?.uuidString,
+            pastWindows: snapshot.tookPastWindows,
+            accepted: nil
+        )
+        tookValidationMessage = nil
+        return true
+    }
+
+    /// Model entry point for the Took card: apply one intent to the bound
+    /// offer. Returns true when the card can continue past Took. A raw answer
+    /// starts an explicit dry-run validation and returns false until it lands.
+    @discardableResult
+    func acceptTookIntent(_ intent: CaptureTookIntent) -> Bool {
+        guard let staged = tookSubmitContext,
+            let processClient,
+            staged.draft == plainDraft,
+            staged.clientIdentity == processClient.identityToken,
+            staged.proofIdentity == processClient.identityToken,
+            staged.vaultDirectoryIdentity == processClient.vaultDirectoryIdentity,
+            staged.generation == analysisGeneration,
+            processClient.hasCurrentTookCapability
+        else {
+            tookSubmitContext = nil
+            tookValidationMessage = CaptureTookSubmission.staleMessage
+            return false
+        }
+        switch CaptureTookSubmission.apply(intent, to: staged.binding.offer) {
+        case .cancelled:
+            tookSubmitContext = nil
+            tookValidationMessage = nil
+            return false
+        case .accepted(let answer):
+            tookSubmitContext = staged.accepting(answer)
+            tookValidationMessage = nil
+            return true
+        case .needsRawValidation(let answer):
+            validateTookRawAnswer(answer, staged: staged, processClient: processClient)
+            return false
+        case .refused(let message):
+            tookValidationMessage = message
+            return false
+        }
+    }
+
+    /// Model entry point for the Took card: leave Took for the draft.
+    /// Cancelling keeps the task open and never writes.
+    func cancelTook() {
+        tookSubmitContext = nil
+        tookValidationMessage = nil
+        tookRawValidationID = nil
+    }
+
+    /// Explicit dry-run validation for a raw Took answer on Return. Uses the
+    /// original draft and choice inputs with positive proof and the opaque
+    /// `-T` answer, keeping clipboard authorization intact. Only the final
+    /// write sends the full guard, using Bob's matching row or skipped
+    /// receipt. Late results after cancellation or replacement are ignored
+    /// and no per-character validation subprocess work is done.
+    private func validateTookRawAnswer(
+        _ answer: String,
+        staged: CaptureTookSubmitContext,
+        processClient: BobProcessClient
+    ) {
+        guard let proof = processClient.tookCapabilityProof else {
+            tookSubmitContext = nil
+            tookValidationMessage = CaptureTookSubmission.staleMessage
+            return
+        }
+        let validationID = UUID()
+        tookRawValidationID = validationID
+        tookValidationMessage = nil
+        statusText = "Checking duration\u{2026}"
+        let draft = staged.draft
+        let seed = staged.seed
+        let generation = staged.generation
+        let identity = processClient.identityToken
+        Task { [weak self, weak processClient] in
+            do {
+                guard let processClient else { return }
+                let response = try await processClient.capture(
+                    draft,
+                    dryRun: true,
+                    readClipboard: true,
+                    priorityRollSeed: seed,
+                    tookAnswer: answer,
+                    tookCapabilityProof: proof
+                )
+                await MainActor.run {
+                    guard let self,
+                        self.tookRawValidationID == validationID,
+                        let staged = self.tookSubmitContext,
+                        staged.draft == self.plainDraft,
+                        staged.draft == draft,
+                        staged.generation == generation,
+                        staged.generation == self.analysisGeneration,
+                        self.processClient?.identityToken == identity,
+                        staged.proofIdentity == identity
+                    else {
+                        return
+                    }
+                    self.tookRawValidationID = nil
+                    switch response {
+                    case .success(let success):
+                        let dryPast = CaptureTookSubmission.pastWindows(
+                            in: success.normalizedCaptures)
+                        guard CaptureTookSubmission.pastWindowsMatch(
+                            dryPast, staged.pastWindows)
+                        else {
+                            self.tookValidationMessage =
+                                "Bob's close windows changed. Review the preview."
+                            self.statusText = self.tookValidationMessage ?? ""
+                            return
+                        }
+                        switch CaptureTookSubmission.acceptRawReceipt(
+                            answer: answer, success: success)
+                        {
+                        case .accepted(let accepted):
+                            self.tookSubmitContext = staged.accepting(accepted)
+                            self.tookValidationMessage = nil
+                            self.statusText = "Duration checked — press Return to capture"
+                        case .refused(let message):
+                            self.tookValidationMessage = message
+                            self.statusText = message
+                        case .needsRawValidation, .cancelled:
+                            self.tookValidationMessage = self.messageForUnexpectedRawResult()
+                            self.statusText = self.tookValidationMessage ?? ""
+                        }
+                    case .failure(let failure):
+                        self.tookValidationMessage = failure.error
+                        self.statusText = failure.error
+                    }
+                }
+            } catch {
+                await MainActor.run {
+                    guard let self, self.tookRawValidationID == validationID else { return }
+                    self.tookRawValidationID = nil
+                    self.tookValidationMessage = (error as? LocalizedError)?.errorDescription
+                        ?? "Could not check that duration. Edit the answer."
+                    self.statusText = self.tookValidationMessage ?? ""
+                }
+            }
+        }
+    }
+
+    private func messageForUnexpectedRawResult() -> String {
+        "Bob did not confirm that duration. Edit the answer."
+    }
+
+    /// Clear staged Took state. Called on hide/reset, cancellation, draft or
+    /// executable replacement and write-free refusals that retire the offer.
+    private func invalidateTookStaging() {
+        tookSubmitContext = nil
+        tookValidationMessage = nil
+        tookRawValidationID = nil
+    }
+
+    /// Final dispatch gate: fresh proof plus a complete ordered guard. Never
+    /// emits a selected `-T` on a stale proof and never retries without Took.
+    private enum TookDispatch {
+        case none
+        case ready(answer: String, windows: String?, proof: CaptureTookCapabilityProof)
+        case invalid(message: String)
+    }
+
+    private func tookDispatchFields(
+        _ took: CaptureTookSubmitContext?,
+        draft: String
+    ) -> TookDispatch {
+        guard let took, let accepted = took.accepted else {
+            return .none
+        }
+        guard let processClient,
+            took.draft == draft,
+            took.draft == plainDraft,
+            took.clientIdentity == processClient.identityToken,
+            took.proofIdentity == processClient.identityToken,
+            took.vaultDirectoryIdentity == processClient.vaultDirectoryIdentity,
+            took.generation == analysisGeneration,
+            let proof = processClient.tookCapabilityProof
+        else {
+            return .invalid(message: CaptureTookSubmission.staleMessage)
+        }
+        let guardWindows = took.guardWindows()
+        guard guardWindows.isComplete else {
+            return .invalid(message: CaptureTookSubmission.incompleteGuardMessage)
+        }
+        return .ready(
+            answer: accepted.answer, windows: guardWindows.expectPastWindows, proof: proof)
+    }
+
+    private func refuseStaleTook(_ message: String, draft: String) {
+        invalidateTookStaging()
+        guard plainDraft == draft else { return }
+        errorMessage = message
+        errorCode = nil
+        statusText = message
+        announceStatus(message)
+        scheduleAnalysis(
+            cursorUTF8Offset: nil,
+            requestCompletion: false,
+            trigger: .selection
         )
     }
 

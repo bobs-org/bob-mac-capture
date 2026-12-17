@@ -266,6 +266,15 @@ public final class BobProcessClient: @unchecked Sendable {
         return CaptureRequirementCapabilityProof(executableIdentity: identity)
     }
 
+    /// Whether the current executable advertised `past_record.supported`.
+    /// Same-module check for callers that only need currency, not the proof.
+    public var hasCurrentTookCapability: Bool {
+        if case .some = tookCapabilityProof {
+            return true
+        }
+        return false
+    }
+
     /// A proof that this executable advertised `past_record.supported`.
     /// Replacing Bob changes the identity and makes this return nil.
     public var tookCapabilityProof: CaptureTookCapabilityProof? {
