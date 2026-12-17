@@ -111,6 +111,24 @@ final class CaptureTookKeyMapperTests: XCTestCase {
         )
     }
 
+    func testHardwareArrowFlagsDoNotBlockNavigationOrOverrideShortcuts() {
+        let flags: NSEvent.ModifierFlags = [.numericPad, .function]
+        XCTAssertEqual(
+            CaptureTookKeyMapper.key(
+                for: keyEvent(keyCode: 123, modifiers: flags), isEditingRaw: false),
+            .moveDuration(-1)
+        )
+        XCTAssertEqual(
+            CaptureTookKeyMapper.key(
+                for: keyEvent(keyCode: 125, modifiers: flags), isEditingRaw: false),
+            .cycleSlot(forward: true)
+        )
+        XCTAssertNil(
+            CaptureTookKeyMapper.key(
+                for: keyEvent(keyCode: 123, modifiers: flags.union(.command)), isEditingRaw: false)
+        )
+    }
+
     func testRawEditorLetsQTypeAndAlwaysHonoursCtrlBracket() {
         XCTAssertNil(
             CaptureTookKeyMapper.key(
@@ -131,10 +149,7 @@ final class CaptureTookKeyMapperTests: XCTestCase {
                 for: keyEvent(keyCode: 36, characters: "\r"), isEditingRaw: true),
             .acceptHighlighted
         )
-        XCTAssertEqual(
-            CaptureTookKeyMapper.key(for: keyEvent(keyCode: 51), isEditingRaw: true),
-            .rawDelete
-        )
+        XCTAssertNil(CaptureTookKeyMapper.key(for: keyEvent(keyCode: 51), isEditingRaw: true))
         XCTAssertNil(
             CaptureTookKeyMapper.key(
                 for: keyEvent(keyCode: 18, characters: "1"), isEditingRaw: true)

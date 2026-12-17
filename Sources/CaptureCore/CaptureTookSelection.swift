@@ -118,6 +118,11 @@ public struct CaptureTookSelectionState: Equatable, Sendable {
         return Self.canSubmit(option)
     }
 
+    /// A digit warning can only be acknowledged by repeating that digit.
+    public var canAcceptHighlighted: Bool {
+        isEditingRaw || (canRecordCurrent && pendingConfirmation?.requiresDigit != true)
+    }
+
     /// One combined selection announcement for VoiceOver.
     public var selectionAnnouncement: String {
         var parts: [String] = [question, taskTitle, typeName, clockDescription]
@@ -134,9 +139,10 @@ public struct CaptureTookSelectionState: Equatable, Sendable {
             }
         }
         if let warning = warningText {
-            parts.append(warning)
-        }
-        if let note = nonempty(currentSlot?.gap?.note) {
+            parts.append("Warning, \(warning)")
+        } else if let note = nonempty(currentSlot?.gap?.note),
+            currentSlot?.label.contains(note) != true
+        {
             parts.append(note)
         }
         return parts.joined(separator: ", ")
@@ -206,7 +212,8 @@ public struct CaptureTookSelectionState: Equatable, Sendable {
         if isEditingRaw {
             return .validateRaw(rawText)
         }
-        return commitCurrent()
+        guard canAcceptHighlighted else { return nil }
+        return commitCurrent(viaDigit: false)
     }
 
     @discardableResult
@@ -221,9 +228,10 @@ public struct CaptureTookSelectionState: Equatable, Sendable {
             clearWarning()
             return nil
         }
+        if n != optionN { clearWarning() }
         optionN = n
         highlightDirty = false
-        return commitCurrent()
+        return commitCurrent(viaDigit: true)
     }
 
     @discardableResult
@@ -233,6 +241,7 @@ public struct CaptureTookSelectionState: Equatable, Sendable {
             clearWarning()
             return nil
         }
+        clearWarning()
         return .skip
     }
 
@@ -293,9 +302,9 @@ public struct CaptureTookSelectionState: Equatable, Sendable {
 
     @discardableResult
     public mutating func back() -> CaptureTookIntent? {
+        clearWarning()
         if isEditingRaw {
             isEditingRaw = false
-            clearWarning()
             return nil
         }
         return .cancel
@@ -327,7 +336,7 @@ public struct CaptureTookSelectionState: Equatable, Sendable {
         return false
     }
 
-    private mutating func commitCurrent() -> CaptureTookIntent? {
+    private mutating func commitCurrent(viaDigit: Bool) -> CaptureTookIntent? {
         guard let slot = currentSlot, let option = currentOption else { return nil }
         switch option.verdict {
         case "ok", "trim":
@@ -336,17 +345,19 @@ public struct CaptureTookSelectionState: Equatable, Sendable {
                 return nil
             }
             if Self.needsConfirmation(slot: slot, option: option) {
-                let pending = CaptureTookPendingConfirmation(
-                    slotIndex: slotIndex,
-                    n: option.n,
-                    message: confirmationMessage(slot: slot, option: option)
-                )
-                if pendingConfirmation == pending {
+                if let pending = pendingConfirmation, pending.slotIndex == slotIndex,
+                    pending.n == option.n
+                {
                     pendingConfirmation = nil
                     highlightDirty = false
                     return .accept(answer: answer, window: window)
                 }
-                pendingConfirmation = pending
+                pendingConfirmation = CaptureTookPendingConfirmation(
+                    slotIndex: slotIndex,
+                    n: option.n,
+                    message: confirmationMessage(slot: slot, option: option),
+                    requiresDigit: viaDigit
+                )
                 highlightDirty = false
                 return nil
             }
@@ -365,17 +376,17 @@ public struct CaptureTookSelectionState: Equatable, Sendable {
         slot: CapturePastRecordSlot,
         option: CapturePastRecordOption
     ) -> String {
-        if let message = nonempty(option.message) {
-            return message
-        }
+        let message = nonempty(option.message) ?? ""
         var parts: [String] = []
+        if !message.isEmpty { parts.append(message) }
         if option.verdict == "trim", let trim = option.trim {
-            parts.append("takes \(trim.minutes)m from \(trim.name)")
+            let cost = "takes \(trim.minutes)m from \(trim.name)"
+            if !message.contains(cost) { parts.append(cost) }
         }
-        if let note = nonempty(slot.gap?.note) {
+        if let note = nonempty(slot.gap?.note), !message.contains(note) {
             parts.append(note)
         }
-        if parts.isEmpty {
+        if message.isEmpty {
             parts.append("press \(option.n) again to confirm")
         }
         return parts.joined(separator: " · ")
@@ -397,11 +408,13 @@ public struct CaptureTookPendingConfirmation: Equatable, Sendable {
     public let slotIndex: Int
     public let n: Int
     public let message: String
+    public let requiresDigit: Bool
 
-    public init(slotIndex: Int, n: Int, message: String) {
+    public init(slotIndex: Int, n: Int, message: String, requiresDigit: Bool = false) {
         self.slotIndex = slotIndex
         self.n = n
         self.message = message
+        self.requiresDigit = requiresDigit
     }
 }
 

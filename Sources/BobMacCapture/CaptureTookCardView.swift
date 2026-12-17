@@ -9,7 +9,6 @@ extension CapturePanelLayout {
     static let tookCardKeycapRowHeight: CGFloat = 32
     static let tookCardSlotRowHeight: CGFloat = 22
     static let tookCardMessageHeight: CGFloat = 36
-    static let tookCardRawHeight: CGFloat = 36
     static let tookCardFooterHeight: CGFloat = 44
 }
 
@@ -20,6 +19,7 @@ struct CaptureTookCard: View {
     @Binding var selection: CaptureTookSelectionState
     var previewMode: Bool = false
     var focusRequest: CapturePanelFocusRequest = .init(sequence: 0, target: .editor)
+    var validationMessage: String? = nil
     let onIntent: (CaptureTookIntent) -> Void
 
     @Environment(\.colorSchemeContrast) private var contrast
@@ -36,14 +36,12 @@ struct CaptureTookCard: View {
                 .accessibilityAddTraits(.isHeader)
             keycaps
                 .frame(height: CapturePanelLayout.tookCardKeycapRowHeight)
+                .disabled(previewMode || selection.isEditingRaw)
             slotRow
                 .frame(height: CapturePanelLayout.tookCardSlotRowHeight)
+                .disabled(previewMode || selection.isEditingRaw)
             messageRow
-                .frame(minHeight: 18, maxHeight: CapturePanelLayout.tookCardMessageHeight)
-            if selection.isEditingRaw {
-                rawEditor
-                    .frame(height: CapturePanelLayout.tookCardRawHeight)
-            }
+                .frame(height: CapturePanelLayout.tookCardMessageHeight)
             footer
         }
         .padding(10)
@@ -55,8 +53,11 @@ struct CaptureTookCard: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(selection.cardAccessibilityLabel)
-        .accessibilityValue(selection.selectionAnnouncement)
         .accessibilityHint(hintText)
+        .onChange(of: selection.selectionAnnouncement) { _, announcement in
+            guard !previewMode else { return }
+            AccessibilityNotification.Announcement(announcement).post()
+        }
         .focusable()
         .focusEffectDisabled()
     }
@@ -108,20 +109,35 @@ struct CaptureTookCard: View {
 
     private var keycaps: some View {
         let options = selection.currentSlot?.options ?? []
+        let duration = Binding(
+            get: { selection.optionN },
+            set: { selection.highlight(slotIndex: selection.slotIndex, optionN: $0) }
+        )
         return HStack(spacing: 5) {
-            ForEach(options, id: \.n) { option in
-                digitKeycap(option)
+            HStack(spacing: 5) {
+                ForEach(options, id: \.n) { option in
+                    digitKeycap(option)
+                }
+            }
+            .accessibilityRepresentation {
+                Picker("Duration", selection: duration) {
+                    ForEach(options, id: \.n) { option in
+                        Text("\(option.n), \(option.minutes) minutes")
+                            .tag(option.n)
+                            .disabled(!CaptureTookSelectionState.canSubmit(option))
+                            .accessibilityHint(option.message ?? "")
+                    }
+                }
+                .pickerStyle(.radioGroup)
             }
             skipKeycap
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Duration choices")
     }
 
     private func digitKeycap(_ option: CapturePastRecordOption) -> some View {
         let selected = selection.optionN == option.n
-        let refused = option.verdict == "refuse"
+        let refused = !CaptureTookSelectionState.canSubmit(option)
         return Button {
             emit(selection.apply(.digit(option.n)))
         } label: {
@@ -149,10 +165,7 @@ struct CaptureTookCard: View {
             .opacity(refused ? 0.4 : 1)
         }
         .buttonStyle(.plain)
-        .disabled(previewMode || refused)
-        .accessibilityLabel("\(option.n), \(option.minutes) minutes")
-        .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
-        .accessibilityHint(refused ? (option.message ?? "Cannot record this option") : "")
+        .disabled(refused)
     }
 
     private var skipKeycap: some View {
@@ -168,16 +181,19 @@ struct CaptureTookCard: View {
                 )
         }
         .buttonStyle(.plain)
-        .disabled(previewMode)
         .accessibilityLabel("0, skip session")
     }
 
     private var slotRow: some View {
-        HStack(spacing: 8) {
+        let slotIndex = Binding(
+            get: { selection.slotIndex },
+            set: { selection.highlight(slotIndex: $0, optionN: selection.optionN) }
+        )
+        return HStack(spacing: 8) {
             ForEach(Array(selection.slots.enumerated()), id: \.offset) { index, slot in
                 let selected = index == selection.slotIndex
                 Button {
-                    selection.highlight(slotIndex: index, optionN: selection.optionN)
+                    slotIndex.wrappedValue = index
                 } label: {
                     Text(slot.label)
                         .font(.caption.weight(selected ? .semibold : .regular))
@@ -191,39 +207,51 @@ struct CaptureTookCard: View {
                         )
                 }
                 .buttonStyle(.plain)
-                .disabled(previewMode)
-                .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
+                .help(slot.label)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Slots")
+        .accessibilityRepresentation {
+            Picker("Slot", selection: slotIndex) {
+                ForEach(Array(selection.slots.enumerated()), id: \.offset) { index, slot in
+                    Text(slot.label).tag(index)
+                }
+            }
+            .pickerStyle(.radioGroup)
+        }
     }
 
     private var messageRow: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            if let warning = selection.warningText {
-                Text(warning)
+        HStack(spacing: 8) {
+            if selection.isEditingRaw {
+                rawEditor
+                    .frame(minWidth: 120)
+            } else {
+                VStack(alignment: .leading, spacing: 2) {
+                    if let teaching = selection.teachingText {
+                        Text(teaching)
+                            .font(.caption.monospaced())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    if let window = selection.currentOption?.window {
+                        Text(CaptureTookHHMM.spokenWindow(window))
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .fixedSize()
+            }
+            if let warning = selection.isEditingRaw ? validationMessage : selection.warningText {
+                Label(warning, systemImage: "exclamationmark.triangle")
                     .font(.caption)
                     .foregroundStyle(.orange)
                     .lineLimit(2)
+                    .help(warning)
                     .accessibilityLabel("Warning, \(warning)")
-            } else if let teaching = selection.teachingText {
-                Text(teaching)
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-            }
-            if let option = selection.currentOption, let window = option.window {
-                Text(CaptureTookHHMM.spokenWindow(window))
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.tertiary)
-                    .accessibilityHidden(true)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
     }
 
     private var rawEditor: some View {
@@ -247,31 +275,36 @@ struct CaptureTookCard: View {
 
     private var footer: some View {
         HStack(spacing: 8) {
-            Text("1–9  ~ slots  h l  0 skip  = edit")
-                .font(.caption.monospaced())
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+            Text(
+                selection.isEditingRaw
+                    ? "Edit answer  ·  esc to return" : "1–9  ~ slots  h l  0 skip  = edit"
+            )
+            .font(.caption.monospaced())
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
             Spacer(minLength: 4)
             Button("Back  esc") {
                 emit(selection.apply(.back))
             }
             .buttonStyle(CapturePullInActionButtonStyle(prominent: false))
             .disabled(previewMode)
-            Button(action: { emit(selection.apply(.acceptHighlighted)) }) {
-                HStack(spacing: 4) {
-                    Text(primaryLabel)
-                    Text("↩").opacity(0.7)
+            if let pending = selection.pendingConfirmation, pending.requiresDigit {
+                Text("Press \(pending.n) again")
+                    .font(.callout.weight(.semibold))
+            } else {
+                Button(action: { emit(selection.apply(.acceptHighlighted)) }) {
+                    HStack(spacing: 4) {
+                        Text(primaryLabel)
+                        Text("↩").opacity(0.7)
+                    }
                 }
+                .buttonStyle(CapturePullInActionButtonStyle(prominent: true))
+                .disabled(previewMode || !selection.canAcceptHighlighted)
             }
-            .buttonStyle(CapturePullInActionButtonStyle(prominent: true))
-            .disabled(previewMode || !selection.canRecordCurrent && !selection.isEditingRaw)
         }
         .frame(height: CapturePanelLayout.tookCardFooterHeight)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(
-            "Digits accept a duration, tilde cycles slots, h and l move the highlight, 0 skips, equals edits the answer, Escape backs out, Return accepts"
-        )
     }
 
     private var primaryLabel: String {
@@ -290,6 +323,12 @@ struct CaptureTookCard: View {
     private var hintText: String {
         if selection.isEditingRaw {
             return "Return validates the answer. Escape leaves the editor."
+        }
+        if let pending = selection.pendingConfirmation, pending.requiresDigit {
+            return "Press \(pending.n) again to confirm."
+        }
+        if !selection.canRecordCurrent {
+            return "Choose another duration or slot, press 0 to skip, or Escape to go back."
         }
         return "Return accepts the highlighted duration."
     }

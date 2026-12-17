@@ -10,12 +10,31 @@ struct CaptureTookRibbonView: View {
     @Environment(\.colorSchemeContrast) private var colorContrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private let trackY: CGFloat = 4
+
     var body: some View {
-        Canvas { context, size in
-            draw(in: &context, size: size)
+        GeometryReader { geometry in
+            if let plan = layout(width: geometry.size.width) {
+                Canvas { context, size in
+                    draw(plan, in: &context, size: size)
+                }
+                // A Canvas redraw cannot interpolate the path's position or size.
+                if let ghost = plan.ghost {
+                    RoundedRectangle(cornerRadius: 3)
+                        .strokeBorder(
+                            PomodoroHomeColor.color(for: input.hue?.hue, scheme: colorScheme),
+                            style: StrokeStyle(
+                                lineWidth: colorContrast == .increased ? 2 : 1.5,
+                                dash: ghost.isOffClock ? [4, 2] : []
+                            )
+                        )
+                        .frame(width: ghost.width, height: CaptureTookRibbonLayout.trackHeight)
+                        .offset(x: ghost.x, y: trackY)
+                        .animation(ghostAnimation, value: ghost)
+                }
+            }
         }
         .frame(height: CGFloat(CaptureTookRibbonLayout.trackHeight + 16))
-        .animation(ghostAnimation, value: input.window)
         .transaction { transaction in
             if reduceMotion {
                 transaction.disablesAnimations = true
@@ -35,13 +54,9 @@ struct CaptureTookRibbonView: View {
         CaptureTookRibbonLayout.plan(input: input, width: width)
     }
 
-    private func draw(in context: inout GraphicsContext, size: CGSize) {
-        guard size.width > 0, size.height > 0,
-            let layout = layout(width: Double(size.width))
-        else {
-            return
-        }
-        let trackY: CGFloat = 4
+    private func draw(
+        _ layout: CaptureTookRibbonLayout, in context: inout GraphicsContext, size: CGSize
+    ) {
         let trackHeight = CGFloat(CaptureTookRibbonLayout.trackHeight)
         let track = CGRect(x: 0, y: trackY, width: size.width, height: trackHeight)
         let trackPath = Path(roundedRect: track, cornerRadius: 3.5)
@@ -57,12 +72,11 @@ struct CaptureTookRibbonView: View {
             )
         }
 
-        let hue = PomodoroHomeColor.color(for: input.hue?.hue, scheme: colorScheme)
         for bead in layout.beads {
             let rect = CGRect(
                 x: bead.x, y: Double(trackY + 1), width: bead.width, height: Double(trackHeight - 2)
             )
-            let color = hue.opacity(0.35)
+            let color = PomodoroHomeColor.color(for: bead.hue, scheme: colorScheme).opacity(0.35)
             if bead.isOffClock {
                 context.fill(Path(rect), with: .color(color.opacity(0.45)))
                 context.stroke(
@@ -73,21 +87,6 @@ struct CaptureTookRibbonView: View {
             } else {
                 context.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(color))
             }
-        }
-
-        if let ghost = layout.ghost {
-            let rect = CGRect(
-                x: ghost.x, y: Double(trackY), width: ghost.width, height: Double(trackHeight))
-            let stroke = hue.opacity(colorContrast == .increased ? 1 : 0.95)
-            let style = StrokeStyle(
-                lineWidth: 1.5,
-                dash: ghost.isOffClock ? [4, 2] : []
-            )
-            context.stroke(
-                Path(roundedRect: rect, cornerRadius: 3),
-                with: .color(stroke),
-                style: style
-            )
         }
 
         if let start = layout.startLabel {

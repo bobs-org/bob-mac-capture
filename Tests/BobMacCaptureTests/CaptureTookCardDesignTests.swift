@@ -56,8 +56,14 @@ final class CaptureTookCardDesignTests: XCTestCase {
     }
 
     @available(macOS 26.0, *)
-    func testLongTitleAndNarrowWidthKeepTheCardBounded() throws {
+    func testLongTitleAndNoteKeepHeightFixedAcrossWarningAndEditing() throws {
         var offer = try decodeOffer("took-offer-annotated-gap.json")
+        let longNote = String(repeating: "lunch with the team ", count: 15)
+        let json = String(decoding: try JSONEncoder().encode(offer), as: UTF8.self)
+        offer = try JSONDecoder().decode(
+            CapturePastRecord.self,
+            from: Data(json.replacingOccurrences(of: "lunch", with: longNote).utf8)
+        )
         offer = CapturePastRecord(
             supported: offer.supported,
             eligible: offer.eligible,
@@ -80,15 +86,25 @@ final class CaptureTookCardDesignTests: XCTestCase {
         var selection = CaptureTookSelectionState(offer: offer)
         let lunch = try XCTUnwrap(selection.slots.firstIndex { $0.gap?.note != nil })
         selection.highlight(slotIndex: lunch, optionN: 1)
+        let clean = selection
+        XCTAssertNil(selection.apply(.digit(1)))
+        XCTAssertTrue(selection.warningText?.contains(longNote) == true)
+        var editing = selection
+        editing.apply(.beginRawEdit)
         for appearance in [NSAppearance.Name.aqua, .darkAqua] {
-            let host = NSHostingView(
-                rootView: TookCardFixtureHost(selection: selection)
-                    .frame(width: CapturePanelLayout.panelMinimumContentWidth)
-            )
-            host.appearance = NSAppearance(named: appearance)
-            host.layoutSubtreeIfNeeded()
-            XCTAssertLessThan(host.fittingSize.height, 420)
-            XCTAssertGreaterThan(host.fittingSize.height, 120)
+            let width = CapturePanelLayout.panelMinimumContentWidth
+            let heights = [clean, selection, editing].map { state in
+                let host = NSHostingView(
+                    rootView: TookCardFixtureHost(selection: state).frame(width: width)
+                )
+                host.appearance = NSAppearance(named: appearance)
+                host.layoutSubtreeIfNeeded()
+                return host.fittingSize.height
+            }
+            XCTAssertLessThan(heights[0], 420)
+            XCTAssertGreaterThan(heights[0], 120)
+            XCTAssertEqual(heights[0], heights[1])
+            XCTAssertEqual(heights[0], heights[2])
         }
         try render(
             selection: selection,

@@ -42,6 +42,25 @@ final class CaptureTookRibbonLayoutTests: XCTestCase {
         XCTAssertTrue(layout.accessibilityLabel.contains("worked"))
     }
 
+    func testNeighboursRetainTheirOwnColoursWhenTheGhostMoves() throws {
+        var selection = CaptureTookSelectionState(offer: try decodeOffer("took-offer-clean.json"))
+        var input = selection.ribbonInput
+        input.before = CaptureGapNoteBead(
+            name: "FIX", start: "1345", end: "1355", clock: "on", hue: "violet")
+        input.after = CaptureGapNoteBead(
+            name: "MEET", start: "1500", end: "1530", clock: "on", hue: "orange")
+        let initial = try XCTUnwrap(CaptureTookRibbonLayout.plan(input: input, width: 400))
+        selection.moveDuration(by: 1)
+        input.window = selection.ribbonInput.window
+        let moved = try XCTUnwrap(CaptureTookRibbonLayout.plan(input: input, width: 400))
+        XCTAssertEqual(initial.beads.map(\.hue), [.violet, .orange])
+        XCTAssertEqual(initial.beads, moved.beads)
+        let first = try XCTUnwrap(initial.ghost)
+        let second = try XCTUnwrap(moved.ghost)
+        XCTAssertLessThan(second.x, first.x)
+        XCTAssertGreaterThan(second.width, first.width)
+    }
+
     func testOffClockGhostIsDashedAndKeepsNeighbour() throws {
         let offer = try decodeOffer("took-offer-off-clock.json")
         let selection = CaptureTookSelectionState(offer: offer)

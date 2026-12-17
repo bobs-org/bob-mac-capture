@@ -9,7 +9,6 @@ enum CaptureTookKeyMapper {
         static let keypadEnter: UInt16 = 76
         static let escape: UInt16 = 53
         static let tab: UInt16 = 48
-        static let delete: UInt16 = 51
         static let arrowLeft: UInt16 = 123
         static let arrowRight: UInt16 = 124
         static let arrowDown: UInt16 = 125
@@ -21,7 +20,8 @@ enum CaptureTookKeyMapper {
     }
 
     static func key(for event: NSEvent, isEditingRaw: Bool) -> CaptureTookKey? {
-        let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        // Real arrow events carry numericPad and often function as well.
+        let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
         let commandLike = modifiers.intersection([.command, .control, .option])
 
         if event.keyCode == KeyCode.leftBracket, modifiers == .control {
@@ -35,9 +35,7 @@ enum CaptureTookKeyMapper {
             if isReturn(event), commandLike.isEmpty {
                 return .acceptHighlighted
             }
-            if event.keyCode == KeyCode.delete, commandLike.isEmpty {
-                return .rawDelete
-            }
+            // The native field owns editing, including deletion at the caret.
             return nil
         }
 

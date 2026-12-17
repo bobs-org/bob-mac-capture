@@ -13,6 +13,7 @@ public enum CaptureTookRibbonMotion {
 public struct CaptureTookRibbonLayout: Equatable, Sendable {
     public struct Bead: Equatable, Sendable {
         public let name: String
+        public let hue: PomodoroHomeHue?
         public let start: String
         public let end: String
         public let clock: String
@@ -96,38 +97,24 @@ public struct CaptureTookRibbonLayout: Equatable, Sendable {
         }
 
         var beads: [Bead] = []
-        if let before = input.before,
-            let start = CaptureTookHHMM.minutes(before.start),
-            let end = CaptureTookHHMM.minutes(before.end), end > start
-        {
+        let palette: [PomodoroHomeHue] = [
+            .blue, .orange, .aqua, .yellow, .magenta, .green, .violet, .red,
+        ]
+        for case let bead? in [input.before, input.after] {
+            guard let start = CaptureTookHHMM.minutes(bead.start),
+                let end = CaptureTookHHMM.minutes(bead.end), end > start
+            else { continue }
             let placed = band(start: start, end: end)
             beads.append(
                 Bead(
-                    name: beadName(before),
-                    start: before.start,
-                    end: before.end,
-                    clock: before.clock,
+                    name: beadName(bead),
+                    hue: palette.first { $0.slotName == bead.hue },
+                    start: bead.start,
+                    end: bead.end,
+                    clock: bead.clock,
                     x: placed.x,
                     width: placed.width,
-                    isOffClock: before.clock == "off",
-                    isMuted: true
-                )
-            )
-        }
-        if let after = input.after,
-            let start = CaptureTookHHMM.minutes(after.start),
-            let end = CaptureTookHHMM.minutes(after.end), end > start
-        {
-            let placed = band(start: start, end: end)
-            beads.append(
-                Bead(
-                    name: beadName(after),
-                    start: after.start,
-                    end: after.end,
-                    clock: after.clock,
-                    x: placed.x,
-                    width: placed.width,
-                    isOffClock: after.clock == "off",
+                    isOffClock: bead.clock == "off",
                     isMuted: true
                 )
             )

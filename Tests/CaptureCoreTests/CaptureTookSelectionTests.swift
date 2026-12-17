@@ -116,11 +116,15 @@ final class CaptureTookSelectionTests: XCTestCase {
         )
     }
 
-    func testTrimReturnConfirmsTheArmedDigit() throws {
+    func testReturnCannotBypassOrReplaceADigitWarning() throws {
         var selection = try state("took-offer-trim.json")
         XCTAssertNil(selection.apply(.digit(2)))
+        XCTAssertFalse(selection.canAcceptHighlighted)
+        XCTAssertNil(selection.apply(.acceptHighlighted))
+        XCTAssertNil(selection.apply(.acceptHighlighted))
+        XCTAssertEqual(selection.pendingConfirmation?.n, 2)
         XCTAssertEqual(
-            selection.apply(.acceptHighlighted),
+            selection.apply(.digit(2)),
             .accept(answer: "2!", window: "1445-1455")
         )
     }
@@ -135,6 +139,8 @@ final class CaptureTookSelectionTests: XCTestCase {
         XCTAssertTrue(selection.highlightDirty)
         XCTAssertNil(selection.apply(.acceptHighlighted))
         XCTAssertNotNil(selection.pendingConfirmation)
+        XCTAssertTrue(selection.canAcceptHighlighted)
+        XCTAssertNil(selection.apply(.acceptHighlighted, isRepeat: true))
         XCTAssertEqual(
             selection.apply(.acceptHighlighted),
             .accept(answer: "3!", window: "1440-1455")
@@ -161,6 +167,11 @@ final class CaptureTookSelectionTests: XCTestCase {
         XCTAssertEqual(selection.currentOption?.verdict, "ok")
         XCTAssertNil(selection.apply(.digit(1)))
         XCTAssertTrue(selection.warningText?.contains("lunch") == true)
+        XCTAssertNil(selection.apply(.acceptHighlighted))
+        selection.apply(.cycleSlot(forward: true))
+        selection.apply(.cycleSlot(forward: false))
+        XCTAssertNil(selection.pendingConfirmation)
+        XCTAssertNil(selection.apply(.digit(1)))
         XCTAssertEqual(
             selection.apply(.digit(1)),
             .accept(answer: "1~1230", window: "1230-1235")
@@ -180,6 +191,23 @@ final class CaptureTookSelectionTests: XCTestCase {
 
         selection = try state("took-offer-refusal.json")
         selection.apply(.digit(9))
+        XCTAssertEqual(selection.apply(.back), .cancel)
+    }
+
+    func testRefusedDefaultLeavesSkipAndCancelUsable() throws {
+        let fixture = try decodeOffer("took-offer-refusal.json")
+        let offer = CapturePastRecord(
+            supported: true,
+            eligible: true,
+            defaultChoice: CapturePastRecordDefault(slot: 0, n: 9, answer: "9"),
+            slots: fixture.slots
+        )
+        var selection = CaptureTookSelectionState(offer: offer)
+        XCTAssertFalse(selection.canAcceptHighlighted)
+        XCTAssertNil(selection.apply(.acceptHighlighted))
+        XCTAssertEqual(selection.warningText, try XCTUnwrap(selection.currentOption?.message))
+        XCTAssertNil(selection.ribbonInput.window)
+        XCTAssertEqual(selection.apply(.skip), .skip)
         XCTAssertEqual(selection.apply(.back), .cancel)
     }
 
