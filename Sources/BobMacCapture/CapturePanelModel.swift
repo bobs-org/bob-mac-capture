@@ -7275,10 +7275,10 @@ final class CapturePanelModel: ObservableObject {
                         inboxRouteCapabilityAdvertised: submitContext.inboxRouteCapabilityAdvertised,
                         templateOrigin: currentDraftHasTemplate ? templateOrigin : nil,
                         expectPastWindows: expectPastWindows,
-                        expectClipSHA256: expectClipSHA256,
-                        mailCloseDigest: mailCloseDigest,
                         tookAnswer: tookAnswer,
                         tookCapabilityProof: tookCapabilityProof,
+                        expectClipSHA256: expectClipSHA256,
+                        mailCloseDigest: mailCloseDigest,
                         copyTaskText: shouldCopyTaskText
                     )
                 }
@@ -7683,9 +7683,7 @@ final class CapturePanelModel: ObservableObject {
         // review instead of a plain write.
         let chainTook = revalidateChainTook(
             capturedContext.took,
-            preview: processClient.flatMap {
-                currentPullInPreview(for: context.draft, processClient: $0)
-            })
+            preview: currentPullInPreview(for: context.draft, processClient: processClient))
         if chainTook == nil, capturedContext.took?.accepted != nil {
             refuseStaleTook(CaptureTookSubmission.staleMessage, draft: context.draft)
             return
@@ -24389,7 +24387,9 @@ final class CapturePanelModel: ObservableObject {
             staged.generation == analysisGeneration,
             processClient.hasCurrentTookCapability
         else {
-            tookSubmitContext = nil
+            if tookSubmitContext?.accepted == nil {
+                tookSubmitContext = nil
+            }
             tookValidationMessage = CaptureTookSubmission.staleMessage
             return false
         }

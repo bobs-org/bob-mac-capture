@@ -170,7 +170,7 @@ public enum CaptureTookSubmission {
         }
     }
 
-    static func acceptDirect(
+    public static func acceptDirect(
         answer: String,
         window: String,
         offer: CapturePastRecord

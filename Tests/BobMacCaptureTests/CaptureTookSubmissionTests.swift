@@ -166,6 +166,7 @@ final class CaptureTookSubmissionTests: XCTestCase {
         XCTAssertTrue(model.beginTook())
         XCTAssertFalse(model.acceptTookIntent(.validateRaw("9")))
         try await waitUntil(timeout: 5) { model.tookValidationMessage != nil }
+        XCTAssertEqual(model.tookValidationMessage, "Bob refused that duration.")
         XCTAssertEqual(model.plainDraft, "!dev:task")
         XCTAssertEqual(writeCallCount(try recordText(record)), 0)
     }
