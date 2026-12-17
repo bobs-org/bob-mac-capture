@@ -156,6 +156,40 @@ final class CaptureTookKeyMapperTests: XCTestCase {
         )
     }
 
+    func testLiveRouterKeepsTheTookCardAheadOfEditorCommands() {
+        let router = CaptureKeyCommandRouter()
+        var context = CaptureKeyRoutingContext(tookCardVisible: true)
+        XCTAssertEqual(
+            router.command(
+                for: keyEvent(keyCode: 36, characters: "\r"), context: context),
+            .tookKey(.acceptHighlighted, isRepeat: false)
+        )
+        XCTAssertEqual(
+            router.command(
+                for: keyEvent(
+                    keyCode: 36, modifiers: .control, characters: "\r"), context: context),
+            .consumeKey
+        )
+
+        context.tookCardRawEditing = true
+        context.tookRawFieldFocused = true
+        XCTAssertNil(
+            router.command(
+                for: keyEvent(keyCode: 12, characters: "q"), context: context)
+        )
+        XCTAssertEqual(
+            router.command(
+                for: keyEvent(
+                    keyCode: 36, modifiers: .control, characters: "\r"), context: context),
+            .consumeKey
+        )
+        XCTAssertEqual(
+            router.command(
+                for: keyEvent(keyCode: 36, characters: "\r", isARepeat: true), context: context),
+            .tookKey(.acceptHighlighted, isRepeat: true)
+        )
+    }
+
     func testMappedKeysDriveACleanFixture() throws {
         let offer = try decodeOffer("took-offer-clean.json")
         var selection = CaptureTookSelectionState(offer: offer)

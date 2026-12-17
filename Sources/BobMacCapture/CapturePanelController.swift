@@ -2920,6 +2920,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         case .cancelMoveChoice:
             model.cancelMoveChoice()
             return true
+        case .tookKey(let key, let isRepeat):
+            model.handleTookKey(key, isRepeat: isRepeat)
+            return true
         case .confirmMailClose:
             model.confirmMailClose()
             return true
@@ -3613,6 +3616,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         if meetingNotes.isPresented {
             return routeMeetingNotesKeyDown(event)
         }
+        if model.tookCardVisible {
+            return routeTookKeyDown(event)
+        }
         if isReplayingTypeAheadKeys, !isDispatchingReplayedKey {
             if Self.typeAheadKeyKind(for: event) != nil {
                 // Keep physical edit/submit keys behind the already-buffered
@@ -3901,6 +3907,14 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                             firstResponder: panel?.firstResponder
                         )?.holdsFirstResponder ?? false),
                     moveChoiceFilterIsEmpty: model.moveChoice?.filterText.isEmpty ?? true,
+                    tookCardVisible: model.tookCardVisible,
+                    tookCardRawEditing: model.tookCardRawEditing,
+                    tookRawFieldFocused: model.tookCardRawEditing
+                        && (Self.findPickerFilterField(
+                            in: panel?.contentView,
+                            identifier: tookRawFieldAccessibilityIdentifier,
+                            firstResponder: panel?.firstResponder
+                        )?.holdsFirstResponder ?? false),
                     mailCloseVisible: model.mailCloseVisible,
                     pullInChoiceVisible: model.pullInChoiceVisible,
                     pullInFilterFocused: model.pullInChoiceVisible
@@ -4063,6 +4077,25 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 model: model,
                 typedKey: typedKey
             )
+            return event
+        }
+        return perform(command) ? nil : event
+    }
+
+    private func routeTookKeyDown(_ event: NSEvent) -> NSEvent? {
+        let rawFieldFocused = model.tookCardRawEditing
+            && (Self.findPickerFilterField(
+                in: panel?.contentView,
+                identifier: tookRawFieldAccessibilityIdentifier,
+                firstResponder: panel?.firstResponder
+            )?.holdsFirstResponder ?? false)
+        let context = CaptureKeyRoutingContext(
+            tookCardVisible: true,
+            tookCardRawEditing: model.tookCardRawEditing,
+            tookRawFieldFocused: rawFieldFocused,
+            keyIsRepeat: event.isARepeat
+        )
+        guard let command = keyRouter.command(for: event, context: context) else {
             return event
         }
         return perform(command) ? nil : event

@@ -47,6 +47,24 @@ public struct CaptureTaskCompletePresentation: Equatable, Sendable {
     /// One open dependent the completion left blocked.
     public typealias StillBlockedRow = SuccessorStillBlockedRow
 
+    /// Took's batch-selected preview for this completion, or the actual
+    /// receipt returned after a successful write.
+    public struct TookSummary: Equatable, Sendable {
+        public let text: String
+        public let accessibilityText: String
+        public let ribbonInput: CaptureTookRibbonInput?
+
+        public init(
+            text: String,
+            accessibilityText: String,
+            ribbonInput: CaptureTookRibbonInput? = nil
+        ) {
+            self.text = text
+            self.accessibilityText = accessibilityText
+            self.ribbonInput = ribbonInput
+        }
+    }
+
     public let isDryRun: Bool
     public let isAlreadyDone: Bool
     /// `"Complete"`, `"Would complete"`, or `"Already done"`.
@@ -58,6 +76,7 @@ public struct CaptureTaskCompletePresentation: Equatable, Sendable {
     public let transitionText: String
     /// Task body without checkbox, inline fields, or trailing block ID.
     public let previewText: String
+    public let tookSummary: TookSummary?
     public let subtaskRows: [SubtaskRow]
     public let leftOpenRows: [LeftOpenRow]
     /// Tense-aware ledger sentence, or nil when the ledger was untouched
@@ -74,7 +93,11 @@ public struct CaptureTaskCompletePresentation: Equatable, Sendable {
     public let notificationBody: String
     public let previewAccessibilitySummary: String
 
-    public init?(capture: CaptureCommandSuccess) {
+    public init?(
+        capture: CaptureCommandSuccess,
+        tookBinding: CaptureTookOfferBinding? = nil,
+        itemIndex: Int? = nil
+    ) {
         guard normalizedKind(capture.kind) == "task_complete",
               let summary = capture.taskComplete
         else {
@@ -106,6 +129,8 @@ public struct CaptureTaskCompletePresentation: Equatable, Sendable {
         } else {
             transitionText = "\(previousMarker) → \(currentMarker)  \(previewText)"
         }
+        tookSummary = Self.tookSummary(
+            capture: capture, binding: tookBinding, itemIndex: itemIndex)
 
         subtaskRows = summary.subtasks.map { subtask in
             let from = CaptureTogglePresentation.marker(for: subtask.previousStatusSymbol)
@@ -178,11 +203,10 @@ public struct CaptureTaskCompletePresentation: Equatable, Sendable {
 
         let fromName = capture.previousStatusName ?? "Unknown"
         let toName = capture.statusName ?? "Unknown"
-        if isAlreadyDone {
-            statusText = "Already done — nothing to change"
-        } else {
-            statusText = "\(headline) → \(destinationLabel) (\(fromName) → \(toName))"
-        }
+        let completionStatus = isAlreadyDone
+            ? "Already done — nothing to change"
+            : "\(headline) → \(destinationLabel) (\(fromName) → \(toName))"
+        statusText = tookSummary.map { "\(completionStatus) · \($0.text)" } ?? completionStatus
 
         let taskName = previewText.isEmpty ? (blockID.map { "^\($0)" } ?? routeLabel) : previewText
         if isAlreadyDone {
@@ -214,9 +238,15 @@ public struct CaptureTaskCompletePresentation: Equatable, Sendable {
         if isAlreadyDone {
             body += " · nothing to change"
         }
+        if let tookSummary {
+            body += "\n\(tookSummary.text)"
+        }
         notificationBody = body
 
         var parts = ["\(headline): \(destinationLabel)", transitionText]
+        if let tookSummary {
+            parts.append(tookSummary.accessibilityText)
+        }
         for row in subtaskRows {
             parts.append("closes \(row.transitionText) \(row.locatorText)")
         }
@@ -240,6 +270,51 @@ public struct CaptureTaskCompletePresentation: Equatable, Sendable {
             parts.append("still blocked \(row.text) \(row.locatorText) · \(row.captionText)")
         }
         previewAccessibilitySummary = parts.joined(separator: ", ")
+    }
+
+    private static func tookSummary(
+        capture: CaptureCommandSuccess,
+        binding: CaptureTookOfferBinding?,
+        itemIndex: Int?
+    ) -> TookSummary? {
+        if capture.dryRun,
+            let binding,
+            let itemIndex,
+            binding.itemIndex == itemIndex,
+            let choice = binding.offer.defaultChoice,
+            let slots = binding.offer.slots,
+            slots.indices.contains(choice.slot),
+            let option = slots[choice.slot].options.first(where: { $0.n == choice.n }),
+            CaptureTookSelectionState.canSubmit(option),
+            let window = option.window
+        {
+            let name = binding.offer.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let typeName = name.isEmpty ? (binding.offer.hue?.name ?? "Pomodoro") : name
+            let selection = CaptureTookSelectionState(offer: binding.offer)
+            let text = "Asks how long it took · \(typeName) planned"
+            return TookSummary(
+                text: text,
+                accessibilityText: "\(text), \(option.minutes) minutes, "
+                    + CaptureTookHHMM.spokenWindow(window),
+                ribbonInput: selection.ribbonInput
+            )
+        }
+
+        guard let receipt = capture.took else { return nil }
+        if receipt.outcome == "recorded", let row = receipt.row {
+            let clock = row.clock == "off" ? "Off-clock" : "Worked"
+            let text = "Recorded \(clock) · \(row.minutes)m · \(CaptureTookHHMM.spokenWindow(row.window))"
+            return TookSummary(
+                text: text,
+                accessibilityText: text,
+                ribbonInput: CaptureTookRibbonInput(window: row.window, clock: row.clock)
+            )
+        }
+        if receipt.outcome == "skipped" {
+            let text = "No Pomodoro recorded"
+            return TookSummary(text: text, accessibilityText: text)
+        }
+        return nil
     }
 
     /// Human locator for a row: the note path plus ` ^block-id`, or just

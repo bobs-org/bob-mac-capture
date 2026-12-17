@@ -34,6 +34,8 @@
   path: meeting-notes.md
 - title: Gap Notes
   path: gap-notes.md
+- title: Took
+  path: took.md
 - title: Saved templates
   path: saved-templates.md
 - title: Wikilink completion

@@ -661,6 +661,8 @@ enum CapturePanelFocusTarget: Hashable {
     case pickerFilter
     case moveChoiceFilter
     case moveChoiceRows
+    case tookCard
+    case tookRawAnswer
     case pullInFilter
     case pullInOfferList
     case pullInReasonField
@@ -783,6 +785,16 @@ private struct CaptureMoveChoiceSubmitContext {
     var needsPreview = false
     var jumpOffer: String? = nil
     var jumpCapabilityAdvertised = false
+}
+
+private struct CaptureTookContinuation {
+    let draft: String
+    let openAfterCapture: Bool
+    let copyTaskText: Bool
+    let preview: CapturePullInPreviewSnapshot
+    let moveInSelection: String?
+    let jumpOffer: String?
+    let jumpCapabilityAdvertised: Bool
 }
 
 private struct CaptureMailCloseSubmitContext {
@@ -1808,6 +1820,9 @@ final class CapturePanelModel: ObservableObject {
     /// vault replacement, a superseding preview, generation changes,
     /// hide/reset and cancellation.
     private var tookSubmitContext: CaptureTookSubmitContext?
+    private var tookContinuation: CaptureTookContinuation?
+    @Published private(set) var tookCardSelection: CaptureTookSelectionState?
+    @Published private(set) var tookCardVisible = false
     /// Inline teaching error for a failed raw Took validation. The draft
     /// stays editable; no write is attempted.
     @Published private(set) var tookValidationMessage: String?
@@ -2952,11 +2967,25 @@ final class CapturePanelModel: ObservableObject {
     var inlinePromptVisible: Bool {
         taskIDPrompt != nil || pomodoroNamePrompt != nil || relationLabelPrompt != nil
             || moveChoice != nil || pullInChoice != nil || inboxRouteChoice != nil
-            || refParentPicker != nil
+            || refParentPicker != nil || tookCardVisible
             || mailCloseReport != nil
     }
 
     var moveChoiceVisible: Bool { moveChoice != nil }
+
+    var tookCardRawEditing: Bool { tookCardVisible && tookCardSelection?.isEditingRaw == true }
+
+    /// The held preview may remain visible while a replacement is loading.
+    /// Its Took copy is display-only until the settled request becomes current.
+    var previewTookBinding: CaptureTookOfferBinding? {
+        guard let processClient, let snapshot = previewPullInSnapshot,
+            snapshot.draft == plainDraft,
+            snapshot.clientIdentity == processClient.identityToken,
+            snapshot.vaultDirectoryIdentity == processClient.vaultDirectoryIdentity,
+            snapshot.generation == analysisGeneration
+        else { return nil }
+        return snapshot.tookBinding
+    }
 
     var mailCloseVisible: Bool { mailCloseReport != nil }
 
@@ -7017,6 +7046,34 @@ final class CapturePanelModel: ObservableObject {
             refuseStaleTook(message, draft: draft)
             return
         }
+        if tookSubmitContext == nil, let preview, preview.tookBinding != nil {
+            guard let current = currentTookPreview,
+                current.requestID == preview.requestID,
+                current.draft == draft,
+                current.clientIdentity == preview.clientIdentity,
+                current.generation == preview.generation,
+                beginTook(moveInSelection: moveInSelection),
+                let binding = current.tookBinding
+            else {
+                refuseStaleTook(CaptureTookSubmission.staleMessage, draft: draft)
+                return
+            }
+            tookContinuation = CaptureTookContinuation(
+                draft: draft,
+                openAfterCapture: openAfterCapture,
+                copyTaskText: copyTaskText,
+                preview: current,
+                moveInSelection: moveInSelection,
+                jumpOffer: jumpOffer,
+                jumpCapabilityAdvertised: jumpCapabilityAdvertised
+            )
+            tookCardSelection = CaptureTookSelectionState(offer: binding.offer)
+            tookCardVisible = true
+            editorInputLocked = true
+            requestFocus(.tookCard)
+            announceStatus("How long did it take? · Return accepts Bob's default")
+            return
+        }
         // Until the panel opens Took, an ordinary submit has no staged choice.
         // Once opened, every continuation requires an accepted, current answer.
         let chainTook = tookSubmitContext
@@ -8369,6 +8426,7 @@ final class CapturePanelModel: ObservableObject {
             requestFocus(.pullInOfferList)
             announceStatus(pullInChoice.promptStatusText)
         } else {
+            if restoreTookForBack() { return }
             cancelTook()
             if restoreMoveChoiceForBack() { return }
             clearEditorInputLockIfFree()
@@ -8537,10 +8595,11 @@ final class CapturePanelModel: ObservableObject {
     }
 
     private func dismissPullInChoice(status: String) {
-        cancelTook()
         pullInChoice = nil
         errorMessage = nil
         errorCode = nil
+        if restoreTookForBack() { return }
+        cancelTook()
         if restoreMoveChoiceForBack() { return }
         clearEditorInputLockIfFree()
         requestFocus(.editor)
@@ -10615,6 +10674,7 @@ final class CapturePanelModel: ObservableObject {
     }
 
     private func clearInlinePrompts() {
+        cancelTook()
         clearTaskIDPrompt()
         clearPomodoroNamePrompt()
         resetMoveChoice()
@@ -10652,7 +10712,8 @@ final class CapturePanelModel: ObservableObject {
     /// The editor stays locked while the picker or a choice prompt is open.
     private func clearEditorInputLockIfFree() {
         if taskIDPrompt == nil, pomodoroNamePrompt == nil, pullInChoice == nil,
-            inboxRouteChoice == nil, refParentPicker == nil, moveChoice == nil, picker == nil
+            inboxRouteChoice == nil, refParentPicker == nil, moveChoice == nil,
+            !tookCardVisible, picker == nil
         {
             clearEditorInputLock()
         }
@@ -24078,6 +24139,35 @@ final class CapturePanelModel: ObservableObject {
         return true
     }
 
+    func updateTookCardSelection(_ selection: CaptureTookSelectionState) {
+        guard tookCardVisible else { return }
+        if tookCardSelection != selection {
+            tookValidationMessage = nil
+        }
+        tookCardSelection = selection
+    }
+
+    func updateTookRawText(_ text: String) {
+        guard var selection = tookCardSelection, tookCardVisible else { return }
+        selection.updateRawText(text)
+        tookCardSelection = selection
+    }
+
+    func handleTookKey(_ key: CaptureTookKey, isRepeat: Bool = false) {
+        guard var selection = tookCardSelection, tookCardVisible else { return }
+        let wasEditingRaw = selection.isEditingRaw
+        let intent = selection.apply(key, isRepeat: isRepeat)
+        tookCardSelection = selection
+        if !wasEditingRaw, selection.isEditingRaw {
+            requestFocus(.tookRawAnswer)
+        } else if wasEditingRaw, !selection.isEditingRaw {
+            requestFocus(.tookCard)
+        }
+        if let intent {
+            _ = acceptTookIntent(intent)
+        }
+    }
+
     /// Model entry point for the Took card: apply one intent to the bound
     /// offer. Returns true when the card can continue past Took. A raw answer
     /// starts an explicit dry-run validation and returns false until it lands.
@@ -24085,7 +24175,7 @@ final class CapturePanelModel: ObservableObject {
     func acceptTookIntent(
         _ intent: CaptureTookIntent, onRawAccepted: (@MainActor () -> Void)? = nil
     ) -> Bool {
-        guard !isSubmitting else { return false }
+        guard !isSubmitting, tookRawValidationID == nil else { return false }
         guard let staged = tookSubmitContext,
             let processClient, isCurrentTook(staged)
         else {
@@ -24098,15 +24188,20 @@ final class CapturePanelModel: ObservableObject {
         tookSubmitContext = pending
         switch CaptureTookSubmission.apply(intent, to: staged.binding.offer) {
         case .cancelled:
-            cancelTook()
+            cancelTookCard()
             return false
         case .accepted(let answer):
             tookSubmitContext = staged.accepting(answer)
             tookValidationMessage = nil
+            resumeTookContinuation()
             return true
         case .needsRawValidation(let answer):
             validateTookRawAnswer(
-                answer, staged: pending, processClient: processClient, onAccepted: onRawAccepted)
+                answer, staged: pending, processClient: processClient
+            ) { [weak self] in
+                onRawAccepted?()
+                self?.resumeTookContinuation()
+            }
             return false
         case .refused(let message):
             tookValidationMessage = message
@@ -24117,10 +24212,63 @@ final class CapturePanelModel: ObservableObject {
     /// Model entry point for the Took card: leave Took for the draft.
     /// Cancelling keeps the task open and never writes.
     func cancelTook() {
+        let wasVisible = tookCardVisible
         if tookSubmitContext != nil { tookReviewRequired = true }
         tookSubmitContext = nil
+        tookContinuation = nil
+        tookCardVisible = false
+        tookCardSelection = nil
         tookValidationMessage = nil
         tookRawValidationID = nil
+        if wasVisible {
+            clearEditorInputLockIfFree()
+            if !editorInputLocked { requestFocus(.editor) }
+        }
+    }
+
+    func cancelTookCard() {
+        guard tookCardVisible else { return }
+        cancelTook()
+        clearEditorInputLockIfFree()
+        requestFocus(.editor)
+        announceStatus("Took canceled · the draft is unchanged")
+    }
+
+    private func resumeTookContinuation() {
+        guard let continuation = tookContinuation,
+            let context = tookSubmitContext,
+            context.accepted != nil,
+            isCurrentTook(context)
+        else {
+            return
+        }
+        tookCardVisible = false
+        clearEditorInputLockIfFree()
+        continueSubmit(
+            draft: continuation.draft,
+            openAfterCapture: continuation.openAfterCapture,
+            copyTaskText: continuation.copyTaskText,
+            preview: continuation.preview,
+            moveInSelection: continuation.moveInSelection,
+            jumpOffer: continuation.jumpOffer,
+            jumpCapabilityAdvertised: continuation.jumpCapabilityAdvertised
+        )
+    }
+
+    private func restoreTookForBack() -> Bool {
+        guard let context = tookSubmitContext,
+            context.accepted != nil,
+            tookContinuation != nil,
+            tookCardSelection != nil,
+            isCurrentTook(context)
+        else {
+            return false
+        }
+        tookCardVisible = true
+        editorInputLocked = true
+        requestFocus(.tookCard)
+        announceStatus("How long did it take?")
+        return true
     }
 
     /// Explicit dry-run validation for a raw Took answer on Return. Uses the

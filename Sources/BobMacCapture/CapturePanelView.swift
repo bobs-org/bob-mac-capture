@@ -840,6 +840,10 @@ struct CapturePanelView: View {
                 measuredAuxiliaryContentHeight = 0
                 reportContentMetrics()
             }
+            .onChange(of: model.tookCardVisible) { _, _ in
+                measuredAuxiliaryContentHeight = 0
+                reportContentMetrics()
+            }
             .onChange(of: model.pullInChoiceVisible) { _, _ in
                 measuredAuxiliaryContentHeight = 0
                 reportContentMetrics()
@@ -985,7 +989,7 @@ struct CapturePanelView: View {
 
     @ViewBuilder
     private var footerRegion: some View {
-        if model.moveChoiceVisible {
+        if model.moveChoiceVisible || model.tookCardVisible {
             EmptyView()
         } else if model.mailCloseVisible {
             EmptyView()
@@ -1072,6 +1076,7 @@ struct CapturePanelView: View {
             || model.inboxRouteChoiceVisible
             || model.refParentPickerVisible
             || model.pullInChoiceVisible
+            || model.tookCardVisible
     }
 
     @ViewBuilder
@@ -1094,6 +1099,22 @@ struct CapturePanelView: View {
             )
             .onGeometryChange(for: CGFloat.self) {
                 $0.size.height
+            } action: { height in
+                updateMeasuredAuxiliaryContentHeight(height)
+            }
+        } else if model.tookCardVisible, let selection = model.tookCardSelection {
+            CaptureTookCard(
+                selection: Binding(
+                    get: { model.tookCardSelection ?? selection },
+                    set: model.updateTookCardSelection
+                ),
+                focusRequest: model.focusRequest,
+                validationMessage: model.tookValidationMessage,
+                onIntent: { _ = model.acceptTookIntent($0) }
+            )
+            .focused($focusedControl, equals: .tookCard)
+            .onGeometryChange(for: CGFloat.self) { geometry in
+                geometry.size.height
             } action: { height in
                 updateMeasuredAuxiliaryContentHeight(height)
             }
@@ -1586,7 +1607,7 @@ struct CapturePanelView: View {
         focusedControl =
             request.target == .editor || request.target == .pullInOfferList
                 || request.target == .inboxRouteRows || request.target == .refParentRows
-                || request.target == .moveChoiceRows
+                || request.target == .moveChoiceRows || request.target == .tookCard
             ? request.target : nil
     }
 
@@ -1605,6 +1626,12 @@ struct CapturePanelView: View {
         if model.moveChoiceVisible {
             return CapturePanelAuxiliaryHeight(
                 idealHeight: max(260, measuredAuxiliaryContentHeight), minimumVisibleHeight: 260
+            )
+        }
+        if model.tookCardVisible {
+            return CapturePanelAuxiliaryHeight(
+                idealHeight: max(250, measuredAuxiliaryContentHeight),
+                minimumVisibleHeight: 250
             )
         }
         if model.inboxRouteChoiceVisible, let choice = model.inboxRouteChoice {
@@ -5402,7 +5429,11 @@ struct PreviewPane: View {
                       let start = CapturePomodoroStartPresentation(capture: success)
             {
                 startPreviewItem(start, success: success, index: index, total: total)
-            } else if let complete = CaptureTaskCompletePresentation(capture: success) {
+            } else if let complete = CaptureTaskCompletePresentation(
+                capture: success,
+                tookBinding: model.previewTookBinding,
+                itemIndex: index
+            ) {
                 completePreviewItem(
                     complete,
                     success: success,
@@ -8078,9 +8109,18 @@ struct PreviewPane: View {
             }
             .lineLimit(1)
 
-            completeTransitionLine(complete)
-                .font(.system(.callout, design: .monospaced))
-                .textSelection(.enabled)
+            if let took = complete.tookSummary {
+                Text(took.text)
+                    .font(.system(.callout, design: .monospaced))
+                    .textSelection(.enabled)
+                if let ribbonInput = took.ribbonInput {
+                    CaptureTookRibbonView(input: ribbonInput)
+                }
+            } else {
+                completeTransitionLine(complete)
+                    .font(.system(.callout, design: .monospaced))
+                    .textSelection(.enabled)
+            }
 
             ForEach(Array(complete.subtaskRows.enumerated()), id: \.offset) { _, row in
                 HStack(alignment: .firstTextBaseline, spacing: 6) {

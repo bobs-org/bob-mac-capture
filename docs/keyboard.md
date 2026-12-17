@@ -227,7 +227,8 @@ Return, before any write and before successor choices or inbox routing.
 Space types into a nonempty filter. `^` and `:` always set a row's state.
 A named project requiring a link blocks Return and Shift-Return until a `:`
 pick is made (or the name is removed). Escape from a following successor
-card returns to the Move card with its marks. See [Move card](task-pickers.md#move-card).
+card returns to Move with its marks. See [Move](task-pickers.md#move-card)
+and [Took](took.md).
 
 ## Mail Close card
 

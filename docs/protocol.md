@@ -297,7 +297,7 @@ Absent fields decode tolerantly; affected UI stays hidden:
 - `relation_grammar`, relation-label `relation` metadata and `owner`, `relation_updates`, `linked_from_line_updates`, `minted_relation_block_ids`, `mirror_skipped`, relation-label `count` / `typed`
 - dependency/plain-link ties: `dependency_tie` (+ deprecated `also_prerequisite`), `plain_link`, `subsumed_by`, per-item `absorbed_plain_links[]`, `dependency_and_plain_link` refusal
 - relation vocabulary: label `key` / `inverse` / `hide_replacement` / `existing` / `hidden`, `hidden_count`, `one_off`, `bob relations list` / `hide` / `unhide`, `relation_label_hides[]`, structured capture warnings, `bob relations rename` preview/write with counts, `label_range` / `hidden` on `relations[]`
-- Past fields: segment/pin, windows/cut, candidate bounds/repair, stale refusal
+- Past fields: segment/pin, windows/cut, bounds/repair, stale refusal; [Took](took.md)
 - Record: `record`, `continuation`, `type`/`emoji`/`count`, field `description`, response `field_description`
 - Retired `now` inputs decode as neutral rows
 
@@ -335,7 +335,7 @@ Absent fields decode tolerantly; affected UI stays hidden:
 | Grammar 50 `task_tag` context, spans | [Task tags](task-tags.md) | Generic list | Upgrade `bob` |
 | Grammar 26 `notebook_section_bullet`, notebook `section` completion, `place_menu` | Notebook section menus for glued `@route#` and first-level bullets, using Bob's chrome | Older Bob: ordinary section completion and the legacy drawer menu | Upgrade `bob` for notebook section menus |
 | `grammar` ≥ 5 on `capture-parse` | Capture with whole-item `=/` split and `=*` merge syntax | Capture disabled; "Update bob to use Pomodoro split and merge syntax"; the draft stays | Upgrade `bob` for split and merge |
-| `grammar` 12 / 14, `pomodoro_past` / `pomodoro_past_segment`, `--expect-past-windows` / `pomodoro_past_windows_changed` | Past stacks/windows/trims; segment picker/card; stale preview refresh | Older Bob omits past cards and the stale guard | Upgrade `bob` for past segments |
+| `grammar` 12 / 14, `pomodoro_past` / `pomodoro_past_segment`, `--expect-past-windows` / `pomodoro_past_windows_changed`, `past_record` / `-T` / `took` | Past/Took cards; stale guard | Older Bob omits both cards and stale guards | Upgrade `bob` for past/Took |
 | `pomodoro_split` / `pomodoro_merge` spans, modes, and summaries | Split/merge previews show before/after names, created/absorbed entries, and destination | Older Bob omits previews; these tokens do not parse | Upgrade `bob` for split and merge |
 | `source_role`, `absorbed[].role`, and `explicit` on `pomodoro_merge` | Implied-pick **Current** / **Next** capsules and the `Same as` caption | Older bob omits them | Upgrade `bob` for implied-merge captions |
 | `pomodoro_split_type` / `pomodoro_merge_dest` needs and completion contexts | Bob's candidates drive the type and destination pickers | No picker rows; the incomplete draft stays visible | Upgrade `bob` for split and merge pickers |

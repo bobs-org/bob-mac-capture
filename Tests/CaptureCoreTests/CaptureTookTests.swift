@@ -125,6 +125,42 @@ final class CaptureTookTests: XCTestCase {
         XCTAssertEqual(roundTrip.defaultChoice, offer.defaultChoice)
     }
 
+    func testTaskCompletionPreviewUsesOnlyItsBatchSelectedOffer() throws {
+        let success = try decodeSuccess("took-offer-clean.json")
+        guard case .eligible(let binding) = CaptureTookOffer.availability(in: success) else {
+            return XCTFail("clean offer should be eligible")
+        }
+        let presentation = try XCTUnwrap(
+            CaptureTaskCompletePresentation(
+                capture: success, tookBinding: binding, itemIndex: binding.itemIndex))
+        XCTAssertEqual(
+            presentation.tookSummary?.text,
+            "Asks how long it took · READ planned"
+        )
+        XCTAssertEqual(presentation.tookSummary?.ribbonInput?.window, "1450-1455")
+        XCTAssertEqual(presentation.tookSummary?.ribbonInput?.before?.name, "FIX")
+        XCTAssertTrue(presentation.previewAccessibilitySummary.contains("5 minutes"))
+
+        let unrelatedItem = CaptureTaskCompletePresentation(
+            capture: success, tookBinding: binding, itemIndex: binding.itemIndex + 1)
+        XCTAssertNil(unrelatedItem?.tookSummary)
+    }
+
+    func testTaskCompletionUsesActualTookReceiptAfterCapture() throws {
+        let recorded = try decodeSuccess("took-receipt-recorded.json")
+        let recordedPresentation = try XCTUnwrap(CaptureTaskCompletePresentation(capture: recorded))
+        XCTAssertEqual(
+            recordedPresentation.tookSummary?.text,
+            "Recorded Worked · 5m · 14:50 to 14:55"
+        )
+        XCTAssertEqual(recordedPresentation.tookSummary?.ribbonInput?.window, "1450-1455")
+
+        let skipped = try decodeSuccess("took-receipt-zero.json")
+        let skippedPresentation = try XCTUnwrap(CaptureTaskCompletePresentation(capture: skipped))
+        XCTAssertEqual(skippedPresentation.tookSummary?.text, "No Pomodoro recorded")
+        XCTAssertNil(skippedPresentation.tookSummary?.ribbonInput)
+    }
+
     func testOffClockFixtureKeepsClockOptionalHueAndNeighbours() throws {
         let success = try decodeSuccess("took-offer-off-clock.json")
         let offer = try XCTUnwrap(success.pastRecord)

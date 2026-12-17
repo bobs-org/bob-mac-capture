@@ -262,7 +262,7 @@ struct CaptureTookCard: View {
             focusRequest: focusRequest,
             onTextChange: { selection.updateRawText($0) },
             fieldIdentifier: tookRawFieldAccessibilityIdentifier,
-            focusTarget: .editor,
+            focusTarget: .tookRawAnswer,
             fontSize: 15
         )
         .padding(.horizontal, 9)

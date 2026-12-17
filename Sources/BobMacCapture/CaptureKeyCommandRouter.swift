@@ -76,6 +76,7 @@ enum CaptureKeyCommand: Equatable {
     case confirmMoveChoiceAndCopy
     case chooseNoMoves
     case cancelMoveChoice
+    case tookKey(CaptureTookKey, isRepeat: Bool)
     case confirmMailClose
     case confirmMailCloseAndCopy
     case cancelMailClose
@@ -235,6 +236,9 @@ struct CaptureKeyRoutingContext: Equatable {
     var moveChoiceVisible = false
     var moveChoiceFilterFocused = false
     var moveChoiceFilterIsEmpty = true
+    var tookCardVisible = false
+    var tookCardRawEditing = false
+    var tookRawFieldFocused = false
     var mailCloseVisible = false
     var pullInChoiceVisible = false
     var pullInFilterFocused = false
@@ -666,6 +670,22 @@ struct CaptureKeyCommandRouter {
 
         if context.mailCloseVisible {
             return mailCloseCommand(for: event, modifiers: modifiers, context: context)
+        }
+        if context.tookCardVisible {
+            if let key = CaptureTookKeyMapper.key(
+                for: event, isEditingRaw: context.tookCardRawEditing
+            ) {
+                return .tookKey(key, isRepeat: context.keyIsRepeat || event.isARepeat)
+            }
+            if context.tookCardRawEditing, context.tookRawFieldFocused {
+                let textModifiers = modifiers.subtracting([.shift, .option])
+                if textModifiers.isEmpty,
+                    event.characters != nil || [123, 124, 125, 126, 51, 117].contains(event.keyCode)
+                {
+                    return nil
+                }
+            }
+            return .consumeKey
         }
         if context.moveChoiceVisible {
             return moveChoiceCommand(for: event, modifiers: modifiers, context: context)

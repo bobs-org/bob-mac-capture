@@ -9,6 +9,62 @@ import XCTest
 /// and refusals. Same model entry points the live panel will use.
 @MainActor
 final class CaptureTookSubmissionTests: XCTestCase {
+    func testCommonSubmitOpensTookAndDefaultAcceptWritesOnce() async throws {
+        let record = temporaryURL()
+        let model = try makeTookModel(
+            record: record,
+            dryRun: fixture("took-offer-clean.json"),
+            write: fixture("took-receipt-recorded.json")
+        )
+        model.plainDraft = "!dev:task"
+        model.preview()
+        try await waitUntil { !model.isPreviewing }
+        model.installCompatibleCaptureGrammarForTests()
+        model.panelDismisser = {}
+
+        model.submit(openAfterCapture: false)
+
+        XCTAssertTrue(model.tookCardVisible)
+        XCTAssertEqual(model.tookCardSelection?.currentOption?.minutes, 5)
+        XCTAssertEqual(writeCallCount(try recordText(record)), 0)
+
+        model.handleTookKey(.acceptHighlighted)
+        try await waitUntil { !model.isSubmitting }
+
+        let writes = captureBlocks(try recordText(record)).filter { !$0.contains("--dry-run") }
+        XCTAssertEqual(writes.count, 1)
+        XCTAssertTrue(try XCTUnwrap(writes.first).contains("--expect-past-windows 1450-1455"))
+        XCTAssertFalse(model.tookCardVisible)
+    }
+
+    func testBackFromSuccessorRestoresTheCurrentTookChoice() async throws {
+        let record = temporaryURL()
+        let model = try makeTookModel(
+            record: record,
+            dryRun: choicePreview(includeRoute: true),
+            write: fixture("capture-req-close-write.json")
+        )
+        model.plainDraft = "!sase:ship"
+        model.preview()
+        try await waitUntil { !model.isPreviewing }
+        model.installCompatibleCaptureGrammarForTests()
+        model.panelDismisser = {}
+
+        model.submit(openAfterCapture: false)
+        XCTAssertTrue(model.tookCardVisible)
+        XCTAssertEqual(writeCallCount(try recordText(record)), 0)
+
+        model.handleTookKey(.acceptHighlighted)
+        XCTAssertFalse(model.tookCardVisible)
+        XCTAssertTrue(model.pullInChoiceVisible)
+        XCTAssertEqual(writeCallCount(try recordText(record)), 0)
+
+        model.cancelPullInChoiceFromKeyboard()
+        XCTAssertTrue(model.tookCardVisible)
+        XCTAssertEqual(model.tookCardSelection?.currentOption?.answer, "1")
+        XCTAssertEqual(writeCallCount(try recordText(record)), 0)
+    }
+
     func testCleanAcceptSendsSingleGuardedWrite() async throws {
         let record = temporaryURL()
         let model = try makeTookModel(
