@@ -4530,48 +4530,54 @@ final class BobMacCaptureTests: XCTestCase {
     }
 
     func testCaptureSnippetResolverExpandsEmDashTriggerInVariousContexts() {
-        let onlyTrigger = "--" as NSString
-        XCTAssertEqual(
-            CaptureSnippetResolver.resolve(in: onlyTrigger, selectedRange: NSRange(location: 2, length: 0)),
+        let fallback = SnipstopCatalogSnapshot.fallback.entries[0]
+        func emDashEdit(range: NSRange) -> CaptureSnippetEdit {
             CaptureSnippetEdit(
-                replacementRange: NSRange(location: 0, length: 2),
+                replacementRange: range,
                 replacementText: "\u{2014}",
-                resultingSelection: NSRange(location: 1, length: 0)
-            ),
-            "draft containing only the trigger"
+                resultingSelection: NSRange(location: range.location + 1, length: 0),
+                entry: fallback,
+                stopsUTF16: [],
+                exitUTF16: 1
+            )
+        }
+
+        XCTAssertNil(
+            CaptureSnippetResolver.resolve(
+                in: "--" as NSString, selectedRange: NSRange(location: 2, length: 0)),
+            "bare -- is protected as pomodoro_shift"
         )
 
         let afterOrdinaryPrefix = "wait--" as NSString
         XCTAssertEqual(
-            CaptureSnippetResolver.resolve(in: afterOrdinaryPrefix, selectedRange: NSRange(location: 6, length: 0)),
-            CaptureSnippetEdit(
-                replacementRange: NSRange(location: 4, length: 2),
-                replacementText: "\u{2014}",
-                resultingSelection: NSRange(location: 5, length: 0)
-            ),
+            CaptureSnippetResolver.resolve(
+                in: afterOrdinaryPrefix, selectedRange: NSRange(location: 6, length: 0)),
+            emDashEdit(range: NSRange(location: 4, length: 2)),
             "trigger after ordinary prefix text"
         )
 
         let afterUnicodePrefix = "caf\u{00e9}--" as NSString
         XCTAssertEqual(
-            CaptureSnippetResolver.resolve(in: afterUnicodePrefix, selectedRange: NSRange(location: 6, length: 0)),
-            CaptureSnippetEdit(
-                replacementRange: NSRange(location: 4, length: 2),
-                replacementText: "\u{2014}",
-                resultingSelection: NSRange(location: 5, length: 0)
-            ),
+            CaptureSnippetResolver.resolve(
+                in: afterUnicodePrefix, selectedRange: NSRange(location: 6, length: 0)),
+            emDashEdit(range: NSRange(location: 4, length: 2)),
             "trigger after non-ASCII prefix text"
         )
 
-        let beforeSuffix = "--later" as NSString
+        let followUp = "Parent\nfollow up--" as NSString
         XCTAssertEqual(
-            CaptureSnippetResolver.resolve(in: beforeSuffix, selectedRange: NSRange(location: 2, length: 0)),
-            CaptureSnippetEdit(
-                replacementRange: NSRange(location: 0, length: 2),
-                replacementText: "\u{2014}",
-                resultingSelection: NSRange(location: 1, length: 0)
-            ),
-            "trigger before suffix text, caret between trigger and suffix"
+            CaptureSnippetResolver.resolve(
+                in: followUp, selectedRange: NSRange(location: 18, length: 0)),
+            emDashEdit(range: NSRange(location: 16, length: 2)),
+            "trigger after follow up on a nested line"
+        )
+
+        let later = "Parent\n--later" as NSString
+        XCTAssertEqual(
+            CaptureSnippetResolver.resolve(
+                in: later, selectedRange: NSRange(location: 9, length: 0)),
+            emDashEdit(range: NSRange(location: 7, length: 2)),
+            "trigger before suffix text on a nested line"
         )
     }
 
