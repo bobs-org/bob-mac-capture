@@ -71,6 +71,7 @@ let package = Package(
         .testTarget(
             name: "CaptureCoreTests",
             dependencies: ["CaptureCore"],
+            exclude: ["Fixtures"],
             swiftSettings: [
                 .swiftLanguageMode(.v5)
             ]
