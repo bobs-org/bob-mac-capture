@@ -680,7 +680,14 @@ struct CaptureKeyCommandRouter {
             if context.tookCardRawEditing, context.tookRawFieldFocused {
                 let textModifiers = modifiers.subtracting([.shift, .option])
                 if textModifiers.isEmpty,
-                    event.characters != nil || [123, 124, 125, 126, 51, 117].contains(event.keyCode)
+                    event.characters != nil
+                        || [123, 124, 125, 126, 51, 117, 115, 119].contains(event.keyCode)
+                {
+                    return nil
+                }
+                if modifiers == .command
+                    && [KeyCode.a, 8, 9, 7, 6].contains(event.keyCode)
+                    || (modifiers == [.command, .shift] && event.keyCode == 6)
                 {
                     return nil
                 }

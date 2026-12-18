@@ -4083,6 +4083,11 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
     }
 
     private func routeTookKeyDown(_ event: NSEvent) -> NSEvent? {
+        if model.tookCardRawEditing,
+            (panel?.firstResponder as? NSTextView)?.hasMarkedText() == true
+        {
+            return event
+        }
         let rawFieldFocused = model.tookCardRawEditing
             && (Self.findPickerFilterField(
                 in: panel?.contentView,

@@ -181,7 +181,7 @@ public struct CaptureTaskCompletePresentation: Equatable, Sendable {
             }
         )
 
-        if isAlreadyDone {
+        if isAlreadyDone || tookSummary != nil {
             ledgerText = nil
         } else if let ledger = summary.ledger {
             ledgerText = Self.ledgerText(ledger: ledger, isDryRun: capture.dryRun)
@@ -277,43 +277,55 @@ public struct CaptureTaskCompletePresentation: Equatable, Sendable {
         binding: CaptureTookOfferBinding?,
         itemIndex: Int?
     ) -> TookSummary? {
+        if let receipt = capture.took {
+            if receipt.outcome == "recorded", let row = receipt.row {
+                let clock = row.clock == "off" ? "Off-clock" : "Worked"
+                let window = CaptureTookHHMM.spokenWindow(row.window)
+                let text = "Recorded \(clock) · \(row.minutes)m · \(window)"
+                return TookSummary(
+                    text: text,
+                    accessibilityText: text,
+                    ribbonInput: CaptureTookRibbonInput(
+                        window: row.window, clock: row.clock, hue: capture.pastRecord?.hue)
+                )
+            }
+            if receipt.outcome == "skipped" {
+                let text = "No Pomodoro recorded"
+                return TookSummary(text: text, accessibilityText: text)
+            }
+            return nil
+        }
+
         if capture.dryRun,
             let binding,
             let itemIndex,
-            binding.itemIndex == itemIndex,
-            let choice = binding.offer.defaultChoice,
-            let slots = binding.offer.slots,
-            slots.indices.contains(choice.slot),
-            let option = slots[choice.slot].options.first(where: { $0.n == choice.n }),
-            CaptureTookSelectionState.canSubmit(option),
-            let window = option.window
+            binding.itemIndex == itemIndex
         {
             let name = binding.offer.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let typeName = name.isEmpty ? (binding.offer.hue?.name ?? "Pomodoro") : name
             let selection = CaptureTookSelectionState(offer: binding.offer)
             let text = "Asks how long it took · \(typeName) planned"
-            return TookSummary(
-                text: text,
-                accessibilityText: "\(text), \(option.minutes) minutes, "
-                    + CaptureTookHHMM.spokenWindow(window),
-                ribbonInput: selection.ribbonInput
-            )
-        }
-
-        guard let receipt = capture.took else { return nil }
-        if receipt.outcome == "recorded", let row = receipt.row {
-            let clock = row.clock == "off" ? "Off-clock" : "Worked"
-            let text = "Recorded \(clock) · \(row.minutes)m · \(CaptureTookHHMM.spokenWindow(row.window))"
+            let ribbon =
+                CaptureTookRibbonLayout.plan(input: selection.ribbonInput, width: 240) != nil
+                ? selection.ribbonInput : nil
+            if let option = selection.currentOption,
+                CaptureTookSelectionState.canSubmit(option),
+                let window = option.window
+            {
+                return TookSummary(
+                    text: text,
+                    accessibilityText: "\(text), \(option.minutes) minutes, "
+                        + CaptureTookHHMM.spokenWindow(window),
+                    ribbonInput: ribbon
+                )
+            }
             return TookSummary(
                 text: text,
                 accessibilityText: text,
-                ribbonInput: CaptureTookRibbonInput(window: row.window, clock: row.clock)
+                ribbonInput: ribbon
             )
         }
-        if receipt.outcome == "skipped" {
-            let text = "No Pomodoro recorded"
-            return TookSummary(text: text, accessibilityText: text)
-        }
+
         return nil
     }
 

@@ -233,6 +233,44 @@ final class CaptureTookSubmissionTests: XCTestCase {
         XCTAssertEqual(writeCallCount(try recordText(record)), 0)
     }
 
+    func testRawValidationNotApplicableRefusesStaleTookWithoutDanglingMessage() async throws {
+        let record = temporaryURL()
+        let dryRunFile = temporaryURL()
+        defer { try? FileManager.default.removeItem(at: dryRunFile) }
+        try fixture("took-offer-clean.json")
+            .write(to: dryRunFile, atomically: true, encoding: .utf8)
+        let model = CapturePanelModel(
+            processClient: BobProcessClient(
+                executablePath: try fakeBobPath(),
+                environment: [
+                    "HOME": "/tmp",
+                    "PATH": "/usr/bin:/bin",
+                    "BOB_DIR": "/tmp/took-submission-\(UUID().uuidString)",
+                    "FAKE_BOB_RECORD_PATH": record.path,
+                    "FAKE_BOB_CAPTURE_DRY_RUN_STDOUT_FILE": dryRunFile.path,
+                    "FAKE_BOB_CAPTURE_WRITE_STDOUT": try fixture("took-receipt-recorded.json"),
+                    "FAKE_BOB_CAPTURE_WRITE_EXIT": "0",
+                ]
+            ),
+            debounceNanoseconds: 0
+        )
+        model.plainDraft = "!dev:task"
+        model.preview()
+        try await waitUntil { !model.isPreviewing }
+        XCTAssertTrue(model.beginTook())
+
+        try #"{"ok":false,"code":"took_not_applicable","error":"A Pomodoro is already running."}"#
+            .write(to: dryRunFile, atomically: true, encoding: .utf8)
+        XCTAssertFalse(model.acceptTookIntent(.validateRaw("1")))
+        try await waitUntil(timeout: 5) {
+            model.errorMessage == "A Pomodoro is already running."
+        }
+        XCTAssertNil(model.tookValidationMessage)
+        XCTAssertFalse(model.tookCardVisible)
+        XCTAssertEqual(model.plainDraft, "!dev:task")
+        XCTAssertEqual(writeCallCount(try recordText(record)), 0)
+    }
+
     func testTookNotApplicableKeepsDraftWithoutRetry() async throws {
         let record = temporaryURL()
         let model = try makeTookModel(

@@ -1,8 +1,8 @@
 import AppKit
 import CaptureCore
 
-/// Maps panel key events onto the portable Took state machine. The live
-/// router does not dispatch these yet; later integration consumes this mapper.
+/// Maps panel key events onto the portable Took state machine while the Took
+/// card is open.
 enum CaptureTookKeyMapper {
     private enum KeyCode {
         static let `return`: UInt16 = 36

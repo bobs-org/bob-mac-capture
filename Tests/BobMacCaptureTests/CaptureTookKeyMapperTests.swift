@@ -177,6 +177,14 @@ final class CaptureTookKeyMapperTests: XCTestCase {
             router.command(
                 for: keyEvent(keyCode: 12, characters: "q"), context: context)
         )
+        XCTAssertNil(
+            router.command(
+                for: keyEvent(keyCode: 0, modifiers: .command, characters: "a"), context: context)
+        )
+        XCTAssertNil(
+            router.command(
+                for: keyEvent(keyCode: 9, modifiers: .command, characters: "v"), context: context)
+        )
         XCTAssertEqual(
             router.command(
                 for: keyEvent(

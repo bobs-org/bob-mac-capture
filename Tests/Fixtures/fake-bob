@@ -5967,6 +5967,13 @@ MOVE_PY
       printf '%s\n' "${FAKE_BOB_CAPTURE_DRY_RUN_STDOUT}"
       exit "${FAKE_BOB_CAPTURE_DRY_RUN_EXIT:-0}"
     fi
+    if [[ "${dry_run}" == "true" && -n "${FAKE_BOB_CAPTURE_DRY_RUN_STDOUT_FILE:-}" ]]; then
+      if [[ -n "${FAKE_BOB_CAPTURE_DRY_RUN_DELAY_SECONDS:-}" ]]; then
+        sleep "${FAKE_BOB_CAPTURE_DRY_RUN_DELAY_SECONDS}"
+      fi
+      cat "${FAKE_BOB_CAPTURE_DRY_RUN_STDOUT_FILE}"
+      exit "${FAKE_BOB_CAPTURE_DRY_RUN_EXIT:-0}"
+    fi
     if [[ "${FAKE_BOB_OVERRIDE_REFUSAL:-0}" == "1" && "${dry_run}" == "false" && " $* " == *" --refuse-override "* ]]; then
       printf '%s\n' '{"ok":false,"error":"refusing capture: override was not previewed","code":"pomodoro_override_refused"}'
       exit 1

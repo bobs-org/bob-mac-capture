@@ -5260,7 +5260,9 @@ struct PreviewPane: View {
         // diff. They dim together with the close card while a close-list
         // selection dangles. An older Bob omits `pomodoro_blocks` and the
         // pane renders exactly as before.
-        if !success.pomodoroBlocks.isEmpty {
+        let hidesTookFallbackPomodoroBlocks =
+            success.dryRun && captures.count == 1 && model.previewTookBinding?.itemIndex == 0
+        if !success.pomodoroBlocks.isEmpty, !hidesTookFallbackPomodoroBlocks {
             VStack(alignment: .leading, spacing: 10) {
                 ForEach(Array(success.pomodoroBlocks.enumerated()), id: \.offset) { _, block in
                     PomodoroBlockView(
@@ -8109,18 +8111,9 @@ struct PreviewPane: View {
             }
             .lineLimit(1)
 
-            if let took = complete.tookSummary {
-                Text(took.text)
-                    .font(.system(.callout, design: .monospaced))
-                    .textSelection(.enabled)
-                if let ribbonInput = took.ribbonInput {
-                    CaptureTookRibbonView(input: ribbonInput)
-                }
-            } else {
-                completeTransitionLine(complete)
-                    .font(.system(.callout, design: .monospaced))
-                    .textSelection(.enabled)
-            }
+            completeTransitionLine(complete)
+                .font(.system(.callout, design: .monospaced))
+                .textSelection(.enabled)
 
             ForEach(Array(complete.subtaskRows.enumerated()), id: \.offset) { _, row in
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -8158,7 +8151,21 @@ struct PreviewPane: View {
                 }
             }
 
-            if let ledgerText = complete.ledgerText {
+            if let took = complete.tookSummary {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Image(systemName: "timer")
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                        Text(took.text)
+                            .font(.system(.callout, design: .monospaced))
+                            .textSelection(.enabled)
+                    }
+                    if let ribbonInput = took.ribbonInput {
+                        CaptureTookRibbonView(input: ribbonInput)
+                    }
+                }
+            } else if let ledgerText = complete.ledgerText {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Image(systemName: "timer")
                         .foregroundStyle(.secondary)

@@ -134,31 +134,81 @@ final class CaptureTookTests: XCTestCase {
             CaptureTaskCompletePresentation(
                 capture: success, tookBinding: binding, itemIndex: binding.itemIndex))
         XCTAssertEqual(
+            presentation.transitionText,
+            "[ ] → [x]  Read Claude reset support request"
+        )
+        XCTAssertNil(presentation.ledgerText)
+        XCTAssertEqual(
             presentation.tookSummary?.text,
             "Asks how long it took · READ planned"
         )
         XCTAssertEqual(presentation.tookSummary?.ribbonInput?.window, "1450-1455")
         XCTAssertEqual(presentation.tookSummary?.ribbonInput?.before?.name, "FIX")
+        XCTAssertTrue(presentation.statusText.contains("Asks how long it took · READ planned"))
+        XCTAssertTrue(
+            presentation.previewAccessibilitySummary.contains("Read Claude reset support request"))
         XCTAssertTrue(presentation.previewAccessibilitySummary.contains("5 minutes"))
+        XCTAssertFalse(presentation.previewAccessibilitySummary.contains("Moves its Task Link"))
 
-        let unrelatedItem = CaptureTaskCompletePresentation(
-            capture: success, tookBinding: binding, itemIndex: binding.itemIndex + 1)
-        XCTAssertNil(unrelatedItem?.tookSummary)
+        let unrelatedItem = try XCTUnwrap(
+            CaptureTaskCompletePresentation(
+                capture: success, tookBinding: binding, itemIndex: binding.itemIndex + 1))
+        XCTAssertNil(unrelatedItem.tookSummary)
+        XCTAssertNotNil(unrelatedItem.ledgerText)
     }
 
     func testTaskCompletionUsesActualTookReceiptAfterCapture() throws {
         let recorded = try decodeSuccess("took-receipt-recorded.json")
-        let recordedPresentation = try XCTUnwrap(CaptureTaskCompletePresentation(capture: recorded))
+        let recordedBinding = CaptureTookOfferBinding(
+            itemIndex: 0, offer: try XCTUnwrap(recorded.pastRecord))
+        let recordedPresentation = try XCTUnwrap(
+            CaptureTaskCompletePresentation(
+                capture: recorded, tookBinding: recordedBinding, itemIndex: 0))
+        XCTAssertEqual(
+            recordedPresentation.transitionText,
+            "[ ] → [x]  Read Claude reset support request"
+        )
+        XCTAssertNil(recordedPresentation.ledgerText)
         XCTAssertEqual(
             recordedPresentation.tookSummary?.text,
             "Recorded Worked · 5m · 14:50 to 14:55"
         )
+        XCTAssertTrue(
+            recordedPresentation.statusText.contains("Recorded Worked · 5m · 14:50 to 14:55"))
         XCTAssertEqual(recordedPresentation.tookSummary?.ribbonInput?.window, "1450-1455")
 
         let skipped = try decodeSuccess("took-receipt-zero.json")
         let skippedPresentation = try XCTUnwrap(CaptureTaskCompletePresentation(capture: skipped))
+        XCTAssertNil(skippedPresentation.ledgerText)
         XCTAssertEqual(skippedPresentation.tookSummary?.text, "No Pomodoro recorded")
+        XCTAssertTrue(skippedPresentation.statusText.contains("No Pomodoro recorded"))
         XCTAssertNil(skippedPresentation.tookSummary?.ribbonInput)
+    }
+
+    func testMultipleClosesPromiseNoTookAndRetainLedgerText() throws {
+        let first = try decodeSuccess("took-offer-clean.json")
+        let batch = CaptureCommandSuccess(
+            ok: true,
+            dryRun: true,
+            routed: false,
+            route: nil,
+            routeLabel: "",
+            relativeTarget: first.relativeTarget,
+            target: first.target,
+            text: "",
+            taskLine: "",
+            kind: "batch",
+            created: first.created,
+            placement: "batch",
+            captures: [first, first]
+        )
+        XCTAssertEqual(CaptureTookOffer.availability(in: batch), .none)
+        for (index, item) in batch.normalizedCaptures.enumerated() {
+            let presentation = try XCTUnwrap(
+                CaptureTaskCompletePresentation(capture: item, tookBinding: nil, itemIndex: index))
+            XCTAssertNil(presentation.tookSummary)
+            XCTAssertNotNil(presentation.ledgerText)
+        }
     }
 
     func testOffClockFixtureKeepsClockOptionalHueAndNeighbours() throws {

@@ -1440,6 +1440,7 @@ final class CapturePanelModel: ObservableObject {
             captureGrammarWarning = nil
             cancelSimilarTasks(clear: true)
             previewPullInSnapshot = nil
+            cancelTook()
             resetMoveChoice()
             resetMailClose()
             inboxRouteChoice = nil
@@ -1553,6 +1554,7 @@ final class CapturePanelModel: ObservableObject {
     private var pendingAnalysis: PendingAnalysisRequest?
     private var pendingExplicitSubmitIntent: PendingExplicitSubmitIntent?
     private var pendingExplicitSubmitTask: Task<Void, Never>?
+    private var pendingLivePreviewSubmitTask: Task<Void, Never>?
     private var livePreviewTask: Task<Void, Never>?
     private var livePreviewGeneration: UInt64 = 0
     /// Cancellable five-minute boundary refresh for a visible past preview.
@@ -2742,6 +2744,7 @@ final class CapturePanelModel: ObservableObject {
         closeListAssistParseTask?.cancel()
         analysisTask?.cancel()
         pendingExplicitSubmitTask?.cancel()
+        pendingLivePreviewSubmitTask?.cancel()
         livePreviewTask?.cancel()
         clipboardPollTask?.cancel()
         pastRefreshTask?.cancel()
@@ -6705,6 +6708,8 @@ final class CapturePanelModel: ObservableObject {
         pendingExplicitSubmitTask?.cancel()
         pendingExplicitSubmitTask = nil
         pendingExplicitSubmitIntent = nil
+        pendingLivePreviewSubmitTask?.cancel()
+        pendingLivePreviewSubmitTask = nil
     }
 
     func submit(openAfterCapture: Bool, copyTaskText: Bool = false) {
@@ -23952,7 +23957,10 @@ final class CapturePanelModel: ObservableObject {
                 statusText = presentation.statusText
             } else if let presentation = Self.soleTogglePresentation(for: captures) {
                 statusText = presentation.statusText
-            } else if let presentation = Self.soleTaskCompletePresentation(for: captures) {
+            } else if let presentation = Self.soleTaskCompletePresentation(
+                for: captures,
+                tookBinding: previewPullInSnapshot?.tookBinding
+            ) {
                 statusText = presentation.statusText
             } else if let presentation = Self.soleRefPresentation(for: captures) {
                 statusText = presentation.statusText
@@ -24141,26 +24149,50 @@ final class CapturePanelModel: ObservableObject {
 
     func updateTookCardSelection(_ selection: CaptureTookSelectionState) {
         guard tookCardVisible else { return }
-        if tookCardSelection != selection {
+        let previous = tookCardSelection
+        if previous != selection {
             tookValidationMessage = nil
+            if previous?.rawText != selection.rawText
+                || previous?.isEditingRaw != selection.isEditingRaw
+            {
+                tookRawValidationID = nil
+            }
         }
         tookCardSelection = selection
+        if previous?.isEditingRaw == false, selection.isEditingRaw {
+            requestFocus(.tookRawAnswer)
+        } else if previous?.isEditingRaw == true, !selection.isEditingRaw {
+            requestFocus(.tookCard)
+        }
     }
 
     func updateTookRawText(_ text: String) {
         guard var selection = tookCardSelection, tookCardVisible else { return }
+        if selection.rawText != text {
+            tookRawValidationID = nil
+            tookValidationMessage = nil
+        }
         selection.updateRawText(text)
         tookCardSelection = selection
     }
 
     func handleTookKey(_ key: CaptureTookKey, isRepeat: Bool = false) {
         guard var selection = tookCardSelection, tookCardVisible else { return }
-        let wasEditingRaw = selection.isEditingRaw
+        if tookRawValidationID != nil {
+            guard key == .back, !isRepeat else { return }
+            tookRawValidationID = nil
+            tookValidationMessage = nil
+        }
+        let previous = selection
         let intent = selection.apply(key, isRepeat: isRepeat)
+        if selection != previous {
+            tookValidationMessage = nil
+        }
         tookCardSelection = selection
-        if !wasEditingRaw, selection.isEditingRaw {
+        if !previous.isEditingRaw, selection.isEditingRaw {
             requestFocus(.tookRawAnswer)
-        } else if wasEditingRaw, !selection.isEditingRaw {
+        } else if previous.isEditingRaw, !selection.isEditingRaw {
+            tookRawValidationID = nil
             requestFocus(.tookCard)
         }
         if let intent {
@@ -24175,6 +24207,15 @@ final class CapturePanelModel: ObservableObject {
     func acceptTookIntent(
         _ intent: CaptureTookIntent, onRawAccepted: (@MainActor () -> Void)? = nil
     ) -> Bool {
+        if intent == .cancel {
+            guard !isSubmitting else { return false }
+            if tookCardVisible {
+                cancelTookCard()
+            } else {
+                cancelTook()
+            }
+            return false
+        }
         guard !isSubmitting, tookRawValidationID == nil else { return false }
         guard let staged = tookSubmitContext,
             let processClient, isCurrentTook(staged)
@@ -24188,7 +24229,11 @@ final class CapturePanelModel: ObservableObject {
         tookSubmitContext = pending
         switch CaptureTookSubmission.apply(intent, to: staged.binding.offer) {
         case .cancelled:
-            cancelTookCard()
+            if tookCardVisible {
+                cancelTookCard()
+            } else {
+                cancelTook()
+            }
             return false
         case .accepted(let answer):
             tookSubmitContext = staged.accepting(answer)
@@ -24228,7 +24273,11 @@ final class CapturePanelModel: ObservableObject {
 
     func cancelTookCard() {
         guard tookCardVisible else { return }
+        let hadMoveSelection = tookSubmitContext?.moveInSelection != nil
         cancelTook()
+        if hadMoveSelection, restoreMoveChoiceForBack() {
+            return
+        }
         clearEditorInputLockIfFree()
         requestFocus(.editor)
         announceStatus("Took canceled · the draft is unchanged")
@@ -24259,14 +24308,14 @@ final class CapturePanelModel: ObservableObject {
         guard let context = tookSubmitContext,
             context.accepted != nil,
             tookContinuation != nil,
-            tookCardSelection != nil,
+            let selection = tookCardSelection,
             isCurrentTook(context)
         else {
             return false
         }
         tookCardVisible = true
         editorInputLocked = true
-        requestFocus(.tookCard)
+        requestFocus(selection.isEditingRaw ? .tookRawAnswer : .tookCard)
         announceStatus("How long did it take?")
         return true
     }
@@ -24347,6 +24396,7 @@ final class CapturePanelModel: ObservableObject {
                             || code == CaptureClipChangedNotice.code
                     {
                         self.refuseStaleTook(failure.error, draft: staged.draft)
+                        return
                     }
                     self.tookValidationMessage = failure.error
                 }
@@ -24436,12 +24486,17 @@ final class CapturePanelModel: ObservableObject {
     /// `task_complete` item — the same single-item gate as the toggle
     /// presentation.
     private static func soleTaskCompletePresentation(
-        for captures: [CaptureCommandSuccess]
+        for captures: [CaptureCommandSuccess],
+        tookBinding: CaptureTookOfferBinding? = nil
     ) -> CaptureTaskCompletePresentation? {
         guard captures.count == 1 else {
             return nil
         }
-        return CaptureTaskCompletePresentation(capture: captures[0])
+        return CaptureTaskCompletePresentation(
+            capture: captures[0],
+            tookBinding: tookBinding,
+            itemIndex: 0
+        )
     }
 
     /// A batch's link presentation, only when it is exactly one `pomodoro_link`
@@ -24795,6 +24850,7 @@ final class CapturePanelModel: ObservableObject {
         recordItemIndex: Int? = nil,
         debounceNanoseconds debounceOverride: UInt64? = nil
     ) {
+        if tookSubmitContext != nil { cancelTook() }
         if pullInChoice != nil {
             cancelPullInChoiceFromKeyboard()
         }
@@ -24828,7 +24884,6 @@ final class CapturePanelModel: ObservableObject {
 
         scheduleSimilarTasks(draft: draft)
 
-        if tookSubmitContext != nil { cancelTook() }
         analysisGeneration &+= 1
         let generation = analysisGeneration
         presentationWorkerRevision &+= 1
@@ -26808,7 +26863,10 @@ final class CapturePanelModel: ObservableObject {
                             self?.statusText = presentation.statusText
                         } else if let link = Self.soleLinkPresentation(for: captures) {
                             self?.statusText = link.statusText
-                        } else if let complete = Self.soleTaskCompletePresentation(for: captures) {
+                        } else if let complete = Self.soleTaskCompletePresentation(
+                            for: captures,
+                            tookBinding: self?.previewPullInSnapshot?.tookBinding
+                        ) {
                             self?.statusText = complete.statusText
                         } else if let reset = Self.soleResetPresentation(for: captures) {
                             self?.statusText = reset.statusText
@@ -27219,6 +27277,11 @@ final class CapturePanelModel: ObservableObject {
     /// Hosted-test hook: whether a boundary refresh is armed.
     var pastRefreshArmedForTests: Bool {
         pastRefreshTask != nil
+    }
+
+    /// Hosted-test hook: whether a debounced live preview is currently in flight.
+    var livePreviewInFlightForTests: Bool {
+        livePreviewTask != nil
     }
 
     /// Hosted-test hook: fire the boundary refresh synchronously.
@@ -29382,20 +29445,30 @@ final class CapturePanelModel: ObservableObject {
         openAfterCapture: Bool,
         copyTaskText: Bool
     ) {
+        pendingLivePreviewSubmitTask?.cancel()
         let draft = plainDraft
         let generation = analysisGeneration
         let identity = processClient?.identityToken
+        let vaultIdentity = processClient?.vaultDirectoryIdentity
         let previewTask = livePreviewTask
-        Task { [weak self] in
+        pendingLivePreviewSubmitTask = Task { [weak self] in
             await previewTask?.value
             let deadline = Date().addingTimeInterval(2)
-            while let self, self.isPreviewing, Date() < deadline {
+            while let self, !Task.isCancelled, self.isPreviewing, Date() < deadline {
                 try? await Task.sleep(nanoseconds: 20_000_000)
             }
-            guard let self,
+            guard !Task.isCancelled, let self else {
+                return
+            }
+            self.pendingLivePreviewSubmitTask = nil
+            guard !self.isPreviewing,
+                self.livePreviewTask == nil,
+                !self.inlinePromptVisible,
+                !self.isSubmitting,
                 self.plainDraft == draft,
                 self.analysisGeneration == generation,
-                self.processClient?.identityToken == identity
+                self.processClient?.identityToken == identity,
+                self.processClient?.vaultDirectoryIdentity == vaultIdentity
             else {
                 return
             }
