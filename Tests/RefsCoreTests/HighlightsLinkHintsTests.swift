@@ -291,7 +291,8 @@ final class HighlightsLinkHintsTests: XCTestCase {
 
         XCTAssertEqual(session.modeCapsuleCopy, "Background tab · 1 web links · ⇥ fg · esc")
         XCTAssertEqual(session.handle(.tab), .modeChanged)
-        XCTAssertEqual(session.activeHints.count, 2)
+        XCTAssertEqual(session.prefix, "")
+        XCTAssertEqual(session.activeHints.count, 15)
     }
 
     func testSingleTargetWaitsForConfirmationAndDismissAliasesMatch() {
