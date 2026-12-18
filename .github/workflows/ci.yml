@@ -115,7 +115,8 @@ jobs:
           plist="${app}/Contents/Info.plist"
           buddy=/usr/libexec/PlistBuddy
           plutil -lint "${plist}"
-          /usr/libexec/PlistBuddy -c 'Print :NSAppleEventsUsageDescription' "${plist}"
+          apple_events_desc="$("${buddy}" -c 'Print :NSAppleEventsUsageDescription' "${plist}")"
+          test -n "${apple_events_desc}"
           codesign --verify --deep --strict "${app}"
           codesign -d --entitlements :- "${app}" 2>&1 | grep -q "com.apple.security.automation.apple-events"
           identifier="$("${buddy}" -c 'Print :CFBundleIdentifier' "${plist}")"

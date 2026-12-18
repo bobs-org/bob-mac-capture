@@ -11,6 +11,7 @@ enum RefsGlassToastStyle: Equatable {
     case closedTab
     case warning
     case backgroundTab
+    case info
 
     var symbolName: String {
         switch self {
@@ -20,6 +21,7 @@ enum RefsGlassToastStyle: Equatable {
         case .closedTab: "xmark.square.fill"
         case .warning: "exclamationmark.triangle.fill"
         case .backgroundTab: "plus.square.on.square"
+        case .info: "info.circle"
         }
     }
 
@@ -32,6 +34,7 @@ enum RefsGlassToastStyle: Equatable {
         case .closedTab: .secondary
         case .warning: .orange
         case .backgroundTab: Color(red: 0.376, green: 0.647, blue: 0.980)
+        case .info: .secondary
         }
     }
 
@@ -64,18 +67,36 @@ public final class RefsGlassToastController {
     public static let backgroundTabHoldDuration: TimeInterval = 1.5
     public static let bottomToastHoldDuration: TimeInterval = 1.2
 
+    struct PresentationMetrics: Equatable {
+        let holdDuration: TimeInterval
+        let fadeInDuration: TimeInterval
+        let fadeOutDuration: TimeInterval
+        let rises: Bool
+        let opaqueFallback: Bool
+    }
+
     private var panel: RefsGlassToastPanel?
     private var hostingView: NSHostingView<RefsGlassToastView>?
     private var fadeTask: Task<Void, Never>?
     private var showGeneration: UInt64 = 0
     private let reduceMotion: () -> Bool
+    private let reduceTransparency: () -> Bool
+    private(set) var lastPresentationMetrics: PresentationMetrics?
 
     public init(
         reduceMotion: @escaping () -> Bool = {
             NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        },
+        reduceTransparency: @escaping () -> Bool = {
+            NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
         }
     ) {
         self.reduceMotion = reduceMotion
+        self.reduceTransparency = reduceTransparency
+    }
+
+    var isGlassEffectActive: Bool {
+        panel?.contentView is NSGlassEffectView
     }
 
     /// Places a centered copy toast at the center of `host`.
@@ -93,6 +114,16 @@ public final class RefsGlassToastController {
                 outerPadding: RefsVisualTokens.outerPadding
             )
         )
+    }
+
+    /// Places a bottom-center toast `inset` pt above `host.minY`,
+    /// clamped horizontally and vertically inside `host`.
+    public static func frame(
+        bottomCenterIn host: NSRect,
+        inset: CGFloat = 16,
+        size: NSSize
+    ) -> NSRect {
+        GlassPanelHost.frame(size: size, placement: .bottomCenter(in: host, inset: inset))
     }
 
     /// The panel configuration, static so geometry tests assert it
@@ -134,17 +165,20 @@ public final class RefsGlassToastController {
         in host: NSRect,
         inset: CGFloat = 16
     ) {
-        let duration = holdDuration ?? (style == .backgroundTab ? Self.backgroundTabHoldDuration : Self.bottomToastHoldDuration)
-        let instant = reduceMotion()
+        let defaultHold =
+            style == .backgroundTab
+            ? Self.backgroundTabHoldDuration
+            : Self.bottomToastHoldDuration
         present(
             title: title,
             value: value,
             detail: detail,
             style: style,
-            holdDuration: instant ? 0 : duration,
-            fadeIn: instant ? 0 : Self.fadeInDuration,
-            rises: !instant,
-            frame: { GlassPanelHost.frame(size: $0, placement: .bottomCenter(in: host, inset: inset)) }
+            holdDuration: holdDuration ?? defaultHold,
+            fadeIn: Self.fadeInDuration,
+            fadeOut: Self.fadeOutDuration,
+            rises: true,
+            frame: { Self.frame(bottomCenterIn: host, inset: inset, size: $0) }
         )
     }
 
@@ -239,6 +273,7 @@ public final class RefsGlassToastController {
         style: RefsGlassToastStyle,
         holdDuration: TimeInterval,
         fadeIn: TimeInterval,
+        fadeOut: TimeInterval? = nil,
         rises: Bool,
         frame: (NSSize) -> NSRect
     ) {
@@ -260,40 +295,59 @@ public final class RefsGlassToastController {
         if size.width < 1 || size.height < 1 {
             size = NSSize(width: 240, height: 48)
         }
-        installContent(hostingView, size: size, in: panel)
+        let opaque = reduceTransparency()
+        installContent(hostingView, size: size, in: panel, reduceTransparency: opaque)
         let targetFrame = frame(size)
-        let animateRise = rises && !reduceMotion()
+        let instant = reduceMotion()
+        let effectiveFadeIn = instant ? 0 : fadeIn
+        let effectiveFadeOut = instant ? 0 : (fadeOut ?? Self.fadeOutDuration)
+        let animateRise = rises && !instant
+        lastPresentationMetrics = PresentationMetrics(
+            holdDuration: holdDuration,
+            fadeInDuration: effectiveFadeIn,
+            fadeOutDuration: effectiveFadeOut,
+            rises: animateRise,
+            opaqueFallback: opaque
+        )
         let startFrame =
             animateRise
             ? targetFrame.offsetBy(dx: 0, dy: -6) : targetFrame
         panel.setFrame(startFrame, display: true)
-        panel.alphaValue = 0
+        panel.alphaValue = effectiveFadeIn > 0 ? 0 : 1
         panel.orderFrontRegardless()
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = fadeIn
-            panel.animator().alphaValue = 1
-            if animateRise {
-                panel.animator().setFrame(targetFrame, display: true)
+        if effectiveFadeIn > 0 {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = effectiveFadeIn
+                panel.animator().alphaValue = 1
+                if animateRise {
+                    panel.animator().setFrame(targetFrame, display: true)
+                }
             }
         }
         fadeTask = Task { [weak self] in
-            let hold = UInt64((fadeIn + holdDuration) * 1_000_000_000)
+            let hold = UInt64((effectiveFadeIn + holdDuration) * 1_000_000_000)
             try? await Task.sleep(nanoseconds: hold)
             guard !Task.isCancelled else { return }
             await MainActor.run {
                 guard let self, let panel = self.panel else { return }
-                NSAnimationContext.runAnimationGroup(
-                    { context in
-                        context.duration = Self.fadeOutDuration
-                        panel.animator().alphaValue = 0
-                    },
-                    completionHandler: { [weak self] in
-                        Task { @MainActor in
-                            guard let self, self.showGeneration == generation else { return }
-                            panel.orderOut(nil)
+                if effectiveFadeOut > 0 {
+                    NSAnimationContext.runAnimationGroup(
+                        { context in
+                            context.duration = effectiveFadeOut
+                            panel.animator().alphaValue = 0
+                        },
+                        completionHandler: { [weak self] in
+                            Task { @MainActor in
+                                guard let self, self.showGeneration == generation else { return }
+                                panel.orderOut(nil)
+                            }
                         }
-                    }
-                )
+                    )
+                } else {
+                    guard self.showGeneration == generation else { return }
+                    panel.alphaValue = 0
+                    panel.orderOut(nil)
+                }
             }
         }
     }
@@ -308,13 +362,14 @@ public final class RefsGlassToastController {
     private func installContent(
         _ hostingView: NSHostingView<RefsGlassToastView>,
         size: NSSize,
-        in panel: RefsGlassToastPanel
+        in panel: RefsGlassToastPanel,
+        reduceTransparency: Bool
     ) {
         GlassPanelHost.install(
             content: hostingView,
             size: size,
             in: panel,
-            reduceTransparency: NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency,
+            reduceTransparency: reduceTransparency,
             opaqueCornerRadius: 24,
             glassCornerRadius: size.height / 2
         )
@@ -349,12 +404,16 @@ struct RefsGlassToastView: View {
                     .font(.system(size: 13, weight: .semibold))
                     .lineLimit(1)
                     .truncationMode(.middle)
-                if !value.isEmpty { Text(value)
-                    .font(.system(size: 11.5, design: style == .copy ? .monospaced : .default))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .frame(maxWidth: RefsVisualTokens.copyHUDMaxValueWidth, alignment: .leading)
+                if !value.isEmpty {
+                    Text(value)
+                        .font(.system(size: 11.5, design: style == .copy ? .monospaced : .default))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .frame(
+                            maxWidth: RefsVisualTokens.copyHUDMaxValueWidth,
+                            alignment: .leading
+                        )
                 }
                 if let detail, !detail.isEmpty {
                     Text(detail)
@@ -377,7 +436,12 @@ struct RefsGlassToastView: View {
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel([title, value, detail].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel(
+            [title, value, detail]
+                .compactMap { $0 }
+                .filter { !$0.isEmpty }
+                .joined(separator: ", ")
+        )
     }
 }
 

@@ -26,6 +26,27 @@ final class SettingsWindowControllerTests: XCTestCase {
         XCTAssertTrue(first === second)
     }
 
+    func testIsVisibleTracksPanelLifecycle() {
+        let controller = makeController()
+        XCTAssertFalse(controller.isVisible)
+
+        let panel = controller.show()
+        defer { panel.close() }
+        XCTAssertTrue(controller.isVisible)
+
+        panel.orderOut(nil)
+        spinRunLoop(until: { !controller.isVisible })
+        XCTAssertFalse(controller.isVisible)
+
+        _ = controller.show()
+        spinRunLoop(until: { controller.isVisible })
+        XCTAssertTrue(controller.isVisible)
+
+        panel.close()
+        spinRunLoop(until: { !controller.isVisible })
+        XCTAssertFalse(controller.isVisible)
+    }
+
     func testPanelConfigurationTakesFocusWithoutActivation() {
         let controller = makeController()
         let panel = controller.show()

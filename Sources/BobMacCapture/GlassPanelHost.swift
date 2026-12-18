@@ -71,9 +71,14 @@ enum GlassPanelHost {
         case .bottomCenter(let host, let inset):
             let width = min(size.width, max(1, host.width - inset * 2))
             let height = min(size.height, max(1, host.height - inset * 2))
+            let clampedInsetX = min(inset, max(0, (host.width - width) / 2))
+            let clampedInsetY = min(inset, max(0, host.height - height))
+            let minX = host.minX + clampedInsetX
+            let maxX = max(minX, host.maxX - clampedInsetX - width)
+            let x = max(minX, min(host.midX - width / 2, maxX))
             return NSRect(
-                x: host.midX - width / 2,
-                y: host.minY + inset,
+                x: x,
+                y: host.minY + clampedInsetY,
                 width: width,
                 height: height
             )
