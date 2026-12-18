@@ -335,7 +335,8 @@ Absent fields decode tolerantly; affected UI stays hidden:
 | Grammar 50 `task_tag` context, spans | [Task tags](task-tags.md) | Generic list | Upgrade `bob` |
 | Grammar 26 `notebook_section_bullet`, notebook `section` completion, `place_menu` | Notebook section menus for glued `@route#` and first-level bullets, using Bob's chrome | Older Bob: ordinary section completion and the legacy drawer menu | Upgrade `bob` for notebook section menus |
 | `grammar` ≥ 5 on `capture-parse` | Capture with whole-item `=/` split and `=*` merge syntax | Capture disabled; "Update bob to use Pomodoro split and merge syntax"; the draft stays | Upgrade `bob` for split and merge |
-| `grammar` 12 / 14, `pomodoro_past` / `pomodoro_past_segment`, `--expect-past-windows` / `pomodoro_past_windows_changed`, `past_record` / `-T` / `took` | Past/Took cards; stale guard | Older Bob omits both cards and stale guards | Upgrade `bob` for past/Took |
+| `grammar` 12/14, `pomodoro_past`, `--expect-past-windows` | Past cards; stale guard | Omitted | Upgrade `bob` |
+| `past_record`, `-T`, `took` | [Took](took.md); pre-launch guard | Omitted; never `-T` | Upgrade `bob` |
 | `pomodoro_split` / `pomodoro_merge` spans, modes, and summaries | Split/merge previews show before/after names, created/absorbed entries, and destination | Older Bob omits previews; these tokens do not parse | Upgrade `bob` for split and merge |
 | `source_role`, `absorbed[].role`, and `explicit` on `pomodoro_merge` | Implied-pick **Current** / **Next** capsules and the `Same as` caption | Older bob omits them | Upgrade `bob` for implied-merge captions |
 | `pomodoro_split_type` / `pomodoro_merge_dest` needs and completion contexts | Bob's candidates drive the type and destination pickers | No picker rows; the incomplete draft stays visible | Upgrade `bob` for split and merge pickers |

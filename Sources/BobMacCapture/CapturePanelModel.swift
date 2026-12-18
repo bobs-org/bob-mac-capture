@@ -7360,7 +7360,12 @@ final class CapturePanelModel: ObservableObject {
                 }
             } catch {
                 await MainActor.run {
-                    self?.failSubmit(requestID: requestID, error: error)
+                    self?.failSubmit(
+                        requestID: requestID,
+                        error: error,
+                        draft: draft,
+                        hasTookAnswer: took != nil
+                    )
                 }
             }
         }
@@ -23889,14 +23894,30 @@ final class CapturePanelModel: ObservableObject {
         }
     }
 
-    private func failSubmit(requestID: UUID, error: Error) {
+    private func failSubmit(
+        requestID: UUID,
+        error: Error,
+        draft: String? = nil,
+        hasTookAnswer: Bool = false
+    ) {
         guard activeRequestID == requestID else {
             return
         }
+        let targetDraft = draft ?? activeInboxRouteSubmitContext?.draft ?? plainDraft
+        let staleTook = hasTookAnswer || activeInboxRouteSubmitContext?.took != nil
         activeRequestID = nil
         isSubmitting = false
         activeInboxRouteSubmitContext = nil
         previewPullInSnapshot = nil
+
+        if staleTook,
+            case BobClientError.unsupportedOption(let option) = error,
+            option == "-T/--took"
+        {
+            tookReviewRequired = true
+            refuseStaleTook(CaptureTookSubmission.staleMessage, draft: targetDraft)
+            return
+        }
 
         let message = String(describing: error)
         errorMessage = message
@@ -24400,6 +24421,13 @@ final class CapturePanelModel: ObservableObject {
                     }
                     self.tookValidationMessage = failure.error
                 }
+            } catch BobClientError.unsupportedOption(let option) where option == "-T/--took" {
+                guard self.tookRawValidationID == validationID, self.isCurrentTook(staged)
+                else { return }
+                self.tookRawValidationID = nil
+                self.tookReviewRequired = true
+                self.refuseStaleTook(CaptureTookSubmission.staleMessage, draft: staged.draft)
+                return
             } catch {
                 guard self.tookRawValidationID == validationID, self.isCurrentTook(staged)
                 else { return }

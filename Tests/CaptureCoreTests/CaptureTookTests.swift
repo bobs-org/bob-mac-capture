@@ -517,4 +517,297 @@ final class CaptureTookTests: XCTestCase {
         )
         XCTAssertFalse(outOfRange.isComplete)
     }
+
+    func testBatchAvailabilityRejectsCompletedPlusAlreadyDoneAndDuplicateInBothOrders() {
+        let completed = baseSuccess(pastRecord: usableOffer())
+        let alreadyDone = baseSuccess(action: "already_done", pastRecord: nil)
+        let unrelated = baseSuccess(kind: "task", action: nil, pastRecord: nil)
+
+        // !dev:task + !dev:done in both orders must not open Took, even when
+        // top-level past_record mirrors the completed item.
+        let completedThenAlreadyDone = baseSuccess(
+            kind: "batch",
+            action: nil,
+            pastRecord: usableOffer(),
+            captures: [completed, alreadyDone]
+        )
+        XCTAssertEqual(CaptureTookOffer.availability(in: completedThenAlreadyDone), .none)
+
+        let alreadyDoneThenCompleted = baseSuccess(
+            kind: "batch",
+            action: nil,
+            pastRecord: usableOffer(),
+            captures: [alreadyDone, completed]
+        )
+        XCTAssertEqual(CaptureTookOffer.availability(in: alreadyDoneThenCompleted), .none)
+
+        // Duplicate completed tasks (with or without offers) must not open Took.
+        let duplicateCloses = baseSuccess(
+            kind: "batch",
+            action: nil,
+            pastRecord: usableOffer(),
+            captures: [completed, completed]
+        )
+        XCTAssertEqual(CaptureTookOffer.availability(in: duplicateCloses), .none)
+
+        // Stray top-level past_record must never leak onto another item in a batch.
+        let unrelatedThenBareCompleted = baseSuccess(
+            kind: "batch",
+            action: nil,
+            pastRecord: usableOffer(),
+            captures: [unrelated, baseSuccess(pastRecord: nil)]
+        )
+        XCTAssertEqual(CaptureTookOffer.availability(in: unrelatedThenBareCompleted), .none)
+    }
+
+    func testPreviewBlocksSuppressesTookOnlyAndDefersCumulativeWithoutParsingMarkdown() throws {
+        // Mixed batch with Took at index 1 suppresses provisional fallback blocks.
+        let mixed = try decodeSuccess("took-offer-mixed-batch.json")
+        guard case .eligible(let mixedBinding) = CaptureTookOffer.availability(in: mixed) else {
+            return XCTFail("Expected eligible binding for took-offer-mixed-batch.json")
+        }
+        XCTAssertEqual(mixedBinding.itemIndex, 1)
+        let mixedResolved = CaptureTookPreviewBlocks.resolve(in: mixed, tookBinding: mixedBinding)
+        XCTAssertEqual(mixedResolved.visibleBlocks, [])
+        XCTAssertEqual(mixedResolved.deferredBlocks, [])
+
+        // No offer (e.g. multi-close or ordinary capture) leaves all blocks visible.
+        XCTAssertEqual(
+            CaptureTookPreviewBlocks.resolve(in: mixed, tookBinding: nil),
+            CaptureTookPreviewBlocks(visibleBlocks: mixed.pomodoroBlocks, deferredBlocks: [])
+        )
+
+        // Single-item dry run hides fallback blocks; committed receipts show everything.
+        let readRemoved = CapturePomodoroBlock(
+            relativeTarget: "2026/20261216.md",
+            line: 9,
+            name: "READ",
+            status: .queued,
+            created: false,
+            removed: true,
+            roles: ["removed"],
+            lines: [CapturePomodoroBlockLine(text: "- [ ] () — READ", depth: 0, change: .removed)]
+        )
+        let fixRecorded = CapturePomodoroBlock(
+            relativeTarget: "2026/20261216.md",
+            line: 5,
+            name: "FIX",
+            timeRange: "1230-1235",
+            status: .completed,
+            created: true,
+            removed: false,
+            roles: ["recorded"],
+            lines: [
+                CapturePomodoroBlockLine(
+                    text: "- [x] (**1230-1235** [t:: 5m]) — FIX",
+                    depth: 0,
+                    change: .added
+                )
+            ]
+        )
+        let meetShifted = CapturePomodoroBlock(
+            relativeTarget: "2026/20261216.md",
+            line: 8,
+            name: "MEET",
+            timeRange: "1400-1450",
+            status: .completed,
+            created: false,
+            removed: false,
+            roles: ["changed"],
+            lines: [
+                CapturePomodoroBlockLine(
+                    text: "- [x] (**1400-1450** [t:: 50m]) — MEET",
+                    depth: 0,
+                    change: .unchanged
+                ),
+                CapturePomodoroBlockLine(
+                    text: "  - 🍅 ~~[[dev#^task]]~~",
+                    depth: 1,
+                    change: .added
+                ),
+            ]
+        )
+        let closeWithLedger = CaptureCommandSuccess(
+            ok: true,
+            dryRun: true,
+            routed: false,
+            routeLabel: "dev.md",
+            relativeTarget: "dev.md",
+            target: "/tmp/dev.md",
+            text: "!dev:task",
+            taskLine: "- [x] Task ^task",
+            kind: "task_complete",
+            created: "2026-12-16",
+            placement: "completed",
+            taskComplete: CaptureTaskComplete(
+                action: "completed",
+                text: "Task",
+                ledger: TaskCompleteLedger(
+                    dayFile: "2026/20261216.md",
+                    struck: 1,
+                    struckIn: [TaskCompleteLedgerEndpoint(line: 7, name: "READ", status: "queued")],
+                    moved: [
+                        TaskCompleteLedgerMove(
+                            from: TaskCompleteLedgerEndpoint(
+                                line: 7, name: "READ", status: "queued"),
+                            to: TaskCompleteLedgerEndpoint(
+                                line: 7, name: "MEET", status: "completed")
+                        )
+                    ],
+                    removedPlaceholders: [TaskCompleteRemovedPlaceholder(name: "READ")]
+                )
+            ),
+            pastRecord: usableOffer()
+        )
+        let pastFirst = pastItem(start: "1230", end: "1235")
+
+        // Close first + x= second shifts MEET line from 7 to 8; FIX stays visible
+        // while READ (removed) and MEET (changed) stay suppressed.
+        let closeThenPastBatch = CaptureCommandSuccess(
+            ok: true,
+            dryRun: true,
+            routed: false,
+            routeLabel: "",
+            relativeTarget: "dev.md",
+            target: "/tmp/dev.md",
+            text: "",
+            taskLine: "",
+            kind: "batch",
+            created: "2026-12-16",
+            placement: "batch",
+            captures: [closeWithLedger, pastFirst],
+            pomodoroBlocks: [readRemoved, fixRecorded, meetShifted]
+        )
+        let closeFirstBinding = CaptureTookOfferBinding(itemIndex: 0, offer: usableOffer())
+        XCTAssertEqual(
+            CaptureTookPreviewBlocks.resolve(
+                in: closeThenPastBatch, tookBinding: closeFirstBinding),
+            CaptureTookPreviewBlocks(visibleBlocks: [fixRecorded], deferredBlocks: [])
+        )
+
+        // Reverse order (x= first, close second) keeps FIX visible and suppresses
+        // READ + MEET too.
+        let pastThenCloseBatch = CaptureCommandSuccess(
+            ok: true,
+            dryRun: true,
+            routed: false,
+            routeLabel: "",
+            relativeTarget: "dev.md",
+            target: "/tmp/dev.md",
+            text: "",
+            taskLine: "",
+            kind: "batch",
+            created: "2026-12-16",
+            placement: "batch",
+            captures: [pastFirst, closeWithLedger],
+            pomodoroBlocks: [fixRecorded, readRemoved, meetShifted]
+        )
+        let closeSecondBinding = CaptureTookOfferBinding(itemIndex: 1, offer: usableOffer())
+        XCTAssertEqual(
+            CaptureTookPreviewBlocks.resolve(
+                in: pastThenCloseBatch, tookBinding: closeSecondBinding),
+            CaptureTookPreviewBlocks(visibleBlocks: [fixRecorded], deferredBlocks: [])
+        )
+
+        // Shared cumulative block (e.g. Follow up @dev:newtask#READ + !dev:task)
+        // defers READ with Pending Took wording while still hiding MEET.
+        let sharedRead = CapturePomodoroBlock(
+            relativeTarget: "2026/20261216.md",
+            line: 10,
+            name: "READ",
+            status: .queued,
+            created: false,
+            removed: false,
+            roles: ["linked", "changed"],
+            lines: [
+                CapturePomodoroBlockLine(text: "- [ ] () — READ", depth: 0, change: .unchanged),
+                CapturePomodoroBlockLine(text: "  - ~~[[dev#^task]]~~", depth: 1, change: .removed),
+                CapturePomodoroBlockLine(text: "  - [[dev#^newtask]]", depth: 1, change: .added),
+            ]
+        )
+        let cumulativeCloseLedger = CaptureCommandSuccess(
+            ok: true,
+            dryRun: true,
+            routed: false,
+            routeLabel: "dev.md",
+            relativeTarget: "dev.md",
+            target: "/tmp/dev.md",
+            text: "!dev:task",
+            taskLine: "- [x] Task ^task",
+            kind: "task_complete",
+            created: "2026-12-16",
+            placement: "completed",
+            taskComplete: CaptureTaskComplete(
+                action: "completed",
+                text: "Task",
+                ledger: TaskCompleteLedger(
+                    dayFile: "2026/20261216.md",
+                    struck: 1,
+                    struckIn: [TaskCompleteLedgerEndpoint(line: 9, name: "READ", status: "queued")],
+                    moved: [
+                        TaskCompleteLedgerMove(
+                            from: TaskCompleteLedgerEndpoint(
+                                line: 9, name: "READ", status: "queued"),
+                            to: TaskCompleteLedgerEndpoint(
+                                line: 7, name: "MEET", status: "completed")
+                        )
+                    ],
+                    removedPlaceholders: []
+                )
+            ),
+            pastRecord: usableOffer()
+        )
+        let cumulativeBatch = CaptureCommandSuccess(
+            ok: true,
+            dryRun: true,
+            routed: false,
+            routeLabel: "",
+            relativeTarget: "dev.md",
+            target: "/tmp/dev.md",
+            text: "",
+            taskLine: "",
+            kind: "batch",
+            created: "2026-12-16",
+            placement: "batch",
+            captures: [baseSuccess(kind: "pomodoro_task", action: nil), cumulativeCloseLedger],
+            pomodoroBlocks: [sharedRead, meetShifted]
+        )
+        let cumulativeResolved = CaptureTookPreviewBlocks.resolve(
+            in: cumulativeBatch,
+            tookBinding: closeSecondBinding
+        )
+        XCTAssertEqual(cumulativeResolved.visibleBlocks, [])
+        XCTAssertEqual(cumulativeResolved.deferredBlocks, [sharedRead])
+
+        let deferredPresentation = CaptureTookDeferredBlockPresentation(block: sharedRead)
+        XCTAssertEqual(deferredPresentation.captionText, "Queued · line 10")
+        XCTAssertEqual(deferredPresentation.badgeText, "Pending Took")
+        XCTAssertEqual(deferredPresentation.headlineText, "READ")
+        XCTAssertTrue(deferredPresentation.accessibilitySummary.contains("Pending Took"))
+        XCTAssertFalse(deferredPresentation.accessibilitySummary.contains("[[dev#^task]]"))
+
+        // Committed receipts always render every Pomodoro block regardless of binding.
+        let committedReceipt = CaptureCommandSuccess(
+            ok: true,
+            dryRun: false,
+            routed: false,
+            routeLabel: "",
+            relativeTarget: "dev.md",
+            target: "/tmp/dev.md",
+            text: "",
+            taskLine: "",
+            kind: "batch",
+            created: "2026-12-16",
+            placement: "batch",
+            captures: [pastFirst, closeWithLedger],
+            pomodoroBlocks: [fixRecorded, readRemoved, meetShifted]
+        )
+        XCTAssertEqual(
+            CaptureTookPreviewBlocks.resolve(in: committedReceipt, tookBinding: closeSecondBinding),
+            CaptureTookPreviewBlocks(
+                visibleBlocks: [fixRecorded, readRemoved, meetShifted],
+                deferredBlocks: []
+            )
+        )
+    }
 }

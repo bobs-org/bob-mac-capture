@@ -3462,6 +3462,109 @@ final class BobProcessClientTests: XCTestCase {
         XCTAssertEqual(log.components(separatedBy: " -T 0 ").count - 1, 1, log)
     }
 
+    func testTookRechecksExecutableIdentityBeforeProcessLaunch() async throws {
+        final class LockedIdentity: @unchecked Sendable {
+            private let lock = NSLock()
+            private var value: String
+
+            init(_ initial: String) {
+                value = initial
+            }
+
+            func get() -> String {
+                lock.lock()
+                defer { lock.unlock() }
+                return value
+            }
+
+            func set(_ next: String) {
+                lock.lock()
+                defer { lock.unlock() }
+                value = next
+            }
+        }
+
+        let recordURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: recordURL) }
+
+        let client = BobProcessClient(
+            executablePath: try fakeBobPath(),
+            environment: [
+                "HOME": "/tmp",
+                "PATH": "/usr/bin:/bin",
+                "FAKE_BOB_RECORD_PATH": recordURL.path,
+                "FAKE_BOB_STDOUT": tookCapabilityResponse(),
+            ]
+        )
+        let identity = LockedIdentity("bob-first")
+        client.identityTokenProvider = { identity.get() }
+
+        _ = try await client.captureLivePreview("!dev:task", priorityRollSeed: "seed")
+        let proof = try XCTUnwrap(client.tookCapabilityProof)
+
+        client.laneTurnGrantedHookForTests = {
+            identity.set("bob-replaced")
+        }
+
+        for (dryRun, answer, refuseOverride) in [
+            (false, "0", false),
+            (true, "3!", false),
+            (false, "1", true),
+        ] {
+            identity.set("bob-first")
+            do {
+                _ = try await client.capture(
+                    "!dev:task",
+                    dryRun: dryRun,
+                    readClipboard: false,
+                    refuseOverride: refuseOverride,
+                    tookAnswer: answer,
+                    tookCapabilityProof: proof
+                )
+                XCTFail("Identity change after lane turn grant must refuse Took launch")
+            } catch BobClientError.unsupportedOption(let option) {
+                XCTAssertEqual(option, "-T/--took")
+            }
+        }
+
+        let staleRecord = try String(contentsOf: recordURL, encoding: .utf8)
+        XCTAssertEqual(
+            staleRecord.components(separatedBy: "argv=capture ").count - 1,
+            1,
+            staleRecord
+        )
+
+        client.laneTurnGrantedHookForTests = nil
+        identity.set("bob-replaced")
+        _ = try await client.captureLivePreview("!dev:task", priorityRollSeed: "seed")
+        let freshProof = try XCTUnwrap(client.tookCapabilityProof)
+        XCTAssertNotEqual(freshProof, proof)
+
+        let writeResponse = try await client.capture(
+            "!dev:task",
+            dryRun: false,
+            readClipboard: false,
+            refuseOverride: true,
+            tookAnswer: "1",
+            tookCapabilityProof: freshProof
+        )
+        guard case .success = writeResponse else {
+            return XCTFail("Expected fresh write on replaced executable to succeed")
+        }
+        let finalRecord = try String(contentsOf: recordURL, encoding: .utf8)
+        XCTAssertEqual(
+            finalRecord.components(separatedBy: "argv=capture ").count - 1,
+            3,
+            finalRecord
+        )
+        XCTAssertEqual(
+            finalRecord.components(separatedBy: " -T 1 ").count - 1,
+            1,
+            finalRecord
+        )
+    }
+
     private func tookCapabilityResponse() -> String {
         #"{"ok":true,"dry_run":true,"routed":false,"route_label":"","relative_target":"dev.md","target":"/tmp/dev.md","text":"!dev:task","task_line":"- [ ] Task","kind":"task_complete","created":"2026-12-16","placement":"updated","task_complete":{"action":"completed"},"past_record":{"supported":true,"eligible":true,"default":{"slot":0,"n":1,"answer":"1"},"slots":[{"key":"now","kind":"now","label":"ending now","edge":"1453","rounded":0,"options":[{"n":1,"minutes":5,"verdict":"ok","answer":"1","window":"1450-1455"}]}]}}"#
     }

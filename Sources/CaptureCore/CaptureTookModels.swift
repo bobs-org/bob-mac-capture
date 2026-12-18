@@ -409,23 +409,35 @@ public enum CaptureTookOffer {
 
     /// Select the Took offer from a capture response.
     ///
-    /// Uses `normalizedCaptures` once. Requires exactly one whole-item
-    /// `task_complete.action == "completed"` whose `past_record` is supported
-    /// and eligible. Nested relation closes and the already-done ledger-only
-    /// path are ignored. Unrelated items are allowed.
+    /// Uses `normalizedCaptures` once. Counts every top-level `task_complete`
+    /// item regardless of `action` (including `already_done` and duplicate
+    /// identities), and requires exactly one whose `action == "completed"` and
+    /// whose own `past_record` is supported and eligible. Nested relation
+    /// closes are ignored; unrelated items are allowed.
     public static func availability(
         in success: CaptureCommandSuccess
     ) -> CaptureTookOfferAvailability {
         let items = success.normalizedCaptures
-        var completed: [(Int, CaptureCommandSuccess)] = []
+        var taskCompleteCount = 0
+        var candidate: (Int, CaptureCommandSuccess)?
         for (index, item) in items.enumerated() {
-            guard item.taskComplete?.action == "completed" else { continue }
-            completed.append((index, item))
+            let isTaskComplete =
+                normalizedKind(item.kind) == "task_complete" || item.taskComplete != nil
+            guard isTaskComplete else { continue }
+            taskCompleteCount += 1
+            if taskCompleteCount == 1 {
+                candidate = (index, item)
+            } else {
+                candidate = nil
+            }
         }
-        guard completed.count == 1, let (index, item) = completed.first else {
+        guard taskCompleteCount == 1,
+            let (index, item) = candidate,
+            item.taskComplete?.action == "completed"
+        else {
             return .none
         }
-        guard let offer = item.pastRecord ?? success.pastRecord, offer.supported else {
+        guard let offer = item.pastRecord, offer.supported else {
             return .none
         }
         guard offer.eligible else {
@@ -435,6 +447,13 @@ public enum CaptureTookOffer {
             return .unusable(message: unusableRefreshMessage)
         }
         return .eligible(CaptureTookOfferBinding(itemIndex: index, offer: offer))
+    }
+
+    private static func normalizedKind(_ value: String) -> String {
+        value
+            .lowercased()
+            .replacingOccurrences(of: "-", with: "_")
+            .replacingOccurrences(of: " ", with: "_")
     }
 
     static func isUsable(_ offer: CapturePastRecord) -> Bool {
@@ -527,5 +546,291 @@ public enum CaptureTookWindows {
             expectPastWindows: windows.joined(separator: ","),
             isComplete: true
         )
+    }
+}
+
+/// Partition dry-run batch Pomodoro blocks when a Took close is still pending.
+///
+/// Provisional `!` fallback retirement blocks belonging only to the pending Took
+/// close stay hidden until Took resolves. Shared cumulative blocks (and blocks
+/// when another batch item can emit the same change or removal) are deferred
+/// cleanly instead of parsing rendered Markdown lines; independent blocks and
+/// committed receipts (`dryRun == false`) render in full.
+public struct CaptureTookPreviewBlocks: Equatable, Sendable {
+    public let visibleBlocks: [CapturePomodoroBlock]
+    public let deferredBlocks: [CapturePomodoroBlock]
+
+    public init(
+        visibleBlocks: [CapturePomodoroBlock],
+        deferredBlocks: [CapturePomodoroBlock]
+    ) {
+        self.visibleBlocks = visibleBlocks
+        self.deferredBlocks = deferredBlocks
+    }
+
+    public static func resolve(
+        in success: CaptureCommandSuccess,
+        tookBinding: CaptureTookOfferBinding?
+    ) -> CaptureTookPreviewBlocks {
+        guard success.dryRun, let tookBinding, !success.pomodoroBlocks.isEmpty else {
+            return CaptureTookPreviewBlocks(
+                visibleBlocks: success.pomodoroBlocks,
+                deferredBlocks: []
+            )
+        }
+        let captures = success.normalizedCaptures
+        guard captures.indices.contains(tookBinding.itemIndex) else {
+            return CaptureTookPreviewBlocks(
+                visibleBlocks: success.pomodoroBlocks,
+                deferredBlocks: []
+            )
+        }
+        if captures.count == 1 {
+            return CaptureTookPreviewBlocks(visibleBlocks: [], deferredBlocks: [])
+        }
+
+        let tookItem = captures[tookBinding.itemIndex]
+        guard let ledger = tookItem.taskComplete?.ledger else {
+            return CaptureTookPreviewBlocks(
+                visibleBlocks: success.pomodoroBlocks,
+                deferredBlocks: []
+            )
+        }
+
+        let dayTarget: String? = {
+            if !ledger.dayFile.isEmpty { return ledger.dayFile }
+            if let day = tookItem.dayFile, !day.isEmpty { return day }
+            if let day = success.dayFile, !day.isEmpty { return day }
+            return nil
+        }()
+        let matcher = LedgerEndpointMatcher(ledger: ledger)
+        let otherEffects = OtherBatchEffects(captures: captures, excluding: tookBinding.itemIndex)
+
+        var visible: [CapturePomodoroBlock] = []
+        var deferred: [CapturePomodoroBlock] = []
+        visible.reserveCapacity(success.pomodoroBlocks.count)
+
+        for block in success.pomodoroBlocks {
+            switch classify(
+                block,
+                dayTarget: dayTarget,
+                matcher: matcher,
+                otherEffects: otherEffects
+            ) {
+            case .visible:
+                visible.append(block)
+            case .deferred:
+                deferred.append(block)
+            case .suppressed:
+                break
+            }
+        }
+        return CaptureTookPreviewBlocks(visibleBlocks: visible, deferredBlocks: deferred)
+    }
+
+    private enum Disposition {
+        case visible
+        case deferred
+        case suppressed
+    }
+
+    private struct NamedEndpoint: Hashable {
+        let name: String
+        let status: CapturePomodoroBlockStatus
+    }
+
+    private struct UnnamedEndpoint {
+        let line: Int
+        let status: CapturePomodoroBlockStatus
+    }
+
+    private struct LedgerEndpointMatcher {
+        let removedNames: Set<String>
+        let namedChanged: Set<NamedEndpoint>
+        let unnamedChanged: [UnnamedEndpoint]
+
+        init(ledger: TaskCompleteLedger) {
+            removedNames = Set(ledger.removedPlaceholders.map(\.name))
+
+            var named = Set<NamedEndpoint>()
+            var unnamed: [UnnamedEndpoint] = []
+
+            func record(_ endpoint: TaskCompleteLedgerEndpoint) {
+                let status = CapturePomodoroBlockStatus(wireValue: endpoint.status)
+                if endpoint.name.isEmpty {
+                    unnamed.append(UnnamedEndpoint(line: endpoint.line, status: status))
+                } else {
+                    named.insert(NamedEndpoint(name: endpoint.name, status: status))
+                }
+            }
+
+            for endpoint in ledger.struckIn ?? [] {
+                record(endpoint)
+            }
+            for move in ledger.moved {
+                record(move.from)
+                record(move.to)
+            }
+            for drop in ledger.dropped ?? [] {
+                record(drop.from)
+                record(drop.to)
+            }
+            namedChanged = named
+            unnamedChanged = unnamed
+        }
+
+        func matchesRemoved(_ block: CapturePomodoroBlock) -> Bool {
+            let blockName = block.name ?? ""
+            guard removedNames.contains(blockName) else { return false }
+            if block.status == .queued {
+                return true
+            }
+            return matchesChanged(block)
+        }
+
+        func matchesChanged(_ block: CapturePomodoroBlock) -> Bool {
+            if let name = block.name, !name.isEmpty {
+                return namedChanged.contains(NamedEndpoint(name: name, status: block.status))
+            }
+            return unnamedChanged.contains {
+                $0.status == block.status && ($0.line == 0 || $0.line == block.line)
+            }
+        }
+    }
+
+    private struct OtherBatchEffects {
+        let canAffectRemovedPlaceholder: Bool
+        let canEmitBareChanged: Bool
+
+        init(captures: [CaptureCommandSuccess], excluding tookIndex: Int) {
+            var affectsRemoved = false
+            var bareChanged = false
+            for (index, item) in captures.enumerated() where index != tookIndex {
+                let kind = CaptureTookPreviewBlocks.normalizedKind(item.kind)
+                if kind == "pomodoro_link" || kind == "task_toggle"
+                    || item.pomodoroLinkAction != nil
+                    || item.pomodoroLinkSource != nil
+                    || item.pomodoroLinkDestination != nil
+                    || item.pomodoroMerge != nil
+                    || item.pomodoroSplit != nil
+                    || !item.merges.isEmpty
+                    || !item.moves.isEmpty
+                    || item.notePull != nil
+                    || !item.relationCompletes.isEmpty
+                    || !item.relationCancels.isEmpty
+                    || !item.consumedLinks.isEmpty
+                {
+                    affectsRemoved = true
+                }
+                if kind == "task_toggle" || kind == "pomodoro_link"
+                    || item.toggleDirection != nil
+                    || item.pomodoroLinkAction != nil
+                    || item.pomodoroLinkSource != nil
+                    || item.pomodoroLinkDestination != nil
+                    || item.typeRelocation != nil
+                    || !item.relationCompletes.isEmpty
+                    || !item.relationCancels.isEmpty
+                    || item.projectNote != nil
+                    || item.notePull != nil
+                    || !item.moves.isEmpty
+                    || !item.merges.isEmpty
+                    || !item.consumedLinks.isEmpty
+                    || !item.droppedDependencies.isEmpty
+                    || item.pomodoroMerge != nil
+                    || item.pomodoroSplit != nil
+                {
+                    bareChanged = true
+                }
+            }
+            canAffectRemovedPlaceholder = affectsRemoved
+            canEmitBareChanged = bareChanged
+        }
+    }
+
+    private static func classify(
+        _ block: CapturePomodoroBlock,
+        dayTarget: String?,
+        matcher: LedgerEndpointMatcher,
+        otherEffects: OtherBatchEffects
+    ) -> Disposition {
+        if let dayTarget, !block.relativeTarget.isEmpty, block.relativeTarget != dayTarget {
+            return .visible
+        }
+        if block.created {
+            return .visible
+        }
+        if block.removed {
+            guard matcher.matchesRemoved(block) else {
+                return .visible
+            }
+            return otherEffects.canAffectRemovedPlaceholder ? .deferred : .suppressed
+        }
+        guard matcher.matchesChanged(block) else {
+            return .visible
+        }
+        if !block.roles.isEmpty && !block.roles.contains("changed") {
+            return .visible
+        }
+        if block.roles.contains("changed") && block.roles.contains(where: { $0 != "changed" }) {
+            return .deferred
+        }
+        return otherEffects.canEmitBareChanged ? .deferred : .suppressed
+    }
+
+    private static func normalizedKind(_ value: String) -> String {
+        value
+            .lowercased()
+            .replacingOccurrences(of: "-", with: "_")
+            .replacingOccurrences(of: " ", with: "_")
+    }
+}
+
+/// Pure presentation for a deferred mixed-batch Pomodoro block whose diff combines
+/// another capture item with the unresolved Took close.
+public struct CaptureTookDeferredBlockPresentation: Equatable, Sendable {
+    public let status: CapturePomodoroBlockStatus
+    public let isRemoved: Bool
+    public let statusSymbolName: String
+    public let captionText: String
+    public let badgeText: String
+    public let headlineText: String
+    public let explanationText: String
+    public let accessibilitySummary: String
+
+    public init(block: CapturePomodoroBlock) {
+        status = block.status
+        isRemoved = block.removed
+        let statusText: String
+        if block.removed {
+            statusText = "Removed"
+            statusSymbolName = "trash.fill"
+        } else {
+            switch block.status {
+            case .running:
+                statusText = "Running"
+                statusSymbolName = "play.circle.fill"
+            case .completed:
+                statusText = "Completed"
+                statusSymbolName = "checkmark.circle.fill"
+            case .queued:
+                statusText = "Queued"
+                statusSymbolName = "circle.dashed"
+            case .other:
+                statusText = "Pomodoro"
+                statusSymbolName = "circle.dashed"
+            }
+        }
+        captionText = "\(statusText) · line \(block.line)"
+        badgeText = "Pending Took"
+        let nameText = block.name.flatMap { $0.isEmpty ? nil : $0 } ?? "Unnamed"
+        if let range = block.timeRange, !range.isEmpty {
+            headlineText = "\(nameText) \(range)"
+        } else {
+            headlineText = nameText
+        }
+        explanationText =
+            "Also changes with the task close. Choose a Took duration or skip to preview final ledger lines."
+        accessibilitySummary =
+            "\(headlineText), \(statusText), line \(block.line), \(badgeText). \(explanationText)"
     }
 }

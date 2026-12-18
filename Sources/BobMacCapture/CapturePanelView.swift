@@ -5154,8 +5154,15 @@ struct PreviewPane: View {
             items: captures
         )
         let notebookRuns = CaptureNotebookPresentation.groupedNoteRuns(items: captures)
+        let pomodoroPreview = CaptureTookPreviewBlocks.resolve(
+            in: success,
+            tookBinding: model.previewTookBinding
+        )
         // Items whose clip rows a batch-level block shows in place.
-        let blockClipItems = CaptureClipPresentation.blockClipItems(in: success)
+        let blockClipItems = CaptureClipPresentation.blockClipItems(
+            in: success,
+            pomodoroBlocks: pomodoroPreview.visibleBlocks
+        )
         let notebookStartIndices = Set(notebookRuns.compactMap(\.itemIndexes.first))
         let notebookCoveredIndices = Set(notebookRuns.flatMap(\.itemIndexes))
         let notebookGroupByStart = Dictionary(
@@ -5207,7 +5214,7 @@ struct PreviewPane: View {
                         index: index,
                         total: captures.count,
                         globalDestination: success.globalDestination,
-                        blocks: success.pomodoroBlocks,
+                        blocks: pomodoroPreview.visibleBlocks,
                         taskBlocks: orderedTaskBlocks,
                         planBudget: success.planBudget,
                         pullIn: success.pullIn,
@@ -5257,19 +5264,23 @@ struct PreviewPane: View {
 
         // Batch-level Pomodoro blocks render once, after the item stack:
         // each block shows the Pomodoro's final state with Bob's cumulative
-        // diff. They dim together with the close card while a close-list
-        // selection dangles. An older Bob omits `pomodoro_blocks` and the
-        // pane renders exactly as before.
-        let hidesTookFallbackPomodoroBlocks =
-            success.dryRun && captures.count == 1 && model.previewTookBinding?.itemIndex == 0
-        if !success.pomodoroBlocks.isEmpty, !hidesTookFallbackPomodoroBlocks {
+        // diff. Provisional fallback retirement blocks for a pending Took
+        // close stay hidden until the user chooses a duration or skips,
+        // while shared cumulative blocks defer with a clear pending-ledger
+        // label. An older Bob omits `pomodoro_blocks` and renders as before.
+        if !pomodoroPreview.visibleBlocks.isEmpty || !pomodoroPreview.deferredBlocks.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                ForEach(Array(success.pomodoroBlocks.enumerated()), id: \.offset) { _, block in
+                ForEach(Array(pomodoroPreview.visibleBlocks.enumerated()), id: \.offset) {
+                    _, block in
                     PomodoroBlockView(
                         block: block,
                         dryRun: success.dryRun,
                         keepMovingRows: keepMovingRows
                     )
+                }
+                ForEach(Array(pomodoroPreview.deferredBlocks.enumerated()), id: \.offset) {
+                    _, block in
+                    DeferredTookPomodoroBlockView(block: block)
                 }
             }
             .padding(.top, 4)

@@ -217,12 +217,15 @@ public struct CaptureClipPresentation: Equatable, Sendable {
 
     /// Batch items (indexes into `captures[]`) whose clip rows the
     /// batch-level task, Pomodoro, and section blocks show in place.
-    public static func blockClipItems(in batch: CaptureCommandSuccess) -> Set<Int> {
+    public static func blockClipItems(
+        in batch: CaptureCommandSuccess,
+        pomodoroBlocks: [CapturePomodoroBlock]? = nil
+    ) -> Set<Int> {
         var items = Set<Int>()
         for block in batch.taskBlocks {
             items.formUnion(block.lines.compactMap { $0.clip?.item })
         }
-        for block in batch.pomodoroBlocks {
+        for block in pomodoroBlocks ?? batch.pomodoroBlocks {
             items.formUnion(block.lines.compactMap { $0.clip?.item })
         }
         for block in batch.sectionBlocks {

@@ -2363,7 +2363,8 @@ public final class BobProcessClient: @unchecked Sendable {
             arguments: arguments,
             environmentOverrides: environmentOverrides,
             lane: lane,
-            allowsGuardFallback: tookAnswer == nil && (sendRefuseOverride || requireInboxGuard)
+            allowsGuardFallback: tookAnswer == nil && (sendRefuseOverride || requireInboxGuard),
+            requiredTookIdentity: tookAnswer == nil ? nil : requestIdentity
         )
     }
 
@@ -2464,6 +2465,26 @@ public final class BobProcessClient: @unchecked Sendable {
         cancelsOnTaskCancellation: Bool = true,
         timeout: TimeInterval = BobProcessClient.defaultTimeout
     ) async throws -> BobProcessResult {
+        try await runProcess(
+            arguments: arguments,
+            environmentOverrides: environmentOverrides,
+            lane: lane,
+            cancelsPreviousInLane: cancelsPreviousInLane,
+            cancelsOnTaskCancellation: cancelsOnTaskCancellation,
+            timeout: timeout,
+            requiredExecutableIdentity: nil
+        )
+    }
+
+    private func runProcess(
+        arguments: [String],
+        environmentOverrides: [String: String] = [:],
+        lane: String = "default",
+        cancelsPreviousInLane: Bool = true,
+        cancelsOnTaskCancellation: Bool = true,
+        timeout: TimeInterval = BobProcessClient.defaultTimeout,
+        requiredExecutableIdentity: String? = nil
+    ) async throws -> BobProcessResult {
         let requestID = UUID()
         if cancelsPreviousInLane {
             try await waitForLaneTurn(lane: lane, requestID: requestID)
@@ -2476,6 +2497,11 @@ public final class BobProcessClient: @unchecked Sendable {
         if cancelsPreviousInLane {
             laneTurnGrantedHookForTests?()
             try Task.checkCancellation()
+        }
+        // Took launches (both `-T 0` writes and `-T <raw>` dry-run validations)
+        // must hit the exact executable whose preview advertised `past_record`.
+        if let requiredExecutableIdentity, identityToken != requiredExecutableIdentity {
+            throw BobClientError.unsupportedOption("-T/--took")
         }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executablePath)
@@ -2879,11 +2905,16 @@ public final class BobProcessClient: @unchecked Sendable {
         arguments: [String],
         environmentOverrides: [String: String] = [:],
         lane: String = "default",
-        allowsGuardFallback: Bool = false
+        allowsGuardFallback: Bool = false,
+        requiredTookIdentity: String? = nil
     ) async throws -> CaptureCommandResponse {
         let requestedIdentity = identityToken
-        let result = try await run(
-            arguments: arguments, environmentOverrides: environmentOverrides, lane: lane)
+        let result = try await runProcess(
+            arguments: arguments,
+            environmentOverrides: environmentOverrides,
+            lane: lane,
+            requiredExecutableIdentity: requiredTookIdentity
+        )
         let stderr = boundedProcessText(result.stderr)
         let trimmedStdout = result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
 
@@ -2900,7 +2931,8 @@ public final class BobProcessClient: @unchecked Sendable {
                 arguments: retryArguments,
                 environmentOverrides: environmentOverrides,
                 lane: lane,
-                allowsGuardFallback: true
+                allowsGuardFallback: true,
+                requiredTookIdentity: requiredTookIdentity
             )
         }
 

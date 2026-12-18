@@ -1,9 +1,10 @@
 import AppKit
-import CaptureCore
 import Foundation
+import SwiftUI
 import XCTest
 
 @testable import BobMacCapture
+@testable import CaptureCore
 
 /// Hosted live-panel tests for Took: drives `CapturePanelController` and the
 /// hosted `CapturePanelView` with `fake-bob` through keyboard routing, focus,
@@ -535,7 +536,581 @@ final class CaptureTookHostedPanelTests: XCTestCase {
         XCTAssertEqual(hosted.dismissCount(), 1)
     }
 
+    func testHostedCompletedPlusAlreadyDoneDuplicateAndStrayOfferNeverOpenTook() async throws {
+        let completed =
+            try JSONSerialization.jsonObject(
+                with: Data(fixture("took-offer-clean.json").utf8)
+            ) as? [String: Any]
+        let completedItem = try XCTUnwrap(completed)
+        var alreadyDoneItem = completedItem
+        alreadyDoneItem["past_record"] = nil
+        var alreadyDoneSummary =
+            try XCTUnwrap(alreadyDoneItem["task_complete"] as? [String: Any])
+        alreadyDoneSummary["action"] = "already_done"
+        alreadyDoneItem["task_complete"] = alreadyDoneSummary
+        alreadyDoneItem["block_id"] = "done"
+
+        let ordinaryWrite = """
+            {"ok":true,"dry_run":false,"routed":false,"route":null,"route_label":"dev.md",\
+            "relative_target":"dev.md","target":"/tmp/dev.md","text":"!dev:task","task_line":"",\
+            "kind":"batch","created":"2026-12-16","placement":"batch"}
+            """
+
+        // Test both orders of completed + already_done, duplicate closes, and
+        // multi-close with Pull-In / Inbox-Route choices while top-level
+        // past_record still advertises an offer.
+        let batches: [(String, [[String: Any]], Bool)] = [
+            ("!dev:task\n\n!dev:done", [completedItem, alreadyDoneItem], false),
+            ("!dev:done\n\n!dev:task", [alreadyDoneItem, completedItem], false),
+            ("!dev:task\n\n!dev:task", [completedItem, completedItem], false),
+            ("!dev:task\n\n!dev:task2", [completedItem, completedItem], true),
+        ]
+
+        for (draft, items, withChoices) in batches {
+            var batch: [String: Any] = [
+                "ok": true,
+                "dry_run": true,
+                "routed": false,
+                "route_label": "",
+                "relative_target": "dev.md",
+                "target": "/tmp/dev.md",
+                "text": "",
+                "task_line": "",
+                "kind": "batch",
+                "created": "2026-12-16",
+                "placement": "batch",
+                "captures": items,
+                "past_record": try XCTUnwrap(completedItem["past_record"]),
+            ]
+            if withChoices {
+                batch["pull_in"] = [
+                    "supported": true,
+                    "offer_count": 0,
+                    "picked_count": 0,
+                ]
+                batch["inbox_route"] = [
+                    "supported": true,
+                    "candidates": [],
+                    "destinations": [],
+                ]
+            }
+            let data = try JSONSerialization.data(withJSONObject: batch)
+            let previewJSON = String(decoding: data, as: UTF8.self)
+
+            let hosted = try makeHostedPanel(dryRun: previewJSON, write: ordinaryWrite)
+            defer { hosted.tearDown() }
+
+            try await previewSettled(hosted, draft: draft)
+            XCTAssertNil(hosted.model.previewTookBinding, draft)
+            XCTAssertFalse(hosted.model.statusText.contains("Asks how long it took"), draft)
+
+            XCTAssertNil(hosted.controller.routeKeyDown(keyEvent(keyCode: 36, characters: "\r")))
+            XCTAssertFalse(hosted.model.tookCardVisible, draft)
+            try await waitUntil { !hosted.model.isSubmitting && !hosted.writes.isEmpty }
+
+            XCTAssertEqual(hosted.writes.count, 1, draft)
+            let write = try XCTUnwrap(hosted.writes.first)
+            XCTAssertFalse(write.contains(" -T "), write)
+        }
+    }
+
+    func testHostedMixedPreviewHidesOnlyTookBlocksAndPreservesRichDayWindowsInBothOrders()
+        async throws
+    {
+        // Mixed batch with close at index 1 keeps item 0 and suppresses
+        // provisional Took fallback Pomodoro blocks visually and for VoiceOver.
+        let mixedHosted = try makeHostedPanel(
+            dryRun: fixture("took-offer-mixed-batch.json"),
+            write: recordedWriteFixture()
+        )
+        defer { mixedHosted.tearDown() }
+
+        try await previewSettled(mixedHosted, draft: "Buy milk\n\n!dev:task")
+        XCTAssertEqual(mixedHosted.model.previewTookBinding?.itemIndex, 1)
+        let mixedTexts = hostedPreviewStrings(for: mixedHosted.model)
+        XCTAssertFalse(mixedTexts.contains(where: { $0.contains("Removed") }), "\(mixedTexts)")
+        XCTAssertFalse(
+            mixedTexts.contains(where: { $0.contains("[[dev#^task]]") }), "\(mixedTexts)")
+
+        // RICH_DAY mixed orders with x=fix1~1230 keep independent FIX
+        // 1230-1235 visible while hiding READ (removed) and MEET (changed),
+        // and pass the matching --expect-past-windows order on -T 1 and -T 0.
+        for xFirst in [true, false] {
+            let draft = xFirst ? "x=fix1~1230\n\n!dev:task" : "!dev:task\n\nx=fix1~1230"
+            let previewJSON = try richDayMixedPreview(xFirst: xFirst)
+            let receiptJSON = try richDayMixedReceipt(xFirst: xFirst)
+            let hosted = try makeHostedPanel(dryRun: previewJSON, write: receiptJSON)
+            defer { hosted.tearDown() }
+
+            try await previewSettled(hosted, draft: draft)
+            XCTAssertEqual(hosted.model.previewTookBinding?.itemIndex, xFirst ? 1 : 0)
+
+            let beforeOpen = hostedPreviewStrings(for: hosted.model)
+            XCTAssertTrue(beforeOpen.contains(where: { $0.contains("FIX") }), "\(beforeOpen)")
+            XCTAssertTrue(beforeOpen.contains(where: { $0.contains("1230-1235") }), "\(beforeOpen)")
+            XCTAssertFalse(beforeOpen.contains(where: { $0.contains("MEET") }), "\(beforeOpen)")
+            XCTAssertFalse(beforeOpen.contains(where: { $0.contains("READ") }), "\(beforeOpen)")
+
+            XCTAssertNil(hosted.controller.routeKeyDown(keyEvent(keyCode: 36, characters: "\r")))
+            XCTAssertTrue(hosted.model.tookCardVisible)
+            let whileOpen = hostedPreviewStrings(for: hosted.model)
+            XCTAssertTrue(whileOpen.contains(where: { $0.contains("1230-1235") }), "\(whileOpen)")
+            XCTAssertFalse(whileOpen.contains(where: { $0.contains("MEET") }), "\(whileOpen)")
+
+            XCTAssertNil(hosted.controller.routeKeyDown(keyEvent(keyCode: 18, characters: "1")))
+            try await waitUntil { !hosted.model.isSubmitting && !hosted.writes.isEmpty }
+            XCTAssertEqual(hosted.writes.count, 1)
+            let write = try XCTUnwrap(hosted.writes.first)
+            XCTAssertTrue(write.contains(" -T 1 "), write)
+            let expectedWindows = xFirst ? "1230-1235,1450-1455" : "1450-1455,1230-1235"
+            XCTAssertTrue(
+                write.contains("--expect-past-windows \(expectedWindows)"),
+                write
+            )
+
+            // Guarded -T 0 keeps x='s window without adding a Took window.
+            let skipHosted = try makeHostedPanel(
+                dryRun: previewJSON,
+                write: try richDaySkipReceipt(xFirst: xFirst)
+            )
+            defer { skipHosted.tearDown() }
+            try await previewSettled(skipHosted, draft: draft)
+            XCTAssertNil(
+                skipHosted.controller.routeKeyDown(keyEvent(keyCode: 36, characters: "\r")))
+            XCTAssertNil(skipHosted.controller.routeKeyDown(keyEvent(keyCode: 29, characters: "0")))
+            try await waitUntil { !skipHosted.model.isSubmitting && !skipHosted.writes.isEmpty }
+            let skipWrite = try XCTUnwrap(skipHosted.writes.first)
+            XCTAssertTrue(skipWrite.contains(" -T 0 "), skipWrite)
+            XCTAssertTrue(skipWrite.contains("--expect-past-windows 1230-1235"), skipWrite)
+        }
+
+        // Stale window refusal keeps the draft without retrying.
+        let staleFailure =
+            #"{"ok":false,"code":"pomodoro_past_windows_changed","error":"Past windows changed."}"#
+        let staleHosted = try makeHostedPanel(
+            dryRun: try richDayMixedPreview(xFirst: true),
+            write: staleFailure,
+            writeExit: "1"
+        )
+        defer { staleHosted.tearDown() }
+        let staleDraft = "x=fix1~1230\n\n!dev:task"
+        try await previewSettled(staleHosted, draft: staleDraft)
+        XCTAssertNil(staleHosted.controller.routeKeyDown(keyEvent(keyCode: 36, characters: "\r")))
+        XCTAssertNil(staleHosted.controller.routeKeyDown(keyEvent(keyCode: 18, characters: "1")))
+        try await waitUntil {
+            !staleHosted.model.isSubmitting
+                && staleHosted.model.errorCode == "pomodoro_past_windows_changed"
+        }
+        XCTAssertEqual(staleHosted.writes.count, 1)
+        XCTAssertEqual(staleHosted.model.plainDraft, staleDraft)
+        XCTAssertFalse(staleHosted.model.tookCardVisible)
+    }
+
+    func testHostedCumulativeDeferredBlockHidesProvisionalLinesAndHeldPreviewStaysGuarded()
+        async throws
+    {
+        let previewJSON = try cumulativeSharedReadPreview()
+        let hosted = try makeHostedPanel(
+            dryRun: previewJSON,
+            write: recordedWriteFixture(),
+            extra: [
+                "FAKE_BOB_CAPTURE_DRY_RUN_FIRST_STDOUT": previewJSON,
+                "FAKE_BOB_CAPTURE_DRY_RUN_NEXT_STDOUT": previewJSON,
+                "FAKE_BOB_CAPTURE_DRY_RUN_DELAY_SECONDS": "0.35",
+            ]
+        )
+        defer { hosted.tearDown() }
+
+        let draft = "Follow up @dev:newtask#READ\n\n!dev:task"
+        try await previewSettled(hosted, draft: draft)
+        XCTAssertEqual(hosted.model.previewTookBinding?.itemIndex, 1)
+
+        let readyStrings = hostedPreviewStrings(for: hosted.model)
+        XCTAssertTrue(
+            readyStrings.contains(where: { $0.contains("Pending Took") }), "\(readyStrings)")
+        XCTAssertTrue(readyStrings.contains(where: { $0.contains("READ") }), "\(readyStrings)")
+        XCTAssertFalse(readyStrings.contains(where: { $0.contains("MEET") }), "\(readyStrings)")
+        XCTAssertFalse(
+            readyStrings.contains(where: { $0.contains("[[dev#^task]]") }), "\(readyStrings)")
+
+        let previewSuccess = try XCTUnwrap(hosted.model.previewResult)
+        hosted.model.previewState = .updating(previewSuccess)
+        XCTAssertEqual(hosted.model.previewTookBinding?.itemIndex, 1)
+        let heldSameDraftStrings = hostedPreviewStrings(for: hosted.model)
+        XCTAssertTrue(
+            heldSameDraftStrings.contains(where: { $0.contains("Pending Took") }),
+            "\(heldSameDraftStrings)")
+        XCTAssertFalse(
+            heldSameDraftStrings.contains(where: { $0.contains("MEET") }),
+            "\(heldSameDraftStrings)")
+        XCTAssertFalse(
+            heldSameDraftStrings.contains(where: { $0.contains("[[dev#^task]]") }),
+            "\(heldSameDraftStrings)")
+
+        // Trigger a slow reload on a changed draft so `.updating(...)` holds the
+        // old preview while `livePreviewInFlightForTests` is active: the held
+        // preview clears `previewTookBinding` and never authorizes opening Took.
+        hosted.model.plainDraft = "Follow up @dev:newtask#READ\n\nBuy milk"
+        try await waitUntil(timeout: 5) {
+            if case .updating = hosted.model.previewState,
+                hosted.model.livePreviewInFlightForTests
+            {
+                return true
+            }
+            return false
+        }
+        XCTAssertNil(hosted.model.previewTookBinding)
+        XCTAssertFalse(hosted.model.beginTook())
+        XCTAssertNil(hosted.controller.routeKeyDown(keyEvent(keyCode: 36, characters: "\r")))
+        XCTAssertFalse(hosted.model.tookCardVisible)
+    }
+
+    func testHostedPreLaunchIdentityMismatchRefusesSubmitAndRawValidationCleanly() async throws {
+        final class LockedIdentity: @unchecked Sendable {
+            private let lock = NSLock()
+            private var value: String
+            init(_ value: String) { self.value = value }
+            func get() -> String {
+                lock.lock()
+                defer { lock.unlock() }
+                return value
+            }
+            func set(_ next: String) {
+                lock.lock()
+                defer { lock.unlock() }
+                value = next
+            }
+        }
+
+        // 1. Accepted submit whose executable changes after acquiring the submit lane.
+        let submitHosted = try makeHostedPanel(
+            dryRun: fixture("took-offer-clean.json"),
+            write: recordedWriteFixture()
+        )
+        defer { submitHosted.tearDown() }
+        let submitIdentity = LockedIdentity("bob-v1")
+        let submitClient = try XCTUnwrap(submitHosted.model.processClient)
+        submitClient.identityTokenProvider = { submitIdentity.get() }
+
+        try await previewSettled(submitHosted, draft: "!dev:task")
+        XCTAssertNil(submitHosted.controller.routeKeyDown(keyEvent(keyCode: 36, characters: "\r")))
+        XCTAssertTrue(submitHosted.model.tookCardVisible)
+
+        submitClient.laneTurnGrantedHookForTests = { submitIdentity.set("bob-v2") }
+        XCTAssertNil(submitHosted.controller.routeKeyDown(keyEvent(keyCode: 18, characters: "1")))
+        try await waitUntil {
+            !submitHosted.model.isSubmitting
+                && submitHosted.model.errorMessage == CaptureTookSubmission.staleMessage
+        }
+        XCTAssertEqual(submitHosted.writes.count, 0)
+        XCTAssertEqual(submitHosted.model.plainDraft, "!dev:task")
+        XCTAssertFalse(submitHosted.model.tookCardVisible)
+
+        // 2. Raw dry-run validation whose executable changes after acquiring preview-explicit lane.
+        let rawHosted = try makeHostedPanel(
+            dryRun: fixture("took-offer-clean.json"),
+            write: recordedWriteFixture()
+        )
+        defer { rawHosted.tearDown() }
+        let rawIdentity = LockedIdentity("bob-v1")
+        let rawClient = try XCTUnwrap(rawHosted.model.processClient)
+        rawClient.identityTokenProvider = { rawIdentity.get() }
+
+        try await previewSettled(rawHosted, draft: "!dev:task")
+        XCTAssertNil(rawHosted.controller.routeKeyDown(keyEvent(keyCode: 36, characters: "\r")))
+        XCTAssertNil(rawHosted.controller.routeKeyDown(keyEvent(keyCode: 24, characters: "=")))
+        _ = try waitForRawField(in: rawHosted.panel)
+        rawHosted.model.updateTookRawText("3!")
+
+        rawClient.laneTurnGrantedHookForTests = { rawIdentity.set("bob-v2") }
+        XCTAssertNil(rawHosted.controller.routeKeyDown(keyEvent(keyCode: 36, characters: "\r")))
+        try await waitUntil {
+            rawHosted.model.errorMessage == CaptureTookSubmission.staleMessage
+                && !rawHosted.model.tookCardVisible
+        }
+        let rawRecord = rawHosted.record
+        XCTAssertFalse(rawRecord.contains(" -T 3! "), rawRecord)
+        XCTAssertEqual(rawHosted.writes.count, 0)
+        XCTAssertEqual(rawHosted.model.plainDraft, "!dev:task")
+    }
+
     // MARK: - Helpers
+
+    private func hostedPreviewStrings(for model: CapturePanelModel) -> [String] {
+        let pane = PreviewPane(model: model, preview: model.previewPresentation)
+        let hostingView = NSHostingView(rootView: pane.frame(width: 724))
+        hostingView.frame = NSRect(x: 0, y: 0, width: 724, height: 600)
+        hostingView.layoutSubtreeIfNeeded()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.15))
+        hostingView.layoutSubtreeIfNeeded()
+
+        var out: [String] = []
+        var seen = Set<ObjectIdentifier>()
+        collectAccessibilityStrings(from: hostingView, into: &out, seen: &seen, depth: 0)
+        return out
+    }
+
+    private func collectAccessibilityStrings(
+        from element: AnyObject,
+        into out: inout [String],
+        seen: inout Set<ObjectIdentifier>,
+        depth: Int
+    ) {
+        guard depth < 32 else { return }
+        let id = ObjectIdentifier(element)
+        guard seen.insert(id).inserted else { return }
+
+        if let textField = element as? NSTextField, !textField.stringValue.isEmpty {
+            out.append(textField.stringValue)
+        }
+        if let accessible = element as? any NSAccessibilityProtocol {
+            if let label = accessible.accessibilityLabel(), !label.isEmpty { out.append(label) }
+            if let title = accessible.accessibilityTitle(), !title.isEmpty { out.append(title) }
+            if let value = accessible.accessibilityValue() as? String, !value.isEmpty {
+                out.append(value)
+            }
+            if let children = accessible.accessibilityChildren() {
+                for child in children {
+                    collectAccessibilityStrings(
+                        from: child as AnyObject, into: &out, seen: &seen, depth: depth + 1)
+                }
+            }
+        }
+        if let view = element as? NSView {
+            if let label = view.accessibilityLabel(), !label.isEmpty { out.append(label) }
+            if let title = view.accessibilityTitle(), !title.isEmpty { out.append(title) }
+            if let value = view.accessibilityValue() as? String, !value.isEmpty {
+                out.append(value)
+            }
+            if let children = view.accessibilityChildren() {
+                for child in children {
+                    collectAccessibilityStrings(
+                        from: child as AnyObject, into: &out, seen: &seen, depth: depth + 1)
+                }
+            }
+            for subview in view.subviews {
+                collectAccessibilityStrings(
+                    from: subview, into: &out, seen: &seen, depth: depth + 1)
+            }
+        }
+    }
+
+    private func richDayMixedPreview(xFirst: Bool) throws -> String {
+        let closeObj = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(fixture("took-offer-clean.json").utf8))
+                as? [String: Any]
+        )
+        var close = closeObj
+        close["task_complete"] = [
+            "raw": "!dev:task",
+            "action": "completed",
+            "text": "Read Claude reset support request",
+            "ledger": [
+                "day_file": "2026/20261216.md",
+                "struck": 1,
+                "struck_in": [["line": 9, "name": "READ", "status": "queued"]],
+                "moved": [
+                    [
+                        "from": ["line": 9, "name": "READ", "status": "queued"],
+                        "to": ["line": 7, "name": "MEET", "status": "completed"],
+                    ]
+                ],
+                "removed_placeholders": [["name": "READ"]],
+            ],
+        ]
+
+        let past: [String: Any] = [
+            "ok": true,
+            "dry_run": true,
+            "routed": false,
+            "route_label": "2026/20261216.md",
+            "relative_target": "2026/20261216.md",
+            "target": "/tmp/2026/20261216.md",
+            "text": "x=fix1~1230",
+            "task_line": "- [x] (**1230-1235** [t:: 5m]) — FIX",
+            "kind": "pomodoro_past",
+            "created": "2026-12-16",
+            "placement": "recorded",
+            "pomodoro_past": [
+                "window": ["start": "1230", "end": "1235", "minutes": 5],
+                "pomodoro_name": "FIX",
+                "time_range": "1230-1235",
+            ],
+        ]
+        let readBlock: [String: Any] = [
+            "relative_target": "2026/20261216.md",
+            "line": 9,
+            "name": "READ",
+            "status": "queued",
+            "created": false,
+            "removed": true,
+            "roles": ["removed"],
+            "lines": [
+                ["depth": 0, "text": "- [ ] () — READ", "change": "removed"],
+                ["depth": 1, "text": "  - [[dev#^task]]", "change": "removed"],
+            ],
+        ]
+        let fixBlock: [String: Any] = [
+            "relative_target": "2026/20261216.md",
+            "line": 5,
+            "name": "FIX",
+            "time_range": "1230-1235",
+            "status": "completed",
+            "created": true,
+            "roles": ["recorded"],
+            "lines": [
+                ["depth": 0, "text": "- [x] (**1230-1235** [t:: 5m]) — FIX", "change": "added"]
+            ],
+        ]
+        let meetBlock: [String: Any] = [
+            "relative_target": "2026/20261216.md",
+            "line": xFirst ? 7 : 8,
+            "name": "MEET",
+            "time_range": "1400-1450",
+            "status": "completed",
+            "created": false,
+            "roles": ["changed"],
+            "lines": [
+                [
+                    "depth": 0,
+                    "text": "- [x] (**1400-1450** [t:: 50m]) — MEET",
+                    "change": "unchanged",
+                ],
+                ["depth": 1, "text": "  - 🍅 ~~[[dev#^task]]~~", "change": "added"],
+            ],
+        ]
+        let captures = xFirst ? [past, close] : [close, past]
+        let blocks = xFirst ? [fixBlock, readBlock, meetBlock] : [readBlock, fixBlock, meetBlock]
+        let batch: [String: Any] = [
+            "ok": true,
+            "dry_run": true,
+            "routed": false,
+            "route_label": "",
+            "relative_target": "dev.md",
+            "target": "/tmp/dev.md",
+            "text": "",
+            "task_line": "",
+            "kind": "batch",
+            "created": "2026-12-16",
+            "placement": "batch",
+            "captures": captures,
+            "pomodoro_blocks": blocks,
+        ]
+        let data = try JSONSerialization.data(withJSONObject: batch)
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    private func richDayMixedReceipt(xFirst: Bool) throws -> String {
+        let preview = try richDayMixedPreview(xFirst: xFirst)
+            .replacingOccurrences(of: "\"dry_run\":true", with: "\"dry_run\":false")
+        var object = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(preview.utf8)) as? [String: Any])
+        var captures = try XCTUnwrap(object["captures"] as? [[String: Any]])
+        let closeIdx = xFirst ? 1 : 0
+        captures[closeIdx]["took"] = ["answer": "1", "outcome": "recorded"]
+        object["captures"] = captures
+        let data = try JSONSerialization.data(withJSONObject: object)
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    private func richDaySkipReceipt(xFirst: Bool) throws -> String {
+        let preview = try richDayMixedPreview(xFirst: xFirst)
+            .replacingOccurrences(of: "\"dry_run\":true", with: "\"dry_run\":false")
+        var object = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(preview.utf8)) as? [String: Any])
+        var captures = try XCTUnwrap(object["captures"] as? [[String: Any]])
+        let closeIdx = xFirst ? 1 : 0
+        captures[closeIdx]["took"] = ["answer": "0", "outcome": "skipped"]
+        object["captures"] = captures
+        let data = try JSONSerialization.data(withJSONObject: object)
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    private func cumulativeSharedReadPreview() throws -> String {
+        let closeObj = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(fixture("took-offer-clean.json").utf8))
+                as? [String: Any]
+        )
+        var close = closeObj
+        close["task_complete"] = [
+            "raw": "!dev:task",
+            "action": "completed",
+            "text": "Read Claude reset support request",
+            "ledger": [
+                "day_file": "2026/20261216.md",
+                "struck": 1,
+                "struck_in": [["line": 9, "name": "READ", "status": "queued"]],
+                "moved": [
+                    [
+                        "from": ["line": 9, "name": "READ", "status": "queued"],
+                        "to": ["line": 7, "name": "MEET", "status": "completed"],
+                    ]
+                ],
+                "removed_placeholders": [],
+            ],
+        ]
+        let linkItem: [String: Any] = [
+            "ok": true,
+            "dry_run": true,
+            "routed": true,
+            "route": "dev",
+            "route_label": "dev.md",
+            "relative_target": "dev.md",
+            "target": "/tmp/dev.md",
+            "text": "Follow up",
+            "task_line": "- [ ] Follow up ^newtask",
+            "kind": "pomodoro_task",
+            "created": "2026-12-16",
+            "placement": "appended",
+        ]
+        let sharedRead: [String: Any] = [
+            "relative_target": "2026/20261216.md",
+            "line": 10,
+            "name": "READ",
+            "status": "queued",
+            "created": false,
+            "roles": ["linked", "changed"],
+            "lines": [
+                ["depth": 0, "text": "- [ ] () — READ", "change": "unchanged"],
+                ["depth": 1, "text": "  - ~~[[dev#^task]]~~", "change": "removed"],
+                ["depth": 1, "text": "  - [[dev#^newtask]]", "change": "added"],
+            ],
+        ]
+        let meetBlock: [String: Any] = [
+            "relative_target": "2026/20261216.md",
+            "line": 7,
+            "name": "MEET",
+            "time_range": "1400-1450",
+            "status": "completed",
+            "created": false,
+            "roles": ["changed"],
+            "lines": [
+                [
+                    "depth": 0,
+                    "text": "- [x] (**1400-1450** [t:: 50m]) — MEET",
+                    "change": "unchanged",
+                ],
+                ["depth": 1, "text": "  - 🍅 ~~[[dev#^task]]~~", "change": "added"],
+            ],
+        ]
+        let batch: [String: Any] = [
+            "ok": true,
+            "dry_run": true,
+            "routed": false,
+            "route_label": "",
+            "relative_target": "dev.md",
+            "target": "/tmp/dev.md",
+            "text": "",
+            "task_line": "",
+            "kind": "batch",
+            "created": "2026-12-16",
+            "placement": "batch",
+            "captures": [linkItem, close],
+            "pomodoro_blocks": [sharedRead, meetBlock],
+        ]
+        let data = try JSONSerialization.data(withJSONObject: batch)
+        return String(decoding: data, as: UTF8.self)
+    }
 
     private func makeHostedPanel(
         dryRun: String? = nil,
