@@ -513,6 +513,16 @@ public struct HighlightsLinkHintsSession: Equatable, Sendable {
         return HighlightsLinkHintsDisplay.destinationPreview(for: candidate.target)
     }
 
+    /// Hints still reachable with the typed prefix. Badge letters stay fixed.
+    public var matchingHints: [HighlightsLinkHint] {
+        guard !prefix.isEmpty else { return activeHints }
+        return activeHints.filter { $0.code.hasPrefix(prefix) }
+    }
+
+    public mutating func clearFeedback() {
+        feedback = nil
+    }
+
     /// Mode capsule content, without view-specific iconography.
     public var modeCapsuleCopy: String {
         if overflowCount > 0 { return "Showing first 196 links · zoom in" }
@@ -571,11 +581,6 @@ public struct HighlightsLinkHintsSession: Equatable, Sendable {
             }
             return .prefixMatched
         }
-    }
-
-    private var matchingHints: [HighlightsLinkHint] {
-        guard !prefix.isEmpty else { return activeHints }
-        return activeHints.filter { $0.code.hasPrefix(prefix) }
     }
 
     private var totalForegroundLinks: Int {

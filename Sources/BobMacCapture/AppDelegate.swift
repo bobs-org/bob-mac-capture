@@ -64,6 +64,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var panelCoordinator: BobPanelCoordinator?
     var highlightsTakeover: HighlightsTakeover?
     private var highlightsSaveKeyMonitor: HighlightsSaveKeyMonitor?
+    private var highlightsLinkHintsController: HighlightsLinkHintsController?
+    private var highlightsLinkHintsKeyMonitor: HighlightsLinkHintsKeyMonitor?
     private var refsCancellables: Set<AnyCancellable> = []
     private var scanReceiptObserver: RefsScanReceiptObserver?
     private var postSubmitRefreshTask: Task<Void, Never>?
@@ -111,6 +113,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             )
         }
         self.settingsWindowController = settingsWindowController
+        settingsWindowController.onVisibilityChange = { [weak self] in
+            self?.bobPanelVisibilityChangedForLinkHints()
+        }
         settingsPresentation = SettingsPresentation {
             settingsWindowController.show()
         }
@@ -354,6 +359,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hotKeyRegistry?.invalidate()
         highlightsTakeover?.stop()
         highlightsSaveKeyMonitor?.stop()
+        highlightsLinkHintsKeyMonitor?.stop()
+        highlightsLinkHintsController?.stop()
         scanReceiptObserver?.stop()
         postSubmitRefreshTask?.cancel()
         refsLibrary?.stop()
@@ -1129,6 +1136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.updateRefsConfiguration()
         controller.onVisibilityChange = { [weak self] in
             self?.highlightsTakeover?.sync()
+            self?.bobPanelVisibilityChangedForLinkHints()
         }
         controller.prewarm()
 
@@ -1194,6 +1202,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panelController?.onVisibilityChange = { [weak self] in
             guard let self else { return }
             self.highlightsTakeover?.sync()
+            self.bobPanelVisibilityChangedForLinkHints()
             if self.panelController?.isVisible == true {
                 self.snoozeWakeHUD?.dismiss()
                 self.snoozeNoticeCoordinator?.acknowledgePanelOpen()
@@ -1234,6 +1243,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         saveMonitor.start()
         library.start()
 
+        HighlightsLinkHintsReader.prewarmPDFKit()
+        let highlightsBundleID: @Sendable () -> String = {
+            Self.highlightsOverrideBundleID(path: Self.storedHighlightsAppPath())
+                ?? HighlightsLocator.bundleIdentifier
+        }
+        let linkHintsReader = HighlightsLinkHintsReader(bundleIdentifier: highlightsBundleID)
+        let linkHintsController = HighlightsLinkHintsController.production(
+            reader: linkHintsReader)
+        let linkHintsMonitor = HighlightsLinkHintsKeyMonitor(
+            notificationCenter: NSWorkspace.shared.notificationCenter,
+            frontmostBundleID: { NSWorkspace.shared.frontmostApplication?.bundleIdentifier },
+            expectedBundleID: {
+                Self.highlightsOverrideBundleID(path: settings.refsHighlightsAppPath)
+                    ?? HighlightsLocator.bundleIdentifier
+            },
+            isTrusted: { AccessibilityTrust.isTrusted() },
+            isEnabled: { settings.refsHighlightsLinkHintsEnabled },
+            isAnyBobPanelVisible: { [weak self] in
+                self?.panelController?.isVisible == true
+                    || self?.refsPanelController?.isVisible == true
+                    || self?.settingsWindowController?.isVisible == true
+            },
+            isOverlayVisible: { [weak linkHintsController] in
+                linkHintsController?.isOverlayVisible == true
+            },
+            isPDFReadingFocused: {
+                linkHintsReader.isPDFReadingFocused(expectedBundleID: highlightsBundleID())
+            },
+            onTrigger: { [weak linkHintsController] mode in
+                linkHintsController?.beginSession(mode: mode)
+            }
+        )
+        linkHintsController.onOverlayVisibilityChange = { [weak linkHintsMonitor] in
+            linkHintsMonitor?.sync()
+        }
+        highlightsLinkHintsController = linkHintsController
+        highlightsLinkHintsKeyMonitor = linkHintsMonitor
+        linkHintsMonitor.start()
+
         observeRefsSettings()
         registerRefsHotKey()
         startScanReceiptObserver(tabsSession: tabsSession)
@@ -1269,6 +1317,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         scanReceiptObserver = observer
         observer.start()
+    }
+
+    /// Dismisses an active hint overlay and re-evaluates the f / F tap
+    /// whenever Capture, Refs, or Settings appears or hides.
+    private func bobPanelVisibilityChangedForLinkHints() {
+        highlightsLinkHintsController?.dismissOverlay()
+        highlightsLinkHintsKeyMonitor?.sync()
     }
 
     /// Re-registers the Refs hotkeys live when the References settings
@@ -1313,11 +1368,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     appPath: path
                 )
                 self?.highlightsSaveKeyMonitor?.sync()
+                self?.highlightsLinkHintsKeyMonitor?.sync(appPath: path)
             }
             .store(in: &refsCancellables)
         settings.$refsScanOnHighlightsSave
             .sink { [weak self] enabled in
                 self?.highlightsSaveKeyMonitor?.sync(enabled: enabled)
+            }
+            .store(in: &refsCancellables)
+        settings.$refsHighlightsLinkHintsEnabled
+            .sink { [weak self] enabled in
+                if !enabled {
+                    self?.highlightsLinkHintsController?.dismissOverlay()
+                }
+                self?.highlightsLinkHintsKeyMonitor?.sync(enabled: enabled)
             }
             .store(in: &refsCancellables)
         settings.$refsInspectorNotesPageSize

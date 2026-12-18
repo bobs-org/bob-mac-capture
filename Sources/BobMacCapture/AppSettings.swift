@@ -90,6 +90,13 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(refsScanOnHighlightsSave, forKey: Keys.refsScanOnHighlightsSave) }
     }
 
+    @Published var refsHighlightsLinkHintsEnabled: Bool {
+        didSet {
+            defaults.set(
+                refsHighlightsLinkHintsEnabled, forKey: Keys.refsHighlightsLinkHintsEnabled)
+        }
+    }
+
     /// Announce snoozed-task wakes. Turning this off discards pending
     /// notices and clears UI/records, but keeps a healthy claim while
     /// compatible handling stays attached, so auto never falls back to
@@ -210,14 +217,16 @@ final class AppSettings: ObservableObject {
         snipstopExecutableOverride =
             defaults.string(forKey: Keys.snipstopExecutableOverride) ?? ""
         bobDirectory = defaults.string(forKey: Keys.bobDirectory) ?? ""
-        useProductionHotkey = defaults.object(forKey: Keys.useProductionHotkey) == nil
+        useProductionHotkey =
+            defaults.object(forKey: Keys.useProductionHotkey) == nil
             ? true
             : defaults.bool(forKey: Keys.useProductionHotkey)
         captureAliasHotkeyEnabled =
             defaults.object(forKey: Keys.captureAliasHotkeyEnabled) == nil
             ? true
             : defaults.bool(forKey: Keys.captureAliasHotkeyEnabled)
-        refsHotkeyEnabled = defaults.object(forKey: Keys.refsHotkeyEnabled) == nil
+        refsHotkeyEnabled =
+            defaults.object(forKey: Keys.refsHotkeyEnabled) == nil
             ? true
             : defaults.bool(forKey: Keys.refsHotkeyEnabled)
         refsAliasHotkeyEnabled =
@@ -271,13 +280,16 @@ final class AppSettings: ObservableObject {
             refsHighlightsTaskKey = .ctrlReturn
         }
         refsHighlightsAppPath = defaults.string(forKey: Keys.refsHighlightsAppPath) ?? ""
-        agendaEnabled = defaults.object(forKey: Keys.agendaEnabled) == nil
+        agendaEnabled =
+            defaults.object(forKey: Keys.agendaEnabled) == nil
             ? true
             : defaults.bool(forKey: Keys.agendaEnabled)
-        similarTasksEnabled = defaults.object(forKey: Keys.similarTasksEnabled) == nil
+        similarTasksEnabled =
+            defaults.object(forKey: Keys.similarTasksEnabled) == nil
             ? true
             : defaults.bool(forKey: Keys.similarTasksEnabled)
-        typingTipsEnabled = defaults.object(forKey: Keys.typingTipsEnabled) == nil
+        typingTipsEnabled =
+            defaults.object(forKey: Keys.typingTipsEnabled) == nil
             ? true
             : defaults.bool(forKey: Keys.typingTipsEnabled)
         refsNotifyOpenPDFUpdates =
@@ -288,10 +300,16 @@ final class AppSettings: ObservableObject {
             defaults.object(forKey: Keys.refsScanOnHighlightsSave) == nil
             ? true
             : defaults.bool(forKey: Keys.refsScanOnHighlightsSave)
-        snoozeWakeAnnounce = defaults.object(forKey: Keys.snoozeWakeAnnounce) == nil
+        refsHighlightsLinkHintsEnabled =
+            defaults.object(forKey: Keys.refsHighlightsLinkHintsEnabled) == nil
+            ? true
+            : defaults.bool(forKey: Keys.refsHighlightsLinkHintsEnabled)
+        snoozeWakeAnnounce =
+            defaults.object(forKey: Keys.snoozeWakeAnnounce) == nil
             ? true
             : defaults.bool(forKey: Keys.snoozeWakeAnnounce)
-        snoozeWakeChime = defaults.object(forKey: Keys.snoozeWakeChime) == nil
+        snoozeWakeChime =
+            defaults.object(forKey: Keys.snoozeWakeChime) == nil
             ? true
             : defaults.bool(forKey: Keys.snoozeWakeChime)
         snoozeWakeHoldWhileAway =
@@ -377,6 +395,7 @@ private enum Keys {
     static let typingTipsEnabled = "typingTipsEnabled"
     static let refsNotifyOpenPDFUpdates = "refsNotifyOpenPDFUpdates"
     static let refsScanOnHighlightsSave = "refsScanOnHighlightsSave"
+    static let refsHighlightsLinkHintsEnabled = "refsHighlightsLinkHintsEnabled"
     static let snoozeWakeAnnounce = "snoozeWakeAnnounce"
     static let snoozeWakeChime = "snoozeWakeChime"
     static let snoozeWakeHoldWhileAway = "snoozeWakeHoldWhileAway"

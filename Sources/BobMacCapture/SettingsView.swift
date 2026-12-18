@@ -189,6 +189,26 @@ struct SettingsView: View {
                             + " shown under Highlights tabs."
                     )
                     .settingsCaption()
+                    HStack {
+                        Toggle(
+                            "Link hints in Highlights (f / F)",
+                            isOn: $settings.refsHighlightsLinkHintsEnabled
+                        )
+                        .fixedSize(horizontal: true, vertical: false)
+                        Spacer(minLength: 8)
+                        if settings.refsHighlightsLinkHintsEnabled && !highlightsTabsAllowed {
+                            Text("Needs Accessibility")
+                                .settingsCaption()
+                        }
+                    }
+                    Text(
+                        "While a PDF is focused in Highlights, f hints visible links and"
+                            + " opens them; F opens an HTTP(S) link as a background Chrome"
+                            + " tab. Uses the Accessibility grant shown under Highlights"
+                            + " tabs. Chrome Automation is requested the first time you"
+                            + " use Shift+F."
+                    )
+                    .settingsCaption()
                     Text(
                         "Bob asks Highlights to save your unsaved highlights first; Highlights then reloads the PDF in place."
                     )

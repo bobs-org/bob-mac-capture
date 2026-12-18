@@ -39,6 +39,8 @@ final class SettingsWindowController<Content: View> {
     private let bundleName: String
     private var panel: SettingsPanel?
     private var hostingController: NSHostingController<Content>?
+    private var visibilityObservers: [NSObjectProtocol] = []
+    var onVisibilityChange: (() -> Void)?
     var isVisible: Bool { panel?.isVisible == true }
 
     init(bundleName: String? = nil, makeContent: @escaping () -> Content) {
@@ -60,6 +62,7 @@ final class SettingsWindowController<Content: View> {
         }
         panel.makeKeyAndOrderFront(nil)
         panel.orderFrontRegardless()
+        onVisibilityChange?()
         return panel
     }
 
@@ -120,6 +123,31 @@ final class SettingsWindowController<Content: View> {
         hostingController = hosting
         created.contentViewController = hosting
         panel = created
+        observeVisibility(created)
         return created
+    }
+
+    private func observeVisibility(_ panel: SettingsPanel) {
+        for token in visibilityObservers {
+            NotificationCenter.default.removeObserver(token)
+        }
+        visibilityObservers.removeAll()
+        let names: [Notification.Name] = [
+            NSWindow.willCloseNotification,
+            NSWindow.didResignKeyNotification,
+        ]
+        for name in names {
+            visibilityObservers.append(
+                NotificationCenter.default.addObserver(
+                    forName: name,
+                    object: panel,
+                    queue: .main
+                ) { [weak self] _ in
+                    Task { @MainActor in
+                        self?.onVisibilityChange?()
+                    }
+                }
+            )
+        }
     }
 }
