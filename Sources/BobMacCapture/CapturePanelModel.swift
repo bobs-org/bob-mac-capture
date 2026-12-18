@@ -2820,6 +2820,7 @@ final class CapturePanelModel: ObservableObject {
         dismissTemplateShelf()
         clearEditorLeader()
 
+        let token = CaptureSignpost.begin(CaptureSignpost.snippetPickerOpen)
         let draft = plainDraft
         let resolvedAnchor = clampedUTF16Selection(
             anchorSelection ?? currentEditorUTF16Selection(in: draft),
@@ -2835,6 +2836,7 @@ final class CapturePanelModel: ObservableObject {
         snippetPickerRowBudget = max(initialRows.count, 1)
         selectedSnippetPickerIndex = 0
         isSnippetPickerPresented = true
+        CaptureSignpost.end(token)
         requestFocus(.snippetPickerFilter)
     }
 
@@ -2955,6 +2957,7 @@ final class CapturePanelModel: ObservableObject {
             )
             adoptEditorPlainTextIfChanged(expandedDraft)
         }
+        let paintToken = CaptureSignpost.begin(CaptureSignpost.snippetPaint)
         let expandedDraft = plainDraft
         let clampedSelection = clampedUTF16Selection(edit.resultingSelection, in: expandedDraft)
         restoreSelection(
@@ -2967,6 +2970,7 @@ final class CapturePanelModel: ObservableObject {
             previousDraft: previousDraft,
             expandedDraft: expandedDraft
         )
+        CaptureSignpost.end(paintToken)
 
         isSnippetPickerPresented = false
         snippetPickerQuery = ""

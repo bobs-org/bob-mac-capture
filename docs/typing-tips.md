@@ -48,7 +48,8 @@ on the surface Bob's rewrite opens for that sigil.
 | `blocked_task` | `;` | `*` | after a word | Picker |
 
 A physical Shift or Option press of one of the trigger sigils is what asks Bob. Paste,
-Undo, Redo, repeats, marked text, and the app's own alias output never ask.
+Undo, Redo, repeats, marked text, and the app's own alias output never ask. Snippet
+expansion (Tab or Ctrl-G, S) never asks and never shows a Shift-sigil typing tip.
 
 ## Fading
 

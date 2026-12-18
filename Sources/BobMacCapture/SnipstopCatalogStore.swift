@@ -120,6 +120,7 @@ final class SnipstopCatalogStore: ObservableObject {
 
         let environment = self.environment
         refreshTask = Task { [weak self] in
+            let token = CaptureSignpost.begin(CaptureSignpost.snippetCatalogRefresh)
             let result = await Task.detached(priority: .utility) {
                 do {
                     let client = SnipstopProcessClient(
@@ -131,6 +132,7 @@ final class SnipstopCatalogStore: ObservableObject {
                     return RefreshResult.failed(Self.safeFailureSummary(error))
                 }
             }.value
+            CaptureSignpost.end(token)
             guard let self else { return }
             self.finish(generation: generation, result: result)
         }

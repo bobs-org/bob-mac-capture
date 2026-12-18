@@ -1448,6 +1448,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         model.beginProgrammaticSnippetEdit()
         textView.breakUndoCoalescing()
         textView.insertText(edit.replacementText, replacementRange: edit.replacementRange)
+        let paintToken = CaptureSignpost.begin(CaptureSignpost.snippetPaint)
         textView.setSelectedRange(edit.resultingSelection)
         textView.scrollRangeToVisible(edit.resultingSelection)
         textView.breakUndoCoalescing()
@@ -1457,6 +1458,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             previousDraft: previousDraft,
             expandedDraft: textView.string
         )
+        CaptureSignpost.end(paintToken)
         return true
     }
 
@@ -1476,6 +1478,8 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         firstResponder: NSResponder?,
         model: CapturePanelModel
     ) -> Bool {
+        let token = CaptureSignpost.begin(CaptureSignpost.snippetTab)
+        defer { CaptureSignpost.end(token) }
         guard model.isSnippetSessionActive else { return false }
         guard let textView = editableTextView(firstResponder) else { return true }
         guard let selection = model.retreatSnippetSession() else { return true }
@@ -1938,12 +1942,17 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         firstResponder: NSResponder?,
         model: CapturePanelModel
     ) -> Bool {
+        let token = CaptureSignpost.begin(CaptureSignpost.snippetTab)
         if applySnippetExpansion(firstResponder: firstResponder, model: model) {
+            CaptureSignpost.end(token)
             return true
         }
         if model.isSnippetSessionActive {
-            return applySnippetAdvance(firstResponder: firstResponder, model: model)
+            let advanced = applySnippetAdvance(firstResponder: firstResponder, model: model)
+            CaptureSignpost.end(token)
+            return advanced
         }
+        CaptureSignpost.end(token)
         return applyBulletIndentation(.increase, firstResponder: firstResponder, model: model)
     }
 

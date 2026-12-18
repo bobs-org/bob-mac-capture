@@ -1,9 +1,9 @@
 ---
 title: "Mac Capture settings"
-description: "Settings window controls for Bob, hotkeys, Refs, agenda, snoozed tasks, similar tasks, typing tips, stash, templates, launch, notifications, and diagnostics."
+description: "Settings controls for Bob, snippets, hotkeys, Refs, agenda, snoozed tasks, similar tasks, typing tips, stash, templates, launch, notifications, and diagnostics."
 ---
 
-The Settings window is a 620 pt form that scrolls. Section order matches `SettingsView`: Bob, Hotkey, References, Agenda, Snoozed Tasks, Similar Tasks, Typing Tips, Go To Notes, Canceled Draft Stash, Saved Templates, Launch, Notifications, Diagnostics. The app owns these controls. Capture grammar, template capacity, and vault mutation stay in `bob` ([thin client decision](https://bobs-org.github.io/develop/decisions/#mac-capture-is-a-thin-client)). Values persist in `UserDefaults` under `org.bobs.bob-mac-capture` unless noted as transient.
+The Settings window is a 620 pt form that scrolls. Section order matches `SettingsView`: Bob, Snippets, Hotkey, References, Agenda, Snoozed Tasks, Similar Tasks, Typing Tips, Go To Notes, Canceled Draft Stash, Saved Templates, Launch, Notifications, Diagnostics. The app owns these controls. Capture grammar, template capacity, and vault mutation stay in `bob` ([thin client decision](https://bobs-org.github.io/develop/decisions/#mac-capture-is-a-thin-client)). Values persist in `UserDefaults` under `org.bobs.bob-mac-capture` unless noted as transient.
 
 Settings opens as a non-activating panel, like Capture and Refs. Opening it from the menu-bar item, the issue row, or Bob Refs brings it to the front on the current Space with keyboard focus, so Control-D works at once, even while another app stays frontmost. It never shows a Dock icon. Command-W closes it.
 
@@ -23,6 +23,17 @@ Install identity and executable search are in [Install](install.md). Permission 
 | Copy Versions | — | Copies `bob-cli …`, `bob-mac-capture …`, and `bob: ~…` when bob is resolved. Home shortens to `~`. The button reads Copied briefly. Never includes the vault path or the environment. |
 
 Candidate locations when the override is empty are in [Install](install.md#requirements).
+
+## Snippets
+
+| Control | Default | Notes |
+| --- | --- | --- |
+| Snipstop executable override | empty | Absolute path to a `snipstop` executable. Relative paths are refused. Blank uses the first candidate (`~/.cargo/bin/snipstop`, `~/bin/snipstop`, `/opt/homebrew/bin/snipstop`, `/usr/local/bin/snipstop`). |
+| Resolved path | `Not resolved` | Read-only. Recheck Snippets, Recheck Bob, and override changes refresh it. |
+| Catalog status | `Loading Snipstop catalog…` | Read-only, metadata only: count and a short revision (`12 snippets · a1b2c3d4`), `Built-in fallback · -- → —` when `snipstop` or `snippets.yml` is absent, or a bounded stale reason. Never trigger names or bodies. |
+| Recheck Snippets | — | Reloads the catalog in the background. |
+
+The catalog is a background snapshot. Capture never injects catalog errors into the draft. Keys: [Keyboard](keyboard.md#snippet-picker-keys). Behavior: [Capture panel](capture-panel.md#snippets).
 
 ## Hotkey
 

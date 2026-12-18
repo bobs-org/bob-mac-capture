@@ -1,6 +1,6 @@
 ---
 title: "Mac Capture keyboard"
-description: "Every Bob Mac Capture key binding: editor, completion, prompts, stash, shelf, and today's Pomodoro."
+description: "Every Bob Mac Capture key binding: editor, completion, prompts, snippets, stash, shelf, and today's Pomodoro."
 ---
 
 Successor cards: [Capture previews](capture-previews.md); stash: [Capture panel](capture-panel.md); templates: [Saved templates](saved-templates.md). For chord conflicts, see [Resolve a Mac Capture hotkey conflict](https://bobs-org.github.io/guides/resolve-mac-capture-hotkey-conflict/).
@@ -67,30 +67,28 @@ While the Copy card is open:
 | Escape / Ctrl-[ | Return to the card from a picker, then to the inspector |
 
 Command-B Return and Command-L Return copy the current page's code block and
-link. Without saved Markdown, Command-L Shift-Return opens the page's web link
-in the default browser, and Command-L copies the reference's Markdown link
-immediately, as Command-Y L does.
+link. Without saved Markdown, Command-L Shift-Return opens the page's web link,
+and Command-L copies the reference's Markdown link, as Command-Y L does.
 
 ### When a Highlights copy key fails
 
-- Without Accessibility, Bob Refs shows its existing Tabs permission card.
+- Without Accessibility, Bob Refs shows its Tabs permission card.
 - With no open PDF, the card says `Highlights has no open document`; an unmatched
   PDF names its filename. A collision says `Two references match “…” — pick one,
   then ⌘B` or `⌘L`.
 - A slow tab read says `Highlights didn't answer — try ⌘B again` or `⌘L again`;
   a failed read says `Couldn't read Highlights — ⌘R retries`.
 - While catalogs load, the card says `Loading code… esc cancels` or
-  `Loading links… esc cancels`; load failures and unavailable content show the
-  Copy card's red reason.
-- If another app owns a chord, a warning toast names it and the copy action that
-  will not work; change the key in Bob Settings › References.
+  `Loading links… esc cancels`; load failures show the Copy card's red reason.
+- If another app owns a chord, a warning toast names it; change the key in
+  Settings › References.
 
 ### When the Highlights task key can't open
 
 - Without Accessibility, Bob Refs shows its Tabs permission card.
 - With no open PDF the banner says `Highlights has no open document`; an unmatched PDF names its filename, and a collision says `Two references match “…” — pick one, then ⌃↩`.
 - A slow read says `Highlights didn't answer — try ⌃↩ again`; a failed read says `Couldn't read Highlights — ⌘R retries`.
-- A task-less reference names its title; when another app owns the chord, a warning toast points at Settings › References.
+- A task-less reference names its title; a chord owned by another app toasts Settings › References.
 
 ## Editor and completion keys
 
@@ -105,7 +103,8 @@ immediately, as Command-Y L does.
 | Ctrl-J | Insert an indented `- ` row; split a populated bullet before its body; use a plain newline in Bob-parsed templates; after a Bob-reported drawer title, nest a note after `**`; at the end of a close line with one inline Work Log entry, move it onto its own `- ` row | Same edit, and close completion | Native text-field behavior | Native text-field behavior |
 | Ctrl-Shift-O | Insert a blank physical line immediately above the current line and move the caret onto it | Same edit, and close completion | Native text-field behavior | Native text-field behavior |
 | Ctrl-U | Delete to the current physical line's start; there, delete the previous line instead, stopping on the first line | Same deletion, closing completion | Native text-field behavior | Native text-field behavior |
-| Ctrl-G, U | Toggle the current physical line to uppercase (lowercase when already all uppercase). A multi-line selection uses one direction for every touched line; the caret or selection stays put, and Command-Z restores the line | Same toggle, closing completion | Native text-field behavior | Native text-field behavior |
+| Ctrl-G, U | Toggle the current physical line to uppercase (lowercase when already all uppercase). A multi-line selection uses one direction; Command-Z restores the line | Same toggle, closing completion | Native text-field behavior | Native text-field behavior |
+| Ctrl-G, S | Open the Insert Snippet card at the caret or selection without submitting | Same, closing completion | Consume; finish or cancel the prompt first | Consume; finish or cancel the prompt first |
 | Ctrl-A | Move to physical-line start; there, move to the previous line. Stop at the first | Same move; completion stays open and reanchors | Native text-field behavior | Native text-field behavior |
 | Ctrl-E | Move to physical-line end; there, move to the next line. Stop at the last | Same move; completion stays open and reanchors | Native text-field behavior | Native text-field behavior |
 | Ctrl-Shift-J | Move down one line, keeping column where possible; clamp at short-line end. Stop at the last | Same move; completion stays open and reanchors | Native text-field behavior | Native text-field behavior |
@@ -117,19 +116,19 @@ immediately, as Command-Y L does.
 | Command-V | Insert plain clipboard text; on an empty bullet row receiving a Markdown list, consume the first marker and align the list | Same paste edit, and close completion | Native text-field paste | Native text-field paste |
 | @ | Insert `@`; Bob may return route completion when the draft declares a global `@@route` | Insert `@` and refresh Bob's completion for the edited draft | Native text-field behavior | Native text-field behavior |
 | Backspace | Lead-bearing expansion: remove the lead, then peel to Bob's `peel` and reopen the menu (`#write Write ` → `#write ` → `#`); ⌘Z undoes one stage; Ctrl-B first deletes the lead a character at a time. Lead-free expansion peels directly. Also remove `,<digit>`, `****`, or untouched leads; delete an unused `- ` row in one action (native Backspace otherwise, including modified Backspace) | Remove an unused `- ` row in one action | Native text-field Backspace | Native text-field Backspace |
-| 1–9 | Right after a task number in a close list (`x`, `x*`, `x!` and `*`/`!`/`~` groups, incl. `=x` closes and sized `Nx` closes like `2x1`), insert `,` before the digit (`x1`+`2`→`x1,2`) when the running Pomodoro has under 10 numbered Task Links; else it types normally. A digit right after the `x` in `12x` never inserts a comma (the size stays one number) | Native text-field behavior | Native text-field behavior | Native text-field behavior |
+| 1–9 | Right after a task number in a close list (`x`, `x*`, `x!` and `*`/`!`/`~` groups, incl. `=x` closes and sized `Nx` closes like `2x1`), insert `,` before the digit (`x1`+`2`→`x1,2`) when the running Pomodoro has under 10 numbered Task Links; else it types normally. A digit right after the `x` in `12x` never inserts a comma | Native text-field behavior | Native text-field behavior | Native text-field behavior |
 | + | Insert `+` | While route completion is visible, right after the completed route: accept it, keep `+`, open task completion. Record notes: `record_ref` | Native text-field behavior | Native text-field behavior |
 | , | Insert `,`; where Parent Task completion applies, Bob maps it to `+` (or ` +` after a complete target run); glued to a complete `@route:id` / `@route^id`, switches it to `@route+id`. Record-note comma restore requires Bob's `record_ref`; empty-list Space/Escape restores comma | Empty `+` filter: use Bob's alias; selected row with `continuation`: accept and continue | Native text-field behavior | Native text-field behavior |
-| . | After `@route`, `.` → `^` opens Block ID; glued to a complete `@route:id` / `@route^id`, it toggles the separator; glued to `@route+id`, it switches to `@route^id`. Sealed `- .` opens Move. At an empty item start, `.` → `@` (`.eat/` → `@eat/`; Space → `. `; Escape/Ctrl+[ → `.`). After body text + space/tab, `.` → `@` for route completion, or `&` first once routed (falling back to `@` only where `&` cannot open). At a first-level Work Log bullet start under `x`/`x=`, `- .` → `- *` (star bullet: logs to every remaining worked task), or `x .` → `x *`. Glued in an `x=` past token, `.` → `~` where the segment picker opens (`x=build1.` → `x=build1~`). Undo restores `.` | The same rewrite and picker behavior | Native text-field behavior | Native text-field behavior |
+| . | After `@route`, `.` → `^` opens Block ID; glued to a complete `@route:id` / `@route^id`, it toggles the separator; glued to `@route+id`, it switches to `@route^id`. Sealed `- .` opens Move. At an empty item start, `.` → `@` (`.eat/` → `@eat/`; Space → `. `; Escape/Ctrl+[ → `.`). After body text + space/tab, `.` → `@` for route completion, or `&` first once routed. At a first-level Work Log bullet start under `x`/`x=`, `- .` → `- *`, or `x .` → `x *`. Glued in an `x=` past token, `.` → `~` (`x=build1.` → `x=build1~`). Undo restores `.` | The same rewrite and picker behavior | Native text-field behavior | Native text-field behavior |
 | .. | Fast `..`/`;;` (350 ms) types one literal `.`/`;`. Space/Escape/Ctrl+[ restores on an empty route list/picker; item-start `..` types `.bashrc` | The same escape and restore behavior | Native text-field behavior | Native text-field behavior |
 | ; | After `@route`, `;` → `:` opens Block ID; lone `;` opens Task Link; sealed `- ;` opens Move. After text/marker + space/tab, `;` → `*` where Bob opens Blocks unless `:` applies. Undo restores `;` | The same rewrite and picker behavior | Native text-field behavior | Native text-field behavior |
 | * | At a Bob-admitted bullet start, expand `- *` to `- **|**` as one undoable edit (absorb a queued `*`); at a Bob-reported drawer-title end, overtype closing `**`; otherwise literal | The same rewrite behavior | Native text-field behavior | Native text-field behavior |
 | - | Literal after a space; in past `x=` segments, `-`/`.` map to `~` | The same past-segment rewrite | Native text-field behavior | Native text-field behavior |
-| x / s | In close slots, `x`/`s` become `!`/`*` (sized too: `2xx`→`2x!`, `12xs`→`12x*`, `--1 2xx`→`--1 2x!`, `^r:id=2xs`→`^r:id=2x*`); `Plan 2xx`, `x made 2xx`, and `2Xx` stay literal prose. Time goes before `x`, numbers after it; see [Closing at a size](https://bobs-org.github.io/capture/#closing-at-a-size) | Same | Native text-field behavior | Native text-field behavior |
+| x / s | In close slots, `x`/`s` become `!`/`*` (sized too: `2xx`→`2x!`, `12xs`→`12x*`); `Plan 2xx`, `x made 2xx`, and `2Xx` stay literal prose. Time goes before `x`, numbers after it; see [Closing at a size](https://bobs-org.github.io/capture/#closing-at-a-size) | Same | Native text-field behavior | Native text-field behavior |
 | = | After space/tab, `=` → `~` opens Links To; after bare `~`/`~~` or a relation token, flips direction. Fast `==` (350 ms) types one `=` | In a relation picker, flips Links To ↔ Linked From; fast `==` undoes into the filter | Native text-field behavior | Native text-field behavior |
 | \\ or / | `/` → `#` where Bob opens it; whole-draft `/` opens Go To. `\` → `#` at item start before space/tab; `\` → `%` at directives. Glued text and continuation lines stay literal. For records, first-level `- #` or `- /` opens H2; `#hide` hides nested bullets. `/` stays literal after album routes, in `=/`, wikilinks, or Pomodoro names; `#` opens sections. Double-tap leaves one literal; Undo restores it | Same rewrite. Empty type menu restores `\` (Space, Escape, Ctrl+[) | Native text-field behavior | Native text-field behavior |
-| Tab | Type expansion: consume on an untouched lead, re-insert a removed one, or consume. Else expand `--` to `—`, indent the continuation bullet by two spaces (max two deeper than the previous row), or use normal focus traversal | Accept the selected completion; with no selected row, take the first | In link mode cycle suggestions; in the `@route+` prompt consume the key | Consume the key; do not expand, indent, or capture |
-| Shift-Tab | Outdent the current continuation bullet by two spaces from any even depth ≥ 2 (normal reverse focus traversal otherwise) | Same outdent, then close completion | In link mode cycle suggestions backward; in the `@route+` prompt consume the key | Consume the key; do not outdent or capture |
+| Tab | Type expansion: consume on an untouched lead, re-insert a removed one, or consume. Else, after modal surfaces, expand a prose-safe snippet or advance its field; then indent the continuation bullet by two spaces (max two deeper than the previous row), or use normal focus traversal. Bare `--` / `--3` stay ASCII | Accept the selected completion; with no selected row, take the first | In link mode cycle suggestions; in the `@route+` prompt consume the key | Consume the key; do not expand, indent, or capture |
+| Shift-Tab | When a snippet field is active, retreat and consume at field 1 without outdenting. Else outdent the current continuation bullet by two spaces from any even depth ≥ 2 (normal reverse focus traversal otherwise) | Same outdent, then close completion | In link mode cycle suggestions backward; in the `@route+` prompt consume the key | Consume the key; do not outdent or capture |
 | Down / Ctrl-N | (normal focus traversal) | Select the next completion; with no selected row, select the first | Consume the key; do not move completion selection | Consume the key; do not move completion selection |
 | Up / Ctrl-P | (normal focus traversal) | Select the previous completion; with no selected row, select the last | Consume the key; do not move completion selection | Consume the key; do not move completion selection |
 | Ctrl-D | (no editor binding) | Hide or show the selected type in a `task_type` menu, or the selected history row in a `pomodoro_name`/`pomodoro_start_name` menu, via `bob themes hide`/`unhide`. Typed rows never write; the ghost row stays until the draft changes | Native text-field behavior | Native text-field behavior |
@@ -159,18 +158,15 @@ then the card, then behaves normally.
 Editor assists in the card's slot keep their keys. Tab and Return accept ordinary
 completion (such as a `[[` note link) without capturing. Tab opens a picker reopen
 chip; Escape dismisses it before the card. `((` uses the Task Wikilink picker,
-including Add block ID for ID-less tasks. Shift-Tab and existing-record Tab
-behavior remain unchanged.
+including Add block ID for ID-less tasks.
 
 ### Notebook note rows
 
 In a notebook `@route+` picker, rows select note bullets rather than tasks.
 Return, Tab, and click keep the usual picker behavior; an ID-less note opens
-Add block ID, keeping Tab / Shift-Tab suggestion cycling.
-Notebook notes have no task status controls.
-
-A first-level notebook `#` opens Bob's section menu. Return accepts Bob's
-replacement and continuation; Escape closes it; `/` rewrites to the same `#`.
+Add block ID, keeping Tab / Shift-Tab suggestion cycling. Notebook notes have
+no task status controls. A first-level notebook `#` opens Bob's section menu.
+Return accepts Bob's replacement; Escape closes it; `/` rewrites to the same `#`.
 
 ## Capture picker keys
 
@@ -305,25 +301,24 @@ Filtering is local after Bob returns the catalog.
 | Click ◌ N hidden | Toggle the Hidden section |
 | Escape / Ctrl-[ | Leave rename first; else restore the picker and its draft after Control-Return (flipped if the card flipped), or keep the token from `\|` |
 
-With one-off on, Return inserts the `||` form: capturing hides the label from
-suggestions everywhere. On a visible label the card warns in amber
-before capturing; on a hidden label it notes the label stays hidden.
+With one-off on, Return inserts the `||` form and capturing hides the label
+everywhere. A visible label warns in amber; a hidden one notes it stays hidden.
 Ghost-hide rows read `hidden everywhere · ⌃D undo`; ghost-unhide rows read
-`visible again · ⌃D undo`. Hidden labels stay usable and hidden: accepting
-one inserts the `|` form with a `(stays hidden)` footer. An older Bob shows no
-Hidden pill, and `||` is never downgraded to `|`.
+`visible again · ⌃D undo`. Accepting a hidden label inserts the `|` form with a
+`(stays hidden)` footer. An older Bob shows no Hidden pill, and `||` is never
+downgraded to `|`.
 
-Ctrl-R opens rename mode with the old name prefilled: the card shows a live
-dry-run preview (`N links in M notes · mirrors · 1 commit`), Return renames
-everywhere in one commit, and Escape returns to the picker keeping the query and
-selection. Merging into an existing label asks twice (`↩ again to merge`).
-After a rename the card selects the new label and rewrites matching relations
-in the open draft. An older Bob shows `Update bob to rename relation labels`.
+Ctrl-R opens rename with the old name prefilled and a live dry-run (`N links in
+M notes · mirrors · 1 commit`). Return renames everywhere in one commit; Escape
+returns to the picker. Merging into an existing label asks twice (`↩ again to
+merge`). After a rename the card selects the new label and rewrites matching
+relations in the open draft. An older Bob shows `Update bob to rename relation
+labels`.
 
 ## Focus
 
 Every capture action is keyboard-reachable: the hotkey, editor, completion
-list, Stash/Capture/Preview/Discard buttons, Open chip, and stash picker never need a pointer.
+list, footer buttons, Open chip, snippet picker, and stash picker never need a pointer.
 Opening a prompt focuses its field;
 a keystroke with no focused holder reclaims it.
 
@@ -361,16 +356,24 @@ Control-T replaces AppKit's transpose-characters shortcut in the capture editor;
 pickers, prompts, and successor choices it is consumed so it never edits or
 transposes text.
 
+## Snippet picker keys
+
+Ctrl-G, S and **Edit → Insert Snippet…** open a 5-row searchable card (exact
+trigger, then prefix, then body or description; synthetic examples `demo`,
+`greet`, `a__b`, `emoji`, `--`). Return, Tab, or click inserts at the saved
+caret without submitting. Down / Ctrl-N / Ctrl-J and Up / Ctrl-P / Ctrl-K move
+the row. Escape / Ctrl-[ close the card and keep an active session. Control-C
+stashes. Control-S, Control-T, Command-\, and Shift-Tab consume. Typing
+filters.
+
 ## Opening today's Pomodoro (Command-\)
 
-`Command-\` is both the global Capture alias and the in-panel key. From another app,
-the first press opens (or focuses) Capture, and a press while Capture is focused opens
-today's Pomodoro.
-With Settings › Hotkey › **Also open Capture with Command-\\** off, `Command-\` works
-only inside the panel, and other apps receive it. Control plus backslash is no longer
-bound in Capture. Each press runs a fresh
-`bob capture-pomodoros --format json --all` through the pomodoros lane; it does
-not use the idle-agenda cache. The app never reads the daily note.
+`Command-\` is the global Capture alias and the in-panel key: from another app it
+opens Capture; a press while Capture is focused opens today's Pomodoro. With
+Settings › Hotkey › **Also open Capture with Command-\\** off, it works only
+inside the panel. Control plus backslash is unbound. Each press runs a fresh
+`bob capture-pomodoros --format json --all` through the pomodoros lane, never
+the idle-agenda cache, and never reads the daily note.
 
 Landing rule, from the decoded response:
 
@@ -388,51 +391,47 @@ Escape. Failures report `Couldn't open Obsidian` (the panel stays),
 `Couldn't read today's Pomodoros`, `Wait for the capture to finish`, or
 `Bob is not resolved`. A second press while a fetch or open is in flight
 does nothing, as does a result landing after the panel hid. While the stash,
-saved-template shelf, Add block ID or Name Pomodoro prompt,
+saved-template shelf, snippet picker, Add block ID or Name Pomodoro prompt,
 successor-choice card, or a picker is open, Command-\ is consumed so you
 finish or cancel that surface first.
 
 ## Going to a task from any app (Command-\ then /) {#going-to-a-task-from-any-app}
 
-`Command-\` then `/` searches tasks from any macOS app. The first press opens
-or focuses Capture with the editor focused (release Command); type `/` in the
-blank draft to open the Go To picker. With Settings › Hotkey › **Also open
-Capture with Command-\\** off, `/` still opens Go To inside the panel, but the
-global chord only works there.
-
-Unlike `Command-\` `Command-\` (today's Pomodoro), this needs no retained
-draft: stash (Control-C) or clear one first. A `\` at an empty item start types
-`#`; `\\#fix` types `\#fix`. After an aliased `#` or `%`, a same-key double-tap
-leaves one literal.
+`Command-\` then `/` searches tasks from any macOS app: open Capture, release
+Command, type `/` in a blank draft. With **Also open Capture with Command-\\**
+off, `/` still opens Go To inside the panel. Unlike today's Pomodoro, stash or
+clear a retained draft first. A `\` at an empty item start types `#`; `\\#fix`
+types `\#fix`. After an aliased `#` or `%`, a same-key double-tap leaves one
+literal.
 
 ## Editing the draft
 
-Ctrl-J starts a `- ` row from anywhere in the draft, using the current authored row's
-even ASCII-space indent. In a
-populated `- ` row, a caret from line start through the first body character replaces
-the prefix with one line terminator and preserves the body; inside or after the body it
-starts a new row. On a line containing only whitespace and one `-`, `*`, or `+` marker,
-Ctrl-J replaces the placeholder with a blank separator and moves the caret to the next
-line start, reusing the terminator. At a close-line end, a fresh Bob parse may move one
-inline Work Log entry into its own bullet: `x=build3 2 athena agent` becomes
-`x=build3` / `- 2 athena agent` / `- `. A stale or absent parse keeps the usual insertion.
+Ctrl-J starts a `- ` row from anywhere, using the current row's even ASCII-space
+indent. In a populated `- ` row, a caret from line start through the first body
+character replaces the prefix with one line terminator and keeps the body; inside
+or after the body it starts a new row. On a whitespace-only marker line, Ctrl-J
+replaces it with a blank separator. At a close-line end, a fresh parse may move
+one inline Work Log entry onto its own bullet (`x=build3 2 athena agent` →
+`x=build3` / `- 2 athena agent` / `- `). A stale parse keeps the usual insertion.
 
 The editor disables smart dashes (`--3` and `-2` remain ASCII hyphens) but keeps smart
-quotes. Tab turns a preceding `--` into `—`; press Return instead for a one-unit-earlier
-shift. Otherwise Tab/Shift-Tab indent or outdent continuation bullets by two spaces, at
-most two deeper than the previous row; odd indentation, tabs, and other rows stay
-unchanged. Ctrl-G arms a one-key leader; its footer reads `⌃G · U toggle line case · esc
-cancel`. U toggles physical-line case (lowercase if already uppercase), ignoring
-capture syntax (`x1` becomes `X1`). Escape, Ctrl-[, or a second Ctrl-G cancels silently;
-other keys beep and are swallowed. Holding Control-G stays armed; click, hide, or lost
-focus drops it. These shortcuts use the native text view, so undo, IME, and accessibility
-stay native; Bob's live parse and preview remain authoritative.
+quotes. Tab expands a prose-safe snippet (`wait--` → `wait—`; `demo`); bare `--` /
+`--3` stay ASCII (`pomodoro_shift`). Press Return for a one-unit-earlier pomodoro
+shift. After expansion, Tab/Shift-Tab walk numbered fields (Shift-Tab consumes at
+field 1 without outdenting); otherwise they indent or outdent continuation bullets
+by two spaces, at most two deeper than the previous row; odd indentation, tabs, and
+other rows stay unchanged. One Command-Z undoes a snippet insertion. A `⇥ 1/N`
+capsule appears only while numbered fields remain. Escape keeps the session. Ctrl-G
+arms a one-key leader; its footer reads `⌃G · U toggle line case · S insert snippet
+· esc cancel`. U toggles physical-line case (lowercase if already uppercase),
+ignoring capture syntax (`x1` becomes `X1`). S opens the Insert Snippet card. Escape,
+Ctrl-[, or a second Ctrl-G cancels silently; other keys beep. Holding
+Control-G stays armed; click or hide drops it. These shortcuts use the
+native text view; Bob's live parse and preview remain authoritative.
 
-Ctrl-Shift-J/K move one physical line down/up, preserving column; after a clamp, the next
-press in that direction restores it on the first long-enough line. They stop at the
-last/first line; input, clicks, or
-edits reset the remembered column. Exact Ctrl-K remains AppKit's delete-to-end-of-
-paragraph binding.
+Ctrl-Shift-J/K move one physical line down/up, preserving column; after a clamp,
+the next press restores it on the first long-enough line. They stop at the last/first
+line. Exact Ctrl-K remains AppKit's delete-to-end-of-paragraph binding.
 
 Word motions stop on empty lines, not whitespace-only ones. A selection first collapses to
 its end for forward motion or its start for backward motion; only the caret moves, leaving

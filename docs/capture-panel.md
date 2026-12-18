@@ -1,6 +1,6 @@
 ---
 title: "Mac Capture panel"
-description: "Panel lifecycle, editor, layout, submission, live preview, and clipboard semantics for Bob Mac Capture."
+description: "Panel lifecycle, editor, snippets, layout, submission, live preview, and clipboard semantics for Bob Mac Capture."
 ---
 
 The panel owns presentation, process orchestration, and hotkeys; `bob` owns grammar, completion, previews, and vault mutation ([thin client decision](https://bobs-org.github.io/develop/decisions/#mac-capture-is-a-thin-client)). Related references: [Pickers](pickers.md), [Task pickers](task-pickers.md), [Relationship pickers](relationship-pickers.md), [Capture previews](capture-previews.md), [Keyboard](keyboard.md), [Protocol](protocol.md), and [Architecture](https://bobs-org.github.io/develop/mac-capture/architecture/).
@@ -10,15 +10,13 @@ The panel owns presentation, process orchestration, and hotkeys; `bob` owns gram
 - Bundle identifier: `org.bobs.bob-mac-capture`.
 - App type: `LSUIElement` resident menu-bar app.
 - The menu-bar icon's menu offers Capture, Settings, Recheck Bob, Restart Bob Mac
-  Capture, and Quit Bob Mac Capture, in that order, plus a conditional
-  `bob Not Resolved — Open Settings…` row (with a separator) while `bob` is
-  unresolved. Restart and Quit stash a nonempty unsent draft onto the canceled-draft
-  stash (a Task Go-To (`/`) draft and capacity 0 excepted), so restore it with
-  Control-S after relaunch; retained canceled drafts survive. There is no confirmation
-  dialog.
-  Restart refuses to quit (reporting a failure instead) when the running process is not
-  launched from an installed `.app` bundle or that bundle no longer exists on disk. See
-  [Install](install.md#updating-reinstalling-and-rollback) for install and manual restart.
+  Capture, and Quit Bob Mac Capture, plus a conditional
+  `bob Not Resolved — Open Settings…` row while `bob` is unresolved. Restart and
+  Quit stash a nonempty unsent draft (a Task Go-To (`/`) draft and capacity 0
+  excepted); restore it with Control-S after relaunch. There is no confirmation
+  dialog. Restart refuses to quit when the process is not launched from an
+  installed `.app` bundle or that bundle is gone. See
+  [Install](install.md#updating-reinstalling-and-rollback).
 - Production hotkey (the default): Control-Shift-Command-I.
 - Development/rollback hotkey: Control-Shift-Command-R, selectable in Settings.
 - `Command-\` also opens Capture. It is on by default (Settings › Hotkey), independent of the production/development choice. Pressing it again while Capture is focused opens today's Pomodoro ([Keyboard](keyboard.md)).
@@ -27,28 +25,24 @@ The panel owns presentation, process orchestration, and hotkeys; `bob` owns gram
   the last targets refresh started less than 5 s ago; vault watchers, Recheck Bob,
   launch, and failure recovery always refresh. The idle agenda still revalidates on
   every show.
-- A fresh popup has a one-line editor and persistent footer actions. An empty draft
-  shows today's [Idle agenda](idle-agenda.md) below the editor; when disabled or empty,
-  it leaves no placeholder or dead space. The first frame uses a compact fallback
-  until SwiftUI reports editor, auxiliary, and footer metrics; window height then
-  tracks their content, including completion, previews, and errors. Each show anchors
-  the top at AppKit's center() position for the compact panel, cached per screen,
-  keeping the input at one eye line regardless of agenda or retained draft. The
-  agenda's rendered pane and reported auxiliary height share a viewport derived
-  from the measured plan: cached plans paint synchronously without a zero-height
-  frame or moving the editor. Typed previews grow downward under the existing clamp
-  and slide-up rule. Measured heights include the full-size-content panel's titlebar
-  safe-area inset. The editor's ceiling is the visible frame minus margins,
-  persistent chrome, and a reserved auxiliary minimum, not a fixed line count.
-  The window's ceiling is the visible frame minus 24 pt margins. Resize is instant.
+- A fresh popup has a one-line editor and persistent footer. An empty draft shows
+  today's [Idle agenda](idle-agenda.md) below the editor, or no placeholder when
+  disabled or empty. The first frame uses a compact fallback until SwiftUI reports
+  editor, auxiliary, and footer metrics; height then tracks that content. Each show
+  anchors the top at AppKit's center() for the compact panel, cached per screen, so
+  the input stays at one eye line. The agenda pane and auxiliary height share a
+  viewport from the measured plan: cached plans paint synchronously with no
+  zero-height frame. Typed previews grow downward under the existing clamp and
+  slide-up rule. Measured heights include the titlebar safe-area inset. The editor
+  ceiling is the visible frame minus margins, chrome, and a reserved auxiliary
+  minimum. The window ceiling is the visible frame minus 24 pt. Resize is instant.
   Height is content-owned; width is user-resizable and reflows the editor.
-  Completion, destination, preview, and error details live in the auxiliary overflow
-  region. When the budget binds, the editor scrolls internally, that middle region
-  keeps its reserved minimum and scrolls, and the footer actions always stay visible.
+  Completion, destination, preview, and error details live in the auxiliary overflow.
+  When the budget binds, the editor and that region scroll; the footer stays visible.
   Open menus pin the region at its top. New errors scroll only without a menu.
   The canceled-draft stash picker shows a fixed **Shift-D Delete All** action and
-  up to five draft rows; longer stashes scroll the row viewport, and a tight
-  screen keeps that action before row height.
+  up to five draft rows; longer stashes scroll, and a tight screen keeps that action
+  before row height.
 - **Title.** Bullet-b glyph plus `CLI <bob>` and `APP <mac>` versions,
   centered on the traffic lights, identity-cached. Launch prefetches; show
   re-reads on change or failure; Recheck Bob resets. Clean builds name the
@@ -58,21 +52,20 @@ The panel owns presentation, process orchestration, and hotkeys; `bob` owns gram
 
 Agenda requirements use the preview's teal diamond: hollow pending, filled met,
 faded moot/excluded, slashed dropped, or carried arrow. Bob's annotations control
-replacement of `[c]` bytes; older responses keep them. VoiceOver names state and
-level ([Idle agenda](idle-agenda.md)).
+`[c]` replacement; older responses keep them. VoiceOver names state and level
+([Idle agenda](idle-agenda.md)).
 
 Canceling or completing the prompt restores editor focus. The editor starts at
 one line, grows to its screen budget, then scrolls.
 
 The Go To `/` ⇄ `//` scope swap never unmounts the picker card: continuation
-and peel keep the old scope's rows on screen while the new draft analyzes,
-then replace them in place with the panel height unchanged. See
-[Go To Notes](go-to-notes.md).
+and peel keep the old rows while the new draft analyzes, then replace them in
+place with height unchanged. See [Go To Notes](go-to-notes.md).
 
 ## Editor
 
 - ⌘Z/⇧⌘Z undo/redo text only. Parse, caret, picker, and route repaints add no steps;
-  unchanged-character edits are dropped.
+  unchanged-character edits are dropped. A snippet insertion is one undo step.
 - Editor highlighting is derived from `bob capture-parse --format json` spans. The app
   validates UTF-8 byte ranges and ignores malformed span sets. Bob's
   `wikilink_task_delimiter` span gives `((` and `))` the Obsidian delimiter
@@ -93,10 +86,8 @@ then replace them in place with the panel height unchanged. See
   typed close-card line, not a completion kind.
   The editor also auto-inserts `,` between close task numbers: typing `1`–`9`
   right after a task number in a close list inserts the separator itself
-  (`x1` + `2` → `x1,2`, or `x==1` + `2` → `x==1,2`, and `2x1` + `2` →
-  `2x1,2` for a sized close). Typing `2` right after the `x` in `12x` never
-  inserts a comma (`12x` stays one size, per Bob's `pomodoro_close` span);
-  selection digits after its `x` keep normal comma assistance. `x` and link close
+  (`x1` + `2` → `x1,2`). Typing `2` right after the `x` in `12x` never inserts
+  a comma. `x` and link close
   lists use the running Pomodoro's numbered Task Link count; `x=` lists use
   the largest lineup among today's open entries. Sized closes render on the
   [close card](capture-previews.md#close-card) with one session-tinted
@@ -118,10 +109,8 @@ then replace them in place with the panel height unchanged. See
   not today's or the latest refresh failed. Each assist runs only when its lineup
   has fewer than 10 numbered Task Links; an older bob without
   `max_task_link_count` disables only the `x=` assist. The bound is conservative:
-  one open entry with 10 or more links disables `x=` assistance even when its
-  actual target has fewer. An earlier `x` close or stack member in the same draft
-  can also carry links into the target and raise its lineup past the bound. These
-  misses need a two-digit index and at least 10 links; lineups under 10 stay safe.
+  a lineup of 10 or more disables `x=` assistance even when the actual target has
+  fewer.
   Replacing or clearing the Bob client invalidates
   in-flight counts and assist parses so a stale count never re-arms the
   assist. The decision uses bob's `capture-parse` close-list spans and item modes,
@@ -153,13 +142,33 @@ then replace them in place with the panel height unchanged. See
 
 The agenda UI behind the store above is described in [Idle agenda](idle-agenda.md).
 
+## Snippets
+
+Catalogs load in the background from `snipstop export --profile capture`, watching
+the parent of `snippets.yml`, prefetching at launch, and refreshing on Recheck,
+override change, and dirty re-show. Missing `snipstop` or `snippets.yml` serves a
+silent `--` → `—` fallback. Export errors keep the last-good catalog. Status is
+metadata only (count and a short revision), never trigger names or bodies.
+
+Tab expansion is prose-safe: lexical guards plus Bob's `capture-parse` spans veto
+non-neutral overlap, including `pomodoro_shift`. Bare `--` / `--3` stay ASCII.
+Nested child triggers expand inside a field up to depth 8. A `⇥ k/N` capsule
+appears only while numbered fields remain; VoiceOver says `Field k of N`. Escape
+/ Ctrl-[ keep the session; Discard, Control-C, submit, and stash/template restore
+clear it.
+
+Ctrl-G, S and **Edit → Insert Snippet…** open a 5-row searchable card in the
+auxiliary slot. Return or Tab inserts at the saved caret without submitting.
+Keys: [Keyboard](keyboard.md#snippet-picker-keys). Settings:
+[Settings](settings.md#snippets).
+
 ## Inline completion
 
 - A missing or lower `grammar` on `capture-parse` disables Capture and shows
   "Update bob to use drawers and % directives" without changing the draft.
-  Grammar 3 or later captures (grammar 2 predates drawers). Recheck Bob or a new executable identity
-  drops the previous evidence until a matching parse lands. A parse that
-  has not yet arrived keeps Capture disabled without that message.
+  Grammar 3 or later captures. Recheck Bob or a new executable identity drops the
+  previous evidence until a matching parse lands. A parse that has not yet arrived
+  keeps Capture disabled without that message.
 - Bob may send `initial_selection: "none"` on any completion context. The
   menu then opens with no highlighted row. Return captures the draft as
   typed; Tab takes the first row; Down / Ctrl-N select the first row
@@ -173,10 +182,9 @@ The agenda UI behind the store above is described in [Idle agenda](idle-agenda.m
   fields split Item and Task section headers and tint each row by the span
   it inserts (`fresh` blue, `schedule` green, `priority` orange, `directive`
   teal). Older bob omits those fields and keeps a flat teal list. A `%z`
-  Stage 2 menu uses the `snooze` context with schedule tint. The menu grows
-  to show every row Bob returns, including the Item and Task groups and
-  Stage-2 menus such as `%s`'s nine presets. It scrolls only when the screen
-  cannot fit it. Other completion menus keep the five-row viewport. A bare `#` opens the Task type menu the same way,
+  Stage 2 menu uses the `snooze` context with schedule tint. The menu grows to
+  every row Bob returns and scrolls only when the screen cannot fit it. Other
+  menus keep the five-row viewport. A bare `#` opens the Task type menu the same way,
   with nothing selected until a key highlights a row, and `@route+id#` opens the
   [place menus](#drawer-menu) unselected too. Bob supplies notebook section titles,
   captions, groups, empty hints, result labels, and footer copy through the additive
@@ -560,8 +568,7 @@ If older Bob omits `open_notes`, tabs open without landing. A staged jump pin wi
   this landing: the app opens the one-entry jump URL instead, so Control-Return
   behaves like Return while a pin is staged (see [Successor offers](capture-previews.md#successor-offers)).
   A successful reopen starts clean; a retained draft (Escape or failure) reopens
-  as left. Escape retains a nonempty draft.
-  A Ctrl+Tab switch retains the draft and caret exactly like Escape.
+  as left. Escape and Ctrl+Tab retain a nonempty draft, caret, and snippet session.
   See [Gap Notes](gap-notes.md) for `gap_note.offer` behavior.
   **Discard** permanently clears the draft without stashing, while Control-C
   stashes a semantically nonempty draft first (with the Task Go-To and

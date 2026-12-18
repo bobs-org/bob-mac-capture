@@ -135,6 +135,50 @@ class ReportTests(unittest.TestCase):
         self.assertAlmostEqual(payload["spans"]["parse"]["p95_ms"], 30.0, places=3)
         self.assertEqual(payload["extra"]["orphan_ends"], 0)
 
+    def test_snippet_signpost_intervals_and_keystroke_to_paint(self):
+        lines = []
+        interval(lines, "snippet-tab", 0.0, 0.012)
+        interval(lines, "snippet-paint", 0.012, 0.003)
+        interval(lines, "snippet-picker-open", 1.0, 0.080)
+        interval(lines, "snippet-catalog-refresh", 2.0, 0.250)
+        lines.append(row(3.0, "keystroke", "event", meta="generation=11"))
+        lines.append(
+            row(3.045, "keystroke-painted", "event",
+                meta="generation=11 kind=parse"))
+        spans, extra = REPORT.analyze(lines)
+        for name, expected in (
+            ("snippet-tab", 12.0),
+            ("snippet-paint", 3.0),
+            ("snippet-picker-open", 80.0),
+            ("snippet-catalog-refresh", 250.0),
+            ("keystroke-to-paint", 45.0),
+        ):
+            summary = REPORT.summarize(spans[name])
+            self.assertEqual(summary["count"], 1, name)
+            self.assertAlmostEqual(summary["p50_ms"], expected, places=3)
+            self.assertAlmostEqual(summary["p95_ms"], expected, places=3)
+            self.assertAlmostEqual(summary["max_ms"], expected, places=3)
+        self.assertEqual(extra["unpaired_begins"], 0)
+        self.assertEqual(extra["orphan_ends"], 0)
+
+        with tempfile.TemporaryDirectory(prefix="perf report test ") as temp:
+            saved = Path(temp) / "log.txt"
+            saved.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            buffer = io.StringIO()
+            with redirect_stdout(buffer):
+                code = REPORT.main([
+                    "--input", str(saved), "--format", "json",
+                    "snippet-tab", "snippet-paint", "snippet-picker-open",
+                    "snippet-catalog-refresh", "keystroke-to-paint",
+                ])
+        self.assertEqual(code, 0)
+        payload = json.loads(buffer.getvalue())
+        self.assertEqual(payload["spans"]["snippet-tab"]["count"], 1)
+        self.assertEqual(payload["spans"]["snippet-paint"]["count"], 1)
+        self.assertEqual(payload["spans"]["snippet-picker-open"]["count"], 1)
+        self.assertEqual(payload["spans"]["snippet-catalog-refresh"]["count"], 1)
+        self.assertEqual(payload["spans"]["keystroke-to-paint"]["count"], 1)
+
     def test_main_span_filter_and_table(self):
         lines = []
         interval(lines, "parse", 0.0, 0.010)

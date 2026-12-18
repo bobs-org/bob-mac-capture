@@ -134,6 +134,14 @@ enum CaptureSignpost {
     static let keystrokePainted: StaticString = "keystroke-painted"
     static let previewSettled: StaticString = "preview-settled"
 
+    // Snippet intervals (metadata only: durations, never trigger names, bodies,
+    // or captured text). `Scripts/capture-perf-report` pairs begin/end rows;
+    // see `docs/diagnostics.md` §Signposts.
+    static let snippetTab: StaticString = "snippet-tab"
+    static let snippetPaint: StaticString = "snippet-paint"
+    static let snippetPickerOpen: StaticString = "snippet-picker-open"
+    static let snippetCatalogRefresh: StaticString = "snippet-catalog-refresh"
+
     /// Tags one `completion` (or `completion-refetch`) run with the context
     /// bob reported and the lane that ran it (`"analysis"` or `"refetch"`).
     /// Metadata only: context names, never queries or candidates.
