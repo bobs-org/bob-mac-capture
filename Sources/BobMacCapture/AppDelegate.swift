@@ -47,6 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var walkAttentionStore: WalkAttentionStore?
     private var keepStatusStore: KeepStatusStore?
     private var bobVersionStore: BobVersionStore?
+    private var snipstopCatalogStore: SnipstopCatalogStore?
     private var agendaCancellables: Set<AnyCancellable> = []
     private var vaultWatcher: VaultTargetWatcher?
     private let targetsCache = CaptureTargetsCache()
@@ -76,6 +77,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let settings = settings
         let notificationService = notificationService
         let canceledDraftStash = canceledDraftStash
+        let snipstopCatalogStore = SnipstopCatalogStore(
+            executableOverride: settings.snipstopExecutableOverride
+        )
+        self.snipstopCatalogStore = snipstopCatalogStore
         let savedTemplateShelf = SavedTemplateShelf()
         self.savedTemplateShelf = savedTemplateShelf
         observeCanceledDraftStashCapacity()
@@ -99,7 +104,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         AliasTipLedgerStore().reset()
                     }
                 },
-                onClearNoteGotoHistory: { [weak self] in self?.panelModel?.clearNoteGotoHistory() }
+                onClearNoteGotoHistory: { [weak self] in self?.panelModel?.clearNoteGotoHistory() },
+                onRecheckSnippets: { [weak self] in
+                    self?.snipstopCatalogStore?.refresh(reason: "Settings Recheck Snippets")
+                }
             )
         }
         self.settingsWindowController = settingsWindowController
@@ -119,10 +127,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             processClient: processClient,
             canceledDraftStash: canceledDraftStash,
             savedTemplateShelf: savedTemplateShelf,
-            noteGotoOpenLogStore: Self.makeNoteGotoOpenLogStore(settings: settings)
+            noteGotoOpenLogStore: Self.makeNoteGotoOpenLogStore(settings: settings),
+            snipstopCatalogStore: snipstopCatalogStore
         )
         model.notificationService = notificationService
         panelModel = model
+        snipstopCatalogStore?.start()
+        observeSnipstopSettings()
         model.captureCompletionSnapshotsRefreshIfNeeded(force: true)
         savedTemplateShelf.refresh(reason: .launch)
         let agendaStore = CaptureAgendaStore(
@@ -347,6 +358,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         postSubmitRefreshTask?.cancel()
         refsLibrary?.stop()
         vaultWatcher?.invalidate()
+        snipstopCatalogStore?.stop()
         snoozeWakeScheduler?.stop()
         snoozeNoticeCoordinator?.stop()
         snoozeWakeHUD?.dismiss()
@@ -1383,6 +1395,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         snoozeWakeHUD?.dismiss()
         snoozeNoticeCoordinator?.acknowledgePanelOpen()
+        snipstopCatalogStore?.panelVisibilityDidChange(true)
         // One refresh updates both the shared cache and the panel snapshot. Starting
         // the model refresh as well would launch two `capture-targets` processes in
         // the same cancellation lane every time the panel opens.
@@ -1408,7 +1421,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         if result == .capture {
+            snipstopCatalogStore?.panelVisibilityDidChange(true)
             refreshTargetsWhenPossible(reason: .show)
+        } else {
+            snipstopCatalogStore?.panelVisibilityDidChange(false)
         }
     }
 
@@ -1497,6 +1513,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .store(in: &agendaCancellables)
     }
 
+    private func observeSnipstopSettings() {
+        settings.$snipstopExecutableOverride
+            .dropFirst()
+            .removeDuplicates()
+            .debounce(for: .milliseconds(500), scheduler: RunLoop.main)
+            .sink { [weak self] override in
+                self?.snipstopCatalogStore?.updateExecutableOverride(override)
+            }
+            .store(in: &agendaCancellables)
+
+        guard let snipstopCatalogStore else { return }
+        snipstopCatalogStore.$resolvedExecutablePath
+            .removeDuplicates()
+            .sink { [weak self] path in
+                self?.settings.resolvedSnipstopPath = path
+            }
+            .store(in: &agendaCancellables)
+
+        snipstopCatalogStore.$status
+            .map(\.diagnosticLine)
+            .removeDuplicates()
+            .sink { [weak self] diagnostic in
+                self?.settings.snipstopDiagnostic = diagnostic
+            }
+            .store(in: &agendaCancellables)
+    }
+
     /// The shared client reconfiguration behind Recheck Bob and bob
     /// settings changes: a fresh process client reaches the panel
     /// model and the agenda store, the vault watcher restarts for the
@@ -1526,6 +1569,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func recheckBob() {
         reconfigureBobClient()
+        snipstopCatalogStore?.refresh(reason: "Recheck Bob")
         registerHotKey()
         // Recheck re-points the Refs fetcher (via configureProcessClient)
         // and restarts its watcher for the current vault root, plus a

@@ -14,6 +14,7 @@ struct SettingsView: View {
     var onResetOpenHistory: (() -> Void)? = nil
     var onResetTypingTips: (() -> Void)? = nil
     var onClearNoteGotoHistory: (() -> Void)? = nil
+    var onRecheckSnippets: (() -> Void)? = nil
     @State private var launchStatus = LaunchAtLoginController().state()
     @State private var testNotificationStatus = ""
     @State private var isConfirmingStashClear = false
@@ -32,6 +33,21 @@ struct SettingsView: View {
                     settings: settings,
                     bobVersionStore: bobVersionStore
                 )
+
+                Section("Snippets") {
+                    TextField(
+                        "Snipstop executable override",
+                        text: $settings.snipstopExecutableOverride
+                    )
+                    LabeledContent("Resolved path", value: settings.resolvedSnipstopPath)
+                    LabeledContent("Catalog status", value: settings.snipstopDiagnostic)
+                    Button("Recheck Snippets") { onRecheckSnippets?() }
+                        .disabled(onRecheckSnippets == nil)
+                    Text(
+                        "Loads snippet metadata in the background. Leave the override blank to use the first available snipstop executable."
+                    )
+                    .settingsCaption()
+                }
 
                 Section("Hotkey") {
                     Toggle(

@@ -1,0 +1,357 @@
+import AppKit
+import CaptureCore
+import XCTest
+
+@testable import BobMacCapture
+
+@MainActor
+final class CaptureSnippetSessionIntegrationTests: XCTestCase {
+    func testTabAndShiftTabKeepSnippetBehindHigherPrioritySurfaces() {
+        let router = CaptureKeyCommandRouter()
+        let tab = keyEvent(keyCode: 48, characters: "\t")
+        let shiftTab = keyEvent(keyCode: 48, modifiers: .shift, characters: "\t")
+
+        XCTAssertNil(
+            router.command(
+                for: tab,
+                context: CaptureKeyRoutingContext(editorHasMarkedText: true)
+            )
+        )
+        XCTAssertEqual(
+            router.command(
+                for: tab,
+                context: CaptureKeyRoutingContext(typeExpansionArmed: true)
+            ),
+            .typeExpansionTab
+        )
+        XCTAssertEqual(
+            router.command(
+                for: tab,
+                context: CaptureKeyRoutingContext(
+                    recordCardActive: true, recordAssistAvailable: true)
+            ),
+            .recordTab
+        )
+        XCTAssertEqual(
+            router.command(
+                for: tab,
+                context: CaptureKeyRoutingContext(completionVisible: true)
+            ),
+            .acceptCompletion
+        )
+        XCTAssertEqual(
+            router.command(
+                for: tab,
+                context: CaptureKeyRoutingContext(pickerChipVisible: true)
+            ),
+            .openPickerFromChip
+        )
+        XCTAssertEqual(
+            router.command(
+                for: tab,
+                context: CaptureKeyRoutingContext(snippetSessionActive: true)
+            ),
+            .tabEditorAssist
+        )
+        XCTAssertEqual(
+            router.command(
+                for: shiftTab,
+                context: CaptureKeyRoutingContext(snippetSessionActive: true)
+            ),
+            .snippetRetreat
+        )
+        XCTAssertEqual(
+            router.command(for: shiftTab, context: CaptureKeyRoutingContext()),
+            .decreaseBulletIndentation
+        )
+        XCTAssertNil(
+            router.command(
+                for: shiftTab,
+                context: CaptureKeyRoutingContext(
+                    editorHasMarkedText: true,
+                    snippetSessionActive: true
+                )
+            )
+        )
+    }
+
+    func testNestedExpansionAdvancesRetreatsAndUndoRestoresPriorSession() async throws {
+        let store = SnipstopCatalogStore(initialSnapshot: nestedFixtureSnapshot())
+        let model = CapturePanelModel(snipstopCatalogStore: store)
+        let textView = NSTextView(frame: .zero)
+        textView.string = "outer"
+        textView.setSelectedRange(NSRange(location: 5, length: 0))
+
+        XCTAssertTrue(
+            CapturePanelController.applySnippetExpansion(
+                firstResponder: textView,
+                model: model
+            ))
+        XCTAssertEqual(textView.string, "demo end")
+        XCTAssertEqual(
+            model.snippetFieldIndicator, CaptureSnippetFieldIndicator(current: 1, total: 2))
+        XCTAssertEqual(textView.selectedRange(), NSRange(location: 0, length: 4))
+        try await Task.sleep(nanoseconds: 20_000_000)
+
+        textView.setSelectedRange(NSRange(location: 4, length: 0))
+        XCTAssertTrue(
+            CapturePanelController.applySnippetExpansion(
+                firstResponder: textView,
+                model: model
+            ))
+        XCTAssertEqual(textView.string, "child end")
+        XCTAssertEqual(model.snippetSession.sessions.count, 2)
+        XCTAssertEqual(
+            model.snippetFieldIndicator, CaptureSnippetFieldIndicator(current: 1, total: 1))
+        try await Task.sleep(nanoseconds: 20_000_000)
+
+        XCTAssertTrue(
+            CapturePanelController.applySnippetRetreat(
+                firstResponder: textView,
+                model: model
+            ))
+        XCTAssertEqual(textView.selectedRange(), NSRange(location: 0, length: 5))
+        XCTAssertTrue(
+            CapturePanelController.applyTabEditorAssist(
+                firstResponder: textView,
+                model: model
+            ))
+        XCTAssertEqual(textView.selectedRange(), NSRange(location: 0, length: 5))
+        XCTAssertTrue(
+            CapturePanelController.applyTabEditorAssist(
+                firstResponder: textView,
+                model: model
+            ))
+        XCTAssertEqual(textView.selectedRange(), NSRange(location: 5, length: 3))
+        XCTAssertEqual(
+            model.snippetFieldIndicator, CaptureSnippetFieldIndicator(current: 2, total: 2))
+
+        textView.undoManager?.undo()
+        model.attributedDraft = AttributedString(textView.string)
+        model.editorTextDidChange()
+        XCTAssertEqual(textView.string, "demo end")
+        XCTAssertEqual(textView.selectedRange(), NSRange(location: 4, length: 0))
+        XCTAssertTrue(model.isSnippetSessionActive)
+        XCTAssertEqual(
+            model.snippetFieldIndicator, CaptureSnippetFieldIndicator(current: 1, total: 2))
+
+        textView.undoManager?.undo()
+        model.attributedDraft = AttributedString(textView.string)
+        model.editorTextDidChange()
+        XCTAssertEqual(textView.string, "outer")
+        XCTAssertEqual(textView.selectedRange(), NSRange(location: 5, length: 0))
+        XCTAssertFalse(model.isSnippetSessionActive)
+        XCTAssertNil(model.snippetFieldIndicator)
+    }
+
+    func testEscapeRetainsSessionAndDraftReplacementClearsIt() {
+        let model = CapturePanelModel()
+        let edit = CaptureSnippetEdit(
+            replacementRange: NSRange(location: 0, length: 5),
+            replacementText: "hello",
+            resultingSelection: NSRange(location: 0, length: 5),
+            stopsUTF16: [SnipstopPlannedStop(index: 1, location: 0, length: 5)],
+            exitUTF16: 5
+        )
+        model.beginProgrammaticSnippetEdit()
+        model.finishProgrammaticSnippetEdit(
+            edit,
+            previousDraft: "outer",
+            expandedDraft: "hello"
+        )
+
+        model.prepareForRetainedClose()
+        model.prepareForDismissal()
+        XCTAssertTrue(model.isSnippetSessionActive)
+        XCTAssertEqual(
+            model.snippetFieldIndicator, CaptureSnippetFieldIndicator(current: 1, total: 1))
+
+        model.plainDraft = "replacement"
+        XCTAssertFalse(model.isSnippetSessionActive)
+        XCTAssertNil(model.snippetFieldIndicator)
+    }
+
+    func testFallbackAndExitOnlyExpansionDoNotShowFieldCapsule() {
+        let fallbackModel = CapturePanelModel()
+        let fallbackTextView = NSTextView(frame: .zero)
+        fallbackTextView.string = "--"
+        fallbackTextView.setSelectedRange(NSRange(location: 2, length: 0))
+        XCTAssertTrue(
+            CapturePanelController.applySnippetExpansion(
+                firstResponder: fallbackTextView,
+                model: fallbackModel
+            ))
+        XCTAssertEqual(fallbackTextView.string, "—")
+        XCTAssertNil(fallbackModel.snippetFieldIndicator)
+        XCTAssertFalse(fallbackModel.isSnippetSessionActive)
+
+        let exitEntry = SnipstopExportEntry(
+            trigger: "exit",
+            canonical: "exit",
+            match: .word,
+            text: "done",
+            stopsUTF16: [SnipstopPlannedStop(index: 0, location: 4, length: 0)],
+            exitUTF16: 4,
+            directTab: true
+        )
+        let store = SnipstopCatalogStore(
+            initialSnapshot: SnipstopCatalogSnapshot(
+                entries: [exitEntry],
+                tabMode: .all,
+                revision: "sha256:exit",
+                source: .snipstop
+            )
+        )
+        let exitModel = CapturePanelModel(snipstopCatalogStore: store)
+        let exitTextView = NSTextView(frame: .zero)
+        exitTextView.string = "exit"
+        exitTextView.setSelectedRange(NSRange(location: 4, length: 0))
+        XCTAssertTrue(
+            CapturePanelController.applySnippetExpansion(
+                firstResponder: exitTextView,
+                model: exitModel
+            ))
+        XCTAssertEqual(exitTextView.string, "done")
+        XCTAssertTrue(exitModel.isSnippetSessionActive)
+        XCTAssertNil(exitModel.snippetFieldIndicator)
+        XCTAssertTrue(
+            CapturePanelController.applyTabEditorAssist(
+                firstResponder: exitTextView,
+                model: exitModel
+            ))
+        XCTAssertFalse(exitModel.isSnippetSessionActive)
+        XCTAssertEqual(exitTextView.selectedRange(), NSRange(location: 4, length: 0))
+    }
+
+    func testCatalogStoreUsesFallbackForMissingConfigAndRetainsLastGoodOnFailure() async throws {
+        let temporaryDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: temporaryDirectory,
+            withIntermediateDirectories: true
+        )
+        defer { try? FileManager.default.removeItem(at: temporaryDirectory) }
+
+        let configURL = temporaryDirectory.appendingPathComponent("snippets.yml")
+        let failureURL = temporaryDirectory.appendingPathComponent("fail-export")
+        let jsonURL = temporaryDirectory.appendingPathComponent("catalog.json")
+        let executableURL = temporaryDirectory.appendingPathComponent("snipstop")
+        try Data(
+            "#!/bin/sh\nif [ -f \"$SNIPSTOP_FAIL_FILE\" ]; then exit 1; fi\n/bin/cat \"$SNIPSTOP_JSON\"\n"
+                .utf8
+        )
+        .write(to: executableURL)
+        try FileManager.default.setAttributes(
+            [.posixPermissions: 0o755],
+            ofItemAtPath: executableURL.path
+        )
+        let environment = [
+            "HOME": temporaryDirectory.path,
+            "PATH": "/usr/bin:/bin",
+            "SNIPSTOP_CONFIG": configURL.path,
+            "SNIPSTOP_FAIL_FILE": failureURL.path,
+            "SNIPSTOP_JSON": jsonURL.path,
+        ]
+
+        let fallbackStore = SnipstopCatalogStore(
+            executableOverride: executableURL.path,
+            environment: environment,
+            homeDirectory: temporaryDirectory
+        )
+        fallbackStore.start()
+        XCTAssertEqual(fallbackStore.snapshot.source, .fallback)
+        XCTAssertEqual(fallbackStore.status, .fallback)
+        fallbackStore.stop()
+
+        try Data("sample: true\n".utf8).write(to: configURL)
+        try Data(
+            #"{"schema_version":1,"profile":"capture","revision":"sha256:11111111","tab_mode":"all","entries":[{"trigger":"demo","canonical":"demo","match":"word","text":"hello","stops_utf16":[],"exit_utf16":5,"direct_tab":true,"description":null}]}"#
+                .utf8
+        )
+        .write(to: jsonURL)
+        let store = SnipstopCatalogStore(
+            executableOverride: executableURL.path,
+            environment: environment,
+            homeDirectory: temporaryDirectory
+        )
+        store.start()
+        try await waitUntil {
+            if case .ready = store.status { return true }
+            return false
+        }
+        XCTAssertEqual(store.snapshot.revision, "sha256:11111111")
+
+        try Data().write(to: failureURL)
+        store.refresh(reason: "test failure")
+        try await waitUntil {
+            if case .stale = store.status { return true }
+            return false
+        }
+        XCTAssertEqual(store.snapshot.revision, "sha256:11111111")
+        XCTAssertEqual(store.snapshot.entries.map(\.trigger), ["demo"])
+        store.stop()
+    }
+
+    private func nestedFixtureSnapshot() -> SnipstopCatalogSnapshot {
+        let outer = SnipstopExportEntry(
+            trigger: "outer",
+            canonical: "outer",
+            match: .word,
+            text: "demo end",
+            stopsUTF16: [
+                SnipstopPlannedStop(index: 1, location: 0, length: 4),
+                SnipstopPlannedStop(index: 2, location: 5, length: 3),
+            ],
+            exitUTF16: 8,
+            directTab: true
+        )
+        let inner = SnipstopExportEntry(
+            trigger: "demo",
+            canonical: "demo",
+            match: .word,
+            text: "child",
+            stopsUTF16: [SnipstopPlannedStop(index: 1, location: 0, length: 5)],
+            exitUTF16: 5,
+            directTab: true
+        )
+        return SnipstopCatalogSnapshot(
+            entries: [outer, inner],
+            tabMode: .all,
+            revision: "sha256:nested",
+            source: .snipstop
+        )
+    }
+
+    private func keyEvent(
+        keyCode: UInt16,
+        modifiers: NSEvent.ModifierFlags = [],
+        characters: String
+    ) -> NSEvent {
+        NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: modifiers,
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            characters: characters,
+            charactersIgnoringModifiers: characters,
+            isARepeat: false,
+            keyCode: keyCode
+        )!
+    }
+
+    private func waitUntil(
+        timeoutNanoseconds: UInt64 = 2_000_000_000,
+        condition: @MainActor () -> Bool
+    ) async throws {
+        let deadline = ContinuousClock.now + .nanoseconds(Int64(timeoutNanoseconds))
+        while !condition() {
+            guard ContinuousClock.now < deadline else {
+                XCTFail("Timed out waiting for catalog state")
+                return
+            }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+    }
+}

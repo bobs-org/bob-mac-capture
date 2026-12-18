@@ -921,6 +921,21 @@ final class CapturePanelModel: ObservableObject {
             statusIsRefusal = false
         }
     }
+    @Published private(set) var snippetCatalogSnapshot = SnipstopCatalogSnapshot.fallback
+    @Published private(set) var snippetFieldIndicator: CaptureSnippetFieldIndicator?
+    @Published private(set) var snippetFieldAnnouncementTick: UInt64 = 0
+    private(set) var snippetSession = CaptureSnippetSession.empty()
+    private var snippetObservedDraft = ""
+    private var isApplyingSnippetEdit = false
+    private var snippetUndoCheckpoints: [SnippetUndoCheckpoint] = []
+    private var snippetCatalogCancellable: AnyCancellable?
+    let snipstopCatalogStore: SnipstopCatalogStore?
+
+    private struct SnippetUndoCheckpoint {
+        let previousDraft: String
+        let expandedDraft: String
+        let previousSession: CaptureSnippetSession
+    }
     /// True when `statusText` is a Record Card refusal. Any later
     /// `statusText` assignment clears it, so informational status cannot
     /// keep painting the footer red.
@@ -2128,6 +2143,7 @@ final class CapturePanelModel: ObservableObject {
     /// re-plans every minute.
     @Published private(set) var panelVisible = false {
         didSet {
+            snipstopCatalogStore?.panelVisibilityDidChange(panelVisible)
             walkAttentionStore?.panelVisibilityDidChange(panelVisible)
             keepStatusStore?.panelVisibilityDidChange(panelVisible && agendaEnabled)
             bobVersionStore?.panelVisibilityDidChange(panelVisible)
@@ -2582,7 +2598,8 @@ final class CapturePanelModel: ObservableObject {
         canceledDraftStash: CanceledDraftStash? = nil,
         savedTemplateShelf: SavedTemplateShelf? = nil,
         noteGotoOpenLogStore: NoteGotoOpenLogStore? = nil,
-        presentationWorker: CapturePresentationWorker = CapturePresentationWorker()
+        presentationWorker: CapturePresentationWorker = CapturePresentationWorker(),
+        snipstopCatalogStore: SnipstopCatalogStore? = nil
     ) {
         self.previewPresentation = CapturePreviewPresentationState(
             cueGraceNanoseconds: previewUpdatingCueNanoseconds
@@ -2600,6 +2617,12 @@ final class CapturePanelModel: ObservableObject {
         self.savedTemplateShelf = savedTemplateShelf
         self.noteGotoOpenLogStore = noteGotoOpenLogStore
         self.presentationWorker = presentationWorker
+        self.snipstopCatalogStore = snipstopCatalogStore
+        self.snippetCatalogSnapshot = snipstopCatalogStore?.snapshot ?? .fallback
+        self.snippetObservedDraft = editor.plainDraft
+        snippetCatalogCancellable = snipstopCatalogStore?.$snapshot.sink { [weak self] snapshot in
+            self?.snippetCatalogSnapshot = snapshot
+        }
         previewPresentation.stateDidChange = { [weak self] state in
             self?.previewStateDidChange(state)
         }
@@ -2624,6 +2647,112 @@ final class CapturePanelModel: ObservableObject {
             self.clampTemplateSelection(templates: self.visibleTemplateEntries(from: templates))
         }
         startCloseAliasProbeIfNeeded()
+    }
+
+    var isSnippetSessionActive: Bool { snippetSession.isActive }
+
+    func canExpandSnippet(replacing range: NSRange) -> Bool {
+        guard snippetSession.isActive else { return true }
+        guard snippetSession.sessions.count < CaptureSnippetSession.maxSessionDepth,
+            let stop = snippetSession.currentStop
+        else {
+            return false
+        }
+        return range.location >= stop.offset
+            && NSMaxRange(range) <= stop.offset + stop.length
+    }
+
+    func beginProgrammaticSnippetEdit() {
+        isApplyingSnippetEdit = true
+    }
+
+    func finishProgrammaticSnippetEdit(
+        _ edit: CaptureSnippetEdit,
+        previousDraft: String,
+        expandedDraft: String
+    ) {
+        let previousSession = snippetSession
+        if snippetSession.isActive {
+            snippetSession.applyEdit(
+                editStart: edit.replacementRange.location,
+                editEnd: NSMaxRange(edit.replacementRange),
+                insertedLen: edit.replacementText.utf16.count
+            )
+        }
+        snippetSession.expandRich(
+            rangeStart: edit.replacementRange.location,
+            rangeEnd: edit.replacementRange.location + edit.replacementText.utf16.count,
+            stops: edit.stopsUTF16
+        )
+        snippetUndoCheckpoints.append(
+            SnippetUndoCheckpoint(
+                previousDraft: previousDraft,
+                expandedDraft: expandedDraft,
+                previousSession: previousSession
+            )
+        )
+        if snippetUndoCheckpoints.count > 16 {
+            snippetUndoCheckpoints.removeFirst(snippetUndoCheckpoints.count - 16)
+        }
+        snippetObservedDraft = expandedDraft
+        isApplyingSnippetEdit = false
+        updateSnippetFieldIndicator()
+    }
+
+    func cancelProgrammaticSnippetEdit() {
+        isApplyingSnippetEdit = false
+    }
+
+    func advanceSnippetSession() -> NSRange? {
+        guard snippetSession.isActive, let previous = snippetSession.currentStop else {
+            return nil
+        }
+        let target = snippetSession.advanceForEditor()
+        let selection: NSRange
+        if let current = snippetSession.currentStop {
+            selection = NSRange(location: current.offset, length: current.length)
+        } else if let target {
+            selection = NSRange(location: target, length: 0)
+        } else {
+            selection = NSRange(location: previous.offset + previous.length, length: 0)
+        }
+        updateSnippetFieldIndicator()
+        return selection
+    }
+
+    func retreatSnippetSession() -> NSRange? {
+        guard snippetSession.isActive else { return nil }
+        _ = snippetSession.retreat()
+        guard let current = snippetSession.currentStop else { return nil }
+        updateSnippetFieldIndicator()
+        return NSRange(location: current.offset, length: current.length)
+    }
+
+    private func reconcileSnippetSession(with newDraft: String) {
+        let oldDraft = snippetObservedDraft
+        if let index = snippetUndoCheckpoints.lastIndex(where: {
+            $0.previousDraft == newDraft && $0.expandedDraft == oldDraft
+        }) {
+            snippetSession = snippetUndoCheckpoints[index].previousSession
+            snippetUndoCheckpoints.removeSubrange(index...)
+        } else {
+            snippetSession.reconcile(oldText: oldDraft, newText: newDraft)
+        }
+        snippetObservedDraft = newDraft
+        updateSnippetFieldIndicator()
+    }
+
+    private func clearSnippetSession() {
+        snippetSession.clear()
+        snippetUndoCheckpoints.removeAll()
+        updateSnippetFieldIndicator()
+    }
+
+    private func updateSnippetFieldIndicator() {
+        let indicator = snippetSession.fieldIndicator
+        guard indicator != snippetFieldIndicator else { return }
+        snippetFieldIndicator = indicator
+        snippetFieldAnnouncementTick &+= 1
     }
 
     private func previewStateDidChange(_ state: CapturePreviewState) {
@@ -5955,6 +6084,9 @@ final class CapturePanelModel: ObservableObject {
         copyTextSequence.cancel()
 
         let draft = plainDraft
+        if !isApplyingSnippetEdit {
+            reconcileSnippetSession(with: draft)
+        }
         let typedCharacterCaretUTF8 = consumeTypedCharacterIntent(
             draft: draft,
             cursorUTF8Offset: cursorUTF8Offset ?? collapsedSelectionUTF8Offset()
@@ -24832,6 +24964,7 @@ final class CapturePanelModel: ObservableObject {
         suppressSelectionCallbacks: Bool = false
     ) {
         let previousDraft = plainDraft
+        clearSnippetSession()
         if previousDraft != text { invalidateMoveChoiceForEdit(text) }
         if text.isEmpty {
             templateOrigin = nil
@@ -24865,6 +24998,7 @@ final class CapturePanelModel: ObservableObject {
         clearTypeExpansionState()
         isApplyingProgrammaticDraft = true
         editor.replacePlainText(text)
+        snippetObservedDraft = text
         restoreSelection(
             cursorUTF8Offset: cursorUTF8Offset ?? text.utf8.count,
             suppressEditorCallbacks: suppressSelectionCallbacks

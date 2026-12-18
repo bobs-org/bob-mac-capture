@@ -1347,17 +1347,59 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         model: CapturePanelModel
     ) -> Bool {
         guard let textView = editableTextView(firstResponder),
-              let edit = CaptureSnippetResolver.resolve(
-                in: textView.string as NSString,
-                selectedRange: textView.selectedRange()
-              )
+            !textView.hasMarkedText()
         else {
+            return false
+        }
+        let text = textView.string
+        let edit = CaptureSnippetResolver.resolve(
+            in: text,
+            selectedRange: textView.selectedRange(),
+            snapshot: model.snippetCatalogSnapshot,
+            parse: model.latestParse?.input == text ? model.latestParse : nil
+        )
+        guard let edit, model.canExpandSnippet(replacing: edit.replacementRange) else {
             return false
         }
 
         model.dismissCompletion()
+        let previousDraft = text
+        model.beginProgrammaticSnippetEdit()
+        textView.breakUndoCoalescing()
         textView.insertText(edit.replacementText, replacementRange: edit.replacementRange)
         textView.setSelectedRange(edit.resultingSelection)
+        textView.scrollRangeToVisible(edit.resultingSelection)
+        textView.breakUndoCoalescing()
+        model.attributedDraft = AttributedString(textView.string)
+        model.finishProgrammaticSnippetEdit(
+            edit,
+            previousDraft: previousDraft,
+            expandedDraft: textView.string
+        )
+        return true
+    }
+
+    static func applySnippetAdvance(
+        firstResponder: NSResponder?,
+        model: CapturePanelModel
+    ) -> Bool {
+        guard model.isSnippetSessionActive else { return false }
+        guard let textView = editableTextView(firstResponder) else { return true }
+        guard let selection = model.advanceSnippetSession() else { return true }
+        textView.setSelectedRange(selection)
+        textView.scrollRangeToVisible(selection)
+        return true
+    }
+
+    static func applySnippetRetreat(
+        firstResponder: NSResponder?,
+        model: CapturePanelModel
+    ) -> Bool {
+        guard model.isSnippetSessionActive else { return false }
+        guard let textView = editableTextView(firstResponder) else { return true }
+        guard let selection = model.retreatSnippetSession() else { return true }
+        textView.setSelectedRange(selection)
+        textView.scrollRangeToVisible(selection)
         return true
     }
 
@@ -1773,6 +1815,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
     ) -> Bool {
         if applySnippetExpansion(firstResponder: firstResponder, model: model) {
             return true
+        }
+        if model.isSnippetSessionActive {
+            return applySnippetAdvance(firstResponder: firstResponder, model: model)
         }
         return applyBulletIndentation(.increase, firstResponder: firstResponder, model: model)
     }
@@ -2605,6 +2650,11 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             )
         case .tabEditorAssist:
             return Self.applyTabEditorAssist(
+                firstResponder: panel?.firstResponder,
+                model: model
+            )
+        case .snippetRetreat:
+            return Self.applySnippetRetreat(
                 firstResponder: panel?.firstResponder,
                 model: model
             )
@@ -3973,7 +4023,8 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 equalsProbeReplyPendingKey: equalsProbeReplyPendingKey,
                 editorHasMarkedText: (panel?.firstResponder as? NSTextView)?.hasMarkedText() ?? false,
                 editorLeaderPending: editorLeaderPending,
-                typeExpansionArmed: model.typeExpansionArmedForKeys,
+                    snippetSessionActive: model.isSnippetSessionActive,
+                    typeExpansionArmed: model.typeExpansionArmedForKeys,
                 typeExpansionReturnGraceActive: model.typeExpansionReturnGraceActive,
                 typeExpansionLeadApplied: model.typeExpansionLeadAppliedForKeys
             )

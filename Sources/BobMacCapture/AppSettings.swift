@@ -8,9 +8,14 @@ final class AppSettings: ObservableObject {
     /// Defaults key for the Highlights override path, shared with the
     /// Sendable locator read in AppDelegate.
     static let refsHighlightsAppPathKey = "refsHighlightsAppPath"
+    nonisolated static let snipstopExecutableOverrideKey = "snipstopExecutableOverride"
 
     @Published var bobExecutableOverride: String {
         didSet { defaults.set(bobExecutableOverride, forKey: Keys.bobExecutableOverride) }
+    }
+
+    @Published var snipstopExecutableOverride: String {
+        didSet { defaults.set(snipstopExecutableOverride, forKey: Keys.snipstopExecutableOverride) }
     }
 
     @Published var bobDirectory: String {
@@ -183,6 +188,8 @@ final class AppSettings: ObservableObject {
         }
     }
     @Published var resolvedBobPath: String = "Not resolved"
+    @Published var resolvedSnipstopPath: String = "Not resolved"
+    @Published var snipstopDiagnostic = "Loading Snipstop catalog…"
     @Published var signingDiagnostic: String = "Not checked"
     // Metadata-only (status strings never contain captured text), bounded so Settings
     // can show recent activity without an unbounded in-memory log.
@@ -200,6 +207,8 @@ final class AppSettings: ObservableObject {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         bobExecutableOverride = defaults.string(forKey: Keys.bobExecutableOverride) ?? ""
+        snipstopExecutableOverride =
+            defaults.string(forKey: Keys.snipstopExecutableOverride) ?? ""
         bobDirectory = defaults.string(forKey: Keys.bobDirectory) ?? ""
         useProductionHotkey = defaults.object(forKey: Keys.useProductionHotkey) == nil
             ? true
@@ -348,6 +357,7 @@ final class AppSettings: ObservableObject {
 
 private enum Keys {
     static let bobExecutableOverride = "bobExecutableOverride"
+    static let snipstopExecutableOverride = AppSettings.snipstopExecutableOverrideKey
     static let bobDirectory = "bobDirectory"
     static let useProductionHotkey = "useProductionHotkey"
     static let captureAliasHotkeyEnabled = "captureAliasHotkeyEnabled"

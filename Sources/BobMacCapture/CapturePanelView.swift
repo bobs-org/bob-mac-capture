@@ -2104,6 +2104,20 @@ private struct CapturePanelFooter: View {
                     guard let announcement = model.mergeInAnnouncement else { return }
                     AccessibilityNotification.Announcement(announcement).post()
                 }
+                .onChange(of: model.snippetFieldAnnouncementTick) { _, _ in
+                    guard let indicator = model.snippetFieldIndicator else { return }
+                    AccessibilityNotification.Announcement(
+                        indicator.accessibilityLabel
+                    ).post()
+                }
+            if let indicator = model.snippetFieldIndicator {
+                Text(indicator.footerCapsule)
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 7)
+                    .background(.secondary.opacity(0.1), in: Capsule())
+                    .accessibilityLabel(indicator.accessibilityLabel)
+            }
             if let rewrite = model.bareAlbumRewrite {
                 Button(rewrite.replacement) {
                     _ = model.applyDiagnosticRewrite(rewrite)

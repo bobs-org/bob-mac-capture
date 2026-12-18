@@ -53,6 +53,7 @@ enum CaptureKeyCommand: Equatable {
     case nextCompletion
     case previousCompletion
     case tabEditorAssist
+    case snippetRetreat
     /// Tab (or a Return inside the expansion grace window) on an armed
     /// unique-prefix expansion: insert the row's lead or consume the key.
     case typeExpansionTab
@@ -286,6 +287,7 @@ struct CaptureKeyRoutingContext: Equatable {
     var equalsProbeReplyPendingKey: String? = nil
     var editorHasMarkedText = false
     var editorLeaderPending = false
+    var snippetSessionActive = false
     var gcalNoteModeVisible = false
     var gcalNoteEditing = false
     var gcalNoteCanUndoMutation = false
@@ -995,6 +997,9 @@ struct CaptureKeyCommandRouter {
             // stays AppKit's. While the reopen chip is visible, plain Tab reopens
             // the picker instead.
             if modifiers.isEmpty {
+                if context.editorHasMarkedText {
+                    return nil
+                }
                 if context.typeExpansionArmed {
                     return .typeExpansionTab
                 }
@@ -1012,8 +1017,14 @@ struct CaptureKeyCommandRouter {
                 }
                 return context.pickerChipVisible ? .openPickerFromChip : .tabEditorAssist
             }
+            if modifiers == .shift, context.editorHasMarkedText {
+                return nil
+            }
             if modifiers == .shift, context.recordCardActive, context.recordAssistAvailable {
                 return .recordShiftTab
+            }
+            if modifiers == .shift, context.snippetSessionActive {
+                return .snippetRetreat
             }
             return modifiers == .shift ? .decreaseBulletIndentation : nil
         case KeyCode.arrowDown:
