@@ -167,4 +167,21 @@ final class CaptureSnippetResolverTests: XCTestCase {
         XCTAssertEqual(edit?.stopsUTF16, stops)
         XCTAssertEqual(edit?.exitUTF16, 12)
     }
+
+    func testLongerWordShadowFallsThroughToSuffix() {
+        let snap = snapshot(entries: [
+            entry(trigger: "foo--", match: .word, text: "foo", directTab: true),
+            entry(trigger: "--", match: .suffix, text: "—", exit: 1, directTab: true),
+        ])
+        XCTAssertEqual(resolve("barfoo--", snapshot: snap)?.replacementText, "—")
+    }
+
+    func testAllowlistDisabledWordDoesNotHijackSuffix() {
+        let snap = snapshot(entries: [
+            entry(trigger: "foo--", match: .word, text: "foo", directTab: false),
+            entry(trigger: "--", match: .suffix, text: "—", exit: 1, directTab: true),
+        ])
+        XCTAssertNil(resolve("foo--", snapshot: snap))
+        XCTAssertEqual(resolve("barfoo--", snapshot: snap)?.replacementText, "—")
+    }
 }

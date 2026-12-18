@@ -124,7 +124,7 @@ public enum CaptureSnippetProseGuard {
             return true
         }
         if scalar == "[" {
-            return prefix.unicodeScalars.last != "["
+            return prefix.unicodeScalars.dropLast().last != "["
         }
         return false
     }

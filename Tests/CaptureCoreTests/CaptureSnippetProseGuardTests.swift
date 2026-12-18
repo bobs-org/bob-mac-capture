@@ -71,6 +71,8 @@ final class CaptureSnippetProseGuardTests: XCTestCase {
         XCTAssertTrue(allows("👩‍💻 demo", trigger: "demo", entry: word()))
         XCTAssertTrue(allows("(demo", trigger: "demo", entry: word()))
         XCTAssertTrue(allows("\"demo", trigger: "demo", entry: word()))
+        XCTAssertTrue(allows("[demo", trigger: "demo", entry: word()))
+        XCTAssertTrue(allows("foo [demo]", trigger: "demo", entry: word()))
     }
 
     func testNegativeLexicalCases() {
@@ -79,6 +81,7 @@ final class CaptureSnippetProseGuardTests: XCTestCase {
         XCTAssertFalse(allows("---", trigger: "--", entry: suffix()))
         XCTAssertFalse(allows("[[My demo]]", trigger: "demo", entry: word()))
         XCTAssertFalse(allows("[[My demo", trigger: "demo", entry: word()))
+        XCTAssertFalse(allows("[[demo", trigger: "demo", entry: word()))
         XCTAssertFalse(allows("((My demo", trigger: "demo", entry: word()))
         XCTAssertFalse(allows("🧭 @demo", trigger: "demo", entry: word()))
         XCTAssertFalse(allows("#demo", trigger: "demo", entry: word()))

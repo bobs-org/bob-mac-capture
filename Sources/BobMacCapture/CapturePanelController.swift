@@ -1439,7 +1439,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             snapshot: model.snippetCatalogSnapshot,
             parse: model.latestParse?.input == text ? model.latestParse : nil
         )
-        guard let edit, model.canExpandSnippet(replacing: edit.replacementRange) else {
+        guard let edit else {
             return false
         }
 
@@ -1452,7 +1452,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         textView.setSelectedRange(edit.resultingSelection)
         textView.scrollRangeToVisible(edit.resultingSelection)
         textView.breakUndoCoalescing()
-        model.attributedDraft = AttributedString(textView.string)
+        model.adoptEditorPlainTextIfChanged(textView.string)
+        model.syncEditorSelection(
+            utf16Range: edit.resultingSelection, in: textView.string)
         model.finishProgrammaticSnippetEdit(
             edit,
             previousDraft: previousDraft,
@@ -1471,6 +1473,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         guard let selection = model.advanceSnippetSession() else { return true }
         textView.setSelectedRange(selection)
         textView.scrollRangeToVisible(selection)
+        model.syncEditorSelection(utf16Range: selection, in: textView.string)
         return true
     }
 
@@ -1485,6 +1488,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         guard let selection = model.retreatSnippetSession() else { return true }
         textView.setSelectedRange(selection)
         textView.scrollRangeToVisible(selection)
+        model.syncEditorSelection(utf16Range: selection, in: textView.string)
         return true
     }
 
@@ -4174,8 +4178,8 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 equalsProbeReplyPendingKey: equalsProbeReplyPendingKey,
                 editorHasMarkedText: (panel?.firstResponder as? NSTextView)?.hasMarkedText() ?? false,
                 editorLeaderPending: editorLeaderPending,
-                    snippetSessionActive: model.isSnippetSessionActive,
-                    typeExpansionArmed: model.typeExpansionArmedForKeys,
+                snippetSessionActive: model.isSnippetSessionActive,
+                typeExpansionArmed: model.typeExpansionArmedForKeys,
                 typeExpansionReturnGraceActive: model.typeExpansionReturnGraceActive,
                 typeExpansionLeadApplied: model.typeExpansionLeadAppliedForKeys
             )

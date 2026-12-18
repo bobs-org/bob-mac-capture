@@ -293,6 +293,226 @@ final class CaptureSnippetSessionIntegrationTests: XCTestCase {
         store.stop()
     }
 
+    func testDirectTabNestedExpansionInsideBareStop() {
+        let store = SnipstopCatalogStore(initialSnapshot: bareStopSnapshot())
+        let model = CapturePanelModel(snipstopCatalogStore: store)
+        let (textView, window) = makeHostedTextView("outer")
+        defer { window.close() }
+        textView.setSelectedRange(NSRange(location: 5, length: 0))
+        XCTAssertTrue(
+            CapturePanelController.applySnippetExpansion(
+                firstResponder: textView,
+                model: model
+            ))
+        XCTAssertEqual(textView.string, "[]()")
+        XCTAssertEqual(textView.selectedRange(), NSRange(location: 1, length: 0))
+        XCTAssertEqual(model.snippetSession.sessions.count, 1)
+
+        textView.string = "[demo]()"
+        textView.setSelectedRange(NSRange(location: 5, length: 0))
+        model.attributedDraft = AttributedString(textView.string)
+        model.editorTextDidChange()
+        XCTAssertTrue(
+            CapturePanelController.applySnippetExpansion(
+                firstResponder: textView,
+                model: model
+            ))
+        XCTAssertEqual(textView.string, "[child]()")
+        XCTAssertEqual(model.snippetSession.sessions.count, 2)
+        XCTAssertEqual(textView.selectedRange(), NSRange(location: 1, length: 5))
+
+        XCTAssertTrue(
+            CapturePanelController.applyTabEditorAssist(
+                firstResponder: textView,
+                model: model
+            ))
+        XCTAssertEqual(textView.selectedRange(), NSRange(location: 8, length: 0))
+        XCTAssertTrue(model.isSnippetSessionActive)
+    }
+
+    func testDirectTabSuffixInsideBareStopKeepsSession() {
+        let store = SnipstopCatalogStore(initialSnapshot: bareStopSnapshot())
+        let model = CapturePanelModel(snipstopCatalogStore: store)
+        let (textView, window) = makeHostedTextView("outer")
+        defer { window.close() }
+        textView.setSelectedRange(NSRange(location: 5, length: 0))
+        XCTAssertTrue(
+            CapturePanelController.applySnippetExpansion(
+                firstResponder: textView,
+                model: model
+            ))
+        XCTAssertEqual(textView.string, "[]()")
+
+        textView.string = "[wait--]()"
+        textView.setSelectedRange(NSRange(location: 7, length: 0))
+        model.attributedDraft = AttributedString(textView.string)
+        model.editorTextDidChange()
+        XCTAssertTrue(
+            CapturePanelController.applySnippetExpansion(
+                firstResponder: textView,
+                model: model
+            ))
+        XCTAssertEqual(textView.string, "[wait—]()")
+        XCTAssertTrue(model.isSnippetSessionActive)
+        XCTAssertEqual(model.snippetSession.sessions.count, 1)
+
+        XCTAssertTrue(
+            CapturePanelController.applyTabEditorAssist(
+                firstResponder: textView,
+                model: model
+            ))
+        XCTAssertTrue(model.isSnippetSessionActive)
+    }
+
+    func testDirectTabOutOfSessionReplacesSession() {
+        let store = SnipstopCatalogStore(initialSnapshot: bareStopSnapshot())
+        let model = CapturePanelModel(snipstopCatalogStore: store)
+        let (textView, window) = makeHostedTextView("outer")
+        defer { window.close() }
+        textView.setSelectedRange(NSRange(location: 5, length: 0))
+        XCTAssertTrue(
+            CapturePanelController.applySnippetExpansion(
+                firstResponder: textView,
+                model: model
+            ))
+        XCTAssertTrue(model.isSnippetSessionActive)
+        let outerSessionId = model.snippetSession.sessions.first?.id
+
+        textView.string = "[]() demo"
+        textView.setSelectedRange(NSRange(location: 9, length: 0))
+        model.attributedDraft = AttributedString(textView.string)
+        model.editorTextDidChange()
+        XCTAssertTrue(
+            CapturePanelController.applySnippetExpansion(
+                firstResponder: textView,
+                model: model
+            ))
+        XCTAssertEqual(textView.string, "[]() child")
+        XCTAssertEqual(model.snippetSession.sessions.count, 1)
+        XCTAssertNotEqual(model.snippetSession.sessions.first?.id, outerSessionId)
+    }
+
+    func testDirectTabDepthEightOverflowDropsOutermost() {
+        let entry = SnipstopExportEntry(
+            trigger: "demo",
+            canonical: "demo",
+            match: .word,
+            text: "demo",
+            stopsUTF16: [SnipstopPlannedStop(index: 1, location: 4, length: 0)],
+            exitUTF16: 4,
+            directTab: true
+        )
+        let snapshot = SnipstopCatalogSnapshot(
+            entries: [entry],
+            tabMode: .all,
+            revision: "sha256:depth",
+            source: .snipstop
+        )
+        let store = SnipstopCatalogStore(initialSnapshot: snapshot)
+        let model = CapturePanelModel(snipstopCatalogStore: store)
+        let (textView, window) = makeHostedTextView("demo")
+        defer { window.close() }
+        textView.setSelectedRange(NSRange(location: 4, length: 0))
+        for _ in 0..<9 {
+            XCTAssertTrue(
+                CapturePanelController.applySnippetExpansion(
+                    firstResponder: textView,
+                    model: model
+                ))
+            XCTAssertEqual(textView.string, "demo")
+        }
+        XCTAssertTrue(model.isSnippetSessionActive)
+        XCTAssertEqual(
+            model.snippetSession.sessions.count,
+            CaptureSnippetSession.maxSessionDepth
+        )
+    }
+
+    func testDirectTabKeepsEditorSelectionSyncedWithoutReconstruction() {
+        let store = SnipstopCatalogStore(initialSnapshot: bareStopSnapshot())
+        let model = CapturePanelModel(snipstopCatalogStore: store)
+        let (textView, window) = makeHostedTextView("outer")
+        defer { window.close() }
+        textView.setSelectedRange(NSRange(location: 5, length: 0))
+        let baseCount = model.editor.plainDraftReconstructionCount
+        XCTAssertTrue(
+            CapturePanelController.applySnippetExpansion(
+                firstResponder: textView,
+                model: model
+            ))
+        XCTAssertEqual(model.editor.plainDraftReconstructionCount, baseCount)
+        XCTAssertEqual(textView.selectedRange(), NSRange(location: 1, length: 0))
+        XCTAssertEqual(model.collapsedSelectionUTF8Offset(), 1)
+
+        XCTAssertTrue(
+            CapturePanelController.applySnippetAdvance(
+                firstResponder: textView,
+                model: model
+            ))
+        XCTAssertEqual(model.editor.plainDraftReconstructionCount, baseCount)
+        XCTAssertEqual(
+            textView.selectedRange(),
+            model.snippetSession.currentStop.map {
+                NSRange(location: $0.offset, length: $0.length)
+            })
+        if let selection = model.snippetSession.currentStop {
+            XCTAssertEqual(
+                model.collapsedSelectionUTF8Offset(),
+                utf8Offset(
+                    in: textView.string, utf16Offset: selection.offset)
+            )
+        }
+
+        XCTAssertTrue(
+            CapturePanelController.applySnippetRetreat(
+                firstResponder: textView,
+                model: model
+            ))
+        XCTAssertEqual(model.editor.plainDraftReconstructionCount, baseCount)
+        XCTAssertEqual(textView.selectedRange(), NSRange(location: 1, length: 0))
+        XCTAssertEqual(model.collapsedSelectionUTF8Offset(), 1)
+    }
+
+    private func bareStopSnapshot() -> SnipstopCatalogSnapshot {
+        let outer = SnipstopExportEntry(
+            trigger: "outer",
+            canonical: "outer",
+            match: .word,
+            text: "[]()",
+            stopsUTF16: [
+                SnipstopPlannedStop(index: 1, location: 1, length: 0),
+                SnipstopPlannedStop(index: 2, location: 3, length: 0),
+                SnipstopPlannedStop(index: 0, location: 4, length: 0),
+            ],
+            exitUTF16: 4,
+            directTab: true
+        )
+        let inner = SnipstopExportEntry(
+            trigger: "demo",
+            canonical: "demo",
+            match: .word,
+            text: "child",
+            stopsUTF16: [SnipstopPlannedStop(index: 1, location: 0, length: 5)],
+            exitUTF16: 5,
+            directTab: true
+        )
+        let suffix = SnipstopExportEntry(
+            trigger: "--",
+            canonical: "--",
+            match: .suffix,
+            text: "—",
+            stopsUTF16: [],
+            exitUTF16: 1,
+            directTab: true
+        )
+        return SnipstopCatalogSnapshot(
+            entries: [outer, inner, suffix],
+            tabMode: .all,
+            revision: "sha256:bare",
+            source: .snipstop
+        )
+    }
+
     private func makeHostedTextView(_ text: String) -> (NSTextView, NSWindow) {
         // Native undo lives on the window: a windowless text view has no undo
         // manager, so undo would silently do nothing.

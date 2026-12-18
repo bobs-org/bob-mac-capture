@@ -316,7 +316,8 @@ final class CaptureSnippetPickerTests: XCTestCase {
         defer { panel.orderOut(nil) }
 
         model.openSnippetPicker()
-        let visibleFrame = panel.screen?.visibleFrame
+        let visibleFrame =
+            panel.screen?.visibleFrame
             ?? NSScreen.main?.visibleFrame
             ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         let displayScale = panel.screen?.backingScaleFactor ?? 1

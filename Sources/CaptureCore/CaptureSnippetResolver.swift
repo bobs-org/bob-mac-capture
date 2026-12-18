@@ -81,13 +81,13 @@ public enum CaptureSnippetResolver {
             guard let entry else {
                 continue
             }
-            guard entry.directTab else {
-                return nil
-            }
             guard
                 CaptureSnippetProseGuard.allows(
                     text: text, triggerRange: triggerRange, entry: entry, parse: parse)
             else {
+                continue
+            }
+            guard entry.directTab else {
                 return nil
             }
             return makeEdit(triggerRange: triggerRange, entry: entry)

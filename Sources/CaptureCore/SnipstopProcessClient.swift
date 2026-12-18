@@ -97,8 +97,8 @@ public final class SnipstopProcessClient: @unchecked Sendable {
         defer { try? FileManager.default.removeItem(at: directory) }
         let stdoutURL = directory.appendingPathComponent("stdout.json")
         let stderrURL = directory.appendingPathComponent("stderr.txt")
-        FileManager.default.createFile(atPath: stdoutURL.path, contents: nil)
-        FileManager.default.createFile(atPath: stderrURL.path, contents: nil)
+        _ = FileManager.default.createFile(atPath: stdoutURL.path, contents: nil)
+        _ = FileManager.default.createFile(atPath: stderrURL.path, contents: nil)
         guard let stdoutHandle = FileHandle(forWritingAtPath: stdoutURL.path),
             let stderrHandle = FileHandle(forWritingAtPath: stderrURL.path)
         else {

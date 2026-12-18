@@ -2667,17 +2667,6 @@ final class CapturePanelModel: ObservableObject {
 
     var isSnippetSessionActive: Bool { snippetSession.isActive }
 
-    func canExpandSnippet(replacing range: NSRange) -> Bool {
-        guard snippetSession.isActive else { return true }
-        guard snippetSession.sessions.count < CaptureSnippetSession.maxSessionDepth,
-            let stop = snippetSession.currentStop
-        else {
-            return false
-        }
-        return range.location >= stop.offset
-            && NSMaxRange(range) <= stop.offset + stop.length
-    }
-
     func beginProgrammaticSnippetEdit() {
         isApplyingSnippetEdit = true
     }
@@ -2742,6 +2731,11 @@ final class CapturePanelModel: ObservableObject {
         guard let current = snippetSession.currentStop else { return nil }
         updateSnippetFieldIndicator()
         return NSRange(location: current.offset, length: current.length)
+    }
+
+    func syncEditorSelection(utf16Range: NSRange, in text: String) {
+        restoreSelection(
+            utf16Range: utf16Range, in: text, suppressEditorCallbacks: true)
     }
 
     private func reconcileSnippetSession(with newDraft: String) {
