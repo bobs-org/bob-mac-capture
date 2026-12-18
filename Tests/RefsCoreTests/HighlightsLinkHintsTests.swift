@@ -1,17 +1,19 @@
 import Foundation
-#if canImport(CoreGraphics)
-import CoreGraphics
-#endif
 import XCTest
 
 @testable import RefsCore
+
+#if canImport(CoreGraphics)
+    import CoreGraphics
+#endif
 
 final class HighlightsLinkHintsTests: XCTestCase {
     private let viewport = CGRect(x: 0, y: 0, width: 640, height: 480)
 
     func testHintAlphabetIsPrefixFreeAndCappedForEverySupportedCount() {
         let alphabet = HighlightsLinkHintsGeometry.alphabet
-        XCTAssertEqual(alphabet, ["S", "A", "D", "F", "J", "K", "L", "E", "W", "C", "M", "P", "G", "H"])
+        XCTAssertEqual(
+            alphabet, ["S", "A", "D", "F", "J", "K", "L", "E", "W", "C", "M", "P", "G", "H"])
         XCTAssertFalse(alphabet.contains("Q"))
         for count in 1...210 {
             let codes = HighlightsLinkHintsGeometry.getLinkHintLetters(for: count)
@@ -26,20 +28,35 @@ final class HighlightsLinkHintsTests: XCTestCase {
                 XCTAssertFalse(codes.contains(where: { $0 != code && $0.hasPrefix(code) }))
             }
         }
-        XCTAssertEqual(HighlightsLinkHintsGeometry.getLinkHintLetters(for: 15).prefix(13), alphabet.dropFirst())
+        XCTAssertEqual(
+            HighlightsLinkHintsGeometry.getLinkHintLetters(for: 15).prefix(13), alphabet.dropFirst()
+        )
         XCTAssertEqual(HighlightsLinkHintsGeometry.getLinkHintLetters(for: 15)[13], "SS")
         XCTAssertEqual(HighlightsLinkHintsGeometry.getLinkHintLetters(for: 196).count, 196)
-        XCTAssertTrue(HighlightsLinkHintsGeometry.getLinkHintLetters(for: 196).allSatisfy { $0.count == 2 })
+        XCTAssertTrue(
+            HighlightsLinkHintsGeometry.getLinkHintLetters(for: 196).allSatisfy { $0.count == 2 })
     }
 
     func testRotationProjectionUsesCropOriginAndExactQuarterTurns() {
         let crop = CGRect(x: 10, y: 20, width: 100, height: 200)
         let annotation = CGRect(x: 20, y: 40, width: 20, height: 20)
         let cases: [(Int, CGRect, CGRect)] = [
-            (0, CGRect(x: 0, y: 0, width: 200, height: 400), CGRect(x: 20, y: 320, width: 40, height: 40)),
-            (90, CGRect(x: 0, y: 0, width: 400, height: 200), CGRect(x: 40, y: 20, width: 40, height: 40)),
-            (180, CGRect(x: 0, y: 0, width: 200, height: 400), CGRect(x: 140, y: 80, width: 40, height: 40)),
-            (270, CGRect(x: 0, y: 0, width: 400, height: 200), CGRect(x: 320, y: 140, width: 40, height: 40)),
+            (
+                0, CGRect(x: 0, y: 0, width: 200, height: 400),
+                CGRect(x: 20, y: 320, width: 40, height: 40)
+            ),
+            (
+                90, CGRect(x: 0, y: 0, width: 400, height: 200),
+                CGRect(x: 40, y: 20, width: 40, height: 40)
+            ),
+            (
+                180, CGRect(x: 0, y: 0, width: 200, height: 400),
+                CGRect(x: 140, y: 40, width: 40, height: 40)
+            ),
+            (
+                270, CGRect(x: 0, y: 0, width: 400, height: 200),
+                CGRect(x: 320, y: 140, width: 40, height: 40)
+            ),
         ]
         for (rotation, page, expected) in cases {
             let actual = HighlightsLinkHintsGeometry.project(
@@ -133,16 +150,21 @@ final class HighlightsLinkHintsTests: XCTestCase {
         let internalTarget = HighlightsLinkTarget.internalGoTo(pageIndex: 2, normalizedY: 0.4)
         XCTAssertTrue(internalTarget.isEligible(in: .foreground))
         XCTAssertFalse(internalTarget.isEligible(in: .backgroundTab))
-        XCTAssertTrue(HighlightsLinkTarget.web(URL(string: "https://example.com")!).isEligible(in: .backgroundTab))
+        XCTAssertTrue(
+            HighlightsLinkTarget.web(URL(string: "https://example.com")!).isEligible(
+                in: .backgroundTab))
     }
 
     func testReadingOrderAndWrappedAnnotationsCoalesceButDistantOccurrencesStayDistinct() {
         let target = HighlightsLinkTarget.web(URL(string: "https://example.com/article")!)
         let layout = HighlightsLinkHintsGeometry.layout(
             annotations: [
-                annotation("wrapped-2", target: target, rect: CGRect(x: 35, y: 37, width: 40, height: 10)),
-                annotation("later", target: target, rect: CGRect(x: 100, y: 90, width: 30, height: 10)),
-                annotation("wrapped-1", target: target, rect: CGRect(x: 20, y: 20, width: 60, height: 10)),
+                annotation(
+                    "wrapped-2", target: target, rect: CGRect(x: 35, y: 37, width: 40, height: 10)),
+                annotation(
+                    "later", target: target, rect: CGRect(x: 100, y: 90, width: 30, height: 10)),
+                annotation(
+                    "wrapped-1", target: target, rect: CGRect(x: 20, y: 20, width: 60, height: 10)),
             ],
             viewport: viewport
         )
@@ -156,8 +178,12 @@ final class HighlightsLinkHintsTests: XCTestCase {
         let target = HighlightsLinkTarget.web(URL(string: "https://example.com")!)
         let layout = HighlightsLinkHintsGeometry.layout(
             annotations: [
-                annotation("page-1", page: 1, target: target, rect: CGRect(x: 20, y: 20, width: 30, height: 10)),
-                annotation("page-0", page: 0, target: target, rect: CGRect(x: 20, y: 20, width: 30, height: 10)),
+                annotation(
+                    "page-1", page: 1, target: target,
+                    rect: CGRect(x: 20, y: 20, width: 30, height: 10)),
+                annotation(
+                    "page-0", page: 0, target: target,
+                    rect: CGRect(x: 20, y: 20, width: 30, height: 10)),
             ],
             viewport: viewport
         )
@@ -172,10 +198,13 @@ final class HighlightsLinkHintsTests: XCTestCase {
             annotation(
                 "link-\(index)",
                 target: index.isMultiple(of: 2) ? web : local,
-                rect: CGRect(x: 10 + CGFloat(index % 20) * 30, y: 10 + CGFloat(index / 20) * 30, width: 8, height: 8)
+                rect: CGRect(
+                    x: 10 + CGFloat(index % 20) * 30, y: 10 + CGFloat(index / 20) * 30, width: 8,
+                    height: 8)
             )
         }
-        let foreground = HighlightsLinkHintsGeometry.layout(annotations: annotations, viewport: CGRect(x: 0, y: 0, width: 1000, height: 1000))
+        let foreground = HighlightsLinkHintsGeometry.layout(
+            annotations: annotations, viewport: CGRect(x: 0, y: 0, width: 1000, height: 1000))
         XCTAssertEqual(foreground.totalEligible, 200)
         XCTAssertEqual(foreground.hints.count, 196)
         XCTAssertEqual(foreground.overflowCount, 4)
@@ -192,7 +221,9 @@ final class HighlightsLinkHintsTests: XCTestCase {
         let target = HighlightsLinkTarget.web(URL(string: "https://example.com")!)
         let layout = HighlightsLinkHintsGeometry.layout(
             annotations: [60, 69, 73].enumerated().map { index, x in
-                annotation("dense-\(index)", target: target, rect: CGRect(x: CGFloat(x), y: 80, width: 18, height: 10))
+                annotation(
+                    "dense-\(index)", target: target,
+                    rect: CGRect(x: CGFloat(x), y: 80, width: 18, height: 10))
             },
             viewport: viewport
         )
@@ -205,14 +236,17 @@ final class HighlightsLinkHintsTests: XCTestCase {
             }
         }
         XCTAssertTrue(layout.hints.dropFirst().contains(where: \.needsLeaderTick))
-        XCTAssertTrue(layout.hints.allSatisfy { viewport.insetBy(dx: 4, dy: 4).contains($0.badgeFrame) })
+        XCTAssertTrue(
+            layout.hints.allSatisfy { viewport.insetBy(dx: 4, dy: 4).contains($0.badgeFrame) })
     }
 
     func testSessionKeepsCapturedCodesAcrossPrefixAndHandlesBackspaceAndNoMatch() {
         let target = HighlightsLinkTarget.web(URL(string: "https://example.com")!)
         var session = HighlightsLinkHintsSession(
             allVisibleTargets: (0..<15).map { index in
-                annotation("link-\(index)", target: target, rect: CGRect(x: CGFloat(index) * 32, y: 50, width: 12, height: 10))
+                annotation(
+                    "link-\(index)", target: target,
+                    rect: CGRect(x: CGFloat(index) * 32, y: 50, width: 12, height: 10))
             },
             viewport: CGRect(x: 0, y: 0, width: 640, height: 480)
         )
@@ -236,15 +270,20 @@ final class HighlightsLinkHintsTests: XCTestCase {
 
     func testSessionTabRefiltersSnapshotAndResetsPrefix() {
         let web = HighlightsLinkTarget.web(URL(string: "https://example.com")!)
-        let app = HighlightsLinkTarget.externalApp(URL(string: "mailto:reader@example.com")!)
+        let apps = (0..<14).map { index in
+            annotation(
+                "app-\(index)",
+                target: .externalApp(URL(string: "mailto:reader\(index)@example.com")!),
+                rect: CGRect(x: CGFloat(index) * 32, y: 30, width: 12, height: 10)
+            )
+        }
         var session = HighlightsLinkHintsSession(
-            allVisibleTargets: [
-                annotation("web", target: web, rect: CGRect(x: 20, y: 30, width: 20, height: 10)),
-                annotation("app", target: app, rect: CGRect(x: 80, y: 30, width: 20, height: 10)),
+            allVisibleTargets: apps + [
+                annotation("web", target: web, rect: CGRect(x: 448, y: 30, width: 12, height: 10))
             ],
             viewport: viewport
         )
-        XCTAssertEqual(session.handle(.hintCharacter("A")), .prefixMatched)
+        XCTAssertEqual(session.handle(.hintCharacter("S")), .prefixMatched)
         XCTAssertEqual(session.handle(.tab), .modeChanged)
         XCTAssertEqual(session.mode, .backgroundTab)
         XCTAssertEqual(session.prefix, "")
@@ -258,7 +297,9 @@ final class HighlightsLinkHintsTests: XCTestCase {
     func testSingleTargetWaitsForConfirmationAndDismissAliasesMatch() {
         let target = HighlightsLinkTarget.internalGoTo(pageIndex: 2, normalizedY: nil)
         var session = HighlightsLinkHintsSession(
-            allVisibleTargets: [annotation("one", target: target, rect: CGRect(x: 30, y: 40, width: 20, height: 10))],
+            allVisibleTargets: [
+                annotation("one", target: target, rect: CGRect(x: 30, y: 40, width: 20, height: 10))
+            ],
             viewport: viewport
         )
         XCTAssertEqual(session.prefix, "")
@@ -273,13 +314,19 @@ final class HighlightsLinkHintsTests: XCTestCase {
     func testBackgroundModeEmptyCopyExplainsAvailableInternalTargets() {
         let internalTarget = HighlightsLinkTarget.internalGoTo(pageIndex: 0, normalizedY: nil)
         let session = HighlightsLinkHintsSession(
-            allVisibleTargets: [annotation("internal", target: internalTarget, rect: CGRect(x: 30, y: 40, width: 20, height: 10))],
+            allVisibleTargets: [
+                annotation(
+                    "internal", target: internalTarget,
+                    rect: CGRect(x: 30, y: 40, width: 20, height: 10))
+            ],
             viewport: viewport,
             mode: .backgroundTab
         )
-        XCTAssertEqual(session.modeCapsuleCopy, "No web links visible · press f for 1 internal links")
+        XCTAssertEqual(
+            session.modeCapsuleCopy, "No web links visible · press f for 1 internal links")
 
-        let empty = HighlightsLinkHintsSession(allVisibleTargets: [], viewport: viewport, mode: .backgroundTab)
+        let empty = HighlightsLinkHintsSession(
+            allVisibleTargets: [], viewport: viewport, mode: .backgroundTab)
         XCTAssertEqual(empty.modeCapsuleCopy, "No links visible")
     }
 
@@ -296,7 +343,9 @@ final class HighlightsLinkHintsTests: XCTestCase {
         XCTAssertEqual(second.title, "Opened in background · 2")
         XCTAssertNil(second.detail)
 
-        let third = tracker.record(url: url, linkText: String(repeating: "x", count: 81), now: start.addingTimeInterval(25.01))
+        let third = tracker.record(
+            url: url, linkText: String(repeating: "x", count: 81),
+            now: start.addingTimeInterval(25.01))
         XCTAssertEqual(third.burstCount, 1)
         XCTAssertNil(third.detail)
     }
@@ -304,9 +353,11 @@ final class HighlightsLinkHintsTests: XCTestCase {
     func testCleanDestinationAndPreviewRemoveQueryAndCredentials() {
         let url = URL(string: "https://user:pass@example.com/a/b?token=secret#fragment")!
         XCTAssertEqual(HighlightsLinkHintsDisplay.cleanWebDestination(url), "example.com/a/b")
-        XCTAssertEqual(HighlightsLinkHintsDisplay.destinationPreview(for: .web(url)), "example.com/a/b")
         XCTAssertEqual(
-            HighlightsLinkHintsDisplay.destinationPreview(for: .remotePDF(filePath: "/tmp/source.pdf", pageIndex: 4)),
+            HighlightsLinkHintsDisplay.destinationPreview(for: .web(url)), "example.com/a/b")
+        XCTAssertEqual(
+            HighlightsLinkHintsDisplay.destinationPreview(
+                for: .remotePDF(filePath: "/tmp/source.pdf", pageIndex: 4)),
             "source.pdf · Page 5"
         )
     }

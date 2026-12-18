@@ -1,6 +1,7 @@
 import Foundation
+
 #if canImport(CoreGraphics)
-import CoreGraphics
+    import CoreGraphics
 #endif
 
 /// The two link-hint modes. `f` opens every supported target and `F` only
@@ -125,7 +126,9 @@ public struct HighlightsLinkHintsLayout: Equatable, Sendable {
 /// Portable geometry and layout for Highlights link hints. Rectangles use
 /// Quartz screen coordinates, whose origin is at the top left.
 public enum HighlightsLinkHintsGeometry {
-    public static let alphabet = ["S", "A", "D", "F", "J", "K", "L", "E", "W", "C", "M", "P", "G", "H"]
+    public static let alphabet = [
+        "S", "A", "D", "F", "J", "K", "L", "E", "W", "C", "M", "P", "G", "H",
+    ]
     public static let maximumVisibleTargets = 196
     public static let badgeHeight: CGFloat = 17.5
     public static let singleLetterBadgeWidth: CGFloat = 18
@@ -165,7 +168,7 @@ public enum HighlightsLinkHintsGeometry {
         let page = pageFrame.standardized
         let visible = viewport.standardized
         guard isUsable(crop), isUsable(bounds), isUsable(page), isUsable(visible),
-              crop.width > 0, crop.height > 0, page.width > 0, page.height > 0
+            crop.width > 0, crop.height > 0, page.width > 0, page.height > 0
         else {
             return nil
         }
@@ -191,7 +194,7 @@ public enum HighlightsLinkHintsGeometry {
             )
         }
         guard let minX = corners.map(\.x).min(), let maxX = corners.map(\.x).max(),
-              let minY = corners.map(\.y).min(), let maxY = corners.map(\.y).max()
+            let minY = corners.map(\.y).min(), let maxY = corners.map(\.y).max()
         else {
             return nil
         }
@@ -206,7 +209,9 @@ public enum HighlightsLinkHintsGeometry {
     }
 
     /// Converts a Quartz global frame into AppKit's bottom-left screen space.
-    public static func appKitFrame(fromQuartz quartzRect: CGRect, primaryScreenHeight: CGFloat) -> CGRect {
+    public static func appKitFrame(fromQuartz quartzRect: CGRect, primaryScreenHeight: CGFloat)
+        -> CGRect
+    {
         let rect = quartzRect.standardized
         guard isUsable(rect), primaryScreenHeight.isFinite else { return .zero }
         return CGRect(
@@ -229,14 +234,15 @@ public enum HighlightsLinkHintsGeometry {
             return HighlightsLinkHintsLayout(hints: [], totalEligible: 0, overflowCount: 0)
         }
 
-        let clippedAnnotations = annotations.compactMap { annotation -> HighlightsLinkHintAnnotation? in
+        let clippedAnnotations = annotations.compactMap {
+            annotation -> HighlightsLinkHintAnnotation? in
             guard annotation.pageIndex >= 0, annotation.target.isEligible(in: mode),
-                  let rect = clipped(
+                let rect = clipped(
                     annotation.rect.standardized,
                     to: visible,
                     minimumWidth: 6,
                     minimumHeight: 5
-                  )
+                )
             else {
                 return nil
             }
@@ -268,12 +274,13 @@ public enum HighlightsLinkHintsGeometry {
                 size: size,
                 viewport: visible
             )
-            let chosen = collisionFreeOrigin(
-                desired: desired,
-                size: size,
-                viewport: visible,
-                placed: placed
-            ) ?? desired
+            let chosen =
+                collisionFreeOrigin(
+                    desired: desired,
+                    size: size,
+                    viewport: visible,
+                    placed: placed
+                ) ?? desired
             let badge = CGRect(origin: chosen, size: size)
             let moved = hypot(chosen.x - desired.x, chosen.y - desired.y) > 5
             placed.append(badge)
@@ -291,7 +298,8 @@ public enum HighlightsLinkHintsGeometry {
                 )
             )
         }
-        return HighlightsLinkHintsLayout(hints: hints, totalEligible: total, overflowCount: overflow)
+        return HighlightsLinkHintsLayout(
+            hints: hints, totalEligible: total, overflowCount: overflow)
     }
 
     private struct Group {
@@ -306,7 +314,7 @@ public enum HighlightsLinkHintsGeometry {
         var groups: [Group] = []
         for annotation in annotations {
             if let lastIndex = groups.indices.last,
-               canMerge(annotation, into: groups[lastIndex])
+                canMerge(annotation, into: groups[lastIndex])
             {
                 groups[lastIndex].rects.append(annotation.rect)
                 continue
@@ -324,9 +332,11 @@ public enum HighlightsLinkHintsGeometry {
         return groups
     }
 
-    private static func canMerge(_ annotation: HighlightsLinkHintAnnotation, into group: Group) -> Bool {
+    private static func canMerge(_ annotation: HighlightsLinkHintAnnotation, into group: Group)
+        -> Bool
+    {
         guard annotation.pageIndex == group.pageIndex, annotation.target == group.target,
-              let previous = group.rects.last
+            let previous = group.rects.last
         else {
             return false
         }
@@ -419,7 +429,7 @@ public enum HighlightsLinkHintsGeometry {
         guard isUsable(rect), rect.width > 0, rect.height > 0 else { return nil }
         let intersection = rect.intersection(viewport)
         guard !intersection.isNull,
-              intersection.width >= minimumWidth, intersection.height >= minimumHeight
+            intersection.width >= minimumWidth, intersection.height >= minimumHeight
         else {
             return nil
         }
@@ -522,7 +532,9 @@ public struct HighlightsLinkHintsSession: Equatable, Sendable {
     }
 
     @discardableResult
-    public mutating func handle(_ action: HighlightsLinkHintsSessionAction) -> HighlightsLinkHintsSessionResult {
+    public mutating func handle(_ action: HighlightsLinkHintsSessionAction)
+        -> HighlightsLinkHintsSessionResult
+    {
         switch action {
         case .escape, .q, .controlBracket:
             return .dismiss
@@ -544,8 +556,8 @@ public struct HighlightsLinkHintsSession: Equatable, Sendable {
         case .hintCharacter(let character):
             let normalized = String(character).uppercased()
             guard normalized.count == 1,
-                  let letter = normalized.first,
-                  HighlightsLinkHintsGeometry.alphabet.contains(String(letter))
+                let letter = normalized.first,
+                HighlightsLinkHintsGeometry.alphabet.contains(String(letter))
             else {
                 return noMatch()
             }
@@ -649,11 +661,12 @@ public enum HighlightsLinkHintsDisplay {
 
     public static func cleanLinkText(_ text: String?) -> String? {
         guard let text else { return nil }
-        let cleaned = text
+        let cleaned =
+            text
             .split(whereSeparator: \.isWhitespace)
             .joined(separator: " ")
         guard !cleaned.isEmpty, cleaned.count <= 80,
-              !cleaned.unicodeScalars.contains(where: isControlScalar)
+            !cleaned.unicodeScalars.contains(where: isControlScalar)
         else {
             return nil
         }
@@ -677,23 +690,23 @@ public enum HighlightsLinkHintsDisplay {
 private enum HighlightsLinkHintsURL {
     static func validated(_ raw: String) -> URL? {
         guard !raw.isEmpty,
-              raw == raw.trimmingCharacters(in: .whitespacesAndNewlines),
-              !raw.unicodeScalars.contains(where: isControlScalar),
-              !raw.contains(where: \.isWhitespace),
-              let components = URLComponents(string: raw),
-              let scheme = components.scheme?.lowercased(),
-              ["http", "https", "obsidian", "mailto", "tel", "highlights"].contains(scheme),
-              components.user == nil, components.password == nil,
-              let url = components.url
+            raw == raw.trimmingCharacters(in: .whitespacesAndNewlines),
+            !raw.unicodeScalars.contains(where: isControlScalar),
+            !raw.contains(where: \.isWhitespace),
+            let components = URLComponents(string: raw),
+            let scheme = components.scheme?.lowercased(),
+            ["http", "https", "obsidian", "mailto", "tel", "highlights"].contains(scheme),
+            components.user == nil, components.password == nil,
+            let url = components.url
         else {
             return nil
         }
 
         if scheme == "http" || scheme == "https" {
             guard let host = components.host, !host.isEmpty,
-                  host == host.trimmingCharacters(in: .whitespacesAndNewlines),
-                  !host.contains(where: { "/?#@%".contains($0) }),
-                  !host.unicodeScalars.contains(where: isControlScalar)
+                host == host.trimmingCharacters(in: .whitespacesAndNewlines),
+                !host.contains(where: { "/?#@%".contains($0) }),
+                !host.unicodeScalars.contains(where: isControlScalar)
             else {
                 return nil
             }
