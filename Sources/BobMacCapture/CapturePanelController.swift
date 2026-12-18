@@ -373,7 +373,7 @@ private final class CapturePanelWindow: NSPanel {
 @MainActor
 final class CapturePanelController: NSObject, NSWindowDelegate {
     private let model: CapturePanelModel
-    private let eventNotes: GcalNotePanelModel
+    let eventNotes: GcalNotePanelModel
     let meetingNotes: MeetingNotesPanelModel
     private let keyRouter = CaptureKeyCommandRouter()
     private var panel: NSPanel?
@@ -524,6 +524,52 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 model: self.model
             )
         }
+        model.applySnippetPickerInsert = { [weak self] edit in
+            guard let self,
+                let textView = Self.draftEditorTextView(
+                    panel: self.panel,
+                    cachedEditor: self.cachedEditor.textView,
+                    expectedText: self.model.plainDraft
+                ),
+                !textView.hasMarkedText()
+            else {
+                return false
+            }
+            let nsLength = (textView.string as NSString).length
+            guard edit.replacementRange.location >= 0,
+                NSMaxRange(edit.replacementRange) <= nsLength
+            else {
+                return false
+            }
+            _ = self.panel?.makeFirstResponder(textView)
+            textView.breakUndoCoalescing()
+            textView.insertText(edit.replacementText, replacementRange: edit.replacementRange)
+            textView.setSelectedRange(edit.resultingSelection)
+            textView.scrollRangeToVisible(edit.resultingSelection)
+            textView.breakUndoCoalescing()
+            self.verticalMovementGoal = nil
+            self.model.adoptEditorPlainTextIfChanged(textView.string)
+            return true
+        }
+        model.restoreSnippetPickerEditorFocus = { [weak self] savedAnchor in
+            guard let self,
+                let textView = Self.draftEditorTextView(
+                    panel: self.panel,
+                    cachedEditor: self.cachedEditor.textView,
+                    expectedText: self.model.plainDraft
+                )
+            else {
+                return false
+            }
+            _ = self.panel?.makeFirstResponder(textView)
+            let nsLength = (textView.string as NSString).length
+            let start = min(max(savedAnchor.location, 0), nsLength)
+            let length = min(max(savedAnchor.length, 0), nsLength - start)
+            let clamped = NSRange(location: start, length: length)
+            textView.setSelectedRange(clamped)
+            textView.scrollRangeToVisible(clamped)
+            return true
+        }
         model.meaningChangingRewriteHoldDidStart = { [weak self] generation in
             self?.beginTypeAheadHold(generation: generation) ?? false
         }
@@ -551,6 +597,41 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
 
     func prewarm() {
         _ = makePanelIfNeeded()
+    }
+
+    func openSnippetPicker() {
+        guard !model.isSubmitting,
+            !model.editorInputLocked,
+            !model.inlinePromptVisible,
+            !model.pickerVisible,
+            !model.gapNoteCardVisible,
+            !eventNotes.isPresented,
+            !meetingNotes.isPresented
+        else {
+            return
+        }
+        if model.isSnippetPickerPresented {
+            model.requestFocus(.snippetPickerFilter)
+            return
+        }
+        let responderEditor = Self.editableTextView(panel?.firstResponder).flatMap {
+            !$0.isFieldEditor && $0.identifier?.rawValue != gcalNoteEditorAccessibilityIdentifier
+                ? $0 : nil
+        }
+        let editor = responderEditor
+            ?? Self.draftEditorTextView(
+                panel: panel,
+                cachedEditor: cachedEditor.textView,
+                expectedText: model.plainDraft
+            )
+        if let editor, editor.hasMarkedText() {
+            editor.unmarkText()
+            model.adoptEditorPlainTextIfChanged(editor.string)
+        } else if let editor, editor.string != model.plainDraft {
+            model.adoptEditorPlainTextIfChanged(editor.string)
+        }
+        let anchor = editor?.selectedRange()
+        model.openSnippetPicker(anchorSelection: anchor)
     }
 
     /// Whether the capture panel is currently visible. The panel
@@ -1747,6 +1828,30 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         return false
     }
 
+    static func draftEditorTextView(
+        panel: NSPanel?,
+        cachedEditor: NSTextView?,
+        expectedText: String
+    ) -> NSTextView? {
+        if let cached = cachedEditor,
+            cached.window === panel,
+            cached.isEditable,
+            !cached.isFieldEditor
+        {
+            return cached
+        }
+        if let direct = panel?.contentView as? NSTextView,
+            direct.isEditable,
+            !direct.isFieldEditor
+        {
+            return direct
+        }
+        if let found = findDraftEditor(matching: expectedText, in: panel?.contentView) {
+            return found
+        }
+        return findFirstDraftEditor(in: panel?.contentView)
+    }
+
     /// Depth-first search for an editable text view showing `expected`.
     private static func findDraftEditor(matching expected: String, in view: NSView?) -> NSTextView? {
         guard let view else {
@@ -1755,6 +1860,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         if let textView = view as? NSTextView,
            textView.identifier?.rawValue != gcalNoteEditorAccessibilityIdentifier,
            textView.isEditable,
+           !textView.isFieldEditor,
            !textView.hasMarkedText(),
            textView.string == expected
         {
@@ -1762,6 +1868,25 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         }
         for subview in view.subviews {
             if let found = findDraftEditor(matching: expected, in: subview) {
+                return found
+            }
+        }
+        return nil
+    }
+
+    private static func findFirstDraftEditor(in view: NSView?) -> NSTextView? {
+        guard let view else {
+            return nil
+        }
+        if let textView = view as? NSTextView,
+            textView.identifier?.rawValue != gcalNoteEditorAccessibilityIdentifier,
+            textView.isEditable,
+            !textView.isFieldEditor
+        {
+            return textView
+        }
+        for subview in view.subviews {
+            if let found = findFirstDraftEditor(in: subview) {
                 return found
             }
         }
@@ -2588,6 +2713,21 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 verticalMovementGoal = nil
             }
             return consumed
+        case .openSnippetPicker:
+            openSnippetPicker()
+            return true
+        case .dismissSnippetPicker:
+            model.dismissSnippetPicker()
+            return true
+        case .nextSnippetPickerRow:
+            model.selectNextSnippetPickerRow()
+            return true
+        case .previousSnippetPickerRow:
+            model.selectPreviousSnippetPickerRow()
+            return true
+        case .acceptSnippetPickerRow:
+            model.acceptSnippetPickerRow()
+            return true
         case .deleteToBeginningOfLineOrPreviousLine:
             return Self.deleteToBeginningOfLineInEditableTextView(
                 firstResponder: panel?.firstResponder,
@@ -3266,6 +3406,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             || model.pickerVisible
             || model.isStashPickerPresented
             || model.isTemplateShelfPresented
+            || model.isSnippetPickerPresented
             || model.editorInputLocked
     }
 
@@ -3935,6 +4076,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 stashEntryCount: model.stashCount,
                 templateShelfVisible: model.isTemplateShelfPresented,
                 templateEntryCount: model.templateShelfCount,
+                snippetPickerVisible: model.isSnippetPickerPresented,
                 taskIDPromptVisible: model.taskIDPromptVisible,
                 taskIDPromptIsTaskLink: model.taskIDPromptIsTaskLink,
                 taskIDPromptIsDependency: model.taskIDPromptIsDependency,
@@ -4659,6 +4801,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 || model.pomodoroNamePromptVisible
                 || model.isStashPickerPresented
                 || model.isTemplateShelfPresented
+                || model.isSnippetPickerPresented
                 || model.editorInputLocked
         )
     }
@@ -4947,6 +5090,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 || model.pomodoroNamePromptVisible
                 || model.isStashPickerPresented
                 || model.isTemplateShelfPresented
+                || model.isSnippetPickerPresented
                 || model.editorInputLocked
         )
     }
@@ -4962,6 +5106,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             || model.pomodoroNamePromptVisible
             || model.isStashPickerPresented
             || model.isTemplateShelfPresented
+            || model.isSnippetPickerPresented
             || model.editorInputLocked
         guard !modalFieldActive,
               !event.isARepeat,
@@ -5005,6 +5150,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
               !model.inlinePromptVisible,
               !model.isStashPickerPresented,
               !model.isTemplateShelfPresented,
+              !model.isSnippetPickerPresented,
               let textView = Self.editableTextView(panel?.firstResponder),
               isDraftEditorResponder(textView),
               !textView.hasMarkedText()
@@ -5196,6 +5342,19 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         {
             field.requestFirstResponder()
             CaptureSignpost.event("ref-parent-filter-focus-repaired")
+            return
+        }
+        if model.isSnippetPickerPresented,
+            model.focusRequest.target == .snippetPickerFilter,
+            let field = Self.findPickerFilterField(
+                in: panel.contentView,
+                identifier: snippetPickerFilterFieldAccessibilityIdentifier,
+                firstResponder: panel.firstResponder
+            ),
+            !field.holdsFirstResponder
+        {
+            field.requestFirstResponder()
+            CaptureSignpost.event("snippet-picker-filter-focus-repaired")
         }
     }
 

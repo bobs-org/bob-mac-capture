@@ -670,6 +670,7 @@ enum CapturePanelFocusTarget: Hashable {
     case inboxRouteRows
     case refParentFilter
     case refParentRows
+    case snippetPickerFilter
 }
 
 struct CapturePanelFocusRequest: Equatable {
@@ -924,6 +925,14 @@ final class CapturePanelModel: ObservableObject {
     @Published private(set) var snippetCatalogSnapshot = SnipstopCatalogSnapshot.fallback
     @Published private(set) var snippetFieldIndicator: CaptureSnippetFieldIndicator?
     @Published private(set) var snippetFieldAnnouncementTick: UInt64 = 0
+    @Published var isSnippetPickerPresented = false {
+        didSet { completionVisibilityDidChange() }
+    }
+    @Published var snippetPickerQuery = ""
+    @Published private(set) var snippetPickerRows: [CaptureSnippetPickerRankedRow] = []
+    @Published var selectedSnippetPickerIndex = 0
+    @Published private(set) var snippetPickerRowBudget = 1
+    private(set) var snippetPickerAnchorSelection: NSRange?
     private(set) var snippetSession = CaptureSnippetSession.empty()
     private var snippetObservedDraft = ""
     private var isApplyingSnippetEdit = false
@@ -1405,7 +1414,8 @@ final class CapturePanelModel: ObservableObject {
     /// One-shot probe for a second `=`/`~`/`.` typed before Bob answers the
     /// first key. Re-asks Bob about `firstDraft`; see `CaptureEqualsProbe`.
     var equalsProbe: CaptureEqualsProbe?
-    static let editorLeaderStatusHint = "⌃G · U toggle line case · esc cancel"
+    static let editorLeaderStatusHint =
+        "⌃G · U toggle line case · S insert snippet · esc cancel"
     /// Visible-frame height of the screen hosting the panel. `nil` until the controller
     /// observes a screen; the editor height budget then falls back to
     /// `CapturePanelLayout.panelMaximumContentHeight`.
@@ -1553,6 +1563,11 @@ final class CapturePanelModel: ObservableObject {
     /// focused `NSTextView` so Undo stays native. Nil in tests that do
     /// not wire a text view; those apply `setPlainDraft` as a fallback.
     var applyTemplateInsert: ((CaptureTemplateInsertEdit) -> Bool)?
+    /// Narrow controller bridges for the `Ctrl-G S` / `Edit -> Insert Snippet…`
+    /// card: insert into the draft `NSTextView` with `breakUndoCoalescing()`
+    /// and restore focus + saved `NSRange` anchor on `Escape` / `Ctrl-[`.
+    var applySnippetPickerInsert: ((CaptureSnippetEdit) -> Bool)?
+    var restoreSnippetPickerEditorFocus: ((NSRange) -> Bool)?
     let canceledDraftStash: CanceledDraftStash
     let savedTemplateShelf: SavedTemplateShelf
 
@@ -2034,7 +2049,7 @@ final class CapturePanelModel: ObservableObject {
             && !pomodoroNamePromptVisible && !relationLabelPromptVisible && !pullInChoiceVisible
             && !inboxRouteChoiceVisible
             && !refParentPickerVisible
-            && !isStashPickerPresented && !isTemplateShelfPresented
+            && !isStashPickerPresented && !isTemplateShelfPresented && !isSnippetPickerPresented
     }
 
     /// Clears only the pending mark while keeping the held rows, for a
@@ -2214,7 +2229,8 @@ final class CapturePanelModel: ObservableObject {
     }
 
     private var auxiliaryOwnedByOther: Bool {
-        isStashPickerPresented || isTemplateShelfPresented || inlinePromptVisible || pickerVisible
+        isStashPickerPresented || isTemplateShelfPresented || isSnippetPickerPresented
+            || inlinePromptVisible || pickerVisible
             || pickerChipVisible || completionVisible
             || destinationSummary != nil || errorMessage != nil
             || taskIDPromptVisible || pomodoroNamePromptVisible
@@ -2621,7 +2637,7 @@ final class CapturePanelModel: ObservableObject {
         self.snippetCatalogSnapshot = snipstopCatalogStore?.snapshot ?? .fallback
         self.snippetObservedDraft = editor.plainDraft
         snippetCatalogCancellable = snipstopCatalogStore?.$snapshot.sink { [weak self] snapshot in
-            self?.snippetCatalogSnapshot = snapshot
+            self?.updateSnippetCatalogSnapshot(snapshot)
         }
         previewPresentation.stateDidChange = { [weak self] state in
             self?.previewStateDidChange(state)
@@ -2753,6 +2769,250 @@ final class CapturePanelModel: ObservableObject {
         guard indicator != snippetFieldIndicator else { return }
         snippetFieldIndicator = indicator
         snippetFieldAnnouncementTick &+= 1
+    }
+
+    private func updateSnippetCatalogSnapshot(_ snapshot: SnipstopCatalogSnapshot) {
+        snippetCatalogSnapshot = snapshot
+        guard isSnippetPickerPresented else {
+            return
+        }
+        snippetPickerRows = CaptureSnippetPickerRanker.rank(
+            entries: snapshot.entries,
+            query: snippetPickerQuery
+        )
+        selectedSnippetPickerIndex = CapturePickerHelpers.clampedSelectionIndex(
+            selectedSnippetPickerIndex,
+            entryCount: snippetPickerRows.count
+        )
+    }
+
+    var canOpenSnippetPicker: Bool {
+        !isSubmitting
+            && !editorInputLocked
+            && !inlinePromptVisible
+            && !pickerVisible
+            && !gapNoteCardVisible
+            && !isSnippetPickerPresented
+    }
+
+    var selectedSnippetPickerRow: CaptureSnippetPickerRankedRow? {
+        guard snippetPickerRows.indices.contains(selectedSnippetPickerIndex) else {
+            return nil
+        }
+        return snippetPickerRows[selectedSnippetPickerIndex]
+    }
+
+    var selectedSnippetPickerCanonicalID: String? {
+        selectedSnippetPickerRow?.entry.canonical
+    }
+
+    func openSnippetPicker(anchorSelection: NSRange? = nil) {
+        if isSnippetPickerPresented {
+            requestFocus(.snippetPickerFilter)
+            return
+        }
+        guard canOpenSnippetPicker else {
+            return
+        }
+
+        dismissCompletion()
+        dismissStashPicker()
+        dismissTemplateShelf()
+        clearEditorLeader()
+
+        let draft = plainDraft
+        let resolvedAnchor = clampedUTF16Selection(
+            anchorSelection ?? currentEditorUTF16Selection(in: draft),
+            in: draft
+        )
+        snippetPickerAnchorSelection = resolvedAnchor
+        snippetPickerQuery = ""
+        let initialRows = CaptureSnippetPickerRanker.rank(
+            entries: snippetCatalogSnapshot.entries,
+            query: ""
+        )
+        snippetPickerRows = initialRows
+        snippetPickerRowBudget = max(initialRows.count, 1)
+        selectedSnippetPickerIndex = 0
+        isSnippetPickerPresented = true
+        requestFocus(.snippetPickerFilter)
+    }
+
+    func updateSnippetPickerQuery(_ query: String) {
+        guard isSnippetPickerPresented, snippetPickerQuery != query else {
+            return
+        }
+        snippetPickerQuery = query
+        snippetPickerRows = CaptureSnippetPickerRanker.rank(
+            entries: snippetCatalogSnapshot.entries,
+            query: query
+        )
+        selectedSnippetPickerIndex = 0
+    }
+
+    func selectNextSnippetPickerRow() {
+        guard isSnippetPickerPresented, !snippetPickerRows.isEmpty else {
+            return
+        }
+        selectedSnippetPickerIndex = CapturePickerHelpers.nextSelectionIndex(
+            after: selectedSnippetPickerIndex,
+            entryCount: snippetPickerRows.count
+        )
+    }
+
+    func selectPreviousSnippetPickerRow() {
+        guard isSnippetPickerPresented, !snippetPickerRows.isEmpty else {
+            return
+        }
+        selectedSnippetPickerIndex = CapturePickerHelpers.previousSelectionIndex(
+            before: selectedSnippetPickerIndex,
+            entryCount: snippetPickerRows.count
+        )
+    }
+
+    func acceptSnippetPickerRow() {
+        guard isSnippetPickerPresented, let row = selectedSnippetPickerRow else {
+            return
+        }
+        acceptSnippetPickerEntry(row.displayEntry(for: snippetPickerQuery))
+    }
+
+    func acceptSnippetPickerRow(canonical: String) {
+        guard isSnippetPickerPresented,
+            let index = snippetPickerRows.firstIndex(where: { $0.entry.canonical == canonical })
+        else {
+            return
+        }
+        selectedSnippetPickerIndex = index
+        let row = snippetPickerRows[index]
+        acceptSnippetPickerEntry(row.displayEntry(for: snippetPickerQuery))
+    }
+
+    func dismissSnippetPicker() {
+        guard isSnippetPickerPresented
+            || !snippetPickerQuery.isEmpty
+            || selectedSnippetPickerIndex != 0
+            || snippetPickerAnchorSelection != nil
+        else {
+            return
+        }
+        let savedAnchor = snippetPickerAnchorSelection.map {
+            clampedUTF16Selection($0, in: plainDraft)
+        }
+        isSnippetPickerPresented = false
+        snippetPickerQuery = ""
+        snippetPickerRows = []
+        selectedSnippetPickerIndex = 0
+        snippetPickerAnchorSelection = nil
+        if let savedAnchor {
+            _ = restoreSnippetPickerEditorFocus?(savedAnchor)
+            restoreSelection(
+                utf16Range: savedAnchor,
+                in: plainDraft,
+                suppressEditorCallbacks: true
+            )
+        }
+        requestFocus(.editor)
+    }
+
+    private func acceptSnippetPickerEntry(_ entry: SnipstopExportEntry) {
+        let previousDraft = plainDraft
+        let anchor = clampedUTF16Selection(
+            snippetPickerAnchorSelection ?? currentEditorUTF16Selection(in: previousDraft),
+            in: previousDraft
+        )
+        let selection: NSRange
+        if let firstStop = entry.stopsUTF16.first {
+            selection = NSRange(
+                location: anchor.location + firstStop.location,
+                length: firstStop.length
+            )
+        } else {
+            selection = NSRange(
+                location: anchor.location + entry.exitUTF16,
+                length: 0
+            )
+        }
+        let edit = CaptureSnippetEdit(
+            replacementRange: anchor,
+            replacementText: entry.text,
+            resultingSelection: selection,
+            entry: entry,
+            stopsUTF16: entry.stopsUTF16,
+            exitUTF16: entry.exitUTF16
+        )
+
+        suppressedCompletionAcceptanceDraft = nil
+        disarmTypeLeadPeel()
+        clearTypeExpansionState()
+
+        beginProgrammaticSnippetEdit()
+        let appliedInTextView = applySnippetPickerInsert?(edit) ?? false
+        if !appliedInTextView {
+            let expandedDraft = (previousDraft as NSString).replacingCharacters(
+                in: anchor,
+                with: edit.replacementText
+            )
+            adoptEditorPlainTextIfChanged(expandedDraft)
+        }
+        let expandedDraft = plainDraft
+        let clampedSelection = clampedUTF16Selection(edit.resultingSelection, in: expandedDraft)
+        restoreSelection(
+            utf16Range: clampedSelection,
+            in: expandedDraft,
+            suppressEditorCallbacks: true
+        )
+        finishProgrammaticSnippetEdit(
+            edit,
+            previousDraft: previousDraft,
+            expandedDraft: expandedDraft
+        )
+
+        isSnippetPickerPresented = false
+        snippetPickerQuery = ""
+        snippetPickerRows = []
+        selectedSnippetPickerIndex = 0
+        snippetPickerAnchorSelection = nil
+        requestFocus(.editor)
+
+        let caretUTF8 =
+            utf8Offset(in: expandedDraft, utf16Offset: NSMaxRange(clampedSelection))
+            ?? expandedDraft.utf8.count
+        scheduleAnalysis(
+            cursorUTF8Offset: caretUTF8,
+            requestCompletion: false,
+            trigger: .edit
+        )
+    }
+
+    private func currentEditorUTF16Selection(in draft: String) -> NSRange {
+        if let offset = collapsedSelectionUTF8Offset(),
+            let range = utf16Range(in: draft, start: offset, end: offset)
+        {
+            return range
+        }
+        if let range = utf8SelectionRange(of: editorSelection),
+            let nsRange = utf16Range(in: draft, start: range.lowerBound, end: range.upperBound)
+        {
+            return nsRange
+        }
+        return NSRange(location: (draft as NSString).length, length: 0)
+    }
+
+    private func clampedUTF16Selection(_ range: NSRange, in text: String) -> NSRange {
+        let nsText = text as NSString
+        let length = nsText.length
+        var start = min(max(range.location, 0), length)
+        var end = min(max(range.location + max(range.length, 0), start), length)
+        if utf8Offset(in: text, utf16Offset: start) == nil, start > 0 {
+            let composed = nsText.rangeOfComposedCharacterSequence(at: start - 1)
+            start = composed.location
+        }
+        if utf8Offset(in: text, utf16Offset: end) == nil, end > 0 {
+            let composed = nsText.rangeOfComposedCharacterSequence(at: end - 1)
+            end = min(NSMaxRange(composed), length)
+        }
+        return NSRange(location: start, length: max(0, end - start))
     }
 
     private func previewStateDidChange(_ state: CapturePreviewState) {
@@ -2957,6 +3217,7 @@ final class CapturePanelModel: ObservableObject {
     var completionVisible: Bool {
         !isStashPickerPresented
             && !isTemplateShelfPresented
+            && !isSnippetPickerPresented
             && !inlinePromptVisible
             && completionResponse.map { response in
                 !response.candidates.isEmpty || Self.hasVisiblePlaceMenuHint(response)
@@ -3155,6 +3416,7 @@ final class CapturePanelModel: ObservableObject {
         pickerChip != nil
             && !isStashPickerPresented
             && !isTemplateShelfPresented
+            && !isSnippetPickerPresented
             && !inlinePromptVisible
             && !completionVisible
     }
@@ -4189,11 +4451,13 @@ final class CapturePanelModel: ObservableObject {
                 && !isSubmitting
                 && !inlinePromptVisible
                 && !pickerVisible
+                && !isSnippetPickerPresented
         }
         return hasDraft
             && !isSubmitting
             && !inlinePromptVisible
             && !pickerVisible
+            && !isSnippetPickerPresented
             && !isClosePending
             && !mergeInNeedsSource
             && mergeInRefusalPresentation == nil
@@ -6820,7 +7084,7 @@ final class CapturePanelModel: ObservableObject {
             statusText = CaptureGrammarGate.blockedMessage
             return
         }
-        guard !inlinePromptVisible, !isSubmitting, hasDraft else {
+        guard !inlinePromptVisible, !isSnippetPickerPresented, !isSubmitting, hasDraft else {
             return
         }
         if intent.caretGotoOnly {
@@ -6852,7 +7116,7 @@ final class CapturePanelModel: ObservableObject {
         cancelPendingExplicitSubmit()
         cancelPastBoundaryRefresh()
         clearOpenHintReveal()
-        guard !inlinePromptVisible, !isSubmitting, hasDraft else {
+        guard !inlinePromptVisible, !isSnippetPickerPresented, !isSubmitting, hasDraft else {
             return
         }
         if tookSubmitContext != nil,
@@ -10039,6 +10303,7 @@ final class CapturePanelModel: ObservableObject {
         previewPullInSnapshot = nil
         dismissStashPicker()
         dismissTemplateShelf()
+        dismissSnippetPicker()
         clearInlinePrompts()
         agendaExpanded = []
         invalidateTodayPomodoroGoto()
@@ -10061,6 +10326,7 @@ final class CapturePanelModel: ObservableObject {
         copyTextSequence.cancel()
         dismissStashPicker()
         dismissTemplateShelf()
+        dismissSnippetPicker()
         clearInlinePrompts()
         templateOrigin = nil
         setPlainDraft("")
@@ -10150,6 +10416,7 @@ final class CapturePanelModel: ObservableObject {
         }
 
         dismissCompletion()
+        dismissSnippetPicker()
         selectedStashIndex = 0
         isStashPickerPresented = true
         announceStatus("Canceled draft stash opened")
@@ -10281,6 +10548,7 @@ final class CapturePanelModel: ObservableObject {
 
         dismissCompletion()
         dismissStashPicker()
+        dismissSnippetPicker()
         selectedTemplateIndex = 0
         rememberedSelectedTemplateID = entries.first?.id
         armedDeleteTemplateID = nil
@@ -10654,6 +10922,7 @@ final class CapturePanelModel: ObservableObject {
         aliasTipSession = AliasTipSession()
         dismissStashPicker()
         dismissTemplateShelf()
+        dismissSnippetPicker()
         guard !hasDraft else {
             editorTextDidChange()
             requestSimilarTasksNow()
@@ -10694,6 +10963,7 @@ final class CapturePanelModel: ObservableObject {
         previewPullInSnapshot = nil
         dismissStashPicker()
         dismissTemplateShelf()
+        dismissSnippetPicker()
         closePickerForDismissal()
         clearInlinePrompts()
         agendaExpanded = []
@@ -25010,7 +25280,7 @@ final class CapturePanelModel: ObservableObject {
     /// Mirrors a native rewrite into the editor owner when the cached draft
     /// actually changed, without reconstructing characters or publishing
     /// through the coordinator.
-    private func adoptEditorPlainTextIfChanged(_ text: String) {
+    func adoptEditorPlainTextIfChanged(_ text: String) {
         guard editor.plainDraft != text else {
             return
         }
@@ -26519,6 +26789,7 @@ final class CapturePanelModel: ObservableObject {
               !inlinePromptVisible,
               !isStashPickerPresented,
               !isTemplateShelfPresented,
+              !isSnippetPickerPresented,
               !pickerVisible,
               !pickerChipVisible,
               !recordCardActive,
@@ -29810,6 +30081,39 @@ final class CapturePanelModel: ObservableObject {
             programmaticSelectionOffsetToIgnore = cursorUTF8Offset
         }
         editorSelection = AttributedTextSelection(insertionPoint: insertionPoint)
+    }
+
+    private func restoreSelection(
+        utf16Range: NSRange,
+        in text: String,
+        suppressEditorCallbacks: Bool = false
+    ) {
+        let clamped = clampedUTF16Selection(utf16Range, in: text)
+        guard let startUTF8 = utf8Offset(in: text, utf16Offset: clamped.location),
+            let endUTF8 = utf8Offset(in: text, utf16Offset: NSMaxRange(clamped)),
+            let startIndex = attributedStringIndex(in: attributedDraft, utf8Offset: startUTF8)
+        else {
+            return
+        }
+        if clamped.length == 0 {
+            if suppressEditorCallbacks {
+                programmaticSelectionOffsetToIgnore = startUTF8
+            }
+            editorSelection = AttributedTextSelection(insertionPoint: startIndex)
+            return
+        }
+        guard
+            let endIndex = attributedStringIndex(
+                in: attributedDraft,
+                utf8Offset: endUTF8
+            )
+        else {
+            return
+        }
+        if suppressEditorCallbacks {
+            programmaticSelectionOffsetToIgnore = nil
+        }
+        editorSelection = AttributedTextSelection(range: startIndex..<endIndex)
     }
 
     private func applyCompletionWarnings(_ warnings: [String]) {

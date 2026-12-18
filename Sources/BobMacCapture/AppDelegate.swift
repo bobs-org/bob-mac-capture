@@ -33,7 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var statusItem: NSStatusItem?
     var hotKeyRegistry: HotKeyRegistry?
-    private var panelController: CapturePanelController?
+    var panelController: CapturePanelController?
     var panelModel: CapturePanelModel?
     var eventNotePanelModel: GcalNotePanelModel?
     var meetingNotesPanelModel: MeetingNotesPanelModel?
@@ -475,6 +475,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         menu.addItem(
             NSMenuItem(title: "Select All", action: Selector(("selectAll:")), keyEquivalent: "a"))
+        menu.addItem(.separator())
+        menu.addItem(
+            NSMenuItem(
+                title: "Insert Snippet…",
+                action: #selector(AppDelegate.insertSnippet(_:)),
+                keyEquivalent: ""
+            )
+        )
         return menu
     }
 
@@ -1440,6 +1448,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.sendAction(Selector(("paste:")), to: nil, from: sender)
     }
 
+    @objc func insertSnippet(_ sender: Any?) {
+        guard canInsertSnippetFromMenu else {
+            return
+        }
+        if let panelController {
+            panelController.openSnippetPicker()
+        } else {
+            panelModel?.openSnippetPicker()
+        }
+    }
+
+    private var canInsertSnippetFromMenu: Bool {
+        guard let panelModel else {
+            return false
+        }
+        if let panelController {
+            guard panelController.isVisible,
+                !panelController.eventNotes.isPresented,
+                !panelController.meetingNotes.isPresented
+            else {
+                return false
+            }
+        } else {
+            guard panelModel.panelVisible else {
+                return false
+            }
+            if eventNotePanelModel?.isPresented == true
+                || meetingNotesPanelModel?.isPresented == true
+            {
+                return false
+            }
+        }
+        return panelModel.canOpenSnippetPicker
+    }
+
     @objc func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         if menuItem.action == #selector(AppDelegate.openEventNotePanel) {
             let hidden = eventNotePanelModel?.menuItemShouldBeHidden == true
@@ -1450,6 +1493,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let hidden = meetingNotesPanelModel?.menuItemShouldBeHidden == true
             menuItem.isHidden = hidden
             return !hidden
+        }
+        if menuItem.action == #selector(AppDelegate.insertSnippet(_:)) {
+            return canInsertSnippetFromMenu
         }
         guard menuItem.action == #selector(AppDelegate.pastePlainText(_:)) else {
             return true

@@ -832,6 +832,10 @@ struct CapturePanelView: View {
                 measuredAuxiliaryContentHeight = 0
                 reportContentMetrics()
             }
+            .onChange(of: model.isSnippetPickerPresented) { _, _ in
+                measuredAuxiliaryContentHeight = 0
+                reportContentMetrics()
+            }
             .onChange(of: model.pickerShellVisible) { _, _ in
                 measuredAuxiliaryContentHeight = 0
                 reportContentMetrics()
@@ -1060,6 +1064,7 @@ struct CapturePanelView: View {
     private var hasAuxiliaryContent: Bool {
         model.isStashPickerPresented
             || model.isTemplateShelfPresented
+            || model.isSnippetPickerPresented
             || model.inlinePromptVisible
             || model.pickerShellVisible
             || model.recordCardActive
@@ -1164,6 +1169,18 @@ struct CapturePanelView: View {
         } else if model.pickerShellVisible {
             CapturePickerCard(model: model)
                 .layoutPriority(0)
+                .onGeometryChange(for: CGFloat.self) { geometry in
+                    geometry.size.height
+                } action: { height in
+                    updateMeasuredAuxiliaryContentHeight(height)
+                }
+        } else if model.isSnippetPickerPresented {
+            CaptureSnippetPickerView(model: model)
+                .frame(width: 520)
+                .padding(.leading, 14)
+                .layoutPriority(0)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Insert snippet")
                 .onGeometryChange(for: CGFloat.self) { geometry in
                     geometry.size.height
                 } action: { height in
@@ -1694,6 +1711,17 @@ struct CapturePanelView: View {
             )
         }
 
+        if model.isSnippetPickerPresented {
+            let explicit = CaptureSnippetPickerHeightPolicy(
+                entryCount: model.snippetPickerRowBudget,
+                displayScale: displayScale
+            ).auxiliaryHeight
+            return CapturePanelAuxiliaryHeight(
+                idealHeight: max(explicit.idealHeight, measuredAuxiliaryContentHeight),
+                minimumVisibleHeight: explicit.minimumVisibleHeight
+            )
+        }
+
         if model.pickerShellVisible {
             let explicit = CapturePickerHeightPolicy(
                 visibleRowBudget: model.pickerBudgetForShell,
@@ -1790,6 +1818,7 @@ struct CapturePanelView: View {
     private enum AuxiliarySection: Hashable {
         case stash
         case templateShelf
+        case snippetPicker
         case taskIDPrompt
         case pomodoroNamePrompt
         case relationLabelPrompt

@@ -192,6 +192,11 @@ enum CaptureKeyCommand: Equatable {
     case armEditorLeader
     case cancelEditorLeader
     case toggleLineCase
+    case openSnippetPicker
+    case dismissSnippetPicker
+    case nextSnippetPickerRow
+    case previousSnippetPickerRow
+    case acceptSnippetPickerRow
     case rejectEditorLeaderKey
 }
 
@@ -222,6 +227,7 @@ struct CaptureKeyRoutingContext: Equatable {
     var stashEntryCount = 0
     var templateShelfVisible = false
     var templateEntryCount = 0
+    var snippetPickerVisible = false
     var taskIDPromptVisible = false
     var taskIDPromptIsTaskLink = false
     var taskIDPromptIsDependency = false
@@ -640,6 +646,10 @@ struct CaptureKeyCommandRouter {
             return .openMeetingNotes(
                 context.meetingNotesActionIsFocused ? context.focusedMeetingRef : nil
             )
+        }
+
+        if context.snippetPickerVisible {
+            return snippetPickerCommand(for: event, modifiers: modifiers, context: context)
         }
 
         if context.templateShelfVisible {
@@ -1455,6 +1465,7 @@ struct CaptureKeyCommandRouter {
 
     private static let editorLeaderBindings: [String: CaptureKeyCommand] = [
         "u": .toggleLineCase,
+        "s": .openSnippetPicker,
     ]
 
     private func editorLeaderCommand(
@@ -2086,6 +2097,54 @@ struct CaptureKeyCommandRouter {
             return modifiers == .control ? .previousStashEntry : printableModalCommand(for: event, modifiers: modifiers)
         default:
             return printableModalCommand(for: event, modifiers: modifiers)
+        }
+    }
+
+    private func snippetPickerCommand(
+        for event: NSEvent,
+        modifiers: NSEvent.ModifierFlags,
+        context: CaptureKeyRoutingContext
+    ) -> CaptureKeyCommand? {
+        if context.editorHasMarkedText {
+            return nil
+        }
+        let isRepeat = context.keyIsRepeat || event.isARepeat
+        switch event.keyCode {
+        case KeyCode.return, KeyCode.keypadEnter:
+            if isRepeat {
+                return .consumeKey
+            }
+            return Self.strippedReturnModifiers(modifiers).isEmpty
+                ? .acceptSnippetPickerRow
+                : .consumeKey
+        case KeyCode.tab:
+            let normalizedModifiers = modifiers.subtracting(.capsLock)
+            if normalizedModifiers.isEmpty {
+                return isRepeat ? .consumeKey : .acceptSnippetPickerRow
+            }
+            return normalizedModifiers == .shift ? .consumeKey : nil
+        case KeyCode.escape:
+            return .dismissSnippetPicker
+        case KeyCode.leftBracket:
+            return modifiers == .control ? .dismissSnippetPicker : nil
+        case KeyCode.arrowDown:
+            return modifiers.intersection([.command, .control, .option, .shift]).isEmpty
+                ? .nextSnippetPickerRow : nil
+        case KeyCode.arrowUp:
+            return modifiers.intersection([.command, .control, .option, .shift]).isEmpty
+                ? .previousSnippetPickerRow : nil
+        case KeyCode.n, KeyCode.j:
+            return modifiers == .control ? .nextSnippetPickerRow : nil
+        case KeyCode.p, KeyCode.k:
+            return modifiers == .control ? .previousSnippetPickerRow : nil
+        case KeyCode.s, KeyCode.t:
+            return modifiers == .control ? .consumeKey : nil
+        case KeyCode.backslash:
+            return modifiers == .command ? .consumeKey : nil
+        case KeyCode.c:
+            return modifiers == .control ? .stashDraftAndClose : nil
+        default:
+            return nil
         }
     }
 

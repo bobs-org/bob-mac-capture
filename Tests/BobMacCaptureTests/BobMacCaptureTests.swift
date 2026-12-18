@@ -5130,10 +5130,17 @@ final class BobMacCaptureTests: XCTestCase {
         let editSelectors = editMenu.items.map { $0.action.map(NSStringFromSelector) }
         XCTAssertEqual(
             editSelectors,
-            ["undo:", "redo:", nil, "cut:", "copy:", "pastePlainText:", "selectAll:"]
+            [
+                "undo:", "redo:", nil, "cut:", "copy:", "pastePlainText:", "selectAll:", nil,
+                "insertSnippet:",
+            ]
         )
-        XCTAssertEqual(editMenu.items.map(\.keyEquivalent), ["z", "z", "", "x", "c", "v", "a"])
+        XCTAssertEqual(
+            editMenu.items.map(\.keyEquivalent),
+            ["z", "z", "", "x", "c", "v", "a", "", ""]
+        )
         XCTAssertEqual(editMenu.items[1].keyEquivalentModifierMask, [.command, .shift])
+        XCTAssertEqual(editMenu.items.last?.title, "Insert Snippet…")
 
         let appMenu = try XCTUnwrap(mainMenu.items[0].submenu)
         let quitItem = try XCTUnwrap(appMenu.items.last)

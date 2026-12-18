@@ -9,7 +9,7 @@ final class CaptureEditorLeaderTests: XCTestCase {
     func testHintStringMatchesKeyboardDocs() {
         XCTAssertEqual(
             CapturePanelModel.editorLeaderStatusHint,
-            "⌃G · U toggle line case · esc cancel"
+            "⌃G · U toggle line case · S insert snippet · esc cancel"
         )
     }
 
@@ -141,6 +141,50 @@ final class CaptureEditorLeaderTests: XCTestCase {
             )
         )
         XCTAssertEqual(textView.string, "- 123")
+    }
+
+    func testControlGSOpensSnippetPickerWithSavedSelectionAnchor() {
+        let (model, controller, textView, panel) = makeHostedEditor(text: "Write note")
+        defer { panel.orderOut(nil) }
+        model.adoptEditorPlainTextIfChanged("Write note")
+        textView.setSelectedRange(NSRange(location: 6, length: 4))
+
+        XCTAssertNil(controller.routeKeyDown(controlG()))
+        XCTAssertTrue(model.editorLeaderPending)
+        XCTAssertNil(controller.routeKeyDown(keyEvent(keyCode: 1, characters: "s")))
+        XCTAssertFalse(model.editorLeaderPending)
+        XCTAssertTrue(model.isSnippetPickerPresented)
+        XCTAssertEqual(model.focusRequest.target, .snippetPickerFilter)
+        XCTAssertEqual(model.snippetPickerAnchorSelection, NSRange(location: 6, length: 4))
+    }
+
+    func testControlGUppercaseSAlsoOpensSnippetPicker() {
+        let (model, controller, textView, panel) = makeHostedEditor(text: "Write note")
+        defer { panel.orderOut(nil) }
+        model.adoptEditorPlainTextIfChanged("Write note")
+        textView.setSelectedRange(NSRange(location: 5, length: 0))
+
+        XCTAssertNil(controller.routeKeyDown(controlG()))
+        XCTAssertNil(
+            controller.routeKeyDown(keyEvent(keyCode: 1, modifiers: .shift, characters: "S"))
+        )
+        XCTAssertFalse(model.editorLeaderPending)
+        XCTAssertTrue(model.isSnippetPickerPresented)
+        XCTAssertEqual(model.snippetPickerAnchorSelection, NSRange(location: 5, length: 0))
+    }
+
+    func testControlGFollowedByEscapeCancelsWithoutOpeningSnippetPicker() {
+        let (model, controller, textView, panel) = makeHostedEditor(text: "Write note")
+        defer { panel.orderOut(nil) }
+        model.adoptEditorPlainTextIfChanged("Write note")
+        textView.setSelectedRange(NSRange(location: 2, length: 0))
+
+        XCTAssertNil(controller.routeKeyDown(controlG()))
+        XCTAssertTrue(model.editorLeaderPending)
+        XCTAssertNil(controller.routeKeyDown(keyEvent(keyCode: 53, characters: "")))
+        XCTAssertFalse(model.editorLeaderPending)
+        XCTAssertFalse(model.isSnippetPickerPresented)
+        XCTAssertEqual(textView.string, "Write note")
     }
 
     private func makeHostedEditor(
