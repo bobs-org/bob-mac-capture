@@ -315,29 +315,53 @@ final class CaptureSnippetPickerTests: XCTestCase {
         let panel = controller.makePanelIfNeeded()
         defer { panel.orderOut(nil) }
 
-        let policy = CapturePanelContentHeightPolicy(displayScale: 1)
-        let compact = policy.metrics(editorHeight: 42, auxiliaryHeight: nil, footerHeight: 40)
-        controller.receiveContentMetrics(compact)
-        controller.replayLatestContentMetricsForPresentation()
-        let eyeLineTop = panel.frame.maxY
-
         model.openSnippetPicker()
+        let visibleFrame = panel.screen?.visibleFrame
+            ?? NSScreen.main?.visibleFrame
+            ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let displayScale = panel.screen?.backingScaleFactor ?? 1
+        let policy = CapturePanelContentHeightPolicy(displayScale: displayScale)
+        let compact = policy.metrics(editorHeight: 42, auxiliaryHeight: nil, footerHeight: 40)
         let pickerAux = CaptureSnippetPickerHeightPolicy(
             entryCount: model.snippetPickerRowBudget,
-            displayScale: 1
+            displayScale: displayScale
         ).auxiliaryHeight
         let pickerMetrics = policy.metrics(
             editorHeight: 42,
             auxiliary: pickerAux,
             footerHeight: 40
         )
+        let sizer = CapturePanelWindowSizer(displayScale: displayScale)
+        let expectedPickerContentHeight = sizer.contentHeight(
+            for: pickerMetrics,
+            availableScreenHeight: visibleFrame.height
+        )
+        let chromeHeight =
+            panel.frame.height - panel.contentRect(forFrameRect: panel.frame).height
+        let topY = min(
+            visibleFrame.maxY - 20,
+            visibleFrame.minY + expectedPickerContentHeight + chromeHeight + 80
+        )
+        panel.setFrame(
+            NSRect(
+                x: visibleFrame.minX + 80,
+                y: topY - panel.frame.height,
+                width: panel.frame.width,
+                height: panel.frame.height
+            ),
+            display: false
+        )
+
+        controller.receiveContentMetrics(compact)
+        let eyeLineTop = panel.frame.maxY
+
         controller.receiveContentMetrics(pickerMetrics)
         XCTAssertEqual(panel.frame.maxY, eyeLineTop, accuracy: 0.5)
 
         model.updateSnippetPickerQuery("zzz_unmatched")
         let filteredAux = CaptureSnippetPickerHeightPolicy(
             entryCount: model.snippetPickerRowBudget,
-            displayScale: 1
+            displayScale: displayScale
         ).auxiliaryHeight
         XCTAssertEqual(filteredAux, pickerAux)
     }

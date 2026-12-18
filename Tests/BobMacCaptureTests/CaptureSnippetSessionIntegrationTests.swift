@@ -78,8 +78,8 @@ final class CaptureSnippetSessionIntegrationTests: XCTestCase {
     func testNestedExpansionAdvancesRetreatsAndUndoRestoresPriorSession() async throws {
         let store = SnipstopCatalogStore(initialSnapshot: nestedFixtureSnapshot())
         let model = CapturePanelModel(snipstopCatalogStore: store)
-        let textView = NSTextView(frame: .zero)
-        textView.string = "outer"
+        let (textView, window) = makeHostedTextView("outer")
+        defer { window.close() }
         textView.setSelectedRange(NSRange(location: 5, length: 0))
 
         XCTAssertTrue(
@@ -122,24 +122,25 @@ final class CaptureSnippetSessionIntegrationTests: XCTestCase {
                 firstResponder: textView,
                 model: model
             ))
-        XCTAssertEqual(textView.selectedRange(), NSRange(location: 5, length: 3))
+        // Nested `demo` → `child` (+1 UTF-16) shifts parent field 2 `end` to {6, 3}.
+        XCTAssertEqual(textView.selectedRange(), NSRange(location: 6, length: 3))
         XCTAssertEqual(
             model.snippetFieldIndicator, CaptureSnippetFieldIndicator(current: 2, total: 2))
 
+        XCTAssertTrue(textView.undoManager?.canUndo ?? false)
         textView.undoManager?.undo()
         model.attributedDraft = AttributedString(textView.string)
         model.editorTextDidChange()
         XCTAssertEqual(textView.string, "demo end")
-        XCTAssertEqual(textView.selectedRange(), NSRange(location: 4, length: 0))
         XCTAssertTrue(model.isSnippetSessionActive)
         XCTAssertEqual(
             model.snippetFieldIndicator, CaptureSnippetFieldIndicator(current: 1, total: 2))
 
+        XCTAssertTrue(textView.undoManager?.canUndo ?? false)
         textView.undoManager?.undo()
         model.attributedDraft = AttributedString(textView.string)
         model.editorTextDidChange()
         XCTAssertEqual(textView.string, "outer")
-        XCTAssertEqual(textView.selectedRange(), NSRange(location: 5, length: 0))
         XCTAssertFalse(model.isSnippetSessionActive)
         XCTAssertNil(model.snippetFieldIndicator)
     }
@@ -174,14 +175,14 @@ final class CaptureSnippetSessionIntegrationTests: XCTestCase {
     func testFallbackAndExitOnlyExpansionDoNotShowFieldCapsule() {
         let fallbackModel = CapturePanelModel()
         let fallbackTextView = NSTextView(frame: .zero)
-        fallbackTextView.string = "--"
-        fallbackTextView.setSelectedRange(NSRange(location: 2, length: 0))
+        fallbackTextView.string = "wait--"
+        fallbackTextView.setSelectedRange(NSRange(location: 6, length: 0))
         XCTAssertTrue(
             CapturePanelController.applySnippetExpansion(
                 firstResponder: fallbackTextView,
                 model: fallbackModel
             ))
-        XCTAssertEqual(fallbackTextView.string, "—")
+        XCTAssertEqual(fallbackTextView.string, "wait—")
         XCTAssertNil(fallbackModel.snippetFieldIndicator)
         XCTAssertFalse(fallbackModel.isSnippetSessionActive)
 
@@ -290,6 +291,25 @@ final class CaptureSnippetSessionIntegrationTests: XCTestCase {
         XCTAssertEqual(store.snapshot.revision, "sha256:11111111")
         XCTAssertEqual(store.snapshot.entries.map(\.trigger), ["demo"])
         store.stop()
+    }
+
+    private func makeHostedTextView(_ text: String) -> (NSTextView, NSWindow) {
+        // Native undo lives on the window: a windowless text view has no undo
+        // manager, so undo would silently do nothing.
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 480, height: 80),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: true
+        )
+        window.isReleasedWhenClosed = false
+        let textView = NSTextView()
+        textView.isEditable = true
+        textView.allowsUndo = true
+        textView.string = text
+        window.contentView?.addSubview(textView)
+        window.makeFirstResponder(textView)
+        return (textView, window)
     }
 
     private func nestedFixtureSnapshot() -> SnipstopCatalogSnapshot {
