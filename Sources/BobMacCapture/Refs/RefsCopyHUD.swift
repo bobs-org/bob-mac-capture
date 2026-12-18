@@ -125,7 +125,7 @@ public final class RefsGlassToastController {
         )
     }
 
-    public func showBottomCenter(
+    func showBottomCenter(
         title: String,
         value: String = "",
         detail: String? = nil,
