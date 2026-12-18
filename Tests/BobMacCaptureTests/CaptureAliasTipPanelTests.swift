@@ -682,12 +682,20 @@ final class CaptureAliasTipPanelTests: XCTestCase {
 
     func testItemStartHashShowsBackslashTip() async throws {
         // Current bob teaches `\`; grammar-43 bob before the restore teaches `.`.
+        // Let the alias-tip rewrite settle before capture-complete opens the list.
         let cases: [([String: String], [String])] = [
-            (["FAKE_BOB_TASK_TYPE_CHOOSER": "1"], ["\\"]),
+            (
+                [
+                    "FAKE_BOB_TASK_TYPE_CHOOSER": "1",
+                    "FAKE_BOB_CAPTURE_COMPLETE_DELAY_SECONDS": "0.15",
+                ],
+                ["\\"]
+            ),
             (
                 [
                     "FAKE_BOB_TASK_TYPE_CHOOSER": "1",
                     "FAKE_BOB_GRAMMAR_43_ITEM_START": "1",
+                    "FAKE_BOB_CAPTURE_COMPLETE_DELAY_SECONDS": "0.15",
                 ],
                 ["."]
             ),
