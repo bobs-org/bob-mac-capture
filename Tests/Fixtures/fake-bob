@@ -2443,6 +2443,9 @@ JSON
         json_string "${draft}"
         printf ',"body":'
         json_string "${draft}"
+        if [[ "${draft}" == *"~"* && "${FAKE_BOB_PARSE_GRAMMAR:-15}" != "omit" && "${FAKE_BOB_PARSE_RELATION_GRAMMAR:-}" != "omit" ]]; then
+          printf ',"relation_grammar":1'
+        fi
         printf ',"mode":"task","needs":[],"spans":[],"diagnostics":[]}\n'
       } | inject_parse_grammar
     fi

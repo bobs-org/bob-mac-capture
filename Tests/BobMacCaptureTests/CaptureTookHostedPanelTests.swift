@@ -627,7 +627,7 @@ final class CaptureTookHostedPanelTests: XCTestCase {
 
         try await previewSettled(mixedHosted, draft: "Buy milk\n\n!dev:task")
         XCTAssertEqual(mixedHosted.model.previewTookBinding?.itemIndex, 1)
-        let mixedSuccess = try XCTUnwrap(mixedHosted.model.previewResult)
+        let mixedSuccess = try XCTUnwrap(mixedHosted.model.previewState.heldSuccess)
         let mixedPartition = CaptureTookPreviewBlocks.resolve(
             in: mixedSuccess,
             tookBinding: mixedHosted.model.previewTookBinding
@@ -743,7 +743,7 @@ final class CaptureTookHostedPanelTests: XCTestCase {
         try await previewSettled(hosted, draft: draft)
         XCTAssertEqual(hosted.model.previewTookBinding?.itemIndex, 1)
 
-        let previewSuccess = try XCTUnwrap(hosted.model.previewResult)
+        let previewSuccess = try XCTUnwrap(hosted.model.previewState.heldSuccess)
         let deferredBlocks = CaptureTookPreviewBlocks.resolve(
             in: previewSuccess,
             tookBinding: hosted.model.previewTookBinding
