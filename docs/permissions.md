@@ -9,11 +9,17 @@ Recovery steps for a stale Accessibility switch, denied notifications, or a ling
 
 ## Accessibility
 
-Bob Mac Capture needs Accessibility to read Highlights tabs and observe ⌘S while Highlights is frontmost. Command-Y, Command-B, and Command-L in Highlights use that same tab read to open the Copy card on the focused PDF, and Control-Return uses it to open the focused PDF's reading task. Settings › References shows "Highlights tabs: Allowed / Not allowed" and never prompts. Tabs never asks at launch. Open Accessibility Settings from the Tabs card (an explicit gesture) clears a stale grant with `tccutil reset Accessibility org.bobs.bob-mac-capture` and then shows the system prompt; if the prompt does not grant trust it opens System Settings › Privacy & Security › Accessibility.
+Bob Mac Capture needs Accessibility to read Highlights tabs, observe ⌘S while Highlights is frontmost, and drive PDF link hints (`f` / `Shift-F`). Command-Y, Command-B, and Command-L in Highlights use that same tab read to open the Copy card on the focused PDF, and Control-Return uses it to open the focused PDF's reading task. Settings › References shows "Highlights tabs: Allowed / Not allowed" and never prompts. Tabs and link hints never ask at launch. Open Accessibility Settings from the Tabs card (an explicit gesture) clears a stale grant with `tccutil reset Accessibility org.bobs.bob-mac-capture` and then shows the system prompt; if the prompt does not grant trust it opens System Settings › Privacy & Security › Accessibility.
 
-Accessibility is used only against Highlights: it reads window/tab attributes, selects or closes tabs, and passively checks key-down characters and modifier flags for ⌘S. It never consumes or re-posts the key; key-event text is not stored or logged. Names stay in memory. Bob Refs quits Highlights only after closing its last document. Tab names and closed-tab entries are never persisted.
+Accessibility is used only against Highlights: it reads window, tab, focused-element, scroll-area, page-frame, and scrollbar attributes, selects or closes tabs, passively checks key-down characters and modifier flags for ⌘S (never consuming or re-posting ⌘S), and actively intercepts bare `f` / `Shift-F` (plus hint keys while the link-hints overlay is open) only when PDF reading holds focus and no Bob panel is visible. Search fields, notes editors, popovers, sheets, modified chords, and all other apps pass through untouched, and key-event text is never stored or logged. Names stay in memory. Bob Refs quits Highlights only after closing its last document. Tab names and closed-tab entries are never persisted.
 
 macOS ties an ad-hoc app's grant to its exact `cdhash`, so every ad-hoc `just install` silently revokes the grant while System Settings still shows it on. Ad-hoc Settings caption: "Grants reset when an ad-hoc build is reinstalled." Signing every install with the stable identity keeps the grant across reinstalls. When an install changes the code signature, the installer clears the stale Accessibility row; grant the app again from Bob Refs › Tabs › Open Accessibility Settings.
+
+## Automation (Google Chrome)
+
+The signed app includes the Hardened Runtime `com.apple.security.automation.apple-events` entitlement and `NSAppleEventsUsageDescription` ("Bob Mac Capture opens background reading tabs in Google Chrome when you use Shift+F link hints in Highlights."). Bob Mac Capture never prompts for Automation at launch, when opening Settings, or on `f`; macOS requests Google Chrome Automation permission only the first time you trigger `Shift-F` while Chrome has a normal window open.
+
+If Automation is denied (`-1743`), `Shift-F` surfaces a silent amber glass toast (`Allow Chrome control in System Settings › Privacy & Security › Automation`) without launching or activating Chrome. Re-enable **Google Chrome** under **Bob Mac Capture** in **System Settings › Privacy & Security › Automation** to restore `Shift-F` AppleScript tab opens.
 
 ## Notifications
 
@@ -77,11 +83,15 @@ settings persist a small set of `UserDefaults` keys (the ⌃⇧⌘O and ⌘]
 binding flags, the Highlights-frontmost open key, the Highlights Tabs
 key (`refsHighlightsTabsKey`, default `cmdT`), the Highlights task key
 (`refsHighlightsTaskKey`, default `ctrlReturn`), the Highlights
-override path, the scan-after-Highlights-save toggle, and the preview
-notes page size). Accessibility is used
-only against Highlights: it reads window and tab attributes, selects or
-closes tabs, and checks key-down characters and modifiers only for ⌘S.
-Key-event text is never stored or logged. Bob Refs quits
+override path, the scan-after-Highlights-save toggle, the Highlights
+link-hints toggle (`refsHighlightsLinkHintsEnabled`, default `true`),
+and the preview notes page size). Accessibility is used
+only against Highlights: it reads window, tab, focused-element,
+scroll-area, page-frame, and scrollbar attributes, selects or closes
+tabs, passively checks ⌘S, and intercepts bare `f` / `Shift-F` only
+while PDF reading holds focus. Key-event text is never stored or logged,
+and read-only `PDFDocument` link-annotation caches stay in a bounded
+16-entry in-memory LRU. Bob Refs quits
 Highlights only after closing its last document. Tab names and closed-tab
 entries stay in memory and are never persisted. Signposts
 carry event names only, never note text.

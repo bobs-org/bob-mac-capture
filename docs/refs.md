@@ -189,16 +189,7 @@ read/unknown 0), frecency weight 0.25 (half-life
 `frecencyHalfLifeDays`), and added-date recency weight 0.10; ties break
 on shorter title, newer added, then path.
 
-**Newest** (`RefsListOrder.newest`) lists every reference of the scope in
-a date-grouped timeline instead of the sections above, with the same
-tiered search when a query is typed. ⌘0 changes order, never membership:
-the rows are exactly the ones the scope (and, with a query, the T0–T3
-search) shows in the ranked order. Rows sort by `added` day, newest first;
-then by `added_at` instant, newest first, with timed rows ahead of
-untimed rows on the same day; then by note path. Rows without an `added`
-date come last, in path order. Consecutive rows form date groups in the
-panel calendar (`signals.now`, `signals.calendar`), so groups never shift
-a day in US evenings:
+**Newest** (`RefsListOrder.newest`) sorts every scoped item (same T0–T3 search when queried) by `added` day desc, `added_at` desc (timed before untimed), then path; undated rows trail by path. Groups use the panel calendar (`signals.now`, `signals.calendar`), never shifting in US evenings:
 
 | Group               | Rule                                  | Header          | Trailing detail |
 | ------------------- | ------------------------------------- | --------------- | --------------- |
@@ -209,135 +200,25 @@ a day in US evenings:
 | Month, earlier year | older, earlier year                   | `DECEMBER 2025` | —               |
 | Undated             | no `added`                            | `UNDATED`       | —               |
 
-The weekday window matches the 2–6-day caption rule, so a weekday
-group and the month group can share a month. Each group is a
-`RefsSectionKind.added(RefsAddedGroup)` with a stable id (`day-2026-10-16`,
-`month-2026-09`, `undated`), its title and trailing detail, and an
-accessibility label ("Added today, October 18", "Added in December 2025").
-Row captions keep their shape; only the date phrase changes: `added 9:41 AM`
-inside a day group (nothing for an untimed row, because the header names
-the day), `added Oct 7` inside a month group, nothing when undated, and
-the `≈` mark stays on git-sourced dates (`added ≈ 3:12 PM`). Times use
-the panel calendar's time zone and locale. The why-here line is the exact
-capture date (`Added Oct 16 at 9:41 AM`, `Added ≈ Sep 27 at 3:12 PM · from
-vault history`, or `Undated · bob has no added date for this note`);
-Newest search keeps the match reason. Section jumps move between date
-groups in Newest, searched or not.
+Each `RefsSectionKind.added(RefsAddedGroup)` carries a stable id (`day-2026-10-16`, `month-2026-09`, `undated`), title/detail, and VoiceOver label (`"Added today, October 18"`). Captions use `added 9:41 AM` in day groups (omitted if untimed), `added Oct 7` in month groups, omitted if undated, with `≈` on git dates (`added ≈ 3:12 PM`). Why-here shows exact capture dates (`Added Oct 16 at 9:41 AM`, `Added ≈ Sep 27 at 3:12 PM · from vault history`, `Undated · bob has no added date for this note`); section jumps step between date groups.
 
 ### NEW
 
-A row is NEW when it is Ready or Next (blocked included) and either a
-⌥N `new` mark still holds — no open-log event or Spotlight last-used
-date after the mark — or it has no mark, its `added` day is within 3
-local days, and it has never been opened or annotated. A `seen` mark
-hides NEW. Ways out: open the PDF, ⌥N, the reading task leaving
-Ready/Next, aging past the window (unmarked rows only), or a successful
-Link to Today from Bob Refs. Links made in Obsidian or Capture leave
-the row NEW. NEW never runs `bob`, never writes the vault, and never
-changes reading state, task lanes, Today, or review freshness; it is
-not the review walk's NEW freshness tier. ⌥N stores the smallest mark
-that produces the flipped state, so a second press restores the start
-and an arrived row still ages out on schedule.
+A Ready/Next row (blocked included) is NEW while an ⌥N `new` mark holds (no newer open-log event or Spotlight last-used date) or while unmarked, within 3 local `added` days, and unopened/unannotated. A `seen` mark hides NEW. Exits: opening the PDF, ⌥N, leaving Ready/Next, aging past 3 days (unmarked), or Link to Today from Bob Refs (links in Obsidian/Capture stay NEW). NEW never runs `bob` or changes vault/review state; ⌥N stores the minimal mark so toggling again restores arrival aging.
 
 ### Tuning
 
-`swift run refs-rank [--plan plan.json] [--opens open-log.json]
-[--new-marks refs-new-marks.json] [--scope chats]
-[--now 2026-10-08T09:00:00] [--tz America/New_York]
-[--newest] [query...] < ref-list.json` ranks a `bob ref list` snapshot with the
-same ranker the panel uses, for tuning against live output on this Mac
-or athena. `--now` accepts a full ISO 8601 time with an offset or a
-local date-time without one, interpreted in `--tz` (default: the current
-time zone); that calendar ranks the snapshot. Browse mode prints the
-sections; search mode prints
-`rank  tier  score (m P W L F R)  state  kind  title` with padded columns
-(rank 4, tier 9, state 8, kind 7), each followed by its why-here line.
-`--newest` prints the Newest timeline instead, in browse or search: one
-`## TITLE (count)  detail` line per date group, then one row per line as
-`added_at  state  kind  title`, where `added_at` is the instant in `--tz`
-(the bare day when only the day is known, `undated` when neither), so
-`bob ref list -R all -A -f json -g | swift run refs-rank --newest`
-shows the timeline against live output.
-The target is never bundled: `Scripts/bundle.sh` copies only the
-`BobMacCapture` product.
+`swift run refs-rank [--plan plan.json] [--opens open-log.json] [--new-marks refs-new-marks.json] [--scope chats] [--now 2026-10-08T09:00:00] [--tz America/New_York] [--newest] [query...] < ref-list.json` runs the live ranker on Mac or athena (`--now` uses `--tz`, default local). Browse prints sections; search prints `rank  tier  score (m P W L F R)  state  kind  title` + why-here; `--newest` prints `## TITLE (count)  detail` + `added_at  state  kind  title`. `Scripts/bundle.sh` bundles only `BobMacCapture`.
 
 ### The panel
 
-`RefsPanelController` owns a borderless non-activating glass panel
-(`RefsPanel`, a near-full-screen reading room: `min(1440, visible
-width − 96)` by `min(1000, visible height − 72)`, centered on both
-axes — 1344 × 798 pt on a 1440 × 870 pt MacBook; the Copy card covers
-the list below 760 pt wide). The SwiftUI content sits in an
-`NSGlassEffectView` (corner radius 20). Under Reduce Transparency an
-opaque window background paints beneath the content. It prewarms at launch
-(already at the show size), recomputes its frame on every show,
-fades in over 0.12 s as
-content scales 0.98 to 1.0 (fade only under
-Reduce Motion), hides at once with no fade-out, and hides when it
-resigns key, like Spotlight. Highlights stays frontmost throughout:
-the panel never calls `NSApp.activate`. The height is fixed while
-the panel is visible; filtering never resizes it.
+`RefsPanelController` owns a borderless non-activating glass panel (`RefsPanel`: `min(1440, visible width − 96)` × `min(1000, visible height − 72)`, centered — 1344 × 798 pt on 1440 × 870 pt; Copy card covers the list below 760 pt) inside `NSGlassEffectView` (radius 20; opaque under Reduce Transparency). It prewarms at launch, recomputes its frame per show without resizing during filtering, fades in over 0.12 s (0.98→1.0 scale; fade only under Reduce Motion), hides at once on dismiss or resigning key, and never calls `NSApp.activate` so Highlights stays frontmost.
 
-Layout: the 52 pt search bar (magnifier, 20 pt field,
-Newest or Tabs token, scope tokens, "`N open · M`" or "`k of M`" count,
-refresh spinner),
-the banner when one is up, the content well (list beside the
-inspector on `.regularMaterial` at radius 12 with a hairline
-stroke), and the 30 pt footer (key hints including "⌘S Scan", plus the library
-status: "Scanning library…" with a spinner while a scan runs, "Update
-failed · ⌘R to retry" when a refresh failed, the scan outcome — "Added
-N references", "No new references", or "Scan failed · ⌘S to retry" —
-optionally followed by open-PDF clauses such as "1 PDF refreshed in
-Highlights" or "1 PDF waiting while you read", "Updating…", or
-"Updated …"). The list column takes
-`min(round(width × 0.52), 560)` of the panel width (560 pt at
-reading-room widths, 458 pt at the compact 880 pt reference) and the
-inspector shows at
-760 pt and above. The inspector picks one of two layouts from the
-panel width: wide when its column reaches 568 pt (24 pt padding, a
-readable column of at most 720 pt centered in the inspector), compact
-otherwise (today's 18 pt padding). Rows are 44 pt and two lines: the New dot (accent, only while the
-row is NEW),
-the kind tile, the rich title (semibold while NEW; code spans styled, accent matches) with its caption (a stem-only or secondary match
-renders in accent, and a matched author the
-caption already shows is not repeated), and the pink Now pill (the
-Pomodoro name, or `NOW` when it is unnamed),
-annotation and narration marks, and the state glyph. Section headers
-are 26 pt and pinned (`NEW`, `NOW`, `READING`, …; Newest: `TODAY`,
-`YESTERDAY`, …). The selected row stays fully visible
-below the pinned header; a show keeps it when still listed, unless a
-new reference resets the view, and a re-rank selecting the first row
-returns the list to its
-top. Moving up lands the selection under its section header. The NEW header leads with the same accent
-dot; a selected NEW-section row trails "⌥N Mark Seen"
-or "⌥N Mark New". Newest date-group headers add the count after
-the title. The Newest and scope
-filter tokens are accent capsules with an `xmark`; activating one
-removes it. VoiceOver reads each row as one element —
-"Title, Paper, Ready, added today, 22 pages, Now in BLOG
-Pomodoro, new" — with the kind said once and the selected
-row carrying `.isSelected`. The inspector fills instantly from the
-list item (hero, kind/state/New/Now chips, title, byline, an
-Added/Finished/Pages/Opened/Notes/Reading task/Narration facts grid
-with absent rows omitted, the why-here line, and the vault PDF path;
-see [Bob Refs inspector](refs-inspector.md) for the hydrated column); a missing PDF shows an
-orange "↵ opens the note instead" callout. States: 8
-skeleton rows on first launch; a centered Retry
-(⌘R) and Copy Diagnostic card when no cache exists and the refresh
-failed; a centered "No references match" empty state
-("Not in your library yet? ⌘S scans for new references", or "Scanning
-for new references…" mid-scan); dimmed
-unavailable rows that never open whatever slid into their index. A scan
-finishing while the panel is visible re-ranks once like ⌘R, puts
-Just scanned first with its first row selected, and
-announces the outcome to VoiceOver; while hidden it posts a macOS notification instead ("Added N
-references", or the failure). A writing scan that refreshed an open PDF — or that
-could not because Highlights did not answer — notifies or updates
-the footer as in [Open PDFs in Highlights](#open-pdfs-in-highlights).
-Problem scans raise a banner: a Copy Diagnostic warning for
-per-PDF failures, a Scan Again plus Copy Diagnostic error for
-hard failures, and a Scan Again warning when Highlights needs
-you.
+Layout: 52 pt search bar (magnifier, 20 pt field, Newest/Tabs and scope tokens, "`N open · M`" / "`k of M`", spinner), optional banner, content well (list `min(round(width × 0.52), 560)` + inspector above 760 pt on `.regularMaterial`, radius 12, hairline stroke; inspector switches between wide ≥ 568 pt at 24 pt padding / 720 pt max column and compact 18 pt padding), and 30 pt footer ("⌘S Scan" plus status: "Scanning library…", "Update failed · ⌘R to retry", scan outcomes `"Added N references"` / `"No new references"` / `"Scan failed · ⌘S to retry"`, open-PDF clauses `"1 PDF refreshed in Highlights"` / `"1 PDF waiting while you read"`, `"Updating…"`, `"Updated …"`).
+
+Rows are 44 pt, two-line: New dot (when NEW), kind tile, rich title (semibold when NEW; accent matches, code spans styled) with caption (stem/secondary matches in accent; already-shown author omitted), pink Now pill (Pomodoro name or `NOW`), annotation/narration marks, and state glyph. Pinned 26 pt headers (`NEW`, `NOW`, `READING`, …; Newest: `TODAY`, `YESTERDAY`, …) keep the selected row visible below them; NEW leads with its dot and trails `"⌥N Mark Seen"` / `"⌥N Mark New"`, Newest headers append counts, and filter tokens have `xmark` close buttons. VoiceOver reads one element per row (`"Title, Paper, Ready, added today, 22 pages, Now in BLOG Pomodoro, new"`) with `.isSelected`.
+
+The inspector fills immediately (hero, chips, title, byline, Added/Finished/Pages/Opened/Notes/Reading task/Narration facts grid omitting absent fields, why-here line, vault PDF path; see [Bob Refs inspector](refs-inspector.md); missing PDFs warn `"↵ opens the note instead"`). Empty/error states: 8 skeleton rows; Retry (`⌘R`) + Copy Diagnostic card; `"No references match"` (`"Not in your library yet? ⌘S scans for new references"` / `"Scanning for new references…"`); dimmed unavailable rows. A scan finishing while visible re-ranks with Just scanned first; while hidden it posts `"Added N references"` or the failure. Problem scans raise banners: Copy Diagnostic warning (per-PDF), Scan Again + Copy Diagnostic error (hard), or Scan Again warning (Highlights busy).
 
 | Key | Bob Refs panel |
 | --- | -------------- |
@@ -369,19 +250,7 @@ you.
 | Esc, Ctrl-[ | Open card, then banner, then close while keeping the view |
 | Shift-Tab | Consumed (no-op) |
 
-While IME-composing, Return, Command-P, Command-Y, Command-B, Command-L, Ctrl-D, Ctrl-U, Ctrl-C, Ctrl-X,
-and Shift-Command-T pass through to the text system. Ctrl-C
-always resets the view, even with defaults, and Ctrl-D and
-Ctrl-U consume the key even when the preview is hidden, short, empty, or
-at an edge. In Tabs, Ctrl-X closes the selected tab and Ctrl-D always
-scrolls. With the `+N more` row fully visible
-or at the preview bottom, Ctrl-D pages highlights at once
-(clicking the row does the same);
-elsewhere it scrolls half a viewport, and
-with nothing hidden it is consumed and does nothing.
-Shift-Command-T reopens the most recently closed tab, or does nothing.
-Printable keys fall through to search. Result counts
-announce 600 ms after typing stops, never on every keystroke.
+While IME-composing, Return, Command-P, Command-Y, Command-B, Command-L, Ctrl-D, Ctrl-U, Ctrl-C, Ctrl-X, and Shift-Command-T pass to the text system. Ctrl-C always resets; Ctrl-D/Ctrl-U consume even at edges or when the preview is empty (in Tabs, Ctrl-D always scrolls; at `+N more` or preview bottom, Ctrl-D / clicking loads the next page of highlights). Printable keys filter search; result counts announce 600 ms after typing stops.
 
 ### Open PDFs in Highlights
 
@@ -623,3 +492,13 @@ tab through its button, and presses a window's close button.
 Names stay in memory. Highlights exposes the
 visible tab's full path; background tabs match by filename only. Tabs in
 other Spaces and full-screen windows are untested.
+
+### Link hints in Highlights
+
+With **Settings › References › Link hints in Highlights (f / F)** (`refsHighlightsLinkHintsEnabled`, default on) and Accessibility trusted, a tail-append `CGEventTap` listens only while Highlights (or its override) is frontmost and no Bob panel or hint overlay is visible; repeats, non-`f` keys, and `Command`/`Control`/`Option`/`Fn` chords pass immediately with zero AX work (`Caps Lock` ignored). A fail-closed two-layer AX guard requires a local `.pdf` `AXDocument`, a PDF `AXScrollArea`, no `AXSheet`/`AXPopover`, and a non-settable `kAXFocusedUIElementAttribute` in Highlights outside `AXTextField`, `AXSearchField`, `AXTextArea`, `AXComboBox`, `AXWebArea`, `AXPopover`, and `AXSheet` (up to 8 ancestors), keeping Search, Notes, and sheets safe.
+
+- **Mode filtering:** `f` hints `http`/`https`, `obsidian://`, `mailto:`, `tel:`, `highlights://`, internal `GoTo`, and existing local `GoToR` PDFs; `Shift-F` hints `http`/`https` only. Relative paths, `javascript:`, `file:`, credentials, control characters, and unresolved `GoTo`s are excluded; if `Shift-F` finds 0 web links with `N` internal/app links visible, a toast reads `No web links visible · press f for N internal links`.
+- **Coalescing & keycaps:** Annotations project from `0°`/`90°`/`180°`/`270°` `cropBox` space onto `AXPage` frames, clip to the viewport (`≥ 6 × 5 pt`), sort in reading order, and coalesce line-wrapped segments (`verticalGap` `-2...14 pt`, `next.minX < prev.midX`) into one badge retaining all target washes. Up to 196 targets get prefix-free codes from `S A D F J K L E W C M P G H` (`Q` excluded, mirrors `Escape`/`Ctrl-[`). High-contrast dark keycaps use obsidian espresso (`#1C1917`/`#E5A93C`) for external/app links, pine teal (`#0C2E2A`/`#38B2AC`) for `GoTo`, and navy (`#0F2650`/`#60A5FA`) for `Shift-F`, with `1 pt` leader ticks on nudges `> 5 pt` and an `NSGlassEffectView` bottom mode capsule (top-flipped if obscured; opaque under Reduce Transparency). Single links still paint `[S]` with a destination preview (`S` or `Return` confirms).
+- **Overlay & coexistence:** A borderless `.nonactivatingPanel` (`becomesKeyOnlyIfNeeded = false`, `ignoresMouseEvents = true`) gives `firstResponder` to `HighlightsHintKeyView` (`AXGroup`, `"Highlights link hints"`) without `NSApp.activate`, yielding Hammerspoon `g`/`G`. `Tab` flips `f ↔ F` live, `Backspace` peels prefix, `Escape`/`q`/`Ctrl-[` dismisses, and clicks, scrolls, focus loss, or other modifier chords (`⌘Q`/`⌘H`/`⌘F`) dismiss immediately while consuming modifier chords.
+- **Cache & staleness guard:** `PDFDocument` loads read-only in a 16-entry LRU keyed by `(canonicalPath, fileSize, mtime)`. Dispatch re-checks `AXDocument`, `AXScrollArea`, and `AXPage`; `> 2 pt` drift or document change aborts with `"Page moved · press f again"`.
+- **Transports & toasts:** `f` opens URLs via `NSWorkspace`, local `GoToR` in Highlights, and cross-page `GoTo` via `hammerspoon://bob-highlights-page?path=…&page=…` when Hammerspoon is running (preserving `⌃O`/`⌃I` history), falling back to vertical `AXScrollBar`. `Shift-F` runs `/usr/bin/osascript` (URL passed strictly via `argv`) on Chrome's first `normal` window, restoring `active tab index` (`OK:<id>`, though Chrome 159+ still activates on scripted `URL` set), or opens via non-activating `NSWorkspace` (`"Opened in Chrome"`) when cold; `-1743` shows `"Allow Chrome control in System Settings › Privacy & Security › Automation"`. Bottom-center `RefsGlassToastController` capsules confirm background opens (coalescing opens within 15 s into `Opened in background · N` with `host + path` and sanitized link text), honoring Reduce Motion and Reduce Transparency.

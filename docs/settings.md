@@ -61,6 +61,7 @@ One Carbon handler (`HotKeyRegistry`, signature `'BOBC'`) owns capture (id 1), R
 | Highlights app | resolved name, version, and path, or `Not found` | Choose… is limited to `.app`. Use Default clears the override path. |
 | Tell me when Bob updates an open PDF | on | Off suppresses notifications only; footer clauses stay. Caption: "Bob asks Highlights to save your unsaved highlights first; Highlights then reloads the PDF in place." |
 | Scan after ⌘S in Highlights | on | Observes Command-S passively and scans the saved library PDF after it settles (`bob ref scan -n -w -p`). Shows "Needs Accessibility" when needed; Settings never prompts. |
+| Link hints in Highlights (f / F) | on | Enables bare `f` and `Shift-F` PDF link hints while reading in Highlights (`refsHighlightsLinkHintsEnabled`). Shows "Needs Accessibility" when Accessibility is missing; Chrome Automation is requested only on the first `Shift-F`. |
 | Highlights tabs | `Allowed` / `Not allowed` | Live Accessibility grant for reading Highlights tabs. Never prompts from Settings. Ad-hoc builds caption: "Grants reset when an ad-hoc build is reinstalled." |
 | Reset Open History… | — | Confirmed. Clears recently-opened rows and frecency. Disabled when no reset handler is installed. |
 

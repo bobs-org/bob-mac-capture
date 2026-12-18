@@ -36,6 +36,8 @@ These keys act in [Bob Refs](refs.md) and its [inspector](refs-inspector.md). Co
 | Command-L | Open the Copy card for the selected row with the link picker pressed |
 | Command-B / Command-L (in Highlights) | Open the code or link picker on the focused PDF; yields while Bob Refs is visible |
 | Control-Return (in Highlights) | While no Bob panel is visible, open the focused PDF's reading task in Obsidian at the task line; falls back to Tabs |
+| `f` (in Highlights) | With PDF reading focused and no Bob panel visible, hint all openable visible links (`http`/`https`, app schemes, internal `GoTo`, local `GoToR`) |
+| Shift-F (in Highlights) | With PDF reading focused and no Bob panel visible, hint visible `http`/`https` web links for Google Chrome |
 | Shift-Command-M | Open Change Parent when this Bob reports `ref-reparent` |
 | Command-Z | Bob's move-back while the offer is live; native undo in cards |
 | Command-1…6 | All through Meetings |
@@ -89,6 +91,18 @@ and Command-L copies the reference's Markdown link, as Command-Y L does.
 - With no open PDF the banner says `Highlights has no open document`; an unmatched PDF names its filename, and a collision says `Two references match “…” — pick one, then ⌃↩`.
 - A slow read says `Highlights didn't answer — try ⌃↩ again`; a failed read says `Couldn't read Highlights — ⌘R retries`.
 - A task-less reference names its title; a chord owned by another app toasts Settings › References.
+
+### Link hints keys
+
+| Key in overlay | Action |
+| --- | --- |
+| `S A D F J K L E W C M P G H` | Narrow or dispatch a badge (`Q` excluded); unique match dispatches |
+| Tab | Flip live `f` ↔ `Shift-F`, resetting typed prefix |
+| Backspace | Peel last typed prefix letter |
+| Return | Dispatch when one badge remains (including lone `[S]`) |
+| Escape / `q` / Ctrl-[ | Dismiss without opening |
+
+Other `Command`/`Control`/`Option` chords (`⌘Q`, `⌘H`, `⌘F`) dismiss and are consumed; clicks and scrolls dismiss and pass through to Highlights.
 
 ## Editor and completion keys
 
@@ -146,27 +160,15 @@ and Command-L copies the reference's Markdown link, as Command-Y L does.
 
 ### Record cards
 
-Tab accepts a visible field or value, otherwise requests the first missing field.
-At create routes the existing-record list stays visible: Tab behaves as above;
-Return or click accepts the selected record. Shift-Tab requests the previous
-field, stopping at the first. Clicking asks Bob for a field; Edit applies Bob's
-exact text undoably. Return accepts a selected suggestion, waits for readiness,
-or focuses the first missing field with `Needs <field>`. Unselected
-`record_ref` Return submits; Tab still accepts. Escape closes suggestions,
-then the card, then behaves normally.
+Tab accepts a visible field/value or requests the first missing field. At create routes the existing-record list stays visible: Tab behaves as above; Return/click accepts the selected record; Shift-Tab requests the previous field (stopping at the first). Click asks Bob for a field; Edit applies Bob's exact text undoably. Return accepts a selected suggestion, waits for readiness, or focuses the first missing field (`Needs <field>`). Unselected `record_ref` Return submits; Tab still accepts. Escape closes suggestions, then the card.
 
-Editor assists in the card's slot keep their keys. Tab and Return accept ordinary
-completion (such as a `[[` note link) without capturing. Tab opens a picker reopen
-chip; Escape dismisses it before the card. `((` uses the Task Wikilink picker,
-including Add block ID for ID-less tasks.
+Slot editor assists keep their keys. Tab/Return accept ordinary completion (`[[`) without capturing. Tab opens a picker reopen chip; Escape dismisses it before the card. `((` uses Task Wikilink, including Add block ID for ID-less tasks; Shift-Tab and existing-record Tab stay unchanged.
 
 ### Notebook note rows
 
-In a notebook `@route+` picker, rows select note bullets rather than tasks.
-Return, Tab, and click keep the usual picker behavior; an ID-less note opens
-Add block ID, keeping Tab / Shift-Tab suggestion cycling. Notebook notes have
-no task status controls. A first-level notebook `#` opens Bob's section menu.
-Return accepts Bob's replacement; Escape closes it; `/` rewrites to the same `#`.
+In a notebook `@route+` picker, rows select note bullets instead of tasks; Return, Tab, and click behave as usual, and an ID-less note opens Add block ID (keeping Tab / Shift-Tab cycling). Notebook notes have no task status controls.
+
+First-level `#` opens Bob's section menu (Return accepts replacement and continuation; Escape closes; `/` rewrites to `#`).
 
 ## Capture picker keys
 
@@ -199,32 +201,25 @@ Control-Shift-Return copies task text in capture pickers; Go To · Notes consume
 it ([copy behavior](copy-task-text.md)). Command-Shift-Return is consumed
 everywhere and copies nothing.
 
-## Move choices
+### Move choices
 
-Control-Shift-Return confirms and copies from Move, Mail Close, Successor, and
-Inbox routing cards. See [Copy task text](copy-task-text.md).
-Command-Shift-Return is consumed everywhere and copies nothing.
+Control-Shift-Return confirms/copies from Move, Mail Close, Successor, and Inbox routing ([Copy task text](copy-task-text.md)); Command-Shift-Return is consumed everywhere without copying.
 
-A first-level `- ^^` in a sealed project-note draft opens the Move card on
-Return, before any write and before successor choices or inbox routing.
+A first-level `- ^^` in a sealed project-note draft opens Move on Return before writes, successor choices, or inbox routing.
 
 | Key | Action |
 | --- | --- |
-| `^` / `:` | Set Move / Move & link, then advance to the next enabled row |
-| Space | Toggle Leave ↔ Move; a linked mark returns to Leave |
-| Up/Down, Control-P/Control-N | Move the highlight without selecting |
-| Command-A | Mark visible Leave rows as Move; repeat to clear those marks |
-| Other typing / Backspace | Filter in parent order; marks outside the filter stay |
-| Return | Apply marks; with no marks, show a hint and stay |
-| Shift-Return | Explicitly create without moving any chosen tasks |
-| Control-Return | Apply marks, capture, and open Bob's reported notes |
-| Escape | Return to the unchanged draft, keeping marks for this parent |
+| `^` / `:` | Set Move / Move & link and advance |
+| Space | Toggle Leave ↔ Move (linked returns to Leave) |
+| Up/Down, Control-P/Control-N | Move highlight without selecting |
+| Command-A | Toggle all visible Leave rows |
+| Other typing / Backspace | Filter in parent order (off-filter marks stay) |
+| Return | Apply marks (hint if none) |
+| Shift-Return | Create without moving |
+| Control-Return | Apply marks, capture, and open notes |
+| Escape | Return to unchanged draft, keeping marks |
 
-Space types into a nonempty filter. `^` and `:` always set a row's state.
-A named project requiring a link blocks Return and Shift-Return until a `:`
-pick is made (or the name is removed). Escape from a following successor
-card returns to Move with its marks. See [Move](task-pickers.md#move-card)
-and [Took](took.md).
+Space types into a nonempty filter; `^` and `:` always set state. Named projects needing a link block Return/Shift-Return until a `:` pick is made or the name is cleared. Escape from a following successor card restores Move with its marks ([Move](task-pickers.md#move-card), [Took](took.md)).
 
 ## Mail Close card
 
@@ -308,12 +303,7 @@ Ghost-hide rows read `hidden everywhere · ⌃D undo`; ghost-unhide rows read
 `(stays hidden)` footer. An older Bob shows no Hidden pill, and `||` is never
 downgraded to `|`.
 
-Ctrl-R opens rename with the old name prefilled and a live dry-run (`N links in
-M notes · mirrors · 1 commit`). Return renames everywhere in one commit; Escape
-returns to the picker. Merging into an existing label asks twice (`↩ again to
-merge`). After a rename the card selects the new label and rewrites matching
-relations in the open draft. An older Bob shows `Update bob to rename relation
-labels`.
+Ctrl-R opens rename with the old name prefilled, showing a live dry-run (`N links in M notes · mirrors · 1 commit`). Return renames everywhere in one commit; Escape returns to the picker keeping query/selection. Merging asks twice (`↩ again to merge`). Post-rename selects the new label and updates matching relations in the draft. Older Bob shows `Update bob to rename relation labels`.
 
 ## Focus
 
@@ -368,41 +358,19 @@ filters.
 
 ## Opening today's Pomodoro (Command-\)
 
-`Command-\` is the global Capture alias and the in-panel key: from another app it
-opens Capture; a press while Capture is focused opens today's Pomodoro. With
-Settings › Hotkey › **Also open Capture with Command-\\** off, it works only
-inside the panel. Control plus backslash is unbound. Each press runs a fresh
-`bob capture-pomodoros --format json --all` through the pomodoros lane, never
-the idle-agenda cache, and never reads the daily note.
+`Command-\` is both the global Capture alias and the in-panel key: from another app the first press opens/focuses Capture, and inside Capture it opens today's Pomodoro. With **Also open Capture with Command-\\** off, `Command-\` acts only inside the panel (Control-backslash is unbound). Each press runs fresh `bob capture-pomodoros --format json --all` on the pomodoros lane (never the idle-agenda cache or daily note):
 
-Landing rule, from the decoded response:
+1. Missing/empty/relative `day_file`: status `bob sent no daily-note path — update bob` (panel stays open).
+2. Entry with `is_current`: its line and valid `ref`.
+3. Else first `open` entry.
+4. Else last `completed` entry.
+5. Else line 1, no `ref`.
 
-1. Missing, empty, or relative `day_file`: status
-   `bob sent no daily-note path — update bob`; the panel stays open.
-2. The entry with `is_current`: that line, with its `ref` when valid.
-3. Else the first `open` entry in document order.
-4. Else the last `completed` entry.
-5. Else line 1 of the daily note, with no `ref`.
-
-The destination dispatches as `obsidian://bob-goto-task` with `path`, `line`,
-and `ref` when the entry's ref is valid, else a line-only URL; nothing is
-written. On success the panel hides and a nonempty draft is retained like
-Escape. Failures report `Couldn't open Obsidian` (the panel stays),
-`Couldn't read today's Pomodoros`, `Wait for the capture to finish`, or
-`Bob is not resolved`. A second press while a fetch or open is in flight
-does nothing, as does a result landing after the panel hid. While the stash,
-saved-template shelf, snippet picker, Add block ID or Name Pomodoro prompt,
-successor-choice card, or a picker is open, Command-\ is consumed so you
-finish or cancel that surface first.
+Dispatches `obsidian://bob-goto-task` (`path`, `line`, optional `ref`), hiding the panel on success and retaining a nonempty draft. Failures report `Couldn't open Obsidian` (panel stays), `Couldn't read today's Pomodoros`, `Wait for the capture to finish`, or `Bob is not resolved`. Second presses in flight or late results after hide are ignored; overlays, pickers, the snippet picker, and prompts consume `Command-\`.
 
 ## Going to a task from any app (Command-\ then /) {#going-to-a-task-from-any-app}
 
-`Command-\` then `/` searches tasks from any macOS app: open Capture, release
-Command, type `/` in a blank draft. With **Also open Capture with Command-\\**
-off, `/` still opens Go To inside the panel. Unlike today's Pomodoro, stash or
-clear a retained draft first. A `\` at an empty item start types `#`; `\\#fix`
-types `\#fix`. After an aliased `#` or `%`, a same-key double-tap leaves one
-literal.
+`Command-\` then `/` searches tasks from any app (first press opens/focuses Capture; `/` on a blank draft opens Go To; with the global setting off, `/` works only inside Capture). Unlike `Command-\` `Command-\`, stash (`Control-C`) or clear a retained draft first. Empty-start `\` types `#` (`\\#fix` → `\#fix`); double-tapping an aliased `#`/`%` leaves one literal.
 
 ## Editing the draft
 
@@ -450,20 +418,10 @@ Plan rollout
 -
 ```
 
-Pasting:
-
-```text
-- Confirm owner
-- Attach checklist
-```
-
-Produces:
+Pasting `- Confirm owner\n- Attach checklist` yields:
 
 ```text
 Plan rollout
 - Confirm owner
 - Attach checklist
 ```
-
-Every other clipboard shape, selection, caret position, and unsupported indentation
-still follows ordinary plain-text insertion.
