@@ -1,0 +1,1 @@
+{"body":"stranded","diagnostics":[],"input":"# stranded","mode":"incomplete","needs":["task_type"],"ok":true,"schema_version":1,"spans":[{"end":1,"kind":"task_type","start":0}]}

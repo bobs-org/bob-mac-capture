@@ -95,6 +95,21 @@ final class CaptureHashAliasTests: XCTestCase {
         return (model, controller, textView, panel)
     }
 
+    private func syncEditorAfterInsert(model: CapturePanelModel, textView: NSTextView) {
+        let text = textView.string
+        let caretUTF8 =
+            utf8Offset(in: text, utf16Offset: textView.selectedRange().location)
+            ?? text.utf8.count
+        model.plainDraft = text
+        let index =
+            attributedStringIndex(
+                in: model.attributedDraft,
+                utf8Offset: caretUTF8
+            ) ?? model.attributedDraft.endIndex
+        model.editorSelection = AttributedTextSelection(insertionPoint: index)
+        model.editorTextDidChange(cursorUTF8Offset: caretUTF8)
+    }
+
     private func typeBackslash(
         model: CapturePanelModel,
         controller: CapturePanelController,
@@ -102,11 +117,7 @@ final class CaptureHashAliasTests: XCTestCase {
     ) {
         XCTAssertNotNil(controller.routeKeyDown(backslashEvent()))
         textView.insertText("\\", replacementRange: textView.selectedRange())
-        model.plainDraft = textView.string
-        model.editorSelection = AttributedTextSelection(
-            insertionPoint: model.attributedDraft.endIndex
-        )
-        model.editorTextDidChange(cursorUTF8Offset: textView.string.utf8.count)
+        syncEditorAfterInsert(model: model, textView: textView)
     }
 
     private func typeDot(
@@ -117,11 +128,7 @@ final class CaptureHashAliasTests: XCTestCase {
     ) {
         XCTAssertNotNil(controller.routeKeyDown(dotEvent(timestamp: timestamp)))
         textView.insertText(".", replacementRange: textView.selectedRange())
-        model.plainDraft = textView.string
-        model.editorSelection = AttributedTextSelection(
-            insertionPoint: model.attributedDraft.endIndex
-        )
-        model.editorTextDidChange(cursorUTF8Offset: textView.string.utf8.count)
+        syncEditorAfterInsert(model: model, textView: textView)
     }
 
     private func typeText(
@@ -133,11 +140,7 @@ final class CaptureHashAliasTests: XCTestCase {
         let event = keyEvent(keyCode: 0, characters: text)
         XCTAssertNotNil(controller.routeKeyDown(event))
         textView.insertText(text, replacementRange: textView.selectedRange())
-        model.plainDraft = textView.string
-        model.editorSelection = AttributedTextSelection(
-            insertionPoint: model.attributedDraft.endIndex
-        )
-        model.editorTextDidChange(cursorUTF8Offset: textView.string.utf8.count)
+        syncEditorAfterInsert(model: model, textView: textView)
     }
 
     private func waitUntil(

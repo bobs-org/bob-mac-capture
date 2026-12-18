@@ -313,8 +313,11 @@ final class CaptureTypeExpansionHostedTests: XCTestCase {
         XCTAssertFalse(hosted.model.typeExpansionArmForTests()?.leadApplied ?? true)
 
         XCTAssertTrue(hosted.controller.perform(.deleteBackward))
-        XCTAssertEqual(hosted.textView.string, "#f stranded")
-        XCTAssertEqual(hosted.textView.selectedRange(), NSRange(location: 2, length: 0))
+        XCTAssertEqual(hosted.textView.string, "# stranded")
+        XCTAssertEqual(hosted.textView.selectedRange(), NSRange(location: 1, length: 0))
+        sync(hosted)
+        XCTAssertNil(hosted.model.typeExpansionArmForTests())
+        XCTAssertEqual(hosted.model.typeExpansionSuppressedDraftForTesting, "# stranded")
     }
 
     func testCommandZUndoesLeadThenExpansionAndDoesNotReexpand() async throws {

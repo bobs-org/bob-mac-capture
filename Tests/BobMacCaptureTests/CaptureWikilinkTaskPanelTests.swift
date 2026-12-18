@@ -737,8 +737,13 @@ final class CaptureWikilinkTaskPanelTests: XCTestCase {
         XCTAssertEqual(model.picker?.selectedRowID, Self.closedIdlessRow)
 
         model.togglePickerClosedTasks()
-        await waitForScope(model, closed: false)
+        await waitUntil {
+            model.picker?.includesClosedTasks == false
+                && model.picker?.candidates.count == Self.openCount + Self.closedCount
+        }
+        await model.waitForPickerPresentationForTests()
         XCTAssertEqual(model.picker?.filterText, "oven")
+        XCTAssertEqual(model.picker?.closedHistoryLoaded, true)
     }
 
     func testIDPromptOnACompletedRowAllowsClosedTasks() async throws {

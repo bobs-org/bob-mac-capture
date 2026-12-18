@@ -874,6 +874,8 @@ print(json.dumps(response, separators=(",", ":")))
 PY
       elif [[ "${draft}" == "#" ]]; then
         cat "${fixtures_dir}/task-type-parse-hash-item-start.json" | inject_parse_grammar
+      elif [[ "${draft}" == "# stranded" ]]; then
+        cat "${fixtures_dir}/task-type-parse-hash-item-start-separated-suffix.json" | inject_parse_grammar
       elif [[ "${draft}" == $'Parent task\n- check the lexer #fi' ]]; then
         cat "${fixtures_dir}/task-type-parse-child.json" | inject_parse_grammar
       elif [[ "${draft}" == "Fix the parser @dev^parser #fix" ]]; then
