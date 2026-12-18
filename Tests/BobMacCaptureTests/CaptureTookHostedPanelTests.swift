@@ -627,10 +627,22 @@ final class CaptureTookHostedPanelTests: XCTestCase {
 
         try await previewSettled(mixedHosted, draft: "Buy milk\n\n!dev:task")
         XCTAssertEqual(mixedHosted.model.previewTookBinding?.itemIndex, 1)
+        let mixedSuccess = try XCTUnwrap(mixedHosted.model.previewResult)
+        let mixedPartition = CaptureTookPreviewBlocks.resolve(
+            in: mixedSuccess,
+            tookBinding: mixedHosted.model.previewTookBinding
+        )
+        XCTAssertTrue(mixedPartition.visibleBlocks.isEmpty)
+        XCTAssertTrue(mixedPartition.deferredBlocks.isEmpty)
         let mixedTexts = hostedPreviewStrings(for: mixedHosted.model)
-        XCTAssertFalse(mixedTexts.contains(where: { $0.contains("Removed") }), "\(mixedTexts)")
+        XCTAssertTrue(
+            mixedTexts.contains(where: { $0.contains("Asks how long it took · READ planned") }),
+            "\(mixedTexts)")
         XCTAssertFalse(
             mixedTexts.contains(where: { $0.contains("[[dev#^task]]") }), "\(mixedTexts)")
+        XCTAssertFalse(
+            mixedTexts.contains(where: { $0.contains("- [ ] () — READ") }), "\(mixedTexts)")
+        XCTAssertFalse(mixedTexts.contains(where: { $0.contains("1345-1355") }), "\(mixedTexts)")
 
         // RICH_DAY mixed orders with x=fix1~1230 keep independent FIX
         // 1230-1235 visible while hiding READ (removed) and MEET (changed),
@@ -647,15 +659,25 @@ final class CaptureTookHostedPanelTests: XCTestCase {
 
             let beforeOpen = hostedPreviewStrings(for: hosted.model)
             XCTAssertTrue(beforeOpen.contains(where: { $0.contains("FIX") }), "\(beforeOpen)")
-            XCTAssertTrue(beforeOpen.contains(where: { $0.contains("1230-1235") }), "\(beforeOpen)")
+            XCTAssertTrue(
+                beforeOpen.contains(where: { $0.contains("1230-1235") }), "\(beforeOpen)")
+            XCTAssertTrue(
+                beforeOpen.contains(where: { $0.contains("Asks how long it took · READ planned") }),
+                "\(beforeOpen)")
             XCTAssertFalse(beforeOpen.contains(where: { $0.contains("MEET") }), "\(beforeOpen)")
-            XCTAssertFalse(beforeOpen.contains(where: { $0.contains("READ") }), "\(beforeOpen)")
+            XCTAssertFalse(
+                beforeOpen.contains(where: { $0.contains("- [ ] () — READ") }), "\(beforeOpen)")
+            XCTAssertFalse(
+                beforeOpen.contains(where: { $0.contains("[[dev#^task]]") }), "\(beforeOpen)")
 
             XCTAssertNil(hosted.controller.routeKeyDown(keyEvent(keyCode: 36, characters: "\r")))
             XCTAssertTrue(hosted.model.tookCardVisible)
             let whileOpen = hostedPreviewStrings(for: hosted.model)
-            XCTAssertTrue(whileOpen.contains(where: { $0.contains("1230-1235") }), "\(whileOpen)")
+            XCTAssertTrue(
+                whileOpen.contains(where: { $0.contains("1230-1235") }), "\(whileOpen)")
             XCTAssertFalse(whileOpen.contains(where: { $0.contains("MEET") }), "\(whileOpen)")
+            XCTAssertFalse(
+                whileOpen.contains(where: { $0.contains("[[dev#^task]]") }), "\(whileOpen)")
 
             XCTAssertNil(hosted.controller.routeKeyDown(keyEvent(keyCode: 18, characters: "1")))
             try await waitUntil { !hosted.model.isSubmitting && !hosted.writes.isEmpty }
@@ -713,11 +735,7 @@ final class CaptureTookHostedPanelTests: XCTestCase {
         let hosted = try makeHostedPanel(
             dryRun: previewJSON,
             write: recordedWriteFixture(),
-            extra: [
-                "FAKE_BOB_CAPTURE_DRY_RUN_FIRST_STDOUT": previewJSON,
-                "FAKE_BOB_CAPTURE_DRY_RUN_NEXT_STDOUT": previewJSON,
-                "FAKE_BOB_CAPTURE_DRY_RUN_DELAY_SECONDS": "0.35",
-            ]
+            extra: ["FAKE_BOB_CAPTURE_DRY_RUN_DELAY_SECONDS": "0.35"]
         )
         defer { hosted.tearDown() }
 
@@ -725,20 +743,39 @@ final class CaptureTookHostedPanelTests: XCTestCase {
         try await previewSettled(hosted, draft: draft)
         XCTAssertEqual(hosted.model.previewTookBinding?.itemIndex, 1)
 
+        let previewSuccess = try XCTUnwrap(hosted.model.previewResult)
+        let deferredBlocks = CaptureTookPreviewBlocks.resolve(
+            in: previewSuccess,
+            tookBinding: hosted.model.previewTookBinding
+        ).deferredBlocks
+        XCTAssertEqual(deferredBlocks.count, 1)
+        let deferredPresentation = CaptureTookDeferredBlockPresentation(
+            block: try XCTUnwrap(deferredBlocks.first)
+        )
+        XCTAssertEqual(deferredPresentation.badgeText, "Pending Took")
+        XCTAssertTrue(deferredPresentation.accessibilitySummary.contains("Pending Took"))
+        XCTAssertTrue(deferredPresentation.accessibilitySummary.contains("READ"))
+        XCTAssertFalse(deferredPresentation.accessibilitySummary.contains("[[dev#^task]]"))
+
         let readyStrings = hostedPreviewStrings(for: hosted.model)
+        XCTAssertTrue(readyStrings.contains("READ"), "\(readyStrings)")
         XCTAssertTrue(
-            readyStrings.contains(where: { $0.contains("Pending Took") }), "\(readyStrings)")
-        XCTAssertTrue(readyStrings.contains(where: { $0.contains("READ") }), "\(readyStrings)")
+            readyStrings.contains(where: {
+                $0.contains("Choose a Took duration or skip to preview final ledger lines.")
+            }),
+            "\(readyStrings)")
         XCTAssertFalse(readyStrings.contains(where: { $0.contains("MEET") }), "\(readyStrings)")
         XCTAssertFalse(
             readyStrings.contains(where: { $0.contains("[[dev#^task]]") }), "\(readyStrings)")
 
-        let previewSuccess = try XCTUnwrap(hosted.model.previewResult)
         hosted.model.previewState = .updating(previewSuccess)
         XCTAssertEqual(hosted.model.previewTookBinding?.itemIndex, 1)
         let heldSameDraftStrings = hostedPreviewStrings(for: hosted.model)
+        XCTAssertTrue(heldSameDraftStrings.contains("READ"), "\(heldSameDraftStrings)")
         XCTAssertTrue(
-            heldSameDraftStrings.contains(where: { $0.contains("Pending Took") }),
+            heldSameDraftStrings.contains(where: {
+                $0.contains("Choose a Took duration or skip to preview final ledger lines.")
+            }),
             "\(heldSameDraftStrings)")
         XCTAssertFalse(
             heldSameDraftStrings.contains(where: { $0.contains("MEET") }),
@@ -785,7 +822,8 @@ final class CaptureTookHostedPanelTests: XCTestCase {
         // 1. Accepted submit whose executable changes after acquiring the submit lane.
         let submitHosted = try makeHostedPanel(
             dryRun: fixture("took-offer-clean.json"),
-            write: recordedWriteFixture()
+            write: recordedWriteFixture(),
+            extra: ["FAKE_BOB_CAPTURE_DRY_RUN_DELAY_SECONDS": "0.15"]
         )
         defer { submitHosted.tearDown() }
         let submitIdentity = LockedIdentity("bob-v1")
@@ -802,6 +840,7 @@ final class CaptureTookHostedPanelTests: XCTestCase {
             !submitHosted.model.isSubmitting
                 && submitHosted.model.errorMessage == CaptureTookSubmission.staleMessage
         }
+        XCTAssertFalse(submitHosted.record.contains(" -T 1 "), submitHosted.record)
         XCTAssertEqual(submitHosted.writes.count, 0)
         XCTAssertEqual(submitHosted.model.plainDraft, "!dev:task")
         XCTAssertFalse(submitHosted.model.tookCardVisible)
@@ -809,7 +848,8 @@ final class CaptureTookHostedPanelTests: XCTestCase {
         // 2. Raw dry-run validation whose executable changes after acquiring preview-explicit lane.
         let rawHosted = try makeHostedPanel(
             dryRun: fixture("took-offer-clean.json"),
-            write: recordedWriteFixture()
+            write: recordedWriteFixture(),
+            extra: ["FAKE_BOB_CAPTURE_DRY_RUN_DELAY_SECONDS": "0.15"]
         )
         defer { rawHosted.tearDown() }
         let rawIdentity = LockedIdentity("bob-v1")
@@ -932,9 +972,30 @@ final class CaptureTookHostedPanelTests: XCTestCase {
             "created": "2026-12-16",
             "placement": "recorded",
             "pomodoro_past": [
+                "raw": "x=fix1~1230",
+                "name": "FIX",
+                "blocks": 1,
+                "stack": ["index": 1, "size": 1],
                 "window": ["start": "1230", "end": "1235", "minutes": 5],
-                "pomodoro_name": "FIX",
-                "time_range": "1230-1235",
+                "close": [
+                    "raw": "",
+                    "pomodoro_name": "FIX",
+                    "closed_name": "FIX",
+                    "day_relative": "2026/20261216.md",
+                    "entry_line": "- [x] (**1230-1235** [t:: 5m]) — FIX",
+                    "planned": [
+                        "start": "1230",
+                        "end": "1235",
+                        "duration_minutes": 5,
+                        "time_range": "1230-1235",
+                    ],
+                    "closed": [
+                        "start": "1230",
+                        "end": "1235",
+                        "duration_minutes": 5,
+                        "time_range": "1230-1235",
+                    ],
+                ],
             ],
         ]
         let readBlock: [String: Any] = [

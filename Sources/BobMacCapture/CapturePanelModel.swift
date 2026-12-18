@@ -24136,6 +24136,51 @@ final class CapturePanelModel: ObservableObject {
             && context.pastWindows == preview.tookPastWindows
     }
 
+    private func isSameStagedTookSession(
+        _ staged: CaptureTookSubmitContext,
+        processClient: BobProcessClient
+    ) -> Bool {
+        guard !isPreviewing, livePreviewTask == nil,
+            self.processClient === processClient,
+            plainDraft == staged.draft,
+            analysisGeneration == staged.generation,
+            priorityRollSeed == staged.seed,
+            tookCardVisible,
+            tookSubmitContext?.requestID == staged.requestID,
+            let snapshot = previewPullInSnapshot,
+            snapshot.draft == staged.draft,
+            snapshot.generation == staged.generation,
+            snapshot.requestID?.uuidString == staged.requestID,
+            snapshot.vaultDirectoryIdentity == staged.vaultDirectoryIdentity,
+            snapshot.vaultDirectoryIdentity == processClient.vaultDirectoryIdentity,
+            snapshot.seed == staged.seed,
+            snapshot.tookBinding == staged.binding,
+            snapshot.tookPastWindows == staged.pastWindows
+        else { return false }
+        return true
+    }
+
+    /// Returns true if `staged` is still current. When only the Bob executable
+    /// changed underneath the active Took session, dismisses Took and
+    /// refreshes the preview instead of continuing or leaving a dead card.
+    private func checkCurrentTook(
+        _ staged: CaptureTookSubmitContext,
+        client processClient: BobProcessClient
+    ) -> Bool {
+        if isCurrentTook(staged) {
+            return true
+        }
+        if isSameStagedTookSession(staged, processClient: processClient),
+            processClient.identityToken != staged.clientIdentity
+                || !processClient.hasCurrentTookCapability
+        {
+            tookRawValidationID = nil
+            tookReviewRequired = true
+            refuseStaleTook(CaptureTookSubmission.staleMessage, draft: staged.draft)
+        }
+        return false
+    }
+
     private func canSubmitTook(
         _ context: CaptureTookSubmitContext?,
         preview: CapturePullInPreviewSnapshot?
@@ -24371,7 +24416,7 @@ final class CapturePanelModel: ObservableObject {
                     self.tookRawValidationID = nil
                 }
             }
-            guard self.isCurrentTook(staged) else { return }
+            guard self.checkCurrentTook(staged, client: processClient) else { return }
             do {
                 let response = try await processClient.capture(
                     staged.draft,
@@ -24386,7 +24431,8 @@ final class CapturePanelModel: ObservableObject {
                     tookCapabilityProof: proof,
                     expectClipSHA256: preview.clipSHA256
                 )
-                guard self.tookRawValidationID == validationID, self.isCurrentTook(staged)
+                guard self.tookRawValidationID == validationID,
+                    self.checkCurrentTook(staged, client: processClient)
                 else { return }
                 switch response {
                 case .success(let success):
@@ -24422,14 +24468,17 @@ final class CapturePanelModel: ObservableObject {
                     self.tookValidationMessage = failure.error
                 }
             } catch BobClientError.unsupportedOption(let option) where option == "-T/--took" {
-                guard self.tookRawValidationID == validationID, self.isCurrentTook(staged)
+                guard self.tookRawValidationID == validationID,
+                    self.isCurrentTook(staged)
+                        || self.isSameStagedTookSession(staged, processClient: processClient)
                 else { return }
                 self.tookRawValidationID = nil
                 self.tookReviewRequired = true
                 self.refuseStaleTook(CaptureTookSubmission.staleMessage, draft: staged.draft)
                 return
             } catch {
-                guard self.tookRawValidationID == validationID, self.isCurrentTook(staged)
+                guard self.tookRawValidationID == validationID,
+                    self.checkCurrentTook(staged, client: processClient)
                 else { return }
                 let message = (error as? LocalizedError)?.errorDescription
                 self.tookValidationMessage = message ?? "Could not check that duration."

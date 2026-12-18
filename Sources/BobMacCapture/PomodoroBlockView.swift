@@ -123,10 +123,12 @@ struct DeferredTookPomodoroBlockView: View {
                         .font(.caption)
                         .fontWeight(.semibold)
                         .foregroundStyle(.primary)
+                        .textSelection(.enabled)
                     Text(presentation.explanationText)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
                 }
                 .padding(.vertical, 6)
                 .padding(.horizontal, 8)
