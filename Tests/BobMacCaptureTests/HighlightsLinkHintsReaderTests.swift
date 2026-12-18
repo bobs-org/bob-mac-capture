@@ -1,0 +1,654 @@
+import AppKit
+import PDFKit
+import RefsCore
+import XCTest
+
+@testable import BobMacCapture
+
+final class HighlightsLinkHintsReaderTests: XCTestCase {
+    func testUnknownBundleIDNeverLaunchesHighlightsAndFailsClosed() async {
+        let identifier = "org.example.highlights-link-hints-test-\(UUID().uuidString)"
+        let reader = HighlightsLinkHintsReader(bundleIdentifier: { identifier })
+        let dummySnapshot = HighlightsLinkHintsSnapshot(
+            highlightsPID: 999_999,
+            documentURL: URL(fileURLWithPath: "/tmp/dummy.pdf"),
+            canonicalPath: "/tmp/dummy.pdf",
+            fileSize: 10,
+            fileModificationTime: 100,
+            scrollAreaFrame: CGRect(x: 0, y: 0, width: 800, height: 600),
+            visiblePages: [
+                HighlightsVisiblePDFPage(
+                    pageIndex: 0,
+                    frame: CGRect(x: 0, y: 0, width: 600, height: 800)
+                )
+            ],
+            currentPageIndex: 0,
+            totalPages: 1,
+            annotations: []
+        )
+
+        XCTAssertFalse(reader.isPDFReadingFocused())
+        let snapshot = await reader.captureSnapshot()
+        XCTAssertNil(snapshot)
+        let isFresh = await reader.validateFreshness(for: dummySnapshot, selectedPageIndex: 0)
+        XCTAssertFalse(isFresh)
+        let didScroll = await reader.scrollToPage(0, normalizedY: 0.5, totalPages: 1)
+        XCTAssertFalse(didScroll)
+        XCTAssertTrue(
+            NSRunningApplication.runningApplications(withBundleIdentifier: identifier).isEmpty
+        )
+    }
+
+    func testFocusGuardAllowsPDFCanvasAndBlocksEveryTypingOrSheetContext() {
+        let base = HighlightsFocusContext(
+            highlightsPID: 42,
+            focusedPID: 42,
+            focusedRole: "AXGroup",
+            focusedSubrole: "AXSharedDocumentContainer",
+            isValueSettable: false,
+            ancestorRoles: ["AXScrollArea", "AXSplitGroup", "AXWindow"],
+            windowHasSheet: false,
+            hasValidDocument: true,
+            hasPDFScrollArea: true
+        )
+        XCTAssertTrue(HighlightsFocusGuard.isPDFReadingFocused(base))
+
+        let searchBar = HighlightsFocusContext(
+            highlightsPID: 42,
+            focusedPID: 42,
+            focusedRole: "AXTextField",
+            focusedSubrole: "AXSearchField",
+            isValueSettable: true,
+            ancestorRoles: ["AXGroup", "AXToolbar", "AXWindow"],
+            windowHasSheet: false,
+            hasValidDocument: true,
+            hasPDFScrollArea: true
+        )
+        XCTAssertFalse(HighlightsFocusGuard.isPDFReadingFocused(searchBar))
+
+        let searchRoleOnly = HighlightsFocusContext(
+            highlightsPID: 42,
+            focusedPID: 42,
+            focusedRole: "AXSearchField",
+            focusedSubrole: nil,
+            isValueSettable: false,
+            ancestorRoles: ["AXToolbar", "AXWindow"],
+            windowHasSheet: false,
+            hasValidDocument: true,
+            hasPDFScrollArea: true
+        )
+        XCTAssertFalse(HighlightsFocusGuard.isPDFReadingFocused(searchRoleOnly))
+
+        let notesDirect = HighlightsFocusContext(
+            highlightsPID: 42,
+            focusedPID: 42,
+            focusedRole: "AXWebArea",
+            focusedSubrole: nil,
+            isValueSettable: false,
+            ancestorRoles: ["AXScrollArea", "AXGroup", "AXSplitGroup", "AXWindow"],
+            windowHasSheet: false,
+            hasValidDocument: true,
+            hasPDFScrollArea: true
+        )
+        XCTAssertFalse(HighlightsFocusGuard.isPDFReadingFocused(notesDirect))
+
+        let notesDescendant = HighlightsFocusContext(
+            highlightsPID: 42,
+            focusedPID: 42,
+            focusedRole: "AXGroup",
+            focusedSubrole: nil,
+            isValueSettable: false,
+            ancestorRoles: ["AXGroup", "AXWebArea", "AXScrollArea", "AXWindow"],
+            windowHasSheet: false,
+            hasValidDocument: true,
+            hasPDFScrollArea: true
+        )
+        XCTAssertFalse(HighlightsFocusGuard.isPDFReadingFocused(notesDescendant))
+
+        let stickyNotePopover = HighlightsFocusContext(
+            highlightsPID: 42,
+            focusedPID: 42,
+            focusedRole: "AXTextArea",
+            focusedSubrole: nil,
+            isValueSettable: true,
+            ancestorRoles: ["AXScrollArea", "AXPopover", "AXWindow"],
+            windowHasSheet: false,
+            hasValidDocument: true,
+            hasPDFScrollArea: true
+        )
+        XCTAssertFalse(HighlightsFocusGuard.isPDFReadingFocused(stickyNotePopover))
+
+        let popoverAncestorOnly = HighlightsFocusContext(
+            highlightsPID: 42,
+            focusedPID: 42,
+            focusedRole: "AXGroup",
+            focusedSubrole: nil,
+            isValueSettable: false,
+            ancestorRoles: ["AXPopover", "AXWindow"],
+            windowHasSheet: false,
+            hasValidDocument: true,
+            hasPDFScrollArea: true
+        )
+        XCTAssertFalse(HighlightsFocusGuard.isPDFReadingFocused(popoverAncestorOnly))
+
+        let saveSheet = HighlightsFocusContext(
+            highlightsPID: 42,
+            focusedPID: 42,
+            focusedRole: "AXGroup",
+            focusedSubrole: "AXSharedDocumentContainer",
+            isValueSettable: false,
+            ancestorRoles: ["AXScrollArea", "AXSplitGroup", "AXWindow"],
+            windowHasSheet: true,
+            hasValidDocument: true,
+            hasPDFScrollArea: true
+        )
+        XCTAssertFalse(HighlightsFocusGuard.isPDFReadingFocused(saveSheet))
+
+        let sheetAncestor = HighlightsFocusContext(
+            highlightsPID: 42,
+            focusedPID: 42,
+            focusedRole: "AXButton",
+            focusedSubrole: nil,
+            isValueSettable: false,
+            ancestorRoles: ["AXSheet", "AXWindow"],
+            windowHasSheet: false,
+            hasValidDocument: true,
+            hasPDFScrollArea: true
+        )
+        XCTAssertFalse(HighlightsFocusGuard.isPDFReadingFocused(sheetAncestor))
+
+        let settableGroup = HighlightsFocusContext(
+            highlightsPID: 42,
+            focusedPID: 42,
+            focusedRole: "AXGroup",
+            focusedSubrole: nil,
+            isValueSettable: true,
+            ancestorRoles: ["AXScrollArea", "AXWindow"],
+            windowHasSheet: false,
+            hasValidDocument: true,
+            hasPDFScrollArea: true
+        )
+        XCTAssertFalse(HighlightsFocusGuard.isPDFReadingFocused(settableGroup))
+
+        let wrongPID = HighlightsFocusContext(
+            highlightsPID: 42,
+            focusedPID: 99,
+            focusedRole: "AXGroup",
+            focusedSubrole: nil,
+            isValueSettable: false,
+            ancestorRoles: ["AXWindow"],
+            windowHasSheet: false,
+            hasValidDocument: true,
+            hasPDFScrollArea: true
+        )
+        XCTAssertFalse(HighlightsFocusGuard.isPDFReadingFocused(wrongPID))
+
+        let missingDoc = HighlightsFocusContext(
+            highlightsPID: 42,
+            focusedPID: 42,
+            focusedRole: "AXGroup",
+            focusedSubrole: nil,
+            isValueSettable: false,
+            ancestorRoles: ["AXWindow"],
+            windowHasSheet: false,
+            hasValidDocument: false,
+            hasPDFScrollArea: true
+        )
+        XCTAssertFalse(HighlightsFocusGuard.isPDFReadingFocused(missingDoc))
+
+        let missingContainer = HighlightsFocusContext(
+            highlightsPID: 42,
+            focusedPID: 42,
+            focusedRole: "AXGroup",
+            focusedSubrole: nil,
+            isValueSettable: false,
+            ancestorRoles: ["AXWindow"],
+            windowHasSheet: false,
+            hasValidDocument: true,
+            hasPDFScrollArea: false
+        )
+        XCTAssertFalse(HighlightsFocusGuard.isPDFReadingFocused(missingContainer))
+    }
+
+    func testExtractsURLAndGoToAnnotationsAcrossZeroAndNinetyDegreeRotations() async throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("highlights-reader-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let currentPDF = tempDir.appendingPathComponent("main.pdf")
+        let remotePDF = tempDir.appendingPathComponent("linked.pdf")
+        FileManager.default.createFile(atPath: remotePDF.path, contents: Data())
+
+        let doc = PDFDocument()
+        let page0 = PDFPage()
+        page0.setBounds(CGRect(x: 10, y: 20, width: 100, height: 200), for: .mediaBox)
+        page0.setBounds(CGRect(x: 10, y: 20, width: 100, height: 200), for: .cropBox)
+
+        let page1 = PDFPage()
+        page1.setBounds(CGRect(x: 10, y: 20, width: 100, height: 200), for: .mediaBox)
+        page1.setBounds(CGRect(x: 10, y: 20, width: 100, height: 200), for: .cropBox)
+        page1.rotation = 90
+
+        doc.insert(page0, at: 0)
+        doc.insert(page1, at: 1)
+
+        let webAnnot = PDFAnnotation(
+            bounds: CGRect(x: 20, y: 40, width: 20, height: 20),
+            forType: .link,
+            withProperties: nil
+        )
+        webAnnot.action = PDFActionURL(url: URL(string: "https://example.com/guide")!)
+        page0.addAnnotation(webAnnot)
+
+        let unsafeAnnot = PDFAnnotation(
+            bounds: CGRect(x: 20, y: 80, width: 20, height: 20),
+            forType: .link,
+            withProperties: nil
+        )
+        unsafeAnnot.action = PDFActionURL(url: URL(string: "javascript:alert(1)")!)
+        page0.addAnnotation(unsafeAnnot)
+
+        let goToAnnot = PDFAnnotation(
+            bounds: CGRect(x: 20, y: 120, width: 30, height: 15),
+            forType: .link,
+            withProperties: nil
+        )
+        // On page1 (rotation=90, crop x=10..110), x=35 maps to normalizedY = 0.25.
+        goToAnnot.action = PDFActionGoTo(
+            destination: PDFDestination(page: page1, at: CGPoint(x: 35, y: 60))
+        )
+        page0.addAnnotation(goToAnnot)
+
+        let namedAnnot = PDFAnnotation(
+            bounds: CGRect(x: 20, y: 150, width: 20, height: 15),
+            forType: .link,
+            withProperties: nil
+        )
+        namedAnnot.action = PDFActionNamed(name: .nextPage)
+        page0.addAnnotation(namedAnnot)
+
+        let rotatedWebAnnot = PDFAnnotation(
+            bounds: CGRect(x: 20, y: 40, width: 20, height: 20),
+            forType: .link,
+            withProperties: nil
+        )
+        rotatedWebAnnot.action = PDFActionURL(url: URL(string: "obsidian://open?vault=Bob")!)
+        page1.addAnnotation(rotatedWebAnnot)
+
+        let existingRemote = PDFAnnotation(
+            bounds: CGRect(x: 50, y: 80, width: 20, height: 20),
+            forType: .link,
+            withProperties: nil
+        )
+        existingRemote.action = PDFActionRemoteGoTo(
+            pageIndex: 3,
+            at: .zero,
+            fileURL: remotePDF
+        )
+        page1.addAnnotation(existingRemote)
+
+        let missingRemote = PDFAnnotation(
+            bounds: CGRect(x: 50, y: 120, width: 20, height: 20),
+            forType: .link,
+            withProperties: nil
+        )
+        missingRemote.action = PDFActionRemoteGoTo(
+            pageIndex: 0,
+            at: .zero,
+            fileURL: tempDir.appendingPathComponent("missing.pdf")
+        )
+        page1.addAnnotation(missingRemote)
+
+        let visiblePages = [
+            HighlightsVisiblePDFPage(
+                pageIndex: 0,
+                frame: CGRect(x: 0, y: 0, width: 200, height: 400)
+            ),
+            HighlightsVisiblePDFPage(
+                pageIndex: 1,
+                frame: CGRect(x: 0, y: 410, width: 400, height: 200)
+            ),
+        ]
+        let viewport = CGRect(x: 0, y: 0, width: 500, height: 700)
+
+        let reader = HighlightsLinkHintsReader(
+            fileAttributes: { _ in (fileSize: 1024, modificationTime: 500) },
+            documentLoader: { _ in doc }
+        )
+        let snapshot = await reader.snapshot(
+            for: currentPDF,
+            visiblePages: visiblePages,
+            scrollAreaFrame: viewport,
+            highlightsPID: 123
+        )
+
+        XCTAssertEqual(snapshot.totalPages, 2)
+        XCTAssertEqual(snapshot.currentPageIndex, 0)
+        XCTAssertEqual(snapshot.currentPageNumber, 1)
+        XCTAssertEqual(snapshot.annotations.count, 4)
+
+        XCTAssertEqual(
+            snapshot.annotations[0].target,
+            .web(URL(string: "https://example.com/guide")!)
+        )
+        assertRect(
+            snapshot.annotations[0].rect,
+            equals: CGRect(x: 20, y: 320, width: 40, height: 40)
+        )
+
+        guard case .internalGoTo(let pageIndex, let normalizedY) = snapshot.annotations[1].target
+        else {
+            return XCTFail("Expected internalGoTo annotation")
+        }
+        XCTAssertEqual(pageIndex, 1)
+        XCTAssertEqual(normalizedY ?? -1, 0.25, accuracy: 0.001)
+
+        XCTAssertEqual(
+            snapshot.annotations[2].target,
+            .externalApp(URL(string: "obsidian://open?vault=Bob")!)
+        )
+        assertRect(
+            snapshot.annotations[2].rect,
+            equals: CGRect(x: 40, y: 430, width: 40, height: 40)
+        )
+
+        XCTAssertEqual(
+            snapshot.annotations[3].target,
+            .remotePDF(filePath: remotePDF.standardizedFileURL.path, pageIndex: 3)
+        )
+    }
+
+    func testCacheHitsAndInvalidatesOnMtimeOrSizeAndHandlesUnreadablePDF() async {
+        final class CacheProbeState: @unchecked Sendable {
+            private let lock = NSLock()
+            private var currentSize: UInt64 = 100
+            private var currentMtime: TimeInterval = 1_000
+            private var loadCount = 0
+            private var returnNilDocument = false
+            private let document: PDFDocument
+
+            init(document: PDFDocument) {
+                self.document = document
+            }
+
+            func attributes() -> (fileSize: UInt64, modificationTime: TimeInterval) {
+                lock.lock()
+                defer { lock.unlock() }
+                return (currentSize, currentMtime)
+            }
+
+            func loadDocument() -> PDFDocument? {
+                lock.lock()
+                defer { lock.unlock() }
+                loadCount += 1
+                return returnNilDocument ? nil : document
+            }
+
+            func currentLoadCount() -> Int {
+                lock.lock()
+                defer { lock.unlock() }
+                return loadCount
+            }
+
+            func bumpMtime() {
+                lock.lock()
+                defer { lock.unlock() }
+                currentMtime += 1
+            }
+
+            func bumpSize(by delta: UInt64) {
+                lock.lock()
+                defer { lock.unlock() }
+                currentSize += delta
+            }
+
+            func setReturnNil(_ value: Bool) {
+                lock.lock()
+                defer { lock.unlock() }
+                returnNilDocument = value
+            }
+        }
+
+        let doc = PDFDocument()
+        let page = PDFPage()
+        page.setBounds(CGRect(x: 0, y: 0, width: 200, height: 200), for: .cropBox)
+        let annot = PDFAnnotation(
+            bounds: CGRect(x: 10, y: 10, width: 50, height: 20),
+            forType: .link,
+            withProperties: nil
+        )
+        annot.action = PDFActionURL(url: URL(string: "https://example.com")!)
+        page.addAnnotation(annot)
+        doc.insert(page, at: 0)
+
+        let state = CacheProbeState(document: doc)
+        let reader = HighlightsLinkHintsReader(
+            fileAttributes: { _ in state.attributes() },
+            documentLoader: { _ in state.loadDocument() }
+        )
+
+        let pdfURL = URL(fileURLWithPath: "/tmp/cached-\(UUID().uuidString).pdf")
+        let visible = [
+            HighlightsVisiblePDFPage(
+                pageIndex: 0,
+                frame: CGRect(x: 0, y: 0, width: 200, height: 200)
+            )
+        ]
+        let viewport = CGRect(x: 0, y: 0, width: 200, height: 200)
+
+        let first = await reader.snapshot(
+            for: pdfURL,
+            visiblePages: visible,
+            scrollAreaFrame: viewport,
+            highlightsPID: 10
+        )
+        XCTAssertEqual(first.annotations.count, 1)
+        XCTAssertEqual(state.currentLoadCount(), 1)
+
+        let second = await reader.snapshot(
+            for: pdfURL,
+            visiblePages: visible,
+            scrollAreaFrame: viewport,
+            highlightsPID: 10
+        )
+        XCTAssertEqual(second.annotations.count, 1)
+        XCTAssertEqual(state.currentLoadCount(), 1)
+
+        state.bumpMtime()
+        _ = await reader.snapshot(
+            for: pdfURL,
+            visiblePages: visible,
+            scrollAreaFrame: viewport,
+            highlightsPID: 10
+        )
+        XCTAssertEqual(state.currentLoadCount(), 2)
+
+        state.bumpSize(by: 64)
+        _ = await reader.snapshot(
+            for: pdfURL,
+            visiblePages: visible,
+            scrollAreaFrame: viewport,
+            highlightsPID: 10
+        )
+        XCTAssertEqual(state.currentLoadCount(), 3)
+
+        state.bumpMtime()
+        state.setReturnNil(true)
+        let empty = await reader.snapshot(
+            for: pdfURL,
+            visiblePages: visible,
+            scrollAreaFrame: viewport,
+            highlightsPID: 10
+        )
+        XCTAssertTrue(empty.annotations.isEmpty)
+        XCTAssertEqual(empty.totalPages, 0)
+        XCTAssertEqual(state.currentLoadCount(), 4)
+
+        state.setReturnNil(false)
+        let recovered = await reader.snapshot(
+            for: pdfURL,
+            visiblePages: visible,
+            scrollAreaFrame: viewport,
+            highlightsPID: 10
+        )
+        XCTAssertEqual(recovered.annotations.count, 1)
+        XCTAssertEqual(state.currentLoadCount(), 5)
+    }
+
+    func testLRUCacheEvictsLeastRecentlyUsedAtSixteenEntries() {
+        var cache = HighlightsPDFDocumentLRUCache<Int>(capacity: 16)
+        let keys = (0..<17).map { index in
+            HighlightsPDFCacheKey(
+                canonicalPath: "/tmp/doc-\(index).pdf",
+                fileSize: UInt64(100 + index),
+                modificationTime: TimeInterval(index)
+            )
+        }
+        for index in 0..<16 {
+            cache.insert(index, for: keys[index])
+        }
+        XCTAssertEqual(cache.count, 16)
+        XCTAssertEqual(cache.get(keys[0]), 0)
+
+        cache.insert(16, for: keys[16])
+        XCTAssertEqual(cache.count, 16)
+        XCTAssertEqual(cache.get(keys[0]), 0)
+        XCTAssertNil(cache.get(keys[1]))
+        XCTAssertEqual(cache.get(keys[16]), 16)
+    }
+
+    func testFreshnessGuardChecksTwoPointDriftAndDocumentPath() {
+        let scroll = CGRect(x: 100, y: 100, width: 800, height: 600)
+        let page0 = CGRect(x: 120, y: 110, width: 760, height: 900)
+        let snapshot = HighlightsLinkHintsSnapshot(
+            highlightsPID: 77,
+            documentURL: URL(fileURLWithPath: "/vault/lib/book.pdf"),
+            canonicalPath: "/vault/lib/book.pdf",
+            fileSize: 512,
+            fileModificationTime: 1_200,
+            scrollAreaFrame: scroll,
+            visiblePages: [HighlightsVisiblePDFPage(pageIndex: 0, frame: page0)],
+            currentPageIndex: 0,
+            totalPages: 5,
+            annotations: []
+        )
+
+        XCTAssertTrue(
+            HighlightsLinkHintsFreshness.isFresh(
+                snapshot: snapshot,
+                currentPID: 77,
+                currentCanonicalPath: "/vault/lib/book.pdf",
+                currentScrollAreaFrame: CGRect(x: 102, y: 98, width: 800, height: 600),
+                selectedPageIndex: 0,
+                currentSelectedPageFrame: CGRect(x: 120, y: 112, width: 760, height: 900)
+            )
+        )
+
+        XCTAssertFalse(
+            HighlightsLinkHintsFreshness.isFresh(
+                snapshot: snapshot,
+                currentPID: 77,
+                currentCanonicalPath: "/vault/lib/other.pdf",
+                currentScrollAreaFrame: scroll,
+                selectedPageIndex: 0,
+                currentSelectedPageFrame: page0
+            )
+        )
+
+        XCTAssertFalse(
+            HighlightsLinkHintsFreshness.isFresh(
+                snapshot: snapshot,
+                currentPID: 77,
+                currentCanonicalPath: "/vault/lib/book.pdf",
+                currentScrollAreaFrame: CGRect(x: 102.1, y: 100, width: 800, height: 600),
+                selectedPageIndex: 0,
+                currentSelectedPageFrame: page0
+            )
+        )
+
+        XCTAssertFalse(
+            HighlightsLinkHintsFreshness.isFresh(
+                snapshot: snapshot,
+                currentPID: 77,
+                currentCanonicalPath: "/vault/lib/book.pdf",
+                currentScrollAreaFrame: scroll,
+                selectedPageIndex: 0,
+                currentSelectedPageFrame: CGRect(x: 120, y: 110, width: 762.5, height: 900)
+            )
+        )
+
+        XCTAssertFalse(
+            HighlightsLinkHintsFreshness.isFresh(
+                snapshot: snapshot,
+                currentPID: 77,
+                currentCanonicalPath: "/vault/lib/book.pdf",
+                currentScrollAreaFrame: scroll,
+                selectedPageIndex: 1,
+                currentSelectedPageFrame: page0
+            )
+        )
+    }
+
+    func testViewportCurrentPageAndScrollBarFallbackCalculations() {
+        let viewport = CGRect(x: 100, y: 100, width: 600, height: 700)
+        let pages = [
+            HighlightsVisiblePDFPage(
+                pageIndex: 0,
+                frame: CGRect(x: 110, y: -300, width: 580, height: 700)
+            ),
+            HighlightsVisiblePDFPage(
+                pageIndex: 1,
+                frame: CGRect(x: 110, y: 416, width: 580, height: 700)
+            ),
+        ]
+        XCTAssertEqual(
+            HighlightsLinkHintsViewport.currentPageIndex(in: pages, viewport: viewport),
+            1
+        )
+
+        let gapViewport = CGRect(x: 100, y: 200, width: 600, height: 416)
+        XCTAssertEqual(
+            HighlightsLinkHintsViewport.currentPageIndex(in: pages, viewport: gapViewport),
+            0
+        )
+
+        let scrollValue = HighlightsLinkHintsViewport.scrollBarValue(
+            pageIndex: 1,
+            normalizedY: 0.5,
+            totalPages: 2,
+            pages: [
+                HighlightsVisiblePDFPage(
+                    pageIndex: 0,
+                    frame: CGRect(x: 0, y: 0, width: 500, height: 1000)
+                ),
+                HighlightsVisiblePDFPage(
+                    pageIndex: 1,
+                    frame: CGRect(x: 0, y: 1000, width: 500, height: 1000)
+                ),
+            ],
+            viewportHeight: 500
+        )
+        XCTAssertEqual(scrollValue ?? -1, 1.0, accuracy: 0.001)
+
+        let fallback = HighlightsLinkHintsViewport.scrollBarValue(
+            pageIndex: 2,
+            normalizedY: 0.5,
+            totalPages: 5
+        )
+        XCTAssertEqual(fallback ?? -1, 0.5, accuracy: 0.001)
+    }
+
+    private func assertRect(
+        _ actual: CGRect,
+        equals expected: CGRect,
+        accuracy: CGFloat = 0.001,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        XCTAssertEqual(actual.minX, expected.minX, accuracy: accuracy, file: file, line: line)
+        XCTAssertEqual(actual.minY, expected.minY, accuracy: accuracy, file: file, line: line)
+        XCTAssertEqual(actual.width, expected.width, accuracy: accuracy, file: file, line: line)
+        XCTAssertEqual(actual.height, expected.height, accuracy: accuracy, file: file, line: line)
+    }
+}
