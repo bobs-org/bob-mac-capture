@@ -272,12 +272,13 @@ final class CaptureAliasTipPanelTests: XCTestCase {
 
         model.installCompatibleCaptureGrammarForTests()
         model.submit(openAfterCapture: false)
-        // Return waits for an in-flight live preview so File-under / inbox
-        // routing can read the dry-run. The rewrite lane is still held.
-        await waitUntil { model.isSubmitting || model.inboxRouteChoiceVisible }
+        XCTAssertNil(model.presentedAliasTip)
+        XCTAssertNil(model.pendingAliasTipForTesting)
+
+        // Return retires display eligibility immediately, while the held
+        // rewrite reply records the miss when it arrives.
         FileManager.default.createFile(atPath: release.path, contents: Data())
         await waitUntil { !model.aliasTipInFlightForTesting }
-        await waitUntil { !model.isSubmitting }
 
         XCTAssertNil(model.presentedAliasTip)
         XCTAssertNil(model.pendingAliasTipForTesting)
