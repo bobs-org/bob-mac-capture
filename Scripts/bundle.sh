@@ -79,8 +79,10 @@ if [[ -n "${count}" ]]; then
 fi
 
 /usr/bin/codesign --force --sign "${identity}" --timestamp=none \
+  --options runtime --entitlements "${package_root}/Resources/BobMacCapture.entitlements" \
   "${app_path}/Contents/MacOS/BobMacCapture"
 /usr/bin/codesign --force --deep --strict --options runtime --sign "${identity}" \
+  --entitlements "${package_root}/Resources/BobMacCapture.entitlements" \
   --timestamp=none "${app_path}"
 /usr/bin/codesign --verify --deep --strict "${app_path}"
 

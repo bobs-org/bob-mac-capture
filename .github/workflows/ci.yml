@@ -115,7 +115,9 @@ jobs:
           plist="${app}/Contents/Info.plist"
           buddy=/usr/libexec/PlistBuddy
           plutil -lint "${plist}"
+          /usr/libexec/PlistBuddy -c 'Print :NSAppleEventsUsageDescription' "${plist}"
           codesign --verify --deep --strict "${app}"
+          codesign -d --entitlements :- "${app}" 2>&1 | grep -q "com.apple.security.automation.apple-events"
           identifier="$("${buddy}" -c 'Print :CFBundleIdentifier' "${plist}")"
           test "${identifier}" = "org.bobs.bob-mac-capture"
           short="$("${buddy}" -c 'Print :CFBundleShortVersionString' "${plist}")"

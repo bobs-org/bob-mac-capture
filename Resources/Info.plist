@@ -27,5 +27,7 @@
   <string>1</string>
   <key>NSPrincipalClass</key>
   <string>NSApplication</string>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>Bob Mac Capture opens background reading tabs in Google Chrome when you use Shift+F link hints in Highlights.</string>
 </dict>
 </plist>

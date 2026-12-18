@@ -39,6 +39,7 @@ final class SettingsWindowController<Content: View> {
     private let bundleName: String
     private var panel: SettingsPanel?
     private var hostingController: NSHostingController<Content>?
+    var isVisible: Bool { panel?.isVisible == true }
 
     init(bundleName: String? = nil, makeContent: @escaping () -> Content) {
         self.bundleName =

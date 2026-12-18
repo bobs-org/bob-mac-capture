@@ -14,6 +14,7 @@ enum GlassPanelPlacement {
     case centered(on: NSRect)
     case aboveFooter(of: NSRect, footerHeight: CGFloat, outerPadding: CGFloat)
     case topCenter(in: NSRect, inset: CGFloat)
+    case bottomCenter(in: NSRect, inset: CGFloat)
 }
 
 @MainActor
@@ -64,6 +65,15 @@ enum GlassPanelHost {
             return NSRect(
                 x: visibleFrame.midX - width / 2,
                 y: visibleFrame.maxY - inset - height,
+                width: width,
+                height: height
+            )
+        case .bottomCenter(let host, let inset):
+            let width = min(size.width, max(1, host.width - inset * 2))
+            let height = min(size.height, max(1, host.height - inset * 2))
+            return NSRect(
+                x: host.midX - width / 2,
+                y: host.minY + inset,
                 width: width,
                 height: height
             )

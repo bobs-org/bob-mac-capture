@@ -10,6 +10,7 @@ enum RefsGlassToastStyle: Equatable {
     case guarded
     case closedTab
     case warning
+    case backgroundTab
 
     var symbolName: String {
         switch self {
@@ -18,6 +19,7 @@ enum RefsGlassToastStyle: Equatable {
         case .guarded: "lock.fill"
         case .closedTab: "xmark.square.fill"
         case .warning: "exclamationmark.triangle.fill"
+        case .backgroundTab: "plus.square.on.square"
         }
     }
 
@@ -29,6 +31,7 @@ enum RefsGlassToastStyle: Equatable {
         case .guarded: .orange
         case .closedTab: .secondary
         case .warning: .orange
+        case .backgroundTab: Color(red: 0.376, green: 0.647, blue: 0.980)
         }
     }
 
@@ -58,6 +61,8 @@ public final class RefsGlassToastController {
     public static let todayFadeInDuration: TimeInterval = 0.12
     public static let copyHoldDuration: TimeInterval = 1.0
     public static let fadeOutDuration: TimeInterval = 0.3
+    public static let backgroundTabHoldDuration: TimeInterval = 1.5
+    public static let bottomToastHoldDuration: TimeInterval = 1.2
 
     private var panel: RefsGlassToastPanel?
     private var hostingView: NSHostingView<RefsGlassToastView>?
@@ -117,6 +122,29 @@ public final class RefsGlassToastController {
             fadeIn: Self.fadeInDuration,
             rises: false,
             frame: { Self.frame(centeredOn: host, size: $0) }
+        )
+    }
+
+    public func showBottomCenter(
+        title: String,
+        value: String = "",
+        detail: String? = nil,
+        style: RefsGlassToastStyle = .backgroundTab,
+        holdDuration: TimeInterval? = nil,
+        in host: NSRect,
+        inset: CGFloat = 16
+    ) {
+        let duration = holdDuration ?? (style == .backgroundTab ? Self.backgroundTabHoldDuration : Self.bottomToastHoldDuration)
+        let instant = reduceMotion()
+        present(
+            title: title,
+            value: value,
+            detail: detail,
+            style: style,
+            holdDuration: instant ? 0 : duration,
+            fadeIn: instant ? 0 : Self.fadeInDuration,
+            rises: !instant,
+            frame: { GlassPanelHost.frame(size: $0, placement: .bottomCenter(in: host, inset: inset)) }
         )
     }
 
@@ -321,12 +349,13 @@ struct RefsGlassToastView: View {
                     .font(.system(size: 13, weight: .semibold))
                     .lineLimit(1)
                     .truncationMode(.middle)
-                Text(value)
+                if !value.isEmpty { Text(value)
                     .font(.system(size: 11.5, design: style == .copy ? .monospaced : .default))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .frame(maxWidth: RefsVisualTokens.copyHUDMaxValueWidth, alignment: .leading)
+                }
                 if let detail, !detail.isEmpty {
                     Text(detail)
                         .font(.caption2)
