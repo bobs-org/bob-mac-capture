@@ -1401,9 +1401,12 @@ public func completionRowContent(
         if let detail = candidate.detail, !detail.isEmpty {
             secondaryText = detail
         }
-        detailText = candidate.description
-        if let description = candidate.description, !description.isEmpty {
-            accessibilityHint = "Sets this field value. \(description)"
+        let ruleGloss = CaptureRuleGloss.line(for: candidate.ruleEffects)
+        let recordDetailParts =
+            [candidate.description, ruleGloss].compactMap { $0 }.filter { !$0.isEmpty }
+        detailText = recordDetailParts.isEmpty ? nil : recordDetailParts.joined(separator: " · ")
+        if let detailText, !detailText.isEmpty {
+            accessibilityHint = "Sets this field value. \(detailText)"
         } else {
             accessibilityHint = "Sets this field value."
         }

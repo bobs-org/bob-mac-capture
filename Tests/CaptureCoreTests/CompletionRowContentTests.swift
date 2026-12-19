@@ -2277,6 +2277,37 @@ final class CompletionRowContentTests: XCTestCase {
         XCTAssertEqual(override.running?.timeRange, "0840-0905")
     }
 
+    func testRecordValueRowsSurfaceRuleGloss() throws {
+        let response = try decodeCompletionFixture("record-complete-rule-effects.json")
+        let liked = try XCTUnwrap(response.candidates.first { $0.recordValue == "liked" })
+        let content = completionRowContent(for: liked, context: "record_value", query: "")
+        XCTAssertEqual(content.primaryText, "Liked")
+        XCTAssertEqual(
+            content.detailText,
+            "A trail we hiked and would recommend. · → Day hike · ✦ Location"
+        )
+        XCTAssertEqual(
+            content.accessibilityHint,
+            "Sets this field value. A trail we hiked and would recommend. · → Day hike · ✦ Location"
+        )
+
+        let toTry = try XCTUnwrap(response.candidates.first { $0.recordValue == "to_try" })
+        let toTryContent = completionRowContent(for: toTry, context: "record_value", query: "")
+        XCTAssertEqual(
+            toTryContent.detailText,
+            "A trail we have not hiked but want to try. · → Planned"
+        )
+    }
+
+    func testRecordValueAreaRowsKeepBreadcrumbAndHue() throws {
+        let response = try decodeCompletionFixture("record-complete-area.json")
+        let love = try XCTUnwrap(response.candidates.first { $0.recordValue == "[[love]]" })
+        let content = completionRowContent(for: love, context: "record_value", query: "")
+        XCTAssertEqual(content.primaryText, "Love")
+        XCTAssertEqual(content.secondaryText, "Dev › Love")
+        XCTAssertEqual(love.hue, .green)
+    }
+
     private func decodeCompletionFixture(_ name: String) throws -> CaptureCompletionResponse {
         let fixtures = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

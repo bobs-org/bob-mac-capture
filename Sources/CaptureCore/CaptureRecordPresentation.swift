@@ -108,6 +108,121 @@ extension CaptureRecordValue: Codable {
     }
 }
 
+/// Which choice rule filled a rule-sourced record field. Bob attaches
+/// `rule_by` alongside `source == "rule"`; older Bob omits the key and
+/// malformed origins decode as an empty attribution instead of breaking
+/// the field. Never drives grammar, ordering, or validity locally.
+public struct CaptureRuleOrigin: Codable, Equatable, Sendable {
+    public let field: String
+    public let fieldLabel: String
+    public let choice: String
+    public let choiceLabel: String
+
+    public init(
+        field: String = "",
+        fieldLabel: String = "",
+        choice: String = "",
+        choiceLabel: String = ""
+    ) {
+        self.field = field
+        self.fieldLabel = fieldLabel
+        self.choice = choice
+        self.choiceLabel = choiceLabel
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        field = (try? container.decodeIfPresent(String.self, forKey: .field)) ?? ""
+        fieldLabel = (try? container.decodeIfPresent(String.self, forKey: .fieldLabel)) ?? field
+        choice = (try? container.decodeIfPresent(String.self, forKey: .choice)) ?? ""
+        choiceLabel = (try? container.decodeIfPresent(String.self, forKey: .choiceLabel)) ?? choice
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case field
+        case fieldLabel = "field_label"
+        case choice
+        case choiceLabel = "choice_label"
+    }
+
+    /// Display name of the controlling choice, preferring its label.
+    public var displayChoice: String {
+        choiceLabel.isEmpty ? choice : choiceLabel
+    }
+}
+
+/// One rule preview Bob attaches to a `record_value` choice candidate
+/// (`rule_effects`): `set` fills and locks a target field, `require`
+/// makes it conditionally required. Older Bob omits the array; unknown
+/// effects and malformed rows decode tolerantly so the candidate still
+/// renders. Never drives grammar or acceptance locally.
+public struct CaptureRecordRuleEffect: Codable, Equatable, Sendable {
+    public let effect: String
+    public let field: String
+    public let fieldLabel: String
+    public let value: CaptureRecordValue?
+    public let display: String?
+
+    public init(
+        effect: String = "",
+        field: String = "",
+        fieldLabel: String = "",
+        value: CaptureRecordValue? = nil,
+        display: String? = nil
+    ) {
+        self.effect = effect
+        self.field = field
+        self.fieldLabel = fieldLabel
+        self.value = value
+        self.display = display
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        effect = (try? container.decodeIfPresent(String.self, forKey: .effect)) ?? ""
+        field = (try? container.decodeIfPresent(String.self, forKey: .field)) ?? ""
+        fieldLabel = (try? container.decodeIfPresent(String.self, forKey: .fieldLabel)) ?? field
+        value = (try? container.decodeIfPresent(CaptureRecordValue.self, forKey: .value)) ?? nil
+        display = (try? container.decodeIfPresent(String.self, forKey: .display)) ?? nil
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case effect
+        case field
+        case fieldLabel = "field_label"
+        case value
+        case display
+    }
+
+    /// Compact display gloss: `→ <value>` for `set`, `✦ <field>` for
+    /// `require`. Nil for unknown effects and empty values so malformed
+    /// previews leave the row unchanged.
+    public var gloss: String? {
+        switch effect {
+        case "set":
+            let text = display ?? value?.displayString ?? ""
+            guard !text.isEmpty else { return nil }
+            return "→ \(text)"
+        case "require":
+            let name = fieldLabel.isEmpty ? field : fieldLabel
+            guard !name.isEmpty else { return nil }
+            return "✦ \(name)"
+        default:
+            return nil
+        }
+    }
+}
+
+/// Display-only join of a candidate's rule previews (`→ Ramen · ✦ Location`).
+/// Nil when no effect carries a gloss, so older and gloss-free candidates
+/// render exactly as before.
+public enum CaptureRuleGloss {
+    public static func line(for effects: [CaptureRecordRuleEffect]) -> String? {
+        let parts = effects.compactMap(\.gloss)
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+}
+
 /// One declared record field from `capture-parse`.
 /// Update items carry Bob's snapshot `before`/`before_display` alongside
 /// the planned `value`/`display`; create items omit them.
@@ -123,6 +238,7 @@ public struct CaptureRecordField: Codable, Equatable, Sendable {
     public let before: CaptureRecordValue?
     public let beforeDisplay: String?
     public let source: String?
+    public let ruleBy: CaptureRuleOrigin?
     public let range: CaptureRange?
     public let valueRanges: [CaptureRange]
     public let choices: [CaptureRecordChoice]
@@ -139,6 +255,7 @@ public struct CaptureRecordField: Codable, Equatable, Sendable {
         before: CaptureRecordValue? = nil,
         beforeDisplay: String? = nil,
         source: String? = nil,
+        ruleBy: CaptureRuleOrigin? = nil,
         range: CaptureRange? = nil,
         valueRanges: [CaptureRange] = [],
         choices: [CaptureRecordChoice] = []
@@ -154,6 +271,7 @@ public struct CaptureRecordField: Codable, Equatable, Sendable {
         self.before = before
         self.beforeDisplay = beforeDisplay
         self.source = source
+        self.ruleBy = ruleBy
         self.range = range
         self.valueRanges = valueRanges
         self.choices = choices
@@ -174,6 +292,7 @@ public struct CaptureRecordField: Codable, Equatable, Sendable {
         beforeDisplay =
             (try? container.decodeIfPresent(String.self, forKey: .beforeDisplay)) ?? nil
         source = (try? container.decodeIfPresent(String.self, forKey: .source)) ?? nil
+        ruleBy = (try? container.decodeIfPresent(CaptureRuleOrigin.self, forKey: .ruleBy)) ?? nil
         range = (try? container.decodeIfPresent(CaptureRange.self, forKey: .range)) ?? nil
         valueRanges =
             (try? container.decodeIfPresent([CaptureRange].self, forKey: .valueRanges)) ?? []
@@ -199,6 +318,7 @@ public struct CaptureRecordField: Codable, Equatable, Sendable {
         case before
         case beforeDisplay = "before_display"
         case source
+        case ruleBy = "rule_by"
         case range
         case valueRanges = "value_ranges"
         case choices
@@ -599,6 +719,7 @@ public struct CaptureRecordRow: Equatable, Sendable {
     public let display: String?
     public let beforeDisplay: String?
     public let source: String?
+    public let ruleBy: CaptureRuleOrigin?
     public let choices: [CaptureRecordChoice]
 
     public init(field: CaptureRecordField) {
@@ -611,6 +732,7 @@ public struct CaptureRecordRow: Equatable, Sendable {
         display = field.display
         beforeDisplay = field.resolvedBeforeDisplay
         source = field.source
+        ruleBy = field.ruleBy
         choices = field.choices
     }
 
@@ -624,6 +746,7 @@ public struct CaptureRecordRow: Equatable, Sendable {
         display: String? = nil,
         beforeDisplay: String? = nil,
         source: String? = nil,
+        ruleBy: CaptureRuleOrigin? = nil,
         choices: [CaptureRecordChoice] = []
     ) {
         self.key = key
@@ -635,7 +758,30 @@ public struct CaptureRecordRow: Equatable, Sendable {
         self.display = display
         self.beforeDisplay = beforeDisplay
         self.source = source
+        self.ruleBy = ruleBy
         self.choices = choices
+    }
+
+    /// True when Bob filled this row from a choice rule (`source == "rule"`).
+    /// Unknown sources stay neutral; only the exact rule source qualifies.
+    public var isRuleFilled: Bool {
+        source == "rule"
+    }
+
+    /// `from <Choice>` attribution for rule-filled rows, preferring the
+    /// choice label Bob reports. Nil when Bob sent no usable origin.
+    public var ruleAttribution: String? {
+        guard isRuleFilled, let ruleBy else { return nil }
+        let choice = ruleBy.displayChoice
+        guard !choice.isEmpty else { return nil }
+        return "from \(choice)"
+    }
+
+    /// True when a rule makes this row required even though the schema
+    /// leaves it optional (`require` effect): Bob reports the row as
+    /// required with a rule source.
+    public var isConditionallyRequired: Bool {
+        isRuleFilled && required
     }
 
     /// True when Bob sent both sides and they differ. Unchanged update

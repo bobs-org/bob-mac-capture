@@ -1508,4 +1508,148 @@ final class CaptureRecordTests: XCTestCase {
         let noCopy = CaptureRecordLinksCopy.makeRow(links: links, diagnostics: [])
         XCTAssertNil(noCopy?.successCopy)
     }
+
+    func testRuleFilledParseDecodesRuleBy() throws {
+        let parse = try decodeParse("record-parse-rule-filled.json")
+        let record = try XCTUnwrap(parse.record)
+        let category = try XCTUnwrap(record.fields.first(where: { $0.key == "category" }))
+        XCTAssertEqual(category.source, "rule")
+        let origin = try XCTUnwrap(category.ruleBy)
+        XCTAssertEqual(origin.field, "status")
+        XCTAssertEqual(origin.fieldLabel, "Status")
+        XCTAssertEqual(origin.choice, "liked")
+        XCTAssertEqual(origin.choiceLabel, "Liked")
+        let location = try XCTUnwrap(record.fields.first(where: { $0.key == "location" }))
+        XCTAssertEqual(location.source, "rule")
+        XCTAssertTrue(location.required)
+        XCTAssertEqual(location.ruleBy?.choiceLabel, "Liked")
+    }
+
+    func testOldBobParseOmitsRuleBy() throws {
+        let parse = try decodeParse("record-parse-incomplete.json")
+        let record = try XCTUnwrap(parse.record)
+        XCTAssertTrue(record.fields.allSatisfy { $0.ruleBy == nil })
+        let rows = record.fields.map(CaptureRecordRow.init(field:))
+        XCTAssertTrue(rows.allSatisfy { !$0.isRuleFilled })
+        XCTAssertTrue(rows.allSatisfy { $0.ruleAttribution == nil })
+        XCTAssertTrue(rows.allSatisfy { !$0.isConditionallyRequired })
+    }
+
+    func testRuleRowAttributionAndConditionalRequirement() {
+        let origin = CaptureRuleOrigin(
+            field: "status",
+            fieldLabel: "Status",
+            choice: "liked",
+            choiceLabel: "Liked"
+        )
+        let filled = CaptureRecordRow(
+            key: "category",
+            label: "Category",
+            state: "set",
+            display: "Day hike",
+            source: "rule",
+            ruleBy: origin
+        )
+        XCTAssertTrue(filled.isRuleFilled)
+        XCTAssertEqual(filled.ruleAttribution, "from Liked")
+        XCTAssertFalse(filled.isConditionallyRequired)
+
+        let conditional = CaptureRecordRow(
+            key: "location",
+            label: "Location",
+            required: true,
+            state: "missing",
+            source: "rule",
+            ruleBy: origin
+        )
+        XCTAssertEqual(conditional.ruleAttribution, "from Liked")
+        XCTAssertTrue(conditional.isConditionallyRequired)
+
+        let unattributed = CaptureRecordRow(
+            key: "category",
+            label: "Category",
+            state: "set",
+            display: "Day hike",
+            source: "rule"
+        )
+        XCTAssertTrue(unattributed.isRuleFilled)
+        XCTAssertNil(unattributed.ruleAttribution)
+        XCTAssertFalse(unattributed.isConditionallyRequired)
+
+        let typed = CaptureRecordRow(
+            key: "status",
+            label: "Status",
+            required: true,
+            state: "set",
+            display: "Liked",
+            source: "typed",
+            ruleBy: origin
+        )
+        XCTAssertFalse(typed.isRuleFilled)
+        XCTAssertNil(typed.ruleAttribution)
+        XCTAssertFalse(typed.isConditionallyRequired)
+    }
+
+    func testRuleEffectGlossLine() {
+        XCTAssertEqual(
+            CaptureRuleGloss.line(for: [
+                CaptureRecordRuleEffect(
+                    effect: "set",
+                    field: "category",
+                    fieldLabel: "Category",
+                    display: "Day hike"
+                ),
+                CaptureRecordRuleEffect(
+                    effect: "require",
+                    field: "location",
+                    fieldLabel: "Location"
+                ),
+            ]),
+            "→ Day hike · ✦ Location"
+        )
+        XCTAssertNil(CaptureRuleGloss.line(for: []))
+        XCTAssertNil(
+            CaptureRuleGloss.line(for: [
+                CaptureRecordRuleEffect(effect: "unknown", field: "x", fieldLabel: "X")
+            ])
+        )
+        XCTAssertNil(
+            CaptureRecordRuleEffect(
+                effect: "set",
+                field: "category",
+                fieldLabel: "Category"
+            ).gloss
+        )
+    }
+
+    func testChoiceCandidatesDecodeRuleEffects() throws {
+        let response = try decodeComplete("record-complete-rule-effects.json")
+        let liked = try XCTUnwrap(response.candidates.first { $0.recordValue == "liked" })
+        XCTAssertEqual(liked.ruleEffects.count, 2)
+        XCTAssertEqual(liked.ruleEffects[0].effect, "set")
+        XCTAssertEqual(liked.ruleEffects[0].field, "category")
+        XCTAssertEqual(liked.ruleEffects[0].fieldLabel, "Category")
+        XCTAssertEqual(liked.ruleEffects[0].display, "Day hike")
+        XCTAssertEqual(liked.ruleEffects[1].effect, "require")
+        XCTAssertEqual(liked.ruleEffects[1].field, "location")
+
+        let old = try decodeComplete("record-complete-choice-flat.json")
+        XCTAssertTrue(old.candidates.allSatisfy { $0.ruleEffects.isEmpty })
+    }
+
+    func testAreaCandidatesDecodeHueAndBreadcrumb() throws {
+        let response = try decodeComplete("record-complete-area.json")
+        XCTAssertEqual(response.record?.field, "area")
+        let dev = try XCTUnwrap(response.candidates.first { $0.recordValue == "[[dev]]" })
+        XCTAssertEqual(dev.kind, "area")
+        XCTAssertEqual(dev.hue, .green)
+        XCTAssertNil(dev.detail)
+        let love = try XCTUnwrap(response.candidates.first { $0.recordValue == "[[love]]" })
+        XCTAssertEqual(love.hue, .green)
+        XCTAssertEqual(love.detail, "Dev › Love")
+        XCTAssertEqual(love.depth, 2)
+
+        let filtered = try decodeComplete("record-complete-area-filtered.json")
+        XCTAssertEqual(filtered.candidates.map(\.recordValue), ["[[love]]"])
+    }
 }

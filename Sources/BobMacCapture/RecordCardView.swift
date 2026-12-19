@@ -287,6 +287,7 @@ struct RecordCardView: View {
             choiceCount: choiceRows.count,
             choiceHasDescriptions: choiceRows.contains {
                 !($0.description ?? "").isEmpty
+                    || CaptureRuleGloss.line(for: $0.ruleEffects) != nil
             },
             choiceHasFieldRule: !(activeChoiceFieldDescription ?? "").isEmpty,
             fieldHasRule: !(activeNonChoiceFieldDescription ?? "").isEmpty
@@ -311,7 +312,7 @@ struct RecordCardView: View {
             let row = presentation.rows.first(where: {
                 $0.key == presentation.activeFieldKey
             }),
-            row.kind == "choices",
+            row.kind == "choices" || row.kind == "area",
             (response.record?.field ?? presentation.activeFieldKey) == row.key
         else {
             return []
@@ -563,7 +564,7 @@ struct RecordCardView: View {
 
     private func choiceCandidates(for row: CaptureRecordRow) -> [CaptureCompletionCandidate] {
         let live = previewMode || model.recordCompletionListVisible
-        guard live, row.kind == "choices",
+        guard live, row.kind == "choices" || row.kind == "area",
             let response = completion.completionResponse,
             response.context == "record_value",
             (response.record?.field ?? presentation.activeFieldKey) == row.key
@@ -839,6 +840,24 @@ private struct RecordCardRowView: View {
                     .foregroundStyle(.secondary)
                     .accessibilityLabel("Default")
             }
+            if let attribution = row.ruleAttribution {
+                Text(attribution)
+                    .font(.caption2.weight(.semibold))
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1)
+                    .background(.quaternary, in: Capsule())
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("Filled by rule \(attribution)")
+            }
+            if row.isConditionallyRequired {
+                Text("required")
+                    .font(.caption2.weight(.semibold))
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1)
+                    .background(.quaternary, in: Capsule())
+                    .foregroundStyle(Color(nsColor: .systemOrange))
+                    .accessibilityLabel("Required by rule")
+            }
             if editAvailable {
                 Button("Edit", action: onEdit)
                     .font(.caption.weight(.semibold))
@@ -863,7 +882,7 @@ private struct RecordCardRowView: View {
             hasDiagnostic: diagnostic != nil
         ) {
         case .candidates:
-            if row.kind == "choices" {
+            if row.kind == "choices" || row.kind == "area" {
                 if choiceWellVisible {
                     displayValue
                 } else {
@@ -1116,7 +1135,10 @@ private struct RecordCardChoiceWell: View {
     let onAccept: (CaptureCompletionCandidate) -> Void
 
     private var hasDescriptions: Bool {
-        candidates.contains { !($0.description ?? "").isEmpty }
+        candidates.contains {
+            !($0.description ?? "").isEmpty
+                || CaptureRuleGloss.line(for: $0.ruleEffects) != nil
+        }
     }
 
     private var rowHeight: CGFloat {
@@ -1161,7 +1183,7 @@ private struct RecordCardChoiceWell: View {
                         RecordCardChoiceCandidateRow(
                             candidate: candidate,
                             isSelected: index == selectedIndex,
-                            showsBreadcrumb: showsBreadcrumbs,
+                            showsBreadcrumb: showsBreadcrumbs || candidate.kind == "area",
                             showsDescription: hasDescriptions,
                             increaseContrast: increaseContrast,
                             rowHeight: rowHeight,
@@ -1203,13 +1225,21 @@ private struct RecordCardChoiceCandidateRow: View {
     let increaseContrast: Bool
     let rowHeight: CGFloat
     let onAccept: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
 
     private var label: String {
         candidate.label ?? candidate.display ?? candidate.recordValue ?? candidate.replacement
     }
 
+    private var captionText: String? {
+        let parts =
+            [candidate.description, CaptureRuleGloss.line(for: candidate.ruleEffects)]
+            .compactMap { $0 }.filter { !$0.isEmpty }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
     private var accessibilityLabel: String {
-        [label, showsBreadcrumb ? candidate.detail : nil, candidate.description]
+        [label, showsBreadcrumb ? candidate.detail : nil, captionText]
             .compactMap { $0 }
             .filter { !$0.isEmpty }
             .joined(separator: ", ")
@@ -1219,6 +1249,12 @@ private struct RecordCardChoiceCandidateRow: View {
         Button(action: onAccept) {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    if candidate.kind == "area", let hue = candidate.hue {
+                        Circle()
+                            .fill(PomodoroHomeColor.color(for: hue, scheme: colorScheme))
+                            .frame(width: 8, height: 8)
+                            .accessibilityHidden(true)
+                    }
                     Text(label)
                         .font(.callout.weight(isSelected ? .semibold : .regular))
                         .foregroundStyle(.primary)
@@ -1235,14 +1271,14 @@ private struct RecordCardChoiceCandidateRow: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                if showsDescription {
-                    Text(candidate.description ?? " ")
+                if showsDescription || captionText != nil {
+                    Text(captionText ?? " ")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityHidden((candidate.description ?? "").isEmpty)
+                        .accessibilityHidden(captionText == nil)
                 }
             }
             .padding(.leading, CGFloat(max(candidate.depth ?? 0, 0)) * 14)

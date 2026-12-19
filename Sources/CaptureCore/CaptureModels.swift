@@ -12376,6 +12376,11 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
     /// Additive follow-up request Bob authors on an accepted record row.
     /// Distinct from the generic picker `continuation` string.
     public let recordContinuation: CaptureRecordContinuation?
+    /// Additive rule previews Bob attaches to `record_value` choice rows
+    /// (`rule_effects`): `set` fills a target, `require` makes it
+    /// conditionally required. Older Bob omits it; malformed rows decode
+    /// as empty so the candidate still renders.
+    public let ruleEffects: [CaptureRecordRuleEffect]
 
     public var id: String {
         [
@@ -12518,7 +12523,8 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         recordList: Bool = false,
         recordDefaulted: Bool = false,
         recordFields: [CaptureRecordTargetField] = [],
-        recordContinuation: CaptureRecordContinuation? = nil
+        recordContinuation: CaptureRecordContinuation? = nil,
+        ruleEffects: [CaptureRecordRuleEffect] = []
     ) {
         self.replacement = replacement
         self.token = token
@@ -12635,6 +12641,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         self.recordDefaulted = recordDefaulted
         self.recordFields = recordFields
         self.recordContinuation = recordContinuation
+        self.ruleEffects = ruleEffects
     }
 
     public init(from decoder: Decoder) throws {
@@ -12784,6 +12791,11 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
                 CaptureRecordContinuation.self,
                 forKey: .recordContinuation
             )) ?? nil
+        ruleEffects =
+            (try? container.decode(
+                CaptureLossyArray<CaptureRecordRuleEffect>.self,
+                forKey: .ruleEffects
+            ))?.values ?? []
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -12901,6 +12913,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         case recordDefaulted = "defaulted"
         case recordFields = "fields"
         case recordContinuation = "continuation"
+        case ruleEffects = "rule_effects"
     }
 }
 

@@ -2,7 +2,7 @@
 
 Generated from a real Bob; never hand-edit the JSON.
 
-- bob: bob-cli 91f1a2dd record-wikilink working tree
+- bob: bob 0.10.0+unstamped
 - albums: eat (restaurant, 🍽️, owner body) + podcasts (podcast, 🎙️, owner dev) + movies (movie, 🎬, owner body) +
   single (item, owner body; one current record and no siblings),
   companions default [[kelly]]; eat also has described flat and depth-two choices,
@@ -14,6 +14,8 @@ Generated from a real Bob; never hand-edit the JSON.
   podcasts/techmeme.md, single/only.md (the sole record in its album, so bare `+`
   truthfully has zero siblings); dev.md has ID-bearing Plan dinner and ID-less Book a
   table tasks
+- rules vault: root.md + dev.md (parent root) + love.md (parent dev) areas and
+  the trail root album (status choice rules, required values: area field)
 - clock: 2026-10-30 09:00:00, TZ=UTC0, isolated XDG dirs, scratch vault only
 - command shapes: capture-parse (including field/value caret drafts,
   the choice-field caret,
@@ -47,7 +49,9 @@ Generated from a real Bob; never hand-edit the JSON.
   Unicode/quotes/colons, nested notes; podcast with no notes; two
   records; mixed task/record; missing, invalid, bare-album, and Blaze
   incomplete refusals; explicit empty optional; existing-record note
-  append), one capture commit, capture-targets
+  append), one capture commit, capture-targets,
+  rules-vault rule-filled parse, choice rule_effects, and area candidates
+  (bare and lov-filtered)
 
 Regeneration also refreshes older fixtures to the current Bob output:
 grammar 29, album-index previews, omitted empty Notes headings, the movies

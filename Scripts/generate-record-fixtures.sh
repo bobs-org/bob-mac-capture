@@ -63,6 +63,7 @@ trap 'rm -rf -- "$scratch_root"' EXIT
 stable_root="/tmp/bob-mac-capture-record-fixture"
 fixtures="$repo_root/Tests/Fixtures"
 vault="$scratch_root/vault"
+vault2="$scratch_root/rules-vault"
 config="$scratch_root/config.yml"
 cache="$scratch_root/cache"
 NOW="2026-10-30 09:00:00"
@@ -401,6 +402,81 @@ cat > "$vault/2026/20261030.md" <<'MD'
 - [ ] Current (0900-0930)
 MD
 
+# Rules vault (separate scratch vault): a root album with choice rules and a
+# required `values: area` field, plus the areas its candidates resolve
+# against. Kept apart from the main vault so exercising rules and area
+# completion cannot shift any existing committed fixture.
+mkdir -p "$vault2/2026"
+cat > "$vault2/root.md" <<'MD'
+---
+type: "[[area]]"
+---
+# Root
+MD
+cat > "$vault2/dev.md" <<'MD'
+---
+type: "[[area]]"
+parent: "[[root]]"
+summary: Work projects and notes.
+---
+# Dev
+MD
+cat > "$vault2/love.md" <<'MD'
+---
+type: "[[area]]"
+parent: "[[dev]]"
+summary: People and fun.
+---
+# Love
+MD
+cat > "$vault2/trail.md" <<'MD'
+---
+parent: "[[root]]"
+type: "[[album]]"
+summary: Root-album trail entries with choice rules and an area field.
+emoji: "🥾"
+record:
+  noun: entry
+  label: Entry
+  fields:
+    status:
+      required: true
+      description: Whether this trail entry is a plan or a completed hike.
+      always_sets: [category]
+      values:
+        to_try:
+          label: "To try"
+          description: A trail we have not hiked but want to try.
+          rules:
+            set: {category: Planned}
+        liked:
+          label: "Liked"
+          description: A trail we hiked and would recommend.
+          rules:
+            set: {category: Day hike}
+            require: [location]
+    area:
+      required: true
+      description: The area this trail sits in.
+      values: area
+    category:
+      required: true
+      suggest: true
+      description: What kind of outing this entry records.
+    location:
+      suggest: true
+      description: The town or trailhead.
+---
+# Trails
+
+Add one with `Name @trail/`.
+MD
+cat > "$vault2/2026/20261030.md" <<'MD'
+## Pomodoros
+
+- [ ] Current (0900-0930)
+MD
+
 bob() {
   env -i \
     PATH="$PATH" \
@@ -441,10 +517,44 @@ pathlib.Path(destination).write_text(text)
 PY
 }
 
+bob2() {
+  env -i \
+    PATH="$PATH" \
+    XDG_CONFIG_HOME="$scratch_root/config" \
+    XDG_STATE_HOME="$scratch_root/state" \
+    XDG_CACHE_HOME="$cache" \
+    BOB_CONFIG_FILE="$config" \
+    BOB_DIR="$vault2" \
+    BOB_DAY_FILE="$vault2/2026/20261030.md" \
+    BOB_NOW="$NOW" \
+    BOB_REF_JOBS_KICK=off \
+    TZ="UTC0" \
+    "$bob_bin" "$@"
+}
+
 run_parse() {
   local draft="$1"
   local out="$2"
   bob capture-parse --format json -- "$draft" > "$scratch_root/raw.json"
+  persist "$scratch_root/raw.json" "$out"
+  assert_json "$out"
+}
+
+run_parse_rules() {
+  local draft="$1"
+  local out="$2"
+  bob2 capture-parse --format json -- "$draft" > "$scratch_root/raw.json"
+  persist "$scratch_root/raw.json" "$out"
+  assert_json "$out"
+}
+
+run_complete_rules() {
+  local draft="$1"
+  local cursor="$2"
+  local out="$3"
+  shift 3
+  bob2 capture-complete -b "$vault2" --cursor "$cursor" --format json "$@" -- "$draft" \
+    > "$scratch_root/raw.json"
   persist "$scratch_root/raw.json" "$out"
   assert_json "$out"
 }
@@ -762,6 +872,27 @@ run_capture_commit "$RICH_RESTAURANT" record-capture-restaurant-commit.json
 # Targets fixture (record rows with type/emoji/count).
 run_targets record-targets.json
 
+# Choice-rule and area fixtures from the rules vault (root album trail):
+# a rule-filled parse (`source: rule` + `rule_by`), choice `rule_effects`,
+# and `values: area` candidates (hue + breadcrumb detail).
+RULE_FILLED="North Loop @trail/
+- status:: liked"
+run_parse_rules "$RULE_FILLED" record-parse-rule-filled.json
+STATUS_CARET="North Loop @trail/
+- status:: "
+run_complete_rules "$STATUS_CARET" "$(cursor_of "$STATUS_CARET")" \
+  record-complete-rule-effects.json
+AREA_CARET="North Loop @trail/
+- status:: liked
+- area:: "
+run_complete_rules "$AREA_CARET" "$(cursor_of "$AREA_CARET")" \
+  record-complete-area.json
+AREA_FILTERED="North Loop @trail/
+- status:: liked
+- area:: lov"
+run_complete_rules "$AREA_FILTERED" "$(cursor_of "$AREA_FILTERED")" \
+  record-complete-area-filtered.json
+
 # Provenance README (not a test fixture).
 cat > "$fixtures/record-fixtures-README.md" <<EOF
 # Record fixtures
@@ -780,6 +911,8 @@ Generated from a real Bob; never hand-edit the JSON.
   podcasts/techmeme.md, single/only.md (the sole record in its album, so bare \`+\`
   truthfully has zero siblings); dev.md has ID-bearing Plan dinner and ID-less Book a
   table tasks
+- rules vault: root.md + dev.md (parent root) + love.md (parent dev) areas and
+  the trail root album (status choice rules, required values: area field)
 - clock: $NOW, TZ=UTC0, isolated XDG dirs, scratch vault only
 - command shapes: capture-parse (including field/value caret drafts,
   the choice-field caret,
@@ -813,7 +946,9 @@ Generated from a real Bob; never hand-edit the JSON.
   Unicode/quotes/colons, nested notes; podcast with no notes; two
   records; mixed task/record; missing, invalid, bare-album, and Blaze
   incomplete refusals; explicit empty optional; existing-record note
-  append), one capture commit, capture-targets
+  append), one capture commit, capture-targets,
+  rules-vault rule-filled parse, choice rule_effects, and area candidates
+  (bare and lov-filtered)
 
 Regeneration also refreshes older fixtures to the current Bob output:
 grammar 29, album-index previews, omitted empty Notes headings, the movies
