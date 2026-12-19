@@ -44,22 +44,53 @@ final class HighlightsLinkHintsDispatcherTests: XCTestCase {
         )
     }
 
-    func testHammerspoonPageJumpURLPercentEncodesPath() {
-        let url = HighlightsLinkHintsDispatcher.hammerspoonPageJumpURL(
+    func testHammerspoonPageJumpURLPercentEncodesPathAndFormatsY() {
+        let omitted = HighlightsLinkHintsDispatcher.hammerspoonPageJumpURL(
             path: "/Users/bryan/bob/lib/paperclip readme.pdf",
             pageNumber: 5
         )
-        XCTAssertEqual(url?.scheme, "hammerspoon")
-        XCTAssertEqual(url?.host, "bob-highlights-page")
-        let components = URLComponents(url: url!, resolvingAgainstBaseURL: false)
+        XCTAssertEqual(omitted?.scheme, "hammerspoon")
+        XCTAssertEqual(omitted?.host, "bob-highlights-page")
+        let omittedComponents = URLComponents(url: omitted!, resolvingAgainstBaseURL: false)
         XCTAssertEqual(
-            components?.queryItems?.first(where: { $0.name == "path" })?.value,
+            omittedComponents?.queryItems?.first(where: { $0.name == "path" })?.value,
             "/Users/bryan/bob/lib/paperclip readme.pdf"
         )
         XCTAssertEqual(
-            components?.queryItems?.first(where: { $0.name == "page" })?.value,
+            omittedComponents?.queryItems?.first(where: { $0.name == "page" })?.value,
             "5"
         )
+        XCTAssertNil(omittedComponents?.queryItems?.first(where: { $0.name == "y" }))
+
+        for nonFinite in [CGFloat.nan, .infinity, -.infinity] {
+            let url = HighlightsLinkHintsDispatcher.hammerspoonPageJumpURL(
+                path: "/tmp/doc.pdf",
+                pageNumber: 2,
+                normalizedY: nonFinite
+            )
+            let components = URLComponents(url: url!, resolvingAgainstBaseURL: false)
+            XCTAssertNil(components?.queryItems?.first(where: { $0.name == "y" }))
+        }
+
+        let cases: [(CGFloat, String)] = [
+            (-0.0, "0.000000"),
+            (-0.4, "0.000000"),
+            (0.0, "0.000000"),
+            (0.713182, "0.713182"),
+            (1.0, "1.000000"),
+            (1.6, "1.000000"),
+        ]
+        for (input, expected) in cases {
+            let url = HighlightsLinkHintsDispatcher.hammerspoonPageJumpURL(
+                path: "/tmp/doc.pdf",
+                pageNumber: 13,
+                normalizedY: input
+            )
+            let components = URLComponents(url: url!, resolvingAgainstBaseURL: false)
+            let yItems = components?.queryItems?.filter { $0.name == "y" } ?? []
+            XCTAssertEqual(yItems.count, 1)
+            XCTAssertEqual(yItems.first?.value, expected)
+        }
     }
 
     func testPageJumperUsesNonActivatingHandoffForCrossPageJump() async {
@@ -78,7 +109,7 @@ final class HighlightsLinkHintsDispatcherTests: XCTestCase {
             documentPath: "/tmp/report & notes.pdf",
             targetPageIndex: 12,
             currentPageIndex: 7,
-            normalizedY: 0.4,
+            normalizedY: 0.713182,
             totalPages: 23
         )
 
@@ -86,13 +117,117 @@ final class HighlightsLinkHintsDispatcherTests: XCTestCase {
         XCTAssertTrue(opener.opened.isEmpty)
         XCTAssertEqual(opener.nonActivating.count, 1)
         XCTAssertNil(opener.nonActivating[0].1)
-        let components = URLComponents(url: opener.nonActivating[0].0, resolvingAgainstBaseURL: false)
+        let components = URLComponents(
+            url: opener.nonActivating[0].0, resolvingAgainstBaseURL: false
+        )
         XCTAssertEqual(components?.scheme, "hammerspoon")
         XCTAssertEqual(components?.host, "bob-highlights-page")
-        XCTAssertEqual(components?.queryItems?.first(where: { $0.name == "path" })?.value,
-                       "/tmp/report & notes.pdf")
-        XCTAssertEqual(components?.queryItems?.first(where: { $0.name == "page" })?.value, "13")
+        XCTAssertEqual(
+            components?.queryItems?.first(where: { $0.name == "path" })?.value,
+            "/tmp/report & notes.pdf"
+        )
+        XCTAssertEqual(
+            components?.queryItems?.first(where: { $0.name == "page" })?.value,
+            "13"
+        )
+        XCTAssertEqual(
+            components?.queryItems?.first(where: { $0.name == "y" })?.value,
+            "0.713182"
+        )
         XCTAssertTrue(scrolls.isEmpty)
+    }
+
+    func testPageJumperCrossPageRoutesAndDirectFallbacks() async {
+        // Cross-page with nil normalizedY omits y; unknown current page uses cross-page route.
+        let opener = FakeURLOpener()
+        var scrolls: [(Int, CGFloat?, Int)] = []
+        var hammerspoonRunning = true
+        let jumper = HighlightsHammerspoonPageJumper(
+            isHammerspoonRunning: { hammerspoonRunning },
+            urlOpener: opener,
+            scrollToPage: { page, y, count in
+                scrolls.append((page, y, count))
+                return true
+            }
+        )
+
+        let nilOffsetAccepted = await jumper.jumpToPage(
+            documentPath: "/tmp/report & notes.pdf",
+            targetPageIndex: 12,
+            currentPageIndex: 7,
+            normalizedY: nil,
+            totalPages: 23
+        )
+        XCTAssertTrue(nilOffsetAccepted)
+        let nilOffsetComponents = URLComponents(
+            url: opener.nonActivating[0].0, resolvingAgainstBaseURL: false
+        )
+        XCTAssertNil(nilOffsetComponents?.queryItems?.first(where: { $0.name == "y" }))
+        XCTAssertTrue(scrolls.isEmpty)
+
+        let unknownCurrentAccepted = await jumper.jumpToPage(
+            documentPath: "/tmp/report & notes.pdf",
+            targetPageIndex: 12,
+            currentPageIndex: nil,
+            normalizedY: 0.713182,
+            totalPages: 23
+        )
+        XCTAssertTrue(unknownCurrentAccepted)
+        XCTAssertEqual(opener.nonActivating.count, 2)
+        let unknownComponents = URLComponents(
+            url: opener.nonActivating[1].0, resolvingAgainstBaseURL: false
+        )
+        XCTAssertEqual(
+            unknownComponents?.queryItems?.first(where: { $0.name == "y" })?.value,
+            "0.713182"
+        )
+        XCTAssertTrue(scrolls.isEmpty)
+
+        // Rejected handoff returns false with no second action and no scroll fallback.
+        opener.openResult = false
+        let rejected = await jumper.jumpToPage(
+            documentPath: "/tmp/report & notes.pdf",
+            targetPageIndex: 12,
+            currentPageIndex: 7,
+            normalizedY: 0.713182,
+            totalPages: 23
+        )
+        XCTAssertFalse(rejected)
+        XCTAssertEqual(opener.nonActivating.count, 3)
+        XCTAssertTrue(opener.opened.isEmpty)
+        XCTAssertTrue(scrolls.isEmpty)
+
+        // Same-page link scrolls directly once with original arguments without opening a URL.
+        opener.openResult = true
+        let samePage = await jumper.jumpToPage(
+            documentPath: "/tmp/report & notes.pdf",
+            targetPageIndex: 7,
+            currentPageIndex: 7,
+            normalizedY: 0.713182,
+            totalPages: 23
+        )
+        XCTAssertTrue(samePage)
+        XCTAssertEqual(opener.nonActivating.count, 3)
+        XCTAssertEqual(scrolls.count, 1)
+        XCTAssertEqual(scrolls[0].0, 7)
+        XCTAssertEqual(scrolls[0].1, 0.713182)
+        XCTAssertEqual(scrolls[0].2, 23)
+
+        // Hammerspoon absent scrolls directly once with original arguments without opening a URL.
+        hammerspoonRunning = false
+        let noHammerspoon = await jumper.jumpToPage(
+            documentPath: "/tmp/report & notes.pdf",
+            targetPageIndex: 12,
+            currentPageIndex: 7,
+            normalizedY: 0.4,
+            totalPages: 23
+        )
+        XCTAssertTrue(noHammerspoon)
+        XCTAssertEqual(opener.nonActivating.count, 3)
+        XCTAssertEqual(scrolls.count, 2)
+        XCTAssertEqual(scrolls[1].0, 12)
+        XCTAssertEqual(scrolls[1].1, 0.4)
+        XCTAssertEqual(scrolls[1].2, 23)
     }
 
     func testForegroundWebAndGoToTransports() async {

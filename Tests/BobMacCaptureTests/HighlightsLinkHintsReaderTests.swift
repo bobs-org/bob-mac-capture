@@ -639,6 +639,297 @@ final class HighlightsLinkHintsReaderTests: XCTestCase {
         XCTAssertEqual(fallback ?? -1, 0.5, accuracy: 0.001)
     }
 
+    func testViewportScrollBarValueWithLiveDocumentAndTargetPageGeometry() {
+        let docHeight: CGFloat = 23 * 800 + 22 * 20
+        let viewportHeight: CGFloat = 600
+        let documentFrame = CGRect(x: 0, y: 100, width: 600, height: docHeight)
+        let page12Frame = CGRect(x: 0, y: 100 + 12 * 820, width: 600, height: 800)
+
+        let expected12 = 10_410.5456 / 18_240.0
+        let actual12 = HighlightsLinkHintsViewport.scrollBarValue(
+            pageIndex: 12,
+            targetPageFrame: page12Frame,
+            normalizedY: 0.713182,
+            documentFrame: documentFrame,
+            viewportHeight: viewportHeight
+        )
+        XCTAssertEqual(actual12 ?? -1, expected12, accuracy: 1e-6)
+
+        // Translating document and target frames together to negative screen coordinates preserves value.
+        let shiftedDoc = documentFrame.offsetBy(dx: -500, dy: -15_000)
+        let shiftedPage12 = page12Frame.offsetBy(dx: -500, dy: -15_000)
+        let shiftedActual12 = HighlightsLinkHintsViewport.scrollBarValue(
+            pageIndex: 12,
+            targetPageFrame: shiftedPage12,
+            normalizedY: 0.713182,
+            documentFrame: shiftedDoc,
+            viewportHeight: viewportHeight
+        )
+        XCTAssertEqual(shiftedActual12 ?? -1, expected12, accuracy: 1e-6)
+
+        // Outer padding keeps Page 1 at zero (0.0) while allowing positive offsets on Page 1.
+        let outerPad: CGFloat = 24
+        let paddedDoc = CGRect(x: 0, y: 100, width: 600, height: docHeight + outerPad * 2)
+        let paddedPage0 = CGRect(x: 0, y: 100 + outerPad, width: 600, height: 800)
+        let paddedMaxScroll = Double(docHeight + outerPad * 2 - viewportHeight)
+        let page1Zero = HighlightsLinkHintsViewport.scrollBarValue(
+            pageIndex: 0,
+            targetPageFrame: paddedPage0,
+            normalizedY: 0,
+            documentFrame: paddedDoc,
+            viewportHeight: viewportHeight
+        )
+        XCTAssertEqual(page1Zero ?? -1, 0.0, accuracy: 1e-9)
+
+        let page1Half = HighlightsLinkHintsViewport.scrollBarValue(
+            pageIndex: 0,
+            targetPageFrame: paddedPage0,
+            normalizedY: 0.5,
+            documentFrame: paddedDoc,
+            viewportHeight: viewportHeight
+        )
+        XCTAssertEqual(page1Half ?? -1, (24.0 + 400.0) / paddedMaxScroll, accuracy: 1e-6)
+
+        // Bottom clamp on Page 23 clamps to 1.0.
+        let page22Frame = CGRect(x: 0, y: 100 + 22 * 820, width: 600, height: 800)
+        let bottomClamped = HighlightsLinkHintsViewport.scrollBarValue(
+            pageIndex: 22,
+            targetPageFrame: page22Frame,
+            normalizedY: 0.9,
+            documentFrame: documentFrame,
+            viewportHeight: viewportHeight
+        )
+        XCTAssertEqual(bottomClamped ?? -1, 1.0, accuracy: 1e-9)
+
+        // Document fitting in the viewport yields 0.0.
+        let fitting = HighlightsLinkHintsViewport.scrollBarValue(
+            pageIndex: 0,
+            targetPageFrame: CGRect(x: 0, y: 120, width: 600, height: 400),
+            normalizedY: 0.5,
+            documentFrame: CGRect(x: 0, y: 100, width: 600, height: 440),
+            viewportHeight: 600
+        )
+        XCTAssertEqual(fitting ?? -1, 0.0, accuracy: 1e-9)
+
+        // Non-finite normalizedY falls back to 0.0 fraction rather than failing.
+        let nanPage12 = HighlightsLinkHintsViewport.scrollBarValue(
+            pageIndex: 12,
+            targetPageFrame: page12Frame,
+            normalizedY: .nan,
+            documentFrame: documentFrame,
+            viewportHeight: viewportHeight
+        )
+        XCTAssertEqual(nanPage12 ?? -1, 9_840.0 / 18_240.0, accuracy: 1e-6)
+
+        // Missing or invalid geometry returns nil.
+        XCTAssertNil(
+            HighlightsLinkHintsViewport.scrollBarValue(
+                pageIndex: -1,
+                targetPageFrame: page12Frame,
+                normalizedY: 0.5,
+                documentFrame: documentFrame,
+                viewportHeight: viewportHeight
+            )
+        )
+        XCTAssertNil(
+            HighlightsLinkHintsViewport.scrollBarValue(
+                pageIndex: 12,
+                targetPageFrame: .null,
+                normalizedY: 0.5,
+                documentFrame: documentFrame,
+                viewportHeight: viewportHeight
+            )
+        )
+        XCTAssertNil(
+            HighlightsLinkHintsViewport.scrollBarValue(
+                pageIndex: 12,
+                targetPageFrame: page12Frame,
+                normalizedY: 0.5,
+                documentFrame: CGRect(x: 0, y: 100, width: 600, height: 0),
+                viewportHeight: viewportHeight
+            )
+        )
+        XCTAssertNil(
+            HighlightsLinkHintsViewport.scrollBarValue(
+                pageIndex: 12,
+                targetPageFrame: page12Frame,
+                normalizedY: 0.5,
+                documentFrame: documentFrame,
+                viewportHeight: 0
+            )
+        )
+    }
+
+    func testDirectScrollLookupUsesSingleChildReadAndFallsBackOrStopsOnDeadline() async {
+        final class DirectScrollProbeState: @unchecked Sendable {
+            private let lock = NSLock()
+            var requestedIndices: [Int] = []
+            var frameReads = 0
+            var writtenValues: [Double] = []
+            var now: UInt64 = 1_000
+
+            func recordLookup(_ index: Int) {
+                lock.lock()
+                defer { lock.unlock() }
+                requestedIndices.append(index)
+            }
+
+            func recordFrameRead() {
+                lock.lock()
+                defer { lock.unlock() }
+                frameReads += 1
+            }
+
+            func recordWrite(_ value: Double) {
+                lock.lock()
+                defer { lock.unlock() }
+                writtenValues.append(value)
+            }
+
+            func currentNow() -> UInt64 {
+                lock.lock()
+                defer { lock.unlock() }
+                return now
+            }
+
+            func advanceNow(to value: UInt64) {
+                lock.lock()
+                defer { lock.unlock() }
+                now = value
+            }
+        }
+
+        let reader = HighlightsLinkHintsReader()
+        let docHeight: CGFloat = 600 * 800 + 599 * 20
+        let docFrame = CGRect(x: 0, y: 0, width: 600, height: docHeight)
+        let areaFrame = CGRect(x: 0, y: 0, width: 700, height: 600)
+
+        // High index (500) issues a single child lookup and computes exact offset.
+        let highState = DirectScrollProbeState()
+        let highPageFrame = CGRect(x: 0, y: 500 * 820, width: 600, height: 800)
+        let highOK = await reader.scrollToPage(
+            500,
+            normalizedY: 0.25,
+            totalPages: 600,
+            nowNanoseconds: { highState.currentNow() },
+            deadlineNanoseconds: 10_000,
+            scrollAreaFrame: { areaFrame },
+            documentFrame: { docFrame },
+            lookupChild: { index in
+                highState.recordLookup(index)
+                return HighlightsLinkHintsReader.DirectScrollChild(
+                    role: { "AXPage" },
+                    pageIndex: { index },
+                    frame: {
+                        highState.recordFrameRead()
+                        return highPageFrame
+                    }
+                )
+            },
+            writeScrollBar: { value in
+                highState.recordWrite(value)
+                return true
+            }
+        )
+        XCTAssertTrue(highOK)
+        XCTAssertEqual(highState.requestedIndices, [500])
+        XCTAssertEqual(highState.frameReads, 1)
+        XCTAssertEqual(highState.writtenValues.count, 1)
+        let expectedHigh = Double(500 * 820 + 200) / Double(docHeight - 600)
+        XCTAssertEqual(highState.writtenValues[0], expectedHigh, accuracy: 1e-6)
+
+        // Mismatched role skips frame read and takes proportional fallback.
+        let roleMismatchState = DirectScrollProbeState()
+        let roleMismatchOK = await reader.scrollToPage(
+            12,
+            normalizedY: 0.5,
+            totalPages: 23,
+            nowNanoseconds: { roleMismatchState.currentNow() },
+            deadlineNanoseconds: 10_000,
+            scrollAreaFrame: { areaFrame },
+            documentFrame: { docFrame },
+            lookupChild: { index in
+                roleMismatchState.recordLookup(index)
+                return HighlightsLinkHintsReader.DirectScrollChild(
+                    role: { "AXGroup" },
+                    pageIndex: { index },
+                    frame: {
+                        roleMismatchState.recordFrameRead()
+                        return highPageFrame
+                    }
+                )
+            },
+            writeScrollBar: { value in
+                roleMismatchState.recordWrite(value)
+                return true
+            }
+        )
+        XCTAssertTrue(roleMismatchOK)
+        XCTAssertEqual(roleMismatchState.requestedIndices, [12])
+        XCTAssertEqual(roleMismatchState.frameReads, 0)
+        XCTAssertEqual(roleMismatchState.writtenValues.count, 1)
+        XCTAssertEqual(roleMismatchState.writtenValues[0], 12.5 / 23.0, accuracy: 1e-6)
+
+        // Mismatched AXPageIndex skips frame read and takes proportional fallback.
+        let indexMismatchState = DirectScrollProbeState()
+        let indexMismatchOK = await reader.scrollToPage(
+            12,
+            normalizedY: .nan,
+            totalPages: 23,
+            nowNanoseconds: { indexMismatchState.currentNow() },
+            deadlineNanoseconds: 10_000,
+            scrollAreaFrame: { areaFrame },
+            documentFrame: { docFrame },
+            lookupChild: { index in
+                indexMismatchState.recordLookup(index)
+                return HighlightsLinkHintsReader.DirectScrollChild(
+                    role: { "AXPage" },
+                    pageIndex: { index + 1 },
+                    frame: {
+                        indexMismatchState.recordFrameRead()
+                        return highPageFrame
+                    }
+                )
+            },
+            writeScrollBar: { value in
+                indexMismatchState.recordWrite(value)
+                return true
+            }
+        )
+        XCTAssertTrue(indexMismatchOK)
+        XCTAssertEqual(indexMismatchState.frameReads, 0)
+        XCTAssertEqual(indexMismatchState.writtenValues.count, 1)
+        XCTAssertEqual(indexMismatchState.writtenValues[0], 12.0 / 23.0, accuracy: 1e-6)
+
+        // Deadline expiry during lookup returns false without performing a late write.
+        let expiredState = DirectScrollProbeState()
+        let expiredOK = await reader.scrollToPage(
+            12,
+            normalizedY: 0.713182,
+            totalPages: 23,
+            nowNanoseconds: { expiredState.currentNow() },
+            deadlineNanoseconds: 2_000,
+            scrollAreaFrame: { areaFrame },
+            documentFrame: { docFrame },
+            lookupChild: { index in
+                expiredState.recordLookup(index)
+                expiredState.advanceNow(to: 2_000)
+                return HighlightsLinkHintsReader.DirectScrollChild(
+                    role: { "AXPage" },
+                    pageIndex: { index },
+                    frame: { highPageFrame }
+                )
+            },
+            writeScrollBar: { value in
+                expiredState.recordWrite(value)
+                return true
+            }
+        )
+        XCTAssertFalse(expiredOK)
+        XCTAssertEqual(expiredState.requestedIndices, [12])
+        XCTAssertTrue(expiredState.writtenValues.isEmpty)
+    }
+
     private func assertRect(
         _ actual: CGRect,
         equals expected: CGRect,

@@ -132,7 +132,7 @@ enum HighlightsLinkHintsFreshness {
         return framesMatch(previousPage.frame, currentSelectedPageFrame, tolerance: tolerance)
     }
 
-    private static func isUsableRect(_ rect: CGRect) -> Bool {
+    static func isUsableRect(_ rect: CGRect) -> Bool {
         !rect.isNull
             && !rect.isInfinite
             && rect.origin.x.isFinite
@@ -179,6 +179,58 @@ enum HighlightsLinkHintsViewport {
             }
         }
         return bestIndex
+    }
+
+    /// Computes a normalized `0.0...1.0` vertical `AXScrollBar` value using
+    /// the live document container, scroll viewport height, and target page
+    /// frame in matching screen coordinates.
+    static func scrollBarValue(
+        pageIndex: Int,
+        targetPageFrame: CGRect,
+        normalizedY: CGFloat?,
+        documentFrame: CGRect,
+        viewportHeight: CGFloat
+    ) -> Double? {
+        guard pageIndex >= 0,
+            viewportHeight.isFinite,
+            viewportHeight > 0
+        else {
+            return nil
+        }
+        let doc = documentFrame.standardized
+        let page = targetPageFrame.standardized
+        guard HighlightsLinkHintsFreshness.isUsableRect(doc),
+            HighlightsLinkHintsFreshness.isUsableRect(page),
+            doc.height > 0,
+            page.height > 0
+        else {
+            return nil
+        }
+        let fraction = sanitizedNormalizedY(normalizedY) ?? 0
+        let maxScroll = max(0, Double(doc.height - viewportHeight))
+        guard maxScroll > 0 else {
+            return 0
+        }
+        let anchor = Double(page.minY) + Double(fraction) * Double(page.height)
+        let offset: Double
+        if pageIndex == 0 && fraction == 0 {
+            offset = 0
+        } else {
+            offset = min(max(anchor - Double(doc.minY), 0), maxScroll)
+        }
+        let value = offset / maxScroll
+        guard value.isFinite else {
+            return nil
+        }
+        return min(max(value, 0), 1)
+    }
+
+    static func sanitizedNormalizedY(_ normalizedY: CGFloat?) -> CGFloat? {
+        guard let normalizedY, normalizedY.isFinite else {
+            return nil
+        }
+        let clamped = min(max(normalizedY, 0), 1)
+        return clamped <= 0 ? 0 : clamped
     }
 
     /// Computes a normalized `0.0...1.0` vertical `AXScrollBar` value using
@@ -394,6 +446,12 @@ final class HighlightsLinkHintsReader: HighlightsLinkHintsReading, @unchecked Se
         }
     }
 
+    struct DirectScrollChild {
+        let role: () throws -> String?
+        let pageIndex: () throws -> Int?
+        let frame: () throws -> CGRect?
+    }
+
     /// Positions Highlights' vertical `AXScrollBar` to `(pageIndex, normalizedY)`
     /// as the direct fallback when Hammerspoon page jumping is unused.
     func scrollToPage(_ pageIndex: Int, normalizedY: CGFloat?, totalPages: Int) async -> Bool {
@@ -404,6 +462,47 @@ final class HighlightsLinkHintsReader: HighlightsLinkHintsReading, @unchecked Se
                 normalizedY: normalizedY,
                 totalPages: totalPages,
                 expectedBundleID: targetBundleID
+            )
+        }
+    }
+
+    /// Test seam running direct scroll target resolution and proportional fallback
+    /// on the serial reader queue using synthetic AX lookups.
+    func scrollToPage(
+        _ pageIndex: Int,
+        normalizedY: CGFloat?,
+        totalPages: Int,
+        nowNanoseconds: @escaping @Sendable () -> UInt64 = {
+            DispatchTime.now().uptimeNanoseconds
+        },
+        deadlineNanoseconds: UInt64? = nil,
+        scrollAreaFrame: @escaping @Sendable () throws -> CGRect?,
+        documentFrame: @escaping @Sendable () throws -> CGRect?,
+        lookupChild: @escaping @Sendable (Int) throws -> DirectScrollChild?,
+        writeScrollBar: @escaping @Sendable (Double) -> Bool
+    ) async -> Bool {
+        await onQueue {
+            let deadline =
+                deadlineNanoseconds
+                ?? (nowNanoseconds()
+                    + UInt64(TimeInterval(Self.snapshotMessagingTimeout) * 1_000_000_000))
+            return self.scrollToPageWithOpsOnQueue(
+                pageIndex,
+                normalizedY: normalizedY,
+                totalPages: totalPages,
+                deadline: deadline,
+                nowNanoseconds: nowNanoseconds,
+                scrollAreaFrame: scrollAreaFrame,
+                documentFrame: documentFrame,
+                readPage: { index in
+                    try Self.readValidatedPage(
+                        at: index,
+                        deadline: deadline,
+                        nowNanoseconds: nowNanoseconds,
+                        lookupChild: lookupChild
+                    )
+                },
+                writeScrollBar: writeScrollBar
             )
         }
     }
@@ -758,39 +857,97 @@ final class HighlightsLinkHintsReader: HighlightsLinkHintsReading, @unchecked Se
             return false
         }
 
-        let viewportHeight =
-            (try? rectAttribute(
-                container.scrollArea,
-                "AXFrame" as CFString,
-                timeout: timeout,
-                deadline: deadline
-            ))?.height
-        let allPages =
-            (try? readAllPages(
-                in: container.documentContainer,
-                timeout: timeout,
-                deadline: deadline
-            )) ?? []
+        return scrollToPageWithOpsOnQueue(
+            pageIndex,
+            normalizedY: normalizedY,
+            totalPages: totalPages,
+            deadline: deadline,
+            nowNanoseconds: { DispatchTime.now().uptimeNanoseconds },
+            scrollAreaFrame: {
+                try rectAttribute(
+                    container.scrollArea,
+                    "AXFrame" as CFString,
+                    timeout: timeout,
+                    deadline: deadline
+                )
+            },
+            documentFrame: {
+                try rectAttribute(
+                    container.documentContainer,
+                    "AXFrame" as CFString,
+                    timeout: timeout,
+                    deadline: deadline
+                )
+            },
+            readPage: { index in
+                try readPage(
+                    at: index,
+                    in: container.documentContainer,
+                    timeout: timeout,
+                    deadline: deadline
+                )
+            },
+            writeScrollBar: { targetValue in
+                setTimeout(timeout, on: scrollBar)
+                let status = AXUIElementSetAttributeValue(
+                    scrollBar,
+                    kAXValueAttribute as CFString,
+                    NSNumber(value: targetValue)
+                )
+                return status == .success
+            }
+        )
+    }
 
-        guard
-            let targetValue = HighlightsLinkHintsViewport.scrollBarValue(
-                pageIndex: pageIndex,
-                normalizedY: normalizedY,
-                totalPages: totalPages,
-                pages: allPages,
-                viewportHeight: viewportHeight
-            )
-        else {
+    private func scrollToPageWithOpsOnQueue(
+        _ pageIndex: Int,
+        normalizedY: CGFloat?,
+        totalPages: Int,
+        deadline: UInt64,
+        nowNanoseconds: () -> UInt64,
+        scrollAreaFrame: () throws -> CGRect?,
+        documentFrame: () throws -> CGRect?,
+        readPage: (Int) throws -> HighlightsVisiblePDFPage?,
+        writeScrollBar: (Double) -> Bool
+    ) -> Bool {
+        do {
+            try Self.checkDeadline(deadline, now: nowNanoseconds())
+            let viewportHeight = try scrollAreaFrame()?.height
+            let docFrame = try documentFrame()
+            try Self.checkDeadline(deadline, now: nowNanoseconds())
+            let targetPage = try readPage(pageIndex)
+            try Self.checkDeadline(deadline, now: nowNanoseconds())
+
+            let sanitizedY = HighlightsLinkHintsViewport.sanitizedNormalizedY(normalizedY)
+            let targetValue: Double?
+            if let viewportHeight,
+                let docFrame,
+                let targetPage,
+                let exact = HighlightsLinkHintsViewport.scrollBarValue(
+                    pageIndex: pageIndex,
+                    targetPageFrame: targetPage.frame,
+                    normalizedY: sanitizedY,
+                    documentFrame: docFrame,
+                    viewportHeight: viewportHeight
+                )
+            {
+                targetValue = exact
+            } else {
+                targetValue = HighlightsLinkHintsViewport.scrollBarValue(
+                    pageIndex: pageIndex,
+                    normalizedY: sanitizedY,
+                    totalPages: totalPages
+                )
+            }
+
+            guard let resolvedValue = targetValue else {
+                return false
+            }
+            try Self.checkDeadline(deadline, now: nowNanoseconds())
+            return writeScrollBar(resolvedValue)
+        } catch {
             return false
         }
-
-        setTimeout(timeout, on: scrollBar)
-        let status = AXUIElementSetAttributeValue(
-            scrollBar,
-            kAXValueAttribute as CFString,
-            NSNumber(value: targetValue)
-        )
-        return status == .success
     }
 
     // MARK: - PDFKit annotation extraction
@@ -1281,27 +1438,103 @@ final class HighlightsLinkHintsReader: HighlightsLinkHintsReading, @unchecked Se
         return pages
     }
 
-    private func readAllPages(
+    private func readPage(
+        at pageIndex: Int,
         in container: AXUIElement,
         timeout: Float,
         deadline: UInt64
-    ) throws -> [HighlightsVisiblePDFPage] {
-        guard
-            let children = try elementArrayAttribute(
-                container,
-                kAXChildrenAttribute as CFString,
-                timeout: timeout,
-                deadline: deadline
-            )
-        else {
-            return []
-        }
-        return try extractPages(
-            from: children,
-            intersecting: nil,
-            timeout: timeout,
-            deadline: deadline
+    ) throws -> HighlightsVisiblePDFPage? {
+        try Self.readValidatedPage(
+            at: pageIndex,
+            deadline: deadline,
+            nowNanoseconds: { DispatchTime.now().uptimeNanoseconds },
+            lookupChild: { index in
+                try checkDeadline(deadline)
+                setTimeout(timeout, on: container)
+                var valuesRef: CFArray?
+                let status = AXUIElementCopyAttributeValues(
+                    container,
+                    kAXChildrenAttribute as CFString,
+                    CFIndex(index),
+                    1,
+                    &valuesRef
+                )
+                try checkDeadline(deadline)
+                guard status == .success,
+                    let valuesRef,
+                    CFArrayGetCount(valuesRef) == 1,
+                    let rawPtr = CFArrayGetValueAtIndex(valuesRef, 0)
+                else {
+                    return nil
+                }
+                let ref: CFTypeRef = Unmanaged<AnyObject>.fromOpaque(rawPtr)
+                    .takeUnretainedValue()
+                guard let element = axElement(from: ref) else {
+                    return nil
+                }
+                return DirectScrollChild(
+                    role: {
+                        try self.stringAttribute(
+                            element,
+                            kAXRoleAttribute as CFString,
+                            timeout: timeout,
+                            deadline: deadline
+                        )
+                    },
+                    pageIndex: {
+                        (try self.optionalAttribute(
+                            element,
+                            "AXPageIndex" as CFString,
+                            timeout: timeout,
+                            deadline: deadline
+                        ) as? NSNumber)?.intValue
+                    },
+                    frame: {
+                        try self.rectAttribute(
+                            element,
+                            "AXFrame" as CFString,
+                            timeout: timeout,
+                            deadline: deadline
+                        )
+                    }
+                )
+            }
         )
+    }
+
+    private static func readValidatedPage(
+        at pageIndex: Int,
+        deadline: UInt64,
+        nowNanoseconds: () -> UInt64,
+        lookupChild: (Int) throws -> DirectScrollChild?
+    ) throws -> HighlightsVisiblePDFPage? {
+        guard pageIndex >= 0 else {
+            return nil
+        }
+        try checkDeadline(deadline, now: nowNanoseconds())
+        guard let child = try lookupChild(pageIndex) else {
+            return nil
+        }
+        try checkDeadline(deadline, now: nowNanoseconds())
+        let role = try child.role()
+        guard role == "AXPage" else {
+            return nil
+        }
+        guard let actualIndex = try child.pageIndex(),
+            actualIndex == pageIndex
+        else {
+            return nil
+        }
+        guard let frame = try child.frame() else {
+            return nil
+        }
+        return HighlightsVisiblePDFPage(pageIndex: actualIndex, frame: frame)
+    }
+
+    private static func checkDeadline(_ deadline: UInt64, now: UInt64) throws {
+        guard now < deadline else {
+            throw DeadlineExceeded()
+        }
     }
 
     private func verticalScrollBar(

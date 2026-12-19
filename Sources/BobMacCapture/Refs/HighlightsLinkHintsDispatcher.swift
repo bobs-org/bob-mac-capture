@@ -229,7 +229,8 @@ final class HighlightsHammerspoonPageJumper: HighlightsPageJumping {
         if crossPage, isHammerspoonRunning(),
             let url = HighlightsLinkHintsDispatcher.hammerspoonPageJumpURL(
                 path: documentPath,
-                pageNumber: targetPageIndex + 1
+                pageNumber: targetPageIndex + 1,
+                normalizedY: normalizedY
             )
         {
             return await urlOpener.openNonActivating(url, applicationURL: nil)
@@ -340,14 +341,29 @@ final class HighlightsLinkHintsDispatcher {
         self.primaryScreenHeight = primaryScreenHeight
     }
 
-    static func hammerspoonPageJumpURL(path: String, pageNumber: Int) -> URL? {
+    static func hammerspoonPageJumpURL(
+        path: String,
+        pageNumber: Int,
+        normalizedY: CGFloat? = nil
+    ) -> URL? {
         var components = URLComponents()
         components.scheme = "hammerspoon"
         components.host = "bob-highlights-page"
-        components.queryItems = [
+        var items = [
             URLQueryItem(name: "path", value: path),
             URLQueryItem(name: "page", value: String(pageNumber)),
         ]
+        if let normalizedY, normalizedY.isFinite {
+            let clamped = min(max(Double(normalizedY), 0), 1)
+            let canonical = clamped <= 0 ? 0.0 : clamped
+            let formatted = String(
+                format: "%.6f",
+                locale: Locale(identifier: "en_US_POSIX"),
+                canonical
+            )
+            items.append(URLQueryItem(name: "y", value: formatted))
+        }
+        components.queryItems = items
         return components.url
     }
 
