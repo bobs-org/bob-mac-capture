@@ -1269,6 +1269,70 @@ final class RefsPanelModelTests: XCTestCase {
         XCTAssertNil(harness.model.copyCard)
     }
 
+    func testCopyCardVideoMomentTypesPastesAndCancels() async throws {
+        let harness = try makeHarness()
+        await harness.waitForSnapshot()
+        let video = RefItem(
+            id: "ref/videos/goku.md",
+            link: "[[ref/videos/goku]]",
+            rawTitle: "Goku video",
+            stem: "goku",
+            kind: .video,
+            state: .ready,
+            isBlocked: false,
+            pdfPath: "lib/videos/goku.pdf",
+            urls: ["https://www.youtube.com/watch?v=CikQoscoTsQ"]
+        )
+        harness.model.installForPreviews(
+            items: [video],
+            signals: harness.model.signals,
+            query: "",
+            scope: .all,
+            selectedID: video.id,
+            banner: nil,
+            refreshState: .idle
+        )
+        var completions: [RefsCopyRow] = []
+        harness.model.copyCompletion = { completions.append($0) }
+
+        XCTAssertTrue(harness.model.perform(.showCopyCard))
+        harness.model.handleCopyCardKey(characters: "v", keyCode: 9, modifiers: [])
+        XCTAssertEqual(harness.model.copyCard?.isVideoMomentEntry, true)
+        harness.model.handleCopyCardKey(characters: "1", keyCode: 18, modifiers: [])
+        harness.model.handleCopyCardKey(characters: ":", keyCode: 41, modifiers: .shift)
+        harness.model.handleCopyCardKey(characters: "2", keyCode: 19, modifiers: [])
+        harness.model.handleCopyCardKey(characters: "3", keyCode: 20, modifiers: [])
+        harness.model.handleCopyCardKey(characters: "\r", keyCode: 36, modifiers: [])
+
+        let expected = "[1:23](https://www.youtube.com/watch?v=CikQoscoTsQ&t=83s)"
+        XCTAssertEqual(harness.pasteboard.strings, [expected])
+        XCTAssertEqual(completions.map(\.confirmationTitle), ["Copied Video Moment"])
+        XCTAssertNil(harness.model.copyCard)
+
+        // ⌘V pastes a timestamped YouTube link (even when the ID carries Q).
+        harness.pasteboard.pasteString = "https://youtu.be/CikQoscoTsQ?t=1m23s\n"
+        XCTAssertTrue(harness.model.perform(.showCopyCard))
+        harness.model.handleCopyCardKey(characters: "v", keyCode: 9, modifiers: [])
+        harness.model.handleCopyCardKey(characters: "v", keyCode: 9, modifiers: .command)
+        harness.model.handleCopyCardKey(characters: "\r", keyCode: 36, modifiers: [])
+        XCTAssertEqual(harness.pasteboard.strings, [expected, expected])
+        XCTAssertNil(harness.model.copyCard)
+
+        // Esc, Ctrl-[, and bare Q each back out of the moment entry without closing the card.
+        XCTAssertTrue(harness.model.perform(.showCopyCard))
+        for (chars, code, mods) in [
+            (nil as String?, UInt16(53), RefsCopyKeyModifiers([])),
+            ("[", UInt16(33), RefsCopyKeyModifiers.control),
+            ("q", UInt16(12), RefsCopyKeyModifiers([])),
+        ] {
+            harness.model.handleCopyCardKey(characters: "v", keyCode: 9, modifiers: [])
+            XCTAssertEqual(harness.model.copyCard?.isVideoMomentEntry, true)
+            harness.model.handleCopyCardKey(characters: chars, keyCode: code, modifiers: mods)
+            XCTAssertEqual(harness.model.copyCard?.isVideoMomentEntry, false)
+            XCTAssertNotNil(harness.model.copyCard)
+        }
+    }
+
     func testQueuedDigitCopiesWhenTheShowLoaderReturns() async throws {
         let showFixture = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)

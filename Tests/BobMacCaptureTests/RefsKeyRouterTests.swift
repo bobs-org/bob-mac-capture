@@ -23,6 +23,7 @@ final class RefsKeyRouterTests: XCTestCase {
         static let l: UInt16 = 37
         static let s: UInt16 = 1
         static let d: UInt16 = 2
+        static let w: UInt16 = 13
         static let x: UInt16 = 7
         static let c: UInt16 = 8
         static let z: UInt16 = 6
@@ -79,6 +80,11 @@ final class RefsKeyRouterTests: XCTestCase {
         XCTAssertNil(route(KeyCode.return, .control, context: composing))
         XCTAssertNil(route(KeyCode.return, .shift, context: composing))
         XCTAssertNil(route(KeyCode.tab, [], context: composing))
+    }
+
+    func testPrintableWPassesThroughToSearch() {
+        XCTAssertNil(route(KeyCode.w))
+        XCTAssertNil(route(KeyCode.w, .shift))
     }
 
     func testTabOpensAndShiftTabIsConsumed() {

@@ -4375,8 +4375,9 @@ public final class RefsPanelModel: ObservableObject {
     /// Raw keystrokes for the V moment entry: the key map never sees
     /// them, so digits reach the draft instead of the note rows. Esc
     /// and Ctrl-[ cancel through Esc's own dispatch; bare Q mirrors
-    /// Esc (the inline draft is not a text control); Return confirms
-    /// and Delete steps back one character.
+    /// Esc (the inline draft is not a text control); ⌘V pastes a
+    /// timestamp or YouTube URL; Return confirms and Delete steps back
+    /// one character.
     private func handleVideoMomentKey(
         characters: String?,
         keyCode: UInt16,
@@ -4393,6 +4394,20 @@ public final class RefsPanelModel: ObservableObject {
             effect = card.confirmVideoMoment()
         } else if keyCode == 51, flags.isEmpty {
             effect = card.videoMomentBackspace()
+        } else if flags == .command,
+            characters?.lowercased() == "v" || (characters == nil && keyCode == 9)
+        {
+            if let pasted = pasteboard.readString()?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .replacingOccurrences(of: "\r\n", with: " ")
+                .replacingOccurrences(of: "\r", with: " ")
+                .replacingOccurrences(of: "\n", with: " "),
+                !pasted.isEmpty
+            {
+                effect = card.videoMomentInput(pasted)
+            } else {
+                effect = .none
+            }
         } else if flags.isEmpty || flags == .shift,
             let text = characters, !text.isEmpty, text.count <= 8,
             text.unicodeScalars.allSatisfy({ $0.isASCII && $0.value >= 0x20 && $0.value != 0x7F }),

@@ -185,12 +185,18 @@ public enum RefsActionsMenu {
 /// The pasteboard behind the copy actions, so tests inject a fake.
 public protocol RefsPasteboardWriting: Sendable {
     func write(_ payload: RefsClipboardPayload) -> Bool
+    func readString() -> String?
 }
 
 extension RefsPasteboardWriting {
     /// Diagnostic and legacy copy sites write a plain string.
     public func copy(_ string: String) {
         _ = write(.text(string))
+    }
+
+    /// Reading the pasteboard defaults to nil for write-only stubs.
+    public func readString() -> String? {
+        nil
     }
 }
 
@@ -201,6 +207,10 @@ public struct SystemRefsPasteboard: RefsPasteboardWriting, Sendable {
     )
 
     public init() {}
+
+    public func readString() -> String? {
+        NSPasteboard.general.string(forType: .string)
+    }
 
     public func write(_ payload: RefsClipboardPayload) -> Bool {
         let pasteboard = NSPasteboard.general

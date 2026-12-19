@@ -13,6 +13,11 @@ final class RefsPanelGeometryTests: XCTestCase {
         XCTAssertEqual(RefsVisualTokens.tint(for: .book), .orange)
     }
 
+    func testVideoPresentationUsesDossierThumbnailAndRedTint() {
+        XCTAssertTrue(RefsInspectorView.showsThumbnailSlot(for: .video))
+        XCTAssertEqual(RefsVisualTokens.tint(for: .video), .red)
+    }
+
     func testPanelStyleMaskIsBorderlessNonactivating() {
         let panel = RefsPanelController.makePanel()
         XCTAssertTrue(panel.styleMask.contains(.borderless))

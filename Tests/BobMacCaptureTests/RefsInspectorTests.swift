@@ -1955,6 +1955,11 @@ final class FakePasteboard: RefsPasteboardWriting, @unchecked Sendable {
     private(set) var strings: [String] = []
     private(set) var payloads: [RefsClipboardPayload] = []
     var failWrites = false
+    var pasteString: String?
+
+    func readString() -> String? {
+        lock.withLock { pasteString }
+    }
 
     func write(_ payload: RefsClipboardPayload) -> Bool {
         lock.withLock {
