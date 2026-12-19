@@ -380,8 +380,23 @@ final class CaptureSnippetPickerTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: tempDir) }
         let submitMarker = tempDir.appendingPathComponent("submitted")
         let fakeExecutable = tempDir.appendingPathComponent("fake-bob")
-        try Data("#!/bin/sh\necho \"$*\" >> \"\(submitMarker.path)\"\nexit 1\n".utf8)
-            .write(to: fakeExecutable)
+        // Snippet insert schedules capture-parse (and maybe a dry-run). Record
+        // only write captures so those analysis calls cannot look like submit.
+        try Data(
+            """
+            #!/bin/sh
+            if [ "$1" = "capture" ]; then
+              for arg in "$@"; do
+                if [ "$arg" = "--dry-run" ]; then
+                  exit 1
+                fi
+              done
+              echo "$*" >> "\(submitMarker.path)"
+            fi
+            exit 1
+
+            """.utf8
+        ).write(to: fakeExecutable)
         try FileManager.default.setAttributes(
             [.posixPermissions: 0o755],
             ofItemAtPath: fakeExecutable.path
@@ -421,7 +436,6 @@ final class CaptureSnippetPickerTests: XCTestCase {
         XCTAssertEqual(textView.string, "prefix suffix")
         XCTAssertFalse(model.isSnippetSessionActive)
         XCTAssertNil(model.snippetFieldIndicator)
-        try? FileManager.default.removeItem(at: submitMarker)
 
         textView.setSelectedRange(NSRange(location: 7, length: 0))
         model.openSnippetPicker(anchorSelection: NSRange(location: 7, length: 0))
