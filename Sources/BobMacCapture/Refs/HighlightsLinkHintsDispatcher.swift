@@ -201,7 +201,7 @@ final class ProcessChromeBackgroundTabOpener: ChromeBackgroundTabOpening {
 @MainActor
 final class HighlightsHammerspoonPageJumper: HighlightsPageJumping {
     var isHammerspoonRunning: () -> Bool
-    var openURL: (URL) async -> Bool
+    private let urlOpener: HighlightsLinkURLOpening
     var scrollToPage: (Int, CGFloat?, Int) async -> Bool
 
     init(
@@ -210,11 +210,11 @@ final class HighlightsHammerspoonPageJumper: HighlightsPageJumping {
                 withBundleIdentifier: ChromeOsascriptBackgroundTab.hammerspoonBundleIdentifier
             ).isEmpty
         },
-        openURL: @escaping (URL) async -> Bool,
+        urlOpener: HighlightsLinkURLOpening,
         scrollToPage: @escaping (Int, CGFloat?, Int) async -> Bool
     ) {
         self.isHammerspoonRunning = isHammerspoonRunning
-        self.openURL = openURL
+        self.urlOpener = urlOpener
         self.scrollToPage = scrollToPage
     }
 
@@ -232,7 +232,7 @@ final class HighlightsHammerspoonPageJumper: HighlightsPageJumping {
                 pageNumber: targetPageIndex + 1
             )
         {
-            return await openURL(url)
+            return await urlOpener.openNonActivating(url, applicationURL: nil)
         }
         return await scrollToPage(targetPageIndex, normalizedY, totalPages)
     }

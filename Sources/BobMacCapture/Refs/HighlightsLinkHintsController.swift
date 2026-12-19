@@ -70,7 +70,7 @@ final class HighlightsLinkHintsController {
         let urlOpener = WorkspaceHighlightsLinkURLOpener()
         let chromeOpener = ProcessChromeBackgroundTabOpener()
         let pageJumper = HighlightsHammerspoonPageJumper(
-            openURL: { url in await urlOpener.open(url) },
+            urlOpener: urlOpener,
             scrollToPage: { page, normalizedY, totalPages in
                 await reader.scrollToPage(
                     page, normalizedY: normalizedY, totalPages: totalPages)

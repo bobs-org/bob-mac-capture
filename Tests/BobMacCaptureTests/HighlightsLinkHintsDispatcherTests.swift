@@ -62,6 +62,39 @@ final class HighlightsLinkHintsDispatcherTests: XCTestCase {
         )
     }
 
+    func testPageJumperUsesNonActivatingHandoffForCrossPageJump() async {
+        let opener = FakeURLOpener()
+        var scrolls: [(Int, CGFloat?, Int)] = []
+        let jumper = HighlightsHammerspoonPageJumper(
+            isHammerspoonRunning: { true },
+            urlOpener: opener,
+            scrollToPage: { page, y, count in
+                scrolls.append((page, y, count))
+                return true
+            }
+        )
+
+        let accepted = await jumper.jumpToPage(
+            documentPath: "/tmp/report & notes.pdf",
+            targetPageIndex: 12,
+            currentPageIndex: 7,
+            normalizedY: 0.4,
+            totalPages: 23
+        )
+
+        XCTAssertTrue(accepted)
+        XCTAssertTrue(opener.opened.isEmpty)
+        XCTAssertEqual(opener.nonActivating.count, 1)
+        XCTAssertNil(opener.nonActivating[0].1)
+        let components = URLComponents(url: opener.nonActivating[0].0, resolvingAgainstBaseURL: false)
+        XCTAssertEqual(components?.scheme, "hammerspoon")
+        XCTAssertEqual(components?.host, "bob-highlights-page")
+        XCTAssertEqual(components?.queryItems?.first(where: { $0.name == "path" })?.value,
+                       "/tmp/report & notes.pdf")
+        XCTAssertEqual(components?.queryItems?.first(where: { $0.name == "page" })?.value, "13")
+        XCTAssertTrue(scrolls.isEmpty)
+    }
+
     func testForegroundWebAndGoToTransports() async {
         let env = makeEnvironment()
         let web = makeHint(
