@@ -367,7 +367,7 @@ final class CaptureSnippetSessionIntegrationTests: XCTestCase {
     func testDirectTabOutOfSessionReplacesSession() {
         let store = SnipstopCatalogStore(initialSnapshot: bareStopSnapshot())
         let model = CapturePanelModel(snipstopCatalogStore: store)
-        let (textView, window) = makeHostedTextView("outer")
+        let (textView, window) = makeHostedTextView("outer demo")
         defer { window.close() }
         textView.setSelectedRange(NSRange(location: 5, length: 0))
         XCTAssertTrue(
@@ -375,13 +375,11 @@ final class CaptureSnippetSessionIntegrationTests: XCTestCase {
                 firstResponder: textView,
                 model: model
             ))
+        XCTAssertEqual(textView.string, "[]() demo")
         XCTAssertTrue(model.isSnippetSessionActive)
         let outerSessionId = model.snippetSession.sessions.first?.id
 
-        textView.string = "[]() demo"
         textView.setSelectedRange(NSRange(location: 9, length: 0))
-        model.attributedDraft = AttributedString(textView.string)
-        model.editorTextDidChange()
         XCTAssertTrue(
             CapturePanelController.applySnippetExpansion(
                 firstResponder: textView,

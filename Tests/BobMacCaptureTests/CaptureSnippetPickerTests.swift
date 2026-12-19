@@ -421,6 +421,7 @@ final class CaptureSnippetPickerTests: XCTestCase {
         XCTAssertEqual(textView.string, "prefix suffix")
         XCTAssertFalse(model.isSnippetSessionActive)
         XCTAssertNil(model.snippetFieldIndicator)
+        try? FileManager.default.removeItem(at: submitMarker)
 
         textView.setSelectedRange(NSRange(location: 7, length: 0))
         model.openSnippetPicker(anchorSelection: NSRange(location: 7, length: 0))
