@@ -808,7 +808,8 @@ final class RefsCopyTests: XCTestCase {
         researchRef: String? = nil,
         task: RefTask? = nil,
         agentName: String? = nil,
-        agentURL: String? = nil
+        agentURL: String? = nil,
+        kind: RefKind = .chat
     ) -> RefItem {
         RefItem(
             id: "ref/chat/example.md",
@@ -818,7 +819,7 @@ final class RefsCopyTests: XCTestCase {
             markerID: markerID,
             markerIDShareCount: markerIDShareCount,
             researchRef: researchRef,
-            kind: .chat,
+            kind: kind,
             state: .ready,
             isBlocked: false,
             pdfPath: "ref/chat/example.pdf",
@@ -829,6 +830,98 @@ final class RefsCopyTests: XCTestCase {
             agentName: agentName,
             agentURL: agentURL
         )
+    }
+
+    private func makeVideoItem() -> RefItem {
+        makeItem(
+            urls: ["https://www.youtube.com/watch?v=CikQoscoTsQ"],
+            kind: .video
+        )
+    }
+
+    func testVideoMomentKeyParsesAndRendersItsRow() {
+        XCTAssertEqual(RefsCopyKey.parse("v"), .videoMoment)
+        XCTAssertEqual(RefsCopyKey.parse("V"), .videoMoment)
+        XCTAssertEqual(RefsCopyKey.videoMoment.glyph, "V")
+
+        let video = makeVideoItem()
+        let catalog = RefsCopyCatalog(
+            item: video, absolutePDFPath: nil, pdfExists: false,
+            notes: .loaded(RefsShowRow(path: video.id)), noteCapacity: 2
+        )
+        let row = try? XCTUnwrap(catalog.row(for: .videoMoment))
+        XCTAssertEqual(row?.label, "Video moment…")
+        XCTAssertEqual(row?.key, .videoMoment)
+
+        let chat = makeItem(urls: ["https://example.com/post"])
+        let chatCatalog = RefsCopyCatalog(
+            item: chat, absolutePDFPath: nil, pdfExists: false,
+            notes: .loaded(RefsShowRow(path: chat.id)), noteCapacity: 2
+        )
+        XCTAssertNil(chatCatalog.row(for: .videoMoment))
+        XCTAssertEqual(
+            chatCatalog.hiddenReason(for: .videoMoment),
+            "Video moments are only on video references"
+        )
+    }
+
+    func testVideoMomentEntryCopiesTimestampLinkAndCancels() {
+        let video = makeVideoItem()
+        var card = RefsCopyCard(
+            token: 7, item: video, absolutePDFPath: nil, pdfExists: false,
+            notes: .loaded(RefsShowRow(path: video.id)), noteCapacity: 2
+        )
+        XCTAssertEqual(card.handle(.key(.videoMoment)), .none)
+        XCTAssertTrue(card.isVideoMomentEntry)
+        XCTAssertEqual(
+            card.message?.text,
+            "Video moment: type 1:23, then ⏎ copies · esc cancels"
+        )
+        XCTAssertEqual(card.videoMomentInput("1:234"), .none)
+        XCTAssertEqual(
+            card.message?.text,
+            "Video moment 1:234_ — ⏎ copies · esc cancels"
+        )
+        XCTAssertEqual(card.videoMomentBackspace(), .none)
+        XCTAssertEqual(
+            card.message?.text,
+            "Video moment 1:23_ — ⏎ copies · esc cancels"
+        )
+        let effect = card.confirmVideoMoment()
+        guard case .write(let row) = effect else {
+            return XCTFail("expected the moment link to copy")
+        }
+        XCTAssertEqual(row.key, .videoMoment)
+        XCTAssertEqual(
+            row.payload,
+            .text("[1:23](https://www.youtube.com/watch?v=CikQoscoTsQ&t=83s)")
+        )
+        XCTAssertEqual(row.confirmationTitle, "Copied Video Moment")
+        XCTAssertFalse(card.isVideoMomentEntry)
+
+        _ = card.handle(.key(.videoMoment))
+        XCTAssertTrue(card.isVideoMomentEntry)
+        XCTAssertEqual(card.videoMomentInput("soon"), .none)
+        XCTAssertEqual(card.confirmVideoMoment(), .none)
+        XCTAssertTrue(card.isVideoMomentEntry)
+        XCTAssertEqual(
+            card.message?.text,
+            "Use 1:23, 1:02:03, seconds, or 1h2m3s — esc cancels"
+        )
+        XCTAssertEqual(card.cancelVideoMoment(), .none)
+        XCTAssertFalse(card.isVideoMomentEntry)
+        XCTAssertNil(card.message)
+    }
+
+    func testVideoMomentStaysClosedOnNonVideoItems() {
+        let chat = makeItem(urls: ["https://example.com/post"])
+        var card = RefsCopyCard(
+            token: 8, item: chat, absolutePDFPath: nil, pdfExists: false,
+            notes: .loaded(RefsShowRow(path: chat.id)), noteCapacity: 2
+        )
+        XCTAssertEqual(card.handle(.key(.videoMoment)), .none)
+        XCTAssertFalse(card.isVideoMomentEntry)
+        XCTAssertEqual(card.message?.text, "Video moments are only on video references")
     }
 
     func testAgentCopyRowsAreIndependentOfSource() {

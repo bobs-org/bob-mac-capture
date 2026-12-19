@@ -37,6 +37,7 @@ public enum RefsCopyKey: Equatable, Hashable, Sendable {
     case highlightPicker
     case codePicker
     case linkPicker
+    case videoMoment
     case sourceMarkdown
 
     public var glyph: String {
@@ -60,6 +61,7 @@ public enum RefsCopyKey: Equatable, Hashable, Sendable {
         case .allNotes: "A"
         case .highlightPicker: "H"
         case .codePicker: "C"
+        case .videoMoment: "V"
         case .sourceMarkdown: "M"
         }
     }
@@ -84,6 +86,7 @@ public enum RefsCopyKey: Equatable, Hashable, Sendable {
         case "a": .allNotes
         case "h": .highlightPicker
         case "c": .codePicker
+        case "v": .videoMoment
         case "m": .sourceMarkdown
         case "1"..."9": Int(String(character)).map(RefsCopyKey.note)
         default: nil
@@ -341,6 +344,22 @@ public struct RefsCopyCatalog: Equatable, Sendable {
                 ))
             }
         }
+        if item.kind == .video, RefsVideoMoment.sourceURL(for: item) != nil {
+            // The payload is a placeholder: pressing V opens the moment
+            // entry mode instead of copying, so this placeholder never
+            // reaches the pasteboard.
+            built.append(RefsCopyRow(
+                key: .videoMoment,
+                group: .sources,
+                label: "Video moment…",
+                payload: .text(""),
+                preview: "Type 1:23, then ⏎ copies the moment link",
+                truncation: .tail,
+                help: "Type a timestamp (1:23) or paste a timestamped YouTube link,"
+                    + " then ⏎ copies [1:23](watch?v=…&t=83s) · esc cancels",
+                confirmationTitle: "Copied Video Moment"
+            ))
+        }
         if let agentURL = item.agentURL, !agentURL.isEmpty, item.agentPageURL != nil {
             built.append(Self.valueRow(
                 key: .agentPage,
@@ -576,6 +595,12 @@ public struct RefsCopyCatalog: Equatable, Sendable {
             return item.task?.link?.isEmpty == false ? nil : "No reading task for this reference"
         case .researchRef:
             return item.researchRef?.isEmpty == false ? nil : "No research ref for this reference"
+        case .videoMoment:
+            guard item.kind == .video else {
+                return "Video moments are only on video references"
+            }
+            return RefsVideoMoment.sourceURL(for: item) == nil
+                ? "No source URL for this reference" : nil
         case .linkPicker:
             return Self.hiddenLinkReason(item: item, state: linksState)
         case .codePicker, .sourceMarkdown:
@@ -1410,6 +1435,7 @@ public struct RefsCopyCard: Equatable, Sendable {
     public private(set) var selectedKey: RefsCopyKey
     public private(set) var pending: RefsCopyKey?
     public private(set) var message: RefsCopyMessage?
+    public private(set) var videoMomentDraft: String?
     public private(set) var isClosed: Bool
     public private(set) var pickerWindowSize: Int
     public var pickerGroupHeaderHeight: Double
@@ -1649,6 +1675,89 @@ public struct RefsCopyCard: Equatable, Sendable {
         message = nil
     }
 
+    /// Whether the V moment entry is accepting keystrokes. While set,
+    /// the AppKit layer routes raw keystrokes here instead of the key
+    /// map, and the entry prompt renders through `message` so no view
+    /// changes are needed.
+    public var isVideoMomentEntry: Bool { videoMomentDraft != nil }
+
+    public mutating func beginVideoMoment() -> RefsCopyEffect {
+        guard !isClosed else { return .none }
+        guard item.kind == .video, RefsVideoMoment.sourceURL(for: item) != nil else {
+            message = RefsCopyMessage(
+                text: catalog.hiddenReason(for: .videoMoment)
+                    ?? "Video moments are only on video references",
+                isError: true
+            )
+            return .none
+        }
+        videoMomentDraft = ""
+        selectedKey = .videoMoment
+        message = RefsCopyMessage(text: Self.videoMomentPrompt(draft: ""))
+        return .none
+    }
+
+    public mutating func videoMomentInput(_ text: String) -> RefsCopyEffect {
+        guard videoMomentDraft != nil else { return .none }
+        let draft = (videoMomentDraft ?? "") + text
+        guard draft.count <= 256 else { return .none }
+        videoMomentDraft = draft
+        message = RefsCopyMessage(text: Self.videoMomentPrompt(draft: draft))
+        return .none
+    }
+
+    public mutating func videoMomentBackspace() -> RefsCopyEffect {
+        guard videoMomentDraft != nil else { return .none }
+        let draft = String((videoMomentDraft ?? "").dropLast())
+        videoMomentDraft = draft
+        message = RefsCopyMessage(text: Self.videoMomentPrompt(draft: draft))
+        return .none
+    }
+
+    public mutating func confirmVideoMoment() -> RefsCopyEffect {
+        guard let draft = videoMomentDraft else { return .none }
+        guard let url = RefsVideoMoment.sourceURL(for: item) else {
+            videoMomentDraft = nil
+            message = RefsCopyMessage(text: "No source URL for this reference", isError: true)
+            return .none
+        }
+        switch RefsVideoMoment.parse(draft: draft, itemURL: url) {
+        case .success(.moment(let markdown)):
+            videoMomentDraft = nil
+            message = nil
+            return .write(RefsCopyRow(
+                key: .videoMoment, group: .sources, label: "Video moment",
+                payload: .text(markdown), preview: markdown,
+                confirmationTitle: "Copied Video Moment"
+            ))
+        case .success(.plainURL(let text)):
+            videoMomentDraft = nil
+            message = nil
+            return .write(RefsCopyRow(
+                key: .videoMoment, group: .sources, label: "Video URL",
+                payload: .text(text), preview: text,
+                confirmationTitle: "Copied Video URL"
+            ))
+        case .failure(let failure):
+            message = RefsCopyMessage(text: failure.message, isError: true)
+            return .none
+        }
+    }
+
+    public mutating func cancelVideoMoment() -> RefsCopyEffect {
+        guard videoMomentDraft != nil else { return .none }
+        videoMomentDraft = nil
+        message = nil
+        return .none
+    }
+
+    private static func videoMomentPrompt(draft: String) -> String {
+        if draft.isEmpty {
+            return "Video moment: type 1:23, then ⏎ copies · esc cancels"
+        }
+        return "Video moment \(draft)_ — ⏎ copies · esc cancels"
+    }
+
     public mutating func clearTransientMessage() {
         if pending != nil {
             message = waitingMessage
@@ -1749,6 +1858,9 @@ public struct RefsCopyCard: Equatable, Sendable {
             if key == .linkPicker {
                 return openLinkPicker()
             }
+            if key == .videoMoment {
+                return beginVideoMoment()
+            }
             if let row = rows.first(where: { $0.key == key }) {
                 selectedKey = key
                 message = nil
@@ -1767,6 +1879,9 @@ public struct RefsCopyCard: Equatable, Sendable {
             }
             if selectedKey == .linkPicker {
                 return openLinkPicker()
+            }
+            if selectedKey == .videoMoment {
+                return beginVideoMoment()
             }
             guard let row = rows.first(where: { $0.key == selectedKey }) else {
                 return .none

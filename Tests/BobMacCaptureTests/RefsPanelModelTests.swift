@@ -2402,7 +2402,7 @@ final class RefsPanelModelTests: XCTestCase {
         XCTAssertEqual(content.caption, "No longer in your library")
 
         // Every open target refuses with the message and opens nothing.
-        for target in [RefsOpenTarget.highlights, .note, .task, .reveal, .defaultApp] {
+        for target in [RefsOpenTarget.highlights, .note, .task, .reveal, .defaultApp, .sourceURL] {
             XCTAssertTrue(harness.model.perform(.open(target)))
         }
         XCTAssertTrue(harness.model.perform(.activate(id: vanished)))

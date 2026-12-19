@@ -1107,6 +1107,11 @@ final class RefsInspectorLoaderTests: XCTestCase {
                 .openSourceURL(URL(string: "https://example.com/post")!)
             ))
         XCTAssertTrue(paperActions.contains(.openNarration(paperURL!)))
+        let sourceAction = RefsAction.openSourceURL(
+            URL(string: "https://example.com/post")!
+        )
+        XCTAssertEqual(sourceAction.keyEquivalent, "\r")
+        XCTAssertEqual(sourceAction.keyEquivalentModifierMask, .shift)
 
         XCTAssertEqual(
             try XCTUnwrap(chatSections.first),

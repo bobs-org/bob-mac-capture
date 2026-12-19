@@ -226,6 +226,7 @@ The inspector fills immediately (hero, chips, title, byline, Added/Finished/Page
 | Command-Return | Open the note in Obsidian |
 | Control-Return | Open the reading task's file in Obsidian, landing on the task line; rows without a reading task beep |
 | Option-Return | Reveal the PDF in Finder |
+| Shift-Return | Open the source URL in the default browser (Watch on YouTube for videos) |
 | Up/Down, Ctrl-P/Ctrl-N, Ctrl-K/Ctrl-J | Move (wraps) |
 | Page Up/Page Down | Page the results list by one less than fits |
 | Ctrl-X | Close the selected tab in Highlights (Tabs only); elsewhere passes through to search |
@@ -286,7 +287,10 @@ Highlights PDF (see [Opening Bob Refs](#opening-bob-refs)). Fixed keys copy
 `I` marker ID, `T` title, `W` wiki link, `U` source URL, `G` agent page,
 `E` agent name, `X` arXiv ID, `D` DOI,
 `N` note path, `O` Obsidian link, `P` PDF path, `F` PDF file, `R` reading-task,
-and `S` research reference. `C` opens a code picker with a preview
+and `S` research reference. On video references, `V` opens a moment entry:
+type `1:23` (`1:02:03`, seconds, `1h2m3s`) or a timestamped YouTube link,
+then Return copies `[1:23](watch?v=…&t=83s)`; Escape, Ctrl-[, or Q cancels.
+`C` opens a code picker with a preview
 (`Loading code…` while fetching); `M` copies saved Markdown (Option-M its `~`
 path). `L` opens the link picker on Markdown or web-page references;
 elsewhere it copies the Markdown link (Option-U always does).

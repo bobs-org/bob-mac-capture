@@ -532,8 +532,11 @@ public final class RefsPanelController: NSObject {
             return nil
         }
         if model.copyCard != nil {
+            // The V moment entry needs shifted characters (`1:23` keeps
+            // its colon); the key map only ever sees the unshifted form.
+            let inMomentEntry = model.copyCard?.isVideoMomentEntry == true
             model.handleCopyCardKey(
-                characters: event.charactersIgnoringModifiers,
+                characters: inMomentEntry ? event.characters : event.charactersIgnoringModifiers,
                 keyCode: event.keyCode,
                 modifiers: Self.copyModifiers(event.modifierFlags)
             )

@@ -623,6 +623,16 @@ final class RefsRankingTests: XCTestCase {
             RefsCaption.caption(for: episode, in: .ready, signals: signals),
             "Podcast · The Pragmatic Engineer · added Sep 20 · 9 pp"
         )
+
+        let clip = makeItem(
+            id: "v", title: "Goku video", kind: .video,
+            state: .ready, author: "Some Channel", added: "2026-12-18"
+        )
+        signals = makeSignals()
+        XCTAssertEqual(
+            RefsCaption.caption(for: clip, in: .ready, signals: signals),
+            "Video · Some Channel · added Dec 18"
+        )
     }
 
     func testWeekdayRangeEndsAtSixDays() {
@@ -677,6 +687,19 @@ final class RefsRankingTests: XCTestCase {
         XCTAssertEqual(
             RefsCaption.caption(for: authorRow, in: nil, signals: signals, match: authorMatch),
             "Paper · Yangze Liu · added Aug 1"
+        )
+
+        // A matched channel name the caption already shows is not
+        // repeated as a secondary hit.
+        let channelRow = makeItem(
+            id: "v", title: "Goku video",
+            kind: .video, author: "Some Channel"
+        )
+        let channelListing = searchListing([channelRow], query: "channel", signals: signals)
+        let channelMatch = channelListing.matches["v"]
+        XCTAssertEqual(
+            RefsCaption.caption(for: channelRow, in: nil, signals: signals, match: channelMatch),
+            "Video · Some Channel · added Aug 1"
         )
     }
 

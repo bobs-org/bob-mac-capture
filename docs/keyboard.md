@@ -43,6 +43,7 @@ These keys act in [Bob Refs](refs.md) and its [inspector](refs-inspector.md). Co
 | Command-1…6 | All through Meetings |
 | Command-P | Filter to one project or area ([Scope filter card](refs.md#scope-filter-card)) |
 | Control-Return | Open the reading task's file in Obsidian (at the task line) |
+| Shift-Return | Open the source URL (Watch on YouTube for videos) |
 | Ctrl-X | Close the selected tab in Highlights (Tabs only) |
 | Ctrl-D | Scroll the preview down by half its height |
 | Ctrl-U | Scroll the preview up by half its height |
@@ -60,6 +61,7 @@ While the Copy card is open:
 | C | Open the code picker when the reference has saved Markdown and recorded blocks (Markdown or web page) |
 | L | Open the link picker when the reference has saved Markdown and recorded links (Markdown or web page); Option-U copies the Markdown link |
 | M | Copy the saved Markdown source; Option-M copies its `~` path |
+| V | On videos, type `1:23` or a timed link; Return copies the moment; Esc cancels |
 | 1–9 | Copy the visible note or the picker row matching the keycap currently shown; the hint names that live range |
 | Shift-1–9 / Shift-Return | In a link picker, open that visible / selected web link in the default browser |
 | Return | Copy the selected row, or open the C, H, or L picker when that row is selected |

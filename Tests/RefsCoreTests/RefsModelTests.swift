@@ -16,6 +16,7 @@ final class RefsModelTests: XCTestCase {
         XCTAssertEqual(RefKind(refType: "slides"), .slides)
         XCTAssertEqual(RefKind(refType: "podcasts"), .podcast)
         XCTAssertEqual(RefKind(refType: "meetings"), .meeting)
+        XCTAssertEqual(RefKind(refType: "videos"), .video)
         XCTAssertEqual(RefKind(refType: "podcast"), .other(raw: "podcast"))
         XCTAssertEqual(RefKind(refType: "code"), .other(raw: "code"))
         XCTAssertEqual(RefKind(refType: nil), .other(raw: nil))
@@ -28,6 +29,7 @@ final class RefsModelTests: XCTestCase {
         XCTAssertEqual(RefKind.slides.label, "Slides")
         XCTAssertEqual(RefKind.podcast.label, "Podcast")
         XCTAssertEqual(RefKind.meeting.label, "Meeting")
+        XCTAssertEqual(RefKind.video.label, "Video")
         XCTAssertEqual(RefKind(refType: "code").label, "Code")
         XCTAssertEqual(RefKind(refType: nil).label, "Reference")
 
@@ -39,6 +41,7 @@ final class RefsModelTests: XCTestCase {
         XCTAssertEqual(RefKind.slides.symbolName, "rectangle.on.rectangle")
         XCTAssertEqual(RefKind.podcast.symbolName, "mic")
         XCTAssertEqual(RefKind.meeting.symbolName, "person.2.fill")
+        XCTAssertEqual(RefKind.video.symbolName, "play.rectangle.fill")
         XCTAssertEqual(RefKind(refType: "code").symbolName, "doc")
     }
 
@@ -51,6 +54,7 @@ final class RefsModelTests: XCTestCase {
         XCTAssertNil(RefKind.book.scope)
         XCTAssertNil(RefKind.slides.scope)
         XCTAssertNil(RefKind.podcast.scope)
+        XCTAssertNil(RefKind.video.scope)
         XCTAssertNil(RefKind(refType: "code").scope)
         XCTAssertNil(RefKind(refType: nil).scope)
     }
@@ -72,6 +76,14 @@ final class RefsModelTests: XCTestCase {
         XCTAssertFalse(RefScope.docs.contains(.other(raw: "code")))
         XCTAssertTrue(RefScope.all.contains(.podcast))
         XCTAssertFalse(RefScope.articles.contains(.podcast))
+        // Unfiltered library visibility: videos appear in Bob Refs All
+        // alongside books and podcasts.
+        XCTAssertTrue(RefScope.all.contains(.video))
+        XCTAssertFalse(RefScope.articles.contains(.video))
+        XCTAssertEqual(
+            RefsText.kindWords(.video),
+            ["video", "videos", "youtube", "yt", "short", "shorts"]
+        )
         XCTAssertEqual(RefScope.all.label, "All")
         XCTAssertEqual(RefScope.meetings.label, "Meetings")
         XCTAssertEqual(RefScope.allCases.map(\.rawValue), [1, 2, 3, 4, 5, 6])

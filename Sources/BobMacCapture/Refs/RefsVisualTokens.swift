@@ -219,9 +219,9 @@ enum RefsVisualTokens {
 
     /// The kind tint: purple chat, teal paper, brown article, indigo
     /// doc, cyan podcast (purple, the platform's podcast color, is
-    /// taken by chat), secondary for everything else. Status hues never encode
-    /// kind; pink means the Now lane only; the accent means selection,
-    /// matches, and the New dot.
+    /// taken by chat), orange book, red video, secondary for everything
+    /// else. Status hues never encode kind; pink means the Now lane
+    /// only; the accent means selection, matches, and the New dot.
     static let newDotSize: CGFloat = 6
     static let newDotGutterWidth: CGFloat = 8
     static let newDotHiddenScale: CGFloat = 0.3
@@ -245,6 +245,8 @@ enum RefsVisualTokens {
             return .mint
         case .book:
             return .orange
+        case .video:
+            return .red
         case .slides, .other:
             return .secondary
         }
