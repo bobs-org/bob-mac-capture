@@ -67,7 +67,8 @@ final class RefsKeyRouterTests: XCTestCase {
         XCTAssertEqual(route(KeyCode.return, .control), .open(.task))
         XCTAssertEqual(route(KeyCode.keypadEnter, .control), .open(.task))
         XCTAssertEqual(route(KeyCode.return, .option), .open(.reveal))
-        XCTAssertNil(route(KeyCode.return, .shift))
+        XCTAssertEqual(route(KeyCode.return, .shift), .open(.sourceURL))
+        XCTAssertEqual(route(KeyCode.keypadEnter, .shift), .open(.sourceURL))
         XCTAssertNil(route(KeyCode.return, [.control, .shift]))
         XCTAssertNil(route(KeyCode.return, [.control, .command]))
     }
@@ -76,6 +77,7 @@ final class RefsKeyRouterTests: XCTestCase {
         let composing = RefsKeyContext(markedTextPresent: true)
         XCTAssertNil(route(KeyCode.return, [], context: composing))
         XCTAssertNil(route(KeyCode.return, .control, context: composing))
+        XCTAssertNil(route(KeyCode.return, .shift, context: composing))
         XCTAssertNil(route(KeyCode.tab, [], context: composing))
     }
 

@@ -79,6 +79,47 @@ final class CaptureRefPresentationTests: XCTestCase {
         XCTAssertEqual(presentation.chips, ["Audiobook"])
     }
 
+    func testVideoRouteHintRendersVideoChipAndListenHintFirst() throws {
+        let success = try decodeCaptureSuccess(
+            """
+            {
+              "ok": true,
+              "dry_run": true,
+              "routed": false,
+              "route": null,
+              "route_label": "",
+              "relative_target": "mac_inbox.md",
+              "target": "",
+              "text": "https://www.youtube.com/watch?v=CikQoscoTsQ",
+              "task_line": "",
+              "kind": "ref",
+              "created": "2026-12-19",
+              "scheduled": null,
+              "placement": "queued",
+              "ref": {
+                "url": "https://www.youtube.com/watch?v=CikQoscoTsQ",
+                "cleaned_url": "https://www.youtube.com/watch?v=CikQoscoTsQ",
+                "dedupe_key": "youtube:CikQoscoTsQ",
+                "display": "Goku video",
+                "route_hint": "video",
+                "listen": true,
+                "listen_hint": "YouTube videos play on YouTube · %l ignored",
+                "library": {"verdict": "queued", "path": "xlib/videos/goku.md"}
+              }
+            }
+            """
+        )
+        let presentation = try XCTUnwrap(CaptureRefPresentation(capture: success))
+
+        XCTAssertEqual(presentation.chips, ["Video"])
+        // The hint wins over the queued `%l` audio line, matching
+        // `print_human_ref_item_success` in src/native/capture/output.rs.
+        XCTAssertTrue(
+            presentation.detailText.hasSuffix(
+                "YouTube videos play on YouTube · %l ignored"))
+        XCTAssertFalse(presentation.detailText.contains("companion audio requested"))
+    }
+
     func testAbsentRefObjectDecodesAsNil() throws {
         let success = try decodeCaptureSuccess(
             """

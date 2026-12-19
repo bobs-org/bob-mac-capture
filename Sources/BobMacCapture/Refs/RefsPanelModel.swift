@@ -15,6 +15,9 @@ public enum RefsOpenTarget: Equatable, Sendable {
     case task
     case reveal
     case defaultApp
+    /// The reference's source URL (Watch on YouTube for videos) in the
+    /// default browser: ⇧Return.
+    case sourceURL
 }
 
 /// The source requested when the Refs panel is shown.
@@ -4357,12 +4360,56 @@ public final class RefsPanelModel: ObservableObject {
         keyCode: UInt16,
         modifiers: RefsCopyKeyModifiers
     ) {
+        if copyCard?.isVideoMomentEntry == true {
+            handleVideoMomentKey(characters: characters, keyCode: keyCode, modifiers: modifiers)
+            return
+        }
         let command = RefsCopyKeyMap.command(
             characters: characters,
             keyCode: keyCode,
             modifiers: modifiers
         )
         handleCopyCardCommand(command, modifiers: modifiers)
+    }
+
+    /// Raw keystrokes for the V moment entry: the key map never sees
+    /// them, so digits reach the draft instead of the note rows. Esc
+    /// and Ctrl-[ cancel through Esc's own dispatch; bare Q mirrors
+    /// Esc (the inline draft is not a text control); Return confirms
+    /// and Delete steps back one character.
+    private func handleVideoMomentKey(
+        characters: String?,
+        keyCode: UInt16,
+        modifiers: RefsCopyKeyModifiers
+    ) {
+        guard var card = copyCard, card.isVideoMomentEntry else { return }
+        let flags = modifiers.subtracting([.capsLock, .numericPad, .function, .help])
+        let effect: RefsCopyEffect
+        if keyCode == 53, flags.isEmpty {
+            effect = card.cancelVideoMoment()
+        } else if keyCode == 33, flags == .control {
+            effect = card.cancelVideoMoment()
+        } else if (keyCode == 36 || keyCode == 76), flags.isEmpty || flags == .shift {
+            effect = card.confirmVideoMoment()
+        } else if keyCode == 51, flags.isEmpty {
+            effect = card.videoMomentBackspace()
+        } else if flags.isEmpty || flags == .shift,
+            let text = characters, !text.isEmpty, text.count <= 8,
+            text.unicodeScalars.allSatisfy({ $0.isASCII && $0.value >= 0x20 && $0.value != 0x7F }),
+            text.lowercased() != "q"
+        {
+            effect = card.videoMomentInput(text)
+        } else if flags.isEmpty || flags == .shift,
+            let text = characters, text.lowercased() == "q"
+        {
+            effect = card.cancelVideoMoment()
+        } else {
+            effect = .none
+        }
+        let token = card.token
+        copyCard = card
+        updateCopyCardTimers(token: token)
+        applyCopyCardEffect(effect, token: token)
     }
 
     private func handleCopyCardCommand(
@@ -4385,6 +4432,8 @@ public final class RefsPanelModel: ObservableObject {
     }
 
     /// A row tap copies that row immediately, matching its printed key.
+    /// Tapping the Video moment row while its entry is open confirms the
+    /// draft, matching Return.
     public func copyCardRowTapped(_ row: RefsCopyRow) {
         guard let card = copyCard,
             card.highlightPicker == nil,
@@ -4392,6 +4441,15 @@ public final class RefsPanelModel: ObservableObject {
             card.linkPicker == nil,
             card.rows.contains(where: { $0.key == row.key && $0 == row })
         else {
+            return
+        }
+        if card.isVideoMomentEntry, row.key == .videoMoment {
+            guard var entryCard = copyCard else { return }
+            let token = entryCard.token
+            let effect = entryCard.confirmVideoMoment()
+            copyCard = entryCard
+            updateCopyCardTimers(token: token)
+            applyCopyCardEffect(effect, token: token)
             return
         }
         handleCopyCardKey(
@@ -5079,7 +5137,29 @@ public final class RefsPanelModel: ObservableObject {
             return true
         case .defaultApp:
             return openWithDefaultApp(item)
+        case .sourceURL:
+            return openSourceURL(for: item)
         }
+    }
+
+    /// Opens the selected reference's source URL in the default browser
+    /// (Watch on YouTube for videos), mirroring the ⌘K "Open Source URL"
+    /// action. Rows without a source URL keep the panel up with a reason
+    /// instead of beeping.
+    private func openSourceURL(for item: RefItem) -> Bool {
+        guard let raw = item.urls.first(where: { !$0.isEmpty }),
+            let url = URL(string: raw),
+            url.scheme == "http" || url.scheme == "https"
+        else {
+            banner = RefsBanner(
+                kind: .warning,
+                message: "No source URL for this reference.",
+                actions: []
+            )
+            return true
+        }
+        _ = NSWorkspace.shared.open(url)
+        return true
     }
 
     private func openStored(_ pending: PendingOpen) {
@@ -5100,7 +5180,7 @@ public final class RefsPanelModel: ObservableObject {
             )
         case .defaultApp:
             openWithDefaultApp(item)
-        case .note, .reveal, .task:
+        case .note, .reveal, .task, .sourceURL:
             openSelected(pending.target)
         }
     }

@@ -190,14 +190,11 @@ public struct CaptureRefPresentation: Equatable, Sendable {
         isQueued: Bool
     ) -> String {
         let base = baseDetailText(ref: ref, isDryRun: isDryRun)
-        guard ref.listen else {
-            return base
-        }
-        if isQueued {
-            return "\(base) · companion audio requested"
-        }
         if let hint = ref.listenHint, !hint.isEmpty {
             return "\(base) · \(hint)"
+        }
+        if ref.listen, isQueued {
+            return "\(base) · companion audio requested"
         }
         return base
     }

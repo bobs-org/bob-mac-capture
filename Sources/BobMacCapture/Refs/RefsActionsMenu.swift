@@ -67,11 +67,12 @@ public enum RefsAction: Equatable, Sendable {
     }
 
     /// The shortcut hint the menu shows, mirroring the panel keys:
-    /// the opens carry ↵, ⌘↵, ⌃↵, and ⌥↵, Close Tab carries ⌃X, the
-    /// scope filter carries ⌘P, Refresh carries ⌘R, and Scan carries ⌘S.
+    /// the opens carry ↵, ⌘↵, ⌃↵, ⌥↵, and ⇧↵, Close Tab carries ⌃X,
+    /// the scope filter carries ⌘P, Refresh carries ⌘R, and Scan
+    /// carries ⌘S.
     public var keyEquivalent: String {
         switch self {
-        case .openHighlights, .openNote, .openTask, .reveal:
+        case .openHighlights, .openNote, .openTask, .reveal, .openSourceURL:
             return "\r"
         case .closeTab:
             return "x"
@@ -89,7 +90,7 @@ public enum RefsAction: Equatable, Sendable {
             return "m"
         case .linkToday, .markSeen, .markNew:
             return "n"
-        case .openSourceURL, .openAgentPage, .openNarration, .openDefaultApp:
+        case .openAgentPage, .openNarration, .openDefaultApp:
             return ""
         }
     }
@@ -110,7 +111,9 @@ public enum RefsAction: Equatable, Sendable {
             return .command
         case .closeTab, .openTask:
             return .control
-        case .openHighlights, .openSourceURL, .openAgentPage, .openNarration, .openDefaultApp:
+        case .openSourceURL:
+            return .shift
+        case .openHighlights, .openAgentPage, .openNarration, .openDefaultApp:
             return []
         }
     }

@@ -92,6 +92,7 @@ public enum RefKind: Equatable, Hashable, Sendable {
     case slides
     case podcast
     case meeting
+    case video
     case other(raw: String?)
 
     public init(refType: String?) {
@@ -112,6 +113,8 @@ public enum RefKind: Equatable, Hashable, Sendable {
             self = .podcast
         case "meetings":
             self = .meeting
+        case "videos":
+            self = .video
         default:
             self = .other(raw: refType)
         }
@@ -135,6 +138,8 @@ public enum RefKind: Equatable, Hashable, Sendable {
             return "Podcast"
         case .meeting:
             return "Meeting"
+        case .video:
+            return "Video"
         case .other(let raw):
             guard let raw, !raw.isEmpty else {
                 return "Reference"
@@ -164,6 +169,8 @@ public enum RefKind: Equatable, Hashable, Sendable {
             return "mic"
         case .meeting:
             return "person.2.fill"
+        case .video:
+            return "play.rectangle.fill"
         case .other:
             return "doc"
         }
@@ -183,7 +190,7 @@ public enum RefKind: Equatable, Hashable, Sendable {
             return .docs
         case .meeting:
             return .meetings
-        case .book, .slides, .podcast, .other:
+        case .book, .slides, .podcast, .video, .other:
             return nil
         }
     }

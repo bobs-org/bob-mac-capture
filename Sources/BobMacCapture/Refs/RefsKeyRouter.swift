@@ -112,6 +112,9 @@ public enum RefsKeyRouter {
             if flags == .option {
                 return .open(.reveal)
             }
+            if flags == .shift {
+                return .open(.sourceURL)
+            }
             if flags.isEmpty {
                 return .open(.highlights)
             }

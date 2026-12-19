@@ -602,6 +602,8 @@ enum RefsText {
             return ["meeting", "meetings", "notes"]
         case .book:
             return ["book", "books", "audiobook", "audible"]
+        case .video:
+            return ["video", "videos", "youtube", "yt", "short", "shorts"]
         case .slides, .other:
             return []
         }

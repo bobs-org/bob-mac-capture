@@ -36,7 +36,7 @@ public enum RefsCaption {
             parts.append((kicker, []))
         }
         switch item.kind {
-        case .paper, .article, .doc, .podcast, .meeting:
+        case .paper, .article, .doc, .podcast, .meeting, .video:
             if let author = item.author, !author.isEmpty {
                 parts.append((author, []))
             }
@@ -90,7 +90,7 @@ public enum RefsCaption {
             return false
         }
         switch item.kind {
-        case .paper, .article, .doc, .podcast, .meeting:
+        case .paper, .article, .doc, .podcast, .meeting, .video:
             return true
         case .chat, .book, .slides, .other:
             return false
