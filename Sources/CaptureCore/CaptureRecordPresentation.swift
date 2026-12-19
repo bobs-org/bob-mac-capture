@@ -781,7 +781,7 @@ public struct CaptureRecordRow: Equatable, Sendable {
     /// leaves it optional (`require` effect): Bob reports the row as
     /// required with a rule source.
     public var isConditionallyRequired: Bool {
-        isRuleFilled && required
+        source == "rule" && required && state != "set"
     }
 
     /// True when Bob sent both sides and they differ. Unchanged update

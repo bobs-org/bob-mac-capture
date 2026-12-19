@@ -847,7 +847,11 @@ private struct RecordCardRowView: View {
                     .padding(.vertical, 1)
                     .background(.quaternary, in: Capsule())
                     .foregroundStyle(.secondary)
-                    .accessibilityLabel("Filled by rule \(attribution)")
+                    .accessibilityLabel(
+                        row.isConditionallyRequired
+                            ? "Required by rule \(attribution)"
+                            : "Filled by rule \(attribution)"
+                    )
             }
             if row.isConditionallyRequired {
                 Text("required")

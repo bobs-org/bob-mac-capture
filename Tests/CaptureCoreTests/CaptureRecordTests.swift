@@ -1523,6 +1523,14 @@ final class CaptureRecordTests: XCTestCase {
         XCTAssertEqual(location.source, "rule")
         XCTAssertTrue(location.required)
         XCTAssertEqual(location.ruleBy?.choiceLabel, "Liked")
+        let categoryRow = CaptureRecordRow(field: category)
+        XCTAssertEqual(categoryRow.ruleAttribution, "from Liked")
+        XCTAssertTrue(categoryRow.required)
+        XCTAssertEqual(categoryRow.state, "set")
+        XCTAssertFalse(categoryRow.isConditionallyRequired)
+        let locationRow = CaptureRecordRow(field: location)
+        XCTAssertEqual(locationRow.ruleAttribution, "from Liked")
+        XCTAssertTrue(locationRow.isConditionallyRequired)
     }
 
     func testOldBobParseOmitsRuleBy() throws {
