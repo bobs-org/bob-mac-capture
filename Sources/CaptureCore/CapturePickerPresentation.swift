@@ -1018,6 +1018,8 @@ public enum CapturePickerNeed: Equatable, Sendable {
     /// A notebook route with no note text yet (`@python`). Nothing to pick:
     /// the next step is typing, so it yields to every other need.
     case notebookNote
+    case sasePayload
+    case saseBlockClose
     /// A lone `^` / `:` move bullet in a sealed project-note item.
     case projectTaskMove
 
@@ -1033,7 +1035,7 @@ public enum CapturePickerNeed: Equatable, Sendable {
             return true
         case .relationLabel, .pomodoroID, .pomodoroStart, .pomodoroSplitType,
             .pomodoroMergeDestination, .templateRow, .listItem, .section,
-            .notebookNote:
+            .notebookNote, .sasePayload, .saseBlockClose:
             return false
         }
     }
@@ -1082,6 +1084,10 @@ public enum CapturePickerNeed: Equatable, Sendable {
             return "Add a bullet under the header \u{2014} Shift-Return starts one"
         case .section:
             return "Finish the quoted section name \u{2014} pick a section"
+        case .sasePayload:
+            return "Add a recipe after %sase:"
+        case .saseBlockClose:
+            return "Close the ```sase fence"
         case .notebookNote:
             return "Type the note for this notebook"
         case .projectTaskMove:

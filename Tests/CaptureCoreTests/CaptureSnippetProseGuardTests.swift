@@ -60,6 +60,22 @@ final class CaptureSnippetProseGuardTests: XCTestCase {
         )
     }
 
+    func testRecipeTintDoesNotVetoTailSnippetsOrLiftTheFenceGuard() {
+        for (draft, expected) in [
+            ("Draft %sase: demo", true),
+            ("Draft\n```sase\ndemo\n```", false),
+        ] {
+            let range = (draft as NSString).range(of: "demo")
+            let span = CaptureSpan(
+                start: range.location, end: NSMaxRange(range), kind: "sase_block_payload")
+            let response = CaptureParseResponse(
+                ok: true, schemaVersion: 1, grammar: 52, input: draft,
+                body: "Draft", mode: "task", spans: [span]
+            )
+            XCTAssertEqual(allows(draft, trigger: "demo", entry: word(), parse: response), expected)
+        }
+    }
+
     func testPositiveProseCases() {
         XCTAssertTrue(allows("demo", trigger: "demo", entry: word()))
         XCTAssertTrue(allows("Demo", trigger: "Demo", entry: word("Demo")))

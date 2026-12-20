@@ -83,7 +83,11 @@ public enum CaptureSnippetProseGuard {
                 continue
             }
             let category = captureSemanticCategory(forSpan: span, mode: parse.mode)
-            if category != .neutral && rangesOverlap(range, triggerRange) {
+            // Recipe ink conveys no Bob syntax inside the opaque payload.
+            // Layer A still protects fenced code and sigil tokens.
+            if category != .neutral && category != .saseBlockPayload
+                && rangesOverlap(range, triggerRange)
+            {
                 return false
             }
         }

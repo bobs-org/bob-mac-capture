@@ -112,6 +112,8 @@ enum CaptureEditorPalette {
         case .fresh:
             // Reviewed Next / keep family: the same blue as `[*]` Next.
             return .blue
+        case .saseBlockPayload:
+            return Color.teal.opacity(0.8)
         case .taskTagSigil:
             // `%o:` recedes behind the tag name it introduces: the
             // directive teal at reduced strength.

@@ -14,6 +14,17 @@ struct CaptureParsePresentationInput: Sendable {
     let itemNeeds: [[String]]
     let hasTransferSource: Bool
     let scopes: [IncompleteParseScope]
+    var grammar: Int?
+
+    var pickerNeed: CapturePickerNeed? {
+        CapturePickerNeedRules.resolve(
+            needs: needs,
+            itemNeeds: itemNeeds,
+            hasTransferSource: hasTransferSource,
+            scopes: scopes,
+            grammar: grammar
+        )
+    }
 }
 
 struct IncompleteParseScope: Sendable {
@@ -132,14 +143,7 @@ actor CapturePresentationWorker {
         revision: UInt64 = 0
     ) async -> CaptureParsePresentationResult? {
         await submit(lane: .analysis, revision: revision) {
-            CaptureParsePresentationResult(
-                pickerNeed: CapturePickerNeedRules.resolve(
-                    needs: input.needs,
-                    itemNeeds: input.itemNeeds,
-                    hasTransferSource: input.hasTransferSource,
-                    scopes: input.scopes
-                )
-            )
+            CaptureParsePresentationResult(pickerNeed: input.pickerNeed)
         }
     }
 
@@ -246,7 +250,8 @@ enum CapturePickerNeedRules {
         needs: [String],
         itemNeeds: [[String]],
         hasTransferSource: Bool,
-        scopes: [IncompleteParseScope]
+        scopes: [IncompleteParseScope],
+        grammar: Int? = nil
     ) -> CapturePickerNeed? {
         let allNeeds = Set(needs).union(itemNeeds.joined())
         func hasNeed(_ need: String) -> Bool {
@@ -281,6 +286,10 @@ enum CapturePickerNeedRules {
                 && ($0.hasStart || $0.hasPast)
         }) {
             return .pomodoroStart
+        }
+        if CaptureGrammarGate.supportsSaseBlocks(grammar) {
+            if hasNeed("sase_payload") { return .sasePayload }
+            if hasNeed("sase_block_close") { return .saseBlockClose }
         }
         if hasNeed("notebook_note") { return .notebookNote }
         return nil

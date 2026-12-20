@@ -17,6 +17,7 @@ public enum CaptureSemanticCategory: Equatable, Sendable {
     /// The name of a `%o:<tag>` directive in Bob's tag hue. A nil hue
     /// (`off`, `hide`, personal tags, unknown names) paints muted tag ink.
     case taskTag(PomodoroHomeHue?)
+    case saseBlockPayload
     case directive
     case wikilinkDelimiter
     case wikilinkTarget
@@ -154,6 +155,8 @@ public func captureSemanticCategory(forSpanKind kind: String) -> CaptureSemantic
         return .priority
     case "fresh":
         return .fresh
+    case "sase_block_payload":
+        return .saseBlockPayload
     case "task_tag_sigil":
         return .taskTagSigil
     case "task_tag":

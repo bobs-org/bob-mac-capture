@@ -7,6 +7,47 @@ import XCTest
 
 @MainActor
 final class CaptureEditorHighlightTests: XCTestCase {
+    func testRecipeTintAndIncompleteHintsRequireGrammar52() throws {
+        for (name, hint) in [
+            ("tail", nil as String?),
+            ("empty", "Add a recipe after %sase:"),
+            ("unclosed", "Close the ```sase fence"),
+        ] {
+            let url = URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("Fixtures/sase-block/parse-\(name).json")
+            let parse = try JSONDecoder().decode(
+                CaptureParseResponse.self, from: Data(contentsOf: url))
+            let old = CaptureParseResponse(
+                ok: true, schemaVersion: 1, grammar: 51, input: parse.input, body: parse.body,
+                mode: parse.mode, needs: parse.needs, spans: parse.spans
+            )
+            XCTAssertEqual(CapturePanelModel.pickerNeed(in: parse)?.statusText, hint)
+            XCTAssertNil(CapturePanelModel.pickerNeed(in: old))
+
+            let ranges = try XCTUnwrap(validatedSpanRanges(in: parse.input, spans: parse.spans))
+            for response in [parse, old] {
+                var text = AttributedString(parse.input)
+                XCTAssertFalse(
+                    CapturePanelModel.paintHighlighting(
+                        &text, parse: response, draft: parse.input, ranges: ranges)
+                )
+                let tint = NSColor(CaptureEditorPalette.color(for: .saseBlockPayload))
+                let painted = Self.strings(in: text) { run in
+                    guard let color = run.foregroundColor else { return false }
+                    return NSColor(color) == tint
+                }
+                let expected = ranges.compactMap { item -> String? in
+                    guard response.grammar == 52, item.span.kind == "sase_block_payload",
+                        !item.range.isEmpty
+                    else { return nil }
+                    return String(parse.input[item.range])
+                }
+                XCTAssertEqual(painted, expected)
+            }
+        }
+    }
+
     func testDrawerBulletSpanUsesDrawerPalette() throws {
         let draft = "- REQUIREMENTS"
         let span = CaptureSpan(start: 2, end: 14, kind: "drawer_bullet")

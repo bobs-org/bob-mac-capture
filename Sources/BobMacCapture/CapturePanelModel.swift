@@ -17902,13 +17902,7 @@ final class CapturePanelModel: ObservableObject {
     /// Suffix-only states such as `@sase:x#` (`pomodoro_name` without a
     /// `pomodoro_start` object) keep today's behavior.
     static func pickerNeed(in parse: CaptureParseResponse) -> CapturePickerNeed? {
-        let input = parsePresentationInput(parse)
-        return CapturePickerNeedRules.resolve(
-            needs: input.needs,
-            itemNeeds: input.itemNeeds,
-            hasTransferSource: input.hasTransferSource,
-            scopes: input.scopes
-        )
+        parsePresentationInput(parse).pickerNeed
     }
 
     private static func parsePresentationInput(
@@ -17938,7 +17932,8 @@ final class CapturePanelModel: ObservableObject {
             needs: parse.needs,
             itemNeeds: parse.items.map(\.needs),
             hasTransferSource: parse.spans.contains { $0.kind == "transfer_source" },
-            scopes: scopes
+            scopes: scopes,
+            grammar: parse.grammar
         )
     }
 
@@ -29136,6 +29131,11 @@ final class CapturePanelModel: ObservableObject {
             ? Set(CaptureRecordRouteAdornment.all(in: parse).map(\.start))
             : []
         for item in ranges {
+            if item.span.kind == "sase_block_payload",
+               item.range.isEmpty || !CaptureGrammarGate.supportsSaseBlocks(parse.grammar)
+            {
+                continue
+            }
             // Requirement chips paint only `[ ]`, not the span's trailing space.
             if item.span.kind == "req_marker" {
                 continue

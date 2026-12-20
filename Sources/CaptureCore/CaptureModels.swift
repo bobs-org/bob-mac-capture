@@ -1522,6 +1522,8 @@ public struct CaptureSpan: Codable, Equatable, Sendable {
     /// Additive canonical `#name` on a `task_tag` span whose name is a
     /// catalog tag. Omitted while the name is unknown and on other spans.
     public let tag: String?
+    /// Exact line envelope on a grammar-52 `sase_block_payload` span.
+    public let sasePayloadSource: SasePayloadSource?
 
     public init(
         start: Int,
@@ -1545,7 +1547,8 @@ public struct CaptureSpan: Codable, Equatable, Sendable {
         state: String? = nil,
         path: String? = nil,
         hue: PomodoroHomeHue? = nil,
-        tag: String? = nil
+        tag: String? = nil,
+        sasePayloadSource: SasePayloadSource? = nil
     ) {
         self.start = start
         self.end = end
@@ -1569,6 +1572,7 @@ public struct CaptureSpan: Codable, Equatable, Sendable {
         self.path = path
         self.hue = hue
         self.tag = tag
+        self.sasePayloadSource = sasePayloadSource
     }
 
     public init(from decoder: Decoder) throws {
@@ -1600,6 +1604,9 @@ public struct CaptureSpan: Codable, Equatable, Sendable {
         path = (try? container.decodeIfPresent(String.self, forKey: .path)) ?? nil
         hue = (try? container.decodeIfPresent(PomodoroHomeHue.self, forKey: .hue)) ?? nil
         tag = (try? container.decodeIfPresent(String.self, forKey: .tag)) ?? nil
+        sasePayloadSource = try? container.decodeIfPresent(
+            SasePayloadSource.self, forKey: .sasePayloadSource
+        )
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -1625,6 +1632,7 @@ public struct CaptureSpan: Codable, Equatable, Sendable {
         case path
         case hue
         case tag
+        case sasePayloadSource = "sase_payload_source"
     }
 }
 
@@ -5779,6 +5787,9 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
     public let dryRun: Bool
     public let routed: Bool
     public let route: String?
+    /// Grammar-52 target metadata from the dry run, omitted on commit.
+    public let inferredRoute: String?
+    public let existingSaseBlock: CaptureSaseBlockRecord?
     public let routeLabel: String
     public let relativeTarget: String
     public let target: String
@@ -6056,6 +6067,8 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         dryRun: Bool,
         routed: Bool,
         route: String? = nil,
+        inferredRoute: String? = nil,
+        existingSaseBlock: CaptureSaseBlockRecord? = nil,
         routeLabel: String,
         relativeTarget: String,
         target: String,
@@ -6168,6 +6181,8 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         self.dryRun = dryRun
         self.routed = routed
         self.route = route
+        self.inferredRoute = inferredRoute
+        self.existingSaseBlock = existingSaseBlock
         self.routeLabel = routeLabel
         self.relativeTarget = relativeTarget
         self.target = target
@@ -6283,6 +6298,10 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         dryRun = try container.decode(Bool.self, forKey: .dryRun)
         routed = try container.decode(Bool.self, forKey: .routed)
         route = try container.decodeIfPresent(String.self, forKey: .route)
+        inferredRoute = try container.decodeIfPresent(String.self, forKey: .inferredRoute)
+        existingSaseBlock = try container.decodeIfPresent(
+            CaptureSaseBlockRecord.self, forKey: .existingSaseBlock
+        )
         routeLabel = try container.decode(String.self, forKey: .routeLabel)
         relativeTarget = try container.decode(String.self, forKey: .relativeTarget)
         target = try container.decode(String.self, forKey: .target)
@@ -6597,6 +6616,8 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         case dryRun = "dry_run"
         case routed
         case route
+        case inferredRoute = "inferred_route"
+        case existingSaseBlock = "existing_sase_block"
         case routeLabel = "route_label"
         case relativeTarget = "relative_target"
         case target

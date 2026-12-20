@@ -44,4 +44,14 @@ public enum CaptureGrammarGate: Sendable {
         }
         return grammar >= taskTagRevision
     }
+
+    /// Grammar 52 supplies opaque recipe lines and existing-block previews.
+    public static let saseBlockRevision = 52
+
+    public static func supportsSaseBlocks(_ grammar: Int?) -> Bool {
+        guard let grammar else {
+            return false
+        }
+        return grammar >= saseBlockRevision
+    }
 }

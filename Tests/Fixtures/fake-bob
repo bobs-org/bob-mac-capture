@@ -19,6 +19,28 @@ print()
 '
 }
 
+# Exact drafts from Scripts/generate-sase-block-fixtures.sh. Only replay the
+# preview on a dry run, since commit output omits the existing recipe.
+sase_block_fixture() {
+  local stem
+  case "$2" in
+    "@work Draft %sase: 🧪 #plan") stem=tail ;;
+    $'@work 🚀 Fix\r\n\t```sase\r\n\t+demo #plan\r\n\t\r\n\tCheck {{ bead_id }}\r\n\t```\r\n') stem=crlf ;;
+    $'@work Fix\n```sase\n#plan\n+demo') stem=unclosed ;;
+    $'@work Fix %sase: #plan\n\n@work Second\n```sase\n+demo\n```') stem=two-items ;;
+    "@work+preview") stem=present ;;
+    "@work+absent") stem=absent ;;
+    "@work+invalid") stem=invalid ;;
+    "@work+preview %sase:") stem=empty ;;
+    "@work+preview %sase: %m:@xlarge #plan") stem=replace ;;
+    "@work+preview %o:agent %sase: #plan") stem=agent ;;
+    "@work+preview %sase!") stem=clear ;;
+    *) return 1 ;;
+  esac
+  local file="${fixtures_dir}/sase-block/$1-${stem}.json"
+  [[ -f "$file" ]] && cat "$file"
+}
+
 # `%o:<tag>` (grammar 50) drafts recorded from a real Bob by
 # Scripts/generate-task-tag-fixtures.sh, keyed by the fixture stem.
 task_tag_fixture_stem() {
@@ -557,6 +579,9 @@ PY
     ;;
   capture-parse)
     draft="${*: -1}"
+    if sase_block_fixture parse "$draft"; then
+      exit 0
+    fi
     if [[ -n "${FAKE_BOB_TASK_TAGS:-}" ]]; then
       # FAKE_BOB_TASK_TAGS=1|agent|catalog-20|catalog-100 replays the
       # grammar-50 `%o:<tag>` fixtures; every config parses alike.
@@ -5873,6 +5898,9 @@ JSON
         break
       fi
     done
+    if [[ "$dry_run" == true ]] && sase_block_fixture preview "$draft"; then
+      exit 0
+    fi
     if [[ " $* " == *" --complete-offer "* || " $* " == *" --cancel-offer "* ]]; then
       case "${FAKE_BOB_OFFER_CLOSE_REFUSAL:-}" in
         stale)

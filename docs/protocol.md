@@ -9,14 +9,11 @@ Caret Go To decodes `task_goto`, `goto`, and `block_id.goto`; unknowns stay neut
 
 ## Capability requirements
 
-`bob` must support these contracts before the panel can use them:
-
-- Whole-draft `//query` support: `capture-parse` reports `note_goto`; `capture-complete`
-  returns the `note_goto` catalog metadata (`vault_root`, `listed`, `archived`), note
-  candidates, and a `picker` descriptor with Bob's `trigger_removal_range`. Pass
-  `--archived-notes` for the archive catalog (`archived: true`). A bare `/` `task_goto`
-  response carries its descriptor and advertises `/` as the Notes continuation. The
-  app opens the selected relative `note_path` only when Bob reports `note_goto`.
+- For whole-draft `//query`, `capture-parse` reports `note_goto`. Only then can the
+  app open a relative `note_path`. `capture-complete` returns candidates, catalog
+  metadata (`vault_root`, `listed`, `archived`) and `picker.trigger_removal_range`.
+  `--archived-notes` selects the archive (`archived: true`). Bare `/` returns a
+  `task_goto` descriptor with a `/` continuation to Notes.
 - Bob supports route-only `@@route` global destination declarations
   anywhere in the draft, `capture-rewrite` (including
   `switch_block_id_separator` for `^`, `:`, `+`, a glued `.`, and a glued `,`),
@@ -332,8 +329,9 @@ Absent fields decode tolerantly; affected UI stays hidden:
 | `type_relocation` on `capture --format json` items | Ledger line (`BUILD → FIX · running entry renamed`, `moved under FIX`, …) beside the type row | No ledger line | Upgrade `bob` for typed relocation |
 | `task_type` completion context, `subject`, candidate `current` / `inherited` / `effect` / `refused` / optional `lead` | Compact type menu with header, consequence footer, Ctrl+D hide/show, refused typed rows as no-ops; `lead` adds a hint, footer, VoiceOver, and typing (`#f` → `#fix Fix ▌`) | No type menu; older responses omit `lead` | Upgrade `bob` for `#` completion and leads |
 | `auto_apply` (`index`, `peel`, `overtype`), candidate `accelerator` | One key applies row `index`; a `task_type` lead uses a second undo step. Backspace / ⌘Z peel lead, then marker | No expansion | Upgrade `bob` for type expansion |
+| Grammar 52 `sase_block_payload` with `sase_payload_source`, dry-run `existing_sase_block` and `inferred_route` | [SASE recipes](https://bobs-org.github.io/capture/#sase-recipes) get a tint and incomplete-draft hints | Plain text | Upgrade `bob` |
 | Grammar 50 `task_tag` context, spans | [Task tags](task-tags.md) | Generic list | Upgrade `bob` |
-| Grammar 26 `notebook_section_bullet`, notebook `section` completion, `place_menu` | Notebook section menus for glued `@route#` and first-level bullets, using Bob's chrome | Older Bob: ordinary section completion and the legacy drawer menu | Upgrade `bob` for notebook section menus |
+| Grammar 26 `notebook_section_bullet`, notebook `section` completion, `place_menu` | Notebook menus for glued `@route#` and first-level bullets | Ordinary sections and legacy drawer menu | Upgrade `bob` |
 | `grammar` ≥ 5 on `capture-parse` | Capture with whole-item `=/` split and `=*` merge syntax | Capture disabled; "Update bob to use Pomodoro split and merge syntax"; the draft stays | Upgrade `bob` for split and merge |
 | `grammar` 12/14, `pomodoro_past`, `--expect-past-windows` | Past cards; stale guard | Omitted | Upgrade `bob` |
 | `past_record`, `-T`, `took` | [Took](took.md); pre-launch guard | Omitted; never `-T` | Upgrade `bob` |
