@@ -58,6 +58,13 @@ initial ranked rows), and `snippet-catalog-refresh` (background
 `snipstop export`). None carry trigger names, snippet bodies, or captured text.
 Settings › Snippets shows the same metadata-only catalog status as Recheck
 Snippets (count and short revision, fallback, or a bounded stale reason).
+
+[Recipe assist](settings.md#sase) records `sase-lsp-start` for each server startup
+attempt, `sase-lsp-tokens` for a full semantic token request, and `sase-lsp-paint`
+for applying token colors and diagnostic underlines. These intervals carry no
+recipe text, project names, or diagnostics. The first paint can precede the
+server reply. Use `--sase` to compare all three with `keystroke-to-paint`.
+
 Capture show and hide add
 intervals `capture-prepare` and `capture-dismiss`; the template shelf refresh
 adds interval `templates-refresh`; the related lane adds interval
@@ -103,6 +110,7 @@ event:
 
 ```bash
 Scripts/capture-perf-report --last 4h
+Scripts/capture-perf-report --last 1h --format json --sase apply-parse-ui
 Scripts/capture-perf-report --last 24h --format json 'keystroke-to-paint' 'preview-settled'
 Scripts/capture-perf-report --last 1h --format json snippet-tab snippet-paint snippet-picker-open snippet-catalog-refresh keystroke-to-paint
 # Crunch a capture pasted from the Mac without invoking `log`:

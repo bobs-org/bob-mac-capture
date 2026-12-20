@@ -8,6 +8,7 @@ import UniformTypeIdentifiers
 struct SettingsView: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var bobVersionStore: BobVersionStore
+    @ObservedObject var saseLspStore: SaseLspStore
     @ObservedObject var notificationService: NotificationService
     @ObservedObject var canceledDraftStash: CanceledDraftStash
     @ObservedObject var savedTemplateShelf: SavedTemplateShelf
@@ -47,6 +48,16 @@ struct SettingsView: View {
                         "Loads snippet metadata in the background. Leave the override blank to use the first available snipstop executable."
                     )
                     .settingsCaption()
+                }
+
+                Section("SASE") {
+                    Toggle("SASE recipe assist", isOn: $settings.saseRecipeAssist)
+                    TextField("sase executable override", text: $settings.saseExecutableOverride)
+                    LabeledContent("Language server", value: saseLspStore.status)
+                    Button("Restart server") { saseLspStore.restart() }
+                        .disabled(!settings.saseRecipeAssist)
+                    Text("Starts with the first recipe. Leave the path blank for automatic lookup.")
+                        .settingsCaption()
                 }
 
                 Section("Hotkey") {

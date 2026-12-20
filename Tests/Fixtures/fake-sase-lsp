@@ -14,6 +14,9 @@ parser.add_argument("--delay", type=float, default=0)
 parser.add_argument("--crash-initialize", type=int, default=0)
 parser.add_argument("--crash-tokens-once", action="store_true")
 parser.add_argument("--hang-exit", action="store_true")
+parser.add_argument("--crash-on-change", action="store_true")
+parser.add_argument("--hold-first", action="store_true")
+parser.add_argument("command", nargs=argparse.REMAINDER)
 options = parser.parse_args()
 
 
@@ -48,6 +51,13 @@ def diagnostics(document, code):
     })
 
 
+if options.command[:1] == ["bob"]:
+    record({"method": "backfill", "args": options.command})
+    assert options.command == ["bob", "preview", "--task", "work:preview", "-f", "json"]
+    print(json.dumps({"route": {"project": "demo"}}))
+    sys.exit(0)
+
+token_requests = 0
 record({"method": "spawn", "cwd": os.getcwd(), "pid": os.getpid()})
 with open(options.trace, encoding="utf-8") as trace:
     starts = sum(json.loads(line).get("method") == "spawn" for line in trace)
@@ -76,7 +86,7 @@ for message in messages():
                     "tokenTypes": ["macro", "saseProjectTag"],
                     "tokenModifiers": ["disabled", "accent17"],
                 }},
-                "experimental": {"sase": {"projectTagPalette": ["#112233"] * 18}},
+                "experimental": {"sase": {"projectTagPalette": ["#112233"] * 17 + ["#778899"]}},
             },
         })
     elif method == "initialized":
@@ -91,6 +101,8 @@ for message in messages():
         label = urllib.parse.parse_qs(urllib.parse.urlparse(uri).query).get("project")
         diagnostics(doc, "invalid_virtual_project" if label == ["work"] else "demo")
     elif method == "textDocument/didChange":
+        if options.crash_on_change and starts == 1:
+            sys.exit(1)
         current = documents[doc["uri"]]
         assert current["version"] < doc["version"]
         change, = params["contentChanges"]
@@ -100,6 +112,11 @@ for message in messages():
         del documents[doc["uri"]]
     elif method == "textDocument/semanticTokens/full":
         assert doc["uri"] in documents
+        token_requests += 1
+        if options.hold_first and token_requests == 1:
+            deadline = time.monotonic() + 4
+            while not os.path.exists(options.trace + ".release") and time.monotonic() < deadline:
+                time.sleep(0.01)
         if options.crash_tokens_once and starts == 1:
             sys.exit(1)
         time.sleep(options.delay)

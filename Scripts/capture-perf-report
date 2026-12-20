@@ -15,6 +15,7 @@ Usage:
         [--input FILE] [SPAN ...]
 
     --last WINDOW   `log show --last` window (default: 4h).
+    --sase          Include server start, tokens, recipe paint and keystroke-to-paint.
     --input FILE    Parse saved `log show` output instead of invoking `log`.
                     Lets athena crunch a capture pasted from the Mac.
     SPAN            Report only these span names (completed-interval rows).
@@ -34,6 +35,7 @@ from datetime import datetime
 SUBSYSTEM = "org.bobs.bob-mac-capture"
 LOG = "/usr/bin/log"
 COMPLETION_SPANS = ("completion", "completion-refetch")
+SASE_SPANS = ("sase-lsp-start", "sase-lsp-tokens", "sase-lsp-paint", "keystroke-to-paint")
 CONTEXT_WINDOW_S = 60.0
 
 LINE_RE = re.compile(
@@ -187,6 +189,8 @@ def main(argv=None):
     parser.add_argument("--input", metavar="FILE",
                         help="parse saved `log show` output instead of invoking `log`")
     parser.add_argument("--format", choices=("both", "table", "json"), default="both")
+    parser.add_argument("--sase", action="store_true",
+                        help="include recipe assist intervals and keystroke-to-paint")
     parser.add_argument("spans", nargs="*", help="report only these span names")
     args = parser.parse_args(argv)
 
@@ -197,8 +201,10 @@ def main(argv=None):
         lines = fetch_log(args.last)
 
     spans, extra = analyze(lines)
-    if args.spans:
+    if args.spans or args.sase:
         wanted = set(args.spans)
+        if args.sase:
+            wanted.update(SASE_SPANS)
         spans = {name: samples for name, samples in spans.items() if name in wanted}
     report = {name: summarize(samples) for name, samples in spans.items()}
 

@@ -18,6 +18,14 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(snipstopExecutableOverride, forKey: Keys.snipstopExecutableOverride) }
     }
 
+    @Published var saseRecipeAssist: Bool {
+        didSet { defaults.set(saseRecipeAssist, forKey: Keys.saseRecipeAssist) }
+    }
+
+    @Published var saseExecutableOverride: String {
+        didSet { defaults.set(saseExecutableOverride, forKey: Keys.saseExecutableOverride) }
+    }
+
     @Published var bobDirectory: String {
         didSet { defaults.set(bobDirectory, forKey: Keys.bobDirectory) }
     }
@@ -216,6 +224,8 @@ final class AppSettings: ObservableObject {
         bobExecutableOverride = defaults.string(forKey: Keys.bobExecutableOverride) ?? ""
         snipstopExecutableOverride =
             defaults.string(forKey: Keys.snipstopExecutableOverride) ?? ""
+        saseRecipeAssist = defaults.object(forKey: Keys.saseRecipeAssist) as? Bool ?? true
+        saseExecutableOverride = defaults.string(forKey: Keys.saseExecutableOverride) ?? ""
         bobDirectory = defaults.string(forKey: Keys.bobDirectory) ?? ""
         useProductionHotkey =
             defaults.object(forKey: Keys.useProductionHotkey) == nil
@@ -376,6 +386,8 @@ final class AppSettings: ObservableObject {
 private enum Keys {
     static let bobExecutableOverride = "bobExecutableOverride"
     static let snipstopExecutableOverride = AppSettings.snipstopExecutableOverrideKey
+    static let saseRecipeAssist = "saseRecipeAssist"
+    static let saseExecutableOverride = "saseExecutableOverride"
     static let bobDirectory = "bobDirectory"
     static let useProductionHotkey = "useProductionHotkey"
     static let captureAliasHotkeyEnabled = "captureAliasHotkeyEnabled"

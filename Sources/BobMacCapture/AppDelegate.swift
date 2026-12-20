@@ -48,6 +48,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var keepStatusStore: KeepStatusStore?
     private var bobVersionStore: BobVersionStore?
     private var snipstopCatalogStore: SnipstopCatalogStore?
+    private lazy var saseLspStore = SaseLspStore(
+        enabled: settings.saseRecipeAssist,
+        executableOverride: settings.saseExecutableOverride
+    )
     private var agendaCancellables: Set<AnyCancellable> = []
     private var vaultWatcher: VaultTargetWatcher?
     private let targetsCache = CaptureTargetsCache()
@@ -91,10 +95,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Settings lives in an app-owned non-activating panel, not the
         // SwiftUI Settings scene: activation requests from the status menu
         // are declined on macOS 26, and the panel takes focus on its own.
+        let saseLspStore = saseLspStore
         let settingsWindowController = SettingsWindowController {
             SettingsView(
                 settings: settings,
                 bobVersionStore: bobVersionStore,
+                saseLspStore: saseLspStore,
                 notificationService: notificationService,
                 canceledDraftStash: canceledDraftStash,
                 savedTemplateShelf: savedTemplateShelf,
@@ -133,12 +139,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             canceledDraftStash: canceledDraftStash,
             savedTemplateShelf: savedTemplateShelf,
             noteGotoOpenLogStore: Self.makeNoteGotoOpenLogStore(settings: settings),
-            snipstopCatalogStore: snipstopCatalogStore
+            snipstopCatalogStore: snipstopCatalogStore,
+            saseLspStore: saseLspStore
         )
         model.notificationService = notificationService
         panelModel = model
         snipstopCatalogStore?.start()
         observeSnipstopSettings()
+        settings.$saseRecipeAssist
+            .dropFirst()
+            .sink { [weak self] enabled in
+                guard let self else { return }
+                self.saseLspStore.configure(
+                    enabled: enabled, executableOverride: self.settings.saseExecutableOverride)
+            }
+            .store(in: &agendaCancellables)
+        settings.$saseExecutableOverride
+            .dropFirst()
+            .debounce(for: .milliseconds(500), scheduler: RunLoop.main)
+            .sink { [weak self] path in
+                guard let self else { return }
+                self.saseLspStore.configure(
+                    enabled: self.settings.saseRecipeAssist, executableOverride: path)
+            }
+            .store(in: &agendaCancellables)
         model.captureCompletionSnapshotsRefreshIfNeeded(force: true)
         savedTemplateShelf.refresh(reason: .launch)
         let agendaStore = CaptureAgendaStore(
@@ -348,6 +372,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             CaptureSignpost.event("install-restart-notification-requested")
             notificationService.notifyInstallComplete()
         }
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard saseLspStore.session != nil else { return .terminateNow }
+        Task { [saseLspStore] in
+            await saseLspStore.shutdown()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -605,6 +638,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let resolved = try BobExecutableResolver().resolve(configuredOverride: override)
             let bobDirectory = settings.bobDirectory.isEmpty ? nil : settings.bobDirectory
             let environment = BobEnvironmentBuilder(bobDirectory: bobDirectory).build()
+            saseLspStore.setBobEnvironment(environment)
             processClient = BobProcessClient(executablePath: resolved, environment: environment)
             settings.resolvedBobPath = resolved
             settings.diagnosticStatus = "Ready"

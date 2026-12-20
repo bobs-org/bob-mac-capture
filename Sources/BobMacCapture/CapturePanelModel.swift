@@ -939,6 +939,15 @@ final class CapturePanelModel: ObservableObject {
     private var snippetUndoCheckpoints: [SnippetUndoCheckpoint] = []
     private var snippetCatalogCancellable: AnyCancellable?
     let snipstopCatalogStore: SnipstopCatalogStore?
+    let saseLspStore: SaseLspStore?
+
+    var saseDiagnosticHint: String? {
+        guard let store = saseLspStore, !store.recipes.isEmpty,
+              store.generation == analysisGeneration, lastAppliedParseDraft == plainDraft,
+              let caret = collapsedSelectionUTF16Offset()
+        else { return nil }
+        return store.diagnostic(at: caret)
+    }
 
     private struct SnippetUndoCheckpoint {
         let previousDraft: String
@@ -1460,6 +1469,7 @@ final class CapturePanelModel: ObservableObject {
             stopClipboardPolling()
             lastAppliedParseDraft = nil
             lastAppliedParseGeneration = nil
+            saseLspStore?.clear()
             lastAppliedParseGrammar = nil
             lastAppliedParseClientIdentity = nil
             captureGrammarWarning = nil
@@ -2615,7 +2625,8 @@ final class CapturePanelModel: ObservableObject {
         savedTemplateShelf: SavedTemplateShelf? = nil,
         noteGotoOpenLogStore: NoteGotoOpenLogStore? = nil,
         presentationWorker: CapturePresentationWorker = CapturePresentationWorker(),
-        snipstopCatalogStore: SnipstopCatalogStore? = nil
+        snipstopCatalogStore: SnipstopCatalogStore? = nil,
+        saseLspStore: SaseLspStore? = nil
     ) {
         self.previewPresentation = CapturePreviewPresentationState(
             cueGraceNanoseconds: previewUpdatingCueNanoseconds
@@ -2634,6 +2645,13 @@ final class CapturePanelModel: ObservableObject {
         self.noteGotoOpenLogStore = noteGotoOpenLogStore
         self.presentationWorker = presentationWorker
         self.snipstopCatalogStore = snipstopCatalogStore
+        self.saseLspStore = saseLspStore
+        saseLspStore?.onPaint = { [weak self] in
+            guard let self, self.saseLspStore?.generation == self.analysisGeneration,
+                  let parse = self.latestParse, parse.input.utf8.elementsEqual(self.plainDraft.utf8)
+            else { return }
+            self.applyHighlighting(parse: parse, draft: self.plainDraft)
+        }
         self.snippetCatalogSnapshot = snipstopCatalogStore?.snapshot ?? .fallback
         self.snippetObservedDraft = editor.plainDraft
         snippetCatalogCancellable = snipstopCatalogStore?.$snapshot.sink { [weak self] snapshot in
@@ -11031,6 +11049,7 @@ final class CapturePanelModel: ObservableObject {
         invalidateRewrite()
         cancelInFlightExplicitPreview()
         editor.clearParsePresentation()
+        saseLspStore?.clear()
         lastAppliedParseDraft = nil
         lastAppliedParseGeneration = nil
         lastAppliedParseItemCount = nil
@@ -23723,6 +23742,7 @@ final class CapturePanelModel: ObservableObject {
             parsedTemplate = nil
             lastAppliedParseDraft = nil
             lastAppliedParseGeneration = nil
+            saseLspStore?.clear()
             similarTasksParseItems = []
             similarTasksFolded = false
             completionResponse = nil
@@ -25359,6 +25379,7 @@ final class CapturePanelModel: ObservableObject {
         scheduleSimilarTasks(draft: draft)
 
         analysisGeneration &+= 1
+        saseLspStore?.invalidateAnalysis()
         let generation = analysisGeneration
         presentationWorkerRevision &+= 1
         let workerRevision = presentationWorkerRevision
@@ -27326,6 +27347,7 @@ final class CapturePanelModel: ObservableObject {
                         )
                         self?.emitKeystrokePaintedIfPending(kind: "preview")
                         CaptureSignpost.previewSettled(generation: generation)
+                        self?.saseLspStore?.settled(captures, generation: generation)
                         self?.errorMessage = nil
                         self?.errorCode = nil
                         self?.noteRefParentOffer(
@@ -28652,6 +28674,7 @@ final class CapturePanelModel: ObservableObject {
 
     private func invalidateAnalysis() {
         analysisGeneration &+= 1
+        saseLspStore?.invalidateAnalysis()
         analysisWorkerToken &+= 1
         presentationWorkerRevision &+= 1
         let workerRevision = presentationWorkerRevision
@@ -28936,6 +28959,16 @@ final class CapturePanelModel: ObservableObject {
             )
         }
         updateClipboardPolling(parse: parse, draft: draft)
+        if let store = saseLspStore, generation == analysisGeneration {
+            if CaptureGrammarGate.supportsSaseBlocks(parse.grammar),
+               parse.spans.contains(where: { $0.kind == "sase_block_payload" }),
+               parse.input.utf8.elementsEqual(draft.utf8), plainDraft.utf8.elementsEqual(draft.utf8)
+            {
+                store.apply(parse, generation: generation)
+            } else {
+                store.clear()
+            }
+        }
         applyHighlighting(parse: parse, draft: draft, cursorUTF8: cursorUTF8)
         scheduleGmailPeek(parse: parse, draft: draft)
 
@@ -29047,6 +29080,11 @@ final class CapturePanelModel: ObservableObject {
                 cursorUTF8: resolvedCursor,
                 concealRouteStartGlyphs: showsRecordRouteEmoji
             )
+            if !ignoredMalformedSpan, saseLspStore?.generation == analysisGeneration,
+               CaptureGrammarGate.supportsSaseBlocks(parse.grammar)
+            {
+                saseLspStore?.paint(&text, draft: draft)
+            }
         }
         isApplyingProgrammaticDraft = false
         if ignoredMalformedSpan {

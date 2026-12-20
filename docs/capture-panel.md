@@ -66,18 +66,15 @@ place with height unchanged. See [Go To Notes](go-to-notes.md).
 
 - ⌘Z/⇧⌘Z undo/redo text only. Parse, caret, picker, and route repaints add no steps;
   unchanged-character edits are dropped. A snippet insertion is one undo step.
-- Editor highlighting is derived from `bob capture-parse --format json` spans. The app
-  validates UTF-8 byte ranges and ignores malformed span sets. Bob's
-  `wikilink_task_delimiter` span gives `((` and `))` the Obsidian delimiter
-  color. Any span that carries `themes` paints Bob's hue tint on each name
-  sub-range. A `task_type` span
-  paints `#` and quotes in tertiary label color and the type name in normal
-  foreground over the tint; an unconfigured name stays neutral while the caret is
-  in it, then takes the dashed orange underline. Typing `#` plus a letter at either
-  edge of a line, including a child `- #f`, opens the `task_type` menu on the
-  leading-edge analysis send. A trailing `#` opens the `task_type` menu for an incomplete marker. Every span kind — capture markers and the five Obsidian wikilink
-  kinds (`wikilink_delimiter`, `wikilink_target`, `wikilink_heading`, `wikilink_block_id`,
-  `wikilink_alias`) — resolves through the single palette in `CaptureEditorPalette`.
+- Capture validates UTF-8 byte ranges from `bob capture-parse --format json` and
+  ignores malformed span sets. `CaptureEditorPalette` colors all markers and
+  wikilink parts (delimiter, target, heading, block, alias). `wikilink_task_delimiter`
+  gives `((` and `))` the Obsidian delimiter color. Bob’s `themes` tint name ranges.
+  In `task_type`, `#` and quotes use tertiary ink and names use normal ink over
+  tint. Unconfigured names get a dashed orange underline unless the caret is
+  inside. At either line edge, including a child `- #f`, typing `#` plus a letter
+  opens the type menu on the first analysis. A trailing `#` opens it for an
+  incomplete marker.
   Close-list spans `pomodoro_close_in_progress` and `pomodoro_close_complete` are
   orange and green like the selected rows; `task_complete_sigil`,
   `task_complete_note`, and `task_complete_block_id` reuse complete-green, route,
@@ -119,28 +116,34 @@ place with height unchanged. See [Go To Notes](go-to-notes.md).
   `template_placeholder` and `template_field` uses the same slot hue, selected by
   `field % 6` from orange, teal, pink, green, purple, and brown. Template diagnostics
   underline their typed ranges in red; ordinary drafts keep their existing highlighting.
-- A sealed project-note marker paints as one manila chip. Bob adds a `project_note`
-  value (`create` or `offer`) to every marker span (route, separator, block ID, `@`
-  seal, and placeholders), and the app washes each soft brown, so the contiguous
-  spans read as one chip; the `#name` after the seal keeps its own pill. The route
-  stays blue. In the create form `@route^id@` the name, separator, and seal are
-  brown; in the offer form `@route:id@` the name stays brown and `:` and `@` go green,
-  the Pull-In card's "will be linked" color. The wash is about 16% brown (26% under
-  Increase Contrast). Older bob sends no modifier: no chip, and the seal paints brown
-  without a wash; an unknown value keeps the wash but recolors nothing. Typing the
-  seal right after `@route^id` or `@route:id` opens no picker or completion and skips
-  `capture-rewrite`.
-- A depth-bearing requirement marker shows the real `[ ]` bytes as a teal chip, with a
-  16% teal wash (28% with Increase Contrast). The leading `- ` and trailing space stay
-  unstyled. The chip stays visible while typing, selecting, wrapping, and scrolling;
-  moving the caret never hides or reveals bytes. Typing `- [` plus Space still expands
-  the marker, typing `*` at a Bob-admitted bullet start still expands `- *` into
-  `- **|**`, and Backspace removes either whole marker.
+- Bob marks sealed project-note spans with `project_note` (`create` or `offer`).
+  One manila chip covers route, separator, ID, seal and placeholders (16% brown,
+  26% with Increase Contrast). The route stays blue and a following `#name`
+  keeps its pill. In `@route^id@`, name, separator and seal are brown. In
+  `@route:id@`, `:` and `@` turn Pull-In green. Unknown values keep only the wash.
+  Older Bob omits the wash and paints a brown seal. Sealing either form skips
+  pickers, completion and `capture-rewrite`.
+- Depth-bearing `[ ]` markers keep their literal bytes under a teal wash (16%,
+  28% with Increase Contrast). The preceding `- ` and trailing space stay plain.
+  Type `- [` then Space to expand a requirement, or `*` after a Bob-recognized
+  bullet to get `- **|**`. Backspace removes either marker as a unit.
 - Bob-reported drawer titles paint semibold in the section color; their `**`
   delimiters use tertiary ink, returning to full ink at the caret. Bytes and offsets
   never change; stale spans leave ordinary text.
 
-The agenda UI behind the store above is described in [Idle agenda](idle-agenda.md).
+See [Idle agenda](idle-agenda.md) for the agenda UI.
+
+### SASE recipe highlighting
+
+From Bob grammar 52, [SASE recipe assist](settings.md#sase) colors `%sase:`
+tails and fenced recipes. Each item sends only its recipe to one local `sase lsp`
+process. Plain drafts start no server and request no tokens. Submitting or
+clearing closes the documents.
+
+Bob’s tint shows during startup. Unchanged tokens keep their colors through
+edits and retries. Project tags use the server’s 18 hues. Disabled, unknown,
+and deprecated tokens dim. Move the caret to a dotted underline to read the
+diagnostic in the footer. Diagnostics never block submission.
 
 ## Snippets
 

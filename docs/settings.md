@@ -3,7 +3,7 @@ title: "Mac Capture settings"
 description: "Settings controls for Bob, snippets, hotkeys, Refs, agenda, snoozed tasks, similar tasks, typing tips, stash, templates, launch, notifications, and diagnostics."
 ---
 
-The Settings window is a 620 pt form that scrolls. Section order matches `SettingsView`: Bob, Snippets, Hotkey, References, Agenda, Snoozed Tasks, Similar Tasks, Typing Tips, Go To Notes, Canceled Draft Stash, Saved Templates, Launch, Notifications, Diagnostics. The app owns these controls. Capture grammar, template capacity, and vault mutation stay in `bob` ([thin client decision](https://bobs-org.github.io/develop/decisions/#mac-capture-is-a-thin-client)). Values persist in `UserDefaults` under `org.bobs.bob-mac-capture` unless noted as transient.
+The Settings window is a 620 pt form that scrolls. Section order matches `SettingsView`: Bob, Snippets, SASE, Hotkey, References, Agenda, Snoozed Tasks, Similar Tasks, Typing Tips, Go To Notes, Canceled Draft Stash, Saved Templates, Launch, Notifications, Diagnostics. The app owns these controls. Capture grammar, template capacity, and vault mutation stay in `bob` ([thin client decision](https://bobs-org.github.io/develop/decisions/#mac-capture-is-a-thin-client)). Values persist in `UserDefaults` under `org.bobs.bob-mac-capture` unless noted as transient.
 
 Settings opens as a non-activating panel, like Capture and Refs. Opening it from the menu-bar item, the issue row, or Bob Refs brings it to the front on the current Space with keyboard focus, so Control-D works at once, even while another app stays frontmost. It never shows a Dock icon. Command-W closes it.
 
@@ -34,6 +34,25 @@ Candidate locations when the override is empty are in [Install](install.md#requi
 | Recheck Snippets | — | Reloads the catalog in the background. |
 
 The catalog is a background snapshot. Capture never injects catalog errors into the draft. Keys: [Keyboard](keyboard.md#snippet-picker-keys). Behavior: [Capture panel](capture-panel.md#snippets).
+
+## SASE
+
+| Control | Default | Notes |
+| --- | --- | --- |
+| SASE recipe assist | On | Starts a local language server when Bob reports the first recipe in the editor. Turn it off to keep only Bob’s recipe tint. |
+| sase executable override | Empty | Enter an absolute executable path. Blank checks `~/.local/bin/sase`, `~/.cargo/bin/sase`, `/opt/homebrew/bin/sase`, then `/usr/local/bin/sase`. |
+| Language server | Not running | Shows startup, readiness with the server version when available, crash retries, or the reason the server is unavailable. |
+| Restart server | — | Clears the retry limit and cached project lookups. With no recipe open, the next recipe starts the server. |
+
+[Recipe highlighting](capture-panel.md#sase-recipe-highlighting) requires Bob grammar
+52 or later. Capture can still submit drafts when the server is unavailable.
+
+For new tasks, Capture tries Bob’s route as the project. For an existing task
+such as `@work+preview`, it uses the route from Bob’s dry run. If the server
+rejects a route, Capture uses the default context for that route until restart.
+A resolved task also gets one background `sase bob preview` lookup per target
+and recipe revision. A different project from that lookup updates the document.
+If the lookup fails, the current context stays in place.
 
 ## Hotkey
 

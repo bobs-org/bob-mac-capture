@@ -2110,6 +2110,11 @@ private struct CapturePanelFooter: View {
         if model.editorLeaderPending {
             return CapturePanelModel.editorLeaderStatusHint
         }
+        if !model.statusIsRefusal, model.statusText.isEmpty || model.statusText == "Ready",
+           let message = model.saseDiagnosticHint
+        {
+            return message
+        }
         return model.statusText.isEmpty ? "Ready" : model.statusText
     }
 

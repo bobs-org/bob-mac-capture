@@ -179,6 +179,30 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(payload["spans"]["snippet-catalog-refresh"]["count"], 1)
         self.assertEqual(payload["spans"]["keystroke-to-paint"]["count"], 1)
 
+    def test_sase_intervals_with_first_paint_and_explicit_filters(self):
+        lines = []
+        interval(lines, "sase-lsp-start", 0, 1.5)
+        interval(lines, "sase-lsp-tokens", 2, 0.012)
+        interval(lines, "sase-lsp-paint", 2.012, 0.001)
+        interval(lines, "apply-parse-ui", 3, 0.003)
+        interval(lines, "preview", 4, 0.100)
+        lines.append(row(5, "keystroke", "event", meta="generation=12"))
+        lines.append(row(5.006, "keystroke-painted", "event", meta="generation=12 kind=parse"))
+        with tempfile.TemporaryDirectory() as temp:
+            saved = Path(temp) / "log.txt"
+            saved.write_text("\n".join(lines), encoding="utf-8")
+            buffer = io.StringIO()
+            with redirect_stdout(buffer):
+                code = REPORT.main(["--input", str(saved), "--format", "json",
+                                    "--sase", "apply-parse-ui"])
+        self.assertEqual(code, 0)
+        spans = json.loads(buffer.getvalue())["spans"]
+        expected = {"sase-lsp-start": 1500, "sase-lsp-tokens": 12, "sase-lsp-paint": 1,
+                    "keystroke-to-paint": 6, "apply-parse-ui": 3}
+        self.assertEqual(set(spans), set(expected))
+        for name, duration in expected.items():
+            self.assertAlmostEqual(spans[name]["p95_ms"], duration, places=3)
+
     def test_main_span_filter_and_table(self):
         lines = []
         interval(lines, "parse", 0.0, 0.010)

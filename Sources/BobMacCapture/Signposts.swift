@@ -127,6 +127,9 @@ enum CaptureSignpost {
     // `docs/diagnostics.md` §Signposts.
     static let completionRefetch: StaticString = "completion-refetch"
     static let applyParseUI: StaticString = "apply-parse-ui"
+    static let saseLspStart: StaticString = "sase-lsp-start"
+    static let saseLspTokens: StaticString = "sase-lsp-tokens"
+    static let saseLspPaint: StaticString = "sase-lsp-paint"
     static let pickerIndex: StaticString = "picker-index"
     static let completionPrepare: StaticString = "completion-prepare"
     static let postSubmitFirstParse: StaticString = "post-submit-first-parse"
