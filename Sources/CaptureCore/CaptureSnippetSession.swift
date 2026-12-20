@@ -39,7 +39,8 @@ public enum SnipstopExpansionPlanner {
         template: String,
         encoding: SnipstopOffsetEncoding,
         lineIndent: String = "",
-        indentContinuationLines: Bool = false
+        indentContinuationLines: Bool = false,
+        lspEscapes: Bool = false
     ) -> SnipstopRichExpansionPlan {
         let bytes = Array(template.utf8)
         var text = ""
@@ -49,6 +50,16 @@ public enum SnipstopExpansionPlanner {
 
         while cursor < bytes.count {
             if bytes[cursor] == UInt8(ascii: "\\") {
+                if lspEscapes, cursor + 1 < bytes.count {
+                    let next = bytes[cursor + 1]
+                    if next == UInt8(ascii: "\\") || next == UInt8(ascii: "}")
+                        || next == UInt8(ascii: "$")
+                    {
+                        text.append(Character(Unicode.Scalar(next)))
+                        cursor += 2
+                        continue
+                    }
+                }
                 let start = cursor
                 while cursor < bytes.count && bytes[cursor] == UInt8(ascii: "\\") {
                     cursor += 1
@@ -93,9 +104,9 @@ public enum SnipstopExpansionPlanner {
             cursor += scalar.utf8.count
         }
 
-        if indentContinuationLines && !lineIndent.isEmpty && text.contains("\n") {
+        if indentContinuationLines && !lineIndent.isEmpty && text.utf8.contains(10) {
             let before = text
-            text = applyContinuationIndent(in: before, indent: lineIndent)
+            text = reindent(before, structuralPrefix: lineIndent)
             let indentLen = lineIndent.unicodeScalars.count
             for key in stops.keys {
                 let pair = stops[key]!
@@ -243,19 +254,8 @@ public enum SnipstopExpansionPlanner {
         }
     }
 
-    private static func applyContinuationIndent(in text: String, indent: String) -> String {
-        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
-            .map(String.init)
-        guard let first = lines.first else {
-            return text
-        }
-        var rendered = first
-        for line in lines.dropFirst() {
-            rendered += "\n"
-            rendered += indent
-            rendered += line
-        }
-        return rendered
+    static func reindent(_ text: String, structuralPrefix: String) -> String {
+        text.replacingOccurrences(of: "\n", with: "\n" + structuralPrefix, options: .literal)
     }
 
     private static func newlinesBefore(in text: String, scalarOffset: Int) -> Int {

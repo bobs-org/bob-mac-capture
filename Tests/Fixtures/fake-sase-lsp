@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""Isolated stdio peer for Capture tests. Run with python3 -I and a per-test trace."""
+
+import argparse
+import json
+import os
+import sys
+import time
+import urllib.parse
+
+parser = argparse.ArgumentParser()
+parser.add_argument("--trace", required=True)
+parser.add_argument("--delay", type=float, default=0)
+parser.add_argument("--crash-initialize", type=int, default=0)
+parser.add_argument("--crash-tokens-once", action="store_true")
+parser.add_argument("--hang-exit", action="store_true")
+options = parser.parse_args()
+
+
+def record(message):
+    with open(options.trace, "a", encoding="utf-8") as trace:
+        print(json.dumps(message), file=trace)
+
+
+def send(**message):
+    body = json.dumps({"jsonrpc": "2.0", **message}, ensure_ascii=False).encode()
+    sys.stdout.buffer.write(b"Content-Length: %d\r\n\r\n" % len(body) + body)
+    sys.stdout.buffer.flush()
+
+
+def messages():
+    while True:
+        line = sys.stdin.buffer.readline()
+        if not line:
+            return
+        length = int(line.split(b":")[1])
+        assert sys.stdin.buffer.readline() == b"\r\n"
+        message = json.loads(sys.stdin.buffer.read(length))
+        assert message["jsonrpc"] == "2.0"
+        record(message)
+        yield message
+
+
+def diagnostics(document, code):
+    send(method="textDocument/publishDiagnostics", params={
+        "uri": document["uri"],
+        "diagnostics": [{"code": code, "severity": 2, "range": span, "message": "Demo"}],
+    })
+
+
+record({"method": "spawn", "cwd": os.getcwd(), "pid": os.getpid()})
+with open(options.trace, encoding="utf-8") as trace:
+    starts = sum(json.loads(line).get("method") == "spawn" for line in trace)
+
+span = {"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 2}}
+documents = {}
+for message in messages():
+    method = message.get("method")
+    params = message.get("params") or {}
+    request = message.get("id")
+    doc = params.get("textDocument", {})
+    if method == "initialize":
+        if starts <= options.crash_initialize:
+            sys.exit(1)
+        assert params["rootUri"] is None
+        client = params["capabilities"]["textDocument"]
+        assert client["completion"]["completionItem"]["snippetSupport"]
+        assert client["semanticTokens"]["requests"]["full"]
+        sys.stderr.buffer.write(b"log\n" * 65536)
+        sys.stderr.buffer.flush()
+        send(id=request, result={
+            "serverInfo": {"name": "demo", "version": "1.0"},
+            "capabilities": {
+                "completionProvider": {"triggerCharacters": ["#", "%"], "resolveProvider": True},
+                "semanticTokensProvider": {"legend": {
+                    "tokenTypes": ["macro", "saseProjectTag"],
+                    "tokenModifiers": ["disabled", "accent17"],
+                }},
+                "experimental": {"sase": {"projectTagPalette": ["#112233"] * 18}},
+            },
+        })
+    elif method == "initialized":
+        send(id="refresh", method="workspace/semanticTokens/refresh")
+        send(id=177, method="workspace/configuration", params={"items": []})
+        send(id="other", method="demo/unsupported")
+        send(method="window/showMessage", params={"type": 3, "message": "Ready ✨"})
+    elif method == "textDocument/didOpen":
+        uri = doc["uri"]
+        assert uri not in documents and doc["languageId"] == "sase"
+        documents[uri] = doc
+        label = urllib.parse.parse_qs(urllib.parse.urlparse(uri).query).get("project")
+        diagnostics(doc, "invalid_virtual_project" if label == ["work"] else "demo")
+    elif method == "textDocument/didChange":
+        current = documents[doc["uri"]]
+        assert current["version"] < doc["version"]
+        change, = params["contentChanges"]
+        assert set(change) == {"text"}
+        current.update(version=doc["version"], text=change["text"])
+    elif method == "textDocument/didClose":
+        del documents[doc["uri"]]
+    elif method == "textDocument/semanticTokens/full":
+        assert doc["uri"] in documents
+        if options.crash_tokens_once and starts == 1:
+            sys.exit(1)
+        time.sleep(options.delay)
+        send(id=request, result={"data": [0, 1, 2, 0, 0, 0, 3, 1, 1, 3, 2, 0, 2, 0, 1]})
+    elif method == "textDocument/completion":
+        assert doc["uri"] in documents
+        time.sleep(options.delay)
+        send(id=request, result={"isIncomplete": False, "items": [{
+            "label": "#plan", "kind": 3, "detail": "Demo",
+            "textEdit": {"range": span, "newText": "#plan($1)$0"},
+            "insertTextFormat": 2, "filterText": "plan", "sortText": "01",
+            "data": {"opaque": 42},
+            "command": {"title": "Accept", "command": "demo.accept", "arguments": [42]},
+        }]})
+    elif method == "completionItem/resolve":
+        assert params["data"]["opaque"] == 42
+        params["documentation"] = {"kind": "markdown", "value": "**Demo**"}
+        send(id=request, result=params)
+    elif method == "workspace/executeCommand":
+        assert params == {"command": "demo.accept", "arguments": [42]}
+        send(id=request, result=None)
+    elif method == "textDocument/hover":
+        send(id=request, result={"range": span, "contents": ["Demo", {"value": "✨"}]})
+    elif method == "demo/log":
+        sys.stderr.buffer.write(b"x" * 65536 + b"end")
+        sys.stderr.buffer.flush()
+        send(id=request, result=None)
+    elif method == "demo/hold":
+        continue
+    elif method == "$/cancelRequest":
+        send(id=params["id"], result="late")
+    elif method == "demo/eof":
+        os.close(1)
+        time.sleep(10)
+    elif method == "demo/error":
+        send(id=request, error={"code": -32602, "message": "invalid"})
+    elif method == "shutdown":
+        send(id=request, result=None)
+    elif method == "exit":
+        if options.hang_exit:
+            time.sleep(10)
+        break
+    elif method and request is not None:
+        send(id=request, result=params)

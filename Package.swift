@@ -90,6 +90,14 @@ let package = Package(
                 .swiftLanguageMode(.v5)
             ]
         ),
+        // Portable measurement tool, excluded from the app bundle.
+        .executableTarget(
+            name: "capture-sase-lsp-bench",
+            dependencies: ["CaptureCore"],
+            swiftSettings: [
+                .swiftLanguageMode(.v5)
+            ]
+        ),
         // Tuning CLI for the ranker. It is never bundled; Scripts/bundle.sh
         // copies only the BobMacCapture product.
         .executableTarget(
