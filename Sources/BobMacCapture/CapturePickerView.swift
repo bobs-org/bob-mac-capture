@@ -239,8 +239,13 @@ struct CapturePickerCard: View {
                             }
                         }
                         if let emptyState = presentation?.emptyState {
-                            CapturePickerEmptyStateView(emptyState: emptyState)
-                                .padding(.vertical, 24)
+                            CapturePickerEmptyStateView(
+                                emptyState: emptyState,
+                                onToggleClosedScope: emptyState.offersClosedScopeToggle
+                                    && source.supportsClosedTaskScope
+                                    ? { model.togglePickerClosedTasks() } : nil
+                            )
+                            .padding(.vertical, 24)
                         }
                         listFooter
                     }
@@ -1490,18 +1495,33 @@ private struct CapturePickerDetailStrip: View {
 }
 
 /// Empty states: no active tasks, or no matches for the current filter.
+/// A scope-miss message renders its toggle half as a focus-safe button that
+/// never leaves the filter field.
 @available(macOS 26.0, *)
 private struct CapturePickerEmptyStateView: View {
     let emptyState: CapturePickerEmptyState
+    var onToggleClosedScope: (() -> Void)? = nil
 
     var body: some View {
         VStack(spacing: 4) {
             Text(emptyState.title)
                 .font(.headline)
-            Text(emptyState.message)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
+            if let onToggleClosedScope, emptyState.offersClosedScopeToggle {
+                Button(action: onToggleClosedScope) {
+                    Text(emptyState.message)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .buttonStyle(.plain)
+                .focusable(false)
+                .accessibilityHint("Toggles the task scope")
+            } else {
+                Text(emptyState.message)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)

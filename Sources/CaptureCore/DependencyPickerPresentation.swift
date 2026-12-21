@@ -72,15 +72,26 @@ public enum DependencyPickerDirection: Equatable, Sendable {
 /// subdued and ordered last within their section. Query matches are the
 /// primary ordering within the open and completed groups; deterministic
 /// empty-query (Bob) order breaks ties.
+///
+/// `includesClosedTasks` marks a closed-only snapshot so empty states can
+/// offer the other scope; `omittedClosedTasks` is Bob's `--open-first`
+/// omission count for an open snapshot. Both stay default for the
+/// open-only `&` and `*` sources, which never offer a scope toggle.
 public struct DependencyPickerIndex: Sendable {
     private let entries: [DependencyPickerIndexEntry]
     public let direction: DependencyPickerDirection
+    public let includesClosedTasks: Bool
+    public let omittedClosedTasks: Int?
 
     public init(
         candidates: [CaptureCompletionCandidate],
-        direction: DependencyPickerDirection = .prerequisite
+        direction: DependencyPickerDirection = .prerequisite,
+        includesClosedTasks: Bool = false,
+        omittedClosedTasks: Int? = nil
     ) {
         self.direction = direction
+        self.includesClosedTasks = includesClosedTasks
+        self.omittedClosedTasks = omittedClosedTasks
         var seen: Set<String> = []
         var entries: [DependencyPickerIndexEntry] = []
         for candidate in candidates {
@@ -133,7 +144,7 @@ public struct DependencyPickerIndex: Sendable {
                 totalCount: entries.count,
                 matchCount: entries.count,
                 countText: countText,
-                emptyState: entries.isEmpty ? .noOpenTasks : nil,
+                emptyState: entries.isEmpty ? groupedEmptyState : nil,
                 visibleRowBudget: budget
             )
         }
@@ -158,9 +169,38 @@ public struct DependencyPickerIndex: Sendable {
             totalCount: entries.count,
             matchCount: rows.count,
             countText: "\(rows.count) of \(entries.count)",
-            emptyState: rows.isEmpty ? .noMatches(query: filter, noun: "tasks") : nil,
+            emptyState: rows.isEmpty ? missEmptyState(query: filter) : nil,
             visibleRowBudget: budget
         )
+    }
+
+    /// Empty-pool state for this snapshot's scope. Closed relation pools
+    /// share the completed-tasks state with `/` and `((`.
+    private var groupedEmptyState: CapturePickerEmptyState {
+        if direction.isRelation, includesClosedTasks {
+            return .noCompletedTasks
+        }
+        return .noOpenTasks
+    }
+
+    /// Zero-match state for `filter`. Relation scopes offer the other scope
+    /// without spawning a subprocess; the open offer appears only while
+    /// Bob omits closed rows, and `~~` Closed names the read-only archive.
+    /// Open-only sources keep the scope-free miss row.
+    private func missEmptyState(query filter: String) -> CapturePickerEmptyState {
+        guard direction.isRelation else {
+            return .noMatches(query: filter, noun: "tasks")
+        }
+        if includesClosedTasks {
+            if direction == .linkedFrom {
+                return .noEditableClosedTasksMatch(query: filter)
+            }
+            return .noClosedTasksMatch(query: filter)
+        }
+        if (omittedClosedTasks ?? 0) > 0 {
+            return .noOpenTasksMatch(query: filter)
+        }
+        return .noMatches(query: filter, noun: "tasks")
     }
 
     // MARK: - Grouped view
@@ -376,7 +416,7 @@ public struct DependencyPickerIndex: Sendable {
             depth: depth,
             insertion: insertion,
             pendingBlockID: pending,
-            scheduledText: nil,
+            scheduledText: closedBadgeText(for: candidate),
             pullsForward: false,
             detail: CapturePickerRowDetail(
                 statusText: entry.status.displayName,
@@ -451,6 +491,16 @@ public struct DependencyPickerIndex: Sendable {
         default:
             return nil
         }
+    }
+
+    /// Close-date line for a closed-scope relation row, rendered through
+    /// the same `scheduledText` path `/` and `((` use. Open rows and rows
+    /// without a close date stay nil.
+    private func closedBadgeText(for candidate: CaptureCompletionCandidate) -> String? {
+        guard let closed = candidate.closed, !closed.isEmpty else {
+            return nil
+        }
+        return "Closed \(TaskLinkPickerIndex.formattedScheduledDate(closed))"
     }
 
     private func alreadyLinkedBadge(for candidate: CaptureCompletionCandidate) -> String {

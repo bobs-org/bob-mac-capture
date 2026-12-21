@@ -2913,7 +2913,7 @@ private struct TaskIDPromptCard: View {
             return followUp == .submit || followUp == .submitAndOpen || followUp == .submitAndCopy
                 ? "Add ID & Capture"
                 : "Add ID & Use"
-        case .relation(_, _, _, let followUp, _, _):
+        case .relation(_, _, _, let followUp, _, _, _):
             switch followUp {
             case .submit, .submitAndOpen, .submitAndCopy:
                 return "Add ID & Capture"
@@ -2967,7 +2967,7 @@ private struct TaskIDPromptCard: View {
             return "Inserts &\(notePath):\(typed)"
         case .blockedTask(let notePath, _, _, _, _):
             return "Inserts *\(notePath):\(typed)"
-        case .relation(let notePath, _, _, _, _, let direction):
+        case .relation(let notePath, _, _, _, _, let direction, _):
             return "Inserts \(direction.leadingSigil)\(notePath):\(typed)"
         case .taskComplete(let notePath, _, _, _, _):
             return "Inserts !\(taskCompleteLocator(for: prompt, fallback: notePath)):\(typed)"
@@ -3018,7 +3018,7 @@ private struct TaskIDPromptCard: View {
             return Text("\(Text("Inserts &").foregroundStyle(.secondary))\(Text(notePath).foregroundStyle(CaptureEditorPalette.color(for: .route)))\(Text(":").foregroundStyle(.secondary))\(Text(typed).foregroundStyle(CaptureEditorPalette.color(for: .blockID)))")
         case .blockedTask(let notePath, _, _, _, _):
             return Text("\(Text("Inserts *").foregroundStyle(CaptureEditorPalette.color(for: .blockedTaskSigil)))\(Text(notePath).foregroundStyle(CaptureEditorPalette.color(for: .route)))\(Text(":").foregroundStyle(.secondary))\(Text(typed).foregroundStyle(CaptureEditorPalette.color(for: .blockID)))")
-        case .relation(let notePath, _, _, _, _, let direction):
+        case .relation(let notePath, _, _, _, _, let direction, _):
             return Text("\(Text("Inserts \(direction.leadingSigil)").foregroundStyle(CaptureEditorPalette.color(for: .relationSigil)))\(Text(notePath).foregroundStyle(CaptureEditorPalette.color(for: .route)))\(Text(":").foregroundStyle(.secondary))\(Text(typed).foregroundStyle(CaptureEditorPalette.color(for: .blockID)))")
         case .taskComplete(let notePath, _, _, _, _):
             return Text("\(Text("Inserts !").foregroundStyle(.secondary))\(Text(taskCompleteLocator(for: prompt, fallback: notePath)).foregroundStyle(CaptureEditorPalette.color(for: .route)))\(Text(":").foregroundStyle(.secondary))\(Text(typed).foregroundStyle(CaptureEditorPalette.color(for: .blockID)))")

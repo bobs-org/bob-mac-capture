@@ -297,6 +297,10 @@ struct CaptureKeyRoutingContext: Equatable {
     var equalsProbeFirstKey: String? = nil
     var equalsProbeReplyPendingKey: String? = nil
     var editorHasMarkedText = false
+    /// True when the focused editor has no selected range, so Command-X
+    /// toggles closed scope instead of performing a native Cut. Defaults
+    /// true so omitted flags keep the toggle.
+    var editorSelectionIsCollapsed = true
     var editorLeaderPending = false
     var snippetSessionActive = false
     var gcalNoteModeVisible = false
@@ -1740,7 +1744,7 @@ struct CaptureKeyCommandRouter {
 
     /// Keyboard while the capture picker is open. Every key the picker
     /// table leaves to native field editing (printables, Cmd-A/C/V/X/Z except
-    /// Command-X in Go To,
+    /// Command-X in a closed-scope picker,
     /// Ctrl-A/E, Left/Right) returns nil here — notably Ctrl-A/E, which must
     /// not fall through to the editor line-edge commands.
     private func pickerCommand(
@@ -1791,8 +1795,14 @@ struct CaptureKeyCommandRouter {
             }
             guard modifiers == .command,
                 context.pickerSourceIsTaskGoto || context.pickerSourceIsWikilinkTask
+                    || context.pickerSourceIsRelation
             else {
                 // Every other picker keeps native Cut in its filter field.
+                return nil
+            }
+            // A highlighted filter selection stays native Cut, and an
+            // in-progress composition stays with the input method.
+            if context.editorHasMarkedText || !context.editorSelectionIsCollapsed {
                 return nil
             }
             return context.keyIsRepeat || event.isARepeat ? .consumeKey : .togglePickerClosedTasks

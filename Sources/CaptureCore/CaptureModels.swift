@@ -12253,9 +12253,14 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
     public let groupKey: String?
     public let scheduled: String?
     public let pullsForward: Bool
-    /// Additive close date for `--closed-tasks` rows in the `task_goto` and
-    /// `wikilink_task` contexts. Older Bob and every other response omit it.
+    /// Additive close date for `--closed-tasks` rows in the `task_goto`,
+    /// `wikilink_task`, and `relation_to` / `relation_from` contexts.
+    /// Older Bob and every other response omit it.
     public let closed: String?
+    /// Additive same-day close minute (`closed_at`) for `--closed-tasks`
+    /// rows. Older Bob and every other response omit it; missing decodes
+    /// as nil and rows order without a minute tie-break.
+    public let closedAt: String?
     // Additive `task_dependency` fields from Bob's vault-wide prerequisite
     // scanner: the exact vault-relative note path including extension (never
     // the lowercased display route), the short human locator, whether the
@@ -12497,6 +12502,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         scheduled: String? = nil,
         pullsForward: Bool = false,
         closed: String? = nil,
+        closedAt: String? = nil,
         notePath: String? = nil,
         locator: String? = nil,
         alreadyDependency: Bool = false,
@@ -12614,6 +12620,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         self.scheduled = scheduled
         self.pullsForward = pullsForward
         self.closed = closed
+        self.closedAt = closedAt
         self.notePath = notePath
         self.locator = locator
         self.alreadyDependency = alreadyDependency
@@ -12750,6 +12757,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         scheduled = try container.decodeIfPresent(String.self, forKey: .scheduled)
         pullsForward = try container.decodeIfPresent(Bool.self, forKey: .pullsForward) ?? false
         closed = try container.decodeIfPresent(String.self, forKey: .closed)
+        closedAt = try container.decodeIfPresent(String.self, forKey: .closedAt)
         notePath = try container.decodeIfPresent(String.self, forKey: .notePath)
         locator = try container.decodeIfPresent(String.self, forKey: .locator)
         alreadyDependency =
@@ -12886,6 +12894,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         case scheduled
         case pullsForward = "pulls_forward"
         case closed
+        case closedAt = "closed_at"
         case notePath = "note_path"
         case locator
         case alreadyDependency = "already_dependency"

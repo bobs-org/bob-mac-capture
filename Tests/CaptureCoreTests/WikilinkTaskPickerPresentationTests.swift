@@ -299,12 +299,14 @@ final class WikilinkTaskPickerPresentationTests: XCTestCase {
         )
     }
 
-    func testOnlyTheTwoScopePickersSupportCompletedTasks() {
+    func testOnlyTheFourScopePickersSupportCompletedTasks() {
         XCTAssertTrue(CapturePickerSource.taskGoto.supportsClosedTaskScope)
         XCTAssertTrue(Self.source.supportsClosedTaskScope)
+        XCTAssertTrue(CapturePickerSource.linksTo.supportsClosedTaskScope)
+        XCTAssertTrue(CapturePickerSource.linkedFrom.supportsClosedTaskScope)
         for source in [
             CapturePickerSource.activeTask, .taskLink, .noteGoto, .dependency, .blockedTask,
-            .linksTo, .linkedFrom, .taskComplete,
+            .taskComplete,
         ] {
             XCTAssertFalse(source.supportsClosedTaskScope, "\(source)")
         }

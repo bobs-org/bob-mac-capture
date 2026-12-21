@@ -33,7 +33,8 @@ one section per note (`note_path`), then a separate Completed history section
 within their section. A non-empty filter replaces the groups with one ranked
 flat list. Already-added rows show Already added and accepting one changes
 nothing; guarded rows carry Bob's explanation and neither insert nor open the
-ID flow.
+ID flow. The Dependency picker stays open-only: it never offers the closed
+scope and never merges history on a zero-match miss.
 
 When `capture-parse` reports `dependency_target` with no open picker (a
 complete `&foo:bar` and no owner yet), the app skips the doomed live dry run
@@ -88,7 +89,9 @@ explanations appear verbatim from Bob.
 
 After text/marker plus space/tab, `;` aliases `*` only where Bob opens Blocks
 and no earlier `:` alias applies (`Buy milk ;` → `Buy milk *`). Fast `;;`
-(350 ms) types one `;`; Space/Escape restores it on the empty picker.
+(350 ms) types one `;`; Space/Escape restores it on the empty picker. Like
+`&`, the Blocks picker stays open-only: it never offers the closed scope and
+never merges history on a zero-match miss.
 
 The partial `X *` need shows **Pick a task to block — press Tab to browse**.
 Return or Tab inserts Bob's replacement, Command-Return inserts then captures
@@ -113,6 +116,22 @@ keeps its text and the typed `~` never enters it; repeats are ignored.
 Typing `=` anywhere in the filter flips exactly like `~`, keeping the filter.
 Auto-open is never suppressed. Backspace on an empty `~~` filter flips back
 by removing one `~`; Backspace on empty-filter `~` removes the token.
+
+Every fresh `~` / `~~` picker opens on open tasks. Command-X toggles to the
+closed scope (newest close first) and back; it fires only with a collapsed
+caret, so a highlighted filter selection still cuts, and repeats are ignored.
+The toggle keeps the filter, the caret, and the selection; a `~` / `=`
+direction flip, the relation-label card, and the Add block ID prompt keep the
+scope, and a reopen chip keeps its session's scope while a new token starts
+open. A zero-match miss never fetches history on its own: the empty row names
+the other scope (`No open tasks match “q” · ⌘X Show Closed`, shown only while
+Bob omits closed rows, and `No closed tasks match “q” · ⌘X Show Open`), and
+the ⌘X half toggles without leaving the filter field. Linked From Closed
+offers editable closed tasks in living notes only
+(`No editable closed tasks match “q” · archived tasks are read-only`),
+matching `bob`'s `~~ -C` pool; closed rows wear their close date
+(`Closed Dec 14`). An older `bob` without `-C` support keeps the open rows
+with an update hint.
 Typing `=` after a space or tab aliases `~` only where Bob opens Links To.
 While that alias-opened picker still has an empty filter, Space restores `= `
 and Escape restores `=`; other keys enter the filter normally. Undo after a
@@ -205,11 +224,13 @@ Owner-mode `+` copy uses `picker.relationship.relations[]`
 
 ID-less rows use `capture-task-id --note-path` and splice
 `relation_to_replacement` / `relation_from_replacement`; older Bob shows
-**This Bob is too old for ~ links. Update Bob first.** The prompt buttons
-read Add ID & Use / Add ID & Capture.
+**This Bob is too old for ~ links. Update Bob first.** Done/Cancelled history
+rows pass `--allow-closed` so the ID lands without reopening them. The prompt
+buttons read Add ID & Use / Add ID & Capture.
 
 Relation Picker keys: Return/Tab Link, Control-Return Link with a relation
-(opens the relation card), tilde or equals Flip direction, Command-Return Insert & Capture.
+(opens the relation card), tilde or equals Flip direction, Command-X toggle
+the closed scope (collapsed caret only), Command-Return Insert & Capture.
 Return then Control-Return in the editor still captures and opens.
 
 Relation card keys: Ctrl-N/Down next, Ctrl-P/Up previous, Tab accept, Return

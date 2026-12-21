@@ -348,6 +348,132 @@ final class DependencyPickerPresentationTests: XCTestCase {
         XCTAssertNotNil(presentation.emptyState)
     }
 
+    // MARK: - Relation closed scope (⌘X)
+
+    func testOpenRelationMissOffersClosedScopeWhenBobOmitsHistory() throws {
+        let candidates = try workedExampleCandidates()
+        let index = DependencyPickerIndex(
+            candidates: candidates,
+            direction: .linksTo,
+            omittedClosedTasks: 2
+        )
+        let presentation = index.presentation(filter: "zzz-no-such-task")
+        XCTAssertEqual(presentation.matchCount, 0)
+        XCTAssertEqual(
+            presentation.emptyState?.title,
+            "No open tasks match “zzz-no-such-task”"
+        )
+        XCTAssertEqual(presentation.emptyState?.message, "⌘X Show Closed")
+        XCTAssertTrue(presentation.emptyState?.offersClosedScopeToggle ?? false)
+    }
+
+    func testOpenRelationMissWithoutOmissionFallsBackToPlainMiss() throws {
+        let candidates = try workedExampleCandidates()
+        let index = DependencyPickerIndex(candidates: candidates, direction: .linksTo)
+        let presentation = index.presentation(filter: "zzz-no-such-task")
+        XCTAssertEqual(presentation.emptyState?.title, "No matches")
+        XCTAssertFalse(presentation.emptyState?.offersClosedScopeToggle ?? true)
+    }
+
+    func testOpenOnlySourcesNeverOfferTheClosedToggle() throws {
+        let candidates = try workedExampleCandidates()
+        let index = DependencyPickerIndex(
+            candidates: candidates,
+            direction: .prerequisite,
+            omittedClosedTasks: 2
+        )
+        let presentation = index.presentation(filter: "zzz-no-such-task")
+        XCTAssertEqual(presentation.emptyState?.title, "No matches")
+        XCTAssertFalse(presentation.emptyState?.offersClosedScopeToggle ?? true)
+    }
+
+    func testClosedRelationMissOffersShowOpen() throws {
+        let candidates = try workedExampleCandidates()
+        let index = DependencyPickerIndex(
+            candidates: candidates,
+            direction: .linksTo,
+            includesClosedTasks: true
+        )
+        let presentation = index.presentation(filter: "zzz-no-such-task")
+        XCTAssertEqual(
+            presentation.emptyState?.title,
+            "No closed tasks match “zzz-no-such-task”"
+        )
+        XCTAssertEqual(presentation.emptyState?.message, "⌘X Show Open")
+        XCTAssertTrue(presentation.emptyState?.offersClosedScopeToggle ?? false)
+    }
+
+    func testLinkedFromClosedMissNamesReadonlyArchive() throws {
+        let candidates = try workedExampleCandidates()
+        let index = DependencyPickerIndex(
+            candidates: candidates,
+            direction: .linkedFrom,
+            includesClosedTasks: true
+        )
+        let presentation = index.presentation(filter: "zzz-no-such-task")
+        XCTAssertEqual(
+            presentation.emptyState?.title,
+            "No editable closed tasks match “zzz-no-such-task”"
+        )
+        XCTAssertFalse(presentation.emptyState?.offersClosedScopeToggle ?? true)
+    }
+
+    func testClosedRelationPoolUsesCompletedEmptyState() throws {
+        let index = DependencyPickerIndex(
+            candidates: [],
+            direction: .linksTo,
+            includesClosedTasks: true
+        )
+        XCTAssertEqual(
+            index.presentation(filter: "").emptyState?.title,
+            "No completed tasks"
+        )
+    }
+
+    func testOpenRelationPoolUsesOpenEmptyState() throws {
+        let index = DependencyPickerIndex(candidates: [], direction: .linksTo)
+        XCTAssertEqual(index.presentation(filter: "").emptyState?.title, "No open tasks")
+    }
+
+    func testClosedRelationRowShowsCloseDate() throws {
+        let closedJSON = """
+        [
+          {
+            "replacement": "~sase:old-ship",
+            "ref": "2:ffff6666",
+            "note_path": "sase.md",
+            "locator": "sase",
+            "group": "completed",
+            "hidden": false,
+            "block_id": "old-ship",
+            "requires_block_id": false,
+            "block_id_suggestions": [],
+            "status_symbol": "x",
+            "status_name": "Done",
+            "status_type": "DONE",
+            "text": "Ship old release",
+            "closed": "2026-12-14",
+            "line": 2
+          }
+        ]
+        """
+        let candidates = try JSONDecoder().decode(
+            [CaptureCompletionCandidate].self,
+            from: Data(closedJSON.utf8)
+        )
+        let index = DependencyPickerIndex(
+            candidates: candidates,
+            direction: .linksTo,
+            includesClosedTasks: true
+        )
+        let presentation = index.presentation(filter: "")
+        let row = try XCTUnwrap(presentation.row(id: "sase.md|2:ffff6666"))
+        XCTAssertTrue(
+            ["Closed Dec 14", "Closed Dec 14, 2026"].contains(row.scheduledText),
+            "unexpected scheduledText: \(String(describing: row.scheduledText))"
+        )
+    }
+
     // MARK: - Owner header
 
     func testOwnerlessHeaderPromptsForDependent() {

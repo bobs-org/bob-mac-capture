@@ -12,7 +12,8 @@ import XCTest
 /// no-op; filter clearing without a refetch; stale guard; the ID prompt
 /// success/failure/Escape/filter-restoration/old-Bob paths;
 /// `--allow-closed` for Done and Cancelled history; and the Command-X
-/// completed scope with the automatic history load around it.
+/// completed scope with no automatic history load: a zero-match miss names
+/// the closed scope instead of fetching it.
 @MainActor
 final class CaptureWikilinkTaskPanelTests: XCTestCase {
     private func identifiedCandidate() -> CaptureCompletionCandidate {
@@ -507,6 +508,33 @@ final class CaptureWikilinkTaskPanelTests: XCTestCase {
             command(CaptureKeyRoutingContext(pickerVisible: true, pickerSourceIsTaskLink: true))
         )
         XCTAssertNil(command(CaptureKeyRoutingContext(pickerSourceIsWikilinkTask: true)))
+        // Relation pickers toggle; open-only `&` keeps native Cut.
+        XCTAssertEqual(
+            command(
+                CaptureKeyRoutingContext(pickerSourceIsRelation: true, pickerVisible: true)
+            ),
+            .togglePickerClosedTasks
+        )
+        // A highlighted filter selection stays native Cut, as does an
+        // in-progress composition.
+        XCTAssertNil(
+            command(
+                CaptureKeyRoutingContext(
+                    pickerVisible: true,
+                    pickerSourceIsWikilinkTask: true,
+                    editorSelectionIsCollapsed: false
+                )
+            )
+        )
+        XCTAssertNil(
+            command(
+                CaptureKeyRoutingContext(
+                    pickerSourceIsRelation: true,
+                    pickerVisible: true,
+                    editorHasMarkedText: true
+                )
+            )
+        )
     }
 
     func testCommandXSwitchesScopeBothWaysAndKeepsTheFilter() async throws {
@@ -739,11 +767,10 @@ final class CaptureWikilinkTaskPanelTests: XCTestCase {
         model.togglePickerClosedTasks()
         await waitUntil {
             model.picker?.includesClosedTasks == false
-                && model.picker?.candidates.count == Self.openCount + Self.closedCount
+                && model.picker?.candidates.count == Self.openCount
         }
         await model.waitForPickerPresentationForTests()
         XCTAssertEqual(model.picker?.filterText, "oven")
-        XCTAssertEqual(model.picker?.closedHistoryLoaded, true)
     }
 
     func testIDPromptOnACompletedRowAllowsClosedTasks() async throws {
@@ -762,23 +789,28 @@ final class CaptureWikilinkTaskPanelTests: XCTestCase {
         XCTAssertTrue(request.contains("--allow-closed"), request)
     }
 
-    // MARK: - Completed scope and the automatic history load
+    // MARK: - Completed scope without the automatic history load
 
-    func testAnOpenFilterMissStillLoadsCompletedHistory() async throws {
+    func testAnOpenFilterMissSendsNoClosedTasksRequest() async throws {
         let (model, recordURL) = try scopeModel()
         await openPicker(model)
         model.updatePickerFilter("footprint")
-        await waitUntil { model.picker?.candidates.count == Self.openCount + Self.closedCount }
         await model.waitForPickerPresentationForTests()
         XCTAssertFalse(model.picker?.includesClosedTasks ?? true)
-        XCTAssertEqual(model.pickerPresentation?.orderedRowIDs.count, 4)
-        XCTAssertEqual(argvLines(recordURL), [Self.openArgv, Self.closedArgv])
+        XCTAssertEqual(model.picker?.candidates.count, Self.openCount)
+        // A zero-match miss never fetches history on its own.
+        XCTAssertEqual(argvLines(recordURL), [Self.openArgv])
+        // The miss names the closed scope instead.
+        XCTAssertEqual(
+            model.pickerPresentation?.emptyState?.title,
+            "No open tasks match \u{201C}footprint\u{201D}"
+        )
+        XCTAssertTrue(model.pickerPresentation?.emptyState?.offersClosedScopeToggle ?? false)
 
-        // Command-X keeps the selected row, because it is in both lists.
-        model.selectPickerRow(id: "done/sase_old.md|1:f6055975")
+        // Command-X reaches the closed matches explicitly and selects the first.
         model.togglePickerClosedTasks()
         await waitForScope(model, closed: true)
-        XCTAssertEqual(model.picker?.selectedRowID, "done/sase_old.md|1:f6055975")
+        XCTAssertEqual(model.picker?.selectedRowID, Self.closedIdentifiedRow)
         XCTAssertEqual(
             model.pickerPresentation?.orderedRowIDs,
             [
@@ -787,22 +819,30 @@ final class CaptureWikilinkTaskPanelTests: XCTestCase {
             ]
         )
 
-        // Back on open rows the same filter misses again and reloads history.
+        // Back on open rows: the open pool only, with no silent merge.
         model.togglePickerClosedTasks()
         await waitUntil {
             model.picker?.includesClosedTasks == false
-                && model.picker?.candidates.count == Self.openCount + Self.closedCount
+                && model.picker?.candidates.count == Self.openCount
         }
+        XCTAssertEqual(
+            argvLines(recordURL),
+            [Self.openArgv, Self.closedArgv, Self.openArgv]
+        )
     }
 
-    func testLateHistoryReplyCannotReplaceCompletedScope() async throws {
+    func testZeroMatchMissMakesNoRequestWhileClosedFetchIsSlow() async throws {
         let (model, recordURL) = try scopeModel()
         await openPicker(model)
         arm("delay-closed", recordURL)
         model.updatePickerFilter("footprint")
-        await waitUntil { !Self.isArmed("delay-closed", recordURL) }
+        await model.waitForPickerPresentationForTests()
+        // The miss makes no request, so the armed delay marker stays put.
+        XCTAssertTrue(Self.isArmed("delay-closed", recordURL))
+        XCTAssertEqual(argvLines(recordURL), [Self.openArgv])
+        XCTAssertFalse(model.picker?.includesClosedTasks ?? true)
 
-        // The history reply is still on its way when Command-X asks again.
+        // Command-X still fetches closed explicitly and lands it.
         model.togglePickerClosedTasks()
         await waitForScope(model, closed: true)
         try await Task.sleep(nanoseconds: 600_000_000)
@@ -811,22 +851,18 @@ final class CaptureWikilinkTaskPanelTests: XCTestCase {
         XCTAssertEqual(model.statusText, "Showing completed tasks, 7 tasks")
     }
 
-    func testHistoryReplyCannotCancelAPendingCommandX() async throws {
-        let (model, recordURL) = try scopeModel()
+    func testClosedFilterMissOffersShowOpen() async throws {
+        let (model, _) = try scopeModel()
         await openPicker(model)
-        arm("delay-closed", recordURL)
-        model.updatePickerFilter("footprint")
-        await waitUntil { !Self.isArmed("delay-closed", recordURL) }
-        try await Task.sleep(nanoseconds: 150_000_000)
-
-        // Both replies are delayed, so the history reply would land first.
-        arm("delay-closed", recordURL)
         model.togglePickerClosedTasks()
-        await waitUntil { !Self.isArmed("delay-closed", recordURL) }
         await waitForScope(model, closed: true)
-        XCTAssertEqual(model.picker?.candidates.count, Self.closedCount)
-        XCTAssertEqual(model.picker?.filterText, "footprint")
-        XCTAssertEqual(model.statusText, "Showing completed tasks, 7 tasks")
+        model.updatePickerFilter("zzz-no-such-task")
+        await model.waitForPickerPresentationForTests()
+        XCTAssertEqual(
+            model.pickerPresentation?.emptyState?.title,
+            "No closed tasks match \u{201C}zzz-no-such-task\u{201D}"
+        )
+        XCTAssertTrue(model.pickerPresentation?.emptyState?.offersClosedScopeToggle ?? false)
     }
 
     /// A panel on fake-bob's one-shot delay and failure markers.

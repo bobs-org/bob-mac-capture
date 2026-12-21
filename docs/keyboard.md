@@ -171,7 +171,9 @@ First-level `#` opens Bob's section menu (Return accepts replacement and continu
 ## Capture picker keys
 
 Picker cards accept with Return and cancel with Escape; Backspace on an empty
-filter removes its trigger. Command-X switches Go To and `((` scopes. For
+filter removes its trigger. Command-X switches the Go To, `((`, `~`, and `~~`
+scopes between open and closed tasks; it fires only with a collapsed caret,
+so a highlighted filter selection still cuts. For
 picker-specific keys, see [Pickers](pickers.md),
 [Relationship pickers](relationship-pickers.md), [Go To Notes](go-to-notes.md).
 

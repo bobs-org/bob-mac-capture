@@ -4263,6 +4263,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 equalsProbeFirstKey: model.pendingEqualsFirstKey?.key,
                 equalsProbeReplyPendingKey: equalsProbeReplyPendingKey,
                 editorHasMarkedText: (panel?.firstResponder as? NSTextView)?.hasMarkedText() ?? false,
+                editorSelectionIsCollapsed: Self.filterFieldSelectionIsCollapsed(
+                    firstResponder: panel?.firstResponder
+                ),
                 editorLeaderPending: editorLeaderPending,
                 snippetSessionActive: model.isSnippetSessionActive,
                 typeExpansionArmed: model.typeExpansionArmedForKeys,
@@ -5488,6 +5491,13 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             return nil
         }
         return textView
+    }
+
+    /// True when the focused editor holds no selected range, so Command-X
+    /// toggles the task scope instead of cutting. A non-text first responder
+    /// (the picker list itself) counts as collapsed.
+    static func filterFieldSelectionIsCollapsed(firstResponder: NSResponder?) -> Bool {
+        ((firstResponder as? NSTextView)?.selectedRange().length ?? 0) == 0
     }
 
     // Intervenes only when the caret's collapsed selection sits on a physical line whose

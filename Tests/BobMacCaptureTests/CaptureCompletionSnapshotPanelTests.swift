@@ -355,7 +355,7 @@ final class CaptureCompletionSnapshotPanelTests: XCTestCase {
         )
     }
 
-    func testOpenFirstLoadsClosedHistoryOnlyAfterAnOpenFilterMissAndMergesOnce() async throws {
+    func testZeroMatchFilterSendsNoClosedTasksRequest() async throws {
         let logURL = recordURL()
         let client = client(
             record: logURL,
@@ -388,18 +388,17 @@ final class CaptureCompletionSnapshotPanelTests: XCTestCase {
         XCTAssertEqual(calls.components(separatedBy: "argv=capture-complete").count - 1, 1)
         XCTAssertFalse(calls.contains("--closed-tasks"))
 
+        // A zero-match miss names the closed scope instead of fetching it.
         model.updatePickerFilter("Closed keeper")
-        await waitUntil {
-            model.picker?.candidates.contains { $0.text == "Closed keeper" } == true
-        }
         await model.waitForPickerPresentationForTests()
         calls = record(logURL)
-        XCTAssertEqual(calls.components(separatedBy: "argv=capture-complete").count - 1, 2)
-        XCTAssertTrue(calls.contains("--closed-tasks"))
+        XCTAssertEqual(calls.components(separatedBy: "argv=capture-complete").count - 1, 1)
+        XCTAssertFalse(calls.contains("--closed-tasks"))
         XCTAssertEqual(
             model.picker?.candidates.filter { $0.text == "Open task" }.count,
             1
         )
+        XCTAssertTrue(model.pickerPresentation?.emptyState?.offersClosedScopeToggle ?? false)
 
         model.updatePickerFilter("")
         await model.waitForPickerPresentationForTests()
@@ -409,6 +408,6 @@ final class CaptureCompletionSnapshotPanelTests: XCTestCase {
             }.count,
             1
         )
-        XCTAssertEqual(record(logURL).components(separatedBy: "argv=capture-complete").count - 1, 2)
+        XCTAssertEqual(record(logURL).components(separatedBy: "argv=capture-complete").count - 1, 1)
     }
 }

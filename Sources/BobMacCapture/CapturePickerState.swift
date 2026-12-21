@@ -49,9 +49,9 @@ struct CapturePickerState: Equatable {
     /// is empty, typing one closes the picker and types the key so `!!`
     /// falls back to prose and `![` hands off to embed completion.
     var taskCompleteContinuationKeys: [String] = []
-    /// Whether this `/` or `((` session shows Bob's closed-only list.
-    /// `true` describes the closed-only scope. New sessions start
-    /// open-only; Escape carries this into its chip.
+    /// Whether this closed-scope session (`/`, `((`, `~`, `~~`) shows
+    /// Bob's closed-only list. `true` describes the closed-only scope. New
+    /// sessions start open-only; Escape carries this into its chip.
     var includesClosedTasks = false
     /// Whether this Go To Notes session shows Bob's archived catalog.
     /// `true` describes the Archive scope. New `//` sessions start living;
@@ -64,10 +64,9 @@ struct CapturePickerState: Equatable {
     /// Bob's byte range for peeling `//query` back to `/`.
     var triggerRemovalRange: CaptureRange? = nil
     /// Count of history rows omitted by Bob's `--open-first` response.
-    /// The first filter with no open match can fetch this history lazily.
+    /// Zero-match empty states read it so the miss row can offer the
+    /// closed scope without a subprocess.
     var omittedClosedTasks: Int? = nil
-    /// Avoids repeating a completed lazy history fetch in this picker session.
-    var closedHistoryLoaded = false
 }
 
 /// The compact reopen affordance shown instead of the picker: after a
@@ -87,7 +86,7 @@ struct CapturePickerChipState: Equatable {
     /// refetch-free reopen keeps the capture-and-open gate. Nil for other
     /// sources and ownerless picks.
     var dependencyOwner: DependencyOwner? = nil
-    /// The `/` or `((` completed-task toggle for this session.
+    /// The closed-scope toggle (`/`, `((`, `~`, `~~`) for this session.
     /// This is the desired scope; `snapshotIncludesClosedTasks` records the
     /// scope actually represented by `candidates` while a refetch is pending.
     var includesClosedTasks = false
@@ -100,8 +99,8 @@ struct CapturePickerChipState: Equatable {
     var taskGotoContinuationKeys: [String] = []
     var noteGoto: CaptureCompletionNoteGoto? = nil
     var triggerRemovalRange: CaptureRange? = nil
-    /// Bob's `--open-first` omission count for an open `((` snapshot, so a
-    /// reopened picker can still load history when nothing open matches.
+    /// Bob's `--open-first` omission count for an open snapshot, so a
+    /// reopened picker can name the closed scope in its empty state.
     var omittedClosedTasks: Int? = nil
 }
 

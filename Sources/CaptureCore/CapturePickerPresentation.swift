@@ -157,10 +157,12 @@ public enum CapturePickerSource: Equatable, Sendable {
         return false
     }
 
-    /// True when Command-X switches this picker between open and completed
-    /// tasks: the Go To Tasks (`/`) and Link to Task (`((`) pickers.
+    /// True when Command-X switches this picker between open and closed
+    /// tasks: Go To Tasks (`/`), Link to Task (`((`), and the `~` / `~~`
+    /// relation pickers. `&` Depends On and `*` Blocked stay open-only: a
+    /// closed prerequisite never blocks.
     public var supportsClosedTaskScope: Bool {
-        self == .taskGoto || isWikilinkTask
+        self == .taskGoto || isWikilinkTask || isRelation
     }
 
     /// Server-authored wikilink-task context when this source is `.wikilinkTask`.
@@ -789,7 +791,7 @@ public enum CapturePickerSource: Equatable, Sendable {
                 ("esc", "Clear / Cancel"),
             ]
         case .linksTo, .linkedFrom:
-            return [
+            var items = [
                 ("↑↓", "Move"),
                 ("↩", "Link"),
                 ("⌃↩", "Link with a relation"),
@@ -797,6 +799,11 @@ public enum CapturePickerSource: Equatable, Sendable {
                 ("⌘↩", "Capture"),
                 ("esc", "Clear / Cancel"),
             ]
+            items.insert(
+                ("⌘X", includesClosedTasks ? "Show Open" : "Show Closed"),
+                at: items.count - 1
+            )
+            return items
         case .taskComplete:
             return [
                 ("↑↓", "Move"),
@@ -889,7 +896,12 @@ public enum CapturePickerSource: Equatable, Sendable {
         case .blockedTask:
             return "Picker keys: up and down to move, Return to block the task, Command Return to block it and capture, Control Return to block it, capture, and open, Escape to clear or cancel."
         case .linksTo, .linkedFrom:
-            return "Picker keys: up and down to move, Return to link, Shift Return to link with a relation, tilde to flip direction, Command Return to link and capture, Control Return to link, capture, and open, Escape to clear or cancel."
+            let toggle =
+                includesClosedTasks
+                ? "Command X to show open tasks"
+                : "Command X to show closed tasks"
+            return
+                "Picker keys: up and down to move, Return to link, Shift Return to link with a relation, tilde to flip direction, Command Return to link and capture, \(toggle), Escape to clear or cancel."
         case .taskComplete:
             return "Picker keys: up and down to move, Return to insert, Shift Return to insert and start the next, Command Return to insert and capture, Control Return to complete and open, Escape to clear or cancel."
         case .wikilinkTask(_):
@@ -1616,6 +1628,41 @@ public struct CapturePickerEmptyState: Equatable, Sendable {
             title: "No matches",
             message: "No \(noun) match “\(query)” — Esc clears the filter."
         )
+    }
+
+    /// Zero-match miss on the open scope of a closed-scope picker. Names
+    /// the closed scope without spawning a subprocess; the ⌘X half toggles.
+    public static func noOpenTasksMatch(query: String) -> Self {
+        Self(
+            title: "No open tasks match “\(query)”",
+            message: "⌘X Show Closed"
+        )
+    }
+
+    /// Zero-match miss on the closed scope of a closed-scope picker. The
+    /// ⌘X half toggles back to the open scope.
+    public static func noClosedTasksMatch(query: String) -> Self {
+        Self(
+            title: "No closed tasks match “\(query)”",
+            message: "⌘X Show Open"
+        )
+    }
+
+    /// Zero-match miss on Linked From Closed. Archived tasks are
+    /// read-only, so the miss names the flip back to Links To instead of a
+    /// scope toggle.
+    public static func noEditableClosedTasksMatch(query: String) -> Self {
+        Self(
+            title: "No editable closed tasks match “\(query)”",
+            message: "Archived tasks are read-only — ~ flips to Links To"
+        )
+    }
+
+    /// True when the empty-state message offers the ⌘X scope toggle. The
+    /// card renders the ⌘X half as a focus-safe toggle that never leaves
+    /// the filter field.
+    public var offersClosedScopeToggle: Bool {
+        message == "⌘X Show Closed" || message == "⌘X Show Open"
     }
 }
 

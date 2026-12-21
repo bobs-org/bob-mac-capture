@@ -289,13 +289,26 @@ final class CapturePickerDesignTests: XCTestCase {
         )
         XCTAssertEqual(
             CapturePickerKeyHints.items(for: .linksTo).map { $0.keys },
-            ["↑↓", "↩", "⌃↩", "~", "⌘↩", "esc"]
+            ["↑↓", "↩", "⌃↩", "~", "⌘↩", "⌘X", "esc"]
         )
         XCTAssertEqual(
             CapturePickerKeyHints.items(for: .linksTo).map { $0.action },
             [
                 "Move", "Link", "Link with a relation", "Flip direction", "Capture",
-                "Clear / Cancel",
+                "Show Closed", "Clear / Cancel",
+            ]
+        )
+        XCTAssertEqual(
+            CapturePickerKeyHints.items(for: .linkedFrom).map { $0.keys },
+            ["↑↓", "↩", "⌃↩", "~", "⌘↩", "⌘X", "esc"]
+        )
+        XCTAssertEqual(
+            CapturePickerKeyHints.items(for: .linkedFrom, includesClosedTasks: true).map {
+                $0.action
+            },
+            [
+                "Move", "Link", "Link with a relation", "Flip direction", "Capture",
+                "Show Open", "Clear / Cancel",
             ]
         )
         XCTAssertEqual(
