@@ -296,10 +296,6 @@ final class SaseLspStoreTests: XCTestCase {
             }
 
             let caret = parse.input.utf16.count
-            store.considerCompletion(caretUTF16: caret, explicit: true)
-            try await self.waitForMenu(model, rows: 1)
-            XCTAssertEqual(self.labels(in: model), ["project"])
-
             let payload = try XCTUnwrap(SasePayload.at(caretUTF16: caret, in: parse))
             let entry = SnipstopExportEntry(
                 trigger: "project",
@@ -310,6 +306,16 @@ final class SaseLspStoreTests: XCTestCase {
                 exitUTF16: 16,
                 directTab: true
             )
+            store.considerCompletion(caretUTF16: caret, explicit: true)
+            try await self.waitFor("matching project substitution") {
+                store.boundProject(
+                    for: entry,
+                    payload: payload,
+                    caretUTF16: caret,
+                    draft: parse.input
+                ) == "work"
+            }
+            XCTAssertEqual(self.labels(in: model), ["project"])
             XCTAssertEqual(
                 store.boundProject(
                     for: entry,
