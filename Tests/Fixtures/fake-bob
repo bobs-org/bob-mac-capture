@@ -23,6 +23,18 @@ print()
 # preview on a dry run, since commit output omits the existing recipe.
 sase_block_fixture() {
   local stem
+  if [[ "$1" == "rewrite" ]]; then
+    [[ "$2" == "Fix @work:demo %o:agent %sa" ]] || return 1
+    local file="${fixtures_dir}/sase-block/rewrite-expand.json"
+    [[ -f "$file" ]] && cat "$file"
+    return
+  fi
+  if [[ "$1" == "complete" ]]; then
+    [[ "$2" == "@work+preview %o:agent %" ]] || return 1
+    local file="${fixtures_dir}/sase-block/complete-agent.json"
+    [[ -f "$file" ]] && cat "$file"
+    return
+  fi
   case "$2" in
     "@work Draft %sase: 🧪 #plan") stem=tail ;;
     $'@work 🚀 Fix\r\n\t```sase\r\n\t+demo #plan\r\n\t\r\n\tCheck {{ bead_id }}\r\n\t```\r\n') stem=crlf ;;
@@ -34,6 +46,9 @@ sase_block_fixture() {
     "@work+preview %sase:") stem=empty ;;
     "@work+preview %sase: %m:@xlarge #plan") stem=replace ;;
     "@work+preview %o:agent %sase: #plan") stem=agent ;;
+    "@work+preview %o:agent %sase:") stem=screenshot-empty ;;
+    "Fix @work:demo %o:agent %sase: ") stem=shortcut-empty ;;
+    "@work+preview %sase") stem=unfinished ;;
     "@work+preview %sase!") stem=clear ;;
     *) return 1 ;;
   esac
@@ -2520,6 +2535,9 @@ PY_GATE
 JSON
       exit 0
     fi
+    if sase_block_fixture rewrite "${draft}"; then
+      exit 0
+    fi
     # Real bob capture-rewrite of the `%o;` typo (grammar 50).
     if [[ -n "${FAKE_BOB_TASK_TAGS:-}" && "${draft}" == "Review %o;" ]]; then
       cat "${fixtures_dir}/task-tag-rewrite-semicolon.json"
@@ -3239,6 +3257,9 @@ JSON
     done
     if [[ -n "${FAKE_BOB_CAPTURE_COMPLETE_DELAY_SECONDS:-}" ]]; then
       sleep "${FAKE_BOB_CAPTURE_COMPLETE_DELAY_SECONDS}"
+    fi
+    if sase_block_fixture complete "${draft}"; then
+      exit 0
     fi
     if [[ "${open_first}" == "true" && "${FAKE_BOB_OPEN_FIRST_UNSUPPORTED:-}" == "1" ]]; then
       printf "error: unexpected argument '--open-first' found\\n\\nUsage: bob capture-complete [OPTIONS] -- <TEXT>\\n" >&2

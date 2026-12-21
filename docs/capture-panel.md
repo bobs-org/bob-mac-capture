@@ -189,6 +189,11 @@ Snipstop snapshot. Only fences allow multiline expansion.
   `place_menu` object. First-level notebook section bullets use the
   `notebook_section_bullet` completion context; ordinary bullets under a note remain
   plain note content.
+- On an eligible task line, Bob adds `%sase:` · **SASE recipe** · “Save a
+  recipe on this task” to CAPTURE AS, with detail “Type %sa to start. The rest
+  of this line is the recipe.” It follows Tag when Tag is present. Typing the
+  final `a` in `%sa` asks Bob's rewrite lane for the same empty insertion; see
+  [SASE recipes](sase-recipes.md).
 - Type leads: Bob previews leads (`Fix…`); accept a row (`#f` → `#fix Fix ▌`).
   With a space/tab suffix (`#f stranded`), insertion is `#fix Fix stranded`.
   Control/Command-Return skips it; `\` opens the menu.

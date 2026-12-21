@@ -65,10 +65,37 @@ def record(name, draft, preview=False):
         raw.replace(bytes(root), b"/tmp/bob-sase-fixtures")
     )
 
+def record_rewrite(name, draft):
+    command = [bob, "capture-rewrite", "--cursor", str(len(draft.encode())), "-f", "json", "--", draft]
+    result = subprocess.run(command, env=env, stdout=subprocess.PIPE)
+    if result.returncode:
+        sys.exit(f"rewrite {draft!r} failed: {result.stdout.decode()}")
+    value = json.loads(result.stdout)
+    if value.get("rule") != "expand_sase_directive":
+        sys.exit(f"expected expand_sase_directive for {draft!r}: {value}")
+    (root/f"rewrite-{name}.json").write_bytes(
+        result.stdout.replace(bytes(root), b"/tmp/bob-sase-fixtures")
+    )
+
+def record_complete(name, draft):
+    command = [bob, "capture-complete", "--cursor", str(len(draft.encode())), "-f", "json", "--", draft]
+    result = subprocess.run(command, env=env, stdout=subprocess.PIPE)
+    if result.returncode:
+        sys.exit(f"completion {draft!r} failed: {result.stdout.decode()}")
+    value = json.loads(result.stdout)
+    if not any(row.get("token") == "%sase:" for row in value.get("candidates", [])):
+        sys.exit(f"expected a SASE recipe menu row for {draft!r}: {value}")
+    (root/f"complete-{name}.json").write_bytes(
+        result.stdout.replace(bytes(root), b"/tmp/bob-sase-fixtures")
+    )
+
 vectors = json.loads((root/"parse.json").read_bytes())
 for name, vector in zip(["tail", "crlf", "unclosed"], vectors, strict=True):
     record(name, vector["input"])
 record("two-items", "@work Fix %sase: #plan\n\n@work Second\n```sase\n+demo\n```")
+record("screenshot-empty", "@work+preview %o:agent %sase:")
+record("shortcut-empty", "Fix @work:demo %o:agent %sase: ")
+record("unfinished", "@work+preview %sase")
 for name, draft in {
     "present": "@work+preview",
     "absent": "@work+absent",
@@ -80,6 +107,8 @@ for name, draft in {
 }.items():
     record(name, draft)
     record(name, draft, preview=True)
+record_rewrite("expand", "Fix @work:demo %o:agent %sa")
+record_complete("agent", "@work+preview %o:agent %")
 PY
 
 out=Tests/Fixtures/sase-block
@@ -97,4 +126,9 @@ Set \`BOB_BIN\` to that executable and \`BOB_CLI_DIR\` to a checkout containing
 its commit, then run \`Scripts/generate-sase-block-fixtures.sh\`. The script
 creates a scratch vault with a synthetic work note, a fixed clock and empty
 config. The invalid target has two direct recipe fences.
+
+`rewrite-expand.json` is Bob's `%sa` insertion, and `complete-agent.json` is
+the CAPTURE AS menu after `%o:agent` on a plus target. The screenshot parse
+fixtures carry the directive marker and recipe payload spans used by the Mac
+editor presentation tests.
 EOF

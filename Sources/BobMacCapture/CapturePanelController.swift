@@ -2713,6 +2713,34 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         return true
     }
 
+    /// Backspace on Bob's untouched `%sa` expansion restores its literal
+    /// trigger in one native edit, so ⌘Z also restores the original text.
+    static func deleteSaseDirectiveExpansionInEditableTextView(
+        firstResponder: NSResponder?,
+        model: CapturePanelModel
+    ) -> Bool {
+        guard let textView = editableTextView(firstResponder),
+              !textView.hasMarkedText()
+        else {
+            return false
+        }
+        let selection = textView.selectedRange()
+        guard selection.length == 0,
+              let deletionRange = model.consumeSaseDirectiveExpansionBackspace(
+                  caretLocation: selection.location,
+                  text: textView.string
+              )
+        else {
+            return false
+        }
+
+        model.dismissCompletion()
+        textView.breakUndoCoalescing()
+        textView.insertText("", replacementRange: deletionRange)
+        textView.breakUndoCoalescing()
+        return true
+    }
+
     /// Applies a routed key command. Returns `true` when the key event is consumed.
     @discardableResult
     func perform(_ command: CaptureKeyCommand) -> Bool {
@@ -2858,6 +2886,12 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 return true
             }
             if Self.deleteTaskTagColonInEditableTextView(
+                firstResponder: panel?.firstResponder,
+                model: model
+            ) {
+                return true
+            }
+            if Self.deleteSaseDirectiveExpansionInEditableTextView(
                 firstResponder: panel?.firstResponder,
                 model: model
             ) {
@@ -3936,6 +3970,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         if absorbTaskTagColonOvertypeIfNeeded(event) {
             return nil
         }
+        if absorbSaseDirectiveExpansionOvertypeIfNeeded(event) {
+            return nil
+        }
         if event.keyCode == 14 || event.keyCode == 46 {
             let editor = panel?.firstResponder as? NSTextView
             let command = keyRouter.command(
@@ -4289,6 +4326,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             noteRequirementMarkerExpansionIntentFromEvent(event)
             noteDrawerMarkerExpansionIntentFromEvent(event)
             noteTaskTagColonInsertionIntentFromEvent(event)
+            noteSaseDirectiveExpansionIntentFromEvent(event)
             noteSeparatorToggleIntentFromEvent(event)
             noteTypedSigilIntentFromEvent(event)
             noteTypedCharacterIntentFromEvent(event)
@@ -5005,6 +5043,33 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         )
     }
 
+    /// Records only a live lowercase `a` directly after `%s`. Bob alone
+    /// decides whether the current task line admits the recipe shortcut.
+    private func noteSaseDirectiveExpansionIntentFromEvent(_ event: NSEvent) {
+        let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let eligibleKey = event.characters == "a"
+            && !event.isARepeat
+            && modifiers.intersection([.command, .control, .option, .shift]).isEmpty
+        guard let textView = Self.editableTextView(panel?.firstResponder),
+              isDraftEditorResponder(textView),
+              !textView.hasMarkedText()
+        else {
+            model.noteSaseDirectiveExpansionIntent(
+                typed: "",
+                text: "",
+                selectedRange: NSRange(location: 0, length: 0),
+                hasMarkedText: true
+            )
+            return
+        }
+        model.noteSaseDirectiveExpansionIntent(
+            typed: eligibleKey ? "a" : "",
+            text: textView.string,
+            selectedRange: textView.selectedRange(),
+            hasMarkedText: textView.hasMarkedText()
+        )
+    }
+
     /// Absorbs the one `*` that may already be queued when Bob's drawer
     /// expansion reply lands. Grammar and eligibility stay in Bob; the Mac
     /// only keeps the caret between Bob's returned pairs.
@@ -5087,6 +5152,67 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             caretUTF8: caretUTF8,
             canAbsorb: canAbsorb
         )
+    }
+
+    /// Reconciles only Bob's untouched `%sa` expansion with an uninterrupted
+    /// full spelling. Syntax and eligibility stay with Bob's rewrite/parser.
+    private func absorbSaseDirectiveExpansionOvertypeIfNeeded(_ event: NSEvent) -> Bool {
+        guard event.keyCode != 51 else {
+            return false
+        }
+        guard let textView = Self.editableTextView(panel?.firstResponder),
+              isDraftEditorResponder(textView)
+        else {
+            model.cancelSaseDirectiveExpansionOvertype()
+            return false
+        }
+        let selection = textView.selectedRange()
+        let caretUTF8 = selection.length == 0
+            ? utf8Offset(in: textView.string, utf16Offset: selection.location)
+            : nil
+        let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let canAbsorb = !event.isARepeat
+            && !textView.hasMarkedText()
+            && selection.length == 0
+            && modifiers.intersection([.command, .control, .option]).isEmpty
+            && (modifiers.intersection(.shift).isEmpty
+                || event.characters == ":" || event.characters == "!")
+        switch model.saseDirectiveExpansionKeyAction(
+            typed: canAbsorb ? event.characters : nil,
+            text: textView.string,
+            caretUTF8: caretUTF8,
+            canAbsorb: canAbsorb
+        ) {
+        case .passThrough:
+            return false
+        case .consume:
+            return true
+        case .removeTypedContinuation(let range):
+            Self.deleteSaseDirectiveRange(range, in: textView, model: model)
+            return true
+        case .removeAutomaticSuffix(let range):
+            Self.deleteSaseDirectiveRange(range, in: textView, model: model)
+            return false
+        }
+    }
+
+    private static func deleteSaseDirectiveRange(
+        _ range: NSRange,
+        in textView: NSTextView,
+        model: CapturePanelModel
+    ) {
+        model.dismissCompletion()
+        let selection = textView.selectedRange()
+        textView.breakUndoCoalescing()
+        textView.insertText("", replacementRange: range)
+        let end = range.location + range.length
+        let caret = selection.location >= end
+            ? selection.location - range.length
+            : range.location
+        let collapsed = NSRange(location: max(0, caret), length: 0)
+        textView.setSelectedRange(collapsed)
+        textView.scrollRangeToVisible(collapsed)
+        textView.breakUndoCoalescing()
     }
 
     /// Absorbs the two keys that may already be queued to complete the

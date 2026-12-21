@@ -7,6 +7,71 @@ import XCTest
 
 @MainActor
 final class CaptureEditorHighlightTests: XCTestCase {
+    func testSaseMarkerAndRecipeKeepTheirOwnInkInLightAndDarkAppearances() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/sase-block/parse-agent.json")
+        let parse = try JSONDecoder().decode(
+            CaptureParseResponse.self, from: Data(contentsOf: url))
+        let ranges = try XCTUnwrap(validatedSpanRanges(in: parse.input, spans: parse.spans))
+
+        for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+            try XCTUnwrap(NSAppearance(named: appearance)).performAsCurrentDrawingAppearance {
+                var text = AttributedString(parse.input)
+                XCTAssertFalse(
+                    CapturePanelModel.paintHighlighting(
+                        &text, parse: parse, draft: parse.input, ranges: ranges
+                    ))
+                let directive = NSColor(CaptureEditorPalette.color(for: .directive))
+                let payload = NSColor(CaptureEditorPalette.color(for: .saseBlockPayload))
+                XCTAssertEqual(
+                    Self.strings(in: text, where: {
+                        guard let color = $0.foregroundColor else { return false }
+                        return NSColor(color) == directive
+                    }),
+                    ["%sase:"]
+                )
+                XCTAssertEqual(
+                    Self.strings(in: text, where: {
+                        guard let color = $0.foregroundColor else { return false }
+                        return NSColor(color) == payload
+                    }),
+                    ["#plan"]
+                )
+                XCTAssertEqual(String(text.characters), parse.input)
+            }
+        }
+    }
+
+    func testClearAndUnfinishedSaseMarkersUseDirectiveSpans() throws {
+        for name in ["clear", "unfinished", "screenshot-empty"] {
+            let url = URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("Fixtures/sase-block/parse-\(name).json")
+            let parse = try JSONDecoder().decode(
+                CaptureParseResponse.self, from: Data(contentsOf: url))
+            let markerSpans = parse.spans.filter { $0.kind == "directive" }
+            XCTAssertFalse(markerSpans.isEmpty, "\(name) has no Bob directive span")
+            let ranges = try XCTUnwrap(validatedSpanRanges(in: parse.input, spans: markerSpans))
+            var text = AttributedString(parse.input)
+            XCTAssertFalse(
+                CapturePanelModel.paintHighlighting(
+                    &text, parse: parse, draft: parse.input, ranges: ranges
+                ))
+            let teal = NSColor(CaptureEditorPalette.color(for: .directive))
+            XCTAssertEqual(
+                Self.strings(in: text, where: {
+                    guard let color = $0.foregroundColor else { return false }
+                    return NSColor(color) == teal
+                }),
+                markerSpans.compactMap { span in
+                    stringRange(in: parse.input, start: span.start, end: span.end)
+                        .map { String(parse.input[$0]) }
+                }
+            )
+        }
+    }
+
     func testRecipeTintAndIncompleteHintsRequireGrammar52() throws {
         for (name, hint) in [
             ("tail", nil as String?),

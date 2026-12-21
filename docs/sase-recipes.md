@@ -11,6 +11,18 @@ capture syntax and restrictions.
 
 ## Save or replace a recipe
 
+On an eligible task line, typing the final lowercase `a` in `%sa` expands it
+to `%sase: ` and leaves the caret after the space. It always starts an empty
+recipe, so you can continue with `#plan` or another recipe token immediately.
+Backspace or **⌘Z** on the untouched expansion restores `%sa`. The shortcut
+does not request dispatch; use `%o:agent` before it when the same line should
+arm a later request.
+
+The CAPTURE AS menu also offers **%sase: · SASE recipe** on eligible task
+lines. Its help says “Save a recipe on this task”; accepting that row inserts
+the same marker and empty space. The menu remains available for explicit
+spelling and does not change the `%s` or `%s3` schedule entries.
+
 To create a task with a one-line recipe, type this in Capture and check the
 preview before submitting.
 
@@ -26,6 +38,17 @@ recipe without moving the task. To request dispatch in the same edit, put
 ```text
 @work+preview %o:agent %sase: +demo #plan
 ```
+
+The shortcut form is the same edit with an initially empty payload:
+
+```text
+@work+preview %o:agent %sa▌
+@work+preview %o:agent %sase: ▌
+```
+
+The caret stays in the editor. Type the recipe next; no acceptance key or
+focus change is needed. Pasting `%sa`, restoring a draft, or moving the caret
+onto it does not trigger the expansion.
 
 For several lines, press **Shift-Return** in a nonempty recipe. Capture splits
 the text at the caret and moves it into a child fence. Inside the fence,
