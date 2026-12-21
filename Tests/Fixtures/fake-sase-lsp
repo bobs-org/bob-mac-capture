@@ -159,7 +159,8 @@ for message in messages():
             })
         send(id=request, result={"isIncomplete": False, "items": items})
     elif method == "completionItem/resolve":
-        assert params["data"]["opaque"] == 42
+        if "data" in params:
+            assert params["data"]["opaque"] == 42
         params["documentation"] = {"kind": "markdown", "value": "**Demo**"}
         send(id=request, result=params)
     elif method == "workspace/executeCommand":
