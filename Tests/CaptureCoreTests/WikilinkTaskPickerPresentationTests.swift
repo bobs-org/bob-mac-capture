@@ -283,7 +283,9 @@ final class WikilinkTaskPickerPresentationTests: XCTestCase {
 
     /// Bob's real `--closed-tasks` answer for `Follow up ((`, written by
     /// `Scripts/generate-wikilink-task-parse-fixtures.sh`.
-    private func closedIndex() throws -> WikilinkTaskPickerIndex {
+    private func closedIndex(
+        otherScopeCandidates: [CaptureCompletionCandidate]? = nil
+    ) throws -> WikilinkTaskPickerIndex {
         let url = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -295,7 +297,8 @@ final class WikilinkTaskPickerPresentationTests: XCTestCase {
         XCTAssertNil(response.omittedClosedTasks)
         return WikilinkTaskPickerIndex(
             candidates: response.candidates,
-            includesClosedTasks: true
+            includesClosedTasks: true,
+            otherScopeCandidates: otherScopeCandidates
         )
     }
 
@@ -316,7 +319,7 @@ final class WikilinkTaskPickerPresentationTests: XCTestCase {
         XCTAssertEqual(Self.source.scopeCaption(includesClosedTasks: false), "Link to Task")
         XCTAssertEqual(
             Self.source.scopeCaption(includesClosedTasks: true),
-            "Link to Task · Completed"
+            "Link to Task · Closed"
         )
         XCTAssertEqual(
             Self.source.keyHintItems().map(\.keys),
@@ -324,7 +327,7 @@ final class WikilinkTaskPickerPresentationTests: XCTestCase {
         )
         XCTAssertEqual(
             Self.source.keyHintItems().first { $0.keys == "⌘X" }?.action,
-            "Show Completed"
+            "Show Closed"
         )
         XCTAssertEqual(
             Self.source.keyHintItems(includesClosedTasks: true).first { $0.keys == "⌘X" }?.action,
@@ -340,7 +343,7 @@ final class WikilinkTaskPickerPresentationTests: XCTestCase {
         )
         XCTAssertTrue(
             Self.source.keyHintsAccessibilityLabel()
-                .contains("Command X to show completed tasks")
+                .contains("Command X to show closed tasks")
         )
         XCTAssertTrue(
             Self.source.keyHintsAccessibilityLabel(includesClosedTasks: true)
@@ -350,10 +353,15 @@ final class WikilinkTaskPickerPresentationTests: XCTestCase {
 
     func testCompletedScopeEmptyStatesNameCompletedTasks() throws {
         let empty = WikilinkTaskPickerIndex(candidates: [], includesClosedTasks: true)
-        XCTAssertEqual(empty.presentation(filter: "").emptyState, .noCompletedTasks)
+        XCTAssertEqual(empty.presentation(filter: "").emptyState, .noClosedTasks)
         XCTAssertEqual(
             try closedIndex().presentation(filter: "zzz").emptyState,
-            .noMatches(query: "zzz", noun: "completed tasks")
+            .noClosedTasksMatch(query: "zzz")
+        )
+        XCTAssertEqual(
+            try closedIndex(otherScopeCandidates: decodeCandidates())
+                .presentation(filter: "zzz").emptyState,
+            .noClosedTasksMatch(query: "zzz")
         )
         let open = WikilinkTaskPickerIndex(candidates: try decodeCandidates())
         XCTAssertEqual(
@@ -368,7 +376,8 @@ final class WikilinkTaskPickerPresentationTests: XCTestCase {
 
     func testCompletedRowsShowTheirCloseDateInBobOrder() throws {
         let presentation = try closedIndex().presentation(filter: "")
-        XCTAssertEqual(presentation.sections.map(\.title), ["Completed history"])
+        XCTAssertEqual(presentation.sections.map(\.title), [""])
+        XCTAssertEqual(presentation.sections.first?.kind, .matches)
         let rows = presentation.sections.flatMap(\.rows)
         XCTAssertEqual(
             rows.map(\.displayText),
@@ -387,14 +396,14 @@ final class WikilinkTaskPickerPresentationTests: XCTestCase {
             [
                 "Done Oct 31, 2020",
                 "Cancelled Oct 29, 2020",
-                "Done Oct 20, 2020",
-                "Done Oct 19, 2020",
+                "Archived",
+                "Archived",
                 "Done Oct 18, 2020",
                 "Done",
                 "Cancelled",
             ]
         )
-        XCTAssertTrue(rows[0].accessibilityLabel.contains("Closed Oct 31, 2020."))
+        XCTAssertTrue(rows[0].accessibilityLabel.contains("Done Oct 31, 2020"))
         XCTAssertFalse(rows[5].accessibilityLabel.contains("Closed"))
         XCTAssertEqual(rows[0].insertion, "[[sase_cleanup#^footprint-leak]]")
         XCTAssertEqual(rows[3].badgeText, "archived tasks can't get an id")

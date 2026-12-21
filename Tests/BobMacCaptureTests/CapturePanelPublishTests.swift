@@ -276,15 +276,40 @@ final class CapturePanelPublishTests: XCTestCase {
         let requests: [CapturePickerIndexRequest] = [
             .activeTask(candidates),
             .taskLink(candidates),
-            .taskGoto(candidates, includesClosedTasks: false),
+            .taskGoto(
+                candidates,
+                includesClosedTasks: false,
+                omittedClosedTasks: nil,
+                otherScopeCandidates: nil
+            ),
             .noteGoto(candidates, noteGoto: noteGoto, recentNotePaths: []),
             .dependency(candidates),
             .blockedTask(candidates),
-            .linksTo(candidates),
-            .linkedFrom(candidates),
+            .linksTo(
+                candidates,
+                includesClosedTasks: false,
+                omittedClosedTasks: nil,
+                otherScopeCandidates: nil
+            ),
+            .linkedFrom(
+                candidates,
+                includesClosedTasks: false,
+                omittedClosedTasks: nil,
+                otherScopeCandidates: nil
+            ),
             .taskComplete(candidates),
-            .wikilinkTask(candidates, includesClosedTasks: false),
-            .wikilinkTask(candidates, includesClosedTasks: true),
+            .wikilinkTask(
+                candidates,
+                includesClosedTasks: false,
+                omittedClosedTasks: nil,
+                otherScopeCandidates: nil
+            ),
+            .wikilinkTask(
+                candidates,
+                includesClosedTasks: true,
+                omittedClosedTasks: nil,
+                otherScopeCandidates: nil
+            ),
             .blockID(
                 field: nil,
                 candidates: candidates,

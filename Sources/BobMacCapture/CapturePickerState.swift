@@ -201,7 +201,12 @@ enum CapturePickerIndex: Sendable {
 enum CapturePickerIndexRequest: Sendable {
     case activeTask([CaptureCompletionCandidate])
     case taskLink([CaptureCompletionCandidate])
-    case taskGoto([CaptureCompletionCandidate], includesClosedTasks: Bool)
+    case taskGoto(
+        [CaptureCompletionCandidate],
+        includesClosedTasks: Bool,
+        omittedClosedTasks: Int?,
+        otherScopeCandidates: [CaptureCompletionCandidate]?
+    )
     case noteGoto(
         [CaptureCompletionCandidate],
         noteGoto: CaptureCompletionNoteGoto,
@@ -209,10 +214,25 @@ enum CapturePickerIndexRequest: Sendable {
     )
     case dependency([CaptureCompletionCandidate])
     case blockedTask([CaptureCompletionCandidate])
-    case linksTo([CaptureCompletionCandidate])
-    case linkedFrom([CaptureCompletionCandidate])
+    case linksTo(
+        [CaptureCompletionCandidate],
+        includesClosedTasks: Bool,
+        omittedClosedTasks: Int?,
+        otherScopeCandidates: [CaptureCompletionCandidate]?
+    )
+    case linkedFrom(
+        [CaptureCompletionCandidate],
+        includesClosedTasks: Bool,
+        omittedClosedTasks: Int?,
+        otherScopeCandidates: [CaptureCompletionCandidate]?
+    )
     case taskComplete([CaptureCompletionCandidate])
-    case wikilinkTask([CaptureCompletionCandidate], includesClosedTasks: Bool)
+    case wikilinkTask(
+        [CaptureCompletionCandidate],
+        includesClosedTasks: Bool,
+        omittedClosedTasks: Int?,
+        otherScopeCandidates: [CaptureCompletionCandidate]?
+    )
     case blockID(
         field: CaptureBlockIDField?,
         candidates: [CaptureCompletionCandidate],
@@ -229,12 +249,17 @@ enum CapturePickerIndexRequest: Sendable {
             return .activeTask(ActiveTaskPickerIndex(candidates: candidates))
         case .taskLink(let candidates):
             return .taskLink(TaskLinkPickerIndex(candidates: candidates))
-        case .taskGoto(let candidates, let includesClosedTasks):
+        case .taskGoto(
+            let candidates, let includesClosedTasks, let omittedClosedTasks,
+            let otherScopeCandidates
+        ):
             return .taskGoto(
                 TaskLinkPickerIndex(
                     candidates: candidates,
                     mode: .taskGoto,
-                    includesClosedTasks: includesClosedTasks
+                    includesClosedTasks: includesClosedTasks,
+                    omittedClosedTasks: omittedClosedTasks,
+                    otherScopeCandidates: otherScopeCandidates
                 )
             )
         case .noteGoto(let candidates, let noteGoto, let recentNotePaths):
@@ -251,21 +276,44 @@ enum CapturePickerIndexRequest: Sendable {
             return .blockedTask(
                 DependencyPickerIndex(candidates: candidates, direction: .blocks)
             )
-        case .linksTo(let candidates):
+        case .linksTo(
+            let candidates, let includesClosedTasks, let omittedClosedTasks,
+            let otherScopeCandidates
+        ):
             return .linksTo(
-                DependencyPickerIndex(candidates: candidates, direction: .linksTo)
+                DependencyPickerIndex(
+                    candidates: candidates,
+                    direction: .linksTo,
+                    includesClosedTasks: includesClosedTasks,
+                    omittedClosedTasks: omittedClosedTasks,
+                    otherScopeCandidates: otherScopeCandidates
+                )
             )
-        case .linkedFrom(let candidates):
+        case .linkedFrom(
+            let candidates, let includesClosedTasks, let omittedClosedTasks,
+            let otherScopeCandidates
+        ):
             return .linkedFrom(
-                DependencyPickerIndex(candidates: candidates, direction: .linkedFrom)
+                DependencyPickerIndex(
+                    candidates: candidates,
+                    direction: .linkedFrom,
+                    includesClosedTasks: includesClosedTasks,
+                    omittedClosedTasks: omittedClosedTasks,
+                    otherScopeCandidates: otherScopeCandidates
+                )
             )
         case .taskComplete(let candidates):
             return .taskComplete(TaskCompletePickerIndex(candidates: candidates))
-        case .wikilinkTask(let candidates, let includesClosedTasks):
+        case .wikilinkTask(
+            let candidates, let includesClosedTasks, let omittedClosedTasks,
+            let otherScopeCandidates
+        ):
             return .wikilinkTask(
                 WikilinkTaskPickerIndex(
                     candidates: candidates,
-                    includesClosedTasks: includesClosedTasks
+                    includesClosedTasks: includesClosedTasks,
+                    omittedClosedTasks: omittedClosedTasks,
+                    otherScopeCandidates: otherScopeCandidates
                 )
             )
         case .blockID(let field, let candidates, let route, let scope, let markerLine):

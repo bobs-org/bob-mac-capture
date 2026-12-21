@@ -337,7 +337,7 @@ final class NoteGotoPickerPresentationTests: XCTestCase {
         XCTAssertEqual(CapturePickerSource.taskGoto.scopeCaption, "Go To · Tasks")
         XCTAssertEqual(
             CapturePickerSource.taskGoto.scopeCaption(includesClosedTasks: true),
-            "Go To · Completed"
+            "Go To · Closed"
         )
         XCTAssertEqual(CapturePickerSource.taskGoto.cardAccessibilityLabel, "Go To Tasks picker")
         XCTAssertEqual(CapturePickerSource.noteGoto.triggerByte, 47)

@@ -403,6 +403,23 @@ final class DependencyPickerPresentationTests: XCTestCase {
         XCTAssertTrue(presentation.emptyState?.offersClosedScopeToggle ?? false)
     }
 
+    func testClosedRelationMissOffersShowOpenWhenOpenCacheAlsoMisses() throws {
+        let candidates = try workedExampleCandidates()
+        let index = DependencyPickerIndex(
+            candidates: candidates,
+            direction: .linksTo,
+            includesClosedTasks: true,
+            otherScopeCandidates: candidates
+        )
+        let presentation = index.presentation(filter: "zzz-no-such-task")
+        XCTAssertEqual(
+            presentation.emptyState?.title,
+            "No closed tasks match “zzz-no-such-task”"
+        )
+        XCTAssertEqual(presentation.emptyState?.message, "⌘X Show Open")
+        XCTAssertTrue(presentation.emptyState?.offersClosedScopeToggle ?? false)
+    }
+
     func testLinkedFromClosedMissNamesReadonlyArchive() throws {
         let candidates = try workedExampleCandidates()
         let index = DependencyPickerIndex(
@@ -426,7 +443,7 @@ final class DependencyPickerPresentationTests: XCTestCase {
         )
         XCTAssertEqual(
             index.presentation(filter: "").emptyState?.title,
-            "No completed tasks"
+            "No closed tasks"
         )
     }
 
@@ -468,9 +485,10 @@ final class DependencyPickerPresentationTests: XCTestCase {
         )
         let presentation = index.presentation(filter: "")
         let row = try XCTUnwrap(presentation.row(id: "sase.md|2:ffff6666"))
+        XCTAssertNil(row.scheduledText)
         XCTAssertTrue(
-            ["Closed Dec 14", "Closed Dec 14, 2026"].contains(row.scheduledText),
-            "unexpected scheduledText: \(String(describing: row.scheduledText))"
+            ["Done Dec 14", "Done Dec 14, 2026"].contains(row.chipText),
+            "unexpected chipText: \(String(describing: row.chipText))"
         )
     }
 

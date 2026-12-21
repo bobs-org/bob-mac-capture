@@ -3,7 +3,7 @@ title: "Mac Capture pickers"
 description: "Every Bob Mac Capture picker and the shared card lifecycle: browse, insert, and capture from the keyboard."
 ---
 
-Pickers browse what `bob` returns and insert exactly its replacement range. One large elevated card serves every context: a filter bar with a scope token, the task count, a scrollable list with pinned headers, a detail strip with the insert outcome, and key-hint chips. Empty states explain what a task needs to appear. Filtering is local (spaces are AND terms); the snapshot, ordering, replacements, and intents are all `bob`'s.
+Pickers browse what `bob` returns and insert exactly its replacement range. One large elevated card serves every context: a filter bar with a scope token, the task count, a scrollable list with pinned headers, a detail strip with the insert outcome, and key-hint chips. Empty states explain what a task needs to appear. Filtering is local (spaces are AND terms); the snapshot, ordering, replacements, and intents are all `bob`'s. `/`, `((`, `~`, and `~~` share Closed ⇄ Open chrome (amber archivebox, Command-X); `&` and `*` stay open-only; `//` keeps Archive ⇄ Notes.
 
 - [Task pickers](task-pickers.md): Task Link (`:`), Go To Tasks (`/`), Parent Task (`@file+` and vault `+`), Active Task (`^`), Move (`- ^` / `- :` in a project-note item), and Block ID (`@route:` / `@route^`), plus Name Pomodoro and named-start lists.
 - [Go To Notes](go-to-notes.md): browse and open Bob's read-only note catalog with `//`.

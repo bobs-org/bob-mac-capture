@@ -1,13 +1,67 @@
 import Foundation
 
-/// Open/completed scope and candidate provenance for one `/` or `((` picker
-/// session.
+/// Open/closed scope and candidate provenance for one `/`, `((`, `~`, or
+/// `~~` picker session.
 ///
 /// The requested scope can move ahead of the displayed rows while Bob is
 /// fetching. `appliedIncludesClosedTasks` always describes `candidates`; a
 /// failed request returns the desired scope to that applied snapshot. `true`
 /// requests and describes Bob's closed-only list.
+///
+/// `cachedOpenSnapshot` / `cachedClosedSnapshot` are keyed by draft,
+/// replacement range, source, direction, and bob identity. A return toggle
+/// that hits the cache swaps rows with no subprocess. Any key change
+/// invalidates both slots.
 public struct CaptureClosedTaskScopeState: Equatable {
+    public enum SourceKind: String, Equatable, Sendable {
+        case taskGoto
+        case wikilinkTask
+        case linksTo
+        case linkedFrom
+    }
+
+    public struct SessionKey: Equatable, Sendable {
+        public let draftSnapshot: String
+        public let replacementStart: Int
+        public let replacementEnd: Int
+        public let sourceKind: SourceKind
+        public let bobIdentity: String
+
+        public init(
+            draftSnapshot: String,
+            replacementRange: CaptureRange,
+            sourceKind: SourceKind,
+            bobIdentity: String
+        ) {
+            self.draftSnapshot = draftSnapshot
+            self.replacementStart = replacementRange.start
+            self.replacementEnd = replacementRange.end
+            self.sourceKind = sourceKind
+            self.bobIdentity = bobIdentity
+        }
+    }
+
+    public struct CachedSnapshot: Equatable, Sendable {
+        public let candidates: [CaptureCompletionCandidate]
+        public let omittedClosedTasks: Int?
+        public let warnings: [String]
+
+        public init(
+            candidates: [CaptureCompletionCandidate],
+            omittedClosedTasks: Int? = nil,
+            warnings: [String] = []
+        ) {
+            self.candidates = candidates
+            self.omittedClosedTasks = omittedClosedTasks
+            self.warnings = warnings
+        }
+    }
+
+    public enum ToggleOutcome: Equatable, Sendable {
+        case cached(CachedSnapshot)
+        case fetch(Request)
+    }
+
     public struct Snapshot: Equatable {
         public let candidates: [CaptureCompletionCandidate]
         public let appliedIncludesClosedTasks: Bool
@@ -36,6 +90,9 @@ public struct CaptureClosedTaskScopeState: Equatable {
     public private(set) var appliedIncludesClosedTasks = false
     public private(set) var desiredIncludesClosedTasks = false
     public private(set) var pendingRequest: Request?
+    public private(set) var cacheKey: SessionKey?
+    public private(set) var cachedOpenSnapshot: CachedSnapshot?
+    public private(set) var cachedClosedSnapshot: CachedSnapshot?
 
     public var hasPendingRequest: Bool { pendingRequest != nil }
 
@@ -53,6 +110,9 @@ public struct CaptureClosedTaskScopeState: Equatable {
         self.appliedIncludesClosedTasks = appliedIncludesClosedTasks
         self.desiredIncludesClosedTasks = desiredIncludesClosedTasks ?? appliedIncludesClosedTasks
         pendingRequest = nil
+        cacheKey = nil
+        cachedOpenSnapshot = nil
+        cachedClosedSnapshot = nil
     }
 
     public mutating func beginSession(from snapshot: Snapshot) {
@@ -60,6 +120,41 @@ public struct CaptureClosedTaskScopeState: Equatable {
             candidates: snapshot.candidates,
             appliedIncludesClosedTasks: snapshot.appliedIncludesClosedTasks,
             desiredIncludesClosedTasks: snapshot.desiredIncludesClosedTasks
+        )
+    }
+
+    /// Keeps the in-flight generation and both cache slots when `key`
+    /// matches the live session; otherwise starts a new session.
+    public mutating func retainOrBeginSession(
+        key: SessionKey,
+        candidates: [CaptureCompletionCandidate],
+        appliedIncludesClosedTasks: Bool,
+        desiredIncludesClosedTasks: Bool? = nil,
+        omittedClosedTasks: Int? = nil,
+        warnings: [String] = []
+    ) {
+        if cacheKey != key || sessionID == nil {
+            beginSession(
+                candidates: candidates,
+                appliedIncludesClosedTasks: appliedIncludesClosedTasks,
+                desiredIncludesClosedTasks: desiredIncludesClosedTasks
+            )
+            cacheKey = key
+            rememberCurrentSnapshot(
+                omittedClosedTasks: omittedClosedTasks,
+                warnings: warnings
+            )
+            return
+        }
+        guard pendingRequest == nil else {
+            return
+        }
+        self.candidates = candidates
+        self.appliedIncludesClosedTasks = appliedIncludesClosedTasks
+        self.desiredIncludesClosedTasks = desiredIncludesClosedTasks ?? appliedIncludesClosedTasks
+        rememberCurrentSnapshot(
+            omittedClosedTasks: omittedClosedTasks,
+            warnings: warnings
         )
     }
 
@@ -71,6 +166,7 @@ public struct CaptureClosedTaskScopeState: Equatable {
         }
         generation &+= 1
         desiredIncludesClosedTasks = includesClosedTasks
+        pendingRequest = nil
         let request = Request(
             sessionID: sessionID,
             generation: generation,
@@ -83,7 +179,37 @@ public struct CaptureClosedTaskScopeState: Equatable {
     /// Flips the latest requested choice, including while an earlier fetch is pending.
     @discardableResult
     public mutating func toggle() -> Request? {
-        request(includesClosedTasks: !desiredIncludesClosedTasks)
+        switch toggleScope() {
+        case .fetch(let request):
+            return request
+        case .cached, .none:
+            return nil
+        }
+    }
+
+    /// Flips scope: a cache hit applies rows immediately and supersedes any
+    /// in-flight fetch; a miss starts one latest-wins request.
+    public mutating func toggleScope() -> ToggleOutcome? {
+        let target = !desiredIncludesClosedTasks
+        if let cached = cachedSnapshot(includesClosedTasks: target) {
+            guard sessionID != nil else {
+                return nil
+            }
+            generation &+= 1
+            pendingRequest = nil
+            desiredIncludesClosedTasks = target
+            appliedIncludesClosedTasks = target
+            candidates = cached.candidates
+            return .cached(cached)
+        }
+        guard let request = request(includesClosedTasks: target) else {
+            return nil
+        }
+        return .fetch(request)
+    }
+
+    public func cachedSnapshot(includesClosedTasks: Bool) -> CachedSnapshot? {
+        includesClosedTasks ? cachedClosedSnapshot : cachedOpenSnapshot
     }
 
     /// Invalidates in-flight responses while preserving the chip's desired scope
@@ -103,7 +229,9 @@ public struct CaptureClosedTaskScopeState: Equatable {
     @discardableResult
     public mutating func apply(
         candidates: [CaptureCompletionCandidate],
-        for request: Request
+        for request: Request,
+        omittedClosedTasks: Int? = nil,
+        warnings: [String] = []
     ) -> Bool {
         guard isCurrent(request) else {
             return false
@@ -112,6 +240,10 @@ public struct CaptureClosedTaskScopeState: Equatable {
         appliedIncludesClosedTasks = request.includesClosedTasks
         desiredIncludesClosedTasks = request.includesClosedTasks
         pendingRequest = nil
+        rememberCurrentSnapshot(
+            omittedClosedTasks: omittedClosedTasks,
+            warnings: warnings
+        )
         return true
     }
 
@@ -132,5 +264,21 @@ public struct CaptureClosedTaskScopeState: Equatable {
             appliedIncludesClosedTasks: appliedIncludesClosedTasks,
             desiredIncludesClosedTasks: desiredIncludesClosedTasks
         )
+    }
+
+    private mutating func rememberCurrentSnapshot(
+        omittedClosedTasks: Int?,
+        warnings: [String]
+    ) {
+        let cached = CachedSnapshot(
+            candidates: candidates,
+            omittedClosedTasks: appliedIncludesClosedTasks ? nil : omittedClosedTasks,
+            warnings: warnings
+        )
+        if appliedIncludesClosedTasks {
+            cachedClosedSnapshot = cached
+        } else {
+            cachedOpenSnapshot = cached
+        }
     }
 }

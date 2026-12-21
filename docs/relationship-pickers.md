@@ -129,9 +129,10 @@ Bob omits closed rows, and `No closed tasks match “q” · ⌘X Show Open`), a
 the ⌘X half toggles without leaving the filter field. Linked From Closed
 offers editable closed tasks in living notes only
 (`No editable closed tasks match “q” · archived tasks are read-only`),
-matching `bob`'s `~~ -C` pool; closed rows wear their close date
-(`Closed Dec 14`). An older `bob` without `-C` support keeps the open rows
-with an update hint.
+matching `bob`'s `~~ -C` pool; closed rows wear `Done Dec 14` /
+`Cancelled Nov 30` capsules, or quiet `Archived` on `done/` rows. An older
+`bob` without `-C` support keeps the open rows with **Update bob to show
+closed tasks**.
 Typing `=` after a space or tab aliases `~` only where Bob opens Links To.
 While that alias-opened picker still has an empty filter, Space restores `= `
 and Escape restores `=`; other keys enter the filter normally. Undo after a

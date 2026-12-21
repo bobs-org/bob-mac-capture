@@ -165,6 +165,22 @@ public enum CapturePickerSource: Equatable, Sendable {
         self == .taskGoto || isWikilinkTask || isRelation
     }
 
+    /// Session-cache source for the four closed-scope pickers.
+    public var closedTaskScopeKind: CaptureClosedTaskScopeState.SourceKind? {
+        switch self {
+        case .taskGoto:
+            return .taskGoto
+        case .wikilinkTask:
+            return .wikilinkTask
+        case .linksTo:
+            return .linksTo
+        case .linkedFrom:
+            return .linkedFrom
+        default:
+            return nil
+        }
+    }
+
     /// Server-authored wikilink-task context when this source is `.wikilinkTask`.
     public var wikilinkTaskContext: WikilinkTaskPickerContext? {
         if case .wikilinkTask(let context) = self {
@@ -349,10 +365,16 @@ public enum CapturePickerSource: Equatable, Sendable {
         includesArchivedNotes: Bool = false
     ) -> String {
         if self == .taskGoto, includesClosedTasks {
-            return "Go To · Completed"
+            return "Go To · Closed"
         }
         if isWikilinkTask, includesClosedTasks {
-            return "Link to Task · Completed"
+            return "Link to Task · Closed"
+        }
+        if self == .linksTo, includesClosedTasks {
+            return "Links To · Closed"
+        }
+        if self == .linkedFrom, includesClosedTasks {
+            return "Linked From · Closed"
         }
         if self == .noteGoto, includesArchivedNotes {
             return "Go To · Archive"
@@ -761,7 +783,7 @@ public enum CapturePickerSource: Equatable, Sendable {
                 ("⌘↩", "Open"),
                 ("esc", "Clear / Cancel"),
             ]
-            let toggleHint = ("⌘X", includesClosedTasks ? "Show Open" : "Show Completed")
+            let toggleHint = ("⌘X", includesClosedTasks ? "Show Open" : "Show Closed")
             items.insert(toggleHint, at: items.count - 1)
             return items
         case .noteGoto:
@@ -817,7 +839,7 @@ public enum CapturePickerSource: Equatable, Sendable {
                 ("↑↓", "Move"),
                 ("↩", "Insert link"),
                 ("⌘↩", "Insert & Capture"),
-                ("⌘X", includesClosedTasks ? "Show Open" : "Show Completed"),
+                ("⌘X", includesClosedTasks ? "Show Open" : "Show Closed"),
                 ("esc", "Clear / Cancel"),
             ]
         case .blockID(let context):
@@ -881,7 +903,7 @@ public enum CapturePickerSource: Equatable, Sendable {
             let toggle =
                 includesClosedTasks
                 ? "Command X to show open tasks"
-                : "Command X to show completed tasks"
+                : "Command X to show closed tasks"
             return
                 "Picker keys: up and down to move, Return or Command Return to open the task in Obsidian, \(toggle), Escape to clear or cancel."
         case .noteGoto:
@@ -908,7 +930,7 @@ public enum CapturePickerSource: Equatable, Sendable {
             let toggle =
                 includesClosedTasks
                 ? "Command X to show open tasks"
-                : "Command X to show completed tasks"
+                : "Command X to show closed tasks"
             return
                 "Picker keys: up and down to move, Return to insert the link, Command Return to insert and capture, \(toggle), Control Return to insert, capture, and open, Escape to clear or cancel."
         case .blockID(let context):
@@ -1576,12 +1598,15 @@ public struct CapturePickerEmptyState: Equatable, Sendable {
         )
     }
 
-    public static var noCompletedTasks: Self {
+    public static var noClosedTasks: Self {
         Self(
-            title: "No completed tasks",
-            message: "No completed tasks in your capture notes."
+            title: "No closed tasks",
+            message: "No closed tasks in your capture notes."
         )
     }
+
+    /// Alias for closed-scope empty pools; row badges still say Done or Cancelled.
+    public static var noCompletedTasks: Self { noClosedTasks }
 
     /// Quiet placeholder while the `/` ⇄ `//` scope swap is still fetching:
     /// the card stays mounted and never shows a spinner.
@@ -1632,20 +1657,75 @@ public struct CapturePickerEmptyState: Equatable, Sendable {
 
     /// Zero-match miss on the open scope of a closed-scope picker. Names
     /// the closed scope without spawning a subprocess; the ⌘X half toggles.
-    public static func noOpenTasksMatch(query: String) -> Self {
+    /// `otherScopeMatchCount` is the cached closed list's local-filter hit
+    /// count and is omitted until that snapshot exists.
+    public static func noOpenTasksMatch(
+        query: String,
+        otherScopeMatchCount: Int? = nil
+    ) -> Self {
         Self(
             title: "No open tasks match “\(query)”",
-            message: "⌘X Show Closed"
+            message: closedScopeToggleMessage(showClosed: true, matchCount: otherScopeMatchCount)
         )
     }
 
     /// Zero-match miss on the closed scope of a closed-scope picker. The
     /// ⌘X half toggles back to the open scope.
-    public static func noClosedTasksMatch(query: String) -> Self {
+    public static func noClosedTasksMatch(
+        query: String,
+        otherScopeMatchCount: Int? = nil
+    ) -> Self {
         Self(
             title: "No closed tasks match “\(query)”",
-            message: "⌘X Show Open"
+            message: closedScopeToggleMessage(showClosed: false, matchCount: otherScopeMatchCount)
         )
+    }
+
+    /// Filter miss for `/`, `((`, `~`, and `~~`. Exact other-scope counts
+    /// appear only from a cached snapshot; an open miss offers ⌘X only
+    /// while Bob omitted closed rows or that cache has matches. A closed
+    /// miss always names Closed and offers Show Open — a zero open-cache
+    /// count omits the number instead of collapsing to "No matches".
+    public static func closedScopeFilterMiss(
+        query: String,
+        includesClosedTasks: Bool,
+        omittedClosedTasks: Int?,
+        otherScopeMatchCount: Int?,
+        linkedFromClosed: Bool = false,
+        openNoun: String = "tasks"
+    ) -> Self {
+        if includesClosedTasks {
+            if linkedFromClosed {
+                return .noEditableClosedTasksMatch(query: query)
+            }
+            let counted = otherScopeMatchCount.flatMap { $0 > 0 ? $0 : nil }
+            return .noClosedTasksMatch(
+                query: query,
+                otherScopeMatchCount: counted
+            )
+        }
+        if let count = otherScopeMatchCount {
+            if count == 0 {
+                return .noMatches(query: query, noun: openNoun)
+            }
+            return .noOpenTasksMatch(query: query, otherScopeMatchCount: count)
+        }
+        if (omittedClosedTasks ?? 0) > 0 {
+            return .noOpenTasksMatch(query: query)
+        }
+        return .noMatches(query: query, noun: openNoun)
+    }
+
+    private static func closedScopeToggleMessage(
+        showClosed: Bool,
+        matchCount: Int?
+    ) -> String {
+        let action = showClosed ? "Show Closed" : "Show Open"
+        guard let matchCount else {
+            return "⌘X \(action)"
+        }
+        let noun = matchCount == 1 ? "match" : "matches"
+        return "⌘X \(action) · \(matchCount) \(noun)"
     }
 
     /// Zero-match miss on Linked From Closed. Archived tasks are
@@ -1662,7 +1742,49 @@ public struct CapturePickerEmptyState: Equatable, Sendable {
     /// card renders the ⌘X half as a focus-safe toggle that never leaves
     /// the filter field.
     public var offersClosedScopeToggle: Bool {
-        message == "⌘X Show Closed" || message == "⌘X Show Open"
+        message.hasPrefix("⌘X Show Closed") || message.hasPrefix("⌘X Show Open")
+    }
+}
+
+/// Done / Cancelled / Archived / Hidden capsules shared by `/`, `((`, `~`,
+/// and `~~`. Close dates use the same `Oct 3` / `Oct 3, 2025` rendering as
+/// scheduled dates. `done/` and archive paths wear quiet `Archived`.
+public enum CaptureClosedTaskBadge: Sendable {
+    public static func chipText(
+        hidden: Bool,
+        archived: Bool,
+        groupIsCompleted: Bool,
+        status: CapturePickerTaskStatus,
+        closed: String?
+    ) -> String? {
+        if hidden {
+            return "Hidden"
+        }
+        if archived {
+            return "Archived"
+        }
+        guard groupIsCompleted else {
+            return nil
+        }
+        let word = status == .canceled ? "Cancelled" : "Done"
+        if let closed, !closed.isEmpty {
+            return "\(word) \(TaskLinkPickerIndex.formattedScheduledDate(closed))"
+        }
+        return word
+    }
+
+    public static func isArchived(notePath: String?) -> Bool {
+        let path = notePath ?? ""
+        return path.hasPrefix("done/") || path.contains("/archive")
+    }
+
+    public static func isQuiet(_ chip: String) -> Bool {
+        chip == "Hidden"
+            || chip == "Archived"
+            || chip == "Done"
+            || chip == "Cancelled"
+            || chip.hasPrefix("Done ")
+            || chip.hasPrefix("Cancelled ")
     }
 }
 

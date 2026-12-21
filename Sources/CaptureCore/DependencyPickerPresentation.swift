@@ -82,16 +82,20 @@ public struct DependencyPickerIndex: Sendable {
     public let direction: DependencyPickerDirection
     public let includesClosedTasks: Bool
     public let omittedClosedTasks: Int?
+    /// Cached candidates from the other scope, used only for exact miss counts.
+    private let otherScopeCandidates: [CaptureCompletionCandidate]?
 
     public init(
         candidates: [CaptureCompletionCandidate],
         direction: DependencyPickerDirection = .prerequisite,
         includesClosedTasks: Bool = false,
-        omittedClosedTasks: Int? = nil
+        omittedClosedTasks: Int? = nil,
+        otherScopeCandidates: [CaptureCompletionCandidate]? = nil
     ) {
         self.direction = direction
         self.includesClosedTasks = includesClosedTasks
         self.omittedClosedTasks = omittedClosedTasks
+        self.otherScopeCandidates = otherScopeCandidates
         var seen: Set<String> = []
         var entries: [DependencyPickerIndexEntry] = []
         for candidate in candidates {
@@ -175,10 +179,10 @@ public struct DependencyPickerIndex: Sendable {
     }
 
     /// Empty-pool state for this snapshot's scope. Closed relation pools
-    /// share the completed-tasks state with `/` and `((`.
+    /// share the closed-tasks state with `/` and `((`.
     private var groupedEmptyState: CapturePickerEmptyState {
         if direction.isRelation, includesClosedTasks {
-            return .noCompletedTasks
+            return .noClosedTasks
         }
         return .noOpenTasks
     }
@@ -191,21 +195,39 @@ public struct DependencyPickerIndex: Sendable {
         guard direction.isRelation else {
             return .noMatches(query: filter, noun: "tasks")
         }
-        if includesClosedTasks {
-            if direction == .linkedFrom {
-                return .noEditableClosedTasksMatch(query: filter)
-            }
-            return .noClosedTasksMatch(query: filter)
+        return .closedScopeFilterMiss(
+            query: filter,
+            includesClosedTasks: includesClosedTasks,
+            omittedClosedTasks: omittedClosedTasks,
+            otherScopeMatchCount: otherScopeMatchCount(filter: filter),
+            linkedFromClosed: direction == .linkedFrom && includesClosedTasks
+        )
+    }
+
+    private func otherScopeMatchCount(filter: String) -> Int? {
+        guard let otherScopeCandidates else {
+            return nil
         }
-        if (omittedClosedTasks ?? 0) > 0 {
-            return .noOpenTasksMatch(query: filter)
-        }
-        return .noMatches(query: filter, noun: "tasks")
+        return DependencyPickerIndex(
+            candidates: otherScopeCandidates,
+            direction: direction,
+            includesClosedTasks: !includesClosedTasks
+        ).presentation(filter: filter).matchCount
     }
 
     // MARK: - Grouped view
 
     private func groupedRows() -> [CapturePickerSection] {
+        if direction.isRelation, includesClosedTasks {
+            return [
+                CapturePickerSection(
+                    id: "dependency-closed",
+                    kind: .matches,
+                    title: "",
+                    rows: Self.hiddenLast(entries.map { groupedRow(for: $0) }, entries: entries)
+                )
+            ]
+        }
         var thisNote: [CapturePickerRow] = []
         var inProgress: [CapturePickerRow] = []
         var next: [CapturePickerRow] = []
@@ -328,11 +350,19 @@ public struct DependencyPickerIndex: Sendable {
     // MARK: - Rows
 
     private func groupedRow(for entry: DependencyPickerIndexEntry) -> CapturePickerRow {
-        baseRow(for: entry, depth: 0, chipText: nil)
+        baseRow(
+            for: entry,
+            depth: 0,
+            chipText: includesClosedTasks ? chipText(for: entry) : nil
+        )
     }
 
     private func groupedNoteRow(for entry: DependencyPickerIndexEntry) -> CapturePickerRow {
-        baseRow(for: entry, depth: entry.candidate.depth ?? 0, chipText: nil)
+        baseRow(
+            for: entry,
+            depth: entry.candidate.depth ?? 0,
+            chipText: includesClosedTasks ? chipText(for: entry) : nil
+        )
     }
 
     private func filteredRow(
@@ -416,7 +446,7 @@ public struct DependencyPickerIndex: Sendable {
             depth: depth,
             insertion: insertion,
             pendingBlockID: pending,
-            scheduledText: closedBadgeText(for: candidate),
+            scheduledText: nil,
             pullsForward: false,
             detail: CapturePickerRowDetail(
                 statusText: entry.status.displayName,
@@ -479,11 +509,17 @@ public struct DependencyPickerIndex: Sendable {
         if direction.isRelation, entry.candidate.alsoPrerequisite {
             return "Prerequisite · ~ needs a label"
         }
-        if entry.candidate.hidden {
+        if !direction.isRelation, entry.candidate.hidden {
             return "Hidden"
         }
-        if direction.isRelation, isArchivedLocator(entry) {
-            return "Archived"
+        if direction.isRelation {
+            return CaptureClosedTaskBadge.chipText(
+                hidden: entry.candidate.hidden,
+                archived: isArchivedLocator(entry),
+                groupIsCompleted: entry.group == .completed,
+                status: entry.status,
+                closed: entry.candidate.closed
+            )
         }
         switch entry.group {
         case .completed:
@@ -491,16 +527,6 @@ public struct DependencyPickerIndex: Sendable {
         default:
             return nil
         }
-    }
-
-    /// Close-date line for a closed-scope relation row, rendered through
-    /// the same `scheduledText` path `/` and `((` use. Open rows and rows
-    /// without a close date stay nil.
-    private func closedBadgeText(for candidate: CaptureCompletionCandidate) -> String? {
-        guard let closed = candidate.closed, !closed.isEmpty else {
-            return nil
-        }
-        return "Closed \(TaskLinkPickerIndex.formattedScheduledDate(closed))"
     }
 
     private func alreadyLinkedBadge(for candidate: CaptureCompletionCandidate) -> String {

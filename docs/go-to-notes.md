@@ -50,7 +50,7 @@ use archive-box and calendar glyphs. Recent never appears in Archive, and
 opening an archived note does not record a Recent event. Toggle back renders
 the warm living snapshot immediately when it exists. `/` → `//` continuation
 and a Backspace peel always return to Notes; the `//` reopen chip keeps
-Archive, matching how `/` keeps Completed. Older Bob stays in Notes and
+Archive, matching how `/` keeps Closed. Older Bob stays in Notes and
 announces **Update bob to show archived notes**.
 
 ## Recent notes

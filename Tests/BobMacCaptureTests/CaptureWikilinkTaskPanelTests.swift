@@ -549,7 +549,7 @@ final class CaptureWikilinkTaskPanelTests: XCTestCase {
 
         model.togglePickerClosedTasks()
         // The open rows stay up while Bob answers.
-        XCTAssertEqual(model.statusText, "Loading completed tasks…")
+        XCTAssertEqual(model.statusText, "Loading closed tasks…")
         XCTAssertEqual(model.picker?.candidates.count, Self.openCount)
         await waitForScope(model, closed: true)
         XCTAssertEqual(model.picker?.filterText, "stop")
@@ -558,18 +558,17 @@ final class CaptureWikilinkTaskPanelTests: XCTestCase {
         )
         // The open row is gone, so the selection falls to the first match.
         XCTAssertEqual(model.picker?.selectedRowID, Self.closedIdentifiedRow)
-        XCTAssertEqual(model.statusText, "Showing completed tasks, 7 tasks")
+        XCTAssertEqual(model.statusText, "Showing closed tasks, 7 matches")
 
         model.togglePickerClosedTasks()
-        XCTAssertEqual(model.statusText, "Loading open tasks…")
         await waitForScope(model, closed: false)
         XCTAssertEqual(model.picker?.filterText, "stop")
         XCTAssertEqual(model.picker?.selectedRowID, "sase_cleanup.md|1:fa53e656")
-        XCTAssertEqual(model.statusText, "Showing open tasks, 10 tasks")
+        XCTAssertEqual(model.statusText, "Showing open tasks, 10 matches")
 
-        // One request opened the picker, then one per toggle. Both ask Bob
-        // for the full pool at the cursor just past `((`.
-        XCTAssertEqual(argvLines(recordURL), [Self.openArgv, Self.closedArgv, Self.openArgv])
+        // One request opened the picker, then one Closed fetch. The return
+        // toggle hits the cached open snapshot.
+        XCTAssertEqual(argvLines(recordURL), [Self.openArgv, Self.closedArgv])
         XCTAssertEqual(model.plainDraft, "Follow up ((")
     }
 
@@ -595,12 +594,12 @@ final class CaptureWikilinkTaskPanelTests: XCTestCase {
         await waitUntil { !Self.isArmed("delay-closed", recordURL) }
 
         model.togglePickerClosedTasks()
-        await waitUntil { model.statusText == "Showing open tasks, 10 tasks" }
-        // Long enough for the delayed completed reply to land.
+        await waitUntil { model.statusText == "Showing open tasks, 10 matches" }
+        // Long enough for the delayed closed reply to land.
         try await Task.sleep(nanoseconds: 600_000_000)
         XCTAssertFalse(model.picker?.includesClosedTasks ?? true)
         XCTAssertEqual(model.picker?.candidates.count, Self.openCount)
-        XCTAssertEqual(model.statusText, "Showing open tasks, 10 tasks")
+        XCTAssertEqual(model.statusText, "Showing open tasks, 10 matches")
     }
 
     func testFailedCommandXKeepsTheRowsAndCanBeRetried() async throws {
@@ -612,7 +611,7 @@ final class CaptureWikilinkTaskPanelTests: XCTestCase {
         arm("fail-closed", recordURL)
 
         model.togglePickerClosedTasks()
-        await waitUntil { model.statusText.contains("controlled Go To fixture failure") }
+        await waitUntil { model.statusText == "Couldn't load closed tasks · ⌘X Retry" }
         XCTAssertTrue(model.pickerVisible)
         XCTAssertFalse(model.picker?.includesClosedTasks ?? true)
         XCTAssertEqual(model.picker?.candidates.count, Self.openCount)
@@ -624,9 +623,9 @@ final class CaptureWikilinkTaskPanelTests: XCTestCase {
 
         arm("fail-open", recordURL)
         model.togglePickerClosedTasks()
-        await waitUntil { model.statusText.contains("controlled Go To fixture failure") }
-        XCTAssertTrue(model.picker?.includesClosedTasks ?? false)
-        XCTAssertEqual(model.picker?.candidates.count, Self.closedCount)
+        await waitForScope(model, closed: false)
+        XCTAssertEqual(model.statusText, "Showing open tasks, 10 matches")
+        XCTAssertEqual(model.picker?.candidates.count, Self.openCount)
     }
 
     func testBobWithoutClosedTasksKeepsOpenRowsAndAsksForAnUpdate() async throws {
@@ -634,16 +633,16 @@ final class CaptureWikilinkTaskPanelTests: XCTestCase {
         await openPicker(model)
 
         model.togglePickerClosedTasks()
-        await waitUntil { model.statusText == "Update bob to show completed tasks" }
+        await waitUntil { model.statusText == "Update bob to show closed tasks" }
         XCTAssertTrue(model.pickerVisible)
         XCTAssertFalse(model.picker?.includesClosedTasks ?? true)
         XCTAssertEqual(model.picker?.candidates.count, Self.openCount)
-        XCTAssertEqual(model.picker?.warnings, ["Update bob to show completed tasks"])
+        XCTAssertEqual(model.picker?.warnings, ["Update bob to show closed tasks"])
 
         // A second try repeats the status without stacking the warning.
         model.togglePickerClosedTasks()
-        await waitUntil { model.statusText == "Update bob to show completed tasks" }
-        XCTAssertEqual(model.picker?.warnings, ["Update bob to show completed tasks"])
+        await waitUntil { model.statusText == "Update bob to show closed tasks" }
+        XCTAssertEqual(model.picker?.warnings, ["Update bob to show closed tasks"])
     }
 
     func testCompletedScopeSurvivesEscapeToChipAndReopen() async throws {
@@ -687,21 +686,22 @@ final class CaptureWikilinkTaskPanelTests: XCTestCase {
         await openPicker(model)
         model.togglePickerClosedTasks()
         await waitForScope(model, closed: true)
-        arm("delay-open", recordURL)
         model.togglePickerClosedTasks()
-        await waitUntil { !Self.isArmed("delay-open", recordURL) }
+        await waitForScope(model, closed: false)
+        XCTAssertEqual(model.statusText, "Showing open tasks, 10 matches")
+        XCTAssertEqual(argvLines(recordURL), [Self.openArgv, Self.closedArgv])
+
         model.escapePicker()
         XCTAssertEqual(model.pickerChip?.includesClosedTasks, false)
-        XCTAssertEqual(model.pickerChip?.snapshotIncludesClosedTasks, true)
+        XCTAssertEqual(model.pickerChip?.snapshotIncludesClosedTasks, false)
 
         model.openPickerFromChip()
-        XCTAssertTrue(model.picker?.includesClosedTasks ?? false)
         await waitForScope(model, closed: false)
-        try await Task.sleep(nanoseconds: 600_000_000)
         XCTAssertFalse(model.picker?.includesClosedTasks ?? true)
         XCTAssertEqual(model.picker?.candidates.count, Self.openCount)
-        // The reopen asked for open rows the way a fresh `((` does.
-        XCTAssertEqual(argvLines(recordURL).last, Self.openArgv)
+        // The return toggle used the session cache; chip reopen on the same
+        // token keeps that Open snapshot with no extra subprocess.
+        XCTAssertEqual(argvLines(recordURL), [Self.openArgv, Self.closedArgv])
     }
 
     func testNewTokenStartsOnOpenTasks() async throws {
@@ -827,7 +827,7 @@ final class CaptureWikilinkTaskPanelTests: XCTestCase {
         }
         XCTAssertEqual(
             argvLines(recordURL),
-            [Self.openArgv, Self.closedArgv, Self.openArgv]
+            [Self.openArgv, Self.closedArgv]
         )
     }
 
@@ -848,7 +848,7 @@ final class CaptureWikilinkTaskPanelTests: XCTestCase {
         try await Task.sleep(nanoseconds: 600_000_000)
         XCTAssertTrue(model.picker?.includesClosedTasks ?? false)
         XCTAssertEqual(model.picker?.candidates.count, Self.closedCount)
-        XCTAssertEqual(model.statusText, "Showing completed tasks, 7 tasks")
+        XCTAssertEqual(model.statusText, "Showing closed tasks, 7 matches")
     }
 
     func testClosedFilterMissOffersShowOpen() async throws {

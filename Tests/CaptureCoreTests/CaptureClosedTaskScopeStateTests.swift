@@ -79,4 +79,91 @@ final class CaptureClosedTaskScopeStateTests: XCTestCase {
         XCTAssertTrue(state.apply(candidates: [open, completed], for: newRequest))
         XCTAssertTrue(state.appliedIncludesClosedTasks)
     }
+
+    func testReturnToggleHitsTheCachedOpenSnapshot() throws {
+        let open = candidate("open")
+        let closed = candidate("closed")
+        var state = CaptureClosedTaskScopeState()
+        state.retainOrBeginSession(
+            key: sessionKey(),
+            candidates: [open],
+            appliedIncludesClosedTasks: false,
+            omittedClosedTasks: 4
+        )
+
+        let outcome = try XCTUnwrap(state.toggleScope())
+        guard case .fetch(let request) = outcome else {
+            return XCTFail("first Closed press should fetch")
+        }
+        XCTAssertTrue(state.apply(candidates: [closed], for: request, warnings: ["ok"]))
+
+        let returning = try XCTUnwrap(state.toggleScope())
+        guard case .cached(let snapshot) = returning else {
+            return XCTFail("return toggle should hit the open cache")
+        }
+        XCTAssertEqual(snapshot.candidates, [open])
+        XCTAssertEqual(snapshot.omittedClosedTasks, 4)
+        XCTAssertFalse(state.hasPendingRequest)
+        XCTAssertFalse(state.appliedIncludesClosedTasks)
+        XCTAssertEqual(state.candidates, [open])
+        XCTAssertNil(state.toggle())
+    }
+
+    func testSessionKeyChangeInvalidatesBothCacheSlots() throws {
+        let open = candidate("open")
+        let closed = candidate("closed")
+        var state = CaptureClosedTaskScopeState()
+        state.retainOrBeginSession(
+            key: sessionKey(draft: "/a"),
+            candidates: [open],
+            appliedIncludesClosedTasks: false
+        )
+        let request = try XCTUnwrap(state.request(includesClosedTasks: true))
+        XCTAssertTrue(state.apply(candidates: [closed], for: request))
+        XCTAssertNotNil(state.cachedClosedSnapshot)
+
+        state.retainOrBeginSession(
+            key: sessionKey(draft: "/b"),
+            candidates: [open],
+            appliedIncludesClosedTasks: false
+        )
+        XCTAssertNil(state.cachedClosedSnapshot)
+        guard case .fetch = try XCTUnwrap(state.toggleScope()) else {
+            return XCTFail("a new session key should miss the closed cache")
+        }
+    }
+
+    func testCachedToggleSupersedesAnInFlightFetch() throws {
+        let open = candidate("open")
+        let closed = candidate("closed")
+        var state = CaptureClosedTaskScopeState()
+        state.retainOrBeginSession(
+            key: sessionKey(),
+            candidates: [open],
+            appliedIncludesClosedTasks: false
+        )
+        let pending = try XCTUnwrap(state.toggle())
+        XCTAssertTrue(state.hasPendingRequest)
+
+        let returning = try XCTUnwrap(state.toggleScope())
+        guard case .cached = returning else {
+            return XCTFail("open snapshot should still be cached during the Closed fetch")
+        }
+        XCTAssertFalse(state.isCurrent(pending))
+        XCTAssertFalse(state.apply(candidates: [closed], for: pending))
+        XCTAssertFalse(state.appliedIncludesClosedTasks)
+        XCTAssertEqual(state.candidates, [open])
+    }
+
+    private func sessionKey(
+        draft: String = "/",
+        identity: String = "bob"
+    ) -> CaptureClosedTaskScopeState.SessionKey {
+        CaptureClosedTaskScopeState.SessionKey(
+            draftSnapshot: draft,
+            replacementRange: CaptureRange(start: 0, end: 1),
+            sourceKind: .taskGoto,
+            bobIdentity: identity
+        )
+    }
 }

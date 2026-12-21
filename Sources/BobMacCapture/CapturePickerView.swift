@@ -225,7 +225,10 @@ struct CapturePickerCard: View {
                                             model: model,
                                             row: row,
                                             showsChip: presentation.mode == .filtered
-                                                || completion.picker?.source.isWikilinkTask == true,
+                                                || completion.picker?.source.isWikilinkTask == true
+                                                || completion.picker?.includesClosedTasks == true
+                                                || (row.chipText.map(CaptureClosedTaskBadge.isQuiet)
+                                                    ?? false),
                                             isInfoRow: section.kind == .usedIDs
                                                 || section.kind == .noteGotoHint
                                         )
@@ -542,6 +545,7 @@ private struct CapturePickerFilterBar: View {
     @ObservedObject var model: CapturePanelModel
 
     @ObservedObject var completion: CaptureCompletionState
+    @Environment(\.colorSchemeContrast) private var contrast
 
     init(model: CapturePanelModel) {
         self.model = model
@@ -562,36 +566,11 @@ private struct CapturePickerFilterBar: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            HStack(spacing: 4) {
-                Text(source.scopeSymbolText)
-                    .font(.system(.body, design: .monospaced).weight(.semibold))
-                    .foregroundStyle(CaptureEditorPalette.color(for: .route))
-                Text(
-                    source.scopeCaption(
-                        includesClosedTasks: includesClosedTasks,
-                        includesArchivedNotes: includesArchivedNotes
-                    )
-                )
-                    .font(.caption.weight(.semibold))
-                    // A sealed project note's caption shares the editor chip's brown.
-                    .foregroundStyle(
-                        source.isProjectNoteScope
-                            ? CaptureEditorPalette.color(for: .projectNoteName)
-                            : Color.primary
-                    )
-                if case .blockID = source, let line = completion.picker?.scopeLineNumber {
-                    Text("· line \(line)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
+            scopeCapsule
             // The scope capsule morphs across `/` ⇄ `//` with the card's
             // swap animation (instant under Reduce Motion).
-            .id("goto-scope-capsule-\(source)")
+            .id("goto-scope-capsule-\(source)-\(includesClosedTasks)")
             .transition(.opacity)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(.background.opacity(0.45), in: Capsule())
 
             CapturePickerFilterField(
                 text: completion.picker?.filterText ?? "",
@@ -616,6 +595,61 @@ private struct CapturePickerFilterBar: View {
         .padding(.horizontal, 10)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(source.filterAccessibilityLabel)
+    }
+
+    @ViewBuilder
+    private var scopeCapsule: some View {
+        let caption = source.scopeCaption(
+            includesClosedTasks: includesClosedTasks,
+            includesArchivedNotes: includesArchivedNotes
+        )
+        let closedChrome = includesClosedTasks && source.supportsClosedTaskScope
+        let content = HStack(spacing: 4) {
+            Text(source.scopeSymbolText)
+                .font(.system(.body, design: .monospaced).weight(.semibold))
+                .foregroundStyle(CaptureEditorPalette.color(for: .route))
+            if closedChrome {
+                Image(systemName: "archivebox")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.orange)
+                    .accessibilityHidden(true)
+            }
+            Text(caption)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(
+                    source.isProjectNoteScope
+                        ? CaptureEditorPalette.color(for: .projectNoteName)
+                        : Color.primary
+                )
+            if case .blockID = source, let line = completion.picker?.scopeLineNumber {
+                Text("· line \(line)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(
+            closedChrome
+                ? Color.orange.opacity(contrast == .increased ? 0.30 : 0.14)
+                : Color.clear,
+            in: Capsule()
+        )
+        .background(.background.opacity(closedChrome ? 0 : 0.45), in: Capsule())
+
+        if source.supportsClosedTaskScope {
+            Button(action: { model.togglePickerClosedTasks() }) {
+                content
+            }
+            .buttonStyle(.plain)
+            .focusable(false)
+            .accessibilityLabel(caption)
+            .accessibilityHint(
+                includesClosedTasks ? "Show open tasks" : "Show closed tasks"
+            )
+        } else {
+            content
+        }
     }
 
     /// Trailing element: the task count for `^` and Link, the live
@@ -950,9 +984,9 @@ private struct CapturePickerRowView: View {
                     .truncationMode(.tail)
                     .layoutPriority(1)
                 if showsChip, let chip = row.chipText {
-                    // Link to Task capsules (Hidden, Done, Cancelled, with or
-                    // without a date) are context, never a warning.
-                    let isQuietChip = completion.picker?.source.isWikilinkTask == true
+                    // Hidden, Done, Cancelled, and Archived capsules are
+                    // context, never a warning.
+                    let isQuietChip = CaptureClosedTaskBadge.isQuiet(chip)
                     Text(chip)
                         .font(.caption2)
                         .foregroundStyle(isQuietChip ? Color.secondary : Color.pink)
@@ -1586,6 +1620,7 @@ struct CapturePickerKeyHints: View {
     var noteGotoContinuationAvailable = false
     var includesClosedTasks = false
     var includesArchivedNotes = false
+    var onToggleClosedScope: (() -> Void)? = nil
 
     /// Keycap plus action pairs, in display order. Kept static so tests can
     /// assert the documented keyboard contract without rendering.
@@ -1648,11 +1683,26 @@ struct CapturePickerKeyHints: View {
     private func hintRow(items: [(keys: String, action: String)]) -> some View {
         HStack(spacing: 12) {
             ForEach(0..<items.count, id: \.self) { index in
-                HStack(spacing: 4) {
-                    CaptureKeycap(keys: items[index].keys)
-                    Text(items[index].action)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                let item = items[index]
+                if item.keys == "⌘X", let onToggleClosedScope {
+                    Button(action: onToggleClosedScope) {
+                        HStack(spacing: 4) {
+                            CaptureKeycap(keys: item.keys)
+                            Text(item.action)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .focusable(false)
+                    .accessibilityHint("Toggles the task scope")
+                } else {
+                    HStack(spacing: 4) {
+                        CaptureKeycap(keys: item.keys)
+                        Text(item.action)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
         }

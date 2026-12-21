@@ -341,14 +341,14 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
             model.picker?.selectedRowID,
             CapturePickerNavigation.first(in: model.pickerPresentation?.orderedRowIDs ?? [])
         )
-        XCTAssertEqual(model.statusText, "Showing completed tasks, 3 tasks")
+        XCTAssertEqual(model.statusText, "Showing closed tasks, 3 matches")
 
         model.togglePickerClosedTasks()
         await model.waitForPickerPresentationForTests()
         await waitUntil {
             model.picker?.includesClosedTasks == false
                 && model.picker?.candidates.count == 8
-                && model.statusText == "Showing open tasks, 8 tasks"
+                && model.statusText == "Showing open tasks, 8 matches"
         }
         await model.waitForPickerPresentationForTests()
         XCTAssertEqual(model.picker?.filterText, "fix")
@@ -394,13 +394,13 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
 
         model.togglePickerClosedTasks()
         await waitUntil {
-            model.picker?.warnings.contains("Update bob to show completed tasks") == true
+            model.picker?.warnings.contains("Update bob to show closed tasks") == true
         }
 
         XCTAssertTrue(model.pickerVisible)
         XCTAssertFalse(model.picker?.includesClosedTasks ?? true)
         XCTAssertEqual(model.picker?.candidates.count, 8)
-        XCTAssertEqual(model.statusText, "Update bob to show completed tasks")
+        XCTAssertEqual(model.statusText, "Update bob to show closed tasks")
     }
 
     func testSecondToggleWinsOverAnEarlierSlowSnapshot() async throws {
@@ -414,7 +414,7 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
             (try? String(contentsOf: recordURL))?.contains("--closed-tasks") == true
         }
         model.togglePickerClosedTasks()
-        await waitUntil { model.statusText == "Showing open tasks, 8 tasks" }
+        await waitUntil { model.statusText == "Showing open tasks, 8 matches" }
         try? await Task.sleep(nanoseconds: 500_000_000)
 
         XCTAssertFalse(model.picker?.includesClosedTasks ?? true)
@@ -455,19 +455,22 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
         await waitUntil { model.pickerVisible }
         model.togglePickerClosedTasks()
         await waitUntil { model.picker?.candidates.count == 3 }
-        armGotoMarker("delay-open", recordURL: recordURL)
 
         model.togglePickerClosedTasks()
         await waitUntil {
-            Self.recordCount(recordURL, contains: "argv=capture-complete --all-tasks --cursor") >= 2
+            model.picker?.includesClosedTasks == false
+                && model.picker?.candidates.count == 8
+                && model.statusText == "Showing open tasks, 8 matches"
         }
-        await waitUntil { !Self.markerExists("delay-open", recordURL: recordURL) }
-        model.escapePicker()
+        XCTAssertEqual(
+            Self.recordCount(recordURL, contains: "--closed-tasks"),
+            1
+        )
 
+        model.escapePicker()
         XCTAssertEqual(model.pickerChip?.includesClosedTasks, false)
-        XCTAssertEqual(model.pickerChip?.snapshotIncludesClosedTasks, true)
+        XCTAssertEqual(model.pickerChip?.snapshotIncludesClosedTasks, false)
         model.openPickerFromChip()
-        XCTAssertTrue(model.picker?.includesClosedTasks ?? false)
         await waitUntil {
             model.picker?.includesClosedTasks == false
                 && model.picker?.candidates.count == 8
@@ -501,7 +504,7 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
         model.openPickerFromChip()
         await waitUntil {
             model.pickerVisible
-                && model.statusText == "Showing open tasks, 8 tasks"
+                && model.statusText == "Showing open tasks, 8 matches"
         }
         try await Task.sleep(nanoseconds: 500_000_000)
 
@@ -532,7 +535,7 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
         try await Task.sleep(nanoseconds: 500_000_000)
         XCTAssertTrue(model.picker?.includesClosedTasks ?? false)
         XCTAssertEqual(model.picker?.candidates.count, 3)
-        XCTAssertEqual(model.statusText, "Showing completed tasks, 3 tasks")
+        XCTAssertEqual(model.statusText, "Showing closed tasks, 3 matches")
     }
 
     func testLatestOffFailureAfterPendingOnKeepsOriginalOpenSnapshot() async throws {
@@ -550,7 +553,10 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
         await waitUntil { !Self.markerExists("delay-closed", recordURL: recordURL) }
         armGotoMarker("fail-open", recordURL: recordURL)
         model.togglePickerClosedTasks()
-        await waitUntil { model.statusText.contains("controlled Go To fixture failure") }
+        await waitUntil {
+            model.picker?.includesClosedTasks == false
+                && model.statusText == "Showing open tasks, 8 matches"
+        }
 
         XCTAssertFalse(model.picker?.includesClosedTasks ?? true)
         XCTAssertEqual(model.picker?.candidates.count, 8)
@@ -573,22 +579,27 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
         await model.waitForPickerPresentationForTests()
         let completedID = "done/old.md|12:deadbeef"
         model.selectPickerRow(id: completedID)
-        armGotoMarker("delay-open", recordURL: recordURL)
 
         model.togglePickerClosedTasks()
         await model.waitForPickerPresentationForTests()
         await waitUntil {
-            Self.recordCount(recordURL, contains: "argv=capture-complete --all-tasks --cursor") >= 2
+            model.picker?.includesClosedTasks == false
+                && model.statusText == "Showing open tasks, 8 matches"
         }
-        await waitUntil { !Self.markerExists("delay-open", recordURL: recordURL) }
-        armGotoMarker("fail-closed", recordURL: recordURL)
         model.togglePickerClosedTasks()
         await model.waitForPickerPresentationForTests()
-        await waitUntil { model.statusText.contains("controlled Go To fixture failure") }
+        await waitUntil {
+            model.picker?.includesClosedTasks == true
+                && model.picker?.candidates.count == 3
+                && model.statusText == "Showing closed tasks, 3 matches"
+        }
 
         XCTAssertTrue(model.picker?.includesClosedTasks ?? false)
         XCTAssertEqual(model.picker?.candidates.count, 3)
-        XCTAssertEqual(model.picker?.selectedRowID, completedID)
+        XCTAssertEqual(
+            Self.recordCount(recordURL, contains: "--closed-tasks"),
+            1
+        )
         try await Task.sleep(nanoseconds: 500_000_000)
         XCTAssertTrue(model.picker?.includesClosedTasks ?? false)
         XCTAssertEqual(model.picker?.candidates.count, 3)
@@ -611,13 +622,13 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
 
         armGotoMarker("fail-closed", recordURL: recordURL)
         model.openPickerFromChip()
-        await waitUntil { model.statusText.contains("controlled Go To fixture failure") }
+        await waitUntil { model.statusText == "Couldn't load closed tasks · ⌘X Retry" }
 
         XCTAssertTrue(model.pickerVisible)
         XCTAssertFalse(model.picker?.includesClosedTasks ?? true)
         XCTAssertEqual(model.picker?.candidates.count, 8)
         try await Task.sleep(nanoseconds: 500_000_000)
-        XCTAssertEqual(model.statusText, "controlled Go To fixture failure")
+        XCTAssertEqual(model.statusText, "Couldn't load closed tasks · ⌘X Retry")
         XCTAssertFalse(model.picker?.includesClosedTasks ?? true)
         XCTAssertEqual(model.picker?.candidates.count, 8)
     }
@@ -641,15 +652,15 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
         armGotoMarker("unsupported-closed", recordURL: recordURL)
         model.openPickerFromChip()
         await waitUntil {
-            model.picker?.warnings.contains("Update bob to show completed tasks") == true
+            model.picker?.warnings.contains("Update bob to show closed tasks") == true
         }
 
         XCTAssertTrue(model.pickerVisible)
         XCTAssertFalse(model.picker?.includesClosedTasks ?? true)
         XCTAssertEqual(model.picker?.candidates.count, 8)
-        XCTAssertEqual(model.statusText, "Update bob to show completed tasks")
+        XCTAssertEqual(model.statusText, "Update bob to show closed tasks")
         try await Task.sleep(nanoseconds: 500_000_000)
-        XCTAssertEqual(model.statusText, "Update bob to show completed tasks")
+        XCTAssertEqual(model.statusText, "Update bob to show closed tasks")
         XCTAssertFalse(model.picker?.includesClosedTasks ?? true)
     }
 
@@ -692,7 +703,7 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
         model.selectPickerRow(id: completedID)
 
         model.togglePickerClosedTasks()
-        await waitUntil { model.statusText == "Showing open tasks, 8 tasks" }
+        await waitUntil { model.statusText == "Showing open tasks, 8 matches" }
 
         let selectedID = try XCTUnwrap(model.picker?.selectedRowID)
         XCTAssertNotEqual(selectedID, completedID)

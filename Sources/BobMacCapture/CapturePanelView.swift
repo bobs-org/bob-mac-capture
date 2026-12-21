@@ -2071,7 +2071,9 @@ private struct PickerFooterHints: View {
             showOperatorHint: model.pickerFilterIsEmpty,
             noteGotoContinuationAvailable: model.pickerOperatorContinuationKeys.contains("/"),
             includesClosedTasks: completion.picker?.includesClosedTasks ?? false,
-            includesArchivedNotes: completion.picker?.includesArchivedNotes ?? false
+            includesArchivedNotes: completion.picker?.includesArchivedNotes ?? false,
+            onToggleClosedScope: (completion.picker?.source.supportsClosedTaskScope ?? false)
+                ? { model.togglePickerClosedTasks() } : nil
         )
     }
 }

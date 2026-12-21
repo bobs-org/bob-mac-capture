@@ -38,12 +38,20 @@ public struct WikilinkTaskPickerIndex: Sendable {
     private let entries: [WikilinkTaskPickerIndexEntry]
     /// True when this snapshot is Bob's closed-only list.
     public let includesClosedTasks: Bool
+    /// Bob's `--open-first` omission count for an open snapshot.
+    public let omittedClosedTasks: Int?
+    /// Cached candidates from the other scope, used only for exact miss counts.
+    private let otherScopeCandidates: [CaptureCompletionCandidate]?
 
     public init(
         candidates: [CaptureCompletionCandidate],
-        includesClosedTasks: Bool = false
+        includesClosedTasks: Bool = false,
+        omittedClosedTasks: Int? = nil,
+        otherScopeCandidates: [CaptureCompletionCandidate]? = nil
     ) {
         self.includesClosedTasks = includesClosedTasks
+        self.omittedClosedTasks = omittedClosedTasks
+        self.otherScopeCandidates = otherScopeCandidates
         var seen: Set<String> = []
         var entries: [WikilinkTaskPickerIndexEntry] = []
         for candidate in candidates {
@@ -123,22 +131,52 @@ public struct WikilinkTaskPickerIndex: Sendable {
             totalCount: entries.count,
             matchCount: rows.count,
             countText: "\(rows.count) of \(entries.count)",
-            emptyState: rows.isEmpty ? .noMatches(query: filter, noun: emptyNoun) : nil,
+            emptyState: rows.isEmpty ? missEmptyState(query: filter) : nil,
             visibleRowBudget: budget
         )
     }
 
     private var emptyState: CapturePickerEmptyState {
-        includesClosedTasks ? .noCompletedTasks : .noOpenTasks
+        includesClosedTasks ? .noClosedTasks : .noOpenTasks
     }
 
     private var emptyNoun: String {
-        includesClosedTasks ? "completed tasks" : "tasks"
+        includesClosedTasks ? "closed tasks" : "tasks"
+    }
+
+    private func missEmptyState(query filter: String) -> CapturePickerEmptyState {
+        .closedScopeFilterMiss(
+            query: filter,
+            includesClosedTasks: includesClosedTasks,
+            omittedClosedTasks: omittedClosedTasks,
+            otherScopeMatchCount: otherScopeMatchCount(filter: filter),
+            openNoun: emptyNoun
+        )
+    }
+
+    private func otherScopeMatchCount(filter: String) -> Int? {
+        guard let otherScopeCandidates else {
+            return nil
+        }
+        return WikilinkTaskPickerIndex(
+            candidates: otherScopeCandidates,
+            includesClosedTasks: !includesClosedTasks
+        ).presentation(filter: filter).matchCount
     }
 
     // MARK: - Grouped view
 
     private func groupedRows() -> [CapturePickerSection] {
+        if includesClosedTasks {
+            return [
+                CapturePickerSection(
+                    id: "wikilink-closed",
+                    kind: .matches,
+                    title: "",
+                    rows: Self.hiddenLast(entries.map { groupedRow(for: $0) }, entries: entries)
+                )
+            ]
+        }
         var thisNote: [CapturePickerRow] = []
         var inProgress: [CapturePickerRow] = []
         var next: [CapturePickerRow] = []
@@ -385,16 +423,15 @@ public struct WikilinkTaskPickerIndex: Sendable {
     }
 
     private func chipText(for entry: WikilinkTaskPickerIndexEntry) -> String? {
-        if entry.candidate.hidden {
-            return "Hidden"
-        }
-        switch entry.group {
-        case .completed:
-            let word = entry.status == .canceled ? "Cancelled" : "Done"
-            return closedDateText(for: entry).map { "\(word) \($0)" } ?? word
-        default:
-            return nil
-        }
+        CaptureClosedTaskBadge.chipText(
+            hidden: entry.candidate.hidden,
+            archived: CaptureClosedTaskBadge.isArchived(
+                notePath: entry.candidate.notePath ?? entry.candidate.route
+            ),
+            groupIsCompleted: entry.group == .completed,
+            status: entry.status,
+            closed: entry.candidate.closed
+        )
     }
 
     /// `Oct 3` for a row Bob sent a close date for. Only `--closed-tasks`
@@ -446,7 +483,9 @@ public struct WikilinkTaskPickerIndex: Sendable {
         {
             parts.append("Inserts [[\(link)#^\(blockID)]]")
         }
-        if let closed = closedDateText(for: entry) {
+        if let chip = chipText(for: entry) {
+            parts.append(chip)
+        } else if let closed = closedDateText(for: entry) {
             parts.append("Closed \(closed)")
         }
         parts.append(summary(for: entry))

@@ -18,16 +18,24 @@ public struct TaskLinkPickerIndex: Sendable {
     public let mode: TaskLinkPickerMode
     /// True when this Go To snapshot is Bob's closed-only list.
     public let includesClosedTasks: Bool
+    /// Bob's `--open-first` omission count for an open snapshot.
+    public let omittedClosedTasks: Int?
+    /// Cached candidates from the other scope, used only for exact miss counts.
+    private let otherScopeCandidates: [CaptureCompletionCandidate]?
     /// Pomodoro line to its 1-based section ordinal (first-appearance order).
     private let pomodoroOrdinals: [Int: Int]
 
     public init(
         candidates: [CaptureCompletionCandidate],
         mode: TaskLinkPickerMode = .taskLink,
-        includesClosedTasks: Bool = false
+        includesClosedTasks: Bool = false,
+        omittedClosedTasks: Int? = nil,
+        otherScopeCandidates: [CaptureCompletionCandidate]? = nil
     ) {
         self.mode = mode
         self.includesClosedTasks = includesClosedTasks
+        self.omittedClosedTasks = omittedClosedTasks
+        self.otherScopeCandidates = otherScopeCandidates
         var seen: Set<String> = []
         var entries: [TaskLinkPickerIndexEntry] = []
         for candidate in candidates {
@@ -121,28 +129,62 @@ public struct TaskLinkPickerIndex: Sendable {
             totalCount: entries.count,
             matchCount: rows.count,
             countText: "\(rows.count) of \(entries.count)",
-            emptyState: rows.isEmpty ? .noMatches(query: filter, noun: emptyNoun) : nil,
+            emptyState: rows.isEmpty ? missEmptyState(query: filter) : nil,
             visibleRowBudget: budget
         )
     }
 
     private var emptyState: CapturePickerEmptyState {
         if mode == .taskGoto, includesClosedTasks {
-            return .noCompletedTasks
+            return .noClosedTasks
         }
         return mode == .taskGoto ? .noTasksToOpen : .noOpenTasks
     }
 
     private var emptyNoun: String {
         if mode == .taskGoto, includesClosedTasks {
-            return "completed tasks"
+            return "closed tasks"
         }
         return mode == .taskGoto ? "tasks to open" : "open tasks"
+    }
+
+    private func missEmptyState(query filter: String) -> CapturePickerEmptyState {
+        guard mode == .taskGoto else {
+            return .noMatches(query: filter, noun: emptyNoun)
+        }
+        return .closedScopeFilterMiss(
+            query: filter,
+            includesClosedTasks: includesClosedTasks,
+            omittedClosedTasks: omittedClosedTasks,
+            otherScopeMatchCount: otherScopeMatchCount(filter: filter),
+            openNoun: emptyNoun
+        )
+    }
+
+    private func otherScopeMatchCount(filter: String) -> Int? {
+        guard let otherScopeCandidates else {
+            return nil
+        }
+        return TaskLinkPickerIndex(
+            candidates: otherScopeCandidates,
+            mode: mode,
+            includesClosedTasks: !includesClosedTasks
+        ).presentation(filter: filter).matchCount
     }
 
     // MARK: - Grouped view
 
     private func groupedRows() -> [CapturePickerSection] {
+        if includesClosedTasks {
+            return [
+                CapturePickerSection(
+                    id: "closed",
+                    kind: .matches,
+                    title: "",
+                    rows: entries.map { groupedRow(for: $0) }
+                )
+            ]
+        }
         var pomodoroOrder: [Int] = []
         var pomodoroRows: [Int: [CapturePickerRow]] = [:]
         var inProgress: [CapturePickerRow] = []
@@ -296,11 +338,15 @@ public struct TaskLinkPickerIndex: Sendable {
     // MARK: - Rows
 
     private func groupedRow(for entry: TaskLinkPickerIndexEntry) -> CapturePickerRow {
-        baseRow(for: entry, depth: 0, chipText: nil)
+        baseRow(for: entry, depth: 0, chipText: closedChipText(for: entry))
     }
 
     private func groupedNoteRow(for entry: TaskLinkPickerIndexEntry) -> CapturePickerRow {
-        baseRow(for: entry, depth: entry.candidate.depth ?? 0, chipText: nil)
+        baseRow(
+            for: entry,
+            depth: entry.candidate.depth ?? 0,
+            chipText: closedChipText(for: entry)
+        )
     }
 
     private func filteredRow(
@@ -310,7 +356,7 @@ public struct TaskLinkPickerIndex: Sendable {
         baseRow(
             for: entry,
             depth: 0,
-            chipText: chipText(for: entry),
+            chipText: closedChipText(for: entry) ?? chipText(for: entry),
             textMatchRanges: highlights.textRanges,
             routeMatchRanges: highlights.routeRanges,
             blockIDMatchRanges: highlights.blockRanges
@@ -358,8 +404,9 @@ public struct TaskLinkPickerIndex: Sendable {
             depth: depth,
             insertion: insertion,
             pendingBlockID: pending,
-            scheduledText: candidate.closed.map { "Closed \(Self.formattedScheduledDate($0))" }
-                ?? candidate.scheduled.map { Self.formattedScheduledDate($0) },
+            scheduledText: candidate.closed == nil
+                ? candidate.scheduled.map { Self.formattedScheduledDate($0) }
+                : nil,
             pullsForward: mode == .taskLink && candidate.pullsForward,
             taskGotoDestination: destination(for: candidate),
             detail: CapturePickerRowDetail(
@@ -450,6 +497,18 @@ public struct TaskLinkPickerIndex: Sendable {
         return "\(rendered), \(year)"
     }
 
+    private func closedChipText(for entry: TaskLinkPickerIndexEntry) -> String? {
+        CaptureClosedTaskBadge.chipText(
+            hidden: entry.candidate.hidden,
+            archived: CaptureClosedTaskBadge.isArchived(
+                notePath: entry.candidate.notePath ?? entry.candidate.route
+            ),
+            groupIsCompleted: entry.group == .completed,
+            status: entry.status,
+            closed: entry.candidate.closed
+        )
+    }
+
     private func chipText(for entry: TaskLinkPickerIndexEntry) -> String? {
         guard let pomodoro = entry.pomodoro else {
             return nil
@@ -497,7 +556,9 @@ public struct TaskLinkPickerIndex: Sendable {
         } else if let route = entry.candidate.route {
             parts.append("Note \(route)")
         }
-        if let closed = entry.candidate.closed {
+        if let chip = closedChipText(for: entry) {
+            parts.append(chip)
+        } else if let closed = entry.candidate.closed {
             parts.append("Closed \(Self.formattedScheduledDate(closed))")
         }
         parts.append(pomodoroSummary(for: entry))

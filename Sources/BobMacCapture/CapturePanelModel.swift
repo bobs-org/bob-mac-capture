@@ -11305,6 +11305,9 @@ final class CapturePanelModel: ObservableObject {
     private func announceStatus(_ message: String) {
         statusText = message
         statusAnnouncementTick += 1
+        if message.hasPrefix("Showing closed tasks") || message.hasPrefix("Showing open tasks") {
+            AccessibilityNotification.Announcement(message).post()
+        }
     }
 
     func showNoteGotoUpgradeHint() {
@@ -12590,7 +12593,9 @@ final class CapturePanelModel: ObservableObject {
         )
         let index = CapturePickerIndexRequest.wikilinkTask(
             candidates,
-            includesClosedTasks: includesClosedTasks
+            includesClosedTasks: includesClosedTasks,
+            omittedClosedTasks: nil,
+            otherScopeCandidates: nil
         ).makeIndex()
         installPickerSessionForPreviews(
             source: .wikilinkTask(context),
@@ -13817,14 +13822,17 @@ final class CapturePanelModel: ObservableObject {
         source: CapturePickerSource,
         candidates: [CaptureCompletionCandidate],
         includesClosedTasks: Bool = false,
-        omittedClosedTasks: Int? = nil
+        omittedClosedTasks: Int? = nil,
+        otherScopeCandidates: [CaptureCompletionCandidate]? = nil
     ) -> CapturePickerIndex {
         if source == .taskGoto {
             return .taskGoto(
                 TaskLinkPickerIndex(
                     candidates: candidates,
                     mode: .taskGoto,
-                    includesClosedTasks: includesClosedTasks
+                    includesClosedTasks: includesClosedTasks,
+                    omittedClosedTasks: omittedClosedTasks,
+                    otherScopeCandidates: otherScopeCandidates
                 )
             )
         }
@@ -13832,7 +13840,9 @@ final class CapturePanelModel: ObservableObject {
             return .wikilinkTask(
                 WikilinkTaskPickerIndex(
                     candidates: candidates,
-                    includesClosedTasks: includesClosedTasks
+                    includesClosedTasks: includesClosedTasks,
+                    omittedClosedTasks: omittedClosedTasks,
+                    otherScopeCandidates: otherScopeCandidates
                 )
             )
         }
@@ -13843,7 +13853,8 @@ final class CapturePanelModel: ObservableObject {
                 candidates,
                 direction: direction,
                 includesClosedTasks: direction.isRelation && includesClosedTasks,
-                omittedClosedTasks: includesClosedTasks ? nil : omittedClosedTasks
+                omittedClosedTasks: includesClosedTasks ? nil : omittedClosedTasks,
+                otherScopeCandidates: otherScopeCandidates
             )
         }
         return .taskLink(TaskLinkPickerIndex(candidates: candidates))
@@ -14433,13 +14444,15 @@ final class CapturePanelModel: ObservableObject {
         _ candidates: [CaptureCompletionCandidate],
         direction: DependencyPickerDirection,
         includesClosedTasks: Bool = false,
-        omittedClosedTasks: Int? = nil
+        omittedClosedTasks: Int? = nil,
+        otherScopeCandidates: [CaptureCompletionCandidate]? = nil
     ) -> CapturePickerIndex {
         let index = DependencyPickerIndex(
             candidates: candidates,
             direction: direction,
             includesClosedTasks: includesClosedTasks,
-            omittedClosedTasks: omittedClosedTasks
+            omittedClosedTasks: omittedClosedTasks,
+            otherScopeCandidates: otherScopeCandidates
         )
         switch direction {
         case .blocks:
@@ -14887,7 +14900,14 @@ final class CapturePanelModel: ObservableObject {
         case .taskLink:
             return .taskLink(candidates)
         case .taskGoto:
-            return .taskGoto(candidates, includesClosedTasks: picker.includesClosedTasks)
+            return .taskGoto(
+                candidates,
+                includesClosedTasks: picker.includesClosedTasks,
+                omittedClosedTasks: picker.omittedClosedTasks,
+                otherScopeCandidates: closedTaskScopeState?.cachedSnapshot(
+                    includesClosedTasks: !picker.includesClosedTasks
+                )?.candidates
+            )
         case .noteGoto:
             guard let noteGoto = picker.noteGoto else {
                 return nil
@@ -14904,13 +14924,34 @@ final class CapturePanelModel: ObservableObject {
         case .blockedTask:
             return .blockedTask(candidates)
         case .linksTo:
-            return .linksTo(candidates)
+            return .linksTo(
+                candidates,
+                includesClosedTasks: picker.includesClosedTasks,
+                omittedClosedTasks: picker.omittedClosedTasks,
+                otherScopeCandidates: closedTaskScopeState?.cachedSnapshot(
+                    includesClosedTasks: !picker.includesClosedTasks
+                )?.candidates
+            )
         case .linkedFrom:
-            return .linkedFrom(candidates)
+            return .linkedFrom(
+                candidates,
+                includesClosedTasks: picker.includesClosedTasks,
+                omittedClosedTasks: picker.omittedClosedTasks,
+                otherScopeCandidates: closedTaskScopeState?.cachedSnapshot(
+                    includesClosedTasks: !picker.includesClosedTasks
+                )?.candidates
+            )
         case .taskComplete:
             return .taskComplete(candidates)
         case .wikilinkTask:
-            return .wikilinkTask(candidates, includesClosedTasks: picker.includesClosedTasks)
+            return .wikilinkTask(
+                candidates,
+                includesClosedTasks: picker.includesClosedTasks,
+                omittedClosedTasks: picker.omittedClosedTasks,
+                otherScopeCandidates: closedTaskScopeState?.cachedSnapshot(
+                    includesClosedTasks: !picker.includesClosedTasks
+                )?.candidates
+            )
         case .blockID(let context):
             return .blockID(
                 field: context.field,
@@ -14975,18 +15016,39 @@ final class CapturePanelModel: ObservableObject {
         } else {
             completion.clearPickerPresentation()
         }
-        pickerIndexBuilder = index
         pickerIndex = nil
-        if source.supportsClosedTaskScope {
-            var state = CaptureClosedTaskScopeState()
-            state.beginSession(
+        if source.supportsClosedTaskScope, let kind = source.closedTaskScopeKind {
+            var state = closedTaskScopeState ?? CaptureClosedTaskScopeState()
+            let key = CaptureClosedTaskScopeState.SessionKey(
+                draftSnapshot: draft,
+                replacementRange: range,
+                sourceKind: kind,
+                bobIdentity: processIdentity ?? ""
+            )
+            state.retainOrBeginSession(
+                key: key,
                 candidates: candidates,
                 appliedIncludesClosedTasks: includesClosedTasks,
-                desiredIncludesClosedTasks: desiredIncludesClosedTasks
+                desiredIncludesClosedTasks: desiredIncludesClosedTasks,
+                omittedClosedTasks: omittedClosedTasks,
+                warnings: warnings
             )
             closedTaskScopeState = state
+            let other = state.cachedSnapshot(
+                includesClosedTasks: !includesClosedTasks
+            )?.candidates
+            pickerIndexBuilder = {
+                Self.taskCatalogIndex(
+                    source: source,
+                    candidates: candidates,
+                    includesClosedTasks: includesClosedTasks,
+                    omittedClosedTasks: omittedClosedTasks,
+                    otherScopeCandidates: other
+                )
+            }
         } else {
             closedTaskScopeState = nil
+            pickerIndexBuilder = index
         }
         if source == .noteGoto {
             var state = CaptureNoteGotoScopeState()
@@ -15068,9 +15130,10 @@ final class CapturePanelModel: ObservableObject {
         if source == .taskGoto, !pickerWasVisible, gotoScopeSwap == nil {
             refreshNoteGotoSnapshot()
         }
+        let makeIndex = pickerIndexBuilder ?? index
         Task { [weak self, presentationWorker] in
             let result = await presentationWorker.preparePicker(
-                makeIndex: index,
+                makeIndex: makeIndex,
                 filter: query,
                 revision: workerRevision
             )
@@ -15250,29 +15313,43 @@ final class CapturePanelModel: ObservableObject {
     }
 
     /// Toggle closed rows for the current closed-scope session (`/`,
-    /// `((`, `~`, `~~`). Each fetch is a full Bob snapshot; only the latest
-    /// response for the unchanged draft and session can replace the rows,
-    /// which stay up until then.
+    /// `((`, `~`, `~~`). A cache hit swaps rows with no subprocess. A miss
+    /// makes one latest-wins fetch; only the latest response for the
+    /// unchanged draft and session can replace the rows, which stay up
+    /// until then.
     func togglePickerClosedTasks() {
         guard let openPicker = picker,
             openPicker.source.supportsClosedTaskScope,
             plainDraft == openPicker.draftSnapshot,
-            let processClient,
             var state = closedTaskScopeState,
-            let request = state.toggle()
+            let outcome = state.toggleScope()
         else {
             return
         }
-        // A filter result still being prepared stays welcome: it belongs to
-        // the rows on screen, and presenting the new scope retires it.
         closedTaskScopeState = state
-        startClosedTaskScopeFetch(
-            request: request,
-            source: openPicker.source,
-            draft: openPicker.draftSnapshot,
-            range: openPicker.replacementRange,
-            processClient: processClient
-        )
+        switch outcome {
+        case .cached:
+            applyClosedTaskScopeFromState(state)
+        case .fetch(let request):
+            guard let processClient else {
+                if state.fail(request) {
+                    closedTaskScopeState = state
+                    presentClosedTaskScopeFailure(
+                        request: request,
+                        unsupportedClosedTasks: false
+                    )
+                }
+                return
+            }
+            flipPickerClosedScopeChrome(to: state.desiredIncludesClosedTasks)
+            startClosedTaskScopeFetch(
+                request: request,
+                source: openPicker.source,
+                draft: openPicker.draftSnapshot,
+                range: openPicker.replacementRange,
+                processClient: processClient
+            )
+        }
     }
 
     private func startClosedTaskScopeFetch(
@@ -15283,7 +15360,7 @@ final class CapturePanelModel: ObservableObject {
         processClient: BobProcessClient
     ) {
         announceStatus(
-            request.includesClosedTasks ? "Loading completed tasks…" : "Loading open tasks…"
+            request.includesClosedTasks ? "Loading closed tasks…" : "Loading open tasks…"
         )
         Task { [weak self, processClient] in
             do {
@@ -15327,7 +15404,12 @@ final class CapturePanelModel: ObservableObject {
                         return
                     }
                     guard var state = self.closedTaskScopeState,
-                        state.apply(candidates: snapshot.candidates, for: request)
+                        state.apply(
+                            candidates: snapshot.candidates,
+                            for: request,
+                            omittedClosedTasks: snapshot.omittedClosedTasks,
+                            warnings: snapshot.warnings
+                        )
                     else {
                         return
                     }
@@ -15360,15 +15442,11 @@ final class CapturePanelModel: ObservableObject {
                     else {
                         return
                     }
-                    if unsupportedClosedTasks {
-                        let updateHint = "Update bob to show completed tasks"
-                        if self.picker?.warnings.contains(updateHint) != true {
-                            self.picker?.warnings.append(updateHint)
-                        }
-                        self.announceStatus(updateHint)
-                    } else {
-                        self.announceStatus(errorMessage)
-                    }
+                    self.presentClosedTaskScopeFailure(
+                        request: request,
+                        unsupportedClosedTasks: unsupportedClosedTasks,
+                        errorMessage: errorMessage
+                    )
                 }
             } catch {
                 let errorMessage = error.localizedDescription
@@ -15383,7 +15461,11 @@ final class CapturePanelModel: ObservableObject {
                     else {
                         return
                     }
-                    self.announceStatus(errorMessage)
+                    self.presentClosedTaskScopeFailure(
+                        request: request,
+                        unsupportedClosedTasks: false,
+                        errorMessage: errorMessage
+                    )
                 }
             }
         }
@@ -15439,34 +15521,66 @@ final class CapturePanelModel: ObservableObject {
             return false
         }
         closedTaskScopeState = state
+        flipPickerClosedScopeChrome(to: state.appliedIncludesClosedTasks)
         return true
     }
 
-    private func applyClosedTaskScopeSnapshot(
-        _ snapshot: CaptureCompletionResponse,
-        state: CaptureClosedTaskScopeState
+    private func flipPickerClosedScopeChrome(to includesClosedTasks: Bool) {
+        guard var open = picker else {
+            return
+        }
+        open.includesClosedTasks = includesClosedTasks
+        picker = open
+    }
+
+    private func presentClosedTaskScopeFailure(
+        request: CaptureClosedTaskScopeState.Request,
+        unsupportedClosedTasks: Bool,
+        errorMessage: String? = nil
     ) {
+        let hint: String
+        if unsupportedClosedTasks {
+            hint = "Update bob to show closed tasks"
+        } else if request.includesClosedTasks {
+            hint = "Couldn't load closed tasks · ⌘X Retry"
+        } else {
+            hint = "Couldn't load open tasks · ⌘X Retry"
+        }
+        if var open = picker {
+            if !open.warnings.contains(hint) {
+                open.warnings.append(hint)
+            }
+            picker = open
+        }
+        announceStatus(hint)
+        if let errorMessage, errorMessage != hint {
+            NSLog("%@", errorMessage)
+        }
+    }
+
+    private func applyClosedTaskScopeFromState(_ state: CaptureClosedTaskScopeState) {
         guard let openPicker = picker else {
             return
         }
+        let includesClosedTasks = state.appliedIncludesClosedTasks
+        let cached = state.cachedSnapshot(includesClosedTasks: includesClosedTasks)
+        let other = state.cachedSnapshot(includesClosedTasks: !includesClosedTasks)?.candidates
         let countText =
             state.candidates.count == 1
-            ? "1 task"
-            : "\(state.candidates.count) tasks"
-        let scope = state.appliedIncludesClosedTasks ? "completed" : "open"
-        let source = openPicker.source
-        let candidates = state.candidates
-        let includesClosedTasks = state.appliedIncludesClosedTasks
+            ? "1 match"
+            : "\(state.candidates.count) matches"
+        let scope = includesClosedTasks ? "closed" : "open"
         presentPicker(
-            source: source,
+            source: openPicker.source,
             index: Self.taskCatalogIndex(
-                source: source,
-                candidates: candidates,
+                source: openPicker.source,
+                candidates: state.candidates,
                 includesClosedTasks: includesClosedTasks,
-                omittedClosedTasks: includesClosedTasks ? nil : snapshot.omittedClosedTasks
+                omittedClosedTasks: cached?.omittedClosedTasks,
+                otherScopeCandidates: other
             ),
-            candidates: candidates,
-            warnings: snapshot.warnings,
+            candidates: state.candidates,
+            warnings: cached?.warnings ?? openPicker.warnings,
             draft: openPicker.draftSnapshot,
             range: openPicker.replacementRange,
             restoreCursor: openPicker.restoreCursor,
@@ -15476,11 +15590,19 @@ final class CapturePanelModel: ObservableObject {
             taskGotoContinuationKeys: openPicker.taskGotoContinuationKeys,
             includesClosedTasks: includesClosedTasks,
             desiredIncludesClosedTasks: state.desiredIncludesClosedTasks,
-            omittedClosedTasks: includesClosedTasks ? nil : snapshot.omittedClosedTasks,
+            omittedClosedTasks: cached?.omittedClosedTasks,
             preservingBudget: openPicker.visibleRowBudget,
             preservingSelection: true,
             preparedStatusText: "Showing \(scope) tasks, \(countText)"
         )
+    }
+
+    private func applyClosedTaskScopeSnapshot(
+        _ snapshot: CaptureCompletionResponse,
+        state: CaptureClosedTaskScopeState
+    ) {
+        _ = snapshot
+        applyClosedTaskScopeFromState(state)
     }
 
     private func startGotoArchivedNotesFetch(
@@ -17731,8 +17853,8 @@ final class CapturePanelModel: ObservableObject {
                 }
                 announceStatus(
                     chip.includesClosedTasks
-                        ? "Could not refresh completed tasks"
-                        : "Could not refresh open tasks"
+                        ? "Couldn't load closed tasks · ⌘X Retry"
+                        : "Couldn't load open tasks · ⌘X Retry"
                 )
                 return
             }

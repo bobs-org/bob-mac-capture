@@ -347,7 +347,7 @@ final class CapturePickerDesignTests: XCTestCase {
         )
         XCTAssertEqual(
             CapturePickerKeyHints.items(for: .taskGoto).map { $0.action },
-            ["Move", "Open", "Open", "Show Completed", "Clear / Cancel"]
+            ["Move", "Open", "Open", "Show Closed", "Clear / Cancel"]
         )
         XCTAssertEqual(
             CapturePickerKeyHints.items(for: .taskGoto, includesClosedTasks: true)
@@ -368,7 +368,7 @@ final class CapturePickerDesignTests: XCTestCase {
         XCTAssertEqual(
             CapturePickerKeyHints.items(for: wikilinkTask)
                 .first(where: { $0.keys == "⌘X" })?.action,
-            "Show Completed"
+            "Show Closed"
         )
         XCTAssertEqual(
             CapturePickerKeyHints.items(for: wikilinkTask, includesClosedTasks: true)
@@ -402,7 +402,7 @@ final class CapturePickerDesignTests: XCTestCase {
         XCTAssertEqual(
             CapturePickerSource.linksTo.keyHintVariants().map { $0.map(\.keys) },
             [
-                ["↑↓", "↩", "⌃↩", "~", "⌘↩", "esc"],
+                ["↑↓", "↩", "⌃↩", "~", "⌘↩", "⌘X", "esc"],
             ]
         )
         XCTAssertTrue(
@@ -841,7 +841,7 @@ final class CapturePickerDesignTests: XCTestCase {
             }
         }
 
-        // Completed scope: Bob's closed-only rows under the "· Completed"
+        // Closed scope: Bob's closed-only rows under the "· Closed"
         // caption. The full panel shows the `⌘X Show Open` footer, and the
         // hosted card shows the rows with their dated capsules.
         for width in [760, 620] as [CGFloat] {

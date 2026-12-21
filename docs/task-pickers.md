@@ -97,15 +97,16 @@ Go To from Mac Capture; a blank-draft `\` types `#` and opens the type menu. Whe
 dry run and shows "Pick a task to open — press Tab to browse".
 
 Bob lists the same open tasks as `:`, in the same order. Press Command-X to
-switch between open tasks and completed tasks only for this `/` session.
-With the toggle on, Bob lists completed tasks from the whole vault catalog,
+switch between open tasks and closed tasks only for this `/` session.
+With the toggle on, Bob lists closed tasks from the whole vault catalog,
 including done archives, reference notes, and daily notes, done and canceled.
-Grouped, one **Completed** section in Bob's newest-close-date order, undated
-rows last. Filters rank by Bob's match score. A completed row shows status
-glyph, locator, and `Closed Oct 3` capsule. Capsule reads
-**Go To · Completed** while on. Each new `/` session starts open; Escape and
-the reopen chip preserve the toggle. On older Bob, Command-X leaves the picker
-open and shows **Update bob to show completed tasks**.
+Grouped newest-close-date first, undated rows last. Filters rank by Bob's
+match score. A closed row shows status glyph, locator, and a `Done Oct 3` /
+`Cancelled Oct 3` capsule, or quiet `Archived` on `done/` rows. Capsule reads
+**Go To · Closed** with an amber archivebox while on. Each new `/` session
+starts open; Escape and the reopen chip preserve the toggle; a return
+Command-X restores the cached open list. On older Bob, Command-X leaves the
+picker open and shows **Update bob to show closed tasks**.
 
 Every row is selectable, including ID-less ones: open rows show `note.md:line` with no
 `plus.circle` suggestion and no Add block ID prompt. The detail strip reads
@@ -123,7 +124,7 @@ the `/` token and the idle agenda returns. Control-C on a Go To draft
 discards it instead of pushing it to the canceled-draft stash.
 
 Go To Picker keys: Return/Tab/Command-Return/Control-Return Go To, Command-X
-Show Completed / Show Open, Shift-Return consumed, Escape Clear/Cancel, Backspace on
+Show Closed / Show Open, Shift-Return consumed, Escape Clear/Cancel, Backspace on
 empty filter removes `/`; `\` types into the filter normally; Control-C
 discards. Command-X
 replaces the native cut shortcut only while a picker that switches scope is

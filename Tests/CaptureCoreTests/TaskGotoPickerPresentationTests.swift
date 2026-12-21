@@ -141,7 +141,8 @@ final class TaskGotoPickerPresentationTests: XCTestCase {
 
         let done = try XCTUnwrap(presentation.row(id: "done/old.md|12:deadbeef"))
         XCTAssertEqual(done.glyph, .task(.done))
-        XCTAssertEqual(done.scheduledText, "Closed Oct 31, 2020")
+        XCTAssertNil(done.scheduledText)
+        XCTAssertEqual(done.chipText, "Archived")
         XCTAssertEqual(done.taskGotoDestination?.target, "/tmp/bob-fixture/done/old.md")
         XCTAssertEqual(
             index.actionLine(for: done),
@@ -182,10 +183,15 @@ final class TaskGotoPickerPresentationTests: XCTestCase {
         let closed = try closedCandidates()
         XCTAssertFalse(closed.isEmpty)
         XCTAssertTrue(closed.allSatisfy { $0.group == "completed" })
-        let index = TaskLinkPickerIndex(candidates: closed, mode: .taskGoto)
+        let index = TaskLinkPickerIndex(
+            candidates: closed,
+            mode: .taskGoto,
+            includesClosedTasks: true
+        )
         let presentation = index.presentation(filter: "/")
         XCTAssertEqual(presentation.sections.count, 1)
-        XCTAssertEqual(presentation.sections.first?.title, "Completed")
+        XCTAssertEqual(presentation.sections.first?.title, "")
+        XCTAssertEqual(presentation.sections.first?.kind, .matches)
         XCTAssertEqual(
             presentation.sections.first?.rows.map(\.id),
             [
@@ -211,7 +217,7 @@ final class TaskGotoPickerPresentationTests: XCTestCase {
         XCTAssertEqual(CapturePickerSource.taskGoto.scopeCaption, "Go To · Tasks")
         XCTAssertEqual(
             CapturePickerSource.taskGoto.scopeCaption(includesClosedTasks: true),
-            "Go To · Completed"
+            "Go To · Closed"
         )
         XCTAssertEqual(
             CapturePickerSource.taskGoto.filterPlaceholder,
@@ -228,8 +234,8 @@ final class TaskGotoPickerPresentationTests: XCTestCase {
             mode: .taskGoto,
             includesClosedTasks: true
         ).presentation(filter: "/")
-        XCTAssertEqual(emptyCompleted.emptyState, .noCompletedTasks)
-        XCTAssertEqual(emptyCompleted.emptyState?.title, "No completed tasks")
+        XCTAssertEqual(emptyCompleted.emptyState, .noClosedTasks)
+        XCTAssertEqual(emptyCompleted.emptyState?.title, "No closed tasks")
         XCTAssertEqual(
             CapturePickerNeed.taskGoto.statusText,
             "Pick a task to open — press Tab to browse"
