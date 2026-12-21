@@ -140,6 +140,8 @@ tails and fenced recipes. Each item sends only its recipe to one local `sase lsp
 process. Plain drafts start no server and request no tokens. Submitting or
 clearing closes the documents.
 
+See the [SASE recipes guide](sase-recipes.md) for drafting and editing workflows.
+
 Bob’s tint shows during startup. Unchanged tokens keep their colors through
 edits and retries. Project tags use the server’s 18 hues. Disabled, unknown,
 and deprecated tokens dim. Move the caret to a dotted underline to read the

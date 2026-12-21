@@ -6,6 +6,8 @@
   path: permissions.md
 - title: Capture panel
   path: capture-panel.md
+- title: SASE recipes
+  path: sase-recipes.md
 - title: Copy task text
   path: copy-task-text.md
 - title: Pickers
