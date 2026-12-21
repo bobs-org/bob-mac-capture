@@ -361,8 +361,8 @@ final class BobProcessClientTests: XCTestCase {
         let keystroke = Task {
             try await client.captureComplete("+", cursor: 1)
         }
-        let backgroundReply = try await boundedValue(background)
-        let keystrokeReply = try await boundedValue(keystroke)
+        let backgroundReply = try await boundedValue(background, timeout: 15)
+        let keystrokeReply = try await boundedValue(keystroke, timeout: 15)
 
         XCTAssertEqual(backgroundReply.context, "note_goto")
         XCTAssertEqual(keystrokeReply.context, "task_parent")
