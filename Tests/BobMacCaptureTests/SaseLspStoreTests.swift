@@ -32,7 +32,10 @@ final class SaseLspStoreTests: XCTestCase {
         let store = SaseLspStore(executableOverride: executable.path, arguments: options + ["lsp"])
         let bob = BobProcessClient(
             executablePath: fixtures.appendingPathComponent("fake-bob").path,
-            environment: ["HOME": directory.path, "PATH": "/usr/bin:/bin"])
+            environment: [
+                "HOME": directory.path, "PATH": "/usr/bin:/bin",
+                "FAKE_BOB_RECORD_PATH": directory.appendingPathComponent("bob.record").path,
+            ])
         let model = CapturePanelModel(processClient: bob, saseLspStore: store)
         do {
             try await test(model, store)
@@ -62,6 +65,41 @@ final class SaseLspStoreTests: XCTestCase {
     private func type(_ draft: String, in model: CapturePanelModel) {
         model.plainDraft = draft
         model.editorTextDidChange(cursorUTF8Offset: draft.utf8.count)
+    }
+
+    private func bobRecord() -> String {
+        (try? String(
+            contentsOf: directory.appendingPathComponent("bob.record"), encoding: .utf8)) ?? ""
+    }
+
+    private func fixtureParse(_ name: String) throws -> CaptureParseResponse {
+        try JSONDecoder().decode(
+            CaptureParseResponse.self,
+            from: Data(contentsOf: fixtures.appendingPathComponent("sase-block/\(name)")))
+    }
+
+    private func load(
+        _ parse: CaptureParseResponse, on model: CapturePanelModel, cursorUTF8: Int? = nil
+    ) {
+        let cursor = cursorUTF8 ?? parse.input.utf8.count
+        model.plainDraft = parse.input
+        if cursor == parse.input.utf8.count {
+            model.editorSelection = AttributedTextSelection(
+                insertionPoint: model.attributedDraft.endIndex)
+        }
+        model.applyParseForTests(parse, draft: parse.input, cursorUTF8: cursor)
+    }
+
+    private func waitForMenu(_ model: CapturePanelModel, rows: Int? = nil) async throws {
+        try await waitFor("sase menu") {
+            guard let menu = model.completion.saseMenu, menu.sessionOpen else { return false }
+            if let rows { return menu.rows.count == rows }
+            return !menu.rows.isEmpty
+        }
+    }
+
+    private func labels(in model: CapturePanelModel) -> [String] {
+        model.completion.saseMenu?.rows.map(\.primaryText) ?? []
     }
 
     private func tail(_ text: String, grammar: Int = 52) -> CaptureParseResponse {
@@ -246,6 +284,119 @@ final class SaseLspStoreTests: XCTestCase {
             try await self.waitFor("changed revision") {
                 self.count("backfill") == 2 && store.recipes[1]?.document?.project == "demo"
             }
+        }
+    }
+
+    func testTriggerCharacterOpensRankedMenuAndResolvesDocs() async throws {
+        try await withPanel { model, _ in
+            self.load(self.tail("#"), on: model)
+            try await self.waitForMenu(model)
+            XCTAssertEqual(self.labels(in: model), ["#plan"])
+            XCTAssertTrue(model.saseCompletionVisible)
+            XCTAssertTrue(model.completionVisible)
+            try await self.waitFor("resolved docs") {
+                model.completion.saseMenu?.documentation == "**Demo**"
+            }
+            XCTAssertEqual(self.count("textDocument/completion"), 1)
+            XCTAssertEqual(self.count("completionItem/resolve"), 1)
+        }
+    }
+
+    func testCtrlSpaceOpensOnEmptyTailAndDropsMultilineRows() async throws {
+        try await withPanel { model, store in
+            let parse = try self.fixtureParse("parse-empty.json")
+            self.load(parse, on: model)
+            try await self.waitFor("document") { store.recipes[1]?.document != nil }
+            XCTAssertTrue(model.sasePayloadCaret)
+            model.openSaseCompletion()
+            try await self.waitForMenu(model, rows: 2)
+            XCTAssertEqual(self.labels(in: model), ["#plan", "%m:@xlarge"])
+        }
+    }
+
+    func testLatestCompletionWinsWhileTheFirstRequestIsHeld() async throws {
+        try await withPanel(["--hold-completion"]) { model, store in
+            self.load(self.tail("#"), on: model)
+            try await self.waitFor("first request") { self.count("textDocument/completion") == 1 }
+            self.load(self.tail("#p"), on: model)
+            XCTAssertTrue(store.sessionOpen)
+            try Data().write(to: self.trace.appendingPathExtension("release"))
+            try await self.waitForMenu(model)
+            XCTAssertEqual(self.count("textDocument/completion"), 2)
+            XCTAssertEqual(self.labels(in: model).first, "#plan")
+        }
+    }
+
+    func testAcceptAppliesSnippetTabstopsAndRunsTheServerCommand() async throws {
+        try await withPanel { model, _ in
+            self.load(self.tail("#p"), on: model)
+            try await self.waitForMenu(model)
+            XCTAssertTrue(model.acceptSelectedCompletion())
+            XCTAssertTrue(model.plainDraft.hasSuffix("#plan()"))
+            XCTAssertTrue(model.isSnippetSessionActive)
+            XCTAssertFalse(model.saseCompletionVisible)
+            try await self.waitFor("execute") { self.count("workspace/executeCommand") == 1 }
+        }
+    }
+
+    func testAcceptInsertsAPlainItemAtTheRequestPosition() async throws {
+        try await withPanel { model, store in
+            let parse = try self.fixtureParse("parse-empty.json")
+            self.load(parse, on: model)
+            try await self.waitFor("document") { store.recipes[1]?.document != nil }
+            model.openSaseCompletion()
+            try await self.waitForMenu(model, rows: 2)
+            model.selectedCompletionIndex = 1
+            XCTAssertTrue(model.acceptSelectedCompletion())
+            XCTAssertTrue(model.plainDraft.hasSuffix("%m:@xlarge"))
+            XCTAssertFalse(model.isSnippetSessionActive)
+            XCTAssertEqual(self.count("workspace/executeCommand"), 0)
+        }
+    }
+
+    func testFenceReindentsAMultilineInsertWithTheStructuralPrefix() async throws {
+        try await withPanel { model, store in
+            let parse = try self.fixtureParse("parse-crlf.json")
+            let span = try XCTUnwrap(parse.spans.first { $0.kind == "sase_block_payload" })
+            self.load(parse, on: model, cursorUTF8: span.start)
+            try await self.waitFor("document") { store.recipes[1]?.document != nil }
+            let caret = try XCTUnwrap(
+                utf16Range(in: parse.input, start: span.start, end: span.start)?.location)
+            store.considerCompletion(caretUTF16: caret, explicit: true)
+            try await self.waitForMenu(model, rows: 3)
+            XCTAssertEqual(self.labels(in: model), ["#plan", "%m:@xlarge", "fence"])
+            model.selectedCompletionIndex = 2
+            XCTAssertTrue(model.acceptSelectedCompletion())
+            XCTAssertTrue(model.plainDraft.contains("one\n\ttwo"))
+        }
+    }
+
+    func testEscapeDismissesTheSaseMenu() async throws {
+        try await withPanel { model, _ in
+            self.load(self.tail("#"), on: model)
+            try await self.waitForMenu(model)
+            model.dismissCompletion()
+            XCTAssertFalse(model.saseCompletionVisible)
+            XCTAssertFalse(model.completionVisible)
+            XCTAssertNil(model.completion.saseMenu)
+        }
+    }
+
+    func testMissingBobCompletionDoesNotDismissSaseAndDoesNotCallCaptureComplete() async throws {
+        try await withPanel { model, store in
+            let draft = "@work+preview %sase:"
+            self.type(draft, in: model)
+            try await self.waitFor("parse") { model.latestParse?.input == draft }
+            try await self.waitFor("document") { store.recipes[1]?.document != nil }
+            model.editorSelection = AttributedTextSelection(
+                insertionPoint: model.attributedDraft.endIndex)
+            XCTAssertTrue(model.sasePayloadCaret)
+            model.openSaseCompletion()
+            try await self.waitForMenu(model)
+            model.editorTextDidChange(cursorUTF8Offset: draft.utf8.count)
+            try await self.waitFor("settled") { model.analysisSettledForTesting }
+            XCTAssertTrue(model.saseCompletionVisible)
+            XCTAssertFalse(self.bobRecord().contains("capture-complete"))
         }
     }
 }

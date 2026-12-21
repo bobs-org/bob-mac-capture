@@ -130,6 +130,7 @@ enum CaptureSignpost {
     static let saseLspStart: StaticString = "sase-lsp-start"
     static let saseLspTokens: StaticString = "sase-lsp-tokens"
     static let saseLspPaint: StaticString = "sase-lsp-paint"
+    static let saseLspCompletion: StaticString = "sase-lsp-completion"
     static let pickerIndex: StaticString = "picker-index"
     static let completionPrepare: StaticString = "completion-prepare"
     static let postSubmitFirstParse: StaticString = "post-submit-first-parse"

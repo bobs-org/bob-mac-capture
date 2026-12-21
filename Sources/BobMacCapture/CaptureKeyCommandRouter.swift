@@ -47,6 +47,7 @@ enum CaptureKeyCommand: Equatable {
     case recordShiftTab
     case recordReturn(openAfterCapture: Bool)
     case acceptCompletion
+    case openSaseCompletion
     case toggleCompletionThemeVisibility
     case acceptCompletionThenSubmitAndOpen
     case acceptCompletionThenSubmitAndCopy
@@ -315,6 +316,8 @@ struct CaptureKeyRoutingContext: Equatable {
     /// The expansion already applied its lead, so eligible Return keys stay
     /// consumed until the user edits or moves the caret.
     var typeExpansionLeadApplied = false
+    var saseCompletionVisible = false
+    var sasePayloadCaret = false
 }
 
 struct CaptureKeyCommandRouter {
@@ -1051,6 +1054,14 @@ struct CaptureKeyCommandRouter {
             return context.pickerChipVisible && modifiers == .control ? .openPickerFromChip : nil
         case KeyCode.p:
             return context.completionVisible && modifiers.contains(.control) ? .previousCompletion : nil
+        case KeyCode.space:
+            if modifiers == .control,
+                context.sasePayloadCaret,
+                context.saseCompletionVisible || !context.completionVisible
+            {
+                return .openSaseCompletion
+            }
+            return nil
         default:
             // Close-list auto-comma: a digit typed in the main editor
             // right after a close task number. Checks `characters`, not

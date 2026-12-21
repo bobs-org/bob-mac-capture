@@ -3056,6 +3056,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         case .acceptCompletion:
             model.acceptSelectedCompletion()
             return true
+        case .openSaseCompletion:
+            model.openSaseCompletion()
+            return true
         case .toggleCompletionThemeVisibility:
             model.toggleSelectedCompletionThemeVisibility()
             return true
@@ -4181,7 +4184,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 snippetSessionActive: model.isSnippetSessionActive,
                 typeExpansionArmed: model.typeExpansionArmedForKeys,
                 typeExpansionReturnGraceActive: model.typeExpansionReturnGraceActive,
-                typeExpansionLeadApplied: model.typeExpansionLeadAppliedForKeys
+                typeExpansionLeadApplied: model.typeExpansionLeadAppliedForKeys,
+                saseCompletionVisible: model.saseCompletionVisible,
+                sasePayloadCaret: model.sasePayloadCaret
             )
         ) else {
             // A focused similar-task row owns its strip keys. Any other

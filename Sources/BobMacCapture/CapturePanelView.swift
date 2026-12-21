@@ -4322,7 +4322,9 @@ struct CompletionList: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if let tags = model.taskTagMenuPresentation() {
+            if let menu = completion.saseMenu, menu.sessionOpen {
+                saseScroll(menu)
+            } else if let tags = model.taskTagMenuPresentation() {
                 // The TAGS menu owns its bounded row viewport and pins its
                 // header and footer, so it never nests in the shared scroll.
                 CaptureTaskTagMenuView(
@@ -4478,6 +4480,37 @@ struct CompletionList: View {
         }
     }
 
+    @ViewBuilder
+    private func saseScroll(_ menu: SaseCompletionMenuPresentation) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView(.vertical) {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    ForEach(Array(menu.rows.enumerated()), id: \.offset) { index, row in
+                        CompletionRow(content: row, selected: index == menu.selectedIndex)
+                            .id(index)
+                            .onTapGesture {
+                                model.selectedCompletionIndex = index
+                                model.acceptSelectedCompletion()
+                            }
+                    }
+                }
+                .padding(6)
+                if let docs = menu.documentation, !docs.isEmpty {
+                    Text(docs)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 8)
+                        .padding(.bottom, 6)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityLabel(docs)
+                }
+            }
+            .onChange(of: menu.selectedIndex) { _, index in
+                proxy.scrollTo(index, anchor: .center)
+            }
+        }
+    }
+
     private func updateDirectiveContentHeight(_ height: CGFloat) {
         guard height.isFinite, height >= 0 else {
             return
@@ -4511,7 +4544,10 @@ struct CompletionList: View {
 
     private var listAccessibilityLabel: String {
         let base: String
-        if let presentation = model.taskTagMenuPresentation() {
+        if let menu = completion.saseMenu, menu.sessionOpen {
+            let count = menu.rows.count
+            base = "SASE suggestions, \(count) result\(count == 1 ? "" : "s")"
+        } else if let presentation = model.taskTagMenuPresentation() {
             base = presentation.listAccessibilityLabel
         } else if let presentation = model.taskTypeMenuPresentation() {
             base = presentation.listAccessibilityLabel

@@ -56,7 +56,9 @@ func measure(_ session: SaseLspSession, options: Options) async throws {
     print("server \(capabilities.serverVersion ?? "unknown")")
 
     for (item, project) in options.projects.enumerated() {
-        func cycle(_ index: Int) async throws -> (elapsed: Double, tokens: Double, rows: Int) {
+        func cycle(_ index: Int) async throws -> (
+            elapsed: Double, tokens: Double, completion: Double, rows: Int
+        ) {
             let text = index.isMultiple(of: 2) ? "#plan #" : "#plan  #"
             let position = SaseLspPosition(line: 0, character: text.utf16.count)
             let before = ContinuousClock.now
@@ -64,8 +66,11 @@ func measure(_ session: SaseLspSession, options: Options) async throws {
             guard doc.project == project else { throw SaseLspError.staleDocument }
             _ = try await session.semanticTokens(for: doc)
             let tokens = milliseconds(since: before)
+            let completionStart = ContinuousClock.now
             let rows = try await session.completion(for: doc, at: position)
-            return (milliseconds(since: before), tokens, rows.count)
+            return (
+                milliseconds(since: before), tokens, milliseconds(since: completionStart),
+                rows.count)
         }
 
         let first = try await cycle(0)
@@ -74,18 +79,28 @@ func measure(_ session: SaseLspSession, options: Options) async throws {
             String(format: "first tokens %.2f ms, first cycle %.2f ms", first.tokens, first.elapsed)
         )
         var samples: [Double] = []
+        var completionSamples: [Double] = []
         for index in 1...options.cycles {
-            samples.append(try await cycle(index).elapsed)
+            let sample = try await cycle(index)
+            samples.append(sample.elapsed)
+            completionSamples.append(sample.completion)
         }
         samples.sort()
-        func percentile(_ fraction: Double) -> Double {
-            samples[Int(ceil(fraction * Double(samples.count))) - 1]
+        completionSamples.sort()
+        func percentile(_ values: [Double], _ fraction: Double) -> Double {
+            values[Int(ceil(fraction * Double(values.count))) - 1]
         }
         print(
             "warm n=\(samples.count) rows=\(first.rows)",
             String(
                 format: "p50 %.2f ms p95 %.2f ms max %.2f ms",
-                percentile(0.50), percentile(0.95), percentile(1)))
+                percentile(samples, 0.50), percentile(samples, 0.95), percentile(samples, 1)))
+        print(
+            "warm completion n=\(completionSamples.count)",
+            String(
+                format: "p50 %.2f ms p95 %.2f ms max %.2f ms",
+                percentile(completionSamples, 0.50), percentile(completionSamples, 0.95),
+                percentile(completionSamples, 1)))
         await session.close(item: item)
     }
     guard let pid = await session.processIdentifier else { throw SaseLspError.disconnected }

@@ -20,6 +20,9 @@ final class CaptureCompletionState: ObservableObject {
         didSet { visibilityDidChange?() }
     }
     @Published var selectedCompletionIndex: Int?
+    @Published var saseMenu: SaseCompletionMenuPresentation? {
+        didSet { visibilityDidChange?() }
+    }
     @Published var fileUnderActive = false {
         didSet { visibilityDidChange?() }
     }

@@ -60,10 +60,11 @@ Settings › Snippets shows the same metadata-only catalog status as Recheck
 Snippets (count and short revision, fallback, or a bounded stale reason).
 
 [Recipe assist](settings.md#sase) records `sase-lsp-start` for each server startup
-attempt, `sase-lsp-tokens` for a full semantic token request, and `sase-lsp-paint`
-for applying token colors and diagnostic underlines. These intervals carry no
-recipe text, project names, or diagnostics. The first paint can precede the
-server reply. Use `--sase` to compare all three with `keystroke-to-paint`.
+attempt, `sase-lsp-tokens` for a full semantic token request, `sase-lsp-paint`
+for applying token colors and diagnostic underlines, and `sase-lsp-completion`
+for a completion request. These intervals carry no recipe text, project names,
+or diagnostics. The first paint can precede the server reply. Use `--sase` to
+compare them with `keystroke-to-paint`.
 
 Capture show and hide add
 intervals `capture-prepare` and `capture-dismiss`; the template shelf refresh

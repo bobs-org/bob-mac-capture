@@ -35,7 +35,8 @@ from datetime import datetime
 SUBSYSTEM = "org.bobs.bob-mac-capture"
 LOG = "/usr/bin/log"
 COMPLETION_SPANS = ("completion", "completion-refetch")
-SASE_SPANS = ("sase-lsp-start", "sase-lsp-tokens", "sase-lsp-paint", "keystroke-to-paint")
+SASE_SPANS = ("sase-lsp-start", "sase-lsp-tokens", "sase-lsp-paint", "sase-lsp-completion",
+              "keystroke-to-paint")
 CONTEXT_WINDOW_S = 60.0
 
 LINE_RE = re.compile(

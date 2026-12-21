@@ -1002,8 +1002,16 @@ final class CapturePanelModel: ObservableObject {
         }
     }
     var selectedCompletionIndex: Int? {
-        get { completion.selectedCompletionIndex }
+        get {
+            if let menu = completion.saseMenu, menu.sessionOpen { return menu.selectedIndex }
+            return completion.selectedCompletionIndex
+        }
         set {
+            if completion.saseMenu?.sessionOpen == true {
+                saseLspStore?.select(newValue)
+                publishSaseMenu()
+                return
+            }
             guard completion.selectedCompletionIndex != newValue else {
                 return
             }
@@ -2652,6 +2660,9 @@ final class CapturePanelModel: ObservableObject {
             else { return }
             self.applyHighlighting(parse: parse, draft: self.plainDraft)
         }
+        saseLspStore?.onMenu = { [weak self] in
+            self?.publishSaseMenu()
+        }
         self.snippetCatalogSnapshot = snipstopCatalogStore?.snapshot ?? .fallback
         self.snippetObservedDraft = editor.plainDraft
         snippetCatalogCancellable = snipstopCatalogStore?.$snapshot.sink { [weak self] snapshot in
@@ -3085,7 +3096,12 @@ final class CapturePanelModel: ObservableObject {
         if completionContextForShell != contextNow {
             completionContextForShell = contextNow
         }
-        let countNow = completion.completionResponse?.candidates.count ?? 0
+        let countNow: Int
+        if let menu = completion.saseMenu, menu.sessionOpen {
+            countNow = menu.rows.count
+        } else {
+            countNow = completion.completionResponse?.candidates.count ?? 0
+        }
         if completionCountForShell != countNow {
             completionCountForShell = countNow
         }
@@ -3235,12 +3251,26 @@ final class CapturePanelModel: ObservableObject {
             && !isTemplateShelfPresented
             && !isSnippetPickerPresented
             && !inlinePromptVisible
-            && completionResponse.map { response in
-                !response.candidates.isEmpty || Self.hasVisiblePlaceMenuHint(response)
-                    || Self.hasVisibleRouteScopeEmptyState(response)
-            } == true
-            && (completionResponse.map(Self.isRecordCompletion) != true
-                || recordCompletionSnapshotIsCurrent)
+            && (
+                completion.saseMenu?.sessionOpen == true
+                || (
+                    completionResponse.map { response in
+                        !response.candidates.isEmpty || Self.hasVisiblePlaceMenuHint(response)
+                            || Self.hasVisibleRouteScopeEmptyState(response)
+                    } == true
+                    && (completionResponse.map(Self.isRecordCompletion) != true
+                        || recordCompletionSnapshotIsCurrent)
+                )
+            )
+    }
+
+    var saseCompletionVisible: Bool { completion.saseMenu?.sessionOpen == true }
+
+    var sasePayloadCaret: Bool {
+        guard let parse = latestParse, parse.input.utf8.elementsEqual(plainDraft.utf8),
+            let caret = collapsedSelectionUTF16Offset()
+        else { return false }
+        return SasePayload.at(caretUTF16: caret, in: parse) != nil
     }
 
     /// A Bob-scoped `@<digit>` menu with zero rows stays open as an empty
@@ -6757,6 +6787,10 @@ final class CapturePanelModel: ObservableObject {
             }
         }
         guard !isApplyingProgrammaticDraft, hasDraft else {
+            if saseLspStore?.sessionOpen == true {
+                saseLspStore?.dismissCompletion()
+                publishSaseMenu()
+            }
             return
         }
         // A click or caret move clears the equals record, unless the caret
@@ -6777,6 +6811,10 @@ final class CapturePanelModel: ObservableObject {
         // already belong to the next move. The analysis that a selection
         // change schedules also never writes the editor while a non-empty
         // range is live (see applyHighlighting).
+
+        if saseLspStore?.sessionOpen == true {
+            considerSaseCompletion(cursorUTF8: insertionOffset)
+        }
 
         // A caret-only move never auto-opens the picker; at most it shows the
         // reopen chip.
@@ -12008,16 +12046,21 @@ final class CapturePanelModel: ObservableObject {
     func dismissCompletion(
         cancelPendingRecordReturn: Bool = true,
         preservePendingAliasTip: Bool = false,
-        preservePresentedAliasTip: Bool = false
+        preservePresentedAliasTip: Bool = false,
+        preserveSase: Bool = false
     ) {
         // Esc on the File-under list keeps the default inbox parent: remember
         // the URL so the list does not reopen until the URL changes. Accept
         // paths clear the record after splicing (see
         // `applySelectedCompletionReplacement`).
+        if !preserveSase {
+            saseLspStore?.dismissCompletion()
+            completion.saseMenu = nil
+        }
         hashItemStartRestoreArm = nil
         completionResponse = nil
         completionDraftSnapshot = nil
-        selectedCompletionIndex = nil
+        completion.selectedCompletionIndex = nil
         placeMenuSelectionWasExplicit = false
         fileUnderActive = false
         recordAnalysisRequest = nil
@@ -12033,6 +12076,89 @@ final class CapturePanelModel: ObservableObject {
         if !preservePresentedAliasTip {
             presentedAliasTip = nil
         }
+    }
+
+    private func publishSaseMenu() {
+        let next = saseLspStore?.menu
+        if completion.saseMenu != next {
+            completion.saseMenu = next
+        }
+    }
+
+    private func considerSaseCompletion(cursorUTF8: Int?, draft: String? = nil) {
+        let text = draft ?? plainDraft
+        let caretUTF16: Int?
+        if let cursorUTF8 {
+            caretUTF16 = utf16Range(in: text, start: cursorUTF8, end: cursorUTF8)?.location
+        } else {
+            caretUTF16 = collapsedSelectionUTF16Offset()
+        }
+        guard let caretUTF16 else {
+            saseLspStore?.dismissCompletion()
+            publishSaseMenu()
+            return
+        }
+        saseLspStore?.considerCompletion(caretUTF16: caretUTF16)
+        publishSaseMenu()
+    }
+
+    func openSaseCompletion() {
+        guard sasePayloadCaret, let caret = collapsedSelectionUTF16Offset() else {
+            return
+        }
+        if !saseCompletionVisible {
+            dismissCompletion()
+        }
+        saseLspStore?.considerCompletion(caretUTF16: caret, explicit: true)
+        publishSaseMenu()
+    }
+
+    @discardableResult
+    private func acceptSaseCompletion() -> Bool {
+        guard let store = saseLspStore, let edit = store.acceptSelected(draft: plainDraft) else {
+            return false
+        }
+        publishSaseMenu()
+        let previousDraft = plainDraft
+        let snippetEdit = CaptureSnippetEdit(
+            replacementRange: edit.replacementRange,
+            replacementText: edit.replacementText,
+            resultingSelection: edit.resultingSelection,
+            stopsUTF16: edit.stopsUTF16,
+            exitUTF16: edit.exitUTF16
+        )
+        suppressedCompletionAcceptanceDraft = nil
+        disarmTypeLeadPeel()
+        clearTypeExpansionState()
+        beginProgrammaticSnippetEdit()
+        let appliedInTextView = applySnippetPickerInsert?(snippetEdit) ?? false
+        if !appliedInTextView {
+            adoptEditorPlainTextIfChanged(edit.resultingDraft)
+        }
+        let paintToken = CaptureSignpost.begin(CaptureSignpost.snippetPaint)
+        let expandedDraft = plainDraft
+        let clampedSelection = clampedUTF16Selection(
+            snippetEdit.resultingSelection, in: expandedDraft)
+        restoreSelection(
+            utf16Range: clampedSelection,
+            in: expandedDraft,
+            suppressEditorCallbacks: true
+        )
+        finishProgrammaticSnippetEdit(
+            snippetEdit,
+            previousDraft: previousDraft,
+            expandedDraft: expandedDraft
+        )
+        CaptureSignpost.end(paintToken)
+        let caretUTF8 =
+            utf8Offset(in: expandedDraft, utf16Offset: NSMaxRange(clampedSelection))
+            ?? expandedDraft.utf8.count
+        scheduleAnalysis(
+            cursorUTF8Offset: caretUTF8,
+            requestCompletion: false,
+            trigger: .edit
+        )
+        return true
     }
 
     // MARK: - Capture picker
@@ -13167,7 +13293,8 @@ final class CapturePanelModel: ObservableObject {
             deferAliasTipOpportunity(reason: .unanchored)
             dismissCompletion(
                 cancelPendingRecordReturn: false,
-                preservePendingAliasTip: true
+                preservePendingAliasTip: true,
+                preserveSase: true
             )
             return
         }
@@ -13177,7 +13304,8 @@ final class CapturePanelModel: ObservableObject {
         deferAliasTipOpportunity(reason: .unanchored)
         dismissCompletion(
             cancelPendingRecordReturn: false,
-            preservePendingAliasTip: true
+            preservePendingAliasTip: true,
+            preserveSase: true
         )
     }
 
@@ -18222,6 +18350,11 @@ final class CapturePanelModel: ObservableObject {
     }
 
     func selectNextCompletion() {
+        if saseCompletionVisible {
+            saseLspStore?.selectNext()
+            publishSaseMenu()
+            return
+        }
         guard let count = completionResponse?.candidates.count, count > 0 else {
             return
         }
@@ -18236,6 +18369,11 @@ final class CapturePanelModel: ObservableObject {
     }
 
     func selectPreviousCompletion() {
+        if saseCompletionVisible {
+            saseLspStore?.selectPrevious()
+            publishSaseMenu()
+            return
+        }
         guard let count = completionResponse?.candidates.count, count > 0 else {
             return
         }
@@ -18715,6 +18853,9 @@ final class CapturePanelModel: ObservableObject {
 
     @discardableResult
     func acceptSelectedCompletion(includeLead: Bool = true) -> Bool {
+        if saseCompletionVisible {
+            return acceptSaseCompletion()
+        }
         disarmTypeLeadPeel()
         disarmTypeExpansion()
         guard let completionResponse else {
@@ -28965,8 +29106,10 @@ final class CapturePanelModel: ObservableObject {
                parse.input.utf8.elementsEqual(draft.utf8), plainDraft.utf8.elementsEqual(draft.utf8)
             {
                 store.apply(parse, generation: generation)
+                considerSaseCompletion(cursorUTF8: cursorUTF8, draft: draft)
             } else {
                 store.clear()
+                publishSaseMenu()
             }
         }
         applyHighlighting(parse: parse, draft: draft, cursorUTF8: cursorUTF8)

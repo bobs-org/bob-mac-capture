@@ -535,6 +535,29 @@ final class BobMacCaptureTests: XCTestCase {
         XCTAssertNil(router.command(for: keyEvent(keyCode: 33, modifiers: .option)))
         XCTAssertNil(router.command(for: keyEvent(keyCode: 33, modifiers: [.control, .shift])))
         XCTAssertNil(router.command(for: keyEvent(keyCode: 33, modifiers: [.control, .command])))
+        XCTAssertEqual(
+            router.command(
+                for: keyEvent(keyCode: 49, modifiers: .control),
+                context: CaptureKeyRoutingContext(sasePayloadCaret: true)),
+            .openSaseCompletion
+        )
+        XCTAssertEqual(
+            router.command(
+                for: keyEvent(keyCode: 49, modifiers: .control),
+                context: CaptureKeyRoutingContext(
+                    completionVisible: true, saseCompletionVisible: true, sasePayloadCaret: true)),
+            .openSaseCompletion
+        )
+        XCTAssertNil(
+            router.command(
+                for: keyEvent(keyCode: 49, modifiers: .control),
+                context: CaptureKeyRoutingContext(completionVisible: true, sasePayloadCaret: true))
+        )
+        XCTAssertNil(
+            router.command(
+                for: keyEvent(keyCode: 49, modifiers: .control),
+                context: CaptureKeyRoutingContext())
+        )
         XCTAssertEqual(router.command(for: keyEvent(keyCode: 8, modifiers: .control)), .stashDraftAndClose)
         XCTAssertEqual(
             router.command(for: keyEvent(keyCode: 8, modifiers: .control), completionVisible: true),

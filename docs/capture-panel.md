@@ -212,6 +212,12 @@ Keys: [Keyboard](keyboard.md#snippet-picker-keys). Settings:
   section menu, which owns Tab and Return after the grace; `@4mon` →
   `@sase_monitor▌` absorbs `itor`. Scoped rows lead with the stem, underlining
   Bob's `accelerator`.
+- Inside a grammar-52 sase payload, `sase lsp` completion opens on trigger
+  characters, continued typing, and Ctrl-Space. Rows reuse the Capture list,
+  ranked by `sortText`/`filterText`, with resolved docs in the footer. Tab and
+  Return apply `textEdit` (structural re-indent, snippet tabstops, then a
+  server `command` when present). Multi-line items drop on `%sase:` tails.
+  Bob's `capture-complete` stays inert in the payload.
 - Inline completion calls
   `bob capture-complete --all-tasks --cursor BYTE --format json -- <draft>`; accepted
   ordinary candidates apply the server-provided byte replacement range and
