@@ -13,6 +13,28 @@ How the panel is built. Externally observable behavior stays in the [reference](
 
 Subprocess work stays off the hotkey path, which uses a pre-warmed non-activating `NSPanel`. Settings is an app-owned non-activating panel too, not the SwiftUI Settings scene, because status-menu activation requests are declined on macOS 26. Each cancelling lane is latest-wins: an idle lane sends immediately, an in-flight request finishes (and applies only if its generation still matches the draft), and only the newest waiter runs next. SIGTERM is for explicit cancel (hide, discard, submit), the 8 s superseded bound, and task cancellation — never merely because a newer draft arrived. A granted turn is released even if cancellation is observed before subprocess startup. Keystroke `capture-complete` uses the `completion` lane; `//` note prefetch and pull-in `--links-only` use `completion-background` so they never kill each other. Analysis sends on the leading edge (zero trailing debounce); a sigil-alias rewrite hands off at debounce 0. `scheduleAnalysis` never spinner-blanks a last-good preview: the card stays in an updating state until the current draft's answer lands, the dim/glyph cue waits ~120 ms so a fast swap never flashes, and footer actions read the current draft's freshness gates rather than the held card. One shared lane serves the agenda (`capture-pomodoros --tasks`); the app-owned `SnoozeWakeScheduler` calls `snooze wake -q -f json` on a dedicated non-cancelling lane, independent of panel visibility, draft contents, and the Agenda setting. The wake-notice coordinator (`SnoozeNoticeCoordinator`) owns the queue, hold, settle delay, bounded revalidation retry, day purge, and stale-callback suppression behind injected receipt, clock, presence, process, defaults, and presentation/record callbacks; the status-item beacon (`StatusItemController`/`StatusItemGlyph`), silent Notification Center records (`NotificationService`), and Settings toggles consume its shared acknowledgement lifecycle without duplicating it. Bob's advertised RFC 3339 target arms the timer for five seconds after its instant. The scheduler coalesces concurrent triggers into one pending follow-up, refreshes the agenda after every settled attempt (including non-writing outcomes and failures), and never cancels an already-started writer when a timer is retimed or the client is reconfigured. Only writing outcomes settle the schedule: `deferred`/`skipped`/unknown replies keep the due target and its 60-second retry, an unchanged `snoozed` block never overwrites a settled outcome, and day rollover drops the old day's facts and in-flight authority. A confirmed old-Bob command rejection disables this lane for the current client session; Bob remains the sole writer and enforces its host pin. Typing `@@` after an absorbable marker and typing `^` / `:` after a complete ID reuse the rewrite lane. Similar-task lookup has its own cancellable lane: it calls `capture-related --format json -- DRAFT` once after 350 ms without edits. The fire-time gate requires a visible panel with no modal owner (no picker, ID prompt, Pomodoro-name prompt, relation-label prompt, pull-in choice, inbox-route choice, stash picker, or template shelf); a retained-draft show fires the lane immediately instead of waiting the settle. The band state keeps existing rows while a new response is pending. One refresh flies at a time with at most one follow-up; a rewrite applies only when the visible draft still matches the submitted draft, and every show, submit, wake, unlock, day change, and clock change revalidates.
 
+### SASE recipe assist
+
+`SaseLspStore` starts one resident `sase lsp` process lazily on the first
+grammar-52 recipe. A plain draft starts no server and requests no tokens.
+Each item has a virtual document containing only Bob’s payload lines joined
+with newlines. `SasePayload` maps UTF-8 spans to UTF-16 editor positions and
+restores structural prefixes on insertion. Tokens paint over the recipe tint
+in a separate pass. They never enter Bob’s span list.
+
+Document sync, token requests and completion run independently of Bob’s
+keystroke lanes. Text changes use full sync. Stale results cannot repaint
+a newer generation. Clearing or submitting closes the documents. A saved
+block shown in the preview uses a separate document only when the server is
+ready.
+
+New tasks use the parsed route. Existing targets use the settled dry run’s
+`inferred_route`. An invalid virtual project reopens without a project label.
+A separate `sase bob preview` lookup caches the dispatch project by target
+and block revision and rebinds the document if it differs. See
+[Settings](https://bobs-org.github.io/reference/mac-capture/settings/#sase)
+and [signposts](https://bobs-org.github.io/reference/mac-capture/diagnostics/#signposts).
+
 ## Observation
 
 `CaptureEditorState` owns the draft text, selection, parse diagnostics, latest parse, and parsed template. `CapturePanelModel` remains the action facade and forwards those values without republishing them or forwarding the child's `objectWillChange`. The editor, record-route overlays, and parse-dependent footer/record copy observe `CaptureEditorState` directly. The move-ghost overlay observes both editor and preview owners because its draft text comes from one and its freshness comes from the other; the panel shell keeps only real visibility, focus, and geometry inputs.

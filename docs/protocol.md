@@ -3,12 +3,18 @@ title: "Mac Capture protocol"
 description: "Bob Mac Capture subprocess commands, JSON boundaries, capability requirements, and compatibility."
 ---
 
-Bob owns grammar, completion, previews, and writes ([thin client decision](https://bobs-org.github.io/develop/decisions/#mac-capture-is-a-thin-client)).
+Bob owns capture grammar, previews, writes and completion outside
+[recipes](sase-recipes.md) ([thin client decision](https://bobs-org.github.io/develop/decisions/#mac-capture-is-a-thin-client)).
+Inside recipes, `sase lsp` supplies tokens, completion and advisory diagnostics.
 
 Caret Go To decodes `task_goto`, `goto`, and `block_id.goto`; unknowns stay neutral.
 
 ## Capability requirements
 
+- Each `sase_block_payload` line carries `sase_payload_source` (`line_start`,
+  `structural_prefix`, `line_ending`). Needs include `sase_payload` and
+  `sase_block_close`. Dry runs supply `inferred_route`, `existing_sase_block`
+  and `sase_block_edited` diffs.
 - For whole-draft `//query`, `capture-parse` reports `note_goto`. Only then can the
   app open a relative `note_path`. `capture-complete` returns candidates, catalog
   metadata (`vault_root`, `listed`, `archived`) and `picker.trigger_removal_range`.
@@ -239,7 +245,7 @@ preview or write-free refusal.
 
 ## Required commands
 
-Required commands must exist, or their feature hides or refuses:
+Missing commands hide or disable features.
 
 - `capture-parse --format json` (spans, needs, replacements, ranges, `cursor_after`; records add `record`)
 - `capture-complete --all-tasks [--open-first] [--closed-tasks] [--next-missing-field] [--record-field KEY] --cursor BYTE --format json` (candidates; records add `record` and `continuation`)
@@ -270,7 +276,7 @@ Required commands must exist, or their feature hides or refuses:
 
 ## Optional fields
 
-Absent fields decode tolerantly; affected UI stays hidden:
+Missing fields hide dependent UI.
 
 - `creates_pomodoro`, `pomodoro_start`, `pomodoro_adjust`, `pomodoro_shift`, `pomodoro_close` (plus `log`, `details`, `typed_work_log`, `typed_work_log_details`)
 - `pomodoro_start.override`, `toggle_behavior`, `toggle_direction` with `status_changed`
@@ -329,10 +335,10 @@ Absent fields decode tolerantly; affected UI stays hidden:
 | `type_relocation` on `capture --format json` items | Ledger line (`BUILD → FIX · running entry renamed`, `moved under FIX`, …) beside the type row | No ledger line | Upgrade `bob` for typed relocation |
 | `task_type` completion context, `subject`, candidate `current` / `inherited` / `effect` / `refused` / optional `lead` | Compact type menu with header, consequence footer, Ctrl+D hide/show, refused typed rows as no-ops; `lead` adds a hint, footer, VoiceOver, and typing (`#f` → `#fix Fix ▌`) | No type menu; older responses omit `lead` | Upgrade `bob` for `#` completion and leads |
 | `auto_apply` (`index`, `peel`, `overtype`), candidate `accelerator` | One key applies row `index`; a `task_type` lead uses a second undo step. Backspace / ⌘Z peel lead, then marker | No expansion | Upgrade `bob` for type expansion |
-| Grammar 52 `sase_block_payload` with `sase_payload_source`, dry-run `existing_sase_block` and `inferred_route` | [SASE recipes](https://bobs-org.github.io/capture/#sase-recipes) get a tint and incomplete-draft hints | Plain text | Upgrade `bob` |
+| Grammar 52 | [SASE recipe](sase-recipes.md) tint, hints, editing and previews | No recipe controls | Upgrade `bob` |
 | Grammar 50 `task_tag` context, spans | [Task tags](task-tags.md) | Generic list | Upgrade `bob` |
 | Grammar 26 `notebook_section_bullet`, notebook `section` completion, `place_menu` | Notebook menus for glued `@route#` and first-level bullets | Ordinary sections and legacy drawer menu | Upgrade `bob` |
-| `grammar` ≥ 5 on `capture-parse` | Capture with whole-item `=/` split and `=*` merge syntax | Capture disabled; "Update bob to use Pomodoro split and merge syntax"; the draft stays | Upgrade `bob` for split and merge |
+| `capture-parse` grammar ≥ 15 | Capture enabled | Capture disabled, draft retained | Upgrade `bob` |
 | `grammar` 12/14, `pomodoro_past`, `--expect-past-windows` | Past cards; stale guard | Omitted | Upgrade `bob` |
 | `past_record`, `-T`, `took` | [Took](took.md); pre-launch guard | Omitted; never `-T` | Upgrade `bob` |
 | `pomodoro_split` / `pomodoro_merge` spans, modes, and summaries | Split/merge previews show before/after names, created/absorbed entries, and destination | Older Bob omits previews; these tokens do not parse | Upgrade `bob` for split and merge |

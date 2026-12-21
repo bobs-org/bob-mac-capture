@@ -1,69 +1,91 @@
 ---
 title: "SASE recipes"
-description: "Write, preview, and edit task-owned SASE recipes in Bob Mac Capture."
+description: "Save a recipe on a task, edit it in Capture, and check the changes before requesting dispatch."
 ---
 
-Capture can edit the task-owned SASE block that Bob reports for a resolved
-`@route+id` target. Bob remains responsible for capture grammar and task changes;
-Capture provides highlighting, language-server assist, previews, and editing keys.
-See [Capture panel](capture-panel.md#sase-recipe-highlighting),
-[previews](capture-previews.md), [keyboard](keyboard.md), and
-[Settings](settings.md#sase).
+A task can keep one reusable SASE recipe. Saving a recipe on a task without
+`#agent` leaves it as a draft. You can edit the recipe now and request dispatch
+later. These examples require Bob grammar 52 or later. See
+[Bob’s SASE recipes](https://bobs-org.github.io/capture/#sase-recipes) for the
+capture syntax and restrictions.
 
-## Draft a recipe
+## Save or replace a recipe
 
-With Bob grammar 52 or later, add a one-line recipe at the end of a task item:
+To create a task with a one-line recipe, type this in Capture and check the
+preview before submitting.
 
 ```text
-@work+preview %sase: #plan
+@work^preview Fix preview %sase: #plan
 ```
 
-For a multi-line recipe, put a child `sase` fence under the item:
+To set or replace the recipe on an existing open task, use its `@route+id`
+target. For example, `@work+preview %sase: +demo #plan` replaces the entire
+recipe without moving the task. To request dispatch in the same edit, put
+`%o:agent` **before** `%sase:`. Everything after the marker belongs to the recipe.
 
 ```text
-@work+preview
+@work+preview %o:agent %sase: +demo #plan
+```
+
+For several lines, press **Shift-Return** in a nonempty recipe. Capture splits
+the text at the caret and moves it into a child fence. Inside the fence,
+Shift-Return adds a newline without a bullet. Keep `%o:agent` on the header
+if you want to arm the task.
+
+````text
+@work+preview %o:agent
 ```sase
 +demo
 #plan
 ```
-```
+````
 
-The recipe payload receives a quiet tint immediately. When SASE recipe assist is
-enabled and `sase` is available, Capture starts one resident local `sase lsp`
-process on the first recipe. It adds semantic colors, completion, and advisory
-diagnostics. Diagnostics do not prevent submission. A plain draft starts no LSP
-process.
+## Edit the saved text or clear it
 
-## Edit an existing block
+1. Type `@work+preview` and let the [preview](capture-previews.md) settle.
+   Check the target and its current recipe before editing.
+2. When **⇧⌘E Edit sase block** appears, append ` %sase:` and press
+   **Shift-Command-E** or **Tab** at the empty tail. Bob refuses to submit
+   an empty tail. Capture loads the recipe as one undoable edit,
+   using a fence for multiple lines and placing the caret at the end.
+   **Command-E** still opens [Event notes](event-notes.md).
+3. Edit the text and review both versions of each changed line. Check added and
+   removed lines before submitting. If Bob reports an invalid block, the preview
+   shows its diagnostics and offers no preload.
 
-For a resolved `@route+id` target, the settled preview shows the existing block
-and its state. A present block can be loaded into the draft with **Shift-Command-E**;
-Tab also loads it when the caret is on an empty `%sase:` tail. The inserted recipe
-is represented as a single-line tail or child fence as appropriate, while header
-tags such as `%o:agent` remain on the header. Command-E continues to open Event notes.
+To remove the recipe, submit `@work+preview %sase!` after checking the removed
+lines in the preview. **Clearing leaves any request tag in place.**
 
-Shift-Return in a nonempty `%sase:` tail promotes it to a child fence, splitting
-the payload at the caret. In a fence, Shift-Return inserts a newline. The preview
-shows exact Zone 3 before/after rows for edits, including removed rows when
-`%sase!` clears a block. An invalid existing block is shown with diagnostics and
-cannot be preloaded.
+## Complete text and expand snippets
 
-## Project context and snippets
+Inside the recipe, type a trigger such as `#` or press **Ctrl-Space**. Move
+with the arrow keys or **Ctrl-N** and **Ctrl-P**. The footer shows help for
+the selected row. Accept with **Tab** or **Return**. **Escape** or `Ctrl-[`
+dismisses the menu and leaves the draft open.
 
-Capture initially binds each LSP document to Bob's inferred route. For a resolved
-existing task, a background `sase bob preview` lookup can backfill the task's
-project; it runs once per target and recipe revision, outside the typing lane.
-When no project can be resolved, the language server's default context applies.
-`#{project}` snippets require a project-bound document.
+**Tab** uses the first available action in this order. It accepts a completion,
+advances a snippet field, loads a saved recipe at an empty tail, or expands
+a Snipstop trigger.
+Use **Shift-Tab** for the previous field or **Ctrl-G, S** to browse snippets.
+Only recipe text uses the `sase` scope. One-line recipes offer single-line
+insertions. Fences also accept multiline text and preserve indentation.
 
-SASE-scoped Snipstop snippets are available only inside grammar-52 payloads.
-Single-line tails accept single-line entries; fenced recipes accept multiline
-entries with their structural prefix preserved. A completion menu keeps Tab, and
-an active snippet session advances before direct snippet expansion.
+Capture tries Bob’s route as the project. For an existing task, it uses the
+dry run’s route and checks `sase bob preview` in the background once per
+target and recipe revision. A different project from that lookup updates
+completion. A failed lookup keeps the current context. If the server rejects
+a route, Capture retries in the default context. A leading `+demo` selects
+that project in the recipe. The snippet picker explains when `#{project}`
+cannot expand because the server has no project to supply.
 
-## Requirements
+## Check recipe assist
 
-The SASE tint requires Bob grammar 52. Language-server features also require the
-SASE recipe assist setting and a usable `sase` executable; without it, Capture
-keeps the tint and ordinary editing behavior. See [Protocol](protocol.md) for the
-Bob fields Capture consumes and [Diagnostics](diagnostics.md) for signposts.
+[Settings › SASE](settings.md#sase) shows the language server’s status.
+With **SASE recipe assist** on, the first recipe starts `sase lsp`. While it
+starts, or if assist is off or unavailable, Bob’s tint still marks the recipe
+and you can keep editing. If startup fails, check the executable override and
+use **Restart server**. A plain draft starts no server.
+
+Move the caret to a dotted underline to read the message in the footer.
+Language-server diagnostics are advisory. Bob still checks the capture when
+you submit it.

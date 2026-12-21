@@ -111,7 +111,7 @@ event:
 
 ```bash
 Scripts/capture-perf-report --last 4h
-Scripts/capture-perf-report --last 1h --format json --sase apply-parse-ui
+Scripts/capture-perf-report --last 1h --format json --sase apply-parse-ui preview-settled snippet-tab snippet-paint
 Scripts/capture-perf-report --last 24h --format json 'keystroke-to-paint' 'preview-settled'
 Scripts/capture-perf-report --last 1h --format json snippet-tab snippet-paint snippet-picker-open snippet-catalog-refresh keystroke-to-paint
 # Crunch a capture pasted from the Mac without invoking `log`:

@@ -33,10 +33,11 @@ Candidate locations when the override is empty are in [Install](install.md#requi
 | Catalog status | `Loading Snipstop catalog…` | Read-only, metadata only: count and a short revision (`12 snippets · a1b2c3d4`), `Built-in fallback · -- → —` when `snipstop` or `snippets.yml` is absent, or a bounded stale reason. Never trigger names or bodies. |
 | Recheck Snippets | — | Reloads the catalog in the background. |
 
-The capture catalog is a background snapshot; SASE's loads on demand. Capture never
-injects catalog errors into the draft. Keys:
-[Keyboard](keyboard.md#snippet-picker-keys). Behavior:
-[Capture panel](capture-panel.md#snippets).
+The capture catalog loads in the background. The first
+[SASE recipe](sase-recipes.md) also loads `snipstop export --scope sase`.
+Both snapshots share refreshes and retain the last successful export.
+Catalog errors stay out of the draft. See [snippet keys](keyboard.md#snippet-picker-keys)
+and [expansion rules](capture-panel.md#snippets).
 
 ## SASE
 
@@ -53,8 +54,8 @@ injects catalog errors into the draft. Keys:
 For new tasks, Capture tries Bob’s route as the project. For an existing task
 such as `@work+preview`, it uses the route from Bob’s dry run. If the server
 rejects a route, Capture uses the default context for that route until restart.
-A resolved task also gets one background `sase bob preview` lookup per target
-and recipe revision. A different project from that lookup updates the document.
+A recipe on a resolved task also gets one background `sase bob preview` lookup
+per target and recipe revision. A different project updates the document.
 If the lookup fails, the current context stays in place.
 
 ## Hotkey

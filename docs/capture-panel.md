@@ -135,23 +135,11 @@ See [Idle agenda](idle-agenda.md) for the agenda UI.
 
 ### SASE recipe highlighting
 
-From Bob grammar 52, [SASE recipe assist](settings.md#sase) colors `%sase:`
-tails and fenced recipes. Each item sends only its recipe to one local `sase lsp`
-process. Plain drafts start no server and request no tokens. Submitting or
-clearing closes the documents.
-
-See the [SASE recipes guide](sase-recipes.md) for drafting and editing workflows.
-
-Bob’s tint shows during startup. Unchanged tokens keep their colors through
-edits and retries. Project tags use the server’s 18 hues. Disabled, unknown,
-and deprecated tokens dim. Move the caret to a dotted underline to read the
-diagnostic in the footer. Diagnostics never block submission.
-
-Shift-Command-E preloads the settled block as one edit (`%sase: <text>`, or a child
-fence for multi-line recipes, keeping `%o:agent` on the header). Tab on an empty
-`%sase:` tail preloads the same way.
-Shift-Return in a non-empty tail promotes it into a child fence split at the caret;
-in a fence payload the same key inserts a plain newline.
+With Bob grammar 52 or later, Capture tints recipe text. [Recipe assist](settings.md#sase) adds
+semantic colors and advisory underlines. Unchanged tokens retain their colors
+through edits and retries. Project tags use the server’s 18 hues. Disabled,
+unknown and deprecated tokens dim. See [SASE recipes](sase-recipes.md) for
+preload, Shift-Return, diagnostics and clearing.
 
 ## Snippets
 
@@ -160,7 +148,8 @@ the config parent and refreshes on Recheck, override change, or dirty re-show.
 Missing config/binary gives silent `--` → `—`; errors retain last-good. Status exposes
 count and revision metadata.
 
-Lexical guards and Bob parse spans veto non-neutral overlap; `--`/`--3` stay ASCII.
+Outside recipes, lexical guards and Bob spans veto non-neutral overlap.
+`--`/`--3` stay ASCII.
 Nested triggers work inside fields to depth 8. `⇥ k/N` marks numbered fields
 (VoiceOver: `Field k of N`). Escape/Ctrl-[ keep sessions; Discard, Control-C, submit,
 and stash/template restore clear them.
@@ -170,18 +159,14 @@ auxiliary slot. Return or Tab inserts at the saved caret without submitting.
 Keys: [Keyboard](keyboard.md#snippet-picker-keys). Settings:
 [Settings](settings.md#snippets).
 
-Grammar-52 SASE payloads lazily use a separate snapshot. Tails allow single-line
-snippets; fences allow multiline snippets with prefix and tabstops shifted. `#{project}`
-needs an LSP-bound project. Tab yields to SASE completion. The picker uses this scope
-and explains unavailable project snippets.
+Inside [SASE recipes](sase-recipes.md), Tab and the picker use a separate
+Snipstop snapshot. Only fences allow multiline expansion.
 
 ## Inline completion
 
-- A missing or lower `grammar` on `capture-parse` disables Capture and shows
-  "Update bob to use drawers and % directives" without changing the draft.
-  Grammar 3 or later captures. Recheck Bob or a new executable identity drops the
-  previous evidence until a matching parse lands. A parse that has not yet arrived
-  keeps Capture disabled without that message.
+- Capture requires a matching parse with grammar 15 or later. Missing or older
+  grammar shows `Update bob to merge tasks with <` and preserves the draft.
+  Recheck Bob or a changed executable requires a fresh parse.
 - Bob may send `initial_selection: "none"` on any completion context. The
   menu then opens with no highlighted row. Return captures the draft as
   typed; Tab takes the first row; Down / Ctrl-N select the first row
@@ -222,13 +207,10 @@ and explains unavailable project snippets.
   section menu, which owns Tab and Return after the grace; `@4mon` →
   `@sase_monitor▌` absorbs `itor`. Scoped rows lead with the stem, underlining
   Bob's `accelerator`.
-- Inside a grammar-52 sase payload, `sase lsp` completion opens on trigger
-  characters, continued typing, and Ctrl-Space. Rows reuse the Capture list,
-  ranked by `sortText`/`filterText`, with resolved docs in the footer. Tab and
-  Return apply `textEdit` (structural re-indent, snippet tabstops, then a
-  server `command` when present). Multi-line items drop on `%sase:` tails.
-  Bob's `capture-complete` stays inert in the payload.
-- Inline completion calls
+- Inside a recipe, `sase lsp` supplies completion on triggers, continued
+  typing and Ctrl-Space. Capture ranks by `sortText`/`filterText`, shows
+  resolved help, applies the selected edit and runs any attached command.
+- Outside recipes, inline completion calls
   `bob capture-complete --all-tasks --cursor BYTE --format json -- <draft>`; accepted
   ordinary candidates apply the server-provided byte replacement range and
   `cursor_after` exactly, restoring a collapsed caret at that offset. Route completion
