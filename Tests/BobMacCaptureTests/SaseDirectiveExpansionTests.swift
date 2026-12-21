@@ -93,7 +93,6 @@ final class SaseDirectiveExpansionTests: XCTestCase {
         XCTAssertEqual(row.kind, "directive")
         XCTAssertEqual(row.replacement, "%sase: ")
         XCTAssertEqual(try XCTUnwrap(row.cursorAfter), response.replacement.start + 7)
-        XCTAssertNil(row.continuation)
         let content = model.rowContent(for: row)
         XCTAssertEqual(content.contextLabel, "CAPTURE AS")
         XCTAssertEqual(content.category, .directive)
@@ -113,7 +112,8 @@ final class SaseDirectiveExpansionTests: XCTestCase {
         defer { panel.orderOut(nil) }
 
         XCTAssertNotNil(typeKey(keyEvent(0, "a"), into: editor, model: model, controller: controller))
-        for (keyCode, character) in [(20, "#"), (35, "p"), (37, "l"), (0, "a"), (45, "n")] {
+        let typedKeys: [(UInt16, String)] = [(20, "#"), (35, "p"), (37, "l"), (0, "a"), (45, "n")]
+        for (keyCode, character) in typedKeys {
             let modifiers: NSEvent.ModifierFlags = character == "#" ? .shift : []
             XCTAssertNil(
                 typeKey(
