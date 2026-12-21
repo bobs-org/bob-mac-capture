@@ -1,1 +1,1 @@
-{"ok":true,"schema_version":1,"grammar":52,"input":"@work+absent","body":"","mode":"task_toggle","route":"work","section":null,"block_id":"absent","needs":[],"spans":[{"start":0,"end":5,"kind":"task_toggle_route"},{"start":6,"end":12,"kind":"task_toggle_block_id"}],"diagnostics":[]}
+{"ok":true,"schema_version":1,"grammar":53,"input":"@work+absent","body":"","mode":"task_toggle","route":"work","section":null,"block_id":"absent","needs":[],"spans":[{"start":0,"end":5,"kind":"task_toggle_route"},{"start":6,"end":12,"kind":"task_toggle_block_id"}],"diagnostics":[]}

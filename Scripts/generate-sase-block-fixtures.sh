@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Record the grammar-52 contract without consulting the user's config or vault.
+# Record the landed grammar-53 contract without consulting the user's config or vault.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-: "${BOB_BIN:?Set BOB_BIN to a grammar-52 bob executable}"
+: "${BOB_BIN:?Set BOB_BIN to a grammar-53 bob executable}"
 : "${BOB_CLI_DIR:?Set BOB_CLI_DIR to the matching bob-cli checkout}"
 version="$("$BOB_BIN" --version)"
 [[ "$version" =~ \.g([0-9a-f]+)$ ]] || { echo "Expected a git build of bob" >&2; exit 1; }
@@ -58,8 +58,8 @@ def record(name, draft, preview=False):
     if result.returncode:
         sys.exit(f"{draft!r} failed: {raw.decode()}")
     value = json.loads(raw)
-    if not preview and value.get("grammar") != 52:
-        sys.exit("Expected capture grammar 52")
+    if not preview and value.get("grammar") != 53:
+        sys.exit("Expected capture grammar 53")
     kind = "preview" if preview else "parse"
     (root/f"{kind}-{name}.json").write_bytes(
         raw.replace(bytes(root), b"/tmp/bob-sase-fixtures")
@@ -117,7 +117,7 @@ cp "$scratch"/*.json "$out/"
 cat > "$out/README.md" <<EOF
 # SASE block fixtures
 
-Recorded with $version (bob-cli commit \`$commit\`, grammar 52).
+Recorded with $version (bob-cli commit \`$commit\`, grammar 53).
 \`parse.json\` is the byte-for-byte upstream \`tests/fixtures/capture_sase/parse.json\`
 at that commit. The other parses include the full Bob response. Preview files
 are dry runs for the matching parse inputs. Only the scratch root is normalized.
@@ -127,8 +127,8 @@ its commit, then run \`Scripts/generate-sase-block-fixtures.sh\`. The script
 creates a scratch vault with a synthetic work note, a fixed clock and empty
 config. The invalid target has two direct recipe fences.
 
-`rewrite-expand.json` is Bob's `%sa` insertion, and `complete-agent.json` is
-the CAPTURE AS menu after `%o:agent` on a plus target. The screenshot parse
+\`rewrite-expand.json\` is Bob's \`%sa\` insertion, and \`complete-agent.json\` is
+the CAPTURE AS menu after \`%o:agent\` on a plus target. The screenshot parse
 fixtures carry the directive marker and recipe payload spans used by the Mac
 editor presentation tests.
 EOF
