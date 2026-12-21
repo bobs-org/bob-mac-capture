@@ -3,12 +3,11 @@ import XCTest
 
 @testable import CaptureCore
 
-/// `%o:<tag>` (grammar 50): span and row decode, the two-part paint
-/// categories, Bob-proved tag expansion plans, and the bounded TAGS menu.
-/// Fixtures come from a real Bob through
+/// `%o:<tag>` (grammar 50+; current fixtures are grammar 53): span and row
+/// decode, the two-part paint categories, Bob-proved tag expansion plans,
+/// and the bounded TAGS menu. Fixtures come from a real Bob through
 /// `Scripts/generate-task-tag-fixtures.sh` (built-in catalog: agent (a),
-/// agent_plan, agent_research, off, on, hide); the Mac never decides which
-/// tag a query names.
+/// off, on, hide); the Mac never decides which tag a query names.
 final class CaptureTaskTagTests: XCTestCase {
     // MARK: - Grammar gate
 
@@ -18,13 +17,14 @@ final class CaptureTaskTagTests: XCTestCase {
         XCTAssertFalse(CaptureGrammarGate.supportsTaskTags(49))
         XCTAssertTrue(CaptureGrammarGate.supportsTaskTags(50))
         XCTAssertTrue(CaptureGrammarGate.supportsTaskTags(51))
+        XCTAssertTrue(CaptureGrammarGate.supportsTaskTags(53))
     }
 
     // MARK: - Parse decode and paint
 
     func testNamedTagDecodesTwoPartSpansWithHueAndCanonicalTag() throws {
         let parse = try parseFixture("task-tag-parse-agent.json")
-        XCTAssertEqual(parse.grammar, 50)
+        XCTAssertEqual(parse.grammar, 53)
         XCTAssertEqual(parse.needs, [])
         XCTAssertEqual(
             parse.spans,
@@ -107,18 +107,18 @@ final class CaptureTaskTagTests: XCTestCase {
         XCTAssertEqual(response.replacement, CaptureRange(start: 7, end: 10))
         XCTAssertEqual(
             response.candidates.compactMap(\.tag),
-            ["#agent", "#agent_plan", "#agent_research", "#off", "#on", "#hide"]
+            ["#agent", "#off", "#on", "#hide"]
         )
         XCTAssertEqual(
             response.candidates.compactMap(\.name),
-            ["agent", "agent_plan", "agent_research", "off", "on", "hide"]
+            ["agent", "off", "on", "hide"]
         )
         XCTAssertEqual(
             response.candidates.map(\.hue),
-            [.violet, .violet, .violet, nil, .green, nil]
+            [.violet, nil, .green, nil]
         )
         XCTAssertEqual(
-            response.candidates.map(\.accelerator), ["a", "p", "r", "of", nil, "h"])
+            response.candidates.map(\.accelerator), ["a", "of", nil, "h"])
         let agent = response.candidates[0]
         XCTAssertEqual(agent.summary, "Tag this task #agent")
         XCTAssertEqual(agent.description, "Ask Bob to hand this task to a SASE agent")
@@ -191,14 +191,6 @@ final class CaptureTaskTagTests: XCTestCase {
 
     func testSegmentAndPrefixProofsExpandWithBobsPeelAndOvertype() throws {
         let cases: [(String, String, String, String, String)] = [
-            (
-                "Review %o:p", "task-tag-complete-p.json", "Review %o:agent_plan", "Review %o:",
-                "lan"
-            ),
-            (
-                "Review %o:agent_p", "task-tag-complete-agent-p.json", "Review %o:agent_plan",
-                "Review %o:agent_", "lan"
-            ),
             ("Review %o:of", "task-tag-complete-of.json", "Review %o:off", "Review %o:o", "f"),
             ("Review %o:h", "task-tag-complete-h.json", "Review %o:hide", "Review %o:", "ide"),
         ]
@@ -215,15 +207,96 @@ final class CaptureTaskTagTests: XCTestCase {
         }
     }
 
+    func testObsoletePlanQueriesNeverExpand() throws {
+        XCTAssertNil(try completionFixture("task-tag-complete-p.json").autoApply)
+        XCTAssertTrue(try completionFixture("task-tag-complete-p.json").candidates.isEmpty)
+        XCTAssertNil(
+            CaptureTypeExpansionPlan.make(
+                draft: "Review %o:p",
+                response: try completionFixture("task-tag-complete-p.json")
+            )
+        )
+        XCTAssertNil(try completionFixture("task-tag-complete-agent-p.json").autoApply)
+        XCTAssertTrue(try completionFixture("task-tag-complete-agent-p.json").candidates.isEmpty)
+    }
+
+    func testRetiredRequestTagsTeachTheRecipeWithoutARewrite() throws {
+        for (name, message) in [
+            (
+                "task-tag-parse-agent-plan.json",
+                "`#agent_plan` is retired — write `%o:agent %sase: #plan`"
+            ),
+            (
+                "task-tag-parse-agent-research.json",
+                "`#agent_research` is retired — write `%o:agent %sase: #research_swarm`"
+            ),
+        ] {
+            let parse = try parseFixture(name)
+            XCTAssertEqual(parse.grammar, 53, name)
+            let diagnostic = try XCTUnwrap(parse.diagnostics.first, name)
+            XCTAssertEqual(diagnostic.code, "retired_agent_tag", name)
+            XCTAssertEqual(diagnostic.severity, "error", name)
+            XCTAssertEqual(diagnostic.message, message, name)
+            XCTAssertNil(diagnostic.rewrite, name)
+            XCTAssertNil(parse.spans.last?.tag, name)
+        }
+        XCTAssertTrue(try completionFixture("task-tag-complete-agent-plan.json").candidates.isEmpty)
+        XCTAssertTrue(
+            try completionFixture("task-tag-complete-agent-research.json").candidates.isEmpty)
+        XCTAssertNil(try completionFixture("task-tag-complete-agent-plan.json").autoApply)
+        XCTAssertNil(try completionFixture("task-tag-complete-agent-research.json").autoApply)
+    }
+
+    func testTaughtRecipeReplacementStillPreviewsTheSaseBlock() throws {
+        let parse = try JSONDecoder().decode(
+            CaptureParseResponse.self,
+            from: Data(
+                contentsOf: fixtureURL("sase-block/parse-agent.json"))
+        )
+        XCTAssertEqual(parse.input, "@work+preview %o:agent %sase: #plan")
+        let grammar = try XCTUnwrap(parse.grammar)
+        XCTAssertTrue(CaptureGrammarGate.supportsSaseBlocks(grammar))
+        XCTAssertGreaterThanOrEqual(grammar, CaptureGrammarGate.saseBlockRevision)
+        XCTAssertEqual(parse.spans.compactMap(\.tag), ["#agent"])
+        XCTAssertFalse(parse.diagnostics.contains { $0.code == "retired_agent_tag" })
+        XCTAssertFalse(SasePayload.all(in: parse).isEmpty)
+    }
+
+    func testGrammarFiftyCatalogStillDecodesWithoutASwiftPolicy() throws {
+        let response = try completionFixture("task-tag-grammar-50/task-tag-complete-sigil.json")
+        XCTAssertEqual(response.grammar, 50)
+        XCTAssertTrue(CaptureGrammarGate.supportsTaskTags(response.grammar))
+        XCTAssertEqual(
+            response.candidates.compactMap(\.tag),
+            ["#agent", "#agent_plan", "#agent_research", "#off", "#on", "#hide"]
+        )
+        let plan = try XCTUnwrap(
+            CaptureTypeExpansionPlan.make(
+                draft: "Review %o:p",
+                response: try completionFixture("task-tag-grammar-50/task-tag-complete-p.json")
+            )
+        )
+        XCTAssertEqual(plan.expandedDraft, "Review %o:agent_plan")
+        let presentation = try XCTUnwrap(
+            CaptureTaskTagMenuPresentation(response: response, selectedIndex: nil)
+        )
+        XCTAssertEqual(
+            presentation.rows.map(\.tag),
+            ["#agent", "#agent_plan", "#agent_research", "#off", "#on", "#hide"]
+        )
+    }
+
     func testExactAmbiguousAndDisabledQueriesStayMenus() throws {
-        // `agent` prefixes two longer names: exact, but never auto-applied,
-        // and nothing is preselected so Return submits.
+        // An exact name (`agent`) is never auto-applied, and nothing is
+        // preselected so Return submits.
         let exact = try completionFixture("task-tag-complete-agent.json")
         XCTAssertNil(exact.autoApply)
         XCTAssertTrue(exact.opensWithoutSelection)
         XCTAssertNil(CaptureTypeExpansionPlan.make(draft: "Review %o:agent", response: exact))
         XCTAssertNil(try completionFixture("task-tag-complete-o.json").autoApply)
         XCTAssertNil(try completionFixture("task-tag-complete-agent-underscore.json").autoApply)
+        XCTAssertTrue(
+            try completionFixture("task-tag-complete-agent-underscore.json").candidates.isEmpty)
         // An agent-signed capture disables the agent rows; Bob never offers
         // a disabled target.
         let signed = try completionFixture("task-tag-complete-agent-signed-a.json")
@@ -249,9 +322,9 @@ final class CaptureTaskTagTests: XCTestCase {
 
     func testOlderGrammarNeverAdmitsTheTagContext() throws {
         let raw = try String(contentsOf: fixtureURL("task-tag-complete-a.json"), encoding: .utf8)
-        XCTAssertTrue(raw.contains("\"grammar\":50"))
+        XCTAssertTrue(raw.contains("\"grammar\":53"))
         let older = try decodeCompletionJSON(
-            raw.replacingOccurrences(of: "\"grammar\":50", with: "\"grammar\":49"))
+            raw.replacingOccurrences(of: "\"grammar\":53", with: "\"grammar\":49"))
         XCTAssertFalse(CaptureTypeExpansionContext.isTaskTag(older))
         XCTAssertFalse(CaptureTypeExpansionContext.admits(older))
         XCTAssertNil(CaptureTypeExpansionPlan.make(draft: "Review %o:a", response: older))
@@ -281,32 +354,30 @@ final class CaptureTaskTagTests: XCTestCase {
         XCTAssertEqual(presentation.title, "TAGS")
         XCTAssertNil(presentation.headerCaption)
         XCTAssertEqual(presentation.footer, CaptureCompletionMenu.unselectedFooterHint)
-        XCTAssertEqual(presentation.listAccessibilityLabel, "Tag suggestions, 6 results")
+        XCTAssertEqual(presentation.listAccessibilityLabel, "Tag suggestions, 4 results")
         let rows = presentation.rows
         XCTAssertEqual(
             rows.map(\.tag),
             [
-                "#agent", "#agent_plan", "#agent_research", "#off", "#on", "#hide",
+                "#agent", "#off", "#on", "#hide",
             ])
         XCTAssertEqual(rows[0].secondaryText, "Tag this task #agent")
         XCTAssertEqual(rows[0].hue, .violet)
-        XCTAssertEqual(rows[4].hue, .green)
-        XCTAssertNil(rows[3].hue)
+        XCTAssertEqual(rows[2].hue, .green)
+        XCTAssertNil(rows[1].hue)
         XCTAssertTrue(rows.allSatisfy { !$0.isDisabled && !$0.isPersonal })
-        // `#` is offset 0: `a` starts `agent`; `p` starts the `plan` segment.
+        // `#` is offset 0: `a` starts `agent`; `of` starts `off`.
         XCTAssertEqual(rows[0].acceleratorRange, 1..<2)
-        XCTAssertEqual(rows[1].acceleratorRange, 7..<8)
-        XCTAssertEqual(rows[2].acceleratorRange, 7..<8)
-        XCTAssertEqual(rows[3].acceleratorRange, 1..<3)
-        XCTAssertNil(rows[4].acceleratorRange)
-        XCTAssertEqual(rows[5].acceleratorRange, 1..<2)
+        XCTAssertEqual(rows[1].acceleratorRange, 1..<3)
+        XCTAssertNil(rows[2].acceleratorRange)
+        XCTAssertEqual(rows[3].acceleratorRange, 1..<2)
         XCTAssertTrue(rows[0].accessibilityLabel.hasPrefix("Tag #agent, violet"))
         XCTAssertTrue(rows[0].accessibilityLabel.contains("type a to expand"))
 
         let selected = try XCTUnwrap(
             CaptureTaskTagMenuPresentation(
                 response: try completionFixture("task-tag-complete-sigil.json"),
-                selectedIndex: 3
+                selectedIndex: 1
             )
         )
         XCTAssertEqual(
@@ -316,31 +387,30 @@ final class CaptureTaskTagTests: XCTestCase {
     func testQueryEmphasisLandsAtTheSegmentBobRanked() throws {
         let presentation = try XCTUnwrap(
             CaptureTaskTagMenuPresentation(
-                response: try completionFixture("task-tag-complete-agent-underscore.json"),
+                response: try completionFixture("task-tag-complete-o.json"),
                 selectedIndex: nil
             )
         )
-        XCTAssertEqual(presentation.rows.map(\.queryMatchRange), [1..<7, 1..<7])
+        XCTAssertEqual(presentation.rows.map(\.queryMatchRange), [1..<2, 1..<2])
         let h = try XCTUnwrap(
             CaptureTaskTagMenuPresentation(
                 response: try completionFixture("task-tag-complete-h.json"), selectedIndex: 0)
         )
-        // `h` starts `hide`; inside `research` it is only a substring.
-        XCTAssertEqual(h.rows.map(\.queryMatchRange), [1..<2, 14..<15])
+        XCTAssertEqual(h.rows.map(\.queryMatchRange), [1..<2])
     }
 
     func testDisabledRowsStayVisibleGreyedWithBobsReason() throws {
         let response = try completionFixture("task-tag-complete-off-sigil.json")
         let presentation = try XCTUnwrap(
-            CaptureTaskTagMenuPresentation(response: response, selectedIndex: 4)
+            CaptureTaskTagMenuPresentation(response: response, selectedIndex: 2)
         )
-        let on = presentation.rows[4]
+        let on = presentation.rows[2]
         XCTAssertEqual(on.tag, "#on")
         XCTAssertTrue(on.isDisabled)
-        XCTAssertEqual(on.secondaryText, response.candidates[4].disabledReason)
+        XCTAssertEqual(on.secondaryText, response.candidates[2].disabledReason)
         XCTAssertNil(on.acceleratorRange)
         XCTAssertTrue(on.accessibilityLabel.contains("unavailable: "))
-        XCTAssertEqual(presentation.footer, response.candidates[4].disabledReason)
+        XCTAssertEqual(presentation.footer, response.candidates[2].disabledReason)
         XCTAssertEqual(presentation.rows.filter(\.isDisabled).map(\.tag), ["#off", "#on"])
 
         let signed = try XCTUnwrap(
@@ -352,7 +422,7 @@ final class CaptureTaskTagTests: XCTestCase {
         XCTAssertEqual(
             signed.rows.filter(\.isDisabled).map(\.tag),
             [
-                "#agent", "#agent_plan", "#agent_research",
+                "#agent"
             ])
         XCTAssertEqual(
             signed.rows[0].secondaryText,
@@ -367,13 +437,13 @@ final class CaptureTaskTagTests: XCTestCase {
         )
         XCTAssertEqual(presentation.rows.count, 20)
         XCTAssertEqual(presentation.headerCaption, "20 tags")
-        XCTAssertEqual(response.candidates[1].accelerator, "pl")
-        XCTAssertEqual(presentation.rows[1].acceleratorRange, 7..<9)
-        let personal = presentation.rows[6]
+        XCTAssertEqual(response.candidates[1].accelerator, "of")
+        XCTAssertEqual(presentation.rows[1].acceleratorRange, 1..<3)
+        let personal = presentation.rows[4]
         XCTAssertEqual(personal.tag, "#project_001")
         XCTAssertTrue(personal.isPersonal)
         XCTAssertNil(personal.hue)
-        XCTAssertEqual(response.candidates[6].accelerator, "001")
+        XCTAssertEqual(response.candidates[4].accelerator, "001")
         XCTAssertEqual(personal.acceleratorRange, 9..<12)
         XCTAssertTrue(personal.accessibilityLabel.contains("personal"))
     }
@@ -402,15 +472,17 @@ final class CaptureTaskTagTests: XCTestCase {
     // MARK: - Bounded layout
 
     func testLayoutBoundsSixTwentyAndOneHundredTagCatalogs() throws {
-        let six = try completionFixture("task-tag-complete-sigil.json")
+        let four = try completionFixture("task-tag-complete-sigil.json")
         let twenty = try completionFixture("task-tag-complete-catalog-20.json")
         let hundred = try completionFixture("task-tag-complete-catalog-100.json")
         XCTAssertEqual(
-            [six, twenty, hundred].map(\.candidates.count), [6, 20, 100])
+            [four, twenty, hundred].map(\.candidates.count), [4, 20, 100])
 
+        XCTAssertEqual(CaptureTaskTagMenuLayout.visibleRowCount(rowCount: 4), 4)
+        XCTAssertFalse(CaptureTaskTagMenuLayout.scrolls(rowCount: 4))
         let rowsHeight = 6 * 38.0 + 5 * 2.0
         let cardHeight = 12 + 22 + rowsHeight + 28
-        for response in [six, twenty, hundred] {
+        for response in [twenty, hundred] {
             let count = response.candidates.count
             XCTAssertEqual(CaptureTaskTagMenuLayout.visibleRowCount(rowCount: count), 6)
             XCTAssertEqual(CaptureTaskTagMenuLayout.rowsViewportHeight(rowCount: count), rowsHeight)
@@ -428,8 +500,8 @@ final class CaptureTaskTagTests: XCTestCase {
             CaptureTaskTagMenuPresentation(response: hundred, selectedIndex: 99))
         XCTAssertEqual(hundredMenu.rows.count, 100)
         XCTAssertEqual(hundredMenu.headerCaption, "100 tags")
-        XCTAssertEqual(hundredMenu.rows[99].tag, "#project_094")
-        XCTAssertEqual(hundredMenu.footer, "Personal tag 94")
+        XCTAssertEqual(hundredMenu.rows[99].tag, "#project_096")
+        XCTAssertEqual(hundredMenu.footer, "Personal tag 96")
     }
 
     // MARK: - Helpers

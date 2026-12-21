@@ -12386,6 +12386,19 @@ final class CapturePanelModel: ObservableObject {
         assignIfChanged(\.statusIsRefusal, true)
     }
 
+    /// True when `draft`'s latest parse still carries a teaching diagnostic
+    /// that `applyParse` published as a refusal. A successful live preview of
+    /// the same draft must not wipe Bob's teaching (retired tags, unconfigured
+    /// tags). A successful preview of a record draft does falsify a record
+    /// refusal, including one from this same draft.
+    private func shouldKeepParseDiagnosticRefusal(draft: String) -> Bool {
+        latestParse?.input == draft
+            && latestParse?.diagnostics.contains {
+                $0.severity != "info"
+                    && ($0.code == "retired_agent_tag" || $0.code == "tag_not_configured")
+            } == true
+    }
+
     /// Shows a deterministic Bob refusal once, in the preview pane, with Copy
     /// Diagnostic and no Retry: retrying a refusal cannot help. Transport and
     /// I/O failures carry no code and keep the auxiliary red block with Retry,
@@ -28059,15 +28072,17 @@ final class CapturePanelModel: ObservableObject {
                                   let mergeIn = CaptureMergeInPresentation(capture: captures[0])
                         {
                             self?.statusText = mergeIn.statusLineText
-                        } else if self?.statusText == "Preview failed"
-                            || self?.statusIsRefusal == true
-                        {
+                        } else if self?.statusText == "Preview failed" {
                             // A successful live preview that sets no
                             // kind-specific status clears a stale failure
-                            // footer, including a record refusal left over
-                            // from an earlier draft; empty reads as Ready.
-                            // Any other text, such as rewrite notices, is
-                            // left untouched.
+                            // footer; empty reads as Ready.
+                            self?.statusText = ""
+                        } else if self?.statusIsRefusal == true,
+                            self?.shouldKeepParseDiagnosticRefusal(draft: draft) != true
+                        {
+                            // Keep a current-draft teaching error. Clear a
+                            // record refusal, including one from this draft
+                            // that a successful preview falsifies.
                             self?.statusText = ""
                         }
                         self?.consumeTransferOwnedStatus()

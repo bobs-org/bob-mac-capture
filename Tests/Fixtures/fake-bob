@@ -56,7 +56,7 @@ sase_block_fixture() {
   [[ -f "$file" ]] && cat "$file"
 }
 
-# `%o:<tag>` (grammar 50) drafts recorded from a real Bob by
+# `%o:<tag>` (grammar 53) drafts recorded from a real Bob by
 # Scripts/generate-task-tag-fixtures.sh, keyed by the fixture stem.
 task_tag_fixture_stem() {
   case "$1" in
@@ -69,6 +69,7 @@ task_tag_fixture_stem() {
     "Review %o:agent_") printf 'agent-underscore' ;;
     "Review %o:agent_p") printf 'agent-p' ;;
     "Review %o:agent_plan") printf 'agent-plan' ;;
+    "Review %o:agent_research") printf 'agent-research' ;;
     "Review %o:p") printf 'p' ;;
     "Review %o:o") printf 'o' ;;
     "Review %o:of") printf 'of' ;;
@@ -599,7 +600,7 @@ PY
     fi
     if [[ -n "${FAKE_BOB_TASK_TAGS:-}" ]]; then
       # FAKE_BOB_TASK_TAGS=1|agent|catalog-20|catalog-100 replays the
-      # grammar-50 `%o:<tag>` fixtures; every config parses alike.
+      # grammar-53 `%o:<tag>` fixtures; every config parses alike.
       task_tag_stem="$(task_tag_fixture_stem "${draft}")"
       if [[ -n "${task_tag_stem}" \
         && -f "${fixtures_dir}/task-tag-parse-${task_tag_stem}.json" ]]; then
@@ -3274,7 +3275,7 @@ JSON
       exit 0
     fi
     if [[ -n "${FAKE_BOB_TASK_TAGS:-}" ]]; then
-      # Grammar-50 TAGS menus from Scripts/generate-task-tag-fixtures.sh.
+      # Grammar-53 TAGS menus from Scripts/generate-task-tag-fixtures.sh.
       # `1` is the built-in catalog; `agent` signs the capture as an agent;
       # `catalog-20` / `catalog-100` list that many configured tags.
       # FAKE_BOB_TASK_TAG_SLOW_DRAFT answers that one draft

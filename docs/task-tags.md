@@ -27,7 +27,7 @@ exactly one tag. The app paints, lists, and applies what Bob sends. See
   `incomplete_task_tag` note, and each row writes the whole `%o:<name>`.
 - Each compact row shows the hue-tinted `#name`, Bob's summary on a second line, and
   `personal` for a tag from `capture.tags`. Bob's `accelerator` is underlined where it
-  starts: `a` in `#agent`, `p` at the `plan` segment of `#agent_plan`, `of` in `#off`.
+  starts: `a` in `#agent`, `of` in `#off`, `h` in `#hide`.
   Typed text is bold where it matches.
 - Disabled rows are greyed and show Bob's reason; an agent-signed capture, for example,
   cannot add `#agent`. Tab, Return, and click on a disabled row consume the key without
@@ -52,8 +52,6 @@ the same machinery as type and route-scope expansion.
 | Typed | Expands to | Backspace peels to |
 | --- | --- | --- |
 | `%o:a` | `%o:agent▌` | `%o:` |
-| `%o:p` | `%o:agent_plan▌` | `%o:` |
-| `%o:agent_p` | `%o:agent_plan▌` | `%o:agent_` |
 | `%o:of` | `%o:off▌` | `%o:o` |
 | `%o:h` | `%o:hide▌` | `%o:` |
 
@@ -67,7 +65,17 @@ the same machinery as type and route-scope expansion.
   Tab, and a Return held while Bob's reply is in flight lands the expansion instead of
   capturing the typed key. After that, Return captures.
 - Paste, IME, undo, and rewrites never expand. An exact name (`%o:agent`), a shared
-  prefix (`%o:o`), and disabled rows keep the menu.
+  prefix (`%o:o`), and disabled rows keep the menu. `%o:p` and `%o:agent_p` no longer
+  name a catalog tag, so they stay typed and never expand.
+
+## Retired request tags
+
+Bob refuses `%o:agent_plan` and `%o:agent_research` (and the matching `#` tags) with
+`retired_agent_tag`. The status line shows Bob's teaching copy — write
+`%o:agent %sase: #plan` or `%o:agent %sase: #research_swarm` — and offers no rewrite,
+so the draft stays as typed. The recipe belongs last because `%sase:` consumes the rest
+of the line. Capture then previews that replacement the same way as any other grammar-52
+recipe. The app never maps the old names itself.
 
 ## Auto-inserted colon
 
@@ -89,4 +97,7 @@ The TAGS menu, tag paint, and tag expansion need `grammar` 50 or later on Bob's 
 `task_tag` completion reply from an older grammar keeps the generic completion list and
 never expands, and an `off_clock` span from a Bob before grammar 50 paints as neutral
 text. An older Bob that leaves `Review %o` unchanged keeps the ordinary bare menu and
-manual input. Upgrade `bob` for `%o:<tag>`.
+manual input. Grammar 53 is the current catalog: four built-ins (`agent`, `off`, `on`,
+`hide`) and the two teaching errors. A grammar-50 Bob that still lists `#agent_plan`
+still paints and expands that reply; the app does not hide those rows. Upgrade `bob`
+for `%o:<tag>` and the retired-tag teaching.

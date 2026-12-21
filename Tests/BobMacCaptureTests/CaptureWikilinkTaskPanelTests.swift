@@ -800,12 +800,12 @@ final class CaptureWikilinkTaskPanelTests: XCTestCase {
         XCTAssertEqual(model.picker?.candidates.count, Self.openCount)
         // A zero-match miss never fetches history on its own.
         XCTAssertEqual(argvLines(recordURL), [Self.openArgv])
-        // The miss names the closed scope instead.
+        XCTAssertEqual(model.pickerPresentation?.emptyState?.title, "No matches")
         XCTAssertEqual(
-            model.pickerPresentation?.emptyState?.title,
-            "No open tasks match \u{201C}footprint\u{201D}"
+            model.pickerPresentation?.emptyState?.message,
+            "No tasks match \u{201C}footprint\u{201D} — Esc clears the filter."
         )
-        XCTAssertTrue(model.pickerPresentation?.emptyState?.offersClosedScopeToggle ?? false)
+        XCTAssertFalse(model.pickerPresentation?.emptyState?.offersClosedScopeToggle ?? true)
 
         // Command-X reaches the closed matches explicitly and selects the first.
         model.togglePickerClosedTasks()
@@ -858,11 +858,12 @@ final class CaptureWikilinkTaskPanelTests: XCTestCase {
         await waitForScope(model, closed: true)
         model.updatePickerFilter("zzz-no-such-task")
         await model.waitForPickerPresentationForTests()
+        XCTAssertEqual(model.pickerPresentation?.emptyState?.title, "No matches")
         XCTAssertEqual(
-            model.pickerPresentation?.emptyState?.title,
-            "No closed tasks match \u{201C}zzz-no-such-task\u{201D}"
+            model.pickerPresentation?.emptyState?.message,
+            "No completed tasks match \u{201C}zzz-no-such-task\u{201D} — Esc clears the filter."
         )
-        XCTAssertTrue(model.pickerPresentation?.emptyState?.offersClosedScopeToggle ?? false)
+        XCTAssertFalse(model.pickerPresentation?.emptyState?.offersClosedScopeToggle ?? true)
     }
 
     /// A panel on fake-bob's one-shot delay and failure markers.

@@ -10,7 +10,7 @@ import XCTest
 final class CaptureTaskTagDesignTests: XCTestCase {
     private static let menus = [
         ("task-tag-complete-hide.json", 1),
-        ("task-tag-complete-sigil.json", 6),
+        ("task-tag-complete-sigil.json", 4),
         ("task-tag-complete-catalog-20.json", 20),
         ("task-tag-complete-catalog-100.json", 100),
     ]
@@ -60,7 +60,7 @@ final class CaptureTaskTagDesignTests: XCTestCase {
         var renders: [(String, CaptureTaskTagMenuPresentation, Int?)] = []
         for (fixture, count) in Self.menus where count > 1 {
             let response = try decodeCompletion(fixture)
-            let selected = count == 6 ? nil : 7
+            let selected = count == 4 ? nil : 7
             let menu = try XCTUnwrap(
                 CaptureTaskTagMenuPresentation(response: response, selectedIndex: selected))
             renders.append(("capture-task-tag-menu-\(count)", menu, selected))

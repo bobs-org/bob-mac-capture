@@ -5,11 +5,12 @@ import XCTest
 
 @testable import BobMacCapture
 
-/// Hosted `%o:<tag>` (grammar 50): Bob's `auto_apply` on a TAGS menu lands
-/// through the type-expansion machinery (one live typed key, own undo group,
-/// Backspace peel, ⌘Z, overtype, Return grace, held Return) with no lead and
-/// no trailing Space. `fake-bob` serves real fixtures from
-/// `Scripts/generate-task-tag-fixtures.sh` under `FAKE_BOB_TASK_TAGS`.
+/// Hosted `%o:<tag>` (grammar 53 catalog, gated from 50): Bob's `auto_apply`
+/// on a TAGS menu lands through the type-expansion machinery (one live typed
+/// key, own undo group, Backspace peel, ⌘Z, overtype, Return grace, held
+/// Return) with no lead and no trailing Space. `fake-bob` serves real
+/// fixtures from `Scripts/generate-task-tag-fixtures.sh` under
+/// `FAKE_BOB_TASK_TAGS`.
 @MainActor
 final class CaptureTaskTagHostedTests: XCTestCase {
     // MARK: - Arm
@@ -46,19 +47,17 @@ final class CaptureTaskTagHostedTests: XCTestCase {
         XCTAssertTrue(hosted.writes.isEmpty, hosted.record)
     }
 
-    func testSegmentAcceleratorExpandsAfterAnUnderscore() async throws {
+    func testRetiredPlanTagDoesNotExpandAndShowsBobsTeaching() async throws {
         let hosted = try makeHostedEditor(draft: "Review %o:agent_")
         defer { hosted.panel.orderOut(nil) }
 
         typeKey("p", hosted)
 
-        await waitUntil { hosted.model.plainDraft == "Review %o:agent_plan" }
-        XCTAssertEqual(hosted.textView.selectedRange(), NSRange(location: 20, length: 0))
-        let arm = try XCTUnwrap(hosted.model.typeExpansionArmForTests())
-        XCTAssertEqual(arm.literalDraft, "Review %o:agent_p")
-        XCTAssertEqual(arm.peelText, "%o:agent_")
-        XCTAssertEqual(arm.peeledDraft, "Review %o:agent_")
-        XCTAssertEqual(arm.remainingOvertype, "lan")
+        await waitUntil { hosted.model.plainDraft == "Review %o:agent_p" }
+        try await settle()
+        XCTAssertEqual(hosted.textView.string, "Review %o:agent_p")
+        XCTAssertNil(hosted.model.typeExpansionArmForTests())
+        XCTAssertTrue(hosted.writes.isEmpty, hosted.record)
     }
 
     func testTwoLetterAcceleratorPeelsToItsFirstLetter() async throws {
@@ -106,22 +105,75 @@ final class CaptureTaskTagHostedTests: XCTestCase {
         XCTAssertNil(hosted.model.typeExpansionArmForTests())
     }
 
-    func testSegmentOvertypeAbsorbsLettersAfterTheUnderscore() async throws {
+    func testObsoletePQueryDoesNotExpand() async throws {
         let hosted = try makeHostedEditor(draft: "Review %o:")
         defer { hosted.panel.orderOut(nil) }
         typeKey("p", hosted)
-        await waitUntil { hosted.model.plainDraft == "Review %o:agent_plan" }
-        XCTAssertEqual(hosted.model.typeExpansionArmForTests()?.peeledDraft, "Review %o:")
-
-        for letter in ["l", "a", "n"] {
-            XCTAssertNil(hosted.controller.routeKeyDown(keyEvent(characters: letter)), letter)
-            XCTAssertEqual(hosted.textView.string, "Review %o:agent_plan", letter)
-        }
-        XCTAssertEqual(hosted.model.typeExpansionArmForTests()?.remainingOvertype, "")
-
-        typeKey("z", hosted)
-        XCTAssertEqual(hosted.textView.string, "Review %o:agent_planz")
+        await waitUntil { hosted.model.plainDraft == "Review %o:p" }
+        try await settle()
+        XCTAssertEqual(hosted.textView.string, "Review %o:p")
         XCTAssertNil(hosted.model.typeExpansionArmForTests())
+        XCTAssertTrue(
+            hosted.model.statusText.contains("`%o:p` is not a configured tag")
+                || hosted.model.latestParse?.diagnostics.contains {
+                    $0.code == "tag_not_configured"
+                } == true
+        )
+        XCTAssertTrue(hosted.writes.isEmpty, hosted.record)
+    }
+
+    func testRetiredAgentPlanShowsTeachingAndNeverRewrites() async throws {
+        let hosted = try makeHostedEditor(draft: "Review %o:agent_pla")
+        defer { hosted.panel.orderOut(nil) }
+        typeKey("n", hosted)
+        await waitUntil { hosted.model.plainDraft == "Review %o:agent_plan" }
+        await waitUntil {
+            hosted.model.latestParse?.diagnostics.first?.code == "retired_agent_tag"
+                && hosted.model.statusText.contains("`#agent_plan` is retired")
+        }
+        try await settle()
+        XCTAssertEqual(hosted.textView.string, "Review %o:agent_plan")
+        XCTAssertNil(hosted.model.typeExpansionArmForTests())
+        XCTAssertEqual(
+            hosted.model.latestParse?.diagnostics.first?.code, "retired_agent_tag")
+        XCTAssertEqual(
+            hosted.model.latestParse?.diagnostics.first?.message,
+            "`#agent_plan` is retired — write `%o:agent %sase: #plan`"
+        )
+        XCTAssertNil(hosted.model.latestParse?.diagnostics.first?.rewrite)
+        XCTAssertTrue(
+            hosted.model.statusText.contains("`#agent_plan` is retired"),
+            hosted.model.statusText
+        )
+        XCTAssertTrue(hosted.model.statusIsRefusal)
+        XCTAssertTrue(hosted.writes.isEmpty, hosted.record)
+    }
+
+    func testRetiredAgentResearchShowsTeachingAndNeverRewrites() async throws {
+        let hosted = try makeHostedEditor(draft: "Review %o:agent_researc")
+        defer { hosted.panel.orderOut(nil) }
+        typeKey("h", hosted)
+        await waitUntil { hosted.model.plainDraft == "Review %o:agent_research" }
+        await waitUntil {
+            hosted.model.latestParse?.diagnostics.first?.code == "retired_agent_tag"
+                && hosted.model.statusText.contains("`#agent_research` is retired")
+        }
+        try await settle()
+        XCTAssertEqual(hosted.textView.string, "Review %o:agent_research")
+        XCTAssertNil(hosted.model.typeExpansionArmForTests())
+        XCTAssertEqual(
+            hosted.model.latestParse?.diagnostics.first?.code, "retired_agent_tag")
+        XCTAssertEqual(
+            hosted.model.latestParse?.diagnostics.first?.message,
+            "`#agent_research` is retired — write `%o:agent %sase: #research_swarm`"
+        )
+        XCTAssertNil(hosted.model.latestParse?.diagnostics.first?.rewrite)
+        XCTAssertTrue(
+            hosted.model.statusText.contains("`#agent_research` is retired"),
+            hosted.model.statusText
+        )
+        XCTAssertTrue(hosted.model.statusIsRefusal)
+        XCTAssertTrue(hosted.writes.isEmpty, hosted.record)
     }
 
     // MARK: - Peel and undo
@@ -148,7 +200,7 @@ final class CaptureTaskTagHostedTests: XCTestCase {
         XCTAssertEqual(menu.title, "TAGS")
         XCTAssertEqual(
             menu.rows.map(\.tag),
-            ["#agent", "#agent_plan", "#agent_research", "#off", "#on", "#hide"]
+            ["#agent", "#off", "#on", "#hide"]
         )
         XCTAssertNil(hosted.model.selectedCompletionIndex)
         XCTAssertTrue(hosted.model.taskTagMenuVisibleForShell)
@@ -179,7 +231,7 @@ final class CaptureTaskTagHostedTests: XCTestCase {
         XCTAssertEqual(hosted.textView.string, "Review %o:a")
         XCTAssertEqual(
             hosted.model.taskTagMenuPresentation()?.rows.map(\.tag),
-            ["#agent", "#agent_plan", "#agent_research"]
+            ["#agent"]
         )
     }
 
@@ -262,7 +314,7 @@ final class CaptureTaskTagHostedTests: XCTestCase {
         XCTAssertNil(hosted.model.typeExpansionArmForTests())
         XCTAssertNil(hosted.model.selectedCompletionIndex)
         let menu = try XCTUnwrap(hosted.model.taskTagMenuPresentation())
-        XCTAssertEqual(menu.rows.map(\.tag), ["#agent", "#agent_plan", "#agent_research"])
+        XCTAssertEqual(menu.rows.map(\.tag), ["#agent"])
         XCTAssertEqual(menu.rows.first?.queryMatchRange, 1..<6)
     }
 
@@ -280,7 +332,7 @@ final class CaptureTaskTagHostedTests: XCTestCase {
         XCTAssertEqual(hosted.textView.string, "Review %o:a")
         XCTAssertNil(hosted.model.typeExpansionArmForTests())
         let menu = try XCTUnwrap(hosted.model.taskTagMenuPresentation())
-        XCTAssertEqual(menu.rows.map(\.isDisabled), [true, true, true])
+        XCTAssertEqual(menu.rows.map(\.isDisabled), [true])
         XCTAssertEqual(
             menu.rows.first?.secondaryText,
             "agents cannot request agents — ask Bryan to add `#agent`"
@@ -312,7 +364,7 @@ final class CaptureTaskTagHostedTests: XCTestCase {
         XCTAssertEqual(model.collapsedSelectionUTF8Offset(), 10)
 
         await waitUntil { model.completionResponse?.context == "task_tag" }
-        XCTAssertEqual(model.taskTagMenuPresentation()?.rows.count, 6)
+        XCTAssertEqual(model.taskTagMenuPresentation()?.rows.count, 4)
         XCTAssertNil(model.selectedCompletionIndex)
     }
 
@@ -347,7 +399,7 @@ final class CaptureTaskTagHostedTests: XCTestCase {
             hosted.record.contains("argv=capture-rewrite --cursor 10 --format json -- Review %o;"),
             hosted.record
         )
-        XCTAssertEqual(hosted.model.taskTagMenuPresentation()?.rows.count, 6)
+        XCTAssertEqual(hosted.model.taskTagMenuPresentation()?.rows.count, 4)
     }
 
     // MARK: - Bounded catalog and mixed versions
@@ -369,7 +421,7 @@ final class CaptureTaskTagHostedTests: XCTestCase {
             model.selectNextCompletion()
         }
         XCTAssertEqual(model.selectedCompletionIndex, 99)
-        XCTAssertEqual(model.taskTagMenuPresentation()?.footer, "Personal tag 94")
+        XCTAssertEqual(model.taskTagMenuPresentation()?.footer, "Personal tag 96")
     }
 
     func testOlderGrammarTagContextKeepsTheGenericList() throws {
