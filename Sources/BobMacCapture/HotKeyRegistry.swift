@@ -30,10 +30,10 @@ struct HotKeyConfiguration: Equatable, Hashable {
         displayName: "Command-\\"
     )
 
-    static let refsCommandRightBracket = HotKeyConfiguration(
-        keyCode: UInt32(kVK_ANSI_RightBracket),
+    static let refsCommandSlash = HotKeyConfiguration(
+        keyCode: UInt32(kVK_ANSI_Slash),
         modifiers: UInt32(cmdKey),
-        displayName: "Command-]"
+        displayName: "Command-/"
     )
 
     static let highlightsCommandO = HotKeyConfiguration(

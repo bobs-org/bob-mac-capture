@@ -39,7 +39,7 @@ final class HotKeyRegistryTests: XCTestCase {
         )
         try registry.register(
             .refsAlias,
-            configuration: .refsCommandRightBracket
+            configuration: .refsCommandSlash
         )
 
         XCTAssertEqual(
@@ -318,16 +318,16 @@ final class HotKeyRegistryTests: XCTestCase {
             "Command-\\"
         )
         XCTAssertEqual(
-            HotKeyConfiguration.refsCommandRightBracket.keyCode,
-            UInt32(kVK_ANSI_RightBracket)
+            HotKeyConfiguration.refsCommandSlash.keyCode,
+            UInt32(kVK_ANSI_Slash)
         )
         XCTAssertEqual(
-            HotKeyConfiguration.refsCommandRightBracket.modifiers,
+            HotKeyConfiguration.refsCommandSlash.modifiers,
             UInt32(cmdKey)
         )
         XCTAssertEqual(
-            HotKeyConfiguration.refsCommandRightBracket.displayName,
-            "Command-]"
+            HotKeyConfiguration.refsCommandSlash.displayName,
+            "Command-/"
         )
     }
 
@@ -377,7 +377,7 @@ final class HotKeyRegistryTests: XCTestCase {
     }
 
     func testRefsAliasDoesNotCollideWithOtherPresets() {
-        let alias = HotKeyConfiguration.refsCommandRightBracket
+        let alias = HotKeyConfiguration.refsCommandSlash
         let others: [HotKeyConfiguration] =
             [
                 .production,

@@ -22,7 +22,7 @@ Works from any field; IME passes through; edges consume silently; Reduce Motion 
 
 ## Bob Refs shortcuts
 
-These keys act in [Bob Refs](refs.md) and its [inspector](refs-inspector.md). Control-Shift-Command-O and `Command-]` toggle it ([Opening Bob Refs](refs.md#opening-bob-refs)). (in Highlights) keys register only while Highlights or its override app is frontmost.
+These keys act in [Bob Refs](refs.md) and its [inspector](refs-inspector.md). Control-Shift-Command-O and `Command-/` toggle it ([Opening Bob Refs](refs.md#opening-bob-refs)). (in Highlights) keys register only while Highlights or its override app is frontmost.
 
 | Key | Action |
 | --- | --- |

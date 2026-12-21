@@ -26,7 +26,7 @@ final class RefsAliasHotkeyRegistrationTests: XCTestCase {
         XCTAssertTrue(errors.isEmpty)
     }
 
-    func testSyncRegistersCommandRightBracketUnderId9() {
+    func testSyncRegistersCommandSlashUnderId9() {
         let registrar = RefsAliasFakeRegistrar()
         let registry = HotKeyRegistry(registrar: registrar) { _ in }
         var errors: [String] = []
@@ -39,11 +39,11 @@ final class RefsAliasHotkeyRegistrationTests: XCTestCase {
         XCTAssertEqual(HotKeyAction.refsAlias.rawValue, 9)
         XCTAssertEqual(
             registrar.configuration(for: .refsAlias),
-            .refsCommandRightBracket
+            .refsCommandSlash
         )
         XCTAssertEqual(
             registrar.configuration(for: .refsAlias)?.keyCode,
-            UInt32(kVK_ANSI_RightBracket)
+            UInt32(kVK_ANSI_Slash)
         )
         XCTAssertEqual(
             registrar.configuration(for: .refsAlias)?.modifiers,
@@ -68,6 +68,7 @@ final class RefsAliasHotkeyRegistrationTests: XCTestCase {
 
         XCTAssertEqual(errors.count, 1)
         XCTAssertTrue(errors[0].hasPrefix("Refs alias hotkey conflict: "))
+        XCTAssertTrue(errors[0].contains("Command-/"))
         XCTAssertTrue(registry.isRegistered(.refs))
         XCTAssertFalse(registry.isRegistered(.refsAlias))
     }
