@@ -44,10 +44,10 @@ if you want to arm the task.
 
 1. Type `@work+preview` and let the [preview](capture-previews.md) settle.
    Check the target and its current recipe before editing.
-2. When **⇧⌘E Edit sase block** appears, append ` %sase:` and press
-   **Shift-Command-E** or **Tab** at the empty tail. Bob refuses to submit
-   an empty tail. Capture loads the recipe as one undoable edit,
-   using a fence for multiple lines and placing the caret at the end.
+2. When **⇧⌘E Edit sase block** appears, press **Shift-Command-E**. Capture
+   loads the recipe as one undoable edit from the bare target, using a fence
+   for multiple lines and placing the caret at the end. **Tab** at an empty
+   `%sase:` tail still preloads too. Bob refuses to submit an empty tail.
    **Command-E** still opens [Event notes](event-notes.md).
 3. Edit the text and review both versions of each changed line. Check added and
    removed lines before submitting. If Bob reports an invalid block, the preview

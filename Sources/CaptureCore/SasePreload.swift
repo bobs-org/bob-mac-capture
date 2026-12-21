@@ -112,14 +112,15 @@ public enum SasePreload: Sendable {
         parse: CaptureParseResponse,
         preview: CaptureCommandSuccess?
     ) -> String? {
-        guard isPreloadAvailable(draft: draft, parse: parse, preview: preview) else {
+        guard preloadEdit(draft: draft, parse: parse, preview: preview) != nil else {
             return nil
         }
         return SaseExistingBlockPresentation.shortcutHint
     }
 
     /// Shift-Command-E, or Tab on an empty `%sase:` tail: copy the settled
-    /// present block into the draft as one undoable edit. A single-line
+    /// present block into the draft as one undoable edit. A bare target
+    /// with no payload inserts the recipe on the header line. A single-line
     /// recipe becomes `%sase: <text>`; a multi-line recipe becomes a
     /// standalone child fence below the item header, keeping `%o:agent` on
     /// the header. The caret lands at the end of the payload. Nil when the
@@ -131,11 +132,13 @@ public enum SasePreload: Sendable {
     ) -> SaseDraftEdit? {
         guard isPreloadAvailable(draft: draft, parse: parse, preview: preview),
             let item = existingBlockCapture(in: preview),
-            let text = item.existingSaseBlock?.text,
-            let payload = payloadForTarget(item, in: parse, draft: draft),
-            payload.isTail
+            let text = item.existingSaseBlock?.text
         else { return nil }
-        return tailReplacement(draft: draft, payload: payload, head: text, tail: nil)
+        if let payload = payloadForTarget(item, in: parse, draft: draft) {
+            guard payload.isTail else { return nil }
+            return tailReplacement(draft: draft, payload: payload, head: text, tail: nil)
+        }
+        return headerInsertion(draft: draft, parse: parse, item: item, text: text)
     }
 
     /// Shift-Return inside a non-empty `%sase:` tail: rewrite the tail into
@@ -194,14 +197,82 @@ public enum SasePreload: Sendable {
     private static func payloadForTarget(
         _ item: CaptureCommandSuccess,
         in parse: CaptureParseResponse,
-        draft: String
+        draft _: String
     ) -> SasePayload? {
         let payloads = SasePayload.all(in: parse)
-        guard payloads.count > 1 else { return payloads.first }
-        guard let blockID = item.blockID,
-            let ordinal = parse.items.first(where: { $0.blockID == blockID })?.index
+        if !parse.items.isEmpty {
+            guard let blockID = item.blockID,
+                let ordinal = parse.items.first(where: { $0.blockID == blockID })?.index
+            else { return nil }
+            return payloads.first { $0.itemIndex == ordinal }
+        }
+        guard payloads.count <= 1 else { return nil }
+        return payloads.first
+    }
+
+    /// Insert a recipe on the target header when that item has no payload.
+    private static func headerInsertion(
+        draft: String,
+        parse: CaptureParseResponse,
+        item: CaptureCommandSuccess,
+        text: String
+    ) -> SaseDraftEdit? {
+        guard
+            let contentsEnd = headerLineContentsEnd(
+                draft: draft, parse: parse, item: item)
         else { return nil }
-        return payloads.first { $0.itemIndex == ordinal }
+        let nsDraft = draft as NSString
+        let insertion: String
+        let caretOffset: Int
+        if text.contains("\n") {
+            let head = "\n```sase\n" + text
+            insertion = head + "\n```"
+            caretOffset = head.utf16.count
+        } else {
+            let space: String
+            if contentsEnd > 0 {
+                let previous = nsDraft.character(at: contentsEnd - 1)
+                space = (previous == 0x20 || previous == 0x09) ? "" : " "
+            } else {
+                space = ""
+            }
+            insertion = space + "%sase: " + text
+            caretOffset = insertion.utf16.count
+        }
+        return SaseDraftEdit(
+            replacementRange: NSRange(location: contentsEnd, length: 0),
+            replacementText: insertion,
+            resultingSelection: NSRange(location: contentsEnd + caretOffset, length: 0)
+        )
+    }
+
+    /// UTF-16 contents end of the target header line, from Bob's offsets.
+    private static func headerLineContentsEnd(
+        draft: String,
+        parse: CaptureParseResponse,
+        item: CaptureCommandSuccess
+    ) -> Int? {
+        let byteStart: Int
+        if parse.items.isEmpty {
+            guard let first = parse.spans.first else { return nil }
+            byteStart = first.start
+        } else {
+            guard let blockID = item.blockID,
+                let parseItem = parse.items.first(where: { $0.blockID == blockID })
+            else { return nil }
+            byteStart = parseItem.range.start
+        }
+        guard
+            let utf16 = utf16Range(
+                in: draft, byteRange: CaptureRange(start: byteStart, end: byteStart))
+        else { return nil }
+        let nsDraft = draft as NSString
+        var contentsEnd = 0
+        nsDraft.getLineStart(
+            nil, end: nil, contentsEnd: &contentsEnd,
+            for: NSRange(location: utf16.location, length: 0)
+        )
+        return contentsEnd
     }
 
     // MARK: - Tail rewrites

@@ -50,6 +50,113 @@ final class SasePreloadTests: XCTestCase {
         XCTAssertEqual(caret, result.utf16.count)
     }
 
+    func testBareTargetSingleLinePreloadInsertsOnHeader() throws {
+        let parse = try parse("present")
+        let preview = try preview("present")
+        XCTAssertEqual(
+            SasePreload.preloadHint(draft: parse.input, parse: parse, preview: preview),
+            "⇧⌘E Edit sase block")
+        let edit = try XCTUnwrap(
+            SasePreload.preloadEdit(draft: parse.input, parse: parse, preview: preview))
+        let (result, caret) = apply(edit, to: parse.input)
+        XCTAssertEqual(result, "@work+preview %sase: +demo #plan")
+        XCTAssertEqual(caret, result.utf16.count)
+    }
+
+    func testBareTargetMultiLinePreloadBecomesChildFence() throws {
+        let parse = try parse("present")
+        let preview = try previewPresent(text: "+demo #plan\\nsecond line")
+        let edit = try XCTUnwrap(
+            SasePreload.preloadEdit(draft: parse.input, parse: parse, preview: preview))
+        let (result, caret) = apply(edit, to: parse.input)
+        XCTAssertEqual(
+            result, "@work+preview\n```sase\n+demo #plan\nsecond line\n```")
+        XCTAssertEqual(caret, result.utf16.count - "```".utf16.count - 1)
+    }
+
+    func testHintAgreesWithEditForEveryParseFixture() throws {
+        let dir = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/sase-block")
+        let names = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+            .compactMap { name -> String? in
+                guard name.hasPrefix("parse-"), name.hasSuffix(".json") else { return nil }
+                return String(name.dropFirst("parse-".count).dropLast(".json".count))
+            }
+            .sorted()
+        XCTAssertFalse(names.isEmpty)
+        let preview = try preview("present")
+        for name in names {
+            let parse = try parse(name)
+            let hint = SasePreload.preloadHint(
+                draft: parse.input, parse: parse, preview: preview)
+            let edit = SasePreload.preloadEdit(
+                draft: parse.input, parse: parse, preview: preview)
+            XCTAssertEqual(
+                hint != nil, edit != nil, "hint/edit disagree for parse-\(name)")
+            if hint != nil {
+                XCTAssertEqual(hint, "⇧⌘E Edit sase block")
+            }
+        }
+    }
+
+    func testBareTargetPreloadDoesNotRewriteOtherItemPayload() throws {
+        let input = "@work Fix %sase: #plan\n\n@work+preview"
+        let object: [String: Any] = [
+            "ok": true,
+            "schema_version": 1,
+            "grammar": 52,
+            "input": input,
+            "body": "Fix",
+            "mode": "task",
+            "route": "work",
+            "section": NSNull(),
+            "block_id": NSNull(),
+            "needs": [],
+            "spans": [
+                ["start": 0, "end": 5, "kind": "route"],
+                [
+                    "start": 17, "end": 22, "kind": "sase_block_payload",
+                    "sase_payload_source": [
+                        "line_start": 0, "structural_prefix": "", "line_ending": "\n",
+                    ],
+                ],
+                ["start": 24, "end": 29, "kind": "task_toggle_route"],
+                ["start": 30, "end": 37, "kind": "task_toggle_block_id"],
+            ],
+            "diagnostics": [],
+            "items": [
+                [
+                    "index": 1,
+                    "range": ["start": 0, "end": 22],
+                    "line_start": 1, "line_end": 1,
+                    "body": "Fix", "mode": "task", "route": "work",
+                    "section": NSNull(), "block_id": NSNull(), "needs": [],
+                ],
+                [
+                    "index": 2,
+                    "range": ["start": 24, "end": 37],
+                    "line_start": 3, "line_end": 3,
+                    "body": "", "mode": "task_toggle", "route": "work",
+                    "section": NSNull(), "block_id": "preview", "needs": [],
+                ],
+            ],
+        ]
+        let parse = try JSONDecoder().decode(
+            CaptureParseResponse.self,
+            from: JSONSerialization.data(withJSONObject: object))
+        let preview = try preview("present")
+        XCTAssertEqual(
+            SasePreload.preloadHint(draft: parse.input, parse: parse, preview: preview),
+            "⇧⌘E Edit sase block")
+        let edit = try XCTUnwrap(
+            SasePreload.preloadEdit(draft: parse.input, parse: parse, preview: preview))
+        let (result, caret) = apply(edit, to: parse.input)
+        XCTAssertEqual(result, "@work Fix %sase: #plan\n\n@work+preview %sase: +demo #plan")
+        XCTAssertEqual(caret, result.utf16.count)
+        XCTAssertTrue(result.hasPrefix("@work Fix %sase: #plan\n\n"))
+    }
+
     func testMultiLinePreloadBecomesChildFence() throws {
         let parse = try parse("empty")
         let preview = try previewPresent(text: "+demo #plan\\nsecond line")

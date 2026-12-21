@@ -405,9 +405,10 @@ depth, met text is muted, dropped text struck. Diff gutters, washes, removed-lin
 treatment, and source bytes stay intact; without `req`, checkboxes render normally.
 
 A single `@route+id` preview shows the saved [SASE recipe](sase-recipes.md)
-in monospace, highlighted when warm. Invalid blocks show diagnostics instead
-of **⇧⌘E Edit sase block**. `sase_block_edited` pairs old and new Zone 3
-lines. `%sase!` shows removals.
+in monospace, highlighted when warm. **⇧⌘E Edit sase block** preloads that
+recipe from the bare target. Invalid blocks show diagnostics instead of the
+hint. `sase_block_edited` pairs old and new Zone 3 lines. `%sase!` shows
+removals.
 
 ## Deterministic scheduling
 
