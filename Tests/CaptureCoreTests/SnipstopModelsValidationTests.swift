@@ -83,7 +83,23 @@ final class SnipstopModelsValidationTests: XCTestCase {
         XCTAssertThrowsError(
             try document(entries: [], profile: "global").validatedSnapshot()
         ) { error in
-            XCTAssertEqual(error as? SnipstopCatalogError, .invalidProfile(actual: "global"))
+            XCTAssertEqual(
+                error as? SnipstopCatalogError,
+                .invalidProfile(expected: "capture", actual: "global"))
+        }
+    }
+
+    func testSaseScopeRequiresSaseProfile() throws {
+        let snapshot = try document(entries: [], profile: "sase")
+            .validatedSnapshot(expectedProfile: "sase")
+        XCTAssertTrue(snapshot.entries.isEmpty)
+        XCTAssertThrowsError(
+            try document(entries: [], profile: "capture")
+                .validatedSnapshot(expectedProfile: "sase")
+        ) { error in
+            XCTAssertEqual(
+                error as? SnipstopCatalogError,
+                .invalidProfile(expected: "sase", actual: "capture"))
         }
     }
 

@@ -295,6 +295,83 @@ final class CaptureSnippetPickerTests: XCTestCase {
         XCTAssertEqual(model.snippetPickerRowBudget, 7)
     }
 
+    func testPickerUsesSaseScopeAndQuarantinesUnsupportedEntries() {
+        let draft = "@demo Draft %sase: "
+        let saseSnapshot = SnipstopCatalogSnapshot(
+            entries: [
+                SnipstopExportEntry(
+                    trigger: "sase_only",
+                    canonical: "sase_only",
+                    match: .word,
+                    text: "recipe",
+                    stopsUTF16: [],
+                    exitUTF16: 6,
+                    directTab: true
+                ),
+                SnipstopExportEntry(
+                    trigger: "multi",
+                    canonical: "multi",
+                    match: .word,
+                    text: "one\ntwo",
+                    stopsUTF16: [],
+                    exitUTF16: 7,
+                    directTab: true
+                ),
+                SnipstopExportEntry(
+                    trigger: "project",
+                    canonical: "project",
+                    match: .word,
+                    text: "#{project} #plan",
+                    stopsUTF16: [],
+                    exitUTF16: 16,
+                    directTab: true
+                ),
+            ],
+            tabMode: .all,
+            revision: "sase-demo",
+            source: .snipstop
+        )
+        let store = SnipstopCatalogStore(
+            initialSnapshot: sampleSnapshot(),
+            initialSaseScopeSnapshot: saseSnapshot
+        )
+        let model = CapturePanelModel(snipstopCatalogStore: store)
+        let start = draft.utf8.count
+        let parse = CaptureParseResponse(
+            ok: true,
+            schemaVersion: 1,
+            grammar: 52,
+            input: draft,
+            body: "Draft",
+            mode: "task",
+            route: "demo",
+            spans: [
+                CaptureSpan(
+                    start: start,
+                    end: start,
+                    kind: "sase_block_payload",
+                    sasePayloadSource: SasePayloadSource(
+                        lineStart: 0, structuralPrefix: "", lineEnding: "")
+                )
+            ]
+        )
+        model.adoptEditorPlainTextIfChanged(draft)
+        model.applyParseForTests(parse, draft: draft, cursorUTF8: start)
+
+        model.openSnippetPicker(anchorSelection: NSRange(location: start, length: 0))
+
+        XCTAssertEqual(model.snippetPickerRows.map(\.entry.canonical), ["sase_only"])
+        XCTAssertEqual(
+            model.snippetPickerNotice,
+            "#{project} snippets need a project bound by sase lsp"
+        )
+
+        model.dismissSnippetPicker()
+        model.openSnippetPicker(anchorSelection: NSRange(location: 0, length: 0))
+        XCTAssertTrue(model.snippetPickerRows.contains { $0.entry.canonical == "demo" })
+        XCTAssertNil(model.snippetPickerNotice)
+    }
+
     func testHeightPolicyAndEyeLineStayStableDuringFiltering() {
         XCTAssertEqual(CapturePanelLayout.snippetPickerVisibleRows, 5)
         let five = CaptureSnippetPickerHeightPolicy(entryCount: 5, displayScale: 1)

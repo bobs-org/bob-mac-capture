@@ -287,6 +287,40 @@ final class SaseLspStoreTests: XCTestCase {
         }
     }
 
+    func testProjectSnippetUsesMatchingLspSubstitution() async throws {
+        try await withPanel(["--project-snippet"]) { model, store in
+            let parse = self.tail("project")
+            self.load(parse, on: model)
+            try await self.waitFor("bound document") {
+                store.recipes[1]?.document?.project == "demo"
+            }
+
+            let caret = parse.input.utf16.count
+            store.considerCompletion(caretUTF16: caret, explicit: true)
+            try await self.waitForMenu(model, rows: 4)
+
+            let payload = try XCTUnwrap(SasePayload.at(caretUTF16: caret, in: parse))
+            let entry = SnipstopExportEntry(
+                trigger: "project",
+                canonical: "project",
+                match: .word,
+                text: "#{project} #plan",
+                stopsUTF16: [],
+                exitUTF16: 16,
+                directTab: true
+            )
+            XCTAssertEqual(
+                store.boundProject(
+                    for: entry,
+                    payload: payload,
+                    caretUTF16: caret,
+                    draft: parse.input
+                ),
+                "work"
+            )
+        }
+    }
+
     func testTriggerCharacterOpensRankedMenuAndResolvesDocs() async throws {
         try await withPanel { model, _ in
             self.load(self.tail("#"), on: model)

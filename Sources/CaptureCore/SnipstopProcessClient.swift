@@ -43,17 +43,20 @@ public final class SnipstopProcessClient: @unchecked Sendable {
     ]
 
     private let executablePath: String
+    private let scope: SnipstopExportScope
     private let environment: [String: String]
     private let timeout: TimeInterval
     private let maximumOutputBytes: Int
 
     public init(
         executablePath: String,
+        scope: SnipstopExportScope = .capture,
         environment: [String: String] = ProcessInfo.processInfo.environment,
         timeout: TimeInterval = SnipstopProcessClient.defaultTimeout,
         maximumOutputBytes: Int = SnipstopProcessBounds.maximumOutputBytes
     ) {
         self.executablePath = executablePath
+        self.scope = scope
         self.environment = environment
         self.timeout = timeout
         self.maximumOutputBytes = maximumOutputBytes
@@ -62,7 +65,7 @@ public final class SnipstopProcessClient: @unchecked Sendable {
     /// Runs the export and returns the validated snapshot.
     public func exportSnapshot() async throws -> SnipstopCatalogSnapshot {
         let document = try await exportDocument()
-        return try document.validatedSnapshot()
+        return try document.validatedSnapshot(expectedProfile: scope.profile)
     }
 
     /// Runs the export and returns the decoded document without validation.
@@ -89,7 +92,7 @@ public final class SnipstopProcessClient: @unchecked Sendable {
     }
 
     private func runExport() async throws -> ExportOutput {
-        let command = [executablePath] + Self.exportArguments
+        let command = [executablePath] + scope.arguments
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(
@@ -108,7 +111,7 @@ public final class SnipstopProcessClient: @unchecked Sendable {
 
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executablePath)
-        process.arguments = Self.exportArguments
+        process.arguments = scope.arguments
         process.environment = environment
         process.standardOutput = stdoutHandle
         process.standardError = stderrHandle

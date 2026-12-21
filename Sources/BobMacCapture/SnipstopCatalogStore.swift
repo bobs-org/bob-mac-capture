@@ -28,11 +28,14 @@ enum SnipstopCatalogStatus: Equatable {
 @MainActor
 final class SnipstopCatalogStore: ObservableObject {
     @Published private(set) var snapshot: SnipstopCatalogSnapshot
+    @Published private(set) var saseScopeSnapshot: SnipstopCatalogSnapshot = .emptySaseScope
     @Published private(set) var status: SnipstopCatalogStatus = .loading
     @Published private(set) var resolvedExecutablePath = "Not resolved"
 
     private var executableOverride: String
     private var refreshState: SnipstopCatalogRefreshState
+    private var saseRefreshState: SnipstopCatalogRefreshState
+    private var saseScopeRequested = false
     private var refreshTask: Task<Void, Never>?
     private var watcher: SnipstopConfigWatcher?
     private var watcherStarted = false
@@ -45,15 +48,21 @@ final class SnipstopCatalogStore: ObservableObject {
         executableOverride: String = "",
         environment: [String: String] = ProcessInfo.processInfo.environment,
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
-        initialSnapshot: SnipstopCatalogSnapshot = .fallback
+        initialSnapshot: SnipstopCatalogSnapshot = .fallback,
+        initialSaseScopeSnapshot: SnipstopCatalogSnapshot = .emptySaseScope
     ) {
         self.executableOverride = executableOverride
         self.environment = environment
         self.homeDirectory = homeDirectory
         snapshot = initialSnapshot
+        saseScopeSnapshot = initialSaseScopeSnapshot
         refreshState = SnipstopCatalogRefreshState(
             lastGood: initialSnapshot,
             lastRevision: initialSnapshot.revision
+        )
+        saseRefreshState = SnipstopCatalogRefreshState(
+            lastGood: initialSaseScopeSnapshot,
+            lastRevision: initialSaseScopeSnapshot.revision
         )
     }
 
@@ -71,17 +80,28 @@ final class SnipstopCatalogStore: ObservableObject {
         watcher = nil
         watcherStarted = false
         refreshState.invalidateInFlight()
+        saseRefreshState.invalidateInFlight()
     }
 
     func updateExecutableOverride(_ value: String) {
         guard value != executableOverride else { return }
         executableOverride = value
         refreshState.reset()
+        saseRefreshState.reset()
         refresh(reason: "executable override")
+    }
+
+    /// Load the scoped catalog only after Bob supplies a SASE payload. Later
+    /// exports share the ordinary config watcher and refresh lifecycle.
+    func requestSaseScope() {
+        guard !saseScopeRequested else { return }
+        saseScopeRequested = true
+        refresh(reason: "first sase payload")
     }
 
     func refresh(reason: String) {
         guard let generation = refreshState.begin() else { return }
+        let saseGeneration = saseScopeRequested ? saseRefreshState.begin() : nil
         status = .loading
         let configResolver = SnipstopConfigPathResolver(
             environment: environment,
@@ -99,20 +119,27 @@ final class SnipstopCatalogStore: ObservableObject {
         } catch let error as SnipstopResolverError {
             resolvedExecutablePath = "Not resolved"
             if case .executableNotFound = error {
-                finish(generation: generation, result: .fallback("snipstop unavailable"))
+                finish(
+                    generation: generation, saseGeneration: saseGeneration,
+                    result: .fallback("snipstop unavailable"))
             } else {
-                finish(generation: generation, result: .failed("executable override is invalid"))
+                finish(
+                    generation: generation, saseGeneration: saseGeneration,
+                    result: .failed("executable override is invalid"))
             }
             return
         } catch {
             resolvedExecutablePath = "Not resolved"
-            finish(generation: generation, result: .failed("executable could not be resolved"))
+            finish(
+                generation: generation, saseGeneration: saseGeneration,
+                result: .failed("executable could not be resolved"))
             return
         }
 
         guard configResolver.configExists(at: configURL) else {
             finish(
                 generation: generation,
+                saseGeneration: saseGeneration,
                 result: .fallback("snippets.yml unavailable")
             )
             return
@@ -127,14 +154,24 @@ final class SnipstopCatalogStore: ObservableObject {
                         executablePath: executablePath,
                         environment: environment
                     )
-                    return RefreshResult.available(try await client.exportSnapshot())
+                    let capture = try await client.exportSnapshot()
+                    var sase: SnipstopCatalogSnapshot?
+                    if saseGeneration != nil {
+                        sase = try? await SnipstopProcessClient(
+                            executablePath: executablePath,
+                            scope: .sase,
+                            environment: environment
+                        ).exportSnapshot()
+                    }
+                    return RefreshResult.available(capture: capture, sase: sase)
                 } catch {
                     return RefreshResult.failed(Self.safeFailureSummary(error))
                 }
             }.value
             CaptureSignpost.end(token)
             guard let self else { return }
-            self.finish(generation: generation, result: result)
+            self.finish(
+                generation: generation, saseGeneration: saseGeneration, result: result)
         }
     }
 
@@ -147,24 +184,32 @@ final class SnipstopCatalogStore: ObservableObject {
     }
 
     private enum RefreshResult: Sendable {
-        case available(SnipstopCatalogSnapshot)
+        case available(capture: SnipstopCatalogSnapshot, sase: SnipstopCatalogSnapshot?)
         case fallback(String)
         case failed(String)
     }
 
-    private func finish(generation: UInt64, result: RefreshResult) {
+    private func finish(
+        generation: UInt64,
+        saseGeneration: UInt64?,
+        result: RefreshResult
+    ) {
         let candidate: SnipstopCatalogSnapshot?
         let revision: String?
+        let saseCandidate: SnipstopCatalogSnapshot?
         switch result {
-        case .available(let loaded):
-            candidate = loaded
-            revision = loaded.revision
+        case .available(let capture, let sase):
+            candidate = capture
+            revision = capture.revision
+            saseCandidate = sase
         case .fallback:
             candidate = .fallback
             revision = "fallback"
+            saseCandidate = nil
         case .failed:
             candidate = nil
             revision = nil
+            saseCandidate = nil
         }
         let completion = refreshState.complete(
             generation: generation,
@@ -173,8 +218,18 @@ final class SnipstopCatalogStore: ObservableObject {
         )
         guard completion != .discarded else { return }
         snapshot = refreshState.lastGood ?? .fallback
+        if let saseGeneration {
+            let saseCompletion = saseRefreshState.complete(
+                generation: saseGeneration,
+                revision: saseCandidate?.revision,
+                snapshot: saseCandidate
+            )
+            if saseCompletion != .discarded {
+                saseScopeSnapshot = saseRefreshState.lastGood ?? .emptySaseScope
+            }
+        }
         switch result {
-        case .available(let loaded):
+        case .available(let loaded, _):
             status = .ready(count: loaded.entries.count, revision: loaded.revision)
         case .fallback:
             status = .fallback

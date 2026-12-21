@@ -13,6 +13,29 @@ public enum SnipstopCaptureTabMode: String, Codable, Sendable, Equatable {
     case off
 }
 
+/// Export selector used to load either Capture's prose catalog or the
+/// SASE-scoped catalog for opaque recipe payloads.
+public enum SnipstopExportScope: Sendable, Equatable {
+    case capture
+    case sase
+
+    var profile: String {
+        switch self {
+        case .capture: "capture"
+        case .sase: "sase"
+        }
+    }
+
+    var arguments: [String] {
+        switch self {
+        case .capture:
+            ["export", "--profile", "capture", "--format", "json", "--offsets", "utf16"]
+        case .sase:
+            ["export", "--scope", "sase", "--format", "json", "--offsets", "utf16"]
+        }
+    }
+}
+
 /// One planned tabstop selection in expanded text (UTF-16 offsets).
 public struct SnipstopPlannedStop: Codable, Sendable, Equatable {
     public let index: Int
@@ -101,9 +124,11 @@ public struct SnipstopExportDocument: Codable, Sendable, Equatable {
 
     /// Validates the wire document and returns an immutable indexed snapshot.
     public func validatedSnapshot(
-        source: SnipstopSnapshotSource = .snipstop
+        source: SnipstopSnapshotSource = .snipstop,
+        expectedProfile: String = "capture"
     ) throws -> SnipstopCatalogSnapshot {
-        try SnipstopCatalogValidator.validate(document: self, source: source)
+        try SnipstopCatalogValidator.validate(
+            document: self, source: source, expectedProfile: expectedProfile)
     }
 }
 
@@ -116,7 +141,7 @@ public enum SnipstopSnapshotSource: Sendable, Equatable {
 /// Typed validation failure for a Snipstop export document.
 public enum SnipstopCatalogError: Error, Equatable, CustomStringConvertible {
     case invalidSchemaVersion(actual: Int)
-    case invalidProfile(actual: String)
+    case invalidProfile(expected: String, actual: String)
     case emptyTrigger
     case duplicateTrigger(String)
     case negativeStopRange(trigger: String, index: Int, location: Int, length: Int)
@@ -129,8 +154,8 @@ public enum SnipstopCatalogError: Error, Equatable, CustomStringConvertible {
         switch self {
         case .invalidSchemaVersion(let actual):
             return "Unsupported snipstop export schema: expected 1, got \(actual)"
-        case .invalidProfile(let actual):
-            return "Unsupported snipstop export profile: expected capture, got \(actual)"
+        case .invalidProfile(let expected, let actual):
+            return "Unsupported snipstop export profile: expected \(expected), got \(actual)"
         case .emptyTrigger:
             return "Snipstop export contains an empty trigger"
         case .duplicateTrigger(let trigger):
@@ -214,19 +239,28 @@ public struct SnipstopCatalogSnapshot: Sendable, Equatable {
             source: .fallback
         )
     }
+
+    /// Empty fail-closed snapshot used before the SASE-scoped export is
+    /// available. It deliberately has no direct-Tab entries.
+    public static var emptySaseScope: SnipstopCatalogSnapshot {
+        SnipstopCatalogSnapshot(
+            entries: [], tabMode: .off, revision: "unavailable", source: .fallback)
+    }
 }
 
 enum SnipstopCatalogValidator {
     static func validate(
         document: SnipstopExportDocument,
-        source: SnipstopSnapshotSource
+        source: SnipstopSnapshotSource,
+        expectedProfile: String = "capture"
     ) throws -> SnipstopCatalogSnapshot {
         guard document.schemaVersion == 1 else {
             throw SnipstopCatalogError.invalidSchemaVersion(
                 actual: document.schemaVersion)
         }
-        guard document.profile == "capture" else {
-            throw SnipstopCatalogError.invalidProfile(actual: document.profile)
+        guard document.profile == expectedProfile else {
+            throw SnipstopCatalogError.invalidProfile(
+                expected: expectedProfile, actual: document.profile)
         }
         var seen: Set<String> = []
         for entry in document.entries {

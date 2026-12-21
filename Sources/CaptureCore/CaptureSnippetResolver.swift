@@ -50,7 +50,9 @@ public enum CaptureSnippetResolver {
         in text: String,
         selectedRange: NSRange,
         snapshot: SnipstopCatalogSnapshot,
-        parse: CaptureParseResponse?
+        parse: CaptureParseResponse?,
+        projectLabel: String? = nil,
+        projectLabelForEntry: ((SnipstopExportEntry) -> String?)? = nil
     ) -> CaptureSnippetEdit? {
         let ns = text as NSString
         guard selectedRange.length == 0,
@@ -90,9 +92,86 @@ public enum CaptureSnippetResolver {
             guard entry.directTab else {
                 return nil
             }
-            return makeEdit(triggerRange: triggerRange, entry: entry)
+            let payload = parse.flatMap { parse in
+                parse.input == text
+                    ? SasePayload.containing(draftRange: triggerRange, in: parse) : nil
+            }
+            if let payload, payload.isTail, containsNewline(entry.text) {
+                continue
+            }
+            return edit(
+                entry: entry,
+                replacing: triggerRange,
+                payload: payload,
+                projectLabel: entry.text.contains("#{project}")
+                    ? projectLabelForEntry?(entry) ?? projectLabel : projectLabel
+            )
         }
         return nil
+    }
+
+    /// Builds an insertion for the picker or direct-Tab path. The SASE
+    /// payload controls tail/fence eligibility, indentation, and project
+    /// binding; an unbound `#{project}` entry is quarantined.
+    public static func edit(
+        entry: SnipstopExportEntry,
+        replacing range: NSRange,
+        payload: SasePayload? = nil,
+        projectLabel: String? = nil
+    ) -> CaptureSnippetEdit? {
+        var text = entry.text
+        var stops = entry.stopsUTF16
+        var exit = entry.exitUTF16
+        if text.contains("#{project}") {
+            guard let projectLabel,
+                let resolved = replacingProject(
+                    in: text, stops: stops, exit: exit,
+                    with: projectLabel)
+            else { return nil }
+            text = resolved.text
+            stops = resolved.stops
+            exit = resolved.exit
+        }
+
+        if let payload {
+            guard payload.containsDraftRange(range) else { return nil }
+            if payload.isTail && containsNewline(text) { return nil }
+            if !payload.isTail,
+                let prefix = payload.lines.first?.source.structuralPrefix,
+                !prefix.isEmpty, containsNewline(text)
+            {
+                let before = text
+                text = SnipstopExpansionPlanner.reindent(
+                    before, structuralPrefix: prefix)
+                stops = stops.map { stop in
+                    let start =
+                        stop.location + newlineCount(before, beforeUTF16: stop.location)
+                        * prefix.utf16.count
+                    let endOffset = stop.location + stop.length
+                    let end =
+                        endOffset + newlineCount(before, beforeUTF16: endOffset)
+                        * prefix.utf16.count
+                    return SnipstopPlannedStop(
+                        index: stop.index, location: start, length: end - start)
+                }
+                exit += newlineCount(before, beforeUTF16: exit) * prefix.utf16.count
+            }
+        }
+
+        let selection: NSRange
+        if let first = stops.first {
+            selection = NSRange(location: range.location + first.location, length: first.length)
+        } else {
+            selection = NSRange(location: range.location + exit, length: 0)
+        }
+        return CaptureSnippetEdit(
+            replacementRange: range,
+            replacementText: text,
+            resultingSelection: selection,
+            entry: entry,
+            stopsUTF16: stops,
+            exitUTF16: exit
+        )
     }
 
     /// Backward-compatible `--` → `—` lookup against the built-in fallback
@@ -109,28 +188,63 @@ public enum CaptureSnippetResolver {
         )
     }
 
-    private static func makeEdit(
-        triggerRange: NSRange, entry: SnipstopExportEntry
-    ) -> CaptureSnippetEdit {
-        let selection: NSRange
-        if let first = entry.stopsUTF16.first {
-            selection = NSRange(
-                location: triggerRange.location + first.location,
-                length: first.length
-            )
-        } else {
-            selection = NSRange(
-                location: triggerRange.location + entry.exitUTF16,
-                length: 0
-            )
+    private static func replacingProject(
+        in text: String,
+        stops: [SnipstopPlannedStop],
+        exit: Int,
+        with project: String
+    ) -> (text: String, stops: [SnipstopPlannedStop], exit: Int)? {
+        let ns = text as NSString
+        let token = "#{project}"
+        var ranges: [NSRange] = []
+        var cursor = 0
+        while cursor < ns.length {
+            let found = ns.range(
+                of: token, options: [],
+                range: NSRange(
+                    location: cursor, length: ns.length - cursor))
+            if found.location == NSNotFound { break }
+            ranges.append(found)
+            cursor = NSMaxRange(found)
         }
-        return CaptureSnippetEdit(
-            replacementRange: triggerRange,
-            replacementText: entry.text,
-            resultingSelection: selection,
-            entry: entry,
-            stopsUTF16: entry.stopsUTF16,
-            exitUTF16: entry.exitUTF16
-        )
+        guard !ranges.isEmpty else { return (text, stops, exit) }
+
+        func mapped(_ offset: Int) -> Int? {
+            var delta = 0
+            for range in ranges {
+                if offset <= range.location { break }
+                if offset < NSMaxRange(range) { return nil }
+                delta += project.utf16.count - range.length
+            }
+            return offset + delta
+        }
+
+        let transformedStops = stops.compactMap { stop -> SnipstopPlannedStop? in
+            guard let start = mapped(stop.location),
+                let end = mapped(stop.location + stop.length)
+            else { return nil }
+            return SnipstopPlannedStop(
+                index: stop.index, location: start, length: end - start)
+        }
+        guard transformedStops.count == stops.count, let transformedExit = mapped(exit) else {
+            return nil
+        }
+        var result = text
+        for range in ranges.reversed() {
+            result = (result as NSString).replacingCharacters(in: range, with: project)
+        }
+        return (result, transformedStops, transformedExit)
+    }
+
+    private static func containsNewline(_ text: String) -> Bool {
+        text.contains("\n") || text.contains("\r")
+    }
+
+    private static func newlineCount(_ text: String, beforeUTF16 offset: Int) -> Int {
+        let ns = text as NSString
+        let safeOffset = min(max(0, offset), ns.length)
+        return ns.substring(to: safeOffset).reduce(into: 0) { count, character in
+            if character == "\n" { count += 1 }
+        }
     }
 }

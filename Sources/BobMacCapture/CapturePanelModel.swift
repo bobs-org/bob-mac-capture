@@ -923,6 +923,7 @@ final class CapturePanelModel: ObservableObject {
         }
     }
     @Published private(set) var snippetCatalogSnapshot = SnipstopCatalogSnapshot.fallback
+    @Published private(set) var saseSnippetCatalogSnapshot = SnipstopCatalogSnapshot.emptySaseScope
     @Published private(set) var snippetFieldIndicator: CaptureSnippetFieldIndicator?
     @Published private(set) var snippetFieldAnnouncementTick: UInt64 = 0
     @Published var isSnippetPickerPresented = false {
@@ -930,14 +931,17 @@ final class CapturePanelModel: ObservableObject {
     }
     @Published var snippetPickerQuery = ""
     @Published private(set) var snippetPickerRows: [CaptureSnippetPickerRankedRow] = []
+    @Published private(set) var snippetPickerNotice: String?
     @Published var selectedSnippetPickerIndex = 0
     @Published private(set) var snippetPickerRowBudget = 1
     private(set) var snippetPickerAnchorSelection: NSRange?
+    private var snippetPickerSasePayload: SasePayload?
     private(set) var snippetSession = CaptureSnippetSession.empty()
     private var snippetObservedDraft = ""
     private var isApplyingSnippetEdit = false
     private var snippetUndoCheckpoints: [SnippetUndoCheckpoint] = []
     private var snippetCatalogCancellable: AnyCancellable?
+    private var saseSnippetCatalogCancellable: AnyCancellable?
     let snipstopCatalogStore: SnipstopCatalogStore?
     let saseLspStore: SaseLspStore?
 
@@ -2734,10 +2738,19 @@ final class CapturePanelModel: ObservableObject {
         saseLspStore?.onMenu = { [weak self] in
             self?.publishSaseMenu()
         }
+        saseLspStore?.onContextChange = { [weak self] in
+            self?.refreshSnippetPickerRows()
+        }
         self.snippetCatalogSnapshot = snipstopCatalogStore?.snapshot ?? .fallback
+        self.saseSnippetCatalogSnapshot =
+            snipstopCatalogStore?.saseScopeSnapshot ?? .emptySaseScope
         self.snippetObservedDraft = editor.plainDraft
         snippetCatalogCancellable = snipstopCatalogStore?.$snapshot.sink { [weak self] snapshot in
             self?.updateSnippetCatalogSnapshot(snapshot)
+        }
+        saseSnippetCatalogCancellable = snipstopCatalogStore?.$saseScopeSnapshot.sink {
+            [weak self] snapshot in
+            self?.updateSaseSnippetCatalogSnapshot(snapshot)
         }
         previewPresentation.stateDidChange = { [weak self] state in
             self?.previewStateDidChange(state)
@@ -2867,17 +2880,50 @@ final class CapturePanelModel: ObservableObject {
 
     private func updateSnippetCatalogSnapshot(_ snapshot: SnipstopCatalogSnapshot) {
         snippetCatalogSnapshot = snapshot
-        guard isSnippetPickerPresented else {
-            return
+        refreshSnippetPickerRows()
+    }
+
+    private func updateSaseSnippetCatalogSnapshot(_ snapshot: SnipstopCatalogSnapshot) {
+        saseSnippetCatalogSnapshot = snapshot
+        refreshSnippetPickerRows()
+    }
+
+    private func refreshSnippetPickerRows() {
+        guard isSnippetPickerPresented else { return }
+        let payload = snippetPickerSasePayload
+        let snapshot = payload == nil ? snippetCatalogSnapshot : saseSnippetCatalogSnapshot
+        let caret = snippetPickerAnchorSelection?.location ?? 0
+        func projectLabel(for entry: SnipstopExportEntry) -> String? {
+            guard let payload else { return nil }
+            return saseLspStore?.boundProject(
+                for: entry, payload: payload, caretUTF16: caret, draft: plainDraft)
         }
+        let entries = snapshot.entries.filter { entry in
+            if let payload, payload.isTail,
+                entry.text.contains("\n") || entry.text.contains("\r")
+            {
+                return false
+            }
+            if payload != nil, entry.text.contains("#{project}"),
+                projectLabel(for: entry) == nil
+            {
+                return false
+            }
+            return true
+        }
+        let hasQuarantinedProjectEntries =
+            payload != nil
+            && snapshot.entries.contains {
+                $0.text.contains("#{project}") && projectLabel(for: $0) == nil
+            }
+        snippetPickerNotice =
+            hasQuarantinedProjectEntries
+            ? "#{project} snippets need a project bound by sase lsp"
+            : nil
         snippetPickerRows = CaptureSnippetPickerRanker.rank(
-            entries: snapshot.entries,
-            query: snippetPickerQuery
-        )
+            entries: entries, query: snippetPickerQuery)
         selectedSnippetPickerIndex = CapturePickerHelpers.clampedSelectionIndex(
-            selectedSnippetPickerIndex,
-            entryCount: snippetPickerRows.count
-        )
+            selectedSnippetPickerIndex, entryCount: snippetPickerRows.count)
     }
 
     var canOpenSnippetPicker: Bool {
@@ -2921,15 +2967,16 @@ final class CapturePanelModel: ObservableObject {
             in: draft
         )
         snippetPickerAnchorSelection = resolvedAnchor
+        snippetPickerSasePayload = latestParse.flatMap { parse in
+            guard parse.input.utf8.elementsEqual(draft.utf8) else { return nil }
+            return SasePayload.containing(draftRange: resolvedAnchor, in: parse)
+        }
         snippetPickerQuery = ""
-        let initialRows = CaptureSnippetPickerRanker.rank(
-            entries: snippetCatalogSnapshot.entries,
-            query: ""
-        )
-        snippetPickerRows = initialRows
-        snippetPickerRowBudget = max(initialRows.count, 1)
+        snippetPickerRows = []
         selectedSnippetPickerIndex = 0
         isSnippetPickerPresented = true
+        refreshSnippetPickerRows()
+        snippetPickerRowBudget = max(snippetPickerRows.count, 1)
         CaptureSignpost.end(token)
         requestFocus(.snippetPickerFilter)
     }
@@ -2939,10 +2986,7 @@ final class CapturePanelModel: ObservableObject {
             return
         }
         snippetPickerQuery = query
-        snippetPickerRows = CaptureSnippetPickerRanker.rank(
-            entries: snippetCatalogSnapshot.entries,
-            query: query
-        )
+        refreshSnippetPickerRows()
         selectedSnippetPickerIndex = 0
     }
 
@@ -2998,8 +3042,10 @@ final class CapturePanelModel: ObservableObject {
         isSnippetPickerPresented = false
         snippetPickerQuery = ""
         snippetPickerRows = []
+        snippetPickerNotice = nil
         selectedSnippetPickerIndex = 0
         snippetPickerAnchorSelection = nil
+        snippetPickerSasePayload = nil
         if let savedAnchor {
             _ = restoreSnippetPickerEditorFocus?(savedAnchor)
             restoreSelection(
@@ -3017,26 +3063,23 @@ final class CapturePanelModel: ObservableObject {
             snippetPickerAnchorSelection ?? currentEditorUTF16Selection(in: previousDraft),
             in: previousDraft
         )
-        let selection: NSRange
-        if let firstStop = entry.stopsUTF16.first {
-            selection = NSRange(
-                location: anchor.location + firstStop.location,
-                length: firstStop.length
+        guard
+            let edit = CaptureSnippetResolver.edit(
+                entry: entry,
+                replacing: anchor,
+                payload: snippetPickerSasePayload,
+                projectLabel: snippetPickerSasePayload.flatMap { payload in
+                    saseLspStore?.boundProject(
+                        for: entry,
+                        payload: payload,
+                        caretUTF16: anchor.location,
+                        draft: previousDraft)
+                }
             )
-        } else {
-            selection = NSRange(
-                location: anchor.location + entry.exitUTF16,
-                length: 0
-            )
+        else {
+            snippetPickerNotice = "Snippet is waiting for a bound sase lsp project"
+            return
         }
-        let edit = CaptureSnippetEdit(
-            replacementRange: anchor,
-            replacementText: entry.text,
-            resultingSelection: selection,
-            entry: entry,
-            stopsUTF16: entry.stopsUTF16,
-            exitUTF16: entry.exitUTF16
-        )
 
         suppressedCompletionAcceptanceDraft = nil
         disarmTypeLeadPeel()
@@ -3069,8 +3112,10 @@ final class CapturePanelModel: ObservableObject {
         isSnippetPickerPresented = false
         snippetPickerQuery = ""
         snippetPickerRows = []
+        snippetPickerNotice = nil
         selectedSnippetPickerIndex = 0
         snippetPickerAnchorSelection = nil
+        snippetPickerSasePayload = nil
         requestFocus(.editor)
 
         let caretUTF8 =
@@ -29176,6 +29221,7 @@ final class CapturePanelModel: ObservableObject {
                parse.spans.contains(where: { $0.kind == "sase_block_payload" }),
                parse.input.utf8.elementsEqual(draft.utf8), plainDraft.utf8.elementsEqual(draft.utf8)
             {
+                snipstopCatalogStore?.requestSaseScope()
                 store.apply(parse, generation: generation)
                 considerSaseCompletion(cursorUTF8: cursorUTF8, draft: draft)
             } else {

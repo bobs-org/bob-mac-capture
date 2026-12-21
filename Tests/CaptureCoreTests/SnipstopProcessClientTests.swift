@@ -61,6 +61,26 @@ final class SnipstopProcessClientTests: XCTestCase {
         XCTAssertEqual(snapshot.wordEntriesByTrigger["demo"]?.text, "hello")
     }
 
+    func testSaseScopeUsesScopeExportAndRequiresSaseProfile() async throws {
+        let json = validExportJSON().replacingOccurrences(
+            of: "\"profile\":\"capture\"",
+            with: "\"profile\":\"sase\""
+        )
+        let path = try makeFakeSnipstop(
+            script: "#!/bin/sh\n"
+                + "[ \"$1\" = export ] && [ \"$2\" = --scope ] "
+                + "&& [ \"$3\" = sase ] || exit 9\n"
+                + "printf '%s' '\(json)'\n"
+        )
+        let client = SnipstopProcessClient(
+            executablePath: path,
+            scope: .sase,
+            environment: ["HOME": "/tmp", "PATH": "/usr/bin:/bin"])
+
+        let snapshot = try await boundedValue(Task { try await client.exportSnapshot() })
+        XCTAssertEqual(snapshot.entries.first?.trigger, "demo")
+    }
+
     func testMalformedJSONThrows() async throws {
         let path = try makeFakeSnipstop(script: "#!/bin/sh\nprintf '%s' 'not json'\n")
         let client = SnipstopProcessClient(

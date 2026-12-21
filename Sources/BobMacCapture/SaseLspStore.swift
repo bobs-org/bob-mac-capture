@@ -37,6 +37,7 @@ final class SaseLspStore: ObservableObject {
     private(set) var sessionOpen = false
     var onPaint: (() -> Void)?
     var onMenu: (() -> Void)?
+    var onContextChange: (() -> Void)?
 
     private var enabled: Bool
     private var executableOverride: String
@@ -56,6 +57,9 @@ final class SaseLspStore: ObservableObject {
     private var lastItems: [SaseLspCompletionItem] = []
     private var visibleItems: [SaseLspCompletionItem] = []
     private var resolved: [String: String] = [:]
+    private var cachedSnippetItems: [SaseLspCompletionItem] = []
+    private var cachedSnippetItem: Int?
+    private var cachedSnippetDocument: SaseLspDocument?
     private var selectedIndex = 0
     private var query = ""
     private var caretUTF16: Int?
@@ -165,7 +169,11 @@ final class SaseLspStore: ObservableObject {
         syncing = false
         needsSync = false
         opened.removeAll()
+        cachedSnippetItems = []
+        cachedSnippetItem = nil
+        cachedSnippetDocument = nil
         transition(to: .stopped)
+        onContextChange?()
     }
 
     private func startIfNeeded() {
@@ -194,6 +202,7 @@ final class SaseLspStore: ObservableObject {
             self.startInterval = nil
         }
         state = next
+        onContextChange?()
         switch next {
         case .starting:
             startInterval = CaptureSignpost.begin(CaptureSignpost.saseLspStart)
@@ -264,11 +273,86 @@ final class SaseLspStore: ObservableObject {
 
     func clear() {
         dismissCompletion()
+        cachedSnippetItems = []
+        cachedSnippetItem = nil
+        cachedSnippetDocument = nil
         guard !recipes.isEmpty else { return }
         recipes.removeAll()
         generation = nil
         tokens?.cancel()
         scheduleSync()
+        onContextChange?()
+    }
+
+    /// Project labels are read from the live virtual document opened by
+    /// `sase lsp`; a nil value keeps `#{project}` snippets quarantined.
+    func boundProject(for payload: SasePayload) -> String? {
+        guard case .ready = state else { return nil }
+        return recipes[payload.itemIndex]?.document?.project
+    }
+
+    /// Prefer a matching LSP completion's substituted `#{project}` value,
+    /// which honors a leading `+project`, then use the bound document label.
+    func boundProject(
+        for entry: SnipstopExportEntry,
+        payload: SasePayload,
+        caretUTF16: Int,
+        draft: String
+    ) -> String? {
+        guard case .ready = state, let recipe = recipes[payload.itemIndex],
+            let document = recipe.document,
+            document.text.utf8.elementsEqual(payload.text.utf8)
+        else { return nil }
+        if cachedSnippetDocument == document, cachedSnippetItem == payload.itemIndex {
+            for item in cachedSnippetItems
+            where item.label == entry.trigger
+                || item.filterText == entry.trigger
+            {
+                guard
+                    let completion = SaseCompletion.edit(
+                        item: item, payload: payload, caretUTF16: caretUTF16, draft: draft),
+                    let project = projectReplacement(
+                        in: entry.text,
+                        inserted: completion.replacementText,
+                        structuralPrefix: payload.isTail
+                            ? "" : payload.lines.first?.source.structuralPrefix ?? "")
+                else { continue }
+                return project
+            }
+        }
+        return document.project
+    }
+
+    private func projectReplacement(
+        in template: String,
+        inserted: String,
+        structuralPrefix: String
+    ) -> String? {
+        let indented = SnipstopExpansionPlanner.reindent(
+            template, structuralPrefix: structuralPrefix)
+        let ns = indented as NSString
+        let token = "#{project}"
+        let range = ns.range(of: token)
+        guard range.location != NSNotFound,
+            ns.range(
+                of: token, options: [],
+                range: NSRange(
+                    location: NSMaxRange(range), length: ns.length - NSMaxRange(range)
+                )
+            ).location == NSNotFound
+        else { return nil }
+        let prefix = ns.substring(to: range.location)
+        let suffix = ns.substring(from: NSMaxRange(range))
+        let insertedNS = inserted as NSString
+        guard insertedNS.length >= prefix.utf16.count + suffix.utf16.count else { return nil }
+        let insertedPrefix = insertedNS.substring(to: prefix.utf16.count)
+        let insertedSuffix = insertedNS.substring(from: insertedNS.length - suffix.utf16.count)
+        guard insertedPrefix == prefix, insertedSuffix == suffix else { return nil }
+        let projectRange = NSRange(
+            location: prefix.utf16.count,
+            length: insertedNS.length - prefix.utf16.count - suffix.utf16.count)
+        let project = insertedNS.substring(with: projectRange)
+        return project.isEmpty ? nil : project
     }
 
     func apply(_ parse: CaptureParseResponse, generation: UInt64) {
@@ -385,6 +469,7 @@ final class SaseLspStore: ObservableObject {
                 session === peer, self.generation == generation, !needsSync
             else { continue }
             recipes[item]?.document = document
+            onContextChange?()
             if recipes[item]?.diagnostics.isEmpty == false { onPaint?() }
         }
     }
@@ -558,6 +643,9 @@ final class SaseLspStore: ObservableObject {
                         self.dismissCompletion()
                     } else {
                         self.lastItems = result
+                        self.cachedSnippetItems = result
+                        self.cachedSnippetItem = pending.item
+                        self.cachedSnippetDocument = pending.document
                         self.lastItemIndex = pending.item
                         self.visibleItems = SaseCompletion.ranked(
                             result, query: pending.query, isTail: pending.isTail)

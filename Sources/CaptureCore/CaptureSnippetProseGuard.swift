@@ -20,16 +20,28 @@ public enum CaptureSnippetProseGuard {
         else {
             return false
         }
-        guard layerAAllows(ns: ns, triggerRange: triggerRange, entry: entry) else {
+        let inSasePayload =
+            parse.flatMap { parse in
+                parse.input == text
+                    ? SasePayload.containing(draftRange: triggerRange, in: parse) : nil
+            } != nil
+        guard
+            layerAAllows(
+                ns: ns, triggerRange: triggerRange, entry: entry,
+                inSasePayload: inSasePayload)
+        else {
             return false
         }
-        return layerBAllows(text: text, triggerRange: triggerRange, parse: parse)
+        return layerBAllows(
+            text: text, triggerRange: triggerRange, parse: parse,
+            inSasePayload: inSasePayload)
     }
 
     private static func layerAAllows(
         ns: NSString,
         triggerRange: NSRange,
-        entry: SnipstopExportEntry
+        entry: SnipstopExportEntry,
+        inSasePayload: Bool
     ) -> Bool {
         let left = scalarBefore(ns, utf16Offset: triggerRange.location)
         let right = scalarAt(ns, utf16Offset: NSMaxRange(triggerRange))
@@ -52,7 +64,7 @@ public enum CaptureSnippetProseGuard {
                 return false
             }
         }
-        if isInsideCode(ns: ns, triggerRange: triggerRange) {
+        if !inSasePayload && isInsideCode(ns: ns, triggerRange: triggerRange) {
             return false
         }
         if isInsideLink(ns: ns, triggerRange: triggerRange, open: "[[", close: "]]")
@@ -60,7 +72,7 @@ public enum CaptureSnippetProseGuard {
         {
             return false
         }
-        if isSyntaxSigilToken(ns: ns, triggerRange: triggerRange) {
+        if !inSasePayload && isSyntaxSigilToken(ns: ns, triggerRange: triggerRange) {
             return false
         }
         return true
@@ -69,7 +81,8 @@ public enum CaptureSnippetProseGuard {
     private static func layerBAllows(
         text: String,
         triggerRange: NSRange,
-        parse: CaptureParseResponse?
+        parse: CaptureParseResponse?,
+        inSasePayload: Bool
     ) -> Bool {
         guard let parse, parse.input == text else {
             return true
@@ -83,11 +96,11 @@ public enum CaptureSnippetProseGuard {
                 continue
             }
             let category = captureSemanticCategory(forSpan: span, mode: parse.mode)
-            // Recipe ink conveys no Bob syntax inside the opaque payload.
-            // Layer A still protects fenced code and sigil tokens.
-            if category != .neutral && category != .saseBlockPayload
-                && rangesOverlap(range, triggerRange)
-            {
+            if category == .saseBlockPayload {
+                if rangesOverlap(range, triggerRange) && !inSasePayload { return false }
+                continue
+            }
+            if category != .neutral && rangesOverlap(range, triggerRange) {
                 return false
             }
         }

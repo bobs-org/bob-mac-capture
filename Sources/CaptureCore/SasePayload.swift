@@ -88,6 +88,24 @@ public struct SasePayload: Equatable, Sendable {
         all(in: parse).first { $0.position(atDraftUTF16: caretUTF16) != nil }
     }
 
+    /// Returns the payload that wholly owns a one-line draft range. Snippet
+    /// triggers must not cross a Bob structural prefix or payload boundary.
+    public static func containing(
+        draftRange: NSRange, in parse: CaptureParseResponse
+    ) -> Self? {
+        guard draftRange.location >= 0 else { return nil }
+        return all(in: parse).first { $0.containsDraftRange(draftRange) }
+    }
+
+    public func containsDraftRange(_ range: NSRange) -> Bool {
+        guard range.location >= 0 else { return false }
+        let end = NSMaxRange(range)
+        return lines.contains { line in
+            range.location >= line.draftRange.location
+                && end <= NSMaxRange(line.draftRange)
+        }
+    }
+
     public func position(atDraftUTF16 offset: Int) -> Position? {
         for (index, line) in lines.enumerated() {
             guard offset >= line.draftRange.location else { return nil }

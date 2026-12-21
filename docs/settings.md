@@ -33,7 +33,10 @@ Candidate locations when the override is empty are in [Install](install.md#requi
 | Catalog status | `Loading Snipstop catalog…` | Read-only, metadata only: count and a short revision (`12 snippets · a1b2c3d4`), `Built-in fallback · -- → —` when `snipstop` or `snippets.yml` is absent, or a bounded stale reason. Never trigger names or bodies. |
 | Recheck Snippets | — | Reloads the catalog in the background. |
 
-The catalog is a background snapshot. Capture never injects catalog errors into the draft. Keys: [Keyboard](keyboard.md#snippet-picker-keys). Behavior: [Capture panel](capture-panel.md#snippets).
+The capture catalog is a background snapshot; SASE's loads on demand. Capture never
+injects catalog errors into the draft. Keys:
+[Keyboard](keyboard.md#snippet-picker-keys). Behavior:
+[Capture panel](capture-panel.md#snippets).
 
 ## SASE
 

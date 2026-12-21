@@ -61,19 +61,35 @@ final class CaptureSnippetProseGuardTests: XCTestCase {
     }
 
     func testRecipeTintDoesNotVetoTailSnippetsOrLiftTheFenceGuard() {
-        for (draft, expected) in [
-            ("Draft %sase: demo", true),
-            ("Draft\n```sase\ndemo\n```", false),
-        ] {
-            let range = (draft as NSString).range(of: "demo")
-            let span = CaptureSpan(
-                start: range.location, end: NSMaxRange(range), kind: "sase_block_payload")
-            let response = CaptureParseResponse(
-                ok: true, schemaVersion: 1, grammar: 52, input: draft,
-                body: "Draft", mode: "task", spans: [span]
-            )
-            XCTAssertEqual(allows(draft, trigger: "demo", entry: word(), parse: response), expected)
-        }
+        let tail = "Draft %sase: demo"
+        let tailStart = "Draft %sase: ".utf8.count
+        let tailParse = CaptureParseResponse(
+            ok: true, schemaVersion: 1, grammar: 52, input: tail,
+            body: "Draft", mode: "task",
+            spans: [
+                CaptureSpan(
+                    start: tailStart, end: tail.utf8.count, kind: "sase_block_payload",
+                    sasePayloadSource: .init(
+                        lineStart: 0, structuralPrefix: "", lineEnding: ""))
+            ])
+        XCTAssertTrue(allows(tail, trigger: "demo", entry: word(), parse: tailParse))
+        XCTAssertFalse(allows(tail, trigger: "%sase", entry: word("%sase"), parse: tailParse))
+
+        let fence = "Draft\n```sase\ndemo\n```"
+        let lineStart = "Draft\n```sase\n".utf8.count
+        let fenceParse = CaptureParseResponse(
+            ok: true, schemaVersion: 1, grammar: 52, input: fence,
+            body: "Draft", mode: "task",
+            spans: [
+                CaptureSpan(
+                    start: lineStart, end: lineStart + "demo".utf8.count,
+                    kind: "sase_block_payload",
+                    sasePayloadSource: .init(
+                        lineStart: lineStart, structuralPrefix: "", lineEnding: "\n"))
+            ])
+        XCTAssertTrue(allows(fence, trigger: "demo", entry: word(), parse: fenceParse))
+        XCTAssertFalse(
+            allows(fence, trigger: "```sase", entry: word("```sase"), parse: fenceParse))
     }
 
     func testPositiveProseCases() {

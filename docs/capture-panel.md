@@ -153,23 +153,25 @@ in a fence payload the same key inserts a plain newline.
 
 ## Snippets
 
-Catalogs load in the background from `snipstop export --profile capture`, watching
-the parent of `snippets.yml`, prefetching at launch, and refreshing on Recheck,
-override change, and dirty re-show. Missing `snipstop` or `snippets.yml` serves a
-silent `--` → `—` fallback. Export errors keep the last-good catalog. Status is
-metadata only (count and a short revision), never trigger names or bodies.
+Capture snippets load at launch from `snipstop export --profile capture`. It watches
+the config parent and refreshes on Recheck, override change, or dirty re-show.
+Missing config/binary gives silent `--` → `—`; errors retain last-good. Status exposes
+count and revision metadata.
 
-Tab expansion is prose-safe: lexical guards plus Bob's `capture-parse` spans veto
-non-neutral overlap, including `pomodoro_shift`. Bare `--` / `--3` stay ASCII.
-Nested child triggers expand inside a field up to depth 8. A `⇥ k/N` capsule
-appears only while numbered fields remain; VoiceOver says `Field k of N`. Escape
-/ Ctrl-[ keep the session; Discard, Control-C, submit, and stash/template restore
-clear it.
+Lexical guards and Bob parse spans veto non-neutral overlap; `--`/`--3` stay ASCII.
+Nested triggers work inside fields to depth 8. `⇥ k/N` marks numbered fields
+(VoiceOver: `Field k of N`). Escape/Ctrl-[ keep sessions; Discard, Control-C, submit,
+and stash/template restore clear them.
 
 Ctrl-G, S and **Edit → Insert Snippet…** open a 5-row searchable card in the
 auxiliary slot. Return or Tab inserts at the saved caret without submitting.
 Keys: [Keyboard](keyboard.md#snippet-picker-keys). Settings:
 [Settings](settings.md#snippets).
+
+Grammar-52 SASE payloads lazily use a separate snapshot. Tails allow single-line
+snippets; fences allow multiline snippets with prefix and tabstops shifted. `#{project}`
+needs an LSP-bound project. Tab yields to SASE completion. The picker uses this scope
+and explains unavailable project snippets.
 
 ## Inline completion
 

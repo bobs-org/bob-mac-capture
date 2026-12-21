@@ -17,6 +17,7 @@ parser.add_argument("--hang-exit", action="store_true")
 parser.add_argument("--crash-on-change", action="store_true")
 parser.add_argument("--hold-first", action="store_true")
 parser.add_argument("--hold-completion", action="store_true")
+parser.add_argument("--project-snippet", action="store_true")
 parser.add_argument("command", nargs=argparse.REMAINDER)
 options = parser.parse_args()
 
@@ -133,7 +134,7 @@ for message in messages():
         time.sleep(options.delay)
         position = params.get("position") or {"line": 0, "character": 2}
         insert = {"start": position, "end": position}
-        send(id=request, result={"isIncomplete": False, "items": [{
+        items = [{
             "label": "#plan", "kind": 3, "detail": "Demo",
             "textEdit": {"range": span, "newText": "#plan($1)$0"},
             "insertTextFormat": 2, "filterText": "plan", "sortText": "01",
@@ -149,7 +150,14 @@ for message in messages():
             "textEdit": {"range": insert, "newText": "one\ntwo"},
             "insertTextFormat": 1, "filterText": "fence", "sortText": "03",
             "data": {"opaque": 42},
-        }]})
+        }]
+        if options.project_snippet:
+            items.append({
+                "label": "project", "kind": 3, "detail": "Project snippet",
+                "textEdit": {"range": insert, "newText": "work #plan"},
+                "insertTextFormat": 1, "filterText": "project", "sortText": "04",
+            })
+        send(id=request, result={"isIncomplete": False, "items": items})
     elif method == "completionItem/resolve":
         assert params["data"]["opaque"] == 42
         params["documentation"] = {"kind": "markdown", "value": "**Demo**"}

@@ -1461,11 +1461,27 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             return false
         }
         let text = textView.string
+        let parse = model.latestParse.flatMap { $0.input == text ? $0 : nil }
+        let payload = parse.flatMap { parse in
+            SasePayload.at(caretUTF16: textView.selectedRange().location, in: parse)
+        }
+        let snapshot =
+            payload == nil
+            ? model.snippetCatalogSnapshot : model.saseSnippetCatalogSnapshot
         let edit = CaptureSnippetResolver.resolve(
             in: text,
             selectedRange: textView.selectedRange(),
-            snapshot: model.snippetCatalogSnapshot,
-            parse: model.latestParse?.input == text ? model.latestParse : nil
+            snapshot: snapshot,
+            parse: parse,
+            projectLabelForEntry: { entry in
+                guard let payload else { return nil }
+                return model.saseLspStore?.boundProject(
+                    for: entry,
+                    payload: payload,
+                    caretUTF16: textView.selectedRange().location,
+                    draft: text
+                )
+            }
         )
         guard let edit else {
             return false
@@ -1980,6 +1996,10 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         // sase-scope snippet expands. Outside payloads the order below is
         // unchanged.
         if model.isCaretInSasePayload {
+            if model.saseCompletionVisible {
+                CaptureSignpost.end(token)
+                return false
+            }
             if model.isSnippetSessionActive {
                 let advanced = applySnippetAdvance(
                     firstResponder: firstResponder, model: model)
