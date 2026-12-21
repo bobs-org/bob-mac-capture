@@ -120,13 +120,56 @@ struct BlockDiffCard: View {
 
     @ViewBuilder
     private func blockRow(_ row: CaptureBlockDiffRow) -> some View {
-        if row.change == .changed, let before = row.beforeContent, !before.isEmpty {
+        if row.saseEdited, row.change == .changed, let before = row.beforeContent,
+            !before.isEmpty
+        {
+            // A sase_block_edited change shows exact Zone 3 text on both
+            // sides: the removed before line above Bob's after line, so a
+            // recipe edit reads without hovering. `%sase!` clears already
+            // arrive as removed fence rows and render as removals.
+            VStack(alignment: .leading, spacing: 2) {
+                saseBeforeRow(row, before: before)
+                rowStack(row)
+            }
+        } else if row.change == .changed, let before = row.beforeContent, !before.isEmpty {
             // A changed row names what Bob is replacing on hover.
             rowStack(row)
                 .help("Was: \(before)")
         } else {
             rowStack(row)
         }
+    }
+
+    /// The before half of a sase recipe change: verbatim monospace in the
+    /// removed wash with the red gutter, matching the card's removed rows.
+    private func saseBeforeRow(_ row: CaptureBlockDiffRow, before: String) -> some View {
+        HStack(alignment: .top, spacing: 0) {
+            Text("−")
+                .font(.caption)
+                .fontWeight(.bold)
+                .foregroundStyle(Color.red)
+                .frame(width: Self.gutterWidth, alignment: .center)
+            ForEach(0..<row.depth, id: \.self) { _ in
+                Rectangle()
+                    .fill(.separator)
+                    .frame(width: 1)
+                    .frame(maxHeight: .infinity)
+                Spacer()
+                    .frame(width: Self.indentStep - 1)
+            }
+            Text(before)
+                .font(.system(.callout, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .strikethrough()
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                .fill(changeTint(for: .removed) ?? .clear)
+        )
+        .accessibilityLabel("Was: \(before)")
     }
 
     private func rowStack(_ row: CaptureBlockDiffRow) -> some View {

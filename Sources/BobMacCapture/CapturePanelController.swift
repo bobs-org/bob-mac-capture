@@ -1243,9 +1243,18 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
 
         let menuWasVisible = model.completionResponse != nil || model.picker != nil
         model.dismissCompletion()
+        let selection = textView.selectedRange()
+        // Inside a sase payload Shift-Return never delegates: a non-empty
+        // `%sase:` tail promotes into a child fence split at the caret, and
+        // a fence payload takes one plain newline with no bullet assist.
+        if selection.length == 0, !textView.hasMarkedText(),
+            let edit = model.saseShiftReturnEdit(
+                draft: textView.string, caretUTF16: selection.location)
+        {
+            return applySaseDraftEdit(edit, textView: textView, model: model)
+        }
         // A caret that ends a lone `@file` header Bob says still needs its
         // first bullet starts that bullet instead of a bare newline.
-        let selection = textView.selectedRange()
         if selection.length == 0,
            !textView.hasMarkedText(),
            let caret = utf8Offset(in: textView.string, utf16Offset: selection.location),
@@ -1275,6 +1284,25 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             return true
         }
         textView.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        return true
+    }
+
+    /// Apply one sase preload or promotion rewrite through `NSTextView` as
+    /// a single undoable edit, then adopt the new draft and selection the
+    /// way snippet expansion does.
+    static func applySaseDraftEdit(
+        _ edit: SaseDraftEdit,
+        textView: NSTextView,
+        model: CapturePanelModel
+    ) -> Bool {
+        model.dismissCompletion()
+        textView.breakUndoCoalescing()
+        textView.insertText(edit.replacementText, replacementRange: edit.replacementRange)
+        textView.setSelectedRange(edit.resultingSelection)
+        textView.scrollRangeToVisible(edit.resultingSelection)
+        textView.breakUndoCoalescing()
+        model.adoptEditorPlainTextIfChanged(textView.string)
+        model.syncEditorSelection(utf16Range: edit.resultingSelection, in: textView.string)
         return true
     }
 
@@ -1947,6 +1975,30 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         model: CapturePanelModel
     ) -> Bool {
         let token = CaptureSignpost.begin(CaptureSignpost.snippetTab)
+        // Inside a sase payload Tab follows the sase order: an active
+        // snippet session advances, an empty tail preloads, then a
+        // sase-scope snippet expands. Outside payloads the order below is
+        // unchanged.
+        if model.isCaretInSasePayload {
+            if model.isSnippetSessionActive {
+                let advanced = applySnippetAdvance(
+                    firstResponder: firstResponder, model: model)
+                CaptureSignpost.end(token)
+                return advanced
+            }
+            if let textView = editableTextView(firstResponder),
+                !textView.hasMarkedText(),
+                textView.selectedRange().length == 0,
+                let edit = model.saseEmptyTailPreloadEdit(
+                    draft: textView.string,
+                    caretUTF16: textView.selectedRange().location)
+            {
+                let applied = applySaseDraftEdit(
+                    edit, textView: textView, model: model)
+                CaptureSignpost.end(token)
+                return applied
+            }
+        }
         if applySnippetExpansion(firstResponder: firstResponder, model: model) {
             CaptureSignpost.end(token)
             return true
@@ -2996,6 +3048,17 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         case .openGcalNote(let url):
             showEventNotes(url: url)
             return true
+        case .preloadSaseBlock:
+            guard let textView = Self.editableTextView(panel?.firstResponder),
+                !textView.hasMarkedText(),
+                textView.selectedRange().length == 0
+            else { return false }
+            guard let edit = model.sasePreloadEdit(draft: textView.string) else {
+                beep()
+                return true
+            }
+            verticalMovementGoal = nil
+            return Self.applySaseDraftEdit(edit, textView: textView, model: model)
         case .gcalNoteEscape:
             eventNotes.handleEscape()
             return true

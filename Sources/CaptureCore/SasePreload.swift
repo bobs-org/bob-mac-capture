@@ -1,0 +1,281 @@
+import Foundation
+
+/// One native, single-undo draft rewrite for a sase preload or promotion.
+/// Ranges are UTF-16; the caller applies them through `NSTextView` so undo,
+/// IME, and accessibility stay AppKit-owned.
+public struct SaseDraftEdit: Equatable, Sendable {
+    public let replacementRange: NSRange
+    public let replacementText: String
+    public let resultingSelection: NSRange
+
+    public init(
+        replacementRange: NSRange,
+        replacementText: String,
+        resultingSelection: NSRange
+    ) {
+        self.replacementRange = replacementRange
+        self.replacementText = replacementText
+        self.resultingSelection = resultingSelection
+    }
+}
+
+/// Read-only view of a resolved `@route+id` target's existing Zone 3 sase
+/// block, straight from Bob's settled dry run. Never derived from paths:
+/// the locator is `route:blockID` and the revision binds the preview the
+/// preload would copy.
+public struct SaseExistingBlockPresentation: Equatable, Sendable {
+    /// The shortcut that preloads the block, named in the quiet hint.
+    public static let shortcutHint = "⇧⌘E Edit sase block"
+
+    public let locator: String
+    public let state: CaptureSaseBlockRecord.State
+    public let lines: [String]
+    public let line: Int?
+    public let diagnostics: [CaptureSaseBlockRecord.Diagnostic]
+
+    public var isPresent: Bool { state == .present }
+    public var hintText: String { Self.shortcutHint }
+
+    public var captionText: String {
+        if let line, line > 0 {
+            return "Existing sase block · \(locator) · line \(line)"
+        }
+        return "Existing sase block · \(locator)"
+    }
+
+    public init?(_ capture: CaptureCommandSuccess) {
+        guard let route = capture.inferredRoute, !route.isEmpty,
+            let blockID = capture.blockID, !blockID.isEmpty,
+            let record = capture.existingSaseBlock
+        else { return nil }
+        locator = "\(route):\(blockID)"
+        state = record.state
+        lines = record.text?.components(separatedBy: "\n") ?? []
+        line = record.line
+        diagnostics = record.diagnostics
+    }
+}
+
+/// Pure preload, promotion, and existing-block helpers over Bob's own
+/// contract. Swift never parses capture grammar or sase syntax: payloads
+/// come from `SasePayload`, the block from `existing_sase_block`, and the
+/// target from `blockID`/`inferred_route`.
+public enum SasePreload: Sendable {
+    /// The settled item-level preview carrying an existing-block record,
+    /// or nil for previews without one. Callers match the parse target
+    /// against the returned capture, so a preview for a different target
+    /// can never drive a preload.
+    public static func existingBlockCapture(
+        in preview: CaptureCommandSuccess?
+    ) -> CaptureCommandSuccess? {
+        guard let preview else { return nil }
+        return preview.normalizedCaptures.first {
+            $0.existingSaseBlock != nil && $0.blockID != nil
+        }
+    }
+
+    /// The settled item capture for this draft's target, or nil when the
+    /// gate is closed, the parse moved on, or the held card answers a
+    /// different target. Incomplete drafts keep their last settled preview
+    /// through the held card, so an empty tail preloads without a fresh
+    /// dry run.
+    public static func settledCapture(
+        draft: String,
+        parse: CaptureParseResponse,
+        preview: CaptureCommandSuccess?
+    ) -> CaptureCommandSuccess? {
+        guard CaptureGrammarGate.supportsSaseBlocks(parse.grammar),
+            parse.input == draft,
+            let item = existingBlockCapture(in: preview),
+            parseSpecifiesTarget(item, in: parse)
+        else { return nil }
+        return item
+    }
+
+    /// True when Shift-Command-E may preload: the settled capture for this
+    /// draft's target reports a present block.
+    public static func isPreloadAvailable(
+        draft: String,
+        parse: CaptureParseResponse,
+        preview: CaptureCommandSuccess?
+    ) -> Bool {
+        guard let item = settledCapture(draft: draft, parse: parse, preview: preview),
+            item.existingSaseBlock?.state == .present,
+            item.existingSaseBlock?.text != nil
+        else { return false }
+        return true
+    }
+
+    /// The quiet hint under a present block. Nil unless the shortcut acts.
+    public static func preloadHint(
+        draft: String,
+        parse: CaptureParseResponse,
+        preview: CaptureCommandSuccess?
+    ) -> String? {
+        guard isPreloadAvailable(draft: draft, parse: parse, preview: preview) else {
+            return nil
+        }
+        return SaseExistingBlockPresentation.shortcutHint
+    }
+
+    /// Shift-Command-E, or Tab on an empty `%sase:` tail: copy the settled
+    /// present block into the draft as one undoable edit. A single-line
+    /// recipe becomes `%sase: <text>`; a multi-line recipe becomes a
+    /// standalone child fence below the item header, keeping `%o:agent` on
+    /// the header. The caret lands at the end of the payload. Nil when the
+    /// shortcut must stay inert.
+    public static func preloadEdit(
+        draft: String,
+        parse: CaptureParseResponse,
+        preview: CaptureCommandSuccess?
+    ) -> SaseDraftEdit? {
+        guard isPreloadAvailable(draft: draft, parse: parse, preview: preview),
+            let item = existingBlockCapture(in: preview),
+            let text = item.existingSaseBlock?.text,
+            let payload = payloadForTarget(item, in: parse, draft: draft),
+            payload.isTail
+        else { return nil }
+        return tailReplacement(draft: draft, payload: payload, head: text, tail: nil)
+    }
+
+    /// Shift-Return inside a non-empty `%sase:` tail: rewrite the tail into
+    /// a child fence and split the payload at the caret. The header keeps
+    /// everything before the marker and the caret lands at the split.
+    public static func promotionEdit(
+        draft: String,
+        caretUTF16: Int,
+        parse: CaptureParseResponse
+    ) -> SaseDraftEdit? {
+        guard CaptureGrammarGate.supportsSaseBlocks(parse.grammar),
+            parse.input == draft,
+            let payload = SasePayload.at(caretUTF16: caretUTF16, in: parse),
+            payload.isTail, !payload.isEmptyTail,
+            let lineRange = tailLineRange(draft: draft, payload: payload)
+        else { return nil }
+        let split = caretUTF16 - lineRange.location
+        guard split >= 0, split <= (payload.text as NSString).length else { return nil }
+        let left = (payload.text as NSString).substring(to: split)
+        let right = (payload.text as NSString).substring(from: split)
+        return tailReplacement(draft: draft, payload: payload, head: left, tail: right)
+    }
+
+    /// Shift-Return inside a fence payload: one plain newline, never a
+    /// bullet continuation.
+    public static func fenceNewlineEdit(
+        draft: String,
+        caretUTF16: Int,
+        parse: CaptureParseResponse
+    ) -> SaseDraftEdit? {
+        guard CaptureGrammarGate.supportsSaseBlocks(parse.grammar),
+            parse.input == draft,
+            let payload = SasePayload.at(caretUTF16: caretUTF16, in: parse),
+            !payload.isTail
+        else { return nil }
+        return SaseDraftEdit(
+            replacementRange: NSRange(location: caretUTF16, length: 0),
+            replacementText: "\n",
+            resultingSelection: NSRange(location: caretUTF16 + 1, length: 0)
+        )
+    }
+
+    // MARK: - Targets
+
+    private static func parseSpecifiesTarget(
+        _ item: CaptureCommandSuccess,
+        in parse: CaptureParseResponse
+    ) -> Bool {
+        guard let blockID = item.blockID else { return false }
+        if parse.items.isEmpty {
+            return parse.blockID == blockID
+        }
+        return parse.items.contains { $0.blockID == blockID }
+    }
+
+    private static func payloadForTarget(
+        _ item: CaptureCommandSuccess,
+        in parse: CaptureParseResponse,
+        draft: String
+    ) -> SasePayload? {
+        let payloads = SasePayload.all(in: parse)
+        guard payloads.count > 1 else { return payloads.first }
+        guard let blockID = item.blockID,
+            let ordinal = parse.items.first(where: { $0.blockID == blockID })?.index
+        else { return nil }
+        return payloads.first { $0.itemIndex == ordinal }
+    }
+
+    // MARK: - Tail rewrites
+
+    /// The tail payload's draft range. A tail always holds exactly one line.
+    private static func tailLineRange(
+        draft: String,
+        payload: SasePayload
+    ) -> NSRange? {
+        guard payload.isTail, payload.lines.count == 1 else { return nil }
+        return payload.lines[0].draftRange
+    }
+
+    /// Rewrite a `%sase:` tail into a single-line tail or a child fence.
+    /// `head` is the payload text before the caret (the whole recipe for a
+    /// preload); `tail` is nil for a preload or the text after the caret
+    /// for a promotion split.
+    private static func tailReplacement(
+        draft: String,
+        payload: SasePayload,
+        head: String,
+        tail: String?
+    ) -> SaseDraftEdit? {
+        guard let marker = payload.tailMarkerRange,
+            let lineRange = tailLineRange(draft: draft, payload: payload)
+        else { return nil }
+        let nsDraft = draft as NSString
+        // A single-line recipe stays on the header line, keeping the
+        // separating space Bob skipped. A fence drops to its own lines,
+        // consuming that space with the marker.
+        // A promotion split always becomes a fence, even when both halves
+        // are single-line; only a preload can stay on the header line.
+        let multiline = tail != nil || head.contains("\n")
+        var start = marker.location
+        var headerNewline = ""
+        if multiline {
+            while start > 0 {
+                let previous = nsDraft.character(at: start - 1)
+                guard previous == 0x20 || previous == 0x09 else { break }
+                start -= 1
+            }
+            headerNewline = needsHeaderNewline(draft: nsDraft, before: start)
+        }
+        let end = NSMaxRange(lineRange)
+        guard start <= end else { return nil }
+        let headMarker = multiline ? "```sase\n" : "%sase: "
+        let closing: String
+        if multiline {
+            closing = (tail ?? "").isEmpty ? "\n```" : "\n" + (tail ?? "") + "\n```"
+        } else {
+            closing = ""
+        }
+        let replacement = headerNewline + headMarker + head + closing
+        let caret = start + (headerNewline + headMarker + head).utf16.count
+        return SaseDraftEdit(
+            replacementRange: NSRange(location: start, length: end - start),
+            replacementText: replacement,
+            resultingSelection: NSRange(location: caret, length: 0)
+        )
+    }
+
+    /// A fence needs its own line unless the tail already stands alone.
+    private static func needsHeaderNewline(
+        draft: NSString,
+        before start: Int
+    ) -> String {
+        var lineStart = 0
+        var contentsEnd = 0
+        draft.getLineStart(
+            &lineStart, end: nil, contentsEnd: &contentsEnd,
+            for: NSRange(location: start, length: 0)
+        )
+        let prefix = draft.substring(
+            with: NSRange(location: lineStart, length: start - lineStart))
+        return prefix.trimmingCharacters(in: .whitespaces).isEmpty ? "" : "\n"
+    }
+}

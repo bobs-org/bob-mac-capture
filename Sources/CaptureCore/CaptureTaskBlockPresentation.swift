@@ -208,6 +208,7 @@ public struct CaptureTaskBlockPresentation: Equatable, Sendable {
         } else {
             visibleLines = block.lines
         }
+        let saseEdited = block.roles.contains("sase_block_edited")
         rows = visibleLines.enumerated().map { index, line in
             let content = Self.stripped(line.text)
             let depth = min(max(line.depth, 0), CapturePomodoroBlockPresentation.maxDepth)
@@ -234,7 +235,8 @@ public struct CaptureTaskBlockPresentation: Equatable, Sendable {
                 clipRunStart: CaptureBlockDiffRow.startsClipRun(
                     line.clip, after: index > 0 ? visibleLines[index - 1].clip : nil),
                 req: line.req,
-                drawer: line.drawer
+                drawer: line.drawer,
+                saseEdited: saseEdited
             )
         }
 
@@ -595,7 +597,8 @@ public struct CaptureSectionBlockPresentation: Equatable, Sendable {
                 clipRunStart: CaptureBlockDiffRow.startsClipRun(
                     line.clip, after: index > 0 ? block.lines[index - 1].clip : nil),
                 req: line.req,
-                drawer: line.drawer
+                drawer: line.drawer,
+                saseEdited: block.roles.contains("sase_block_edited")
             )
         }
         var summary = "Section \(block.heading), \(block.relativeTarget) line \(block.line)"

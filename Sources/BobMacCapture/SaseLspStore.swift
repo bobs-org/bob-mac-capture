@@ -76,6 +76,21 @@ final class SaseLspStore: ObservableObject {
         let isTail: Bool
     }
 
+    /// Reserved virtual-document item for the settled existing-block
+    /// preview. Payload recipes use their 1-based item ordinals, so this
+    /// never collides with the per-item sync lane.
+    static let previewDocumentItem = -1
+    /// Highlighted spans for the settled block text, in that text's UTF-16
+    /// coordinates. Empty while the peer is cold or the text moved on; the
+    /// card then shows neutral monospace.
+    @Published private(set) var previewSpans: [(range: NSRange, token: SaseLspToken)] = []
+    /// The block text `previewSpans` belong to. Nil once the preview lane
+    /// closes.
+    private(set) var previewHighlightText: String?
+    private var previewProject: String?
+    private var previewDocument: SaseLspDocument?
+    private var previewTask: Task<Void, Never>?
+
     init(enabled: Bool = true, executableOverride: String = "", arguments: [String] = ["lsp"]) {
         self.enabled = enabled
         self.executableOverride = executableOverride
@@ -135,6 +150,9 @@ final class SaseLspStore: ObservableObject {
         backfill?.cancel()
         backfill = nil
         dismissCompletion()
+        previewTask?.cancel()
+        previewTask = nil
+        previewDocument = nil
         projects.removeAll()
         if let session {
             let previous = shutdownTask
@@ -185,6 +203,7 @@ final class SaseLspStore: ObservableObject {
             if let caretUTF16 {
                 considerCompletion(caretUTF16: caretUTF16)
             }
+            syncPreviewIfNeeded()
         case .backingOff, .stopped, .unavailable:
             let hold: Bool
             if case .backingOff = next { hold = true } else { hold = false }
@@ -196,6 +215,11 @@ final class SaseLspStore: ObservableObject {
             }
             if !hold { dismissCompletion() }
             if !recipes.isEmpty { onPaint?() }
+            // Hold the last-good preview spans, but the document handle
+            // dies with the peer; a ready peer re-syncs the stored text.
+            previewTask?.cancel()
+            previewTask = nil
+            previewDocument = nil
         }
     }
 
@@ -204,6 +228,15 @@ final class SaseLspStore: ObservableObject {
         case .state(let next):
             transition(to: next)
         case .reopened(let document):
+            if document.item == Self.previewDocumentItem {
+                // The session replayed the preview document under a new
+                // version after a restart or a project rebind. Retokenize
+                // the stored text; spans only publish for that same text.
+                previewTask?.cancel()
+                previewTask = nil
+                previewDocument = document
+                requestPreviewTokens()
+            }
             // Session replays on restart and rebinds a rejected label itself.
             // Reconcile against the newest parse even if that changed meanwhile.
             if let old = recipes[document.item]?.document, old.version < document.version {
@@ -584,6 +617,107 @@ final class SaseLspStore: ObservableObject {
         if menu != next {
             menu = next
             onMenu?()
+        }
+    }
+
+    /// Sync the separate preview virtual document to the settled block
+    /// text. One document at a time: a new text drops the old spans so the
+    /// card holds neutral monospace until fresh tokens arrive. A text the
+    /// peer already shows keeps its spans. No-op while the peer is cold.
+    func syncPreview(text: String, project: String?) {
+        guard enabled else { return }
+        if previewHighlightText != text || previewProject != project {
+            previewHighlightText = text
+            previewProject = project
+            previewDocument = nil
+            previewSpans = []
+        }
+        syncPreviewIfNeeded()
+    }
+
+    /// Close the preview document: the card unmounted or the draft moved
+    /// on. Spans clear with the text so a later card never wears them.
+    func clearPreview() {
+        previewTask?.cancel()
+        previewTask = nil
+        if previewDocument != nil {
+            previewDocument = nil
+            if let session {
+                Task { await session.close(item: Self.previewDocumentItem) }
+            }
+        }
+        previewHighlightText = nil
+        previewProject = nil
+        previewSpans = []
+    }
+
+    private func syncPreviewIfNeeded() {
+        guard previewTask == nil, previewDocument == nil,
+            let text = previewHighlightText,
+            case .ready = state, let session
+        else { return }
+        let project = previewProject
+        previewTask = Task { [weak self] in
+            defer { self?.previewTask = nil }
+            guard let self, self.previewHighlightText == text else { return }
+            guard
+                let document = try? await session.sync(
+                    item: Self.previewDocumentItem, text: text, project: project),
+                !Task.isCancelled, self.session === session,
+                self.previewHighlightText == text
+            else { return }
+            self.previewDocument = document
+            let result = (try? await session.semanticTokens(for: document)) ?? []
+            guard !Task.isCancelled, self.session === session,
+                self.previewDocument == document
+            else { return }
+            self.previewSpans = Self.previewSpans(result, in: text)
+        }
+    }
+
+    private func requestPreviewTokens() {
+        guard previewTask == nil, let document = previewDocument,
+            let text = previewHighlightText,
+            case .ready = state, let session
+        else { return }
+        previewTask = Task { [weak self] in
+            defer { self?.previewTask = nil }
+            let result = (try? await session.semanticTokens(for: document)) ?? []
+            guard !Task.isCancelled, self?.session === session,
+                self?.previewDocument == document
+            else { return }
+            self?.previewSpans = Self.previewSpans(result, in: text)
+        }
+    }
+
+    private static func previewSpans(
+        _ tokens: [SaseLspToken], in text: String
+    ) -> [(range: NSRange, token: SaseLspToken)] {
+        let ns = text as NSString
+        var starts = [0]
+        var index = 0
+        while index < ns.length {
+            if ns.character(at: index) == 0x0A { starts.append(index + 1) }
+            index += 1
+        }
+        return tokens.compactMap { token in
+            let range = token.range
+            guard range.start.line == range.end.line,
+                starts.indices.contains(range.start.line),
+                range.start.character >= 0,
+                range.end.character >= range.start.character
+            else { return nil }
+            let base = starts[range.start.line]
+            let lineEnd: Int
+            if range.start.line + 1 < starts.count {
+                lineEnd = starts[range.start.line + 1] - 1
+            } else {
+                lineEnd = ns.length
+            }
+            let location = base + range.start.character
+            let length = range.end.character - range.start.character
+            guard location >= base, location + length <= lineEnd else { return nil }
+            return (NSRange(location: location, length: length), token)
         }
     }
 }

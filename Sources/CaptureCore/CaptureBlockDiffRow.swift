@@ -39,6 +39,9 @@ public struct CaptureBlockDiffRow: Equatable, Sendable {
     public let clipRunStart: Bool
     public let req: CaptureRequirementAnnotation?
     public let drawer: CaptureDrawerAnnotation?
+    /// True for a row inside a block Bob marked `sase_block_edited`: the
+    /// card renders exact Zone 3 before and after text in monospace.
+    public let saseEdited: Bool
 
     /// True for a row a `%c` site wrote: the card paints it with the
     /// Clip-card band.
@@ -101,7 +104,8 @@ public struct CaptureBlockDiffRow: Equatable, Sendable {
         clip: CaptureBlockLineClip? = nil,
         clipRunStart: Bool = false,
         req: CaptureRequirementAnnotation? = nil,
-        drawer: CaptureDrawerAnnotation? = nil
+        drawer: CaptureDrawerAnnotation? = nil,
+        saseEdited: Bool = false
     ) {
         self.content = content
         self.depth = depth
@@ -118,5 +122,6 @@ public struct CaptureBlockDiffRow: Equatable, Sendable {
         self.clipRunStart = clip != nil && clipRunStart
         self.req = req
         self.drawer = drawer
+        self.saseEdited = saseEdited
     }
 }

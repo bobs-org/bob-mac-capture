@@ -949,6 +949,77 @@ final class CapturePanelModel: ObservableObject {
         return store.diagnostic(at: caret)
     }
 
+    /// Read-only existing-block card for the batch card on screen. The
+    /// preview must be that card's own settled result, so a held card for
+    /// another target can never paint here.
+    func saseExistingBlock(for success: CaptureCommandSuccess) -> SaseExistingBlockPresentation? {
+        guard let parse = latestParse, parse.input == plainDraft,
+            CaptureGrammarGate.supportsSaseBlocks(parse.grammar),
+            let item = SasePreload.settledCapture(
+                draft: plainDraft, parse: parse, preview: success)
+        else { return nil }
+        return SaseExistingBlockPresentation(item)
+    }
+
+    /// Quiet preload hint for the batch card on screen.
+    func sasePreloadHint(for success: CaptureCommandSuccess) -> String? {
+        guard let parse = latestParse else { return nil }
+        return SasePreload.preloadHint(draft: plainDraft, parse: parse, preview: success)
+    }
+
+    /// Shift-Command-E, or Tab on an empty `%sase:` tail: one undoable
+    /// edit copying the settled present block into the draft.
+    func sasePreloadEdit() -> SaseDraftEdit? {
+        sasePreloadEdit(draft: plainDraft)
+    }
+
+    func sasePreloadEdit(draft: String) -> SaseDraftEdit? {
+        guard let parse = latestParse else { return nil }
+        return SasePreload.preloadEdit(
+            draft: draft, parse: parse, preview: previewState.heldSuccess)
+    }
+
+    /// Shift-Return inside a non-empty `%sase:` tail: rewrite the tail
+    /// into a child fence split at the caret. Inside a fence payload the
+    /// same key is one plain newline, never a bullet continuation.
+    func saseShiftReturnEdit() -> SaseDraftEdit? {
+        guard let caret = collapsedSelectionUTF16Offset() else { return nil }
+        return saseShiftReturnEdit(draft: plainDraft, caretUTF16: caret)
+    }
+
+    func saseShiftReturnEdit(draft: String, caretUTF16: Int) -> SaseDraftEdit? {
+        guard let parse = latestParse else { return nil }
+        return SasePreload.promotionEdit(draft: draft, caretUTF16: caretUTF16, parse: parse)
+            ?? SasePreload.fenceNewlineEdit(
+                draft: draft, caretUTF16: caretUTF16, parse: parse)
+    }
+
+    /// Tab preloads only from a collapsed caret on an empty tail; a
+    /// selection or a payload with text keeps Tab's other assists.
+    func saseEmptyTailPreloadEdit() -> SaseDraftEdit? {
+        guard let caret = collapsedSelectionUTF16Offset() else { return nil }
+        return saseEmptyTailPreloadEdit(draft: plainDraft, caretUTF16: caret)
+    }
+
+    func saseEmptyTailPreloadEdit(draft: String, caretUTF16: Int) -> SaseDraftEdit? {
+        guard let parse = latestParse,
+            let payload = SasePayload.at(caretUTF16: caretUTF16, in: parse),
+            payload.isTail, payload.isEmptyTail
+        else { return nil }
+        return sasePreloadEdit(draft: draft)
+    }
+
+    /// True while the collapsed caret sits in a sase payload, so Tab can
+    /// follow the sase order (snippet advance, preload, then expansion).
+    var isCaretInSasePayload: Bool {
+        guard let parse = latestParse, parse.input == plainDraft,
+            CaptureGrammarGate.supportsSaseBlocks(parse.grammar),
+            let caret = collapsedSelectionUTF16Offset(),
+            SasePayload.at(caretUTF16: caret, in: parse) != nil
+        else { return false }
+        return true
+    }
+
     private struct SnippetUndoCheckpoint {
         let previousDraft: String
         let expandedDraft: String

@@ -5346,6 +5346,26 @@ struct PreviewPane: View {
             .opacity(model.closePendingText != nil ? 0.6 : 1)
         }
 
+        // A resolved single-target preview names its existing Zone 3 sase
+        // block below the task blocks: highlighted while the preview
+        // document is warm, neutral monospace otherwise, with the quiet
+        // preload hint. Invalid blocks show Bob's diagnostics and offer no
+        // preload. The card keys on this batch's own settled result, so a
+        // held card for another target never paints here.
+        if captures.count == 1, let item = captures.first,
+            let existing = model.saseExistingBlock(for: success),
+            let saseStore = model.saseLspStore
+        {
+            SaseExistingBlockView(
+                presentation: existing,
+                hint: model.sasePreloadHint(for: success),
+                project: item.inferredRoute,
+                store: saseStore
+            )
+            .padding(.top, 4)
+            .opacity(model.closePendingText != nil ? 0.6 : 1)
+        }
+
         // Batch-level Pomodoro blocks render once, after the item stack:
         // each block shows the Pomodoro's final state with Bob's cumulative
         // diff. Provisional fallback retirement blocks for a pending Took

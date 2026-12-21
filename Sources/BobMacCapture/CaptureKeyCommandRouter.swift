@@ -172,6 +172,10 @@ enum CaptureKeyCommand: Equatable {
     case restoreHashItemStartOpener(String)
     case joinCalendarEvent
     case openGcalNote(String?)
+    /// Shift-Command-E on a draft whose settled preview reports a present
+    /// sase block: preload the block into the draft. Command-E keeps
+    /// opening Event notes from every draft.
+    case preloadSaseBlock
     case gcalNoteEscape
     case gcalNoteMoveNext
     case gcalNoteMovePrevious
@@ -619,6 +623,18 @@ struct CaptureKeyCommandRouter {
                 return .meetingNotesPassThrough
             }
             return .consumeKey
+        }
+
+        if event.keyCode == KeyCode.e,
+           modifiers.subtracting(.capsLock) == [.command, .shift]
+        {
+            if context.editorHasMarkedText {
+                return nil
+            }
+            if context.keyIsRepeat || event.isARepeat || context.captureSubmitInFlight {
+                return .consumeKey
+            }
+            return .preloadSaseBlock
         }
 
         if event.keyCode == KeyCode.e,

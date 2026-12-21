@@ -145,6 +145,12 @@ edits and retries. Project tags use the server’s 18 hues. Disabled, unknown,
 and deprecated tokens dim. Move the caret to a dotted underline to read the
 diagnostic in the footer. Diagnostics never block submission.
 
+Shift-Command-E preloads the settled block as one edit (`%sase: <text>`, or a child
+fence for multi-line recipes, keeping `%o:agent` on the header). Tab on an empty
+`%sase:` tail preloads the same way.
+Shift-Return in a non-empty tail promotes it into a child fence split at the caret;
+in a fence payload the same key inserts a plain newline.
+
 ## Snippets
 
 Catalogs load in the background from `snipstop export --profile capture`, watching

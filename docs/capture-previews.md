@@ -73,7 +73,7 @@ Each `%c` item renders its own Clip card from that item's `clip` and `clips[]`:
   (`Clipboard · 1 image → under “Fix issue”`); the Mac never derives one.
   Several `%c` lines share one grouped card (`Clipboard · 2 places`) listing
   each target with its count (`1 line → under “detail”`). Thumbnails and posters
-  dedupe by Bob's saved path, so a shared file shows once. When `preview_rows`
+  dedupe by saved path, so a shared file shows once. When `preview_rows`
   or a task, Pomodoro, or section block row already shows the text via `clip`
   provenance, the card keeps header, destinations, snippet, media, and dividers
   but drops the repeated text. Without `clips[]` it keeps headers and
@@ -81,15 +81,15 @@ Each `%c` item renders its own Clip card from that item's `clip` and `clips[]`:
   `kind`. Images get a thumbnail; `kind: "video"` rows get a cached poster with
   play glyph and duration. Summaries append `size_bytes` in Bob's binary units
   when present (`vid/x.mp4 · video · 242.8 KiB`). History cards name the manager
-  Bob read plus each entry's age and app (`command` for a command, verbatim
+  plus each entry's age and app (`command` for a command, verbatim
   otherwise); without `clip.history` they keep header and dividers. Missing
   sources keep their row. Unknown warnings (for example `attachment_large`)
   render Bob's `message`. Unread `clip` (`status: "not_read"`) shows a placeholder.
   Clip lines never enter a task block; dedup matches them through
   `previewBlockLines` (`preview_rows` when present, else the stitched stack).
 
-A coded Bob refusal (a preview or submit failure with Bob's `code`) shows
-  once, in the preview pane, with Copy Diagnostic and no Retry; codeless
+A coded refusal (a preview or submit failure with Bob's `code`) shows
+  once in the preview pane, with Copy Diagnostic and no Retry; codeless
   failures keep the red block with Retry.
 
 ## Record Card
@@ -98,7 +98,7 @@ A record draft occupies the picker-card slot. Header: Bob's emoji, title,
 path, note count (`+N notes` on an `@dir/stem` update). Rows keep labels
 and Bob's state: set choices show Bob's display, else capsules. Value lists
 accept candidates. Unset optionals hide
-under More, which auto-expands while one of those fields is active. An update
+under More, which auto-expands while one is active. An update
 card shows each changed field as `before → after`, same in VoiceOver.
 `record_target` rows use the generic list with status
 plus up to two values (for example `Ninja Sushi — Liked · Sushi · Clark`).
@@ -156,7 +156,7 @@ the same headline.
 
 Consecutive `notebook_note` items for the same route group under
 `📓 N notes → Title`. Each row keeps `› Section` or `· top`, block ID, body,
-children, and any badge. Sub-notes, creation, ordinary items, missing metadata,
+children, and badges. Sub-notes, creation, ordinary items, missing metadata,
 or a route change end the group.
 
 ## Drawer captures
@@ -176,8 +176,8 @@ The additive `sub_bullets` on `capture` output is the exact rendered child
   lines (omitted without bullets). `capture-parse` keeps them as normalized
   bodies with `sub_bullet_depths` (1-based, may exceed 2; missing or invalid as
   `1`), plus the `items` array and `global_destination`. Template parsing adds
-  `template.directive`, range/field/row data, and per-row items; template rows
-  never open pickers, a row-incomplete need keeps the dry run idle, and capture
+  `template.directive`, range/field/row data, and per-row items; rows
+  never open pickers, a row-incomplete need keeps the dry run idle, and
   responses add a template summary with per-capture row numbers.
 
 ## Capture results
@@ -188,7 +188,7 @@ The additive `sub_bullets` on `capture` output is the exact rendered child
   VoiceOver announcements, and notification content; it forwards the batch-level
   `open_notes` array unchanged for Control-Return. It keeps the additive
   top-level `global_destination` summary alongside that collection and never
-  splits a draft across mutating `bob` subprocesses. With
+  splits a draft across mutating subprocesses. With
   exactly one `task_toggle`, the footer action follows Bob's behavior metadata
   (**Set Next**, **Set Open**, **Ensure Next**); with one `pomodoro_link`, it
   becomes **Start** for a session start and **Link** otherwise. A single close
@@ -200,7 +200,7 @@ The additive `sub_bullets` on `capture` output is the exact rendered child
   Ensure Next preview, VoiceOver, and notifications report status and
   relocation separately, never the two-way "adds link" or "removed later
   links" rows. Committed
-  notification titles summarize the actual result (combined, status-only,
+  notification titles summarize the result (combined, status-only,
   move-only, or already-Next no-op). Open Note/Open Notes includes the daily
   note only when `pomodoro_link_action` is `moved`. Pomodoro-link captures
   notify as `Started NAME`, `Linked to NAME`, `Moved to NAME`, or
@@ -234,10 +234,10 @@ Preview shows every block Bob will write, in Bob's own order, from the additive
   `type cleared · …`, or `type FIX · this task` for `kept`; dry runs read
   `would set/clear/keep type`, plus any `type_relocation` ledger line and
   the atomic-start session row. New-task,
-  relationship-only, and task-toggle previews show the same Type pill and
-  relocation lines whenever `task_theme` is present, joining VoiceOver and
-  notifications (`type FIX` on set/kept); type-placed links add the
-  `Linked under CHORE · default type` label. Every
+  relationship-only, and task-toggle previews show the same pill and lines
+  whenever `task_theme` is present, in VoiceOver and notifications too
+  (`type FIX` on set/kept); type-placed links add
+  `Linked under CHORE · default type`. Every
   item with a `pomodoro_link_destination` shows a destination row above it
   (`→ GOALS · next up`, `→ running GOALS 0945–1015`,
   `→ new Pomodoro BOB`, with a `timer` symbol), and a batch that changed
@@ -255,9 +255,9 @@ A Pomodoro close shows its own card whenever `pomodoro_close` is present: a
   close replaces it with one `Nx · as of HH:MM` chip) — a `link` via row for
   link closes or a `plus.circle` row for new-task closes, up to six task rows
   with per-role glyphs, transitions, strikethrough, locators, and Work Log
-  previews (each row shows `typed_work_log` first, then details, then
+  previews (rows show `typed_work_log` first, then details, then
   `work_log` capped at two) — then a notes row, a next-session footer, and an
-  empty state when there are no task rows. When the continuation was placed
+  empty state with no task rows. When the continuation was placed
   last, the footer reads `Next: MEET · new · placed last · carries 1 link`.
   Numbered rows use a fixed-width badge (filled when listed, monospaced digits
   past 50, orange/green/secondary, unlisted dimmed); unnumbered rows keep a
@@ -269,15 +269,15 @@ A Pomodoro close shows its own card whenever `pomodoro_close` is present: a
   `closed_at`. Spelling, tokens, and lists are in
   [Closing at a size](https://bobs-org.github.io/capture/#closing-at-a-size)
   and [Protocol](protocol.md#capability-requirements).
-  The accessibility label includes the typed entries with their details after
-  each entry. The footer's primary action becomes **Close**, status reads
+  The accessibility label includes typed entries with details after
+  each. The footer's primary action becomes **Close**, status reads
   `Would close …` / `Closed …` with started, completed (only when nonzero),
   and Work Log counts, and a failed dry run clears the card. The error callout
   shows Bob's message unchanged. While a list dangles on `,`/`!`/`~`, the card
-  previews the trimmed draft dimmed with a `Type a task number after ,` row
-  and **Close** disabled; while a Work Log bullet dangles (`x` plus `- 1`),
+  previews the trimmed draft dimmed with a `Type a task number after ,` row,
+  **Close** disabled; while a Work Log bullet dangles (`x` plus `- 1`),
   it previews the rest dimmed with a `Type the Work Log entry for task 1` row
-  and the same disablement. Inside a close-log entry summary, completion
+  with the same disablement. Inside a close-log entry summary, completion
   offers a `USED BEFORE` band with up to 8 Work phrases after 2 non-space
   characters (query is the text up to the cursor; the exact summary is
   dropped; `[[` never completes; see
@@ -295,28 +295,27 @@ A whole-item `=`/`=<X>` start instead shows its own card
   `Start NAME` title and the monospaced session range, the day-file destination,
   then one caption row — the teaching hint before a drop is typed, the drop
   summary after (`Dropped 2, 4`, plus ` · nothing left queued` when nothing stays
-  queued), or the pending notice while a list dangles — followed by the queued-task
+  queued), or the pending notice while a list dangles — followed by queued-task
   rows merged with dropped rows in lineup order. A restart or swap puts an
-  orange warning banner first (`Overrides the running CAPTURE`, session range,
+  orange banner first (`Overrides the running CAPTURE`, session range,
   detail line, monospaced `x =` chip) and tints the footer's primary Return
   orange. A `=` restart keeps the start pink, uses
   `arrow.clockwise.circle.fill`, titles `Restart NAME` / `Restarted NAME`,
   reads `Would restart CAPTURE 0920-0945 → 0935-1000 (15m) at line 5`, and
-  adds a dim `was 0920–0945` caption. A `=name` swap uses
+  adds dim `was 0920–0945`. A `=name` swap uses
   `arrow.left.arrow.right.circle.fill`, titles `Swap in NAME` /
   `Swapped in NAME`, reads `Would swap in BUGS 0920-0945 (takes over CAPTURE)
   at line 5` for a kept ledger (or the fresh range otherwise), adds a
-  `Takes over` capsule when the ledger is kept, and an `arrow.uturn.down`
+  `Takes over` capsule when kept, and an `arrow.uturn.down`
   demoted row. Numbered rows use the close card's number badge, status
   glyphs, and a truncating `note ^id` locator; dropped rows render struck
-  and dimmed. Numbered rows never hide under `+N more`; unnumbered rows
-  match today's card. A created session shows a pink **New** capsule on a
+  and dimmed. Unnumbered rows match today's card. A created session shows a pink **New** capsule on a
   dry run (**Created** once committed; notification `Started NAME` with
   `0905–0930 (25m) · New session`). With no drop typed and a non-empty
   lineup, a bare `=`/`=<X>` start teaches
   `Type ~2 to drop task 2 · #name to start a specific Pomodoro`
   (`Type ~1 to drop it · …` for one row), with `~N` in the drop tint and
-  `#name` in the name tint; a named start teaches only the drop half. An
+  `#name` in the name tint; named starts teach only the drop half. An
   empty lineup keeps `Type #name to start a specific Pomodoro`; named
   starts with an empty lineup show no hint. Dropped rows read
   "Task 2, …, drops from today" and queued rows "Task 1, …, queued" for
@@ -330,10 +329,10 @@ A whole-item `=`/`=<X>` start instead shows its own card
   en-dash session and ` · was 0920–0945`, or `Swapped in NAME` with the
   taken range and demoted session. One item stays compact; a batch renders an ordered stack with item count,
   destination/kind metadata, dividers, and exact `previewBlockLines` or toggle
-  transition rows. When Bob reports a global route, preview and the destination
+  rows. When Bob reports a global route, preview and the destination
   detail show one compact line (`All items → foo.md`) and mark item-level deviations as
-  local overrides instead of repeating the shared route on every item. The outer auxiliary
-  region owns scrolling. The last good card stays until the current answer
+  local overrides instead of repeating the route on every item. The outer auxiliary
+  region owns scrolling. The last good card stays until the answer
   lands (dim + glyph after grace).
 
 ### Merge card
@@ -353,12 +352,12 @@ A whole-item `=`/`=<X>` start instead shows its own card
 (**title only** for zero); **Show all N** expands longer lists with warnings
 visible and Pull-In unselected.
 
-Pending names the new task above its prompt with its transitions and note
+Pending names the new task above its prompt with transitions and note
 counts for VoiceOver. Refusals offer **Use >**, **Move before <**, or
 **Add spaces**, blocking Return until rewrite or edit.
 
 Single-item **Capture & merge N tasks** (singular), bulk **Capture**; both
-arrows fold notes under expandable titles. Below grammar 15:
+fold notes under expandable titles. Below grammar 15:
 **Update bob to merge tasks with <**.
 
 ### Past card
@@ -405,6 +404,11 @@ filled met, faded moot/excluded, slashed dropped, carried arrow); indentation sh
 depth, met text is muted, dropped text struck. Diff gutters, washes, removed-line
 treatment, and source bytes stay intact; without `req`, checkboxes render normally.
 
+A single `@route+id` preview with `existing_sase_block` shows the settled block
+below the task cards: monospace, highlighted when warm, with a quiet `⇧⌘E` hint
+(`invalid` shows diagnostics, no preload). `sase_block_edited` blocks pair
+before/after Zone 3 lines; `%sase!` clears render as removals.
+
 ## Deterministic scheduling
 
 The preview path assigns a fixed `BOB_PRIORITY_ROLL_SEED` per draft lifecycle
@@ -434,13 +438,13 @@ and an `inbox` capsule when it lives in an inbox file; a recovered dependent
 renders secondary with a reason caption (`Ready · not planned today`); a
 dependent that stays blocked renders muted with `lock.fill` and a
 `stays Blocked · …` caption. An older Bob without `text`, `struck_in`, or
-`dropped` keeps the count-based ledger wording and the local task-line text.
+`dropped` keeps count-based ledger wording and local task-line text.
 The footer action is **Complete** and every fact joins VoiceOver.
 Notifications read `Completed: <task>` (`Completed N tasks` for an
 all-completion batch) with `sase.md · unblocked <name>` bodies, plus one extra
 line when anything was linked (`🔓 Next in FIX: <task>`,
 `🔓 3 linked → FIX: …`) or the breaker fired. Open Note(s)
-includes the daily note whenever the ledger changed or any successor was linked.
+includes the daily note whenever the ledger changed or a successor was linked.
 An older Bob without `task_complete` keeps the standard card.
 
 ## Saving links to your reading queue
@@ -453,8 +457,8 @@ reports `not_found`, `in_library`, `in_intake`, `clipping`, `duplicate`,
 `legacy`, or `unknown`; real runs stage a durable ref job that a background
 worker clips, while dry runs preview without staging.
 
-The reference preview card shows the display URL (or the library path when the
-link is already known), Bob's own detail line for the link state, an
+The reference preview card shows the display URL (or the library path when
+known), Bob's detail line for the link state, an
 `Article`/`PDF`/`arXiv` chip (or the reading-state chip
 in the library), and — on queued items — the inbox fallback hint naming where
 the task goes if clipping fails. The footer action is **Queue** for a queued
@@ -489,9 +493,9 @@ and project picks count as Task Links.
 Control-J toggles one jump successor (`Jump` capsule, footer chip, `↗ S` suffix).
 The pin survives marks, verdicts, filters, and refusal reopens, firing on commit.
 While pinned, Control-Return acts like Return. Bob's landing overrides open notes,
-falling back to them if lost.
+falling back if lost.
 
-Pending requirements precede offers, grouped by owner and indented by Bob's depth.
+Pending requirements precede offers, grouped by owner and indented by depth.
 Rows, header, and filter use teal diamonds. Default **Met with task** stays hollow
 until closing. Staged Drop slashes the diamond and strikes text; Own task and Pull in
 show arrows. Met leaves descendants open; Drop/Carry folds them. Requirements never
