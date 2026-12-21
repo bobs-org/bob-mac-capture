@@ -58,6 +58,23 @@ public enum SaseCompletion {
         return String(line[previous])
     }
 
+    /// Latest-wins analysis can apply `#p` without a prior `#` keystroke.
+    public static func shouldRequest(
+        query: String,
+        characterBefore: String?,
+        triggerCharacters: [String],
+        sessionOpen: Bool,
+        explicit: Bool
+    ) -> Bool {
+        if explicit || sessionOpen { return true }
+        if let typed = characterBefore, triggerCharacters.contains(typed) {
+            return true
+        }
+        return triggerCharacters.contains { trigger in
+            !trigger.isEmpty && query.contains(trigger)
+        }
+    }
+
     public static func ranked(
         _ items: [SaseLspCompletionItem], query: String, isTail: Bool
     ) -> [SaseLspCompletionItem] {

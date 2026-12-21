@@ -48,6 +48,38 @@ final class SaseCompletionTests: XCTestCase {
                 in: payload, at: .init(line: 0, character: 0)))
     }
 
+    func testShouldRequestOpensOnATriggerInsideTheCurrentToken() {
+        let triggers = ["#", "%"]
+        XCTAssertTrue(
+            SaseCompletion.shouldRequest(
+                query: "#p", characterBefore: "p", triggerCharacters: triggers,
+                sessionOpen: false, explicit: false))
+        XCTAssertTrue(
+            SaseCompletion.shouldRequest(
+                query: "#", characterBefore: "#", triggerCharacters: triggers,
+                sessionOpen: false, explicit: false))
+        XCTAssertTrue(
+            SaseCompletion.shouldRequest(
+                query: "%m", characterBefore: "m", triggerCharacters: triggers,
+                sessionOpen: false, explicit: false))
+        XCTAssertTrue(
+            SaseCompletion.shouldRequest(
+                query: "plan", characterBefore: "n", triggerCharacters: triggers,
+                sessionOpen: false, explicit: true))
+        XCTAssertTrue(
+            SaseCompletion.shouldRequest(
+                query: "plan", characterBefore: "n", triggerCharacters: triggers,
+                sessionOpen: true, explicit: false))
+        XCTAssertFalse(
+            SaseCompletion.shouldRequest(
+                query: "plan", characterBefore: "n", triggerCharacters: triggers,
+                sessionOpen: false, explicit: false))
+        XCTAssertFalse(
+            SaseCompletion.shouldRequest(
+                query: "#p", characterBefore: "p", triggerCharacters: [],
+                sessionOpen: false, explicit: false))
+    }
+
     func testRankUsesSortTextAndKeepsHashQueryMatchingFilterTextPlan() throws {
         let items = try [
             item([

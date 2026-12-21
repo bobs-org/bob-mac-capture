@@ -302,6 +302,19 @@ final class SaseLspStoreTests: XCTestCase {
         }
     }
 
+    func testContinuedTypingAfterATriggerOpensAndBareWordsStayQuiet() async throws {
+        try await withPanel { model, store in
+            self.load(self.tail("plan"), on: model)
+            try await self.waitFor("document") { store.recipes[1]?.document != nil }
+            XCTAssertFalse(model.saseCompletionVisible)
+            XCTAssertEqual(self.count("textDocument/completion"), 0)
+            self.load(self.tail("#p"), on: model)
+            try await self.waitForMenu(model)
+            XCTAssertEqual(self.labels(in: model), ["#plan"])
+            XCTAssertEqual(self.count("textDocument/completion"), 1)
+        }
+    }
+
     func testCtrlSpaceOpensOnEmptyTailAndDropsMultilineRows() async throws {
         try await withPanel { model, store in
             let parse = try self.fixtureParse("parse-empty.json")

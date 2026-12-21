@@ -435,8 +435,14 @@ final class SaseLspStore: ObservableObject {
             triggers = []
         }
         let typed = SaseCompletion.characterBefore(in: recipe.payload, at: position)
-        let isTrigger = typed.map { triggers.contains($0) } ?? false
-        guard explicit || sessionOpen || isTrigger else { return }
+        guard
+            SaseCompletion.shouldRequest(
+                query: query,
+                characterBefore: typed,
+                triggerCharacters: triggers,
+                sessionOpen: sessionOpen,
+                explicit: explicit)
+        else { return }
 
         sessionOpen = true
         lastItemIndex = recipe.payload.itemIndex
