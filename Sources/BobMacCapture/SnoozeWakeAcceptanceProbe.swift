@@ -11,12 +11,13 @@ func probeJSONBox<T>(_ value: T?) -> Any {
     return NSNull()
 }
 
-/// Injectable Reduce Motion / Reduce Transparency for the acceptance
+/// Injectable Reduce Motion / Reduce Transparency / Increase Contrast for the acceptance
 /// probe. `nil` means "use the live system setting".
 @MainActor
 final class ProbeDisplayOverrides {
     var reduceMotion: Bool?
     var reduceTransparency: Bool?
+    var increaseContrast: Bool?
 
     func motion() -> Bool {
         reduceMotion ?? NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
@@ -24,6 +25,10 @@ final class ProbeDisplayOverrides {
 
     func transparency() -> Bool {
         reduceTransparency ?? NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+    }
+
+    func contrast() -> Bool {
+        increaseContrast ?? NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
     }
 }
 

@@ -631,6 +631,8 @@ struct CapturePanelView: View {
     @ObservedObject var eventNotes: GcalNotePanelModel
     @ObservedObject var meetingNotes: MeetingNotesPanelModel
     var onContentMetricsChange: (CapturePanelContentMetrics) -> Void = { _ in }
+    var backdropStyleRawValue = CapturePanelBackdropStyle.popover.rawValue
+    var previewMode = false
     @FocusState private var focusedControl: CapturePanelFocusTarget?
     @AccessibilityFocusState private var errorIsFocused: Bool
     @Environment(\.displayScale) private var displayScale
@@ -647,11 +649,15 @@ struct CapturePanelView: View {
         model: CapturePanelModel,
         eventNotes: GcalNotePanelModel? = nil,
         meetingNotes: MeetingNotesPanelModel? = nil,
+        backdropStyleRawValue: String = CapturePanelBackdropStyle.popover.rawValue,
+        previewMode: Bool = false,
         onContentMetricsChange: @escaping (CapturePanelContentMetrics) -> Void = { _ in }
     ) {
         self.model = model
         self.eventNotes = eventNotes ?? GcalNotePanelModel()
         self.meetingNotes = meetingNotes ?? MeetingNotesPanelModel()
+        self.backdropStyleRawValue = backdropStyleRawValue
+        self.previewMode = previewMode
         self.onContentMetricsChange = onContentMetricsChange
     }
 
@@ -736,6 +742,17 @@ struct CapturePanelView: View {
 
     var body: some View {
         eventNoteObservedContent
+            .environment(\.capturePanelIncreaseContrast, model.capturePanelIncreaseContrast)
+            .background {
+                if model.capturePanelTranslucencyEffective && !previewMode {
+                    CapturePanelBackdrop(
+                        style: CapturePanelBackdropStyle.resolve(backdropStyleRawValue),
+                        previewMode: previewMode
+                    )
+                    .ignoresSafeArea()
+                    .accessibilityHidden(true)
+                }
+            }
     }
 
     private var eventNoteObservedContent: some View {
@@ -1889,6 +1906,7 @@ private struct CaptureCaretGotoCard: View {
         .padding(10)
         .background(.thinMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 8))
+        .capturePanelWellHairline(cornerRadius: 8)
         .layoutPriority(1)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Go To destination")
@@ -2319,6 +2337,7 @@ private struct CaptureOpenHintCapsule: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+        .capturePanelWellHairline(cornerRadius: 10)
         .shadow(radius: 12, y: 6)
         .fixedSize()
         .alignmentGuide(.top) { $0[.bottom] }
@@ -2376,6 +2395,7 @@ private struct AutosizingCaptureEditor: View {
                     .frame(maxWidth: .infinity, alignment: .topLeading)
                     .background(.regularMaterial)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .capturePanelWellHairline(cornerRadius: 8)
                     .disabled(model.isSubmitting || model.editorInputLocked)
                     .modifier(
                         CaptureFocusAdoption(
@@ -2789,6 +2809,7 @@ private struct TaskIDPromptCard: View {
             .padding(10)
             .background(.regularMaterial)
             .clipShape(RoundedRectangle(cornerRadius: 8))
+            .capturePanelWellHairline(cornerRadius: 8)
             .shadow(radius: 12, y: 6)
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Add block ID")
@@ -3256,6 +3277,7 @@ private struct PomodoroNamePromptCard: View {
             .padding(10)
             .background(.regularMaterial)
             .clipShape(RoundedRectangle(cornerRadius: 8))
+            .capturePanelWellHairline(cornerRadius: 8)
             .shadow(radius: 12, y: 6)
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Name Pomodoro")
@@ -3653,6 +3675,7 @@ private struct RelationLabelPromptCard: View {
             .padding(10)
             .background(.regularMaterial)
             .clipShape(RoundedRectangle(cornerRadius: 8))
+            .capturePanelWellHairline(cornerRadius: 8)
             .shadow(radius: 12, y: 6)
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Relation label")
@@ -3909,6 +3932,7 @@ private struct CanceledDraftStashPicker: View {
         )
         .background(.regularMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 8))
+        .capturePanelWellHairline(cornerRadius: 8)
         .shadow(radius: 12, y: 6)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(listAccessibilityLabel)
@@ -4087,6 +4111,7 @@ struct SavedTemplateShelfPicker: View {
         )
         .background(.regularMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 8))
+        .capturePanelWellHairline(cornerRadius: 8)
         .shadow(radius: 12, y: 6)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(listAccessibilityLabel)
@@ -4349,6 +4374,7 @@ struct CompletionList: View {
         }
         .background(.regularMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 8))
+        .capturePanelWellHairline(cornerRadius: 8)
         .shadow(radius: 12, y: 6)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(listAccessibilityLabel)
@@ -5097,6 +5123,7 @@ struct PreviewPane: View {
         .padding(10)
         .background(.thinMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 8))
+        .capturePanelWellHairline(cornerRadius: 8)
         .layoutPriority(1)
         .onAppear {
             announceSimilarTasksIfNeeded()

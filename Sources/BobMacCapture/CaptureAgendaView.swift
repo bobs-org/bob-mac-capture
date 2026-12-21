@@ -94,6 +94,9 @@ struct CaptureAgendaPaneView: View {
                 cornerRadius: CGFloat(CaptureAgendaLayoutMetrics.cornerRadius)
             )
         )
+        .capturePanelWellHairline(
+            cornerRadius: CGFloat(CaptureAgendaLayoutMetrics.cornerRadius)
+        )
     }
 
     /// Rows height shared with the window's reported auxiliary height:

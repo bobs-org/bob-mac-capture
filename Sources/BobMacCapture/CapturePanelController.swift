@@ -375,8 +375,13 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
     private let model: CapturePanelModel
     let eventNotes: GcalNotePanelModel
     let meetingNotes: MeetingNotesPanelModel
+    private let reduceTransparency: () -> Bool
+    private let increaseContrast: () -> Bool
+    private let backdropStyleRawValue: () -> String
     private let keyRouter = CaptureKeyCommandRouter()
     private var panel: NSPanel?
+    private var displayOptionsObserver: NSObjectProtocol?
+    private var translucentBackgroundEnabled = true
     private var localMonitor: Any?
     private var typeAheadHold = CaptureTypeAheadHold<NSEvent>()
     private var typeAheadDeadlineTask: Task<Void, Never>?
@@ -431,13 +436,35 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
     init(
         model: CapturePanelModel,
         eventNotes: GcalNotePanelModel? = nil,
-        meetingNotes: MeetingNotesPanelModel? = nil
+        meetingNotes: MeetingNotesPanelModel? = nil,
+        reduceTransparency: @escaping () -> Bool = {
+            NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+        },
+        increaseContrast: @escaping () -> Bool = {
+            NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+        },
+        backdropStyleRawValue: @escaping () -> String = {
+            CapturePanelBackdropStyle.popover.rawValue
+        }
     ) {
         self.model = model
+        self.reduceTransparency = reduceTransparency
+        self.increaseContrast = increaseContrast
+        self.backdropStyleRawValue = backdropStyleRawValue
         let eventNotes = eventNotes ?? GcalNotePanelModel()
         self.eventNotes = eventNotes
         self.meetingNotes = meetingNotes ?? MeetingNotesPanelModel()
         super.init()
+        displayOptionsObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.refreshAccessibilityDisplayOptions()
+            }
+        }
+        refreshAccessibilityDisplayOptions()
         eventNotes.onPresentationChange = { [weak self] isPresented in
             guard let self else { return }
             if isPresented {
@@ -590,9 +617,43 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
     deinit {
         typeAheadDeadlineTask?.cancel()
         typeAheadReplayTask?.cancel()
+        if let displayOptionsObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(displayOptionsObserver)
+        }
         if let localMonitor {
             NSEvent.removeMonitor(localMonitor)
         }
+    }
+
+    func setTranslucentBackgroundEnabled(_ enabled: Bool) {
+        guard translucentBackgroundEnabled != enabled else { return }
+        translucentBackgroundEnabled = enabled
+        refreshAccessibilityDisplayOptions()
+    }
+
+    func refreshAccessibilityDisplayOptions() {
+        let wasTranslucent = model.capturePanelTranslucencyEffective
+        model.capturePanelIncreaseContrast = increaseContrast()
+        let isTranslucent = translucentBackgroundEnabled && !reduceTransparency()
+        model.capturePanelTranslucencyEffective = isTranslucent
+        guard let panel else { return }
+
+        panel.isOpaque = !isTranslucent
+        panel.backgroundColor = isTranslucent ? .clear : .windowBackgroundColor
+        configureHostingSurface(panel.contentView, translucent: isTranslucent)
+        if wasTranslucent != isTranslucent {
+            panel.invalidateShadow()
+        }
+    }
+
+    private func configureHostingSurface(_ contentView: NSView?, translucent: Bool) {
+        guard let contentView else { return }
+        contentView.wantsLayer = true
+        contentView.layer?.isOpaque = !translucent
+        contentView.layer?.backgroundColor =
+            translucent
+            ? NSColor.clear.cgColor
+            : NSColor.windowBackgroundColor.cgColor
     }
 
     func prewarm() {
@@ -897,6 +958,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         // measured height is unchanged. Avoid forcing AppKit to redraw the
         // frame in that case; display only when geometry actually changed.
         panel.setFrame(frame, display: cachedChanged || frameMismatched, animate: false)
+        if model.capturePanelTranslucencyEffective, cachedChanged || frameMismatched {
+            panel.invalidateShadow()
+        }
     }
 
     private func applyLatestContentMetricsIfPossible(force: Bool = false) {
@@ -1088,6 +1152,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         let created = Self.makePanel()
         created.delegate = self
         panel = created
+        refreshAccessibilityDisplayOptions()
         (created as? CapturePanelWindow)?.willChangeFirstResponder = { [weak self] old, new in
             guard let self,
                 self.isDraftEditorResponder(old),
@@ -1102,7 +1167,8 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             rootView: CapturePanelView(
                 model: model,
                 eventNotes: eventNotes,
-                meetingNotes: meetingNotes
+                meetingNotes: meetingNotes,
+                backdropStyleRawValue: backdropStyleRawValue()
             ) { [weak self] metrics in
                 self?.receiveContentMetrics(metrics)
             }
@@ -1115,6 +1181,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         // so transient overshoot clips at the bottom with the editor kept.
         hostingView.sizingOptions = [.minSize, .maxSize]
         created.contentView = hostingView
+        configureHostingSurface(hostingView, translucent: model.capturePanelTranslucencyEffective)
         updateAvailableScreenHeight()
         updateTitlebarSafeAreaInset()
         subscribeToBobVersionStore()

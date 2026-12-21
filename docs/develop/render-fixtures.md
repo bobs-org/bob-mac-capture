@@ -12,6 +12,9 @@ an installed app's state or a personal vault. The [CI workflow](ci.md) uploads
 The documentation importer accepts only a completed, successful `ci.yml` run on
 `master`.
 
+Capture render fixtures stay on their opaque base: CI cannot capture a behind-window
+frost, and adding the native backdrop representable would blank image-renderer snapshots.
+
 ## Sources and curation
 
 The explicit selection lives in `Scripts/docs_media.py`. Each filename below has

@@ -281,12 +281,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.settings.bobVersionLabel = label
             }
             .store(in: &agendaCancellables)
-        panelController = CapturePanelController(
+        let capturePanelController = CapturePanelController(
             model: model,
             eventNotes: eventNotePanelModel,
-            meetingNotes: meetingNotesPanelModel
+            meetingNotes: meetingNotesPanelModel,
+            reduceTransparency: { [weak self] in
+                self?.probeDisplayOverrides.transparency()
+                    ?? NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+            },
+            increaseContrast: { [weak self] in
+                self?.probeDisplayOverrides.contrast()
+                    ?? NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+            },
+            backdropStyleRawValue: { [settings] in settings.capturePanelBackdrop }
         )
-        panelController?.prewarm()
+        capturePanelController.setTranslucentBackgroundEnabled(settings.capturePanelTranslucent)
+        panelController = capturePanelController
+        settings.$capturePanelTranslucent
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak capturePanelController] enabled in
+                capturePanelController?.setTranslucentBackgroundEnabled(enabled)
+            }
+            .store(in: &agendaCancellables)
+        capturePanelController.prewarm()
         // Prefetch after prewarm so the first hotkey after login already
         // has agenda data without slowing the show path.
         agendaStore.refresh(reason: .launch)

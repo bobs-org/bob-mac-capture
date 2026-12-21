@@ -19,6 +19,13 @@ The panel owns presentation, process orchestration, and hotkeys; `bob` owns gram
   [Install](install.md#updating-reinstalling-and-rollback).
 - Production hotkey (the default): Control-Shift-Command-I.
 - Development/rollback hotkey: Control-Shift-Command-R, selectable in Settings.
+- **Appearance.** The panel uses a behind-window frost so the page's colors and shapes
+  remain visible while text stays on its existing material wells. Settings › Appearance
+  can turn the translucent background off; macOS Reduce Transparency also makes the
+  panel opaque, and Increase Contrast strengthens the 0.5 pt well outlines. The hidden
+  `capturePanelBackdrop` defaults key selects `popover`, `hudWindow`, or `glass` and
+  takes effect after relaunch. Render fixtures stay on their opaque base because CI
+  cannot capture blur from a window behind the panel.
 - `Command-\` also opens Capture. It is on by default (Settings › Hotkey), independent of the production/development choice. Pressing it again while Capture is focused opens today's Pomodoro ([Keyboard](keyboard.md)).
 - The hotkey path uses a pre-warmed non-activating `NSPanel`; subprocess work stays
   off that path. A show (hotkey or Ctrl+Tab) skips re-spawning `capture-targets` when

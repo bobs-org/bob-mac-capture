@@ -12,6 +12,7 @@ struct SettingsView: View {
     @ObservedObject var notificationService: NotificationService
     @ObservedObject var canceledDraftStash: CanceledDraftStash
     @ObservedObject var savedTemplateShelf: SavedTemplateShelf
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     var onResetOpenHistory: (() -> Void)? = nil
     var onResetTypingTips: (() -> Void)? = nil
     var onClearNoteGotoHistory: (() -> Void)? = nil
@@ -75,6 +76,17 @@ struct SettingsView: View {
                             + "Press it again while Capture is open to jump to today's Pomodoro."
                     )
                     .settingsCaption()
+                }
+
+                Section("Appearance") {
+                    Toggle(
+                        "Translucent background",
+                        isOn: $settings.capturePanelTranslucent
+                    )
+                    if reduceTransparency {
+                        Text("macOS Reduce Transparency is on, so the panel stays opaque.")
+                            .settingsCaption()
+                    }
                 }
 
                 Section("References") {

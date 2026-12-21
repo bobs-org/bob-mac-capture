@@ -68,6 +68,13 @@ If the lookup fails, the current context stays in place.
 
 One Carbon handler (`HotKeyRegistry`, signature `'BOBC'`) owns capture (id 1), Refs (id 2), the Highlights-frontmost open key (id 3), Tabs key (id 4), Copy key (id 5), code key (id 6), link key (id 7), capture alias (id 8), Refs alias (id 9), and task key (id 10). Each registration is independent: a failed one leaves the others intact. A conflict reports `Hotkey conflict` (or `Refs hotkey conflict: …`, `Capture alias hotkey conflict: …`, or `Refs alias hotkey conflict: …`) in Diagnostics and Recent Activity; takeover conflicts name the chord and action, and toast once per launch. Recovery is in [Resolve a Mac Capture hotkey conflict](https://bobs-org.github.io/guides/resolve-mac-capture-hotkey-conflict/).
 
+## Appearance
+
+| Control | Default | Notes |
+| --- | --- | --- |
+| Translucent background | on | Applies live. Off makes the Capture panel opaque. macOS Reduce Transparency also keeps it opaque; Increase Contrast strengthens the 0.5 pt outlines around its material wells. |
+| `capturePanelBackdrop` | `popover` | Hidden comparison key: `popover`, `hudWindow`, or `glass`. Set with `defaults write org.bobs.bob-mac-capture capturePanelBackdrop glass`; relaunch Capture to apply it. |
+
 ## References
 
 | Control | Default | Notes |
