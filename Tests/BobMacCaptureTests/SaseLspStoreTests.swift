@@ -317,8 +317,10 @@ final class SaseLspStoreTests: XCTestCase {
             try await self.waitFor(
                 "matching project substitution", timeout: .seconds(15),
                 onTimeout: {
-                    "menu=\(self.labels(in: model)), "
-                        + "document project=\(store.boundProject(for: payload) ?? "nil")"
+                    let trace = (try? String(contentsOf: self.trace, encoding: .utf8)) ?? ""
+                    return "menu=\(self.labels(in: model)), "
+                        + "document project=\(store.boundProject(for: payload) ?? "nil"), "
+                        + "state=\(store.status), trace=\(trace)"
                 }
             ) {
                 store.boundProject(
