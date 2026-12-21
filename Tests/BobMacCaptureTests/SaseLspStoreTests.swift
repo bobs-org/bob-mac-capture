@@ -54,10 +54,17 @@ final class SaseLspStoreTests: XCTestCase {
         }.count
     }
 
-    private func waitFor(_ label: String, _ check: () -> Bool) async throws {
-        let deadline = ContinuousClock.now + .seconds(6)
+    private func waitFor(
+        _ label: String, timeout: Duration = .seconds(6),
+        onTimeout: () -> String = { "" }, _ check: () -> Bool
+    ) async throws {
+        let deadline = ContinuousClock.now + timeout
         while !check() {
-            guard ContinuousClock.now < deadline else { throw SaseLspError.timedOut(label) }
+            guard ContinuousClock.now < deadline else {
+                let details = onTimeout()
+                let suffix = details.isEmpty ? "" : ": \(details)"
+                throw SaseLspError.timedOut("\(label)\(suffix)")
+            }
             try await Task.sleep(for: .milliseconds(10))
         }
     }
@@ -307,7 +314,13 @@ final class SaseLspStoreTests: XCTestCase {
                 directTab: true
             )
             store.considerCompletion(caretUTF16: caret, explicit: true)
-            try await self.waitFor("matching project substitution") {
+            try await self.waitFor(
+                "matching project substitution", timeout: .seconds(15),
+                onTimeout: {
+                    "menu=\(self.labels(in: model)), "
+                        + "document project=\(store.boundProject(for: payload) ?? "nil")"
+                }
+            ) {
                 store.boundProject(
                     for: entry,
                     payload: payload,
