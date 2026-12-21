@@ -297,7 +297,8 @@ final class SaseLspStoreTests: XCTestCase {
 
             let caret = parse.input.utf16.count
             store.considerCompletion(caretUTF16: caret, explicit: true)
-            try await self.waitForMenu(model, rows: 4)
+            try await self.waitForMenu(model, rows: 1)
+            XCTAssertEqual(self.labels(in: model), ["project"])
 
             let payload = try XCTUnwrap(SasePayload.at(caretUTF16: caret, in: parse))
             let entry = SnipstopExportEntry(
