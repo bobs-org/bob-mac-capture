@@ -328,7 +328,7 @@ final class SaseLspStore: ObservableObject {
         inserted: String,
         structuralPrefix: String
     ) -> String? {
-        let indented = SnipstopExpansionPlanner.reindent(
+        let indented = SaseLspSnippet.reindent(
             template, structuralPrefix: structuralPrefix)
         let ns = indented as NSString
         let token = "#{project}"

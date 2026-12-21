@@ -272,7 +272,8 @@ struct CaptureSnippetPickerView: View {
         HStack(spacing: 8) {
             Text(model.snippetPickerNotice ?? Self.footerHintText)
                 .font(.caption)
-                .foregroundStyle(model.snippetPickerNotice == nil ? .secondary : .orange)
+                .foregroundStyle(
+                    model.snippetPickerNotice == nil ? Color.secondary : Color.orange)
                 .lineLimit(1)
             Spacer(minLength: 4)
         }
