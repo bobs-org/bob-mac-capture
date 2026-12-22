@@ -19,20 +19,26 @@ still runs the tests.
 
 If the mac is offline, say in the final report that the macOS targets are
 unverified. An offline mac skips only the scratch typecheck; it never waives
-`Scripts/macos-ci-check` before landing or the exact-SHA watch after pushing. Never
-close a phase while its macOS Build is unverified.
+`Scripts/macos-ci-check` before landing or `Scripts/macos-ci-check --landed` after
+pushing. Never close a phase while its macOS Build is unverified.
 
 ## After you push
 
 Before landing Swift changes, run `Scripts/macos-ci-check` from this repository. After
-every push, watch the exact-SHA macOS run to green with `/sase_monitor`.
+every push, run `Scripts/macos-ci-check --landed`. Run both through `/sase_monitor`.
+
+`--landed` ends at once if a recent run already passed with exactly the same files.
+Otherwise it follows the pushed commit's own master run. Only that verified match can end
+the wait early: always run `--landed`, even after a clean rebase.
 
 `.swift-format` pins the house style (4-space indentation, 100-column lines). Format
 only the lines you change; never re-indent whole files.
 
-After a red **Lint Swift formatting** step, check the later CI steps too — a parse
-error in lint skips Build, Test, Bundle, and the install gates.
+CI runs two test shards and `package` as separate jobs, so read every red job. A red
+**Lint Swift formatting** step skips the rest of `package` (bundle, launch, and install
+checks), but the test shards still run.
 
-A Test step that dies at the watchdog is a hang. The sampled xctest stack in the log
-or `test-hang` artifact names the stuck test. Async tests must never await an untimed
-continuation or gate.
+Each shard has its own 20-minute test watchdog. A Test step that dies there is a hang. The
+sampled xctest stack in that shard's log, or in its `test-hang-samples-1` or
+`test-hang-samples-2` artifact, names the stuck test. Async tests must never await an
+untimed continuation or gate.
