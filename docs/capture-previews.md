@@ -540,32 +540,34 @@ Preview shows one `⛓ depends on · Buy shoes · foo.md ^bar · Ready → In Pr
 `🧱 blocks · Do cleanup tasks · job.md ^cleanup · Next → Blocked` row per
 relationship, in `dependency_updates[]` order. Already-present rows say
 `already depends on` or `already blocks`; project-resident counts stay on
-the block row. A `this capture` pill marks tasks this draft creates. Absorbed plain links render one
+the block row. A `this capture` pill marks tasks this draft creates. A new
+project's rows name their owner first (`⛓ “Book hotel” depends on · …`), adding
+its `^id` when owners share a title. Absorbed plain links render one
 `🪢 Replaced the link to "Plain peer"` row each under the ⛓ / 🧱
-row, in `absorbed_plain_links[]` order. Managed Depends-On/Blocks
-Markdown is omitted from task cards while these rows are present.
+row, in `absorbed_plain_links[]` order. These rows replace managed
+Depends-On/Blocks Markdown in task cards.
 A `task_dependency` item uses an owner header (text,
-note, block ID, status) ahead of the related task cards, omitting
+note, block ID, status) ahead of related cards, omitting
 its repeated line when covered. Success notifications name
 the owner and relationship over the route label. Consumed links carry
 Bob's session name, time, state, action, and removal flag; deleted sessions
 and removed lines render red. A dependency-only action is never labeled
 "Create task". Bob supplies the `&` and `*` editor spans; Swift never
-scans either sigil. Older Bob payloads keep their legacy preview copy.
+scans either sigil. Older Bob payloads keep legacy copy.
 
 ## Relation rows (`~` / `~~`)
 
-Preview shows one `🪢 links to "Design a retry policy" · see   sase.md ^retry-design`
-or `🪢 "Ship the sase blog" now links here · next step   sase_blog.md ^prj` row per
+Preview shows one `🪢 links to "Retry design" · see   sase.md ^retry-design`
+or `🪢 "Sase blog" now links here · next   sase_blog.md ^prj` row per
 edge, in `relation_updates[]` order. Relabeled rows say
 `🪢 relabeled "Retry design" · next`; already-linked rows say
 `🪢 already linked "Retry design"`. A plain `~` / `~~` over a
-dependency-tied pair says `🪢 Already tied by a dependency "Owner"` instead
-and counts as no link. An archived
-target appends the muted `· archived: LINKED FROM shows live only` suffix;
-the courtesy mirror is skipped. Managed `**LINKS:**` / `**LINKED FROM:**` Markdown is omitted from task
-cards while relation rows are present. Relation rows never render red, consumption, or status arrows. A `||` dry run that would hide a visible label renders
-`hides_existing_relation_label` as an amber row; commit appends
+dependency-tied pair says `🪢 Already tied by a dependency "Owner"`
+and counts no link. An archived
+target appends the muted `· archived: LINKED FROM shows live only` suffix,
+with no courtesy mirror. Relation rows replace managed `**LINKS:**` /
+`**LINKED FROM:**` Markdown in task cards. They never render red, consumption, or status arrows. A `||` dry run that hides a visible label shows an amber
+`hides_existing_relation_label` row; commit appends
 `· hid "label" from relation suggestions` to the notification.
 Cancel-label drafts add one ⊘ row per `relation_cancels[]` under the 🪢
 row from Bob's dry-run message. Skip `relation_cancelled_source` when

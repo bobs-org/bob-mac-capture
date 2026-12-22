@@ -396,6 +396,62 @@ final class CaptureRelationshipPresentationTests: XCTestCase {
         )
     }
 
+    /// The rows of a new project name the task that owns each one, because
+    /// they can belong to several tasks. The same payload without
+    /// `project_note` keeps the shorter text of the tests above.
+    func testNewProjectRowsNameTheirOwner() throws {
+        let cases: [(String, [String])] = [
+            (
+                "task-dependency-preview-existing-owner-mixed.json",
+                [
+                    "⛓ “Exercise” depends on · Buy shoes · foo.md ^bar · Ready → In Progress",
+                    "🧱 “Exercise” blocks · Do cleanup tasks · job.md ^cleanup · Next → Blocked",
+                ]
+            ),
+            (
+                "relation-preview-lx2-from.json",
+                [
+                    "🪢 “Design a retry policy” now links to “Write outline” · next step"
+                        + "   sase.md ^retry-design"
+                ]
+            ),
+            (
+                "relation-preview-lx3-relabeled.json",
+                ["🪢 “Fix retries” relabeled “Retry design” · next   sase.md ^retry-design"]
+            ),
+            (
+                "relation-preview-subsumed-dependency.json",
+                ["🪢 “Follower” already tied by a dependency “Owner”   mac_inbox.md ^owner"]
+            ),
+        ]
+        for (fixture, expectedRows) in cases {
+            let capture = try newProjectCapture(fixture)
+            XCTAssertNotNil(capture.projectNote, fixture)
+            let rows = CaptureRelationshipPresentation(capture: capture).rows
+            XCTAssertEqual(rows.map(\.text), expectedRows, fixture)
+            XCTAssertEqual(rows.map(\.accessibilityLabel), expectedRows, fixture)
+        }
+
+        let absorbed = CaptureRelationshipPresentation(
+            capture: try newProjectCapture("task-dependency-preview-absorbed-plain-link.json")
+        ).rows.map(\.text)
+        XCTAssertEqual(
+            Array(absorbed.dropFirst()),
+            [
+                "🪢 “Owner” replaced the link to “Plain peer”   tasks.md ^plain-peer",
+                "🪢 “Plain peer” replaced the link to “Owner”   mac_inbox.md ^owner",
+            ]
+        )
+    }
+
+    /// A fixture as Bob would send it from a new project capture.
+    private func newProjectCapture(_ name: String) throws -> CaptureCommandSuccess {
+        var object = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: fixtureData(name)) as? [String: Any])
+        object["project_note"] = ["basename": "bob_trip.md"]
+        return try decodeSuccess(JSONSerialization.data(withJSONObject: object))
+    }
+
     private func captureFixture(_ name: String) throws -> CaptureCommandSuccess {
         try decodeSuccess(fixtureData(name))
     }

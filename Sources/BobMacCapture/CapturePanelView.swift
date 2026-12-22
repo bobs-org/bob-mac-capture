@@ -5338,8 +5338,7 @@ struct PreviewPane: View {
                         pullIn: success.pullIn,
                         moveChoice: success.moveChoice,
                         noteFile: noteFilesByIndex[index],
-                        blockClipItems: blockClipItems,
-                        batch: captures
+                        blockClipItems: blockClipItems
                     )
                 }
             }
@@ -5484,8 +5483,7 @@ struct PreviewPane: View {
         pullIn: CapturePullIn? = nil,
         moveChoice: CaptureMoveChoice? = nil,
         noteFile: CaptureNoteFile? = nil,
-        blockClipItems: Set<Int> = [],
-        batch: [CaptureCommandSuccess] = []
+        blockClipItems: Set<Int> = []
     ) -> some View {
         let isLocalOverride =
             globalDestination.map {
@@ -5642,8 +5640,7 @@ struct PreviewPane: View {
                     total: total,
                     isLocalOverride: isLocalOverride,
                     blocks: blocks,
-                    taskBlocks: taskBlocks,
-                    batch: batch
+                    taskBlocks: taskBlocks
                 )
             }
 
@@ -7730,10 +7727,9 @@ struct PreviewPane: View {
         total: Int,
         isLocalOverride: Bool,
         blocks: [CapturePomodoroBlock],
-        taskBlocks: [CaptureTaskBlock] = [],
-        batch: [CaptureCommandSuccess] = []
+        taskBlocks: [CaptureTaskBlock] = []
     ) -> some View {
-        let relationship = CaptureRelationshipPresentation(capture: success, batch: batch)
+        let relationship = CaptureRelationshipPresentation(capture: success)
         let subBullet = CaptureSubBulletPresentation(capture: success)
         // When the batch blocks already show every verbatim preview line,
         // the item omits its `previewBlockLines` stack so the headline never

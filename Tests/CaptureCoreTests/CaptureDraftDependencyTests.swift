@@ -284,27 +284,58 @@ final class CaptureDraftDependencyTests: XCTestCase {
 
     func testPillMarksOnlyRowsWhoseOtherTaskIsInThisCapture() throws {
         let depends = try preview("depends").normalizedCaptures
-        let docs = CaptureRelationshipPresentation(capture: depends[1], batch: depends)
+        let docs = CaptureRelationshipPresentation(capture: depends[1])
         XCTAssertEqual(docs.rows.map(\.isInDraft), [true, false], "draft row, then vault row")
         XCTAssertEqual(
             docs.rows[0].accessibilityLabel, docs.rows[0].text + ", this capture")
         XCTAssertEqual(docs.rows[1].accessibilityLabel, docs.rows[1].text)
-        let implement = CaptureRelationshipPresentation(capture: depends[2], batch: depends)
+        let implement = CaptureRelationshipPresentation(capture: depends[2])
         XCTAssertEqual(implement.rows.map(\.isInDraft), [true, true], "`&^design` and `~-`")
 
-        // Bob flags the prerequisite, this item, on both `*` rows. Only the
-        // dependent that this capture also creates wears the pill.
+        // Both `*` rows have an `in_draft` prerequisite, this item. Only the
+        // blocked task that Bob marks `dependent_in_draft` wears the pill.
         let blocks = try preview("blocks").normalizedCaptures
-        let prep = CaptureRelationshipPresentation(capture: blocks[1], batch: blocks)
+        let prep = CaptureRelationshipPresentation(capture: blocks[1])
         XCTAssertEqual(prep.rows.map(\.isInDraft), [true, false])
         XCTAssertTrue(prep.rows[1].text.contains("Fix the deep-link parser"))
+    }
+
+    func testOlderBobGivesTheBlocksRowNoPill() throws {
+        var object = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: fixtureData("preview-blocks")) as? [String: Any])
+        var captures = try XCTUnwrap(object["captures"] as? [[String: Any]])
+        var updates = try XCTUnwrap(captures[1]["dependency_updates"] as? [[String: Any]])
+        XCTAssertEqual(updates[0].removeValue(forKey: "dependent_in_draft") as? Bool, true)
+        captures[1]["dependency_updates"] = updates
+        object["captures"] = captures
+        let older = try JSONDecoder().decode(
+            CaptureCommandSuccess.self, from: JSONSerialization.data(withJSONObject: object))
+        let prep = CaptureRelationshipPresentation(capture: older.normalizedCaptures[1])
+        XCTAssertEqual(prep.rows.map(\.isInDraft), [false, false])
+    }
+
+    func testProjectRowsNameTheTaskThatOwnsEachOne() throws {
+        let project = try XCTUnwrap(try preview("project").normalizedCaptures.first)
+        let rows = CaptureRelationshipPresentation(capture: project).rows
+        XCTAssertEqual(
+            rows.map(\.text),
+            [
+                "⛓ “Book hotel” depends on · Fix the deep-link parser · sase.md ^deep-link · Todo",
+                "🧱 “Book hotel” blocks · Order new cables · bob.md ^cables · Todo → Blocked",
+                "⛓ “Pack” ^bags depends on · Book hotel · bob_trip.md ^hotel · Blocked",
+                "🧱 “Pack” ^gifts blocks · Pack · bob_trip.md ^bags · Blocked",
+                "🪢 “Pack” ^bags links to “Fix the deep-link parser”   sase.md ^deep-link",
+                "🪢 “Order new cables” now links to “Pack” ^gifts   bob.md ^cables",
+            ])
+        XCTAssertEqual(rows.map(\.isInDraft), [false, false, true, true, false, false])
+        XCTAssertEqual(rows[3].accessibilityLabel, rows[3].text + ", this capture")
     }
 
     func testOlderPreviewHasNoPill() throws {
         let url = Self.fixtures.appendingPathComponent("task-dependency-preview-new-task.json")
         let capture = try JSONDecoder().decode(
             CaptureCommandSuccess.self, from: Data(contentsOf: url))
-        let rows = CaptureRelationshipPresentation(capture: capture, batch: [capture]).rows
+        let rows = CaptureRelationshipPresentation(capture: capture).rows
         XCTAssertFalse(rows.isEmpty)
         XCTAssertTrue(rows.allSatisfy { !$0.isInDraft })
     }

@@ -6946,6 +6946,9 @@ public struct DependencyUpdateSummary: Codable, Equatable, Sendable {
     public let previousStatus: String
     public let previousStatusName: String
     public let blockedResidents: Int
+    /// True when a `*` blocks a task that this capture creates. Older Bob
+    /// omits it.
+    public let dependentInDraft: Bool
 
     public init(
         dependentNote: String,
@@ -6962,7 +6965,8 @@ public struct DependencyUpdateSummary: Codable, Equatable, Sendable {
         dependentBlockID: String? = nil,
         previousStatus: String = "",
         previousStatusName: String = "",
-        blockedResidents: Int = 0
+        blockedResidents: Int = 0,
+        dependentInDraft: Bool = false
     ) {
         self.role = role
         self.dependentNote = dependentNote
@@ -6979,6 +6983,7 @@ public struct DependencyUpdateSummary: Codable, Equatable, Sendable {
         self.previousStatus = previousStatus
         self.previousStatusName = previousStatusName
         self.blockedResidents = blockedResidents
+        self.dependentInDraft = dependentInDraft
     }
 
     public init(from decoder: Decoder) throws {
@@ -7005,6 +7010,8 @@ public struct DependencyUpdateSummary: Codable, Equatable, Sendable {
         previousStatusName =
             (try? container.decodeIfPresent(String.self, forKey: .previousStatusName)) ?? ""
         blockedResidents = (try? container.decodeIfPresent(Int.self, forKey: .blockedResidents)) ?? 0
+        dependentInDraft =
+            try container.decodeIfPresent(Bool.self, forKey: .dependentInDraft) ?? false
     }
 
     /// Preview headline: `New task · depends on …` for created dependents,
@@ -7062,6 +7069,7 @@ public struct DependencyUpdateSummary: Codable, Equatable, Sendable {
         case previousStatus = "previous_status"
         case previousStatusName = "previous_status_name"
         case blockedResidents = "blocked_residents"
+        case dependentInDraft = "dependent_in_draft"
     }
 }
 

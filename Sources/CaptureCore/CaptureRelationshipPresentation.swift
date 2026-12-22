@@ -14,8 +14,9 @@ public struct CaptureRelationshipRow: Equatable, Sendable {
     public let usesMutedTint: Bool
     /// True when Bob's `target_verdict` is not `accepts`.
     public let usesAmberTint: Bool
-    /// True when Bob marks the edge `in_draft`: the other task is created by
-    /// this same capture. The row then shows the `draftPillText` pill.
+    /// True when Bob says this same capture creates the other task: `in_draft`
+    /// on a `⛓` or `🪢` edge, `dependent_in_draft` on a `🧱` one. The row then
+    /// shows the `draftPillText` pill.
     public let isInDraft: Bool
 
     public static let draftPillText = "this capture"
@@ -74,12 +75,15 @@ public struct CaptureRelationshipPresentation: Equatable, Sendable {
         }
     }
 
-    /// `batch` is every capture of the same command. Only the preview passes
-    /// it, to tell whether a blocked task is one of them.
-    public init(capture: CaptureCommandSuccess, batch: [CaptureCommandSuccess] = []) {
-        let dependencyRows = capture.dependencyUpdates.flatMap { Self.rows(for: $0, batch: batch) }
-        let absorbedRows = capture.absorbedPlainLinks.map { Self.row(for: $0) }
-        let relationRows = capture.relationUpdates.map { Self.row(for: $0, capture: capture) }
+    public init(capture: CaptureCommandSuccess) {
+        let owners = ProjectRowOwners(capture: capture)
+        let dependencyRows = capture.dependencyUpdates.flatMap {
+            Self.rows(for: $0, owners: owners)
+        }
+        let absorbedRows = capture.absorbedPlainLinks.map { Self.row(for: $0, owners: owners) }
+        let relationRows = capture.relationUpdates.map {
+            Self.row(for: $0, capture: capture, owners: owners)
+        }
         let cancelRows = capture.relationCancels.flatMap { Self.rows(for: $0) }
         let completeRows = capture.relationCompletes.flatMap {
             Self.rows(for: $0, dryRun: capture.dryRun, enclosingPullIn: capture.pullIn)
@@ -143,10 +147,63 @@ public struct CaptureRelationshipPresentation: Equatable, Sendable {
         return ordered
     }
 
+    /// Names the task that owns each row of a new project, whose rows can
+    /// belong to several tasks, in the wording of Bob's terminal preview.
+    /// Every other capture has one owner, so its rows leave the owner out.
+    private struct ProjectRowOwners {
+        private let blockIDsByTitle: [String: Set<String>]
+
+        init?(capture: CaptureCommandSuccess) {
+            guard capture.projectNote != nil else {
+                return nil
+            }
+            let owners =
+                capture.dependencyUpdates.compactMap(Self.owner)
+                + capture.relationUpdates.map(Self.owner)
+            blockIDsByTitle = owners.reduce(into: [:]) { ids, owner in
+                ids[owner.title, default: []].insert(owner.blockID)
+            }
+        }
+
+        /// The quoted title, with the block ID when two owners share the title.
+        func name(title: String, blockID: String) -> String {
+            let isShared = (blockIDsByTitle[title]?.count ?? 0) > 1
+            return isShared ? "“\(title)” ^\(blockID)" : "“\(title)”"
+        }
+
+        func name(_ update: DependencyUpdateSummary) -> String? {
+            Self.owner(update).map { name(title: $0.title, blockID: $0.blockID) }
+        }
+
+        func name(_ update: CaptureRelationUpdate) -> String {
+            let owner = Self.owner(update)
+            return name(title: owner.title, blockID: owner.blockID)
+        }
+
+        /// The task whose `&` or `*` wrote this update.
+        private static func owner(
+            _ update: DependencyUpdateSummary
+        ) -> (title: String, blockID: String)? {
+            if update.role == "blocked_task" {
+                return update.prerequisites.first.map { ($0.text, $0.blockID) }
+            }
+            return (update.dependentText, update.dependentBlockID ?? "")
+        }
+
+        /// The task whose `~` or `~~` wrote this update.
+        private static func owner(
+            _ update: CaptureRelationUpdate
+        ) -> (title: String, blockID: String) {
+            let owner = update.direction == "from" ? update.target : update.source
+            return (owner.text, owner.blockID)
+        }
+    }
+
     private static func rows(
         for update: DependencyUpdateSummary,
-        batch: [CaptureCommandSuccess]
+        owners: ProjectRowOwners?
     ) -> [CaptureRelationshipRow] {
+        let subject = owners?.name(update).map { "\($0) " } ?? ""
         if update.role == "blocked_task" {
             guard !update.dependentText.isEmpty else {
                 return []
@@ -157,7 +214,7 @@ public struct CaptureRelationshipPresentation: Equatable, Sendable {
             let transition = update.statusChanged && !previous.isEmpty && !current.isEmpty
                 ? "\(previous) → \(current)"
                 : current
-            var parts = ["🧱 \(verb)", update.dependentText]
+            var parts = ["🧱 \(subject)\(verb)", update.dependentText]
             let location = locationText(note: update.dependentNote, blockID: update.dependentBlockID)
             if !location.isEmpty {
                 parts.append(location)
@@ -169,21 +226,12 @@ public struct CaptureRelationshipPresentation: Equatable, Sendable {
                 let noun = update.blockedResidents == 1 ? "task" : "tasks"
                 parts.append("blocks \(update.blockedResidents) project \(noun)")
             }
-            // Here Bob's `in_draft` describes this item, the prerequisite,
-            // so it is also set beside a vault dependent. The row names the
-            // dependent, which is in the draft only if this command wrote it.
-            let dependentIsInBatch =
-                update.dependentBlockID.map { blockID in
-                    !blockID.isEmpty
-                        && batch.contains {
-                            $0.blockID == blockID && $0.relativeTarget == update.dependentNote
-                        }
-                } ?? false
+            // `in_draft` on the prerequisite describes this item, not the
+            // blocked task that the row names.
             return [
                 CaptureRelationshipRow(
                     text: parts.joined(separator: " · "),
-                    isInDraft: dependentIsInBatch
-                        && update.prerequisites.contains(where: \.inDraft)
+                    isInDraft: update.dependentInDraft
                 )
             ]
         }
@@ -191,7 +239,7 @@ public struct CaptureRelationshipPresentation: Equatable, Sendable {
         return update.prerequisites.map { prerequisite in
             let already = prerequisite.alreadyPresent ?? (update.added == 0)
             let verb = already ? "already depends on" : "depends on"
-            var parts = ["⛓ \(verb)", prerequisite.text]
+            var parts = ["⛓ \(subject)\(verb)", prerequisite.text]
             let location = locationText(note: prerequisite.note, blockID: prerequisite.blockID)
             if !location.isEmpty {
                 parts.append(location)
@@ -221,7 +269,8 @@ public struct CaptureRelationshipPresentation: Equatable, Sendable {
     /// renders the dependency tie instead of an already-linked row.
     private static func row(
         for update: CaptureRelationUpdate,
-        capture: CaptureCommandSuccess
+        capture: CaptureCommandSuccess,
+        owners: ProjectRowOwners?
     ) -> CaptureRelationshipRow {
         let isFrom = update.direction == "from"
         let endpoint = isFrom ? update.source : update.target
@@ -232,38 +281,58 @@ public struct CaptureRelationshipPresentation: Equatable, Sendable {
         let locatorSuffix = locator.isEmpty ? "" : "   \(locator)"
         let archived = isArchived(update: update, capture: capture)
         let archivedSuffix = archived ? " · archived: LINKED FROM shows live only" : ""
+        // With an owner, the source comes first: it is the task that holds the
+        // link. `alone` is the phrase without one.
+        let owner = owners?.name(update)
+        func phrase(_ verb: String, alone: String) -> String {
+            guard let owner else {
+                return alone
+            }
+            return isFrom ? "\(quoted) \(verb) \(owner)" : "\(owner) \(verb) \(quoted)"
+        }
         if update.subsumedBy != nil {
+            let tie = phrase(
+                "already tied by a dependency", alone: "Already tied by a dependency \(quoted)")
             return CaptureRelationshipRow(
-                text: "🪢 Already tied by a dependency \(quoted)\(locatorSuffix)\(archivedSuffix)",
+                text: "🪢 \(tie)\(locatorSuffix)\(archivedSuffix)",
                 isInDraft: update.inDraft
             )
         }
-        let text: String
+        let link: String
         switch update.action {
         case "relabeled":
-            text = "🪢 relabeled \(quoted)\(labelSuffix)\(locatorSuffix)\(archivedSuffix)"
+            link = phrase("relabeled", alone: "relabeled \(quoted)")
         case "unchanged":
-            text = "🪢 already linked \(quoted)\(labelSuffix)\(locatorSuffix)\(archivedSuffix)"
+            link = phrase("already linked", alone: "already linked \(quoted)")
         default:
-            if isFrom {
-                text = "🪢 \(quoted) now links here\(labelSuffix)\(locatorSuffix)\(archivedSuffix)"
-            } else {
-                text = "🪢 links to \(quoted)\(labelSuffix)\(locatorSuffix)\(archivedSuffix)"
-            }
+            link =
+                isFrom
+                ? phrase("now links to", alone: "\(quoted) now links here")
+                : phrase("links to", alone: "links to \(quoted)")
         }
-        return CaptureRelationshipRow(text: text, isInDraft: update.inDraft)
+        return CaptureRelationshipRow(
+            text: "🪢 \(link)\(labelSuffix)\(locatorSuffix)\(archivedSuffix)",
+            isInDraft: update.inDraft
+        )
     }
 
     /// One 🪢 preview row for a plain link a dependency absorbed, rendered
     /// under its ⛓ / 🧱 row. Bob reports the removed pair's target side.
-    private static func row(for absorbed: CaptureAbsorbedPlainLink) -> CaptureRelationshipRow {
+    private static func row(
+        for absorbed: CaptureAbsorbedPlainLink,
+        owners: ProjectRowOwners?
+    ) -> CaptureRelationshipRow {
         let quoted = "“\(absorbed.target.text)”"
         let locator = locationText(
             note: absorbed.target.path,
             blockID: absorbed.target.blockID.isEmpty ? nil : absorbed.target.blockID
         )
         let locatorSuffix = locator.isEmpty ? "" : "   \(locator)"
-        return CaptureRelationshipRow(text: "🪢 Replaced the link to \(quoted)\(locatorSuffix)")
+        let source = absorbed.source
+        let verb =
+            owners.map { "\($0.name(title: source.text, blockID: source.blockID)) replaced" }
+            ?? "Replaced"
+        return CaptureRelationshipRow(text: "🪢 \(verb) the link to \(quoted)\(locatorSuffix)")
     }
 
     /// One ⊘ preview row per cancelled (or already-closed) source, using
