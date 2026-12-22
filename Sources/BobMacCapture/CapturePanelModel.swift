@@ -171,35 +171,6 @@ private struct SaseRecipeSpacingIntent: Equatable {
     let sigil: String
 }
 
-private struct SaseDirectiveExpansionOvertypeArm: Equatable {
-    var draft: String
-    let suffixRange: CaptureRange
-    var caretUTF8: Int
-    var continuation: String
-    /// The suffix is `se:`: the caret is in the machine slot, where a Space
-    /// takes the default and any other key belongs to the MACHINE menu.
-    let opensMachineMenu: Bool
-}
-
-private struct SaseDirectivePayloadInputContext: Equatable {
-    let expandedDraft: String
-    let payloadStartUTF8: Int
-}
-
-private struct SaseDirectiveContinuationIntent: Equatable {
-    let expectedDraft: String
-    let expectedCaretUTF8: Int
-    let character: String
-}
-
-enum SaseDirectiveExpansionKeyAction: Equatable {
-    case passThrough
-    case consume
-    case insertLiteral(String)
-    case removeTypedContinuation(NSRange)
-    case removeAutomaticSuffix(NSRange)
-}
-
 private struct DrawerTitleExpansionSession: Equatable {
     let titleStartUTF8: Int
     var draft: String
@@ -1686,7 +1657,7 @@ final class CapturePanelModel: ObservableObject {
             retireAliasTipDisplayEligibility()
             cancelAliasTipLane()
             invalidateRecordInteraction(clearPresentation: true)
-            cancelSaseDirectiveExpansionOvertype()
+            cancelSaseDirectiveExpansion()
             pendingSaseDirectiveExpansionIntent = nil
             pendingSaseRecipeSpacingIntent = nil
             invalidateRewrite()
@@ -1986,9 +1957,12 @@ final class CapturePanelModel: ObservableObject {
     private var taskTagColonOvertypeArm: TaskTagColonOvertypeArm?
     private var pendingSaseDirectiveExpansionIntent: SaseDirectiveExpansionIntent?
     private var pendingSaseRecipeSpacingIntent: SaseRecipeSpacingIntent?
-    private var saseDirectiveExpansionOvertypeArm: SaseDirectiveExpansionOvertypeArm?
-    private var pendingSaseDirectiveContinuationIntent: SaseDirectiveContinuationIntent?
-    private var saseDirectivePayloadInputContext: SaseDirectivePayloadInputContext?
+    private var saseDirectiveExpansion: SaseDirectiveExpansion?
+    /// Replaces the one above when the editor shows the key or edit that
+    /// `saseDirectiveExpansionKeyAction` just handed out.
+    private var nextSaseDirectiveExpansion: SaseDirectiveExpansion?
+    /// Recipe text typed before Bob's parse of it. Bob's ranges replace it.
+    private var sasePayloadInputScope: SasePayloadInputScope?
     private var drawerTitleExpansionSession: DrawerTitleExpansionSession?
     private var pendingDrawerTitleTypingIntent: DrawerTitleTypingIntent?
     /// A `\` sent to the rewrite lane whose reply has not landed: the
@@ -3536,33 +3510,12 @@ final class CapturePanelModel: ObservableObject {
     }
 
     func isSasePayloadInputContext(text: String, caretUTF8: Int?) -> Bool {
-        guard let caretUTF8,
-              let caretUTF16 = utf16Range(
-                  in: text, start: caretUTF8, end: caretUTF8
-              )?.location
-        else {
-            return false
-        }
-        // The machine slot shares its offset with an empty recipe, but the
-        // keys typed there pick a machine.
-        if let parse = latestParse, parse.input == text,
-            SaseMachineSlot.contains(caretUTF8: caretUTF8, in: parse)
-        {
-            return false
-        }
-        if let parse = latestParse, parse.input == text,
-           SasePayload.at(caretUTF16: caretUTF16, in: parse) != nil
-        {
+        guard let caretUTF8 else { return false }
+        if sasePayloadInputScope?.contains(caretUTF8: caretUTF8, in: text) == true {
             return true
         }
-        guard let context = saseDirectivePayloadInputContext,
-              text.hasPrefix(context.expandedDraft),
-              caretUTF8 >= context.payloadStartUTF8
-        else {
-            saseDirectivePayloadInputContext = nil
-            return false
-        }
-        return true
+        guard let parse = latestParse else { return false }
+        return SasePayload.ownsCaret(caretUTF8: caretUTF8, in: text, lastParse: parse)
     }
 
     /// A Bob-scoped `@<digit>` menu with zero rows stays open as an empty
@@ -5582,163 +5535,92 @@ final class CapturePanelModel: ObservableObject {
         return intent
     }
 
-    /// Keeps Bob's just-inserted suffix intact while a rapid full `%sase:`
-    /// or `%sase!` spelling catches up. `s` and `se` are allowed to become
-    /// ordinary payload first; only the complete continuation can reconcile.
+    /// Routes one physical key against Bob's untouched `%sa` expansion. `typed`
+    /// is nil for a key that cannot continue it, which ends the expansion.
     func saseDirectiveExpansionKeyAction(
         typed: String?,
         text: String,
-        caretUTF8: Int?,
-        canAbsorb: Bool
-    ) -> SaseDirectiveExpansionKeyAction {
-        guard let arm = saseDirectiveExpansionOvertypeArm else {
+        caretUTF8: Int?
+    ) -> SaseDirectiveExpansion.KeyAction {
+        // The editor can be a key ahead of the text callback.
+        reconcileSaseDirectiveExpansion(draft: text, caretUTF8: caretUTF8)
+        guard let expansion = saseDirectiveExpansion else {
             return .passThrough
         }
-        guard canAbsorb, text == arm.draft, caretUTF8 == arm.caretUTF8 else {
-            saseDirectiveExpansionOvertypeArm = nil
-            pendingSaseDirectiveContinuationIntent = nil
+        cancelSaseDirectiveExpansion()
+        guard let typed, expansion.matches(draft: text, caretUTF8: caretUTF8) else {
             return .passThrough
         }
-        guard let typed else {
-            saseDirectiveExpansionOvertypeArm = nil
-            pendingSaseDirectiveContinuationIntent = nil
-            return .passThrough
+        let action = expansion.action(typed: typed)
+        switch action {
+        case .extendSpelling(let next):
+            saseDirectiveExpansion = expansion
+            nextSaseDirectiveExpansion = next
+        case .reconcile(_, let next?):
+            saseDirectiveExpansion = expansion
+            nextSaseDirectiveExpansion = next
+        case .consume:
+            sasePayloadInputScope = SasePayloadInputScope(
+                draft: text, start: expansion.caretUTF8, end: expansion.caretUTF8)
+        case .moveCaret(let caret):
+            dismissCompletion()
+            sasePayloadInputScope = SasePayloadInputScope(draft: text, start: caret, end: caret)
+        case .insertPayload(let scope):
+            sasePayloadInputScope = scope
+        case .passThrough, .reconcile:
+            break
         }
-
-        switch arm.continuation {
-        case "":
-            if typed == " ", !arm.opensMachineMenu {
-                saseDirectiveExpansionOvertypeArm = nil
-                pendingSaseDirectiveContinuationIntent = nil
-                return .consume
-            }
-            if typed == "s" {
-                pendingSaseDirectiveContinuationIntent = SaseDirectiveContinuationIntent(
-                    expectedDraft: text + typed,
-                    expectedCaretUTF8: arm.caretUTF8 + 1,
-                    character: typed
-                )
-                return .passThrough
-            }
-            return insertLiteralSasePayloadText(typed, arm: arm)
-                ?? clearSaseDirectiveExpansionArm()
-
-        case "s":
-            if typed == "e" {
-                pendingSaseDirectiveContinuationIntent = SaseDirectiveContinuationIntent(
-                    expectedDraft: text + typed,
-                    expectedCaretUTF8: arm.caretUTF8 + 1,
-                    character: typed
-                )
-                return .passThrough
-            }
-            return insertLiteralSasePayloadText(typed, arm: arm)
-                ?? clearSaseDirectiveExpansionArm()
-
-        case "se":
-            if typed != ":" && typed != "!" {
-                return insertLiteralSasePayloadText(typed, arm: arm)
-                    ?? clearSaseDirectiveExpansionArm()
-            }
-            guard arm.caretUTF8 >= arm.suffixRange.end,
-                  let continuationRange = utf16Range(
-                      in: text,
-                      start: arm.suffixRange.end,
-                      end: arm.caretUTF8
-                  ),
-                  String((text as NSString).substring(with: continuationRange)) == "se"
-            else { return clearSaseDirectiveExpansionArm() }
-            pendingSaseDirectiveContinuationIntent = nil
-            saseDirectiveExpansionOvertypeArm = nil
-            if typed == ":" {
-                return .removeTypedContinuation(continuationRange)
-            }
-            guard let suffixRange = utf16Range(in: text, byteRange: arm.suffixRange),
-                Self.saseDirectiveSuffixes.contains(
-                    (text as NSString).substring(with: suffixRange))
-            else {
-                return .passThrough
-            }
-            return .removeAutomaticSuffix(suffixRange)
-
-        default:
-            return clearSaseDirectiveExpansionArm()
-        }
+        return action
     }
 
-    private func insertLiteralSasePayloadText(
-        _ typed: String,
-        arm: SaseDirectiveExpansionOvertypeArm
-    ) -> SaseDirectiveExpansionKeyAction? {
-        guard !arm.opensMachineMenu,
-              typed.count == 1,
-              typed.unicodeScalars.allSatisfy({ scalar in
-                  !CharacterSet.controlCharacters.contains(scalar)
-                      && !(0xF700...0xF8FF).contains(scalar.value)
-              })
+    /// The controller inserted recipe text itself; the SwiftUI binding may not
+    /// have mirrored it yet.
+    func adoptInsertedSasePayload(_ text: String, caretUTF8: Int?) {
+        adoptEditorPlainTextIfChanged(text)
+        editorTextDidChange(cursorUTF8Offset: caretUTF8)
+    }
+
+    func consumeSaseDirectiveExpansionBackspace(
+        caretLocation: Int, text: String
+    ) -> SaseDirectiveExpansion.Edit? {
+        let expansion = saseDirectiveExpansion
+        cancelSaseDirectiveExpansion()
+        guard let expansion,
+            expansion.matches(
+                draft: text, caretUTF8: utf8Offset(in: text, utf16Offset: caretLocation))
         else {
             return nil
         }
-        saseDirectiveExpansionOvertypeArm = nil
-        pendingSaseDirectiveContinuationIntent = nil
-        saseDirectivePayloadInputContext = SaseDirectivePayloadInputContext(
-            expandedDraft: arm.draft,
-            payloadStartUTF8: arm.suffixRange.end
-        )
-        return .insertLiteral(typed)
+        return expansion.backspaceEdit
     }
 
-    private func clearSaseDirectiveExpansionArm() -> SaseDirectiveExpansionKeyAction {
-        saseDirectiveExpansionOvertypeArm = nil
-        pendingSaseDirectiveContinuationIntent = nil
-        return .passThrough
-    }
-
-    func consumeSaseDirectiveExpansionBackspace(caretLocation: Int, text: String) -> NSRange? {
-        let arm = saseDirectiveExpansionOvertypeArm
-        saseDirectiveExpansionOvertypeArm = nil
-        pendingSaseDirectiveContinuationIntent = nil
-        guard let arm, arm.continuation.isEmpty, arm.draft == text,
-              let caretUTF8 = utf8Offset(in: text, utf16Offset: caretLocation),
-              caretUTF8 == arm.caretUTF8, arm.suffixRange.end == caretUTF8,
-              let range = utf16Range(in: text, byteRange: arm.suffixRange),
-              Self.saseDirectiveSuffixes.contains((text as NSString).substring(with: range))
-        else {
-            return nil
+    private func reconcileSaseDirectiveExpansion(draft: String, caretUTF8: Int?) {
+        if let next = nextSaseDirectiveExpansion, next.matches(draft: draft, caretUTF8: caretUTF8) {
+            saseDirectiveExpansion = next
+        } else if saseDirectiveExpansion?.matches(draft: draft, caretUTF8: caretUTF8) != true {
+            saseDirectiveExpansion = nil
         }
-        return range
+        nextSaseDirectiveExpansion = nil
     }
 
-    private func reconcileSaseDirectiveExpansionOvertype(draft: String, caretUTF8: Int?) {
-        guard var arm = saseDirectiveExpansionOvertypeArm else {
-            pendingSaseDirectiveContinuationIntent = nil
+    /// The selection callback can precede the text callback of the same edit,
+    /// so a caret already where the pending edit puts it is not a caret move.
+    private func disarmSaseDirectiveExpansionIfMoved(caretUTF8: Int?) {
+        guard let expansion = saseDirectiveExpansion else { return }
+        if let next = nextSaseDirectiveExpansion, next.caretUTF8 == caretUTF8,
+            plainDraft == expansion.draft || plainDraft == next.draft
+        {
             return
         }
-        if let intent = pendingSaseDirectiveContinuationIntent {
-            pendingSaseDirectiveContinuationIntent = nil
-            let nextContinuation = arm.continuation + intent.character
-            let expectedCharacter = arm.continuation.isEmpty ? "s" : "e"
-            guard intent.character == expectedCharacter,
-                  intent.expectedDraft == draft,
-                  intent.expectedCaretUTF8 == caretUTF8
-            else {
-                saseDirectiveExpansionOvertypeArm = nil
-                return
-            }
-            arm.draft = draft
-            arm.caretUTF8 = intent.expectedCaretUTF8
-            arm.continuation = nextContinuation
-            saseDirectiveExpansionOvertypeArm = arm
-            return
-        }
-        if draft != arm.draft || caretUTF8 != arm.caretUTF8 {
-            saseDirectiveExpansionOvertypeArm = nil
+        if !expansion.matches(draft: plainDraft, caretUTF8: caretUTF8) {
+            cancelSaseDirectiveExpansion()
         }
     }
 
-    func cancelSaseDirectiveExpansionOvertype() {
-        saseDirectiveExpansionOvertypeArm = nil
-        pendingSaseDirectiveContinuationIntent = nil
+    func cancelSaseDirectiveExpansion() {
+        saseDirectiveExpansion = nil
+        nextSaseDirectiveExpansion = nil
+        sasePayloadInputScope = nil
     }
 
     /// Absorbs the `]` and then space that may already be in the user's
@@ -7151,7 +7033,7 @@ final class CapturePanelModel: ObservableObject {
         if taskTagColonOvertypeArm?.draft != draft {
             taskTagColonOvertypeArm = nil
         }
-        reconcileSaseDirectiveExpansionOvertype(
+        reconcileSaseDirectiveExpansion(
             draft: draft,
             caretUTF8: cursorUTF8Offset ?? collapsedSelectionUTF8Offset()
         )
@@ -7327,6 +7209,9 @@ final class CapturePanelModel: ObservableObject {
             )
             analysisCursor = intent.expectedCaretUTF8
         } else if let intent = saseDirectiveIntent {
+            // The `%s` menu does not answer `%sa`. Close it now, so a Return
+            // queued behind Bob's reply cannot accept a Schedule row.
+            dismissCompletion()
             completionGate = startCaptureRewrite(
                 draft: draft,
                 cursorUTF8Offset: intent.expectedCaretUTF8,
@@ -7421,7 +7306,7 @@ final class CapturePanelModel: ObservableObject {
         // `se` typed right behind Bob's `%sase:` finishes the word, so it
         // may not also name a machine.
         if typedLive,
-           saseDirectiveExpansionOvertypeArm?.opensMachineMenu != true,
+           saseDirectiveExpansion?.opensMachineMenu != true,
            analysisGeneration != generationBefore,
            let analysisCursor,
            let processClient
@@ -7528,17 +7413,7 @@ final class CapturePanelModel: ObservableObject {
         {
             taskTagColonOvertypeArm = nil
         }
-        if let arm = saseDirectiveExpansionOvertypeArm {
-            let pendingPhysicalContinuation = pendingSaseDirectiveContinuationIntent.map {
-                $0.expectedCaretUTF8 == insertionOffset && arm.draft == plainDraft
-            } ?? false
-            if !pendingPhysicalContinuation,
-               (arm.draft != plainDraft || insertionOffset != arm.caretUTF8)
-            {
-                saseDirectiveExpansionOvertypeArm = nil
-                pendingSaseDirectiveContinuationIntent = nil
-            }
-        }
+        disarmSaseDirectiveExpansionIfMoved(caretUTF8: insertionOffset)
         disarmTypeLeadPeelIfStale(draft: plainDraft, caretUTF8: insertionOffset)
         disarmTypeExpansionIfStale(draft: plainDraft, caretUTF8: insertionOffset)
         if let intent = pendingRewriteSubmitIntent,
@@ -11168,7 +11043,7 @@ final class CapturePanelModel: ObservableObject {
     func prepareForRetainedClose() {
         copyTextSequence.cancel()
         panelVisible = false
-        cancelSaseDirectiveExpansionOvertype()
+        cancelSaseDirectiveExpansion()
         pendingSaseDirectiveExpansionIntent = nil
         pendingSaseRecipeSpacingIntent = nil
         invalidateRecordInteraction(clearPresentation: true)
@@ -27587,15 +27462,16 @@ final class CapturePanelModel: ObservableObject {
             return
         }
 
-        if response.rule == "expand_sase_directive",
-           !Self.isValidSaseDirectiveExpansion(
-               response,
-               draft: draft,
-               cursorUTF8Offset: cursorUTF8Offset,
-               triggeredCharacter: triggeredCharacter
-           )
+        // Only the `%sa` lane sends `a`, so any other edit is not its answer.
+        if response.changed,
+            triggeredCharacter == "a" || response.rule == SaseDirectiveExpansion.rule
         {
-            return
+            guard triggeredCharacter == "a",
+                SaseDirectiveExpansion(
+                    response: response, draft: draft, caretUTF8: cursorUTF8Offset) != nil
+            else {
+                return
+            }
         }
         if response.rule == "space_sase_recipe",
             !Self.isValidSaseRecipeSpacing(
@@ -27647,7 +27523,7 @@ final class CapturePanelModel: ObservableObject {
                 || response.rule == "expand_sigil_alias"
                 || response.rule == "toggle_relation_direction"
                 || response.rule == "insert_task_tag_colon"
-                || response.rule == "expand_sase_directive"
+                || response.rule == SaseDirectiveExpansion.rule
                 || response.rule == "space_sase_recipe"
             {
                 applyNativeSingleEditRewrite(
@@ -27682,44 +27558,6 @@ final class CapturePanelModel: ObservableObject {
             announceStatus(notice)
         }
     }
-
-    private static func isValidSaseDirectiveExpansion(
-        _ response: CaptureRewriteResponse,
-        draft: String,
-        cursorUTF8Offset: Int,
-        triggeredCharacter: String
-    ) -> Bool {
-        guard triggeredCharacter == "a",
-              cursorUTF8Offset >= 3,
-              let prefixRange = stringRange(
-                  in: draft,
-                  start: cursorUTF8Offset - 3,
-                  end: cursorUTF8Offset
-              ),
-              String(draft[prefixRange]) == "%sa",
-              response.changed,
-              response.rule == "expand_sase_directive",
-              response.edits.count == 1,
-              let edit = response.edits.first,
-              edit.range.start == cursorUTF8Offset,
-              edit.range.end == cursorUTF8Offset,
-              saseDirectiveSuffixes.contains(edit.replacement),
-              response.cursor == cursorUTF8Offset + edit.replacement.utf8.count,
-              let covering = response.coveringEdit(in: draft),
-              covering.range.start == edit.range.start,
-              covering.range.end == edit.range.end,
-              covering.replacement == edit.replacement
-        else {
-            return false
-        }
-        var expected = draft
-        expected.insert(contentsOf: edit.replacement, at: prefixRange.upperBound)
-        return expected == response.text
-    }
-
-    /// Bob finishes `%sa` as `%sase: `, or as `%sase:` with the caret in the
-    /// machine slot once two machines are configured (grammar 54).
-    private static let saseDirectiveSuffixes: Set<String> = ["se: ", "se:"]
 
     /// The one Space Bob puts between `%sase:` and the recipe sigil just
     /// typed, keeping the default machine.
@@ -27766,13 +27604,18 @@ final class CapturePanelModel: ObservableObject {
         else {
             return
         }
+        // `%sa` expands only under the caret that typed it.
+        let expectedSelection = response.rule == SaseDirectiveExpansion.rule
+            ? NSRange(location: NSMaxRange(replacementRange), length: 0) : nil
         applyNativeRewrite(
             CaptureNativeRewriteEdit(
                 replacementRange: replacementRange,
                 replacementText: edit.replacement,
                 resultingSelection: NSRange(location: cursorUTF16, length: 0),
                 expectedDraft: draft,
-                resultingDraft: response.text
+                resultingDraft: response.text,
+                expectedSelection: expectedSelection,
+                restoresCaretOnUndo: expectedSelection != nil
             ),
             response: response,
             cursorUTF8Offset: cursor,
@@ -27864,28 +27707,16 @@ final class CapturePanelModel: ObservableObject {
         } else {
             taskTagColonOvertypeArm = nil
         }
-        if response.rule == "expand_sase_directive",
-           response.edits.count == 1,
-           let edit = response.edits.first,
-           Self.saseDirectiveSuffixes.contains(edit.replacement),
-           let end = response.cursor,
-           edit.range.end == edit.range.start,
-           edit.range.start + edit.replacement.utf8.count == end,
-           let inserted = stringRange(in: response.text, start: edit.range.start, end: end),
-           String(response.text[inserted]) == edit.replacement
-        {
-            saseDirectiveExpansionOvertypeArm = SaseDirectiveExpansionOvertypeArm(
-                draft: response.text,
-                suffixRange: CaptureRange(start: edit.range.start, end: end),
-                caretUTF8: end,
-                continuation: "",
-                opensMachineMenu: edit.replacement == "se:"
-            )
-        } else {
-            saseDirectiveExpansionOvertypeArm = nil
-        }
-        pendingSaseDirectiveContinuationIntent = nil
-        if let summary = response.summary, !summary.isEmpty {
+        saseDirectiveExpansion = triggeredCharacter == "a"
+            ? SaseDirectiveExpansion(
+                response: response,
+                draft: nativeEdit.expectedDraft,
+                caretUTF8: triggerPositionUTF8 + triggeredCharacter.utf8.count
+            ) : nil
+        nextSaseDirectiveExpansion = nil
+        sasePayloadInputScope = nil
+        // The empty-recipe hint or the MACHINE menu speaks for the shortcut.
+        if saseDirectiveExpansion == nil, let summary = response.summary, !summary.isEmpty {
             announceStatus(summary)
         }
         hashAliasLiteralArm = nil
@@ -28041,7 +27872,7 @@ final class CapturePanelModel: ObservableObject {
                 )
             }
         }
-        let opensMachineMenu = saseDirectiveExpansionOvertypeArm?.opensMachineMenu == true
+        let opensMachineMenu = saseDirectiveExpansion?.opensMachineMenu == true
         let aliasWrittenRange = response.rule == "expand_sigil_alias"
             ? captureWrittenByteRange(from: response.input, to: response.text)
             : nil
@@ -30254,6 +30085,7 @@ final class CapturePanelModel: ObservableObject {
         lastAnalysisNeedsNoteGoto = need == .noteGoto
         parseDiagnostics = parse.diagnostics
         latestParse = parse
+        if parse.input == plainDraft { sasePayloadInputScope = nil }
         learnSaseMachineHues(from: parse)
         parsedTemplate = parse.template
         lastAppliedParseDraft = draft
@@ -30794,23 +30626,14 @@ final class CapturePanelModel: ObservableObject {
 
     /// SASE payload carets belong to SASE LSP, not Bob complete or rewrite.
     private func sasePayloadOwnsCaret(draft: String, cursorUTF8: Int) -> Bool {
-        if let parse = latestParse, parse.input.utf8.elementsEqual(draft.utf8),
-           let caretUTF16 = utf16Range(in: draft, start: cursorUTF8, end: cursorUTF8)?.location,
-           SasePayload.at(caretUTF16: caretUTF16, in: parse) != nil
+        if saseDirectiveExpansion?.matches(draft: draft, caretUTF8: cursorUTF8) == true
+            || isSasePayloadInputContext(text: draft, caretUTF8: cursorUTF8)
         {
             return true
         }
-        if saseDirectiveExpansionOvertypeArm != nil {
-            return true
-        }
-        let bytes = Array(draft.utf8)
-        guard cursorUTF8 >= 0, cursorUTF8 <= bytes.count else {
-            return false
-        }
-        let prefix = String(decoding: bytes[..<cursorUTF8], as: UTF8.self)
-        let line = prefix.split(separator: "\n", omittingEmptySubsequences: false).last
-            .map(String.init) ?? prefix
-        return line.contains("%sase:")
+        // The colon that finishes a hand-typed marker has nothing to rewrite,
+        // and asking would only delay the MACHINE menu.
+        return draft.utf8.prefix(cursorUTF8).suffix(6).elementsEqual("%sase:".utf8)
     }
 
     private func shouldRequestCompletion(

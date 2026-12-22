@@ -47,62 +47,6 @@ final class SaseDirectiveExpansionTests: XCTestCase {
         XCTAssertEqual(undoEditor.string, "Fix @work:demo %o:agent %sa")
     }
 
-    func testRapidFullSpellingKeepsSearchPayloadAndReconcilesColonAndClear() async throws {
-        let (model, editor) = makeEditor("Fix @work:demo %o:agent %s")
-        defer { model.closeRetainingDraft() }
-        try await typeShortcut("a", into: model, editor: editor)
-        try typeContinuation("s", into: model, editor: editor)
-        try typeContinuation("e", into: model, editor: editor)
-
-        let colon = model.saseDirectiveExpansionKeyAction(
-            typed: ":", text: editor.string,
-            caretUTF8: editor.string.utf8.count, canAbsorb: true
-        )
-        guard case .removeTypedContinuation(let duplicate) = colon else {
-            return XCTFail("Expected the duplicate `se:` tail to reconcile")
-        }
-        editor.insertText("", replacementRange: duplicate)
-        model.plainDraft = editor.string
-        model.editorTextDidChange(cursorUTF8Offset: editor.string.utf8.count)
-        XCTAssertEqual(editor.string, "Fix @work:demo %o:agent %sase: ")
-
-        let (searchModel, searchEditor) = makeEditor("Fix @work:demo %o:agent %s")
-        defer { searchModel.closeRetainingDraft() }
-        try await typeShortcut("a", into: searchModel, editor: searchEditor)
-        for character in "search" {
-            let text = searchEditor.string
-            let action = searchModel.saseDirectiveExpansionKeyAction(
-                typed: String(character), text: text,
-                caretUTF8: text.utf8.count, canAbsorb: true
-            )
-            if case .insertLiteral(let literal) = action {
-                XCTAssertEqual(literal, String(character))
-            } else {
-                XCTAssertEqual(action, .passThrough)
-            }
-            searchEditor.insertText(String(character), replacementRange: searchEditor.selectedRange())
-            searchModel.plainDraft = searchEditor.string
-            searchModel.editorTextDidChange(cursorUTF8Offset: searchEditor.string.utf8.count)
-        }
-        XCTAssertEqual(searchEditor.string, "Fix @work:demo %o:agent %sase: search")
-
-        let (clearModel, clearEditor) = makeEditor("Fix @work:demo %o:agent %s")
-        defer { clearModel.closeRetainingDraft() }
-        try await typeShortcut("a", into: clearModel, editor: clearEditor)
-        try typeContinuation("s", into: clearModel, editor: clearEditor)
-        try typeContinuation("e", into: clearModel, editor: clearEditor)
-        let clear = clearModel.saseDirectiveExpansionKeyAction(
-            typed: "!", text: clearEditor.string,
-            caretUTF8: clearEditor.string.utf8.count, canAbsorb: true
-        )
-        guard case .removeAutomaticSuffix(let suffix) = clear else {
-            return XCTFail("Expected the automatic suffix to leave the user's `%sase!`")
-        }
-        clearEditor.insertText("", replacementRange: suffix)
-        clearEditor.insertText("!", replacementRange: clearEditor.selectedRange())
-        XCTAssertEqual(clearEditor.string, "Fix @work:demo %o:agent %sase!")
-    }
-
     func testDirectiveMenuUsesBobFieldsAfterTaskTag() async throws {
         let (model, _) = makeEditor("@work+preview %o:agent %")
         defer { model.closeRetainingDraft() }
@@ -289,23 +233,6 @@ final class SaseDirectiveExpansionTests: XCTestCase {
         model.plainDraft = editor.string
         model.editorTextDidChange(cursorUTF8Offset: editor.string.utf8.count)
         try await waitFor { editor.string == "Fix @work:demo %o:agent %sase: " }
-    }
-
-    private func typeContinuation(
-        _ typed: String,
-        into model: CapturePanelModel,
-        editor: NSTextView
-    ) throws {
-        let text = editor.string
-        XCTAssertEqual(
-            model.saseDirectiveExpansionKeyAction(
-                typed: typed, text: text, caretUTF8: text.utf8.count, canAbsorb: true
-            ),
-            .passThrough
-        )
-        editor.insertText(typed, replacementRange: editor.selectedRange())
-        model.plainDraft = editor.string
-        model.editorTextDidChange(cursorUTF8Offset: editor.string.utf8.count)
     }
 
     private func waitFor(

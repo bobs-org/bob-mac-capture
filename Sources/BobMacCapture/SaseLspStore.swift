@@ -250,6 +250,9 @@ final class SaseLspStore: ObservableObject {
             // Reconcile against the newest parse even if that changed meanwhile.
             if let old = recipes[document.item]?.document, old.version < document.version {
                 recipes[document.item]?.invalidateDocument()
+                // The session drops a reply for the old version, so an open
+                // menu asks again once the new one is in place.
+                if sessionOpen, lastItemIndex == document.item { waitingForDocument = true }
                 onPaint?()
             }
             scheduleSync()

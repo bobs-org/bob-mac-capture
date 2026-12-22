@@ -1,0 +1,1 @@
+{"ok":true,"schema_version":1,"input":"Fix @work:demo %o:agent %sase:# \n- detail","text":"Fix @work:demo %o:agent %sase: # \n- detail","changed":true,"cursor":32,"rule":"space_sase_recipe","edits":[{"range":{"start":30,"end":30},"replacement":" "}],"summary":"Kept the default machine"}

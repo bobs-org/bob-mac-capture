@@ -123,6 +123,40 @@ sase_machine_fixture() {
   cat "$file"
 }
 
+# Grammar-54 `%sa` replies above a note, recorded by
+# Scripts/generate-sase-block-fixtures.sh. FAKE_BOB_SASE_SHORTCUT names the
+# config, `one` or `two` for two machines. Rewrites and menus also match the
+# cursor, because the caret is not at the end of these drafts.
+sase_shortcut_fixture() {
+  [[ -n "${FAKE_BOB_SASE_SHORTCUT:-}" ]] || return 1
+  local stem head="Fix @work:demo %o:agent " note=$'\n- detail'
+  case "$1 ${3:-} $2" in
+    "rewrite 27 ${head}%sa${note}") stem=note ;;
+    "rewrite 27 ${head}%sa ${note}") stem=space ;;
+    "rewrite 27 ${head}%sa"$'\r\n- detail') stem=crlf ;;
+    "rewrite 25 "$'Fix é🧪 @work:demo %sa\n- détail') stem=unicode ;;
+    "rewrite 27 ${head}%sa  ${note}") stem=decline-two-spaces ;;
+    "rewrite 27 ${head}%sase${note}") stem=decline-mid-token ;;
+    "rewrite 9 Fix @ %sa") stem=decline-open-route ;;
+    "rewrite 10 @work+ %sa") stem=decline-open-task ;;
+    "rewrite 31 ${head}%sase:# ${note}") stem=slot-space-hash ;;
+    "parse  ${head}%s${note}" | "complete 26 ${head}%s${note}") stem=schedule ;;
+    "parse  ${head}%sase: ${note}")
+      stem=empty
+      [[ "$FAKE_BOB_SASE_SHORTCUT" == "two" ]] && stem=slot-space
+      ;;
+    "parse  ${head}%sase: s${note}") stem=s ;;
+    "parse  ${head}%sase: search${note}") stem=search ;;
+    "parse  ${head}%sase: #plan${note}") stem=plan ;;
+    "parse  ${head}%sase!${note}") stem=clear ;;
+    "parse  ${head}%sase:${note}" | "complete 30 ${head}%sase:${note}") stem=slot ;;
+    "complete 30 ${head}%sase: ${note}") stem=slot-space ;;
+    *) return 1 ;;
+  esac
+  local file="${fixtures_dir}/sase-shortcut/${FAKE_BOB_SASE_SHORTCUT}-$1-${stem}.json"
+  [[ -f "$file" ]] && cat "$file"
+}
+
 # `%o:<tag>` (grammar 53) drafts recorded from a real Bob by
 # Scripts/generate-task-tag-fixtures.sh, keyed by the fixture stem.
 task_tag_fixture_stem() {
@@ -672,7 +706,8 @@ PY
     ;;
   capture-parse)
     draft="${*: -1}"
-    if sase_machine_fixture parse "$draft" || sase_block_fixture parse "$draft"; then
+    if sase_shortcut_fixture parse "$draft" || sase_machine_fixture parse "$draft" \
+      || sase_block_fixture parse "$draft"; then
       exit 0
     fi
     if [[ -n "${FAKE_BOB_TASK_TAGS:-}" ]]; then
@@ -2620,7 +2655,22 @@ PY_GATE
 JSON
       exit 0
     fi
-    if sase_machine_fixture rewrite "${draft}" || sase_block_fixture rewrite "${draft}"; then
+    if [[ -n "${FAKE_BOB_SASE_WRONG_RULE:-}" && "${draft}" == *"%sa"* ]]; then
+      # A changed reply from another rule must never land on the `%sa` lane.
+      python3 - "${draft}" "${cursor}" <<'PY_RULE'
+import json, sys
+draft, cursor = sys.argv[1], int(sys.argv[2])
+raw = draft.encode()
+print(json.dumps({
+    "ok": True, "schema_version": 1, "input": draft, "changed": True,
+    "text": (raw[:cursor] + b"se: " + raw[cursor:]).decode(), "cursor": cursor + 4,
+    "rule": "expand_sigil_alias", "summary": "Wrong rule",
+    "edits": [{"range": {"start": cursor, "end": cursor}, "replacement": "se: "}]}))
+PY_RULE
+      exit 0
+    fi
+    if sase_shortcut_fixture rewrite "${draft}" "${cursor}" \
+      || sase_machine_fixture rewrite "${draft}" || sase_block_fixture rewrite "${draft}"; then
       exit 0
     fi
     # Real bob capture-rewrite of the `%o;` typo (grammar 50).
@@ -3347,7 +3397,8 @@ JSON
     if [[ -n "${FAKE_BOB_CAPTURE_COMPLETE_DELAY_SECONDS:-}" ]]; then
       sleep "${FAKE_BOB_CAPTURE_COMPLETE_DELAY_SECONDS}"
     fi
-    if sase_machine_fixture complete "${draft}" || sase_block_fixture complete "${draft}"; then
+    if sase_shortcut_fixture complete "${draft}" "${cursor}" \
+      || sase_machine_fixture complete "${draft}" || sase_block_fixture complete "${draft}"; then
       exit 0
     fi
     if [[ "${open_first}" == "true" && "${FAKE_BOB_OPEN_FIRST_UNSUPPORTED:-}" == "1" ]]; then

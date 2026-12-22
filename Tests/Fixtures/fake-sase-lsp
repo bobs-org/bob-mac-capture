@@ -18,6 +18,7 @@ parser.add_argument("--crash-on-change", action="store_true")
 parser.add_argument("--hold-first", action="store_true")
 parser.add_argument("--hold-completion", action="store_true")
 parser.add_argument("--project-snippet", action="store_true")
+parser.add_argument("--reject-on-completion", action="store_true")
 parser.add_argument("command", nargs=argparse.REMAINDER)
 options = parser.parse_args()
 
@@ -67,6 +68,7 @@ with open(options.trace, encoding="utf-8") as trace:
 
 span = {"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 2}}
 documents = {}
+rejected_late = None
 for message in messages():
     method = message.get("method")
     params = message.get("params") or {}
@@ -102,7 +104,12 @@ for message in messages():
         assert uri not in documents and doc["languageId"] == "sase"
         documents[uri] = doc
         label = urllib.parse.parse_qs(urllib.parse.urlparse(uri).query).get("project")
-        diagnostics(doc, "invalid_virtual_project" if label == ["work"] else "demo")
+        if label != ["work"]:
+            diagnostics(doc, "demo")
+        elif options.reject_on_completion:
+            rejected_late = doc
+        else:
+            diagnostics(doc, "invalid_virtual_project")
     elif method == "textDocument/didChange":
         if options.crash_on_change and starts == 1:
             sys.exit(1)
@@ -127,6 +134,8 @@ for message in messages():
     elif method == "textDocument/completion":
         assert doc["uri"] in documents
         completion_requests += 1
+        if rejected_late and rejected_late["uri"] == doc["uri"]:
+            diagnostics(rejected_late, "invalid_virtual_project")
         if options.hold_completion and completion_requests == 1:
             deadline = time.monotonic() + 4
             while not os.path.exists(options.trace + ".release") and time.monotonic() < deadline:

@@ -440,6 +440,21 @@ final class SaseLspStoreTests: XCTestCase {
         }
     }
 
+    func testMenuFillsWhenTheProjectLabelIsRejectedAfterTheRequest() async throws {
+        try await withPanel(["--reject-on-completion"]) { model, store in
+            let parse = try self.fixtureParse("parse-crlf.json")
+            let span = try XCTUnwrap(parse.spans.first { $0.kind == "sase_block_payload" })
+            self.load(parse, on: model, cursorUTF8: span.start)
+            try await self.waitFor("document") { store.recipes[1]?.document != nil }
+            let caret = try XCTUnwrap(
+                utf16Range(in: parse.input, start: span.start, end: span.start)?.location)
+            store.considerCompletion(caretUTF16: caret, explicit: true)
+            try await self.waitForMenu(model, rows: 3)
+            XCTAssertNil(store.recipes[1]?.document?.project)
+            XCTAssertEqual(self.count("textDocument/completion"), 2)
+        }
+    }
+
     func testEscapeDismissesTheSaseMenu() async throws {
         try await withPanel { model, _ in
             self.load(self.tail("#"), on: model)

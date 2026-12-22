@@ -67,6 +67,10 @@ struct CaptureNativeRewriteEdit: Equatable {
     /// between a type-lead marker and its lead; closing after the last edit
     /// of an event leaves an empty group that eats the next undo.
     var closeUndoGroupAfter: Bool = false
+    /// ⌘Z also puts the caret back where it was. AppKit alone keeps the
+    /// caret's distance from the undone text, which is one off when the edit
+    /// left the caret past text it did not insert.
+    var restoresCaretOnUndo: Bool = false
 }
 
 /// One-key Backspace peel for an untouched type lead. Ranges are UTF-16.
@@ -1872,7 +1876,13 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         // its own undo step: Undo restores the literal post-key draft and
         // Redo replays exactly this replacement.
         textView.breakUndoCoalescing()
+        if edit.restoresCaretOnUndo {
+            registerCaret(onUndo: selection, onRedo: nil, in: textView)
+        }
         textView.insertText(edit.replacementText, replacementRange: edit.replacementRange)
+        if edit.restoresCaretOnUndo {
+            registerCaret(onUndo: nil, onRedo: edit.resultingSelection, in: textView)
+        }
         textView.setSelectedRange(edit.resultingSelection)
         textView.scrollRangeToVisible(edit.resultingSelection)
         guard textView.string == edit.resultingDraft else {
@@ -1880,6 +1890,20 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         }
         finishNativeRewrite(textView, closeUndoGroupAfter: edit.closeUndoGroupAfter)
         return true
+    }
+
+    /// Joins the current undo group. Undo runs a group backwards, so an entry
+    /// made before the text edit runs last on ⌘Z, and one made after it runs
+    /// last on redo. Each entry registers its mirror to keep that order.
+    private static func registerCaret(
+        onUndo: NSRange?, onRedo: NSRange?, in textView: NSTextView
+    ) {
+        textView.undoManager?.registerUndo(withTarget: textView) { textView in
+            MainActor.assumeIsolated {
+                registerCaret(onUndo: onRedo, onRedo: onUndo, in: textView)
+                if let onUndo { textView.setSelectedRange(onUndo) }
+            }
+        }
     }
 
     /// Close the current `groupsByEvent` undo group so the native insert just
@@ -2821,7 +2845,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         }
         let selection = textView.selectedRange()
         guard selection.length == 0,
-              let deletionRange = model.consumeSaseDirectiveExpansionBackspace(
+              let edit = model.consumeSaseDirectiveExpansionBackspace(
                   caretLocation: selection.location,
                   text: textView.string
               )
@@ -2829,9 +2853,25 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             return false
         }
 
+        return applySaseDirectiveEdit(edit, in: textView, model: model)
+    }
+
+    /// One native edit, so one ⌘Z, with the caret where the edit says.
+    private static func applySaseDirectiveEdit(
+        _ edit: SaseDirectiveExpansion.Edit,
+        in textView: NSTextView,
+        model: CapturePanelModel
+    ) -> Bool {
+        guard let range = utf16Range(in: textView.string, byteRange: edit.range),
+            let caret = utf16Range(in: edit.draft, start: edit.caretUTF8, end: edit.caretUTF8)
+        else {
+            return false
+        }
         model.dismissCompletion()
         textView.breakUndoCoalescing()
-        textView.insertText("", replacementRange: deletionRange)
+        textView.insertText(edit.replacement, replacementRange: range)
+        textView.setSelectedRange(caret)
+        textView.scrollRangeToVisible(caret)
         textView.breakUndoCoalescing()
         return true
     }
@@ -5308,7 +5348,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         guard let textView = Self.editableTextView(panel?.firstResponder),
               isDraftEditorResponder(textView)
         else {
-            model.cancelSaseDirectiveExpansionOvertype()
+            model.cancelSaseDirectiveExpansion()
             return false
         }
         let selection = textView.selectedRange()
@@ -5323,30 +5363,31 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         switch model.saseDirectiveExpansionKeyAction(
             typed: canAbsorb ? event.characters : nil,
             text: textView.string,
-            caretUTF8: caretUTF8,
-            canAbsorb: canAbsorb
+            caretUTF8: caretUTF8
         ) {
-        case .passThrough:
+        case .passThrough, .extendSpelling:
             return false
         case .consume:
             return true
-        case .insertLiteral(let literal):
-            textView.insertText(literal, replacementRange: selection)
-            model.plainDraft = textView.string
-            model.attributedDraft = AttributedString(textView.string)
-            model.editorTextDidChange(
-                cursorUTF8Offset: utf8Offset(
-                    in: textView.string,
-                    utf16Offset: textView.selectedRange().location
-                )
-            )
+        case .moveCaret(let target):
+            guard let caret = utf16Range(in: textView.string, start: target, end: target) else {
+                return false
+            }
+            let undoManager = textView.undoManager
+            undoManager?.disableUndoRegistration()
+            textView.setSelectedRange(caret)
+            textView.scrollRangeToVisible(caret)
+            undoManager?.enableUndoRegistration()
             return true
-        case .removeTypedContinuation(let range):
-            Self.deleteSaseDirectiveRange(range, in: textView, model: model)
+        case .insertPayload:
+            textView.insertText(event.characters ?? "", replacementRange: selection)
+            model.adoptInsertedSasePayload(
+                textView.string,
+                caretUTF8: utf8Offset(
+                    in: textView.string, utf16Offset: textView.selectedRange().location))
             return true
-        case .removeAutomaticSuffix(let range):
-            Self.deleteSaseDirectiveRange(range, in: textView, model: model)
-            return false
+        case .reconcile(let edit, _):
+            return Self.applySaseDirectiveEdit(edit, in: textView, model: model)
         }
     }
 
@@ -5362,25 +5403,6 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             return false
         }
         return model.isSasePayloadInputContext(text: textView.string, caretUTF8: caretUTF8)
-    }
-
-    private static func deleteSaseDirectiveRange(
-        _ range: NSRange,
-        in textView: NSTextView,
-        model: CapturePanelModel
-    ) {
-        model.dismissCompletion()
-        let selection = textView.selectedRange()
-        textView.breakUndoCoalescing()
-        textView.insertText("", replacementRange: range)
-        let end = range.location + range.length
-        let caret = selection.location >= end
-            ? selection.location - range.length
-            : range.location
-        let collapsed = NSRange(location: max(0, caret), length: 0)
-        textView.setSelectedRange(collapsed)
-        textView.scrollRangeToVisible(collapsed)
-        textView.breakUndoCoalescing()
     }
 
     /// Absorbs the two keys that may already be queued to complete the

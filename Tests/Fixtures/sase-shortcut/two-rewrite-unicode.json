@@ -1,0 +1,1 @@
+{"ok":true,"schema_version":1,"input":"Fix é🧪 @work:demo %sa\n- détail","text":"Fix é🧪 @work:demo %sase:\n- détail","changed":true,"cursor":28,"rule":"expand_sase_directive","edits":[{"range":{"start":25,"end":25},"replacement":"se:"}],"summary":"Expanded SASE recipe marker"}

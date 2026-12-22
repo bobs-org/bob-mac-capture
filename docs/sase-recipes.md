@@ -14,10 +14,18 @@ capture syntax and restrictions.
 On an eligible task line, typing the final lowercase `a` in `%sa` expands it
 to `%sase: ` and leaves the caret after the space. It always starts an empty
 recipe, so you can continue with `#plan` or another recipe token immediately.
-Backspace or **⌘Z** on the untouched expansion restores `%sa`. The shortcut
-does not request dispatch; use `%o:agent` before it when the same line should
-arm a later request. When Bob knows two or more machines, `%sa` stops at
-`%sase:` and opens the [MACHINE menu](#choose-a-machine) instead.
+The shortcut works anywhere in the draft and leaves the lines below alone. If
+one space already follows the caret, Capture reuses it.
+
+You can also keep typing the full word. Typing `se: ` finishes the same marker
+with one space, and `se!` makes it `%sase!`. Any other text stays in the
+recipe, so `%sasearch` becomes `%sase: search`.
+
+Backspace or **⌘Z** on the untouched expansion restores `%sa` and any space
+that was there. The shortcut does not request dispatch; use `%o:agent` before
+it when the same line should arm a later request. When Bob knows two or more
+machines, `%sa` stops at `%sase:` and opens the
+[MACHINE menu](#choose-a-machine) instead.
 
 The CAPTURE AS menu also offers **%sase: · SASE recipe** on eligible task
 lines. Its help says “Save a recipe on this task”; accepting that row inserts
