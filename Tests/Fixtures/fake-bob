@@ -193,6 +193,33 @@ draft_dependency_stem() {
   esac
 }
 
+# acquire_lock <path>: take the symlink lock at <path>, whose target is the owner's PID.
+# A call can outlive the test that started it, after that test deleted its scratch
+# folder, so every wait must end by itself. Exits 75 when the lock's folder no longer
+# exists, or after FAKE_BOB_LOCK_TIMEOUT_SECONDS (whole seconds, default 30).
+acquire_lock() {
+  local lock_path="$1" lock_dir lock_pid
+  local lock_timeout="${FAKE_BOB_LOCK_TIMEOUT_SECONDS:-30}" lock_started="${SECONDS}"
+  lock_dir="$(dirname -- "${lock_path}")"
+  while ! ln -s "$$" "${lock_path}" 2>/dev/null; do
+    if [[ ! -d "${lock_dir}" ]]; then
+      printf 'fake-bob: cannot lock %s: its folder no longer exists\n' "${lock_path}" >&2
+      exit 75
+    fi
+    if ((SECONDS - lock_started >= lock_timeout)); then
+      printf 'fake-bob: cannot lock %s: gave up after %s seconds\n' \
+        "${lock_path}" "${lock_timeout}" >&2
+      exit 75
+    fi
+    lock_pid="$(readlink "${lock_path}" 2>/dev/null || true)"
+    if [[ -n "${lock_pid}" ]] && ! kill -0 "${lock_pid}" 2>/dev/null; then
+      rm -f "${lock_path}"
+      continue
+    fi
+    sleep 0.01
+  done
+}
+
 release_record_lock() {
   if [[ -n "${FAKE_BOB_RECORD_PATH:-}" ]]; then
     local record_lock_path="${FAKE_BOB_RECORD_PATH}.lock"
@@ -213,19 +240,11 @@ handle_record_signal() {
 trap handle_record_signal TERM INT
 
 if [[ -n "${FAKE_BOB_RECORD_PATH:-}" ]]; then
-  record_lock_path="${FAKE_BOB_RECORD_PATH}.lock"
   # Live preview and completion overlap, so concurrent appends can splice one
   # block inside another's multiline argv and break substring assertions.
   # ln creates an atomic, owner-identifiable lock. Install the trap before
   # acquisition so cancellation cannot leak a lock or wedge later appends.
-  while ! ln -s "$$" "${record_lock_path}" 2>/dev/null; do
-    lock_pid="$(readlink "${record_lock_path}" 2>/dev/null || true)"
-    if [[ -n "${lock_pid}" ]] && ! kill -0 "${lock_pid}" 2>/dev/null; then
-      rm -f "${record_lock_path}"
-      continue
-    fi
-    sleep 0.01
-  done
+  acquire_lock "${FAKE_BOB_RECORD_PATH}.lock"
   printf 'argv=%s\nHOME=%s\nPATH=%s\nBOB_DIR=%s\nBOB_PRIORITY_ROLL_SEED=%s\n' \
     "$*" \
     "${HOME:-}" \
@@ -6159,9 +6178,7 @@ MOVE_PY
        && -n "${FAKE_BOB_CAPTURE_DRY_RUN_NEXT_FIXTURE:-}" ]]; then
       sequence_file="${FAKE_BOB_RECORD_PATH}.dry-run-count"
       sequence_lock="${sequence_file}.lock"
-      while ! ln -s "$$" "${sequence_lock}" 2>/dev/null; do
-        sleep 0.01
-      done
+      acquire_lock "${sequence_lock}"
       sequence_count=0
       if [[ -f "${sequence_file}" ]]; then
         read -r sequence_count < "${sequence_file}"

@@ -84,3 +84,4 @@ check-scripts: docs-test
     python3 -B Scripts/test_capture_perf_report.py
     python3 -B Scripts/test_build_version.py
     python3 -B Scripts/test_ci_test_shards.py
+    python3 -B Scripts/test_fake_bob_locks.py
