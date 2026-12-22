@@ -34,6 +34,7 @@ public struct SaseDirectiveExpansion: Equatable, Sendable {
     }
 
     public static let rule = "expand_sase_directive"
+    private static let trigger = "%sa"
 
     /// The editor must show exactly this for the next key to count.
     public let draft: String
@@ -48,13 +49,21 @@ public struct SaseDirectiveExpansion: Equatable, Sendable {
     private let spelled: String
 
     /// Accepts Bob's reply only as one insertion right after `%sa` that
-    /// produces exactly Bob's text: `se: ` or `se:` with the caret after it, or
-    /// `se:` with the caret past one Space that was already there.
+    /// produces exactly Bob's text and leaves one separator at most. At the end
+    /// of the line that is `se: ` or `se:` with the caret after it. Before one
+    /// older Space it is `se:` with the caret on either side of that Space.
+    ///
+    /// Bob decides whether the shortcut applies and whether the MACHINE menu
+    /// follows. The caret and Bob's cursor can hold any integer, so neither
+    /// takes part in arithmetic until it is known to be in range.
     public init?(response: CaptureRewriteResponse, draft: String, caretUTF8: Int) {
-        guard response.changed, response.rule == Self.rule,
+        guard response.ok, response.changed, response.rule == Self.rule,
             response.input.utf8.elementsEqual(draft.utf8),
-            let trigger = stringRange(in: draft, start: caretUTF8 - 3, end: caretUTF8),
-            draft[trigger].utf8.elementsEqual("%sa".utf8),
+            caretUTF8 >= Self.trigger.utf8.count,
+            let trigger = stringRange(
+                in: draft, start: caretUTF8 - Self.trigger.utf8.count, end: caretUTF8),
+            draft[trigger].utf8.elementsEqual(Self.trigger.utf8),
+            let hasOlderSpace = Self.olderSpace(at: caretUTF8, in: draft),
             response.edits.count == 1, let edit = response.edits.first,
             edit.range.start == caretUTF8, edit.range.end == caretUTF8,
             // Rebuilds Bob's text from the edit, byte for byte.
@@ -63,18 +72,19 @@ public struct SaseDirectiveExpansion: Equatable, Sendable {
         else { return nil }
 
         let end = caretUTF8 + edit.replacement.utf8.count
-        switch (edit.replacement, cursor - end) {
-        case ("se: ", 0), ("se:", 0):
-            break
-        case ("se:", 1):
-            guard Self.byte(at: end, in: response.text) == UInt8(ascii: " ") else { return nil }
+        let opensMachineMenu: Bool
+        switch (edit.replacement, hasOlderSpace) {
+        case ("se: ", false) where cursor == end, ("se:", true) where cursor == end + 1:
+            opensMachineMenu = false
+        case ("se:", _) where cursor == end:
+            opensMachineMenu = true
         default:
             return nil
         }
         self.init(
             draft: response.text, caretUTF8: cursor,
             inserted: CaptureRange(start: caretUTF8, end: end), restUTF8: cursor,
-            opensMachineMenu: edit.replacement == "se:" && cursor == end, spelled: "")
+            opensMachineMenu: opensMachineMenu, spelled: "")
     }
 
     public func matches(draft: String, caretUTF8: Int?) -> Bool {
@@ -156,6 +166,16 @@ public struct SaseDirectiveExpansion: Equatable, Sendable {
 
     private static func byte(at offset: Int, in text: String) -> UInt8? {
         text.utf8.dropFirst(offset).first
+    }
+
+    /// Whether one Space separates `offset` from the end of its line, or nil
+    /// when anything else does.
+    private static func olderSpace(at offset: Int, in text: String) -> Bool? {
+        let rest = text.utf8.dropFirst(offset)
+        if rest.first.map(isLineBreak) ?? true { return false }
+        guard rest.first == UInt8(ascii: " "), rest.dropFirst().first.map(isLineBreak) ?? true
+        else { return nil }
+        return true
     }
 
     /// One character that inserts text, not a control or function key.

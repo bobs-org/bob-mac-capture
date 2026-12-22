@@ -2669,6 +2669,30 @@ print(json.dumps({
 PY_RULE
       exit 0
     fi
+    if [[ -n "${FAKE_BOB_SASE_BAD_REPLY:-}" && "${draft}" == *"%sa"* ]]; then
+      # The recorded reply under its own rule with one fact wrong, so it still
+      # decodes and exits 0: `not-ok`, `two-spaces`, or `cursor`.
+      if sase_shortcut_fixture rewrite "${draft}" "${cursor}" \
+        | python3 -c '
+import json, sys
+kind, reply = sys.argv[1], json.load(sys.stdin)
+edit = reply["edits"][0]
+if kind == "not-ok":
+    reply["ok"] = False
+elif kind == "two-spaces":
+    raw, at = reply["input"].encode(), edit["range"]["start"]
+    edit["replacement"] = "se: "
+    reply["text"] = (raw[:at] + b"se: " + raw[at:]).decode()
+elif kind == "cursor":
+    reply["cursor"] = -2**63
+else:
+    sys.exit("unknown FAKE_BOB_SASE_BAD_REPLY: " + kind)
+print(json.dumps(reply))
+' "${FAKE_BOB_SASE_BAD_REPLY}"; then
+        exit 0
+      fi
+      exit 1
+    fi
     if sase_shortcut_fixture rewrite "${draft}" "${cursor}" \
       || sase_machine_fixture rewrite "${draft}" || sase_block_fixture rewrite "${draft}"; then
       exit 0

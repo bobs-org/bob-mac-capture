@@ -185,6 +185,10 @@ final class SaseShortcutHostedTests: XCTestCase {
             ("malformed", "%s|" + note, ["FAKE_BOB_REWRITE_MALFORMED": "1"]),
             ("failed", "%s|" + note, ["FAKE_BOB_REWRITE_FAIL": "1"]),
             ("unchanged", "%s|  " + note, [:]),
+            // Bob's own rule and edit shape, with one fact wrong.
+            ("not ok", "%s| " + note, ["FAKE_BOB_SASE_BAD_REPLY": "not-ok"]),
+            ("two spaces", "%s| " + note, ["FAKE_BOB_SASE_BAD_REPLY": "two-spaces"]),
+            ("cursor", "%s| " + note, ["FAKE_BOB_SASE_BAD_REPLY": "cursor"]),
         ]
         for (label, draft, environment) in cases {
             let hosted = try makeHosted(head + draft, environment: environment)
@@ -197,6 +201,37 @@ final class SaseShortcutHostedTests: XCTestCase {
             // Nothing stays armed for the next keys.
             hosted.type("s")
             XCTAssertEqual(hosted.shown, literal.replacingOccurrences(of: "|", with: "s|"), label)
+        }
+    }
+
+    func testABadReplyReleasesQueuedKeysOnceAndReturnStaysSafe() async throws {
+        for bad in ["not-ok", "two-spaces", "cursor"] {
+            let hosted = try makeHosted(
+                head + "%s| " + note,
+                environment: [
+                    "FAKE_BOB_SASE_BAD_REPLY": bad, "FAKE_BOB_REWRITE_DELAY_SECONDS": "0.15",
+                ])
+            defer { hosted.close() }
+            hosted.type("ase:")
+            XCTAssertNil(hosted.route("\r", keyCode: 36), bad)
+            XCTAssertEqual(hosted.shown, head + "%sa| " + note, "the rest waits: \(bad)")
+
+            // Typed by hand, the spelling keeps the older space and the note.
+            let typed = head + "%sase:| " + note
+            await waitUntil(bad) {
+                hosted.shown == typed && hosted.controller.replayedKeyRouteCountForTesting == 4
+            }
+            await waitUntil(bad) { hosted.model.latestParse?.input == hosted.text }
+            try await settle()
+            XCTAssertEqual(hosted.shown, typed, bad)
+            XCTAssertEqual(hosted.controller.replayedKeyRouteCountForTesting, 4, bad)
+            XCTAssertNil(
+                hosted.model.consumeSaseDirectiveExpansionBackspace(
+                    caretLocation: 30, text: hosted.text), bad)
+            XCTAssertEqual(
+                hosted.calls("capture-rewrite").filter { $0.contains("--cursor 27 ") }.count, 1,
+                bad)
+            XCTAssertTrue(hosted.writes.isEmpty, hosted.record)
         }
     }
 

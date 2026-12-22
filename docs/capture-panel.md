@@ -195,10 +195,10 @@ Snipstop snapshot. Only fences allow multiline expansion.
   `notebook_section_bullet` completion context; ordinary bullets under a note remain
   plain note content.
 - On an eligible task line, Bob adds `%sase:` · **SASE recipe** · “Save a
-  recipe on this task” to CAPTURE AS, with detail “Type %sa to start. The rest
-  of this line is the recipe.” It follows Tag when Tag is present. Typing the
-  final `a` in `%sa` asks Bob's rewrite lane for the same empty insertion,
-  or opens the [MACHINE menu](sase-recipes.md#choose-a-machine).
+  recipe on this task” to CAPTURE AS, after Tag when present. Picking the row
+  and typing the final `a` in `%sa` do the same. With two or more machines both
+  stop at the colon and open the [MACHINE menu](sase-recipes.md#choose-a-machine);
+  otherwise both leave one space behind the caret.
 - Type leads: Bob previews leads (`Fix…`); accept a row (`#f` → `#fix Fix ▌`).
   With a space/tab suffix (`#f stranded`), insertion is `#fix Fix stranded`.
   Control/Command-Return skips it; `\` opens the menu.

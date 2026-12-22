@@ -90,6 +90,94 @@ final class SaseShortcutTests: XCTestCase {
                     changed: true, cursor: 31, rule: slot.rule, edits: slot.edits), 27))
     }
 
+    func testAFailedReplyIsNotAnExpansion() throws {
+        for name in Self.expansions {
+            XCTAssertNotNil(expand(try altered(name) { _ in }, 27), name)
+            XCTAssertNil(expand(try altered(name) { $0["ok"] = false }, 27), name)
+            XCTAssertNil(expand(try altered(name) { $0["changed"] = false }, 27), name)
+        }
+    }
+
+    func testOnlyTheEditThatFitsTheOlderSpaceIsAccepted() throws {
+        // What follows `%sa`, the inserted bytes, and the carets each allows.
+        let cases: [(after: String, inserted: String, carets: Set<Int>)] = [
+            (note, "se: ", [31]), ("\r" + note, "se: ", [31]), ("", "se: ", [31]),
+            (note, "se:", [30]), ("\r" + note, "se:", [30]), ("", "se:", [30]),
+            (" " + note, "se:", [30, 31]), (" \r" + note, "se:", [30, 31]), (" ", "se:", [30, 31]),
+            // A second separator, or an edit that is not at the line's end.
+            (" " + note, "se: ", []), (" \r" + note, "se: ", []), (" ", "se: ", []),
+            ("  " + note, "se:", []), ("  " + note, "se: ", []), ("x", "se: ", []),
+            (" x", "se:", []), (note, "se", []), (note, "se:  ", []), (note, "", []),
+        ]
+        for (after, inserted, carets) in cases {
+            for cursor in 26...33 {
+                let label = "\(after.debugDescription) + \(inserted.debugDescription) @ \(cursor)"
+                let reply = CaptureRewriteResponse(
+                    ok: true, schemaVersion: 1, input: head + "%sa" + after,
+                    text: head + "%sa" + inserted + after, changed: true, cursor: cursor,
+                    rule: "expand_sase_directive",
+                    edits: [
+                        CaptureRewriteEdit(
+                            range: CaptureRange(start: 27, end: 27), replacement: inserted)
+                    ])
+                let expansion = expand(reply, 27)
+                XCTAssertEqual(expansion != nil, carets.contains(cursor), label)
+                guard let expansion else { continue }
+                XCTAssertEqual(expansion.caretUTF8, cursor, label)
+                XCTAssertEqual(expansion.opensMachineMenu, cursor == 30, label)
+                XCTAssertTrue(expansion.draft.hasSuffix(after), label)
+                XCTAssertEqual(expansion.backspaceEdit?.draft, reply.input, label)
+            }
+        }
+    }
+
+    func testASecondSeparatorInTheRecordedReplyIsRejected() throws {
+        // The bytes rebuild and the cursor is 31, but two spaces would follow.
+        let reply = try altered("one-rewrite-space") {
+            $0["edits"] = [["range": ["start": 27, "end": 27], "replacement": "se: "]]
+            $0["text"] = self.head + "%sase:  " + self.note
+        }
+        XCTAssertEqual(reply.cursor, 31)
+        XCTAssertEqual(reply.coveringEdit(in: reply.input), reply.edits.first)
+        XCTAssertNil(expand(reply, 27))
+    }
+
+    func testAnyDecodedCursorIsComparedWithoutOverflow() throws {
+        for name in Self.expansions {
+            let good = try XCTUnwrap(try rewrite(name).cursor)
+            for cursor in [
+                Int.min, Int.min + 1, -1, 0, 26, 27, 28, 29, 32, 33, 1_000, Int.max - 1, Int.max,
+            ] {
+                let reply = try altered(name) { $0["cursor"] = cursor }
+                XCTAssertEqual(reply.cursor, cursor, name)
+                XCTAssertNil(expand(reply, 27), "\(name) \(cursor)")
+            }
+            XCTAssertNil(expand(try altered(name) { $0["cursor"] = nil }, 27), name)
+            XCTAssertNotNil(expand(try altered(name) { $0["cursor"] = good }, 27), name)
+        }
+    }
+
+    func testAnyTriggerOffsetIsCheckedBeforeItIsUsed() throws {
+        let good = try rewrite("one-rewrite-space")
+        for caret in [Int.min, Int.min + 2, -1, 0, 1, 2, 3, 26, 28, 1_000, Int.max] {
+            XCTAssertNil(expand(good, caret), "\(caret)")
+            let moved = try altered("one-rewrite-space") {
+                $0["edits"] = [["range": ["start": caret, "end": caret], "replacement": "se:"]]
+            }
+            XCTAssertNil(expand(moved, caret), "edit at \(caret)")
+            XCTAssertNil(expand(moved, 27), "edit at \(caret)")
+        }
+        // The shortest draft that can hold the trigger.
+        let short = CaptureRewriteResponse(
+            ok: true, schemaVersion: 1, input: "%sa", text: "%sase: ", changed: true, cursor: 7,
+            rule: "expand_sase_directive",
+            edits: [
+                CaptureRewriteEdit(range: CaptureRange(start: 3, end: 3), replacement: "se: ")
+            ])
+        XCTAssertNotNil(expand(short, 3))
+        XCTAssertNil(expand(short, 2))
+    }
+
     // MARK: - The full spelling
 
     func testFullSpellingAboveANoteReconcilesInEveryLayout() throws {
@@ -218,6 +306,22 @@ final class SaseShortcutTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    private static let expansions = [
+        "one-rewrite-note", "one-rewrite-space", "one-rewrite-crlf",
+        "two-rewrite-note", "two-rewrite-space", "two-rewrite-crlf",
+    ]
+
+    /// A copy of a recorded reply with some of its JSON changed.
+    private func altered(
+        _ name: String, _ change: (inout [String: Any]) -> Void
+    ) throws -> CaptureRewriteResponse {
+        var reply = try XCTUnwrap(
+            try JSONSerialization.jsonObject(with: fixture(name)) as? [String: Any])
+        change(&reply)
+        return try JSONDecoder().decode(
+            CaptureRewriteResponse.self, from: JSONSerialization.data(withJSONObject: reply))
+    }
 
     private func expand(
         _ reply: CaptureRewriteResponse, _ caret: Int

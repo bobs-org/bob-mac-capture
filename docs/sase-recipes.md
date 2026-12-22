@@ -28,9 +28,10 @@ machines, `%sa` stops at `%sase:` and opens the
 [MACHINE menu](#choose-a-machine) instead.
 
 The CAPTURE AS menu also offers **%sase: · SASE recipe** on eligible task
-lines. Its help says “Save a recipe on this task”; accepting that row inserts
-the same marker and empty space. The menu remains available for explicit
-spelling and does not change the `%s` or `%s3` schedule entries.
+lines. Its help says “Save a recipe on this task”. Picking that row does what
+typing `%sa` does. With two or more machines it stops at the colon and opens
+the MACHINE menu. Otherwise it leaves one space behind the caret. The row does
+not change the `%s` or `%s3` schedule entries.
 
 To create a task with a one-line recipe, type this in Capture and check the
 preview before submitting.
