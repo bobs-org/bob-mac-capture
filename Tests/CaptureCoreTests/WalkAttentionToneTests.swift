@@ -13,6 +13,8 @@ final class WalkAttentionToneTests: XCTestCase {
             "recurring": ("#d53984", "#fa99cd"),
             "tickler": ("#086ddd", "#027aff"),
             "over": ("#e93147", "#fb464c"),
+            "failed": ("#e93147", "#fb464c"),
+            "review": ("#08b94e", "#44cf6e"),
             "waiting": ("#ec7500", "#e9973f"),
             "rotten": ("#ec7500", "#e9973f"),
             "post": ("#00bfbc", "#53dfdd"),
@@ -56,6 +58,12 @@ final class WalkAttentionToneTests: XCTestCase {
             WalkAttentionTone.darkHex(for: "rotten"), WorkBadgeTone.orange.darkHex)
         XCTAssertEqual(WalkAttentionTone.lightHex(for: "post"), "#00bfbc")
         XCTAssertEqual(WalkAttentionTone.darkHex(for: "post"), "#53dfdd")
+    }
+
+    func testNeedsYouUsesTheAccentColor() {
+        // The accent has no fixed hex; the view paints it for nil.
+        XCTAssertNil(WalkAttentionTone.lightHex(for: "needs_you"))
+        XCTAssertNil(WalkAttentionTone.darkHex(for: "needs_you"))
     }
 
     func testUnknownTierReturnsNil() {

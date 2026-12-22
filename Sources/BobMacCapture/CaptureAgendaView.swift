@@ -941,6 +941,7 @@ struct CaptureAgendaRowView: View {
                 }
                 if let offClockText = row.titleOffClockText {
                     Text(offClockText)
+                        .lineLimit(1)
                         .font(.caption2.weight(.medium))
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 6)
@@ -955,7 +956,9 @@ struct CaptureAgendaRowView: View {
                         .accessibilityHidden(true)
                 }
                 if isStale {
+                    // Its icon still says "stale" when the caption shortens.
                     staleMarkerView()
+                        .layoutPriority(-1)
                 }
             }
         }
@@ -1008,8 +1011,9 @@ struct CaptureAgendaRowView: View {
             Text(head.trimmingCharacters(in: .whitespaces))
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.primary)
-                // A crowded title drops the secondary text first.
-                .layoutPriority(1)
+                // A crowded title drops the secondary text first, then
+                // shortens the stale caption. "Today" always stays whole.
+                .fixedSize()
             if !rest.isEmpty {
                 Text(rest)
                     .font(.subheadline)
@@ -1904,8 +1908,9 @@ struct CaptureAgendaRowView: View {
 }
 
 /// The title-row selector glyphs: a fixed monospaced letter with a small
-/// tier dot, plus Bob's optional `s`/`t`/`w`/`b` count. This view has no controls
-/// or VoiceOver children; the title row speaks the full Bob-provided labels.
+/// tier dot, plus Bob's optional `s`/`t`/`w`/`a`/`b` count. This view has no
+/// controls or VoiceOver children; the title row speaks the full Bob-provided
+/// labels.
 private struct WalkMarksView: View {
     let marks: [CaptureAgendaWalkMark]
 

@@ -38,9 +38,9 @@ before, including ordinary checkbox text.
 
 ## Walk attention
 
-The title row's trailing edge can show bare monospaced `s`, `t`, `w`, and `b`
-marks with small hue dots for review, Today, lane, and bank attention, always in
-that order. Bob decides whether each mark appears: the family must be available and
+The title row's trailing edge can show bare monospaced `s`, `t`, `w`, `a`, and `b`
+marks with small hue dots for review, Today, lane, agent, and bank attention, always
+in that order. Bob decides whether each mark appears: the family must be available and
 need attention for today. The dots use the same default tier hues as the Obsidian
 walker selector.
 The `s` mark appears whenever today's available review walk has a row `]s` can land on,
@@ -50,8 +50,8 @@ the commitment count from older Bob versions); `b` shows its waiting-row count. 
 shows how many lane tasks sit over their caps: Bob's `counts.excess`, the fewest task
 changes that silence `w`. For example, WIP 11/10 and NEXT 22/20 show `w 3`. Older Bob
 versions without that count show a bare `w`. Calm or unavailable families leave no
-placeholder. Marks can appear with any idle title row; `s`, `w`, and `b` can show
-while today's agenda is loading.
+placeholder. Marks can appear with any idle title row; `s`, `w`, `a`, and `b` can
+show while today's agenda is loading.
 
 The `t` mark appears when the TODAY badge is red, in the same red as `w`. Its count
 is Bob's `counts.excess`: how many counted links to take off today's plan to reach
@@ -68,8 +68,22 @@ walks report: a loading, stale, or failed walks request leaves it alone, and a
 report that carries a `t` of its own is ignored. A stale same-day agenda keeps the
 mark and badge as a pair. Older Bob versions without `today_walk` show no `t`.
 
-The other three marks come from the `bob walks` report. That request has its own Bob
-process lane, so it does not delay the agenda.
+The `a` mark counts the open tasks whose agent is waiting on you. The dot takes the
+most urgent group's hue: the system accent when an agent needs you, red when one
+failed, and green when all of them are ready to review. Hover help and VoiceOver say
+which, as in `Agents: 1 needs you · 1 failed · 3 to review`. Running, queued, and held
+agents show no mark. The count is Bob's `counts.tasks`, the number of stops Obsidian's
+`]a` makes; the mark itself opens nothing and answers no agent. See
+[walk attention](https://bobs-org.github.io/walks/#a-agents) for the shared rule.
+
+`a` arrives as `agent_walk` in the `bob walks` report, beside the `walks` array that
+carries `s`, `w`, and `b`. The app shows it only with a tier it knows, a label, and a
+positive count, and ignores an `a` inside the array. Older Bob versions without
+`agent_walk` show the other marks and no `a`. A change to an agent note refreshes the
+marks like any other vault change, so the count can briefly trail Obsidian's.
+
+`s`, `w`, `a`, and `b` all come from the `bob walks` report. That request has its own
+Bob process lane, so it does not delay the agenda.
 The app prefetches it after the agenda request, reuses fresh cached marks on show,
 and refreshes on show when dirty, never fetched, or at least 60 seconds old. Relevant
 vault changes use the agenda's filter and a trailing delay of 2 seconds while the
@@ -77,7 +91,7 @@ panel is visible; while hidden they only mark the marks dirty and the next show
 refreshes. Submit, wake, unlock, day or clock
 change, and Recheck Bob refresh immediately. A failed refresh keeps the last good
 same-day marks; Settings reports the error. Older Bob versions without `walks` show
-no `s`, `w`, or `b` marks and report "Upgrade bob for walk marks" in Settings.
+no `s`, `w`, `a`, or `b` marks and report "Upgrade bob for walk marks" in Settings.
 
 ## Keep mark
 

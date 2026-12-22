@@ -291,13 +291,15 @@ final class TodayWalkMarkTests: XCTestCase {
 
 /// The busiest idle title: four multi-digit marks beside the worked and
 /// off-clock summaries and the stale caption, with an optional Keep mark.
+/// An agent count adds the fifth mark, `a`.
 @MainActor
 enum CaptureAgendaFourMarkFixture {
     static func presentation(
         today: String,
         includesMarks: Bool = true,
         isStale: Bool = true,
-        keepCount: Int? = nil
+        keepCount: Int? = nil,
+        agentCount: Int? = nil
     ) -> CaptureAgendaPresentation {
         let label = "Today: 22/10 links · 12 over limit"
         let agenda = CaptureAgendaSnapshot(
@@ -324,12 +326,12 @@ enum CaptureAgendaFourMarkFixture {
             now: nil,
             locale: Locale(identifier: "en_US_POSIX"),
             isStale: isStale,
-            walks: includesMarks ? walks(today: today) : nil,
+            walks: includesMarks ? walks(today: today, agentCount: agentCount) : nil,
             keep: keepCount.map { keep(today: today, count: $0) }
         )
     }
 
-    static func walks(today: String) -> WalkAttentionSnapshot {
+    static func walks(today: String, agentCount: Int? = nil) -> WalkAttentionSnapshot {
         WalkAttentionSnapshot(
             date: today,
             walks: [
@@ -343,7 +345,12 @@ enum CaptureAgendaFourMarkFixture {
                 WalkAttention(
                     family: .bank, name: "bank", available: true, attention: true,
                     tier: "waiting", label: "Bank: 23 waiting · oldest Tue Aug 4", count: 23),
-            ]
+            ],
+            agentWalk: agentCount.map {
+                WalkAttention(
+                    family: .agents, name: "agents", available: true, attention: true,
+                    tier: "needs_you", label: "Agents: \($0) need you", count: $0)
+            }
         )
     }
 

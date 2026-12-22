@@ -499,6 +499,50 @@ final class CaptureAgendaDesignTests: XCTestCase {
         )
     }
 
+    func testRenderFiveWalkMarksToPNG() throws {
+        // `s t w a b` with two-digit counts beside the worked and off-clock
+        // summaries, with and without the stale caption and Keep mark, at the
+        // panel's full and minimum widths and in increased contrast.
+        let day = "2026-08-28"
+        let fresh = CaptureAgendaFourMarkFixture.presentation(
+            today: day, isStale: false, agentCount: 15)
+        let busiest = CaptureAgendaFourMarkFixture.presentation(
+            today: day, keepCount: 12, agentCount: 15)
+        try render(presentation: fresh, base: "walk-marks-five-fresh", budget: 2_000)
+        try render(presentation: busiest, base: "walk-marks-five-busiest", budget: 2_000)
+        try render(
+            presentation: busiest,
+            base: "walk-marks-five-busiest-high-contrast",
+            budget: 2_000,
+            contrast: .increased
+        )
+    }
+
+    func testRenderAgentWalkTiersToPNG() throws {
+        // The `a` dot alone in accent, red, and green.
+        let day = "2026-08-28"
+        let agenda = try agendaSnapshot("agenda-empty.json")
+        for (tier, label) in [
+            ("needs_you", "Agents: 2 need you"),
+            ("failed", "Agents: 2 failed"),
+            ("review", "Agents: 2 to review"),
+        ] {
+            let walks = WalkAttentionSnapshot(
+                date: day,
+                agentWalk: WalkAttention(
+                    family: .agents, name: "agents", available: true, attention: true,
+                    tier: tier, label: label, count: 2)
+            )
+            try render(
+                presentation: CaptureAgendaPresentation(
+                    snapshot: agenda, today: day, now: nil, walks: walks),
+                base: "walk-mark-agents-\(tier)",
+                budget: 2_000,
+                widths: [620]
+            )
+        }
+    }
+
     private func render(
         presentation: CaptureAgendaPresentation,
         base: String,

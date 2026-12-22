@@ -267,7 +267,7 @@ Missing commands hide or disable features.
 - `capture-related --format json -- DRAFT` (settled matches and draft anchors, schema 1)
 - `gcal note` JSON: list/show/preview/save/clear; [Event notes](event-notes.md)
 - [Gap Notes](gap-notes.md)
-- `walks --format json` (s/w/b title-row attention, schema 1)
+- `walks --format json` (s/w/a/b title-row attention, schema 1)
 - `gkeep status -f json`
 - `bob snooze -f json`; `bob snooze add <route:block-id> +15m -f json`.
 - Wake: latest-only file, Darwin event, live claim; `auto` picks Mac or desktop. [Details](snooze-wake-notices.md).
@@ -292,7 +292,7 @@ Missing fields hide dependent UI.
 - `block_id` object, `picker` descriptor, `parent_replacement`, Parent Task continuation metadata, `pomodoro_start_name` context
 - `wikilink_task` `link_target`, `wikilink_replacement`
 - `open_notes`, `homes`, `task_links`, successor-offer payloads
-- `walks` counts (s=`walk`/`commitments`, w=`excess`, b=`waiting`), tiers, labels, reasons
+- `walks` counts (s=`walk`/`commitments`, w=`excess`, b=`waiting`, a=`agent_walk.counts.tasks`), tiers, labels, reasons
 - `keep.indicator` from `gkeep status`
 - `inbox_route` (candidates, destinations, `repaired_files`, `renamed_block_ids`, `needs_reconcile`) and `refused` detail on `inbox_route_refused`
 - `mail_close` on success
@@ -376,8 +376,8 @@ Missing fields hide dependent UI.
 | `marker_id` | Copy-card `I` row | `I` asks for a newer `bob`; other copy rows still work | Upgrade `bob` for marker IDs |
 | `open_notes` | Control-Return lands on captured lines | Tabs open without landing | Upgrade `bob`; needs plugin 2.44.1+ |
 | `headline`, `snoozed`, `woke_at` / `snoozed_target`, `snooze` | Headline row; Later today band with woken accents; `%z` schedule tint | Neither row nor band; neutral `%z` | Upgrade `bob` |
-| `day_span` schema 1 (`version: 1`) | Gap Time ribbon with totals, live edge, minute ticks, warnings | No ribbon; agenda unchanged | Upgrade `bob` |
-| `bob walks` (s/w/b), `today_walk` (t) | Title-row marks | Marks hidden | Upgrade `bob` |
+| `day_span` schema 1 (`version: 1`) | Gap Time ribbon: totals, live edge, minute ticks, warnings | No ribbon | Upgrade `bob` |
+| `bob walks` (s/w/b), `agent_walk` (a), `today_walk` (t) | Title-row marks | Marks hidden | Upgrade `bob` |
 | `--tasks` on `capture-pomodoros` | Agenda, counts, `=name` names | Agenda hidden; counts from plain output | Upgrade `bob`, then Recheck |
 | `pomodoro_start_name` | Start list for `=name` | No rows | Upgrade `bob` |
 | Template spans, `%t` | Template rows, shelf, preview capsule | Ordinary drafts keep working; `%t` may be refused before writing | Upgrade `bob` for templates |

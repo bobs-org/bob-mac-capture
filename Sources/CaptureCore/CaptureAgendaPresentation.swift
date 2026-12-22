@@ -52,12 +52,13 @@ public enum CaptureAgendaRowKind: Hashable, Equatable, Sendable {
 }
 
 /// One walk attention mark for the title row's trailing edge: a single
-/// monospaced lowercase family letter (`s`, `t`, `w`, `b`) with its tier
-/// hue dot. `count` carries the display count for `s` (walk landings), `t`
-/// (Bob's Today link excess), `w` (Bob's lane excess), and `b` (waiting).
-/// An older bob without the `w` count keeps a bare mark. Counts come from
-/// bob's JSON, never from the app. Bare frame (no `[[` brackets): the
-/// letter plus dot is already the selector's glyph.
+/// monospaced lowercase family letter (`s`, `t`, `w`, `a`, `b`) with its
+/// tier hue dot. `count` carries the display count for `s` (walk landings),
+/// `t` (Bob's Today link excess), `w` (Bob's lane excess), `a` (tasks whose
+/// agent is waiting), and `b` (waiting). An older bob without the `w` count
+/// keeps a bare mark. Counts come from bob's JSON, never from the app. Bare
+/// frame (no `[[` brackets): the letter plus dot is already the selector's
+/// glyph.
 public struct CaptureAgendaWalkMark: Hashable, Equatable, Sendable {
     public let family: String
     public let tier: String
@@ -473,7 +474,7 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
     /// echoes the daily note's `**Headline:**` slot.
     public static let headlineLabel = "HEADLINE"
     /// Walk attention marks for the title row's trailing edge, in `s`,
-    /// `t`, `w`, `b` order. `t` comes from the agenda snapshot and the
+    /// `t`, `w`, `a`, `b` order. `t` comes from the agenda snapshot and the
     /// others from the walks snapshot; each needs its own snapshot to be
     /// from today.
     public let walkMarks: [CaptureAgendaWalkMark]
@@ -727,23 +728,25 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
         self.keepMark = keepMark
     }
 
-    /// Walk marks in selector order (`s`, `t`, `w`, `b`) for families that
-    /// are `available` with `attention`. The walks snapshot supplies only
-    /// `s`, `w`, and `b`, and only when it is from today. `t` always comes
-    /// from the agenda snapshot, so it changes with the TODAY badge and a
-    /// separate walks refresh can neither replace nor hide it.
+    /// Walk marks in selector order (`s`, `t`, `w`, `a`, `b`) for families
+    /// that are `available` with `attention`. The walks snapshot supplies
+    /// `s`, `w`, and `b` from its array and `a` from its `agent_walk`, and
+    /// only when it is from today. `t` always comes from the agenda
+    /// snapshot, so it changes with the TODAY badge and a separate walks
+    /// refresh can neither replace nor hide it.
     static func makeWalkMarks(
         walks: WalkAttentionSnapshot?,
         agenda: CaptureAgendaSnapshot? = nil,
         today: String
     ) -> [CaptureAgendaWalkMark] {
-        let order = ["s": 0, "t": 1, "w": 2, "b": 3]
+        let order = ["s": 0, "t": 1, "w": 2, "a": 3, "b": 4]
         let reported = walks?.date == today ? walks?.walks ?? [] : []
         var marks =
             reported
             .filter { $0.available && $0.attention }
             .compactMap { entry -> CaptureAgendaWalkMark? in
-                guard entry.family != .today, let letter = entry.family.letter,
+                guard entry.family != .today, entry.family != .agents,
+                    let letter = entry.family.letter,
                     let tier = entry.tier, let label = entry.label
                 else {
                     return nil
@@ -757,6 +760,9 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
             }
         if let todayMark = makeTodayWalkMark(agenda: agenda, today: today) {
             marks.append(todayMark)
+        }
+        if let agentMark = makeAgentWalkMark(walks: walks, today: today) {
+            marks.append(agentMark)
         }
         return marks.sorted { order[$0.family, default: 99] < order[$1.family, default: 99] }
     }
@@ -782,6 +788,29 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
             return nil
         }
         return CaptureAgendaWalkMark(family: "t", tier: tier, label: label, count: excess)
+    }
+
+    /// The tiers bob's `a` family can report.
+    static let agentWalkTiers: Set<String> = ["needs_you", "failed", "review"]
+
+    /// The `a` mark from a same-day report's `agent_walk`. The object must be
+    /// lit and complete; an unknown tier, a blank label, or a missing count
+    /// hides only this mark. Bob supplies the count; nothing is computed here.
+    static func makeAgentWalkMark(
+        walks: WalkAttentionSnapshot?,
+        today: String
+    ) -> CaptureAgendaWalkMark? {
+        guard let walks, walks.date == today,
+            let walk = walks.agentWalk, walk.family == .agents,
+            walk.available, walk.attention,
+            let tier = walk.tier, agentWalkTiers.contains(tier),
+            let label = walk.label,
+            !label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            let tasks = walk.count, tasks > 0
+        else {
+            return nil
+        }
+        return CaptureAgendaWalkMark(family: "a", tier: tier, label: label, count: tasks)
     }
 
     /// Keep mark for the title row's trailing edge, after the walk
