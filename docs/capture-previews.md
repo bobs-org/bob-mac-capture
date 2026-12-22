@@ -395,7 +395,7 @@ Every reported `pomodoro_blocks` entry renders once below the item stack as a fu
   rows into `⋯ N unchanged lines` rows that expand on click (with a
   **Show all lines** action); smaller blocks never fold. A single sub-bullet
   names its parent in the status and summary (`Preview → sase.md › ^id`);
-  without `task_blocks`, an older Bob previews as before. Transfer roles add **Merge
+  without `task_blocks`, it previews as before. Transfer roles add **Merge
   target**, **Merged**, or **Moved** capsules; moved captions name the source. Tombstones
   fold removed runs, and `section_blocks` render a section target before tombstones.
 
@@ -405,10 +405,10 @@ depth, met text is muted, dropped text struck. Diff gutters, washes, removed-lin
 treatment, and source bytes stay intact; without `req`, checkboxes render normally.
 
 A single `@route+id` preview shows the saved [SASE recipe](sase-recipes.md)
-in monospace, highlighted when warm. **⇧⌘E Edit sase block** preloads that
-recipe from the bare target. Invalid blocks show diagnostics instead of the
-hint. `sase_block_edited` pairs old and new Zone 3 lines. `%sase!` shows
-removals.
+in monospace, highlighted when warm. **⇧⌘E Edit sase block** preloads it
+from the bare target. Invalid blocks show diagnostics instead.
+`sase_block_edited` pairs old and new Zone 3 lines. `%sase!` shows removals.
+A colored line names the [machine](sase-recipes.md#choose-a-machine).
 
 ## Deterministic scheduling
 

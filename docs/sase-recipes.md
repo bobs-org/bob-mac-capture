@@ -16,7 +16,8 @@ to `%sase: ` and leaves the caret after the space. It always starts an empty
 recipe, so you can continue with `#plan` or another recipe token immediately.
 Backspace or **⌘Z** on the untouched expansion restores `%sa`. The shortcut
 does not request dispatch; use `%o:agent` before it when the same line should
-arm a later request.
+arm a later request. When Bob knows two or more machines, `%sa` stops at
+`%sase:` and opens the [MACHINE menu](#choose-a-machine) instead.
 
 The CAPTURE AS menu also offers **%sase: · SASE recipe** on eligible task
 lines. Its help says “Save a recipe on this task”; accepting that row inserts
@@ -58,6 +59,47 @@ if you want to arm the task.
 ````text
 @work+preview %o:agent
 ```sase
++demo
+#plan
+```
+````
+
+## Choose a machine
+
+From Bob grammar 54, a recipe can name the machine that runs it, as in
+`%sase:apollo #plan`. Bob supplies the machine names, colors, letters, and
+default; Capture shows what Bob reports. With fewer than two machines there is
+no menu, and everything on this page works as before.
+
+Typing `%sase:` opens the MACHINE menu with Bob’s default selected.
+
+| Key | Result |
+| --- | --- |
+| An underlined letter, such as `p` | Picks that machine: `%sase:apollo ` |
+| Return | Writes the selected name and a space. The next Return submits |
+| Space, or a recipe sigil such as `#` | Takes the default without naming it: `%sase: ` |
+| Escape | Closes the menu |
+
+Typing the final `a` in `%o:a` finishes `%o:agent`, then adds ` %sase:` with
+the menu open. That addition is its own undo step. Backspace, Escape, or one
+**⌘Z** takes it back and leaves `%o:agent`. Finishing the word by typing `gent`
+never picks a machine. Pasting, input methods, restored drafts, and moving the
+caret never add it.
+
+On an existing task, Capture first waits for the dry run. It adds ` %sase:` only
+when Bob reports that the task has no recipe. If you type `%sase:` on a task
+that has a recipe, or before Bob has reported on it, the menu opens with
+nothing selected so Return cannot move the recipe by accident. **Tab** edits a
+reported recipe, and a letter moves it to that machine.
+
+The machine’s name wears Bob’s color in the draft. The preview adds a line such
+as `runs on ● apollo`, or `stays on ● apollo` when you replace a recipe without
+naming a machine. Editing a saved recipe keeps its machine. Shift-Return carries
+the name onto the fence:
+
+````text
+@work+preview
+```sase @apollo
 +demo
 #plan
 ```

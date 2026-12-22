@@ -68,4 +68,19 @@ public enum CaptureGrammarGate: Sendable {
         }
         return grammar >= draftRefRevision
     }
+
+    /// Grammar 54 names a SASE machine on the marker: `%sase:apollo` and
+    /// the ```` ```sase @apollo ```` opener. Bob adds `sase_machine` spans,
+    /// marker offsets on every payload span, the `sase_machine` completion
+    /// context (the MACHINE menu), and `auto_apply.lead`.
+    public static let saseMachineRevision = 54
+
+    /// True when Bob's reported revision carries machines. An older Bob keeps
+    /// the literal `%sase: ` marker match and never opens the menu.
+    public static func supportsSaseMachines(_ grammar: Int?) -> Bool {
+        guard let grammar else {
+            return false
+        }
+        return grammar >= saseMachineRevision
+    }
 }

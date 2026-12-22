@@ -1,7 +1,8 @@
 import Foundation
 
 /// The completion contexts where Bob may offer `auto_apply`: three type
-/// fields, a scoped `@<digit>` route menu, and the `%o:` TAGS menu. The Mac
+/// fields, a scoped `@<digit>` route menu, the `%o:` TAGS menu, and the
+/// `%sase:` MACHINE menu. The Mac
 /// gates its zero-debounce analysis on Bob's own context, never on draft
 /// syntax.
 public enum CaptureTypeExpansionContext {
@@ -36,11 +37,18 @@ public enum CaptureTypeExpansionContext {
             && CaptureGrammarGate.supportsTaskTags(response.grammar)
     }
 
+    /// Bob's `sase_machine` context (grammar 54): the `%sase:` MACHINE menu.
+    public static func isSaseMachine(_ response: CaptureCompletionResponse) -> Bool {
+        response.context == "sase_machine"
+            && CaptureGrammarGate.supportsSaseMachines(response.grammar)
+    }
+
     /// True when `response` answers a context where Bob may offer
-    /// `auto_apply`: one of the type fields above, a scoped route menu, or
-    /// the TAGS menu.
+    /// `auto_apply`: one of the type fields above, a scoped route menu, the
+    /// TAGS menu, or the MACHINE menu.
     public static func admits(_ response: CaptureCompletionResponse) -> Bool {
         contains(response.context) || isRouteScope(response) || isTaskTag(response)
+            || isSaseMachine(response)
     }
 }
 
@@ -93,10 +101,14 @@ public struct CaptureTypeExpansionPlan: Equatable, Sendable {
     /// Nil when the row ends the destination (a notebook) and for types.
     public let continuation: CaptureRecordContinuation?
     /// Letters the keys typed right after the expansion may absorb: Bob's
-    /// `overtype` on `=`/`x=` names, on a `%o:` tag, and on a scoped route
-    /// row with no continuation. Empty otherwise, because a row that opens a
+    /// `overtype` on `=`/`x=` names, on a `%o:` tag, on a machine name (whose
+    /// overtype ends in the Space the row wrote), and on a scoped route row
+    /// with no continuation. Empty otherwise, because a row that opens a
     /// menu hands the next letters to that menu's filter.
     public let absorbableOvertype: String
+    /// Bob's follow-up edit on the TAGS menu, checked against
+    /// `expandedDraft`: ` %sase:` after `%o:agent`.
+    public let expansionLead: CaptureExpansionLeadPlan?
 
     /// Returns nil unless `response` carries an `auto_apply` whose row and
     /// offsets are valid for `draft`, and applying the row changes `draft`.
@@ -180,7 +192,12 @@ public struct CaptureTypeExpansionPlan: Equatable, Sendable {
                 routeScope: routeScope,
                 continuation: continuation,
                 overtype: autoApply.overtype
-            )
+            ),
+            expansionLead: context == "task_tag"
+                ? autoApply.lead.flatMap {
+                    CaptureExpansionLeadPlan.make(draft: expanded, lead: $0)
+                }
+                : nil
         )
     }
 
@@ -195,12 +212,62 @@ public struct CaptureTypeExpansionPlan: Equatable, Sendable {
         continuation: CaptureRecordContinuation?,
         overtype: String?
     ) -> String {
-        if CaptureTypeExpansionContext.isPomodoroName(context) || context == "task_tag" {
+        if CaptureTypeExpansionContext.isPomodoroName(context) || context == "task_tag"
+            || context == "sase_machine"
+        {
             return overtype ?? ""
         }
         if routeScope != nil, continuation == nil {
             return overtype ?? ""
         }
         return ""
+    }
+}
+
+/// Bob's `auto_apply.lead`, resolved against the draft the expanded row
+/// left. Applying it is one native insertion with its own undo step.
+public struct CaptureExpansionLeadPlan: Equatable, Sendable {
+    public let insertion: String
+    /// The caret position the insertion replaces, UTF-16.
+    public let insertionUTF16: NSRange
+    /// The draft with the lead in place, and Bob's caret in it.
+    public let draft: String
+    public let caretUTF8: Int
+    public let caretUTF16: Int
+    /// What Backspace or Escape removes from `draft`: the whole insertion,
+    /// its separating space included.
+    public let removalUTF16: NSRange
+    /// True when the target's stored recipe must be proven absent first.
+    public let requiresAbsentRecipe: Bool
+    public let footerHint: String?
+
+    /// Nil when Bob's offsets do not fit `draft`, or when Bob states a
+    /// requirement this build does not know how to check.
+    public static func make(draft: String, lead: CaptureExpansionLead) -> Self? {
+        let required = lead.requires?.existingSaseBlock
+        guard !lead.insertion.isEmpty, !lead.insertion.contains("\n"),
+            required == nil || required == "absent",
+            lead.requires == nil || required != nil,
+            lead.cursorAfter == lead.insertAt + lead.insertion.utf8.count,
+            let index = stringRange(in: draft, start: lead.insertAt, end: lead.insertAt),
+            let insertionUTF16 = utf16Range(
+                in: draft, start: lead.insertAt, end: lead.insertAt)
+        else { return nil }
+        var expanded = draft
+        expanded.replaceSubrange(index, with: lead.insertion)
+        guard
+            let removal = utf16Range(
+                in: expanded, start: lead.insertAt, end: lead.cursorAfter)
+        else { return nil }
+        return Self(
+            insertion: lead.insertion,
+            insertionUTF16: insertionUTF16,
+            draft: expanded,
+            caretUTF8: lead.cursorAfter,
+            caretUTF16: NSMaxRange(removal),
+            removalUTF16: removal,
+            requiresAbsentRecipe: required == "absent",
+            footerHint: lead.footerHint
+        )
     }
 }

@@ -83,8 +83,10 @@ private struct TaskTypeLeadInsertionPlan {
 /// routes the original key again against the resulting state.
 private struct HeldTypeExpansionReturn {
     let id: UInt64
-    let draft: String
-    let generation: UInt64
+    /// Rebound when the expansion chains into the MACHINE menu, whose
+    /// analysis the key then waits for.
+    var draft: String
+    var generation: UInt64
     let processClientIdentity: String
     let openAfterCapture: Bool
     /// Whether the press found a fresh parse. A Return during a parse is
@@ -160,11 +162,23 @@ private struct SaseDirectiveExpansionIntent: Equatable {
     let expectedCaretUTF8: Int
 }
 
+/// A recipe sigil typed straight after `%sase:`. Bob's rewrite resolver
+/// decides whether it starts a recipe; this intent only keeps paste and
+/// unrelated edits off that lane.
+private struct SaseRecipeSpacingIntent: Equatable {
+    let expectedDraft: String
+    let expectedCaretUTF8: Int
+    let sigil: String
+}
+
 private struct SaseDirectiveExpansionOvertypeArm: Equatable {
     var draft: String
     let suffixRange: CaptureRange
     var caretUTF8: Int
     var continuation: String
+    /// The suffix is `se:`: the caret is in the machine slot, where a Space
+    /// takes the default and any other key belongs to the MACHINE menu.
+    let opensMachineMenu: Bool
 }
 
 private struct SaseDirectivePayloadInputContext: Equatable {
@@ -1009,6 +1023,91 @@ final class CapturePanelModel: ObservableObject {
         return SasePreload.preloadHint(draft: plainDraft, parse: parse, preview: success)
     }
 
+    /// The `runs on ● apollo` line for one previewed item. `ordinal` is the
+    /// item's one-based position in the batch on screen.
+    func saseMachinePreviewLine(
+        for capture: CaptureCommandSuccess, ordinal: Int
+    ) -> SaseMachinePreviewLine? {
+        guard let parse = latestParse, parse.input == plainDraft,
+            CaptureGrammarGate.supportsSaseMachines(parse.grammar)
+        else { return nil }
+        return SaseMachinePreviewLine(
+            capture: capture, ordinal: ordinal, parse: parse, hues: saseMachineHues)
+    }
+
+    /// Bob's hue for each machine it has shown this session. Dry runs name a
+    /// stored machine without its hue; menu rows and spans carry one.
+    private(set) var saseMachineHues: [String: PomodoroHomeHue] = [:]
+
+    private func learnSaseMachineHues(from completion: CaptureCompletionResponse) {
+        guard CaptureTypeExpansionContext.isSaseMachine(completion) else { return }
+        for row in completion.candidates {
+            if let name = row.name, let hue = row.hue { saseMachineHues[name] = hue }
+        }
+    }
+
+    private func learnSaseMachineHues(from parse: CaptureParseResponse) {
+        guard parse.spans.contains(where: { $0.kind == "sase_machine" }) else { return }
+        for machine in SasePayload.all(in: parse).compactMap(\.machine) {
+            if let hue = machine.hue { saseMachineHues[machine.name] = hue }
+        }
+    }
+
+    /// What the open MACHINE menu needs beyond Bob's reply; nil elsewhere.
+    private func saseMachineMenuContext(
+        for response: CaptureCompletionResponse
+    ) -> SaseMachineMenuContext? {
+        guard CaptureTypeExpansionContext.isSaseMachine(response) else { return nil }
+        let untouchedLead = typeExpansionArm.flatMap { arm in
+            arm.leadApplied && matchesTypeExpansionArm(arm) ? arm.expansionLead : nil
+        }
+        return SaseMachineMenuContext(
+            leadFooterHint: untouchedLead?.footerHint,
+            storedRecipe: saseStoredRecipe(atCaretUTF8: response.cursor)
+        )
+    }
+
+    /// The dry run that last reported this task's recipe. An unfinished
+    /// `%sase:` gets no dry run and clears the preview, yet Tab and the
+    /// MACHINE menu need to know what the task stores.
+    private var saseRecipePreview: CaptureCommandSuccess? {
+        previewState.heldSuccess ?? unfinishedSaseRecipePreview
+    }
+
+    private var unfinishedSaseRecipePreview: CaptureCommandSuccess?
+
+    /// Runs on every applied parse, before an unfinished draft clears the
+    /// preview. Only consecutive unfinished recipes keep the old report, and
+    /// only while it answers the target at the caret.
+    private func retainSaseRecipePreview(
+        need: CapturePickerNeed?, parse: CaptureParseResponse, cursorUTF8: Int?
+    ) {
+        let caret = cursorUTF8 ?? parse.input.utf8.count
+        guard need == .sasePayload || SaseMachineSlot.contains(caretUTF8: caret, in: parse),
+            let preview = saseRecipePreview,
+            SasePreload.existingBlockCapture(in: preview) != nil,
+            SaseStoredRecipe.atCaret(caret, parse: parse, preview: preview) != .unknown
+        else {
+            unfinishedSaseRecipePreview = nil
+            return
+        }
+        unfinishedSaseRecipePreview = preview
+    }
+
+    private func saseStoredRecipe(atCaretUTF8 caret: Int) -> SaseStoredRecipe {
+        guard let parse = latestParse, parse.input == plainDraft else { return .unknown }
+        return SaseStoredRecipe.atCaret(caret, parse: parse, preview: saseRecipePreview)
+    }
+
+    /// True while a MACHINE menu waits for an explicit choice because the
+    /// task may already store a recipe. Tab then edits that recipe.
+    var saseMachineMenuAwaitsChoice: Bool {
+        guard let response = completionResponse, selectedCompletionIndex == nil,
+            let context = saseMachineMenuContext(for: response)
+        else { return false }
+        return context.storedRecipe != .absent
+    }
+
     /// Shift-Command-E, or Tab on an empty `%sase:` tail: one undoable
     /// edit copying the settled present block into the draft.
     func sasePreloadEdit() -> SaseDraftEdit? {
@@ -1018,7 +1117,7 @@ final class CapturePanelModel: ObservableObject {
     func sasePreloadEdit(draft: String) -> SaseDraftEdit? {
         guard let parse = latestParse else { return nil }
         return SasePreload.preloadEdit(
-            draft: draft, parse: parse, preview: previewState.heldSuccess)
+            draft: draft, parse: parse, preview: saseRecipePreview)
     }
 
     /// Shift-Return inside a non-empty `%sase:` tail: rewrite the tail
@@ -1031,7 +1130,9 @@ final class CapturePanelModel: ObservableObject {
 
     func saseShiftReturnEdit(draft: String, caretUTF16: Int) -> SaseDraftEdit? {
         guard let parse = latestParse else { return nil }
-        return SasePreload.promotionEdit(draft: draft, caretUTF16: caretUTF16, parse: parse)
+        return SasePreload.promotionEdit(
+            draft: draft, caretUTF16: caretUTF16, parse: parse,
+            preview: saseRecipePreview)
             ?? SasePreload.fenceNewlineEdit(
                 draft: draft, caretUTF16: caretUTF16, parse: parse)
     }
@@ -1587,6 +1688,7 @@ final class CapturePanelModel: ObservableObject {
             invalidateRecordInteraction(clearPresentation: true)
             cancelSaseDirectiveExpansionOvertype()
             pendingSaseDirectiveExpansionIntent = nil
+            pendingSaseRecipeSpacingIntent = nil
             invalidateRewrite()
             invalidateAnalysis()
             stopClipboardPolling()
@@ -1607,6 +1709,7 @@ final class CapturePanelModel: ObservableObject {
             refParentPicker = nil
             pendingRefParentOffer = nil
             clearPreviewOutputs()
+            unfinishedSaseRecipePreview = nil
             previewState = .idle
             completionSnapshotRefreshGeneration &+= 1
             completionSnapshotRefreshTask?.cancel()
@@ -1882,6 +1985,7 @@ final class CapturePanelModel: ObservableObject {
     private var pendingTaskTagColonInsertionIntent: TaskTagColonInsertionIntent?
     private var taskTagColonOvertypeArm: TaskTagColonOvertypeArm?
     private var pendingSaseDirectiveExpansionIntent: SaseDirectiveExpansionIntent?
+    private var pendingSaseRecipeSpacingIntent: SaseRecipeSpacingIntent?
     private var saseDirectiveExpansionOvertypeArm: SaseDirectiveExpansionOvertypeArm?
     private var pendingSaseDirectiveContinuationIntent: SaseDirectiveContinuationIntent?
     private var saseDirectivePayloadInputContext: SaseDirectivePayloadInputContext?
@@ -1957,6 +2061,7 @@ final class CapturePanelModel: ObservableObject {
             overtype: arm.overtype,
             remainingOvertype: arm.remainingOvertype,
             absorbTrailingSpace: arm.absorbTrailingSpace,
+            expansionLead: arm.expansionLead,
             context: arm.context,
             continuesIntoMenu: arm.continuesIntoMenu,
             generation: arm.generation,
@@ -3436,6 +3541,13 @@ final class CapturePanelModel: ObservableObject {
                   in: text, start: caretUTF8, end: caretUTF8
               )?.location
         else {
+            return false
+        }
+        // The machine slot shares its offset with an empty recipe, but the
+        // keys typed there pick a machine.
+        if let parse = latestParse, parse.input == text,
+            SaseMachineSlot.contains(caretUTF8: caretUTF8, in: parse)
+        {
             return false
         }
         if let parse = latestParse, parse.input == text,
@@ -5010,6 +5122,7 @@ final class CapturePanelModel: ObservableObject {
             // Recheck Bob is not an editor echo of the last splice: drop the
             // suppression so the re-parse below actually runs.
             suppressedCompletionAcceptanceDraft = nil
+            unfinishedSaseRecipePreview = nil
             // An old count or assist parse must never re-arm the assist
             // after Bob becomes unavailable or the executable/vault changes.
             // The agenda store owns recounting; it clears and repopulates
@@ -5401,6 +5514,54 @@ final class CapturePanelModel: ObservableObject {
         )
     }
 
+    /// Records only a physical recipe sigil (`#`, `%`, `+`, `{`) typed right
+    /// after `%sase:` on a Bob that has machines. Bob decides whether the
+    /// Space belongs there. Returns true when the key is that sigil, so the
+    /// caller leaves the other sigil lanes out of it.
+    func noteSaseRecipeSpacingIntent(
+        typed: String,
+        text: String,
+        selectedRange: NSRange,
+        hasMarkedText: Bool
+    ) -> Bool {
+        pendingSaseRecipeSpacingIntent = nil
+        guard ["#", "%", "+", "{"].contains(typed), !hasMarkedText,
+            selectedRange.length == 0,
+            CaptureGrammarGate.supportsSaseMachines(latestParse?.grammar),
+            let caretUTF8 = utf8Offset(in: text, utf16Offset: selectedRange.location),
+            text.utf8.prefix(caretUTF8).suffix(6).elementsEqual("%sase:".utf8)
+        else {
+            return false
+        }
+        pendingSaseRecipeSpacingIntent = SaseRecipeSpacingIntent(
+            expectedDraft: (text as NSString).replacingCharacters(
+                in: selectedRange, with: typed),
+            expectedCaretUTF8: caretUTF8 + 1,
+            sigil: typed
+        )
+        return true
+    }
+
+    private func consumeSaseRecipeSpacingIntent(
+        draft: String,
+        cursorUTF8Offset: Int?
+    ) -> SaseRecipeSpacingIntent? {
+        guard let intent = pendingSaseRecipeSpacingIntent else {
+            return nil
+        }
+        pendingSaseRecipeSpacingIntent = nil
+        guard draft == intent.expectedDraft else {
+            return nil
+        }
+        if let cursorUTF8Offset,
+            cursorUTF8Offset != intent.expectedCaretUTF8,
+            cursorUTF8Offset + 1 != intent.expectedCaretUTF8
+        {
+            return nil
+        }
+        return intent
+    }
+
     private func consumeSaseDirectiveExpansionIntent(
         draft: String,
         cursorUTF8Offset: Int?
@@ -5446,7 +5607,7 @@ final class CapturePanelModel: ObservableObject {
 
         switch arm.continuation {
         case "":
-            if typed == " " {
+            if typed == " ", !arm.opensMachineMenu {
                 saseDirectiveExpansionOvertypeArm = nil
                 pendingSaseDirectiveContinuationIntent = nil
                 return .consume
@@ -5493,7 +5654,8 @@ final class CapturePanelModel: ObservableObject {
                 return .removeTypedContinuation(continuationRange)
             }
             guard let suffixRange = utf16Range(in: text, byteRange: arm.suffixRange),
-                  String((text as NSString).substring(with: suffixRange)) == "se: "
+                Self.saseDirectiveSuffixes.contains(
+                    (text as NSString).substring(with: suffixRange))
             else {
                 return .passThrough
             }
@@ -5508,7 +5670,8 @@ final class CapturePanelModel: ObservableObject {
         _ typed: String,
         arm: SaseDirectiveExpansionOvertypeArm
     ) -> SaseDirectiveExpansionKeyAction? {
-        guard typed.count == 1,
+        guard !arm.opensMachineMenu,
+              typed.count == 1,
               typed.unicodeScalars.allSatisfy({ scalar in
                   !CharacterSet.controlCharacters.contains(scalar)
                       && !(0xF700...0xF8FF).contains(scalar.value)
@@ -5539,7 +5702,7 @@ final class CapturePanelModel: ObservableObject {
               let caretUTF8 = utf8Offset(in: text, utf16Offset: caretLocation),
               caretUTF8 == arm.caretUTF8, arm.suffixRange.end == caretUTF8,
               let range = utf16Range(in: text, byteRange: arm.suffixRange),
-              String((text as NSString).substring(with: range)) == "se: "
+              Self.saseDirectiveSuffixes.contains((text as NSString).substring(with: range))
         else {
             return nil
         }
@@ -6015,6 +6178,10 @@ final class CapturePanelModel: ObservableObject {
             return
         }
         if draft == arm.draft, caretUTF16 == arm.caretUTF16 {
+            if arm.leadApplied {
+                // ⌘Z took the lead back; it must not land a second time.
+                arm.expansionLead = nil
+            }
             arm.leadApplied = false
             typeExpansionArm = arm
             return
@@ -6086,6 +6253,13 @@ final class CapturePanelModel: ObservableObject {
                 )
             }
             : nil
+        // `%o:agent` may continue with ` %sase:`. The target's stored recipe
+        // decides whether that lands now, after its preview, or never.
+        let storedRecipe =
+            plan.expansionLead?.requiresAbsentRecipe == true
+            ? saseStoredRecipe(atCaretUTF8: completion.cursor) : .absent
+        let expansionLead = storedRecipe == .present ? nil : plan.expansionLead
+        let chainsNow = expansionLead != nil && storedRecipe == .absent
         let edit = CaptureNativeRewriteEdit(
             replacementRange: plan.replacementUTF16,
             replacementText: plan.replacementText,
@@ -6093,7 +6267,7 @@ final class CapturePanelModel: ObservableObject {
             expectedDraft: draft,
             resultingDraft: plan.expandedDraft,
             expectedSelection: NSRange(location: plan.literalCaretUTF16, length: 0),
-            closeUndoGroupAfter: leadPlan != nil
+            closeUndoGroupAfter: leadPlan != nil || chainsNow
         )
         isApplyingProgrammaticDraft = true
         suppressedCompletionAcceptanceDraft = plan.expandedDraft
@@ -6128,6 +6302,7 @@ final class CapturePanelModel: ObservableObject {
             remainingOvertype: plan.absorbableOvertype,
             absorbTrailingSpace: plan.context == "task_type"
                 && plan.replacementText.hasSuffix(" "),
+            expansionLead: expansionLead,
             context: plan.context,
             continuesIntoMenu: plan.continuation != nil,
             generation: generation,
@@ -6152,6 +6327,9 @@ final class CapturePanelModel: ObservableObject {
             }
         }
         typeExpansionArm = arm
+        if chainsNow, landExpansionLead() {
+            return
+        }
         if var held = heldTypeExpansionReturn, held.generation == generation {
             if plan.continuation != nil {
                 // Bob's continuation keeps this analysis lane busy past the
@@ -6172,6 +6350,148 @@ final class CapturePanelModel: ObservableObject {
             nextMissingRecordField: plan.continuation?.nextMissingField ?? false
         )
         requestFocus(.editor)
+    }
+
+    /// Lands Bob's ` %sase:` after the armed tag as its own undo step and
+    /// asks for the MACHINE menu. The arm keeps absorbing the tag's own
+    /// letters, so `gent` in order still finishes `agent`. A Return held for
+    /// the tag now waits for the menu this opens.
+    @discardableResult
+    private func landExpansionLead() -> Bool {
+        guard var arm = typeExpansionArm, let lead = arm.expansionLead, !arm.leadApplied,
+            plainDraft == arm.draft,
+            collapsedSelectionUTF16Offset() == arm.caretUTF16,
+            let processClient
+        else {
+            return false
+        }
+        let previousDraft = arm.draft
+        arm.landLead(draft: lead.draft, caretUTF16: lead.caretUTF16)
+        arm.absorbLeadSpace = false
+        guard
+            applyExpansionLeadEdit(
+                CaptureNativeRewriteEdit(
+                    replacementRange: lead.insertionUTF16,
+                    replacementText: lead.insertion,
+                    resultingSelection: NSRange(location: lead.caretUTF16, length: 0),
+                    expectedDraft: previousDraft,
+                    resultingDraft: lead.draft,
+                    expectedSelection: NSRange(location: arm.caretUTF16, length: 0)
+                ),
+                caretUTF8: lead.caretUTF8
+            )
+        else {
+            typeExpansionArm?.expansionLead = nil
+            return false
+        }
+        typeExpansionArm = arm
+        let heldGeneration = typeExpansionOfferedGeneration
+        scheduleAnalysis(
+            cursorUTF8Offset: lead.caretUTF8,
+            requestCompletion: true,
+            trigger: .edit,
+            debounceNanoseconds: 0
+        )
+        awaitSaseMachineMenu(draft: lead.draft, caretUTF8: lead.caretUTF8, client: processClient)
+        if var held = heldTypeExpansionReturn, held.generation == heldGeneration {
+            held.draft = lead.draft
+            held.generation = analysisGeneration
+            held.expandedDraft = nil
+            heldTypeExpansionReturn = held
+        }
+        requestFocus(.editor)
+        return true
+    }
+
+    /// Marks the analysis just scheduled as the one that opens the MACHINE
+    /// menu, so a Return pressed before it arrives waits and then answers it.
+    private func awaitSaseMachineMenu(
+        draft: String, caretUTF8: Int, client: BobProcessClient
+    ) {
+        typeExpansionTrigger = TypeExpansionTrigger(
+            generation: analysisGeneration,
+            draft: draft,
+            caretUTF8: caretUTF8,
+            processClientIdentity: client.identityToken,
+            scheduledAt: ProcessInfo.processInfo.systemUptime
+        )
+    }
+
+    /// One native edit that adds or removes the lead without re-entering the
+    /// editor's change handler.
+    private func applyExpansionLeadEdit(
+        _ edit: CaptureNativeRewriteEdit, caretUTF8: Int
+    ) -> Bool {
+        let wasApplying = isApplyingProgrammaticDraft
+        isApplyingProgrammaticDraft = true
+        suppressedCompletionAcceptanceDraft = edit.resultingDraft
+        let applied = applyNativeRewriteEdit?(edit) == true
+        isApplyingProgrammaticDraft = wasApplying
+        guard applied else {
+            suppressedCompletionAcceptanceDraft = nil
+            return false
+        }
+        adoptNativeDraft(edit.resultingDraft, cursor: caretUTF8)
+        return true
+    }
+
+    /// An existing task's preview just settled. A lead that waited for proof
+    /// of an absent recipe lands now if nothing moved since the tag expanded.
+    private func landDeferredExpansionLead() {
+        guard let arm = typeExpansionArm, let lead = arm.expansionLead,
+            lead.requiresAbsentRecipe, !arm.leadApplied,
+            plainDraft == arm.draft,
+            collapsedSelectionUTF16Offset() == arm.caretUTF16,
+            let caretUTF8 = collapsedSelectionUTF8Offset(),
+            picker == nil, !inlinePromptVisible, !isSubmitting, !completionVisible
+        else {
+            return
+        }
+        switch saseStoredRecipe(atCaretUTF8: caretUTF8) {
+        case .absent: landExpansionLead()
+        case .present: typeExpansionArm?.expansionLead = nil
+        case .unknown: break
+        }
+    }
+
+    /// Backspace or Escape on the untouched ` %sase:` takes it back in one
+    /// native edit, because an empty `%sase:` refuses on submit. The tag
+    /// stays, no menu reopens, and the lead never returns by itself.
+    func removeExpansionLead() -> Bool {
+        guard var arm = typeExpansionArm, let lead = arm.expansionLead, arm.leadApplied,
+            matchesTypeExpansionArm(arm),
+            let caretUTF8 = utf8Offset(in: arm.draft, utf16Offset: arm.caretUTF16)
+        else {
+            return false
+        }
+        guard
+            applyExpansionLeadEdit(
+                CaptureNativeRewriteEdit(
+                    replacementRange: lead.removalUTF16,
+                    replacementText: "",
+                    resultingSelection: NSRange(location: arm.caretUTF16, length: 0),
+                    expectedDraft: lead.draft,
+                    resultingDraft: arm.draft,
+                    expectedSelection: NSRange(location: lead.caretUTF16, length: 0)
+                ),
+                caretUTF8: caretUTF8
+            )
+        else {
+            return false
+        }
+        cancelHeldTypeExpansionReturn()
+        typeExpansionTrigger = nil
+        dismissCompletion()
+        arm.leadApplied = false
+        arm.expansionLead = nil
+        typeExpansionArm = arm
+        scheduleAnalysis(
+            cursorUTF8Offset: caretUTF8,
+            requestCompletion: false,
+            trigger: .edit
+        )
+        requestFocus(.editor)
+        return true
     }
 
     /// Returns the native Backspace edit when the collapsed caret still sits
@@ -6219,6 +6539,10 @@ final class CapturePanelModel: ObservableObject {
         if arm.continuesIntoMenu, !arm.returnGraceIsActive() {
             return false
         }
+        if arm.leadApplied, arm.expansionLead != nil {
+            // The MACHINE menu owns Tab once it is up; until then Tab waits.
+            return typeExpansionAnalysisInFlight
+        }
         return true
     }
 
@@ -6235,6 +6559,8 @@ final class CapturePanelModel: ObservableObject {
     var typeExpansionLeadAppliedForKeys: Bool {
         guard let arm = typeExpansionArm,
               arm.leadApplied,
+              // Return answers the MACHINE menu that a chained lead opened.
+              arm.expansionLead == nil,
               matchesTypeExpansionArm(arm)
         else {
             return false
@@ -6296,7 +6622,9 @@ final class CapturePanelModel: ObservableObject {
         guard let typed, typed.count == 1 else {
             return false
         }
-        if matchesTypeExpansionLeadState(arm, draft: text, caretUTF16: caretUTF16) {
+        if arm.expansionLead == nil,
+            matchesTypeExpansionLeadState(arm, draft: text, caretUTF16: caretUTF16)
+        {
             // The lead already ends in a space; letters type normally.
             guard arm.absorbLeadSpace, typed == " " else {
                 return false
@@ -6312,6 +6640,13 @@ final class CapturePanelModel: ObservableObject {
         }
         guard !arm.remainingOvertype.isEmpty else {
             return false
+        }
+        if typed == " ", arm.context == "sase_machine", arm.remainingOvertype.hasSuffix(" ") {
+            // The row already wrote the Space after the machine name, so a
+            // Space at any point ends the name; the recipe comes next.
+            arm.remainingOvertype = ""
+            typeExpansionArm = arm
+            return true
         }
         let next = String(arm.remainingOvertype.prefix(1))
         guard typed.compare(next, options: .caseInsensitive) == .orderedSame else {
@@ -6925,10 +7260,15 @@ final class CapturePanelModel: ObservableObject {
             pendingDrawerMarkerExpansionIntent = nil
             pendingTaskTagColonInsertionIntent = nil
             pendingSaseDirectiveExpansionIntent = nil
+            pendingSaseRecipeSpacingIntent = nil
             return
         }
 
         let insertionOffset = cursorUTF8Offset ?? collapsedSelectionUTF8Offset()
+        let saseRecipeSpacingIntent = consumeSaseRecipeSpacingIntent(
+            draft: draft,
+            cursorUTF8Offset: insertionOffset
+        )
         if let intent = consumeTypedSigilIntent(
             draft: draft,
             cursorUTF8Offset: insertionOffset
@@ -6956,7 +7296,11 @@ final class CapturePanelModel: ObservableObject {
             cursorUTF8Offset: insertionOffset
         )
         var analysisCursor = insertionOffset
-        let requestCompletion = insertionOffset != nil
+        // ⌘Z of a chained ` %sase:` lands back on the finished tag, which has
+        // nothing left to choose.
+        let restoredExpandedTag =
+            typeExpansionArm?.context == "task_tag" && typeExpansionArm?.draft == draft
+        let requestCompletion = insertionOffset != nil && !restoredExpandedTag
         var completionGate: Task<Void, Never>?
         if let intent = requirementExpansionIntent {
             completionGate = startCaptureRewrite(
@@ -6987,6 +7331,14 @@ final class CapturePanelModel: ObservableObject {
                 draft: draft,
                 cursorUTF8Offset: intent.expectedCaretUTF8,
                 triggeredCharacter: "a",
+                holdInputUntilRewrite: true
+            )
+            analysisCursor = intent.expectedCaretUTF8
+        } else if let intent = saseRecipeSpacingIntent {
+            completionGate = startCaptureRewrite(
+                draft: draft,
+                cursorUTF8Offset: intent.expectedCaretUTF8,
+                triggeredCharacter: intent.sigil,
                 holdInputUntilRewrite: true
             )
             analysisCursor = intent.expectedCaretUTF8
@@ -7053,9 +7405,11 @@ final class CapturePanelModel: ObservableObject {
             latestCompletionResponse.map(CaptureTypeExpansionContext.isRouteScope) ?? false
         let latestTaskTag =
             latestCompletionResponse.map(CaptureTypeExpansionContext.isTaskTag) ?? false
+        let latestSaseMachine =
+            latestCompletionResponse.map(CaptureTypeExpansionContext.isSaseMachine) ?? false
         let skipsDebounce = typedLive
             && (CaptureTypeExpansionContext.contains(latestCompletionContext)
-                || latestRouteScoped || latestTaskTag)
+                || latestRouteScoped || latestTaskTag || latestSaseMachine)
         let generationBefore = analysisGeneration
         scheduleAnalysis(
             cursorUTF8Offset: analysisCursor,
@@ -7064,7 +7418,10 @@ final class CapturePanelModel: ObservableObject {
             completionGate: completionGate,
             debounceNanoseconds: skipsDebounce ? 0 : nil
         )
+        // `se` typed right behind Bob's `%sase:` finishes the word, so it
+        // may not also name a machine.
         if typedLive,
+           saseDirectiveExpansionOvertypeArm?.opensMachineMenu != true,
            analysisGeneration != generationBefore,
            let analysisCursor,
            let processClient
@@ -7641,7 +7998,8 @@ final class CapturePanelModel: ObservableObject {
            let caret = collapsedSelectionUTF16Offset(),
            let payload = SasePayload.at(caretUTF16: caret, in: parse),
            payload.isTail,
-           payload.isEmptyTail
+           payload.isEmptyTail,
+           payload.machine == nil
         {
             return
         }
@@ -10812,6 +11170,7 @@ final class CapturePanelModel: ObservableObject {
         panelVisible = false
         cancelSaseDirectiveExpansionOvertype()
         pendingSaseDirectiveExpansionIntent = nil
+        pendingSaseRecipeSpacingIntent = nil
         invalidateRecordInteraction(clearPresentation: true)
         cancelPendingExplicitSubmit()
         stopClipboardPolling()
@@ -11580,6 +11939,7 @@ final class CapturePanelModel: ObservableObject {
         lastAnalysisNeedsNoteGoto = false
         clearPickerState()
         clearInlinePrompts()
+        unfinishedSaseRecipePreview = nil
         previewState = .idle
         statusText = ""
         errorMessage = nil
@@ -13218,6 +13578,7 @@ final class CapturePanelModel: ObservableObject {
         CaptureSignpost.completionContext(completion.context, origin: "analysis")
         latestCompletionContext = completion.context
         latestCompletionResponse = completion
+        learnSaseMachineHues(from: completion)
         typeExpansionResolvedGeneration = generation
         guard recordCompletionDidArrive(
             completion,
@@ -13725,7 +14086,8 @@ final class CapturePanelModel: ObservableObject {
             oldScope: oldScope,
             placeMenuSelectionWasExplicit: placeMenuSelectionWasExplicit,
             temporarilyHiddenThemeKey: temporarilyHiddenThemeKey,
-            today: CaptureTaskTypeMenuPresentation.todayISODate()
+            today: CaptureTaskTypeMenuPresentation.todayISODate(),
+            machineContext: saseMachineMenuContext(for: published)
         )
         let prepared = await presentationWorker.prepareInlineCompletion(
             input: input,
@@ -19545,6 +19907,9 @@ final class CapturePanelModel: ObservableObject {
         {
             return false
         }
+        if saseMachineMenuAwaitsChoice {
+            return false
+        }
         if selectedCompletionIndex == nil {
             selectedCompletionIndex = completionResponse.candidates.isEmpty ? nil : 0
         }
@@ -23067,7 +23432,8 @@ final class CapturePanelModel: ObservableObject {
         return CapturePlaceMenuPresentation(
             response: completionResponse,
             selectedIndex: selectedCompletionIndex,
-            query: completionQueryText()
+            query: completionQueryText(),
+            machineContext: saseMachineMenuContext(for: completionResponse)
         )
     }
 
@@ -23263,7 +23629,8 @@ final class CapturePanelModel: ObservableObject {
                 oldScope: nil,
                 placeMenuSelectionWasExplicit: placeMenuSelectionWasExplicit,
                 temporarilyHiddenThemeKey: temporarilyHiddenThemeKey,
-                today: CaptureTaskTypeMenuPresentation.todayISODate()
+                today: CaptureTaskTypeMenuPresentation.todayISODate(),
+                machineContext: saseMachineMenuContext(for: response)
             )
         )
         completion.publishPreparedCompletion(
@@ -23283,7 +23650,8 @@ final class CapturePanelModel: ObservableObject {
                 CapturePlaceMenuPresentation(
                     response: response,
                     selectedIndex: selectedCompletionIndex,
-                    query: query
+                    query: query,
+                    machineContext: saseMachineMenuContext(for: response)
                 )
             )
         }
@@ -24583,6 +24951,7 @@ final class CapturePanelModel: ObservableObject {
             lastAppliedParseDraft = nil
             lastAppliedParseGeneration = nil
             saseLspStore?.clear()
+            unfinishedSaseRecipePreview = nil
             similarTasksParseItems = []
             similarTasksFolded = false
             completionResponse = nil
@@ -26379,6 +26748,8 @@ final class CapturePanelModel: ObservableObject {
                             cursorUTF8: cursorUTF8Offset
                         )
                         self.emitKeystrokePaintedIfPending(kind: "parse")
+                        self.retainSaseRecipePreview(
+                            need: pickerNeeded, parse: parse, cursorUTF8: cursorUTF8Offset)
                         if let need = pickerNeeded {
                             // An incomplete `^` is a state, not an error: skip the
                             // doomed live dry run and stay calm instead of flashing
@@ -27226,6 +27597,16 @@ final class CapturePanelModel: ObservableObject {
         {
             return
         }
+        if response.rule == "space_sase_recipe",
+            !Self.isValidSaseRecipeSpacing(
+                response,
+                draft: draft,
+                cursorUTF8Offset: cursorUTF8Offset,
+                triggeredCharacter: triggeredCharacter
+            )
+        {
+            return
+        }
 
         if response.changed {
             if expectsRelationDirectionToggle,
@@ -27267,6 +27648,7 @@ final class CapturePanelModel: ObservableObject {
                 || response.rule == "toggle_relation_direction"
                 || response.rule == "insert_task_tag_colon"
                 || response.rule == "expand_sase_directive"
+                || response.rule == "space_sase_recipe"
             {
                 applyNativeSingleEditRewrite(
                     response,
@@ -27321,14 +27703,8 @@ final class CapturePanelModel: ObservableObject {
               let edit = response.edits.first,
               edit.range.start == cursorUTF8Offset,
               edit.range.end == cursorUTF8Offset,
-              edit.replacement == "se: ",
-              response.cursor == cursorUTF8Offset + 4,
-              let insertedRange = stringRange(
-                  in: response.text,
-                  start: cursorUTF8Offset,
-                  end: cursorUTF8Offset + 4
-              ),
-              String(response.text[insertedRange]) == "se: ",
+              saseDirectiveSuffixes.contains(edit.replacement),
+              response.cursor == cursorUTF8Offset + edit.replacement.utf8.count,
               let covering = response.coveringEdit(in: draft),
               covering.range.start == edit.range.start,
               covering.range.end == edit.range.end,
@@ -27337,7 +27713,35 @@ final class CapturePanelModel: ObservableObject {
             return false
         }
         var expected = draft
-        expected.insert(contentsOf: "se: ", at: prefixRange.upperBound)
+        expected.insert(contentsOf: edit.replacement, at: prefixRange.upperBound)
+        return expected == response.text
+    }
+
+    /// Bob finishes `%sa` as `%sase: `, or as `%sase:` with the caret in the
+    /// machine slot once two machines are configured (grammar 54).
+    private static let saseDirectiveSuffixes: Set<String> = ["se: ", "se:"]
+
+    /// The one Space Bob puts between `%sase:` and the recipe sigil just
+    /// typed, keeping the default machine.
+    private static func isValidSaseRecipeSpacing(
+        _ response: CaptureRewriteResponse,
+        draft: String,
+        cursorUTF8Offset: Int,
+        triggeredCharacter: String
+    ) -> Bool {
+        let sigilStart = cursorUTF8Offset - triggeredCharacter.utf8.count
+        guard response.changed, !triggeredCharacter.isEmpty,
+            response.edits.count == 1,
+            let edit = response.edits.first,
+            edit.range.start == sigilStart, edit.range.end == sigilStart,
+            edit.replacement == " ",
+            response.cursor == cursorUTF8Offset + 1,
+            let range = stringRange(in: draft, start: sigilStart, end: sigilStart)
+        else {
+            return false
+        }
+        var expected = draft
+        expected.replaceSubrange(range, with: " ")
         return expected == response.text
     }
 
@@ -27463,18 +27867,19 @@ final class CapturePanelModel: ObservableObject {
         if response.rule == "expand_sase_directive",
            response.edits.count == 1,
            let edit = response.edits.first,
-           edit.replacement == "se: ",
+           Self.saseDirectiveSuffixes.contains(edit.replacement),
            let end = response.cursor,
            edit.range.end == edit.range.start,
-           edit.range.start + 4 == end,
+           edit.range.start + edit.replacement.utf8.count == end,
            let inserted = stringRange(in: response.text, start: edit.range.start, end: end),
-           String(response.text[inserted]) == "se: "
+           String(response.text[inserted]) == edit.replacement
         {
             saseDirectiveExpansionOvertypeArm = SaseDirectiveExpansionOvertypeArm(
                 draft: response.text,
                 suffixRange: CaptureRange(start: edit.range.start, end: end),
                 caretUTF8: end,
-                continuation: ""
+                continuation: "",
+                opensMachineMenu: edit.replacement == "se:"
             )
         } else {
             saseDirectiveExpansionOvertypeArm = nil
@@ -27636,6 +28041,7 @@ final class CapturePanelModel: ObservableObject {
                 )
             }
         }
+        let opensMachineMenu = saseDirectiveExpansionOvertypeArm?.opensMachineMenu == true
         let aliasWrittenRange = response.rule == "expand_sigil_alias"
             ? captureWrittenByteRange(from: response.input, to: response.text)
             : nil
@@ -27643,11 +28049,16 @@ final class CapturePanelModel: ObservableObject {
             cursorUTF8Offset: cursorUTF8Offset,
             requestCompletion: response.rule == "attach_relation_label"
                 || response.rule == "expand_sigil_alias"
-                || response.rule == "insert_task_tag_colon",
+                || response.rule == "insert_task_tag_colon"
+                || opensMachineMenu,
             trigger: .edit,
             writtenRange: aliasWrittenRange,
             debounceNanoseconds: 0
         )
+        if opensMachineMenu, let processClient {
+            awaitSaseMachineMenu(
+                draft: response.text, caretUTF8: cursorUTF8Offset, client: processClient)
+        }
         rewriteExpectedCursorUTF8 = nil
         rewriteSawMatchingSelection = false
     }
@@ -28347,6 +28758,8 @@ final class CapturePanelModel: ObservableObject {
                         {
                             self?.statusText = CaptureRefFileUnder.needsHomeStatus
                         }
+                        // Last: a landed lead starts the next analysis.
+                        self?.landDeferredExpansionLead()
                     case .failure(let failure):
                         if self?.noteRefParentOffer(
                             failure: failure,
@@ -29841,6 +30254,7 @@ final class CapturePanelModel: ObservableObject {
         lastAnalysisNeedsNoteGoto = need == .noteGoto
         parseDiagnostics = parse.diagnostics
         latestParse = parse
+        learnSaseMachineHues(from: parse)
         parsedTemplate = parse.template
         lastAppliedParseDraft = draft
         lastAppliedParseGeneration = generation
@@ -30404,6 +30818,9 @@ final class CapturePanelModel: ObservableObject {
         cursor: Int,
         draft: String
     ) -> Bool {
+        if SaseMachineSlot.contains(caretUTF8: cursor, in: parse) {
+            return true
+        }
         if let caretUTF16 = utf16Range(
             in: draft, start: cursor, end: cursor
         )?.location,

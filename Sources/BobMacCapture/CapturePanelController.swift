@@ -116,6 +116,10 @@ struct TypeExpansionArm: Equatable {
     var remainingOvertype: String
     /// One immediate Space on `#` when the expansion appended a trailing space.
     var absorbTrailingSpace: Bool
+    /// Bob's ` %sase:` after an expanded `%o:agent`. Present while it may
+    /// still land or sits untouched; nil once taken back. Shares the lead
+    /// state above, but its Return and Tab belong to the MACHINE menu.
+    var expansionLead: CaptureExpansionLeadPlan? = nil
     let context: String
     /// A scoped route row whose Bob continuation opens the next menu (an
     /// album's records, a prose note's sections). Route scopes have no lead.
@@ -2952,6 +2956,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             verticalMovementGoal = nil
             return Self.moveByWord(direction, unit, firstResponder: panel?.firstResponder)
         case .deleteBackward:
+            if model.removeExpansionLead() {
+                return true
+            }
             if Self.peelTypeExpansionInEditableTextView(
                 firstResponder: panel?.firstResponder,
                 model: model
@@ -3019,6 +3026,8 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         case .escape:
             if model.isSimilarRowFocused {
                 model.unfocusSimilarRow()
+            } else if model.removeExpansionLead() {
+                return true
             } else if model.completionVisible {
                 model.dismissCompletion()
             } else if model.pickerChipVisible {
@@ -3259,6 +3268,13 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             model.disarmTemplateDeleteIfNeeded()
             return true
         case .acceptCompletion:
+            if model.saseMachineMenuAwaitsChoice {
+                // Tab edits the stored recipe instead of choosing a machine
+                // the user has not picked.
+                _ = Self.applyTabEditorAssist(
+                    firstResponder: panel?.firstResponder, model: model)
+                return true
+            }
             model.acceptSelectedCompletion()
             return true
         case .openSaseCompletion:
@@ -4431,7 +4447,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             if model.pullInChoiceVisible {
                 model.disarmPullInDiscardForNativeKey()
             }
-            if !isSasePayloadInputContextOfCurrentEditor {
+            if !isSasePayloadInputContextOfCurrentEditor,
+                !noteSaseRecipeSpacingIntentFromEvent(event)
+            {
                 noteRequirementMarkerExpansionIntentFromEvent(event)
                 noteDrawerMarkerExpansionIntentFromEvent(event)
                 noteTaskTagColonInsertionIntentFromEvent(event)
@@ -5172,6 +5190,25 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         }
         model.noteSaseDirectiveExpansionIntent(
             typed: eligibleKey ? "a" : "",
+            text: textView.string,
+            selectedRange: textView.selectedRange(),
+            hasMarkedText: textView.hasMarkedText()
+        )
+    }
+
+    /// Records only a live recipe sigil typed straight after `%sase:`. Bob
+    /// alone decides whether a Space keeps the default machine there.
+    private func noteSaseRecipeSpacingIntentFromEvent(_ event: NSEvent) -> Bool {
+        let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        guard !event.isARepeat,
+            modifiers.intersection([.command, .control, .option]).isEmpty,
+            let textView = Self.editableTextView(panel?.firstResponder),
+            isDraftEditorResponder(textView)
+        else {
+            return false
+        }
+        return model.noteSaseRecipeSpacingIntent(
+            typed: event.characters ?? "",
             text: textView.string,
             selectedRange: textView.selectedRange(),
             hasMarkedText: textView.hasMarkedText()

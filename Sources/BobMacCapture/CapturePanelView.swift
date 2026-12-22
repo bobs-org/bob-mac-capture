@@ -5393,6 +5393,7 @@ struct PreviewPane: View {
         {
             SaseExistingBlockView(
                 presentation: existing,
+                machineHue: existing.machine.flatMap { model.saseMachineHues[$0] },
                 hint: model.sasePreloadHint(for: success),
                 project: item.inferredRoute,
                 store: saseStore
@@ -5517,6 +5518,9 @@ struct PreviewPane: View {
             // link landing names where its Task Link went without disturbing the
             // existing card below.
             planDestinationRow(for: success)
+            if let line = model.saseMachinePreviewLine(for: success, ordinal: index + 1) {
+                SaseMachinePreviewLineView(line: line)
+            }
             // Project-note moves sit above the Links and Offers rows so the
             // moved tasks read before their destinations and choices.
             if let moves = CaptureProjectNoteMovePresentation(capture: success) {

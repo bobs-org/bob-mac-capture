@@ -1,0 +1,1 @@
+{"ok":true,"schema_version":1,"grammar":54,"input":"@work+routed %sase!","body":"","mode":"task_sase_block","route":"work","section":null,"block_id":"routed","needs":[],"spans":[{"start":0,"end":5,"kind":"task_toggle_route"},{"start":6,"end":12,"kind":"task_toggle_block_id"},{"start":13,"end":19,"kind":"directive"}],"diagnostics":[]}

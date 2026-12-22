@@ -29,7 +29,10 @@ public struct SaseExistingBlockPresentation: Equatable, Sendable {
 
     public let locator: String
     public let state: CaptureSaseBlockRecord.State
+    /// The recipe's lines; empty for a block that only names a machine.
     public let lines: [String]
+    /// The machine the stored opener names; nil runs on the default one.
+    public let machine: String?
     public let line: Int?
     public let diagnostics: [CaptureSaseBlockRecord.Diagnostic]
 
@@ -43,6 +46,12 @@ public struct SaseExistingBlockPresentation: Equatable, Sendable {
         return "Existing sase block · \(locator)"
     }
 
+    /// The caption VoiceOver reads, with the stored machine in words.
+    public var spokenCaption: String {
+        guard let machine else { return captionText }
+        return "\(captionText) · runs on \(machine)"
+    }
+
     public init?(_ capture: CaptureCommandSuccess) {
         guard let route = capture.inferredRoute, !route.isEmpty,
             let blockID = capture.blockID, !blockID.isEmpty,
@@ -50,7 +59,9 @@ public struct SaseExistingBlockPresentation: Equatable, Sendable {
         else { return nil }
         locator = "\(route):\(blockID)"
         state = record.state
-        lines = record.text?.components(separatedBy: "\n") ?? []
+        let text = record.text ?? ""
+        lines = text.isEmpty ? [] : text.components(separatedBy: "\n")
+        machine = record.machine.flatMap { $0.isEmpty ? nil : $0 }
         line = record.line
         diagnostics = record.diagnostics
     }
@@ -123,8 +134,10 @@ public enum SasePreload: Sendable {
     /// with no payload inserts the recipe on the header line. A single-line
     /// recipe becomes `%sase: <text>`; a multi-line recipe becomes a
     /// standalone child fence below the item header, keeping `%o:agent` on
-    /// the header. The caret lands at the end of the payload. Nil when the
-    /// shortcut must stay inert.
+    /// the header. The caret lands at the end of the payload. A machine
+    /// named in the draft stays, else the block's own machine comes along,
+    /// so editing a recipe never moves its task. Nil when the shortcut must
+    /// stay inert, including when the draft already reads that way.
     public static func preloadEdit(
         draft: String,
         parse: CaptureParseResponse,
@@ -136,7 +149,10 @@ public enum SasePreload: Sendable {
         else { return nil }
         if let payload = payloadForTarget(item, in: parse, draft: draft) {
             guard payload.isTail else { return nil }
-            return tailReplacement(draft: draft, payload: payload, head: text, tail: nil)
+            return tailReplacement(
+                draft: draft, payload: payload,
+                machine: payload.machine?.name ?? item.existingSaseBlock?.machine,
+                head: text, tail: nil)
         }
         return headerInsertion(draft: draft, parse: parse, item: item, text: text)
     }
@@ -144,10 +160,15 @@ public enum SasePreload: Sendable {
     /// Shift-Return inside a non-empty `%sase:` tail: rewrite the tail into
     /// a child fence and split the payload at the caret. The header keeps
     /// everything before the marker and the caret lands at the split.
+    ///
+    /// A bare `%sase:` keeps the target's stored machine, but a bare fence
+    /// replaces the whole block, machine included. The fence therefore names
+    /// the machine: the draft's own, else the one `preview` reports stored.
     public static func promotionEdit(
         draft: String,
         caretUTF16: Int,
-        parse: CaptureParseResponse
+        parse: CaptureParseResponse,
+        preview: CaptureCommandSuccess? = nil
     ) -> SaseDraftEdit? {
         guard CaptureGrammarGate.supportsSaseBlocks(parse.grammar),
             parse.input == draft,
@@ -159,7 +180,14 @@ public enum SasePreload: Sendable {
         guard split >= 0, split <= (payload.text as NSString).length else { return nil }
         let left = (payload.text as NSString).substring(to: split)
         let right = (payload.text as NSString).substring(from: split)
-        return tailReplacement(draft: draft, payload: payload, head: left, tail: right)
+        let stored = settledCapture(draft: draft, parse: parse, preview: preview)
+            .flatMap { item in
+                payloadForTarget(item, in: parse, draft: draft) == payload
+                    ? item.existingSaseBlock?.machine : nil
+            }
+        return tailReplacement(
+            draft: draft, payload: payload, machine: payload.machine?.name ?? stored,
+            head: left, tail: right)
     }
 
     /// Shift-Return inside a fence payload: one plain newline, never a
@@ -224,8 +252,9 @@ public enum SasePreload: Sendable {
         let nsDraft = draft as NSString
         let insertion: String
         let caretOffset: Int
+        let machine = item.existingSaseBlock?.machine
         if text.contains("\n") {
-            let head = "\n```sase\n" + text
+            let head = "\n" + fenceMarker(machine: machine) + text
             insertion = head + "\n```"
             caretOffset = head.utf16.count
         } else {
@@ -236,7 +265,7 @@ public enum SasePreload: Sendable {
             } else {
                 space = ""
             }
-            insertion = space + "%sase: " + text
+            insertion = space + tailMarker(machine: machine) + text
             caretOffset = insertion.utf16.count
         }
         return SaseDraftEdit(
@@ -277,6 +306,17 @@ public enum SasePreload: Sendable {
 
     // MARK: - Tail rewrites
 
+    /// `%sase: `, or `%sase:apollo ` when the recipe names a machine.
+    private static func tailMarker(machine: String?) -> String {
+        "%sase:" + (machine ?? "") + " "
+    }
+
+    /// The fence opener line, naming the machine as `sase @apollo`.
+    private static func fenceMarker(machine: String?) -> String {
+        guard let machine, !machine.isEmpty else { return "```sase\n" }
+        return "```sase @" + machine + "\n"
+    }
+
     /// The tail payload's draft range. A tail always holds exactly one line.
     private static func tailLineRange(
         draft: String,
@@ -293,6 +333,7 @@ public enum SasePreload: Sendable {
     private static func tailReplacement(
         draft: String,
         payload: SasePayload,
+        machine: String?,
         head: String,
         tail: String?
     ) -> SaseDraftEdit? {
@@ -318,7 +359,8 @@ public enum SasePreload: Sendable {
         }
         let end = NSMaxRange(lineRange)
         guard start <= end else { return nil }
-        let headMarker = multiline ? "```sase\n" : "%sase: "
+        let headMarker =
+            multiline ? fenceMarker(machine: machine) : tailMarker(machine: machine)
         let closing: String
         if multiline {
             closing = (tail ?? "").isEmpty ? "\n```" : "\n" + (tail ?? "") + "\n```"
@@ -326,9 +368,11 @@ public enum SasePreload: Sendable {
             closing = ""
         }
         let replacement = headerNewline + headMarker + head + closing
+        let range = NSRange(location: start, length: end - start)
+        guard nsDraft.substring(with: range) != replacement else { return nil }
         let caret = start + (headerNewline + headMarker + head).utf16.count
         return SaseDraftEdit(
-            replacementRange: NSRange(location: start, length: end - start),
+            replacementRange: range,
             replacementText: replacement,
             resultingSelection: NSRange(location: caret, length: 0)
         )

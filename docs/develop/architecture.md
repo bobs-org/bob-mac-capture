@@ -22,6 +22,12 @@ with newlines. `SasePayload` maps UTF-8 spans to UTF-16 editor positions and
 restores structural prefixes on insertion. Tokens paint over the recipe tint
 in a separate pass. They never enter Bob’s span list.
 
+From grammar 54, Bob reports each recipe marker’s bounds, and `SasePayload`
+uses them to find the tail or fence. Only older Bobs fall back to matching
+`%sase: `. `SaseMachineSlot` tells the panel whether the caret is in the
+machine name, where Bob completes, or in the recipe, where `sase lsp` does.
+Machine names, colors and defaults always come from Bob’s reply.
+
 Document sync, token requests and completion run independently of Bob’s
 keystroke lanes. Text changes use full sync. Stale results cannot repaint
 a newer generation. Clearing or submitting closes the documents. A saved

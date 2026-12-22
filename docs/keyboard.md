@@ -153,7 +153,7 @@ Other `Command`/`Control`/`Option` chords (`⌘Q`, `⌘H`, `⌘F`) dismiss and a
 | Down / Ctrl-N | (normal focus traversal) | Select the next completion; with no selected row, select the first | Consume the key; do not move completion selection | Consume the key; do not move completion selection |
 | Up / Ctrl-P | (normal focus traversal) | Select the previous completion; with no selected row, select the last | Consume the key; do not move completion selection | Consume the key; do not move completion selection |
 | Ctrl-D | (no editor binding) | Hide or show the selected type in a `task_type` menu, or the selected history row in a `pomodoro_name`/`pomodoro_start_name` menu, via `bob themes hide`/`unhide`. Typed rows never write; the ghost row stays until the draft changes | Native text-field behavior | Native text-field behavior |
-| Escape / Ctrl-[ | Close the panel, retaining a nonempty draft without confirmation | Restore `.` on an empty route list, or `\` on an empty type menu, and keep the panel open; otherwise close completion | Cancel back to the task list | Cancel back to the Pomodoro list |
+| Escape / Ctrl-[ | Close the panel, retaining a nonempty draft without confirmation | Restore `.` on an empty route list, or `\` on an empty type menu, and keep the panel open; remove [machine leads](sase-recipes.md#choose-a-machine); otherwise close completion | Cancel back to the task list | Cancel back to the Pomodoro list |
 | Ctrl-Tab / Ctrl-Shift-Tab | Switch to Bob Refs, retaining the draft and caret | Same switch, closing completion | Same switch; the prompt closes and the draft is retained | Same switch; the prompt closes and the draft is retained |
 | Control-S | Open the canceled-draft stash picker | Open the canceled-draft stash picker | Consume the key; finish or cancel the prompt first | Consume the key; finish or cancel the prompt first |
 | Control-T | Open the saved-template shelf | Open the shelf and close completion | Consume the key; finish or cancel the prompt first | Consume the key; finish or cancel the prompt first |
@@ -174,13 +174,13 @@ Slot editor assists keep their keys. Tab/Return accept ordinary completion (`[[`
 
 ### Notebook note rows
 
-In a notebook `@route+` picker, rows select note bullets instead of tasks; Return, Tab, and click behave as usual, and an ID-less note opens Add block ID (keeping Tab / Shift-Tab cycling). Notebook notes have no task status controls.
+In a notebook `@route+` picker, rows select note bullets, not tasks; Return, Tab, and click behave as usual, and an ID-less note opens Add block ID (keeping Tab / Shift-Tab cycling). Notebook notes have no task status controls.
 
 First-level `#` opens Bob's section menu (Return accepts replacement and continuation; Escape closes; `/` rewrites to `#`).
 
 ## Capture picker keys
 
-Return accepts, Escape cancels, and Backspace in an empty filter removes the
+Return accepts, Escape cancels, Backspace in an empty filter removes the
 trigger. Command-X toggles Open/Closed in Go To Tasks, `((`, `~`, and `~~`.
 Selected text still cuts. In relationship pickers, `^` keeps only this
 capture's tasks. See [Pickers](pickers.md),

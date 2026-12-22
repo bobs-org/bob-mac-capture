@@ -12,7 +12,8 @@ Caret Go To decodes `task_goto`, `goto`, and `block_id.goto`; unknowns stay neut
 ## Capability requirements
 
 - Each `sase_block_payload` line carries `sase_payload_source` (`line_start`,
-  `structural_prefix`, `line_ending`). Needs include `sase_payload` and
+  `structural_prefix`, `line_ending`, `marker_start`,
+  `marker_end`). Needs include `sase_payload` and
   `sase_block_close`. Dry runs supply `inferred_route`, `existing_sase_block`
   and `sase_block_edited` diffs.
 - For whole-draft `//query`, `capture-parse` reports `note_goto`. Only then can the
@@ -329,15 +330,16 @@ Missing fields hide dependent UI.
 | `gkeep status` | Keep indicator | No Keep mark | Upgrade `bob` |
 | `toggle_behavior` | Ensure Next vs Set Next / Open labels | Two-way labels; status and relocation still exact | Upgrade `bob` for exact labels |
 | `plan_budget`, `role` | TODAY badge and link-cap warnings | Destination row only (`-> NAME`) | Upgrade `bob` for the TODAY badge |
-| `added_theme_refs`, span/entry/row `themes` | Pill and swatch tints in the editor, agenda, previews, and Refs Today | Plain names; neutral pills only where a budget exists | Upgrade `bob` for theme tints |
-| `configured`, `configured_themes`, `hue_source` `config`/`unconfigured` | Dashed unconfigured pills, Name-it chips from the vocabulary, `theme_not_configured` captions | Today's pills; no unconfigured warning | Upgrade `bob` for configured themes |
-| structured `theme_not_configured` warning | Orange caption with the unconfigured pill in every settled preview and in Name-it | Absent; other warning strings remain | Upgrade `bob` for the warning |
+| `added_theme_refs`, span/entry/row `themes` | Pill and swatch tints in the editor, agenda, previews, and Refs Today | Plain names; neutral pills only where a budget exists | Upgrade `bob` |
+| `configured`, `configured_themes`, `hue_source` `config`/`unconfigured` | Dashed unconfigured pills, Name-it chips from the vocabulary, `theme_not_configured` captions | Today's pills; no unconfigured warning | Upgrade `bob` |
+| structured `theme_not_configured` warning | Orange caption with the unconfigured pill in every settled preview and in Name-it | Absent; other warning strings remain | Upgrade `bob` |
 | `theme_suggestion` on `capture-complete` (`pomodoro_name`), `suggested` + `suggestion_label` on candidates | Suggested row preselected with `Suggested · <reason>` secondary, `Suggested` header on a suggested create row, reason in accessibility label | First row selected; no reason shown | Upgrade `bob` for suggestions |
 | `task_theme` on `capture --format json` items | `type → X · <inherited>` / `type cleared · <inherited>` / `type X · <source>` (`kept`) line in new-task, link, toggle, and relationship previews, VoiceOver summaries, and notifications (`type FIX` on set/kept) | No type line | Upgrade `bob` for type writes |
 | `type_relocation` on `capture --format json` items | Ledger line (`BUILD → FIX · running entry renamed`, `moved under FIX`, …) beside the type row | No ledger line | Upgrade `bob` for typed relocation |
 | `task_type` completion context, `subject`, candidate `current` / `inherited` / `effect` / `refused` / optional `lead` | Compact type menu with header, consequence footer, Ctrl+D hide/show, refused typed rows as no-ops; `lead` adds a hint, footer, VoiceOver, and typing (`#f` → `#fix Fix ▌`) | No type menu; older responses omit `lead` | Upgrade `bob` for `#` completion and leads |
 | `auto_apply` (`index`, `peel`, `overtype`), candidate `accelerator` | One key applies row `index`; a `task_type` lead uses a second undo step. Backspace / ⌘Z peel lead, then marker | No expansion | Upgrade `bob` for type expansion |
 | Grammar 52 | [SASE recipe](sase-recipes.md) tint, hints, editing and previews | No recipe controls | Upgrade `bob` |
+| Grammar 54 `sase_machine`, `machine` | [Machines](sase-recipes.md#choose-a-machine) | None | Upgrade `bob` |
 | Grammar 50 `task_tag` context, spans | [Task tags](task-tags.md) | Generic list | Upgrade `bob` |
 | Grammar 26 `notebook_section_bullet`, notebook `section` completion, `place_menu` | Notebook menus for glued `@route#` and first-level bullets | Ordinary sections and legacy drawer menu | Upgrade `bob` |
 | `capture-parse` grammar ≥ 15 | Capture enabled | Capture disabled, draft retained | Upgrade `bob` |
@@ -354,8 +356,8 @@ Missing fields hide dependent UI.
 | `block_id.owner_line`, `block_id.splice` on `project_task_block_id` | Accepted nested-line IDs land on the owning task line; caret returns to the typing point; card names the owner | Uses the typing-line `replacement` range | Upgrade `bob` for nested-line prompts |
 | `list` object on `capture` results and `capture-parse` items | One capsule per list (`3 tasks → dev.md`) with the list's results stacked beneath it | Results stack with dividers and no capsule | Upgrade `bob` for list capsules |
 | `list_item` / `notebook_note` needs | A lone header shows a calm hint; for `list_item`, newline starts the first bullet | Older bob: bare newline; notebooks show a refusal | Upgrade `bob` for lists |
-| `type` on `pomodoro_link_destination` | ` · <label>` suffix on the ledger and day-file destination rows (`Linked under CHORE · default type`) | Destination rows without the label | Upgrade `bob` for typed placement |
-| `merged` on `pomodoro_link_destination` | Link preview reports the added type and merged destination (`merged FIX into BUGS + FIX`) | No merge row | Upgrade `bob` for merged landing details |
+| `type` on `pomodoro_link_destination` | ` · <label>` suffix on the ledger and day-file destination rows (`Linked under CHORE · default type`) | Destination rows without the label | Upgrade `bob` |
+| `merged` on `pomodoro_link_destination` | Link preview reports the added type and merged destination (`merged FIX into BUGS + FIX`) | No merge row | Upgrade `bob` |
 | `theme_suggestion` on `ref today`, `suggested` + `suggestion_label` on rows | Suggested row preselected with reason in `rowMeta`; synthetic `New X Pomodoro` row first when `create`; Return on a suggested non-default row sends its entry | Default row selected; Return sends `.automatic`; no synthetic row | Upgrade `bob` for suggestions |
 | `ref` object | Queue preview card, footer action | Ordinary inbox task | Upgrade `bob`; `-R` disables queueing |
 | `ref.parent`, aliases, `is_inbox`, `ref_parent_required` | Return-opened File under card; inboxes omitted; Esc dismisses | No auto-open; older Bob queues until the card intercepts a queued-default dry run | Upgrade `bob` for the refusal payload |

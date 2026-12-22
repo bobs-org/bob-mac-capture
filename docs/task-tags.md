@@ -55,7 +55,9 @@ the same machinery as type and route-scope expansion.
 | `%o:of` | `%o:off▌` | `%o:o` |
 | `%o:h` | `%o:hide▌` | `%o:` |
 
-- The expansion is one undo step and opens no menu. Backspace on the untouched expansion
+- The expansion is one undo step and opens no menu. The exception is `%o:agent` when Bob
+  knows two or more machines: ` %sase:` follows as a second step and opens the
+  [MACHINE menu](sase-recipes.md#choose-a-machine). Backspace on the untouched expansion
   peels to Bob's `peel` and reopens the menu; ⌘Z restores the typed key and never
   re-expands it.
 - Typing the rest of the name, `_` included, is absorbed case-insensitively: `%o:a` then

@@ -59,6 +59,8 @@ struct InlineCompletionPreparationInput: Sendable {
     let placeMenuSelectionWasExplicit: Bool
     let temporarilyHiddenThemeKey: String?
     let today: String
+    /// Set for Bob's `sase_machine` menu only.
+    var machineContext: SaseMachineMenuContext? = nil
 }
 
 struct PreparedInlineCompletion: Sendable {
@@ -318,6 +320,13 @@ enum CaptureInlineCompletionRules {
         } else if response.placeMenu?.kind == "notebook_section" {
             selectedIndex = notebookPlaceMenuInitialIndex(response)
             explicit = false
+        } else if let machine = input.machineContext, machine.storedRecipe != .absent,
+            input.query.isEmpty
+        {
+            // Return on a preselected default would move a stored recipe to
+            // that machine. Naming one here takes an explicit choice.
+            selectedIndex = nil
+            explicit = false
         } else {
             selectedIndex = CaptureCompletionMenu.initialSelectedIndex(
                 for: response,
@@ -331,7 +340,8 @@ enum CaptureInlineCompletionRules {
             placeMenu = CapturePlaceMenuPresentation(
                 response: response,
                 selectedIndex: selectedIndex,
-                query: input.query
+                query: input.query,
+                machineContext: input.machineContext
             )
         } else {
             placeMenu = nil

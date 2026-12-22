@@ -5,17 +5,32 @@ public struct SasePayloadSource: Codable, Equatable, Sendable {
     public let lineStart: Int
     public let structuralPrefix: String
     public let lineEnding: String
+    /// Draft byte offsets of the marker that opened this recipe: `%sase:` on
+    /// a tail, the whole opener line on a fence. Grammar 54 always sends
+    /// them; an older Bob omits both.
+    public let markerStart: Int?
+    public let markerEnd: Int?
 
-    public init(lineStart: Int, structuralPrefix: String, lineEnding: String) {
+    public init(
+        lineStart: Int,
+        structuralPrefix: String,
+        lineEnding: String,
+        markerStart: Int? = nil,
+        markerEnd: Int? = nil
+    ) {
         self.lineStart = lineStart
         self.structuralPrefix = structuralPrefix
         self.lineEnding = lineEnding
+        self.markerStart = markerStart
+        self.markerEnd = markerEnd
     }
 
     private enum CodingKeys: String, CodingKey {
         case lineStart = "line_start"
         case structuralPrefix = "structural_prefix"
         case lineEnding = "line_ending"
+        case markerStart = "marker_start"
+        case markerEnd = "marker_end"
     }
 }
 
@@ -45,12 +60,23 @@ public struct SasePayload: Equatable, Sendable {
         }
     }
 
+    /// The machine Bob read on the marker. The range covers the name alone,
+    /// so a fence opener's `@` stays with the marker.
+    public struct Machine: Equatable, Sendable {
+        public let name: String
+        public let hue: PomodoroHomeHue?
+        public let draftRange: NSRange
+    }
+
     /// Bob numbers items from one and omits the array for a single item.
     public let itemIndex: Int
     public let lines: [Line]
     public let text: String
-    /// UTF-16 range of the marker including Bob's optional separating space.
+    /// UTF-16 range of the marker including a glued machine name and Bob's
+    /// optional separating space.
     public let tailMarkerRange: NSRange?
+    /// The machine named on this recipe's marker; nil means the default.
+    public let machine: Machine?
 
     public var isTail: Bool { tailMarkerRange != nil }
     public var isEmptyTail: Bool { isTail && text.isEmpty }
@@ -62,8 +88,16 @@ public struct SasePayload: Equatable, Sendable {
         else { return [] }
 
         var remaining = validated.filter { $0.span.kind == "sase_block_payload" }[...]
+        let supportsMachines = CaptureGrammarGate.supportsSaseMachines(parse.grammar)
+        let machines =
+            supportsMachines ? validated.filter { $0.span.kind == "sase_machine" } : []
+        func recipe(_ index: Int, _ spans: ArraySlice<ValidatedCaptureSpan>) -> Self? {
+            Self(
+                itemIndex: index, draft: parse.input, spans: spans, machines: machines,
+                usesMarkerOffsets: supportsMachines)
+        }
         if parse.items.isEmpty {
-            guard let recipe = Self(itemIndex: 1, draft: parse.input, spans: remaining) else {
+            guard let recipe = recipe(1, remaining) else {
                 return []
             }
             return [recipe]
@@ -76,7 +110,7 @@ public struct SasePayload: Equatable, Sendable {
             remaining = remaining.dropFirst(spans.count)
             guard let first = spans.first, first.span.start >= item.range.start,
                 let last = spans.last, last.span.end <= item.range.end,
-                let recipe = Self(itemIndex: item.index, draft: parse.input, spans: spans)
+                let recipe = recipe(item.index, spans)
             else { continue }
             result.append(recipe)
         }
@@ -124,7 +158,13 @@ public struct SasePayload: Equatable, Sendable {
         return line.draftRange.location + position.character
     }
 
-    private init?(itemIndex: Int, draft: String, spans: ArraySlice<ValidatedCaptureSpan>) {
+    private init?(
+        itemIndex: Int,
+        draft: String,
+        spans: ArraySlice<ValidatedCaptureSpan>,
+        machines: [ValidatedCaptureSpan],
+        usesMarkerOffsets: Bool
+    ) {
         guard !spans.isEmpty else { return nil }
         var lines: [Line] = []
         var marker: NSRange?
@@ -148,9 +188,26 @@ public struct SasePayload: Equatable, Sendable {
             else { return nil }
 
             let range = NSRange(item.range, in: draft)
-            if before.count > source.structuralPrefix.utf8.count {
-                // The only permitted tail check is the literal marker just
-                // before Bob's span. Never search the header or parse the body.
+            if usesMarkerOffsets, let markerStart = source.markerStart,
+                let markerEnd = source.markerEnd
+            {
+                // Bob's offsets say where the marker is: on the payload's own
+                // line for a tail, on an earlier line for a fence.
+                guard markerStart <= markerEnd, markerEnd <= span.start,
+                    stringRange(in: draft, start: markerStart, end: markerEnd) != nil
+                else { return nil }
+                if markerStart >= source.lineStart {
+                    guard spans.count == 1,
+                        let tail = utf16Range(in: draft, start: markerStart, end: span.start)
+                    else { return nil }
+                    marker = tail
+                } else if before.count > source.structuralPrefix.utf8.count {
+                    return nil
+                }
+            } else if before.count > source.structuralPrefix.utf8.count {
+                // Before grammar 54 the only permitted tail check is the
+                // literal marker just before Bob's span. Never search the
+                // header or parse the body.
                 let expected = before.last == UInt8(ascii: " ") ? "%sase: " : "%sase:"
                 guard spans.count == 1,
                     before.suffix(expected.utf8.count).elementsEqual(expected.utf8)
@@ -165,5 +222,67 @@ public struct SasePayload: Equatable, Sendable {
         self.lines = lines
         self.text = lines.map(\.text).joined(separator: "\n")
         self.tailMarkerRange = marker
+        self.machine = Self.machine(in: draft, spans: spans, machines: machines)
+    }
+
+    /// The one `sase_machine` span between this recipe's marker and its first
+    /// payload byte. A fence span carries the opener's `@`; a tail span is
+    /// the bare name.
+    private static func machine(
+        in draft: String,
+        spans: ArraySlice<ValidatedCaptureSpan>,
+        machines: [ValidatedCaptureSpan]
+    ) -> Machine? {
+        guard let first = spans.first, let start = first.span.sasePayloadSource?.markerStart,
+            let found = machines.first(where: {
+                $0.span.start >= start && $0.span.end <= first.span.start
+            })
+        else { return nil }
+        let token = draft[found.range]
+        let name = token.first == "@" ? token.dropFirst() : token
+        guard !name.isEmpty else { return nil }
+        return Machine(
+            name: String(name),
+            hue: found.span.hue,
+            draftRange: NSRange(name.startIndex..<name.endIndex, in: draft)
+        )
+    }
+}
+
+/// The place right after `%sase:` where a machine name goes, read from Bob's
+/// spans. A caret here belongs to the MACHINE menu, not to the recipe, even
+/// though an empty recipe can start at the same offset.
+public enum SaseMachineSlot: Sendable {
+    public static func contains(caretUTF16: Int, in parse: CaptureParseResponse) -> Bool {
+        guard CaptureGrammarGate.supportsSaseMachines(parse.grammar),
+            let caret = utf8Offset(in: parse.input, utf16Offset: caretUTF16)
+        else { return false }
+        return contains(caretUTF8: caret, in: parse)
+    }
+
+    public static func contains(caretUTF8 caret: Int, in parse: CaptureParseResponse) -> Bool {
+        guard CaptureGrammarGate.supportsSaseMachines(parse.grammar) else { return false }
+        for (index, span) in parse.spans.enumerated() {
+            switch span.kind {
+            case "sase_machine":
+                // A fence opener's span starts at `@`, never glued to `%sase:`.
+                guard index > 0, parse.spans[index - 1].kind == "directive",
+                    parse.spans[index - 1].end == span.start
+                else { continue }
+                if (span.start...span.end).contains(caret) { return true }
+            case "sase_block_payload":
+                // An unnamed marker offers the menu at its colon unless the
+                // recipe is glued to it (`%sase:#plan`).
+                guard let source = span.sasePayloadSource,
+                    let start = source.markerStart, let end = source.markerEnd,
+                    start >= source.lineStart, caret == end,
+                    span.start > end || span.start == span.end
+                else { continue }
+                return true
+            default:
+                continue
+            }
+        }
+        return false
     }
 }

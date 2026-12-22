@@ -18,6 +18,9 @@ public enum CaptureSemanticCategory: Equatable, Sendable {
     /// (`off`, `hide`, personal tags, unknown names) paints muted tag ink.
     case taskTag(PomodoroHomeHue?)
     case saseBlockPayload
+    /// A machine name on `%sase:` or a recipe fence opener (grammar 54), in
+    /// Bob's machine hue. An unknown name has none and paints muted.
+    case saseMachine(PomodoroHomeHue?)
     case directive
     case wikilinkDelimiter
     case wikilinkTarget
@@ -157,6 +160,9 @@ public func captureSemanticCategory(forSpanKind kind: String) -> CaptureSemantic
         return .fresh
     case "sase_block_payload":
         return .saseBlockPayload
+    case "sase_machine":
+        // The span's `hue` arrives through `captureSemanticCategory(forSpan:)`.
+        return .saseMachine(nil)
     case "task_tag_sigil":
         return .taskTagSigil
     case "task_tag":
@@ -310,6 +316,8 @@ public func captureSemanticCategory(
         return .relationSuccessorLabel
     case "task_tag":
         return .taskTag(span.hue)
+    case "sase_machine":
+        return .saseMachine(span.hue)
     case "task_block_id", "pomodoro_block_id", "project_note_separator":
         // Inside a sealed project-note marker the block ID is the new note's
         // name and the separator follows the form: the create form seals brown,

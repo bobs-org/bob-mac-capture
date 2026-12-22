@@ -128,7 +128,7 @@ enum CaptureEditorPalette {
             // `%o:` recedes behind the tag name it introduces: the
             // directive teal at reduced strength.
             return Color.teal.opacity(0.6)
-        case .taskTag(let hue):
+        case .taskTag(let hue), .saseMachine(let hue):
             return taskTagColor(hue: hue)
         case .directive:
             return .teal

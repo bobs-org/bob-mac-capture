@@ -57,6 +57,72 @@ sase_block_fixture() {
   [[ -f "$file" ]] && cat "$file"
 }
 
+# Grammar-54 machine drafts recorded from a real two-machine Bob by
+# Scripts/generate-sase-machine-fixtures.sh, keyed by the fixture stem.
+sase_machine_fixture_stem() {
+  case "$1" in
+    "Fix it %sa") printf 'trigger' ;;
+    "Fix it %sase:") printf 'colon' ;;
+    "Fix it %sase:s") printf 'colon-s' ;;
+    "Fix it %sase:se") printf 'colon-se' ;;
+    "Fix it %sase:a") printf 'a' ;;
+    "Fix it %sase:p") printf 'p' ;;
+    "Fix it %sase:ap") printf 'ap' ;;
+    "Fix it %sase:x") printf 'unknown' ;;
+    "Fix it %sase:apollo") printf 'apollo-glued' ;;
+    "Fix it %sase:apollo ") printf 'apollo' ;;
+    "Fix it %sase:athena ") printf 'athena' ;;
+    "Fix it %sase:apollo #plan") printf 'apollo-recipe' ;;
+    "Fix it %sase: ") printf 'default' ;;
+    "Fix it %sase: #plan") printf 'default-recipe' ;;
+    "Fix it %sase:#") printf 'glued-hash' ;;
+    "Fix it %sase: #") printf 'spaced-hash' ;;
+    "Fix it %sase:#plan") printf 'glued-recipe' ;;
+    "Fix it %o:") printf 'chain-sigil' ;;
+    "Fix it %o:a") printf 'chain-a' ;;
+    "Fix it %o:agent") printf 'chain-agent' ;;
+    "Fix it %o:agent %sase:") printf 'chain-colon' ;;
+    "Fix it %o:agent %sase:p") printf 'chain-p' ;;
+    "Fix it %o:agent %sase:apollo ") printf 'chain-apollo' ;;
+    "Fix it %o:agent %sase:athena ") printf 'chain-athena' ;;
+    "Fix it %o:agent %sase: ") printf 'chain-default' ;;
+    "@work+plain %o:") printf 'plain-sigil' ;;
+    "@work+plain %o:a") printf 'plain-a' ;;
+    "@work+plain %o:agent") printf 'plain-agent' ;;
+    "@work+plain %o:agent %sase:") printf 'plain-colon' ;;
+    "@work+plain %o:agent %sase:athena ") printf 'plain-athena' ;;
+    "@work+routed %o:") printf 'routed-sigil' ;;
+    "@work+routed %o:a") printf 'routed-a' ;;
+    "@work+routed %o:agent") printf 'routed-agent' ;;
+    "@work+routed %o:agent %sase:") printf 'routed-colon' ;;
+    "@work+routed %sase:") printf 'routed-bare-colon' ;;
+    "@work+routed %sase: #plan") printf 'routed-recipe' ;;
+    "@work+routed %sase:athena #plan") printf 'routed-moved' ;;
+    "@work+routed %sase!") printf 'routed-clear' ;;
+    "@work+bare %o:agent") printf 'bare-agent' ;;
+    "@work+bare %sase:") printf 'bare-colon' ;;
+    $'@work+plain\n```sase @apollo\n#plan\n```') printf 'fence' ;;
+    $'@work+routed\n```sase\n#plan\n+demo\n```') printf 'fence-unnamed' ;;
+    $'@work Fix %sase:apollo #plan\n\n@work Second\n```sase @athena\n+demo\n```') printf 'two-items' ;;
+  esac
+}
+
+# FAKE_BOB_SASE_MACHINES=1 replays those replies; every other draft falls
+# through to the older fixtures. FAKE_BOB_SASE_MACHINE_SLOW_DRAFT answers that
+# one draft's completion or preview FAKE_BOB_SASE_MACHINE_SLOW_SECONDS late.
+sase_machine_fixture() {
+  [[ -n "${FAKE_BOB_SASE_MACHINES:-}" ]] || return 1
+  local stem
+  stem="$(sase_machine_fixture_stem "$2")"
+  local file="${fixtures_dir}/sase-machine/$1-${stem}.json"
+  [[ -n "$stem" && -f "$file" ]] || return 1
+  if [[ "$1" == "complete" || "$1" == "preview" ]] \
+    && [[ "$2" == "${FAKE_BOB_SASE_MACHINE_SLOW_DRAFT:-}" ]]; then
+    sleep "${FAKE_BOB_SASE_MACHINE_SLOW_SECONDS:-0.6}"
+  fi
+  cat "$file"
+}
+
 # `%o:<tag>` (grammar 53) drafts recorded from a real Bob by
 # Scripts/generate-task-tag-fixtures.sh, keyed by the fixture stem.
 task_tag_fixture_stem() {
@@ -606,7 +672,7 @@ PY
     ;;
   capture-parse)
     draft="${*: -1}"
-    if sase_block_fixture parse "$draft"; then
+    if sase_machine_fixture parse "$draft" || sase_block_fixture parse "$draft"; then
       exit 0
     fi
     if [[ -n "${FAKE_BOB_TASK_TAGS:-}" ]]; then
@@ -2554,7 +2620,7 @@ PY_GATE
 JSON
       exit 0
     fi
-    if sase_block_fixture rewrite "${draft}"; then
+    if sase_machine_fixture rewrite "${draft}" || sase_block_fixture rewrite "${draft}"; then
       exit 0
     fi
     # Real bob capture-rewrite of the `%o;` typo (grammar 50).
@@ -3281,7 +3347,7 @@ JSON
     if [[ -n "${FAKE_BOB_CAPTURE_COMPLETE_DELAY_SECONDS:-}" ]]; then
       sleep "${FAKE_BOB_CAPTURE_COMPLETE_DELAY_SECONDS}"
     fi
-    if sase_block_fixture complete "${draft}"; then
+    if sase_machine_fixture complete "${draft}" || sase_block_fixture complete "${draft}"; then
       exit 0
     fi
     if [[ "${open_first}" == "true" && "${FAKE_BOB_OPEN_FIRST_UNSUPPORTED:-}" == "1" ]]; then
@@ -5958,7 +6024,8 @@ JSON
         break
       fi
     done
-    if [[ "$dry_run" == true ]] && sase_block_fixture preview "$draft"; then
+    if [[ "$dry_run" == true ]] \
+      && { sase_machine_fixture preview "$draft" || sase_block_fixture preview "$draft"; }; then
       exit 0
     fi
     if [[ " $* " == *" --complete-offer "* || " $* " == *" --cancel-offer "* ]]; then

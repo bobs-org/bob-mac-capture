@@ -1,6 +1,23 @@
 import Foundation
 
-/// Portable copy and grouping for Bob-authored drawer and notebook place menus.
+/// What the app knows about an open MACHINE menu that Bob's reply does not
+/// carry: how the menu opened, and whether a stored recipe is at stake.
+public struct SaseMachineMenuContext: Equatable, Sendable {
+    /// Bob's footer for a menu its typed chain opened, while the chained
+    /// text is untouched. It names the key that takes the text back.
+    public let leadFooterHint: String?
+    /// The recipe stored on the item's task. Anything but `absent` opens the
+    /// menu with nothing selected, so Return cannot move the task.
+    public let storedRecipe: SaseStoredRecipe
+
+    public init(leadFooterHint: String? = nil, storedRecipe: SaseStoredRecipe = .absent) {
+        self.leadFooterHint = leadFooterHint
+        self.storedRecipe = storedRecipe
+    }
+}
+
+/// Portable copy and grouping for Bob-authored drawer, notebook, and machine
+/// place menus.
 /// Bob owns every destination, count, detail, refusal, consequence, and hint;
 /// this type preserves their order and adds only legacy drawer fallback copy.
 public struct CapturePlaceMenuPresentation: Equatable, Sendable {
@@ -34,6 +51,10 @@ public struct CapturePlaceMenuPresentation: Equatable, Sendable {
         public let consequence: String?
         public let creates: Bool
         public let isNotebookSection: Bool
+        /// A machine row's Bob hue, and the letter in `label` that picks it.
+        public let isMachine: Bool
+        public let hue: PomodoroHomeHue?
+        public let acceleratorRange: Range<Int>?
         public let accessibilityLabel: String
 
         public var id: Int { index }
@@ -54,6 +75,13 @@ public struct CapturePlaceMenuPresentation: Equatable, Sendable {
     public static let recentGroupTitle = "Recent"
     public static let newRowPrefix = "\u{FF0B} New drawer"
     public static let selectedFooterHint = "⏎ choose · ⎋ close"
+    /// Bob's place-menu kind for the `%sase:` MACHINE menu (grammar 54).
+    public static let machineMenuKind = "sase_machine"
+    /// Footers for a MACHINE menu that opened unselected on a task whose
+    /// recipe is stored, or not reported yet.
+    public static let storedRecipeFooterHint =
+        "⇥ edit recipe · type a letter to move it · ⎋ close"
+    public static let unknownRecipeFooterHint = "↓ choose · type a letter · ⎋ close"
 
     public let menuKind: String
     public let title: String
@@ -66,13 +94,18 @@ public struct CapturePlaceMenuPresentation: Equatable, Sendable {
     public let footer: String
     public let listAccessibilityLabel: String
     public let usesPlaceMenuChrome: Bool
+    public var isMachineMenu: Bool { menuKind == Self.machineMenuKind }
+    /// Drawers and MACHINE read as section headings; Bob's notebook titles
+    /// keep their case.
+    public var uppercasesTitle: Bool { !usesPlaceMenuChrome || isMachineMenu }
     /// Compatibility name retained for the legacy drawer-focused tests/hosts.
     public var headerCaption: String { caption }
 
     public init(
         response: CaptureCompletionResponse,
         selectedIndex: Int?,
-        query: String = ""
+        query: String = "",
+        machineContext: SaseMachineMenuContext? = nil
     ) {
         let chrome = response.placeMenu
         let resolvedMenuKind = chrome?.kind ?? "drawer"
@@ -129,7 +162,14 @@ public struct CapturePlaceMenuPresentation: Equatable, Sendable {
             builtRows.first(where: { $0.index == index })
         }
         let resolvedFooter: String
-        if let selectedRow {
+        if resolvedMenuKind == Self.machineMenuKind {
+            resolvedFooter = Self.machineFooter(
+                bobHint: chrome?.footerHint,
+                selected: selectedIndex.flatMap {
+                    response.candidates.indices.contains($0) ? response.candidates[$0] : nil
+                },
+                context: machineContext)
+        } else if let selectedRow {
             resolvedFooter = Self.footer(for: selectedRow, fallback: chrome?.footerHint)
         } else if let chrome, !chrome.footerHint.isEmpty {
             resolvedFooter = chrome.footerHint
@@ -199,6 +239,26 @@ public struct CapturePlaceMenuPresentation: Equatable, Sendable {
         }
     }
 
+    /// Bob's hint speaks for the row it preselects (`⏎ default · …`). Any
+    /// other selected row keeps the rest of that hint behind `⏎ choose`.
+    private static func machineFooter(
+        bobHint: String?,
+        selected: CaptureCompletionCandidate?,
+        context: SaseMachineMenuContext?
+    ) -> String {
+        let hint = nonEmpty(context?.leadFooterHint) ?? nonEmpty(bobHint) ?? selectedFooterHint
+        guard let selected else {
+            switch context?.storedRecipe {
+            case .present: return storedRecipeFooterHint
+            case .unknown: return unknownRecipeFooterHint
+            case .absent, nil: return hint
+            }
+        }
+        guard !selected.isDefault else { return hint }
+        let rest = hint.components(separatedBy: " · ").dropFirst()
+        return (["⏎ choose"] + rest).joined(separator: " · ")
+    }
+
     public static func footer(for row: Row) -> String {
         footer(for: row, fallback: nil)
     }
@@ -221,7 +281,11 @@ public struct CapturePlaceMenuPresentation: Equatable, Sendable {
     ) -> Row {
         let groupID = candidate.group
         let kind = Kind(group: groupID)
-        let title = candidate.title ?? candidate.replacement
+        let isMachine = menuKind == machineMenuKind
+        let title =
+            (isMachine ? nonEmpty(candidate.name) : nil) ?? candidate.title
+            ?? candidate.replacement
+        let accelerator = isMachine ? nonEmpty(candidate.accelerator) : nil
         let creates = candidate.creates || groupID == "new" || candidate.kind == "create"
         let isNewGroup = kind == .new
         let createLabel: String
@@ -269,6 +333,9 @@ public struct CapturePlaceMenuPresentation: Equatable, Sendable {
             } else if let consequence {
                 spoken.append(consequence)
             }
+            if refusal == nil, let accelerator {
+                spoken.append("type \(accelerator) to choose")
+            }
         }
         return Row(
             index: index,
@@ -283,6 +350,9 @@ public struct CapturePlaceMenuPresentation: Equatable, Sendable {
             consequence: consequence,
             creates: creates,
             isNotebookSection: notebookSection,
+            isMachine: isMachine,
+            hue: isMachine ? candidate.hue : nil,
+            acceleratorRange: completionAcceleratorRange(in: label, accelerator: accelerator),
             accessibilityLabel: spoken.joined(separator: ", ")
         )
     }

@@ -6,8 +6,10 @@ import SwiftUI
 /// is exactly what Bob reported: highlighting only tints, and rows wrap
 /// instead of truncating. A present block carries the quiet preload hint;
 /// an invalid block shows Bob's diagnostics and offers no preload.
+@available(macOS 26.0, *)
 struct SaseExistingBlockView: View {
     let presentation: SaseExistingBlockPresentation
+    let machineHue: PomodoroHomeHue?
     let hint: String?
     let project: String?
     @ObservedObject var store: SaseLspStore
@@ -20,7 +22,10 @@ struct SaseExistingBlockView: View {
         VStack(alignment: .leading, spacing: 4) {
             captionRow
             if presentation.isPresent {
-                blockCard
+                // A block that only names a machine has no recipe to show.
+                if !presentation.lines.isEmpty {
+                    blockCard
+                }
             } else {
                 diagnosticsCard
             }
@@ -54,6 +59,13 @@ struct SaseExistingBlockView: View {
                 .font(.caption)
                 .fontWeight(.semibold)
                 .foregroundStyle(.secondary)
+            if let machine = presentation.machine {
+                Text("\u{00B7}")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                SaseMachineLabel(name: machine, hue: machineHue)
+                    .font(.caption.weight(.semibold))
+            }
         }
     }
 
@@ -108,13 +120,16 @@ struct SaseExistingBlockView: View {
 
     private var accessibilitySummary: String {
         if presentation.isPresent {
-            var summary = "\(presentation.captionText): \(blockText)"
+            var summary = presentation.spokenCaption
+            if !blockText.isEmpty {
+                summary += ": \(blockText)"
+            }
             if let hint {
                 summary += ". \(hint)"
             }
             return summary
         }
-        return "\(presentation.captionText), invalid: "
+        return "\(presentation.spokenCaption), invalid: "
             + presentation.diagnostics.map(\.message).joined(separator: "; ")
     }
 }

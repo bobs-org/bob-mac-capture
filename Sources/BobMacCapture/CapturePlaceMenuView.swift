@@ -1,7 +1,8 @@
 import CaptureCore
 import SwiftUI
 
-/// A drawer or notebook place menu painted from Bob's decoded chrome and rows.
+/// A drawer, notebook, or machine place menu painted from Bob's decoded
+/// chrome and rows.
 @available(macOS 26.0, *)
 struct CapturePlaceMenuView: View {
     let presentation: CapturePlaceMenuPresentation
@@ -43,7 +44,7 @@ struct CapturePlaceMenuView: View {
             Text(presentation.title)
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(.secondary)
-                .textCase(presentation.usesPlaceMenuChrome ? nil : .uppercase)
+                .textCase(presentation.uppercasesTitle ? .uppercase : nil)
             if !presentation.caption.isEmpty {
                 Text("\u{00B7}")
                     .font(.caption2)
@@ -84,14 +85,28 @@ struct CapturePlaceMenuView: View {
         let selected = row.index == selectedIndex
         let tint = CaptureEditorPalette.color(for: row.isNew ? .priority : .section)
         return HStack(spacing: 8) {
-            Image(systemName: row.isNew ? "plus.square.dashed" : row.isNotebookSection
-                ? "list.bullet.indent" : "tray.full")
+            if row.isMachine {
+                SaseMachineLabel(
+                    name: row.label,
+                    hue: row.hue,
+                    matchRange: row.queryMatchRange,
+                    acceleratorRange: row.acceleratorRange
+                )
+                .font(.callout.weight(.semibold))
+            } else {
+                Image(
+                    systemName: row.isNew
+                        ? "plus.square.dashed"
+                        : row.isNotebookSection
+                            ? "list.bullet.indent" : "tray.full"
+                )
                 .foregroundStyle(tint)
                 .frame(width: 16)
                 .accessibilityHidden(true)
-            emphasizedLabel(row)
-                .font(.system(.caption, design: .monospaced).weight(.medium))
-                .lineLimit(1)
+                emphasizedLabel(row)
+                    .font(.system(.caption, design: .monospaced).weight(.medium))
+                    .lineLimit(1)
+            }
             Spacer(minLength: 8)
             if let refusal = row.refusal {
                 Text(refusal)

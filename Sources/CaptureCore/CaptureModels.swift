@@ -5816,6 +5816,10 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
     /// Grammar-52 target metadata from the dry run, omitted on commit.
     public let inferredRoute: String?
     public let existingSaseBlock: CaptureSaseBlockRecord?
+    /// The machine this item's draft names on `%sase:` or its fence opener
+    /// (grammar 54). Nil when the draft leaves the machine alone, and from
+    /// an older Bob.
+    public let machine: String?
     public let routeLabel: String
     public let relativeTarget: String
     public let target: String
@@ -6095,6 +6099,7 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         route: String? = nil,
         inferredRoute: String? = nil,
         existingSaseBlock: CaptureSaseBlockRecord? = nil,
+        machine: String? = nil,
         routeLabel: String,
         relativeTarget: String,
         target: String,
@@ -6209,6 +6214,7 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         self.route = route
         self.inferredRoute = inferredRoute
         self.existingSaseBlock = existingSaseBlock
+        self.machine = machine
         self.routeLabel = routeLabel
         self.relativeTarget = relativeTarget
         self.target = target
@@ -6328,6 +6334,7 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         existingSaseBlock = try container.decodeIfPresent(
             CaptureSaseBlockRecord.self, forKey: .existingSaseBlock
         )
+        machine = (try? container.decodeIfPresent(String.self, forKey: .machine)) ?? nil
         routeLabel = try container.decode(String.self, forKey: .routeLabel)
         relativeTarget = try container.decode(String.self, forKey: .relativeTarget)
         target = try container.decode(String.self, forKey: .target)
@@ -6644,6 +6651,7 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         case route
         case inferredRoute = "inferred_route"
         case existingSaseBlock = "existing_sase_block"
+        case machine
         case routeLabel = "route_label"
         case relativeTarget = "relative_target"
         case target
@@ -10906,11 +10914,20 @@ public struct CaptureCompletionAutoApply: Codable, Equatable, Sendable {
     public let index: Int
     public let peel: Peel
     public let overtype: String?
+    /// Additive follow-up edit for the applied row (grammar 54). Older Bob
+    /// omits it; malformed metadata decodes as nil so the row still expands.
+    public let lead: CaptureExpansionLead?
 
-    public init(index: Int, peel: Peel, overtype: String? = nil) {
+    public init(
+        index: Int,
+        peel: Peel,
+        overtype: String? = nil,
+        lead: CaptureExpansionLead? = nil
+    ) {
         self.index = index
         self.peel = peel
         self.overtype = overtype
+        self.lead = lead
     }
 
     public init(from decoder: Decoder) throws {
@@ -10918,12 +10935,71 @@ public struct CaptureCompletionAutoApply: Codable, Equatable, Sendable {
         index = try container.decode(Int.self, forKey: .index)
         peel = try container.decode(Peel.self, forKey: .peel)
         overtype = (try? container.decodeIfPresent(String.self, forKey: .overtype)) ?? nil
+        lead = (try? container.decodeIfPresent(CaptureExpansionLead.self, forKey: .lead)) ?? nil
     }
 
     private enum CodingKeys: String, CodingKey {
         case index
         case peel
         case overtype
+        case lead
+    }
+}
+
+/// Text Bob proposes to add right after an expanded row, as its own undoable
+/// edit: ` %sase:` after `%o:agent`, which opens the MACHINE menu. Bob authors
+/// every byte, the caret, and the footer that names the way back.
+public struct CaptureExpansionLead: Codable, Equatable, Sendable {
+    /// What the target must look like before the lead may land. Bob sends it
+    /// on an existing task, whose recipe the parse alone cannot see.
+    public struct Requirement: Codable, Equatable, Sendable {
+        /// `absent` when the lead would otherwise touch a stored recipe.
+        public let existingSaseBlock: String?
+
+        public init(existingSaseBlock: String? = nil) {
+            self.existingSaseBlock = existingSaseBlock
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case existingSaseBlock = "existing_sase_block"
+        }
+    }
+
+    public let text: String
+    /// UTF-8 offsets in the draft with the row already applied.
+    public let insertAt: Int
+    public let insertion: String
+    public let cursorAfter: Int
+    public let requires: Requirement?
+    public let continuation: CaptureRecordContinuation?
+    public let footerHint: String?
+
+    public init(
+        text: String,
+        insertAt: Int,
+        insertion: String,
+        cursorAfter: Int,
+        requires: Requirement? = nil,
+        continuation: CaptureRecordContinuation? = nil,
+        footerHint: String? = nil
+    ) {
+        self.text = text
+        self.insertAt = insertAt
+        self.insertion = insertion
+        self.cursorAfter = cursorAfter
+        self.requires = requires
+        self.continuation = continuation
+        self.footerHint = footerHint
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case text
+        case insertAt = "insert_at"
+        case insertion
+        case cursorAfter = "cursor_after"
+        case requires
+        case continuation
+        case footerHint = "footer_hint"
     }
 }
 
@@ -12398,6 +12474,9 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
     /// Older Bob omits both; missing decodes as false/nil.
     public let suggested: Bool
     public let suggestionLabel: String?
+    /// Additive `sase_machine` flag (`default`): the machine a bare `%sase:`
+    /// runs on. Omitted when false and by every other context.
+    public let isDefault: Bool
     /// Additive `task_type` flag: true when this row is the subject's
     /// current effective type. Distinct from Pomodoro `is_current`.
     public let current: Bool
@@ -12595,6 +12674,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         movesDependents: Bool = false,
         suggested: Bool = false,
         suggestionLabel: String? = nil,
+        isDefault: Bool = false,
         current: Bool = false,
         inherited: Bool = false,
         effect: String? = nil,
@@ -12718,6 +12798,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         self.movesDependents = movesDependents
         self.suggested = suggested
         self.suggestionLabel = suggestionLabel
+        self.isDefault = isDefault
         self.current = current
         self.inherited = inherited
         self.effect = effect
@@ -12865,6 +12946,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         suggested = (try? container.decodeIfPresent(Bool.self, forKey: .suggested)) ?? false
         suggestionLabel =
             (try? container.decodeIfPresent(String.self, forKey: .suggestionLabel)) ?? nil
+        isDefault = (try? container.decodeIfPresent(Bool.self, forKey: .isDefault)) ?? false
         current = (try? container.decodeIfPresent(Bool.self, forKey: .current)) ?? false
         inherited = (try? container.decodeIfPresent(Bool.self, forKey: .inherited)) ?? false
         effect = (try? container.decodeIfPresent(String.self, forKey: .effect)) ?? nil
@@ -13004,6 +13086,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         case movesDependents = "moves_dependents"
         case suggested
         case suggestionLabel = "suggestion_label"
+        case isDefault = "default"
         case current
         case inherited
         case effect
