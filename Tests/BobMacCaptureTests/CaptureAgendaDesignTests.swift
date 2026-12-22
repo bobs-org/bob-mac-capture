@@ -466,6 +466,39 @@ final class CaptureAgendaDesignTests: XCTestCase {
         }
     }
 
+    func testRenderFourWalkMarksToPNG() throws {
+        // `s t w b` with multi-digit counts beside the worked and off-clock
+        // summaries, with and without the stale caption and Keep mark, at the
+        // panel's full and minimum widths. `today-over` is Bob's own fixture.
+        let day = "2026-08-28"
+        let cases: [(name: String, isStale: Bool, keep: Int?, contrast: ColorSchemeContrast)] = [
+            ("fresh", false, nil, .standard),
+            ("stale", true, nil, .standard),
+            ("stale-keep", true, 12, .standard),
+            ("stale-keep-high-contrast", true, 12, .increased),
+        ]
+        for (name, isStale, keep, contrast) in cases {
+            try render(
+                presentation: CaptureAgendaFourMarkFixture.presentation(
+                    today: day, isStale: isStale, keepCount: keep),
+                base: "walk-marks-four-\(name)",
+                budget: 2_000,
+                contrast: contrast
+            )
+        }
+        let over = try agendaSnapshot("agenda-today-over.json")
+        try render(
+            presentation: CaptureAgendaPresentation(
+                snapshot: over,
+                today: day,
+                now: nil,
+                walks: CaptureAgendaFourMarkFixture.walks(today: day)
+            ),
+            base: "today-over",
+            budget: 2_000
+        )
+    }
+
     private func render(
         presentation: CaptureAgendaPresentation,
         base: String,

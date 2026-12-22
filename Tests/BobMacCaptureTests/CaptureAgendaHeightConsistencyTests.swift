@@ -243,6 +243,37 @@ final class CaptureAgendaHeightConsistencyTests: XCTestCase {
         }
     }
 
+    func testFourWalkMarksKeepThePlannedHeightAtBothWidths() throws {
+        let over = try agendaSnapshot("agenda-today-over.json")
+        let presentations: [(String, CaptureAgendaPresentation)] = [
+            (
+                "four-walk-marks",
+                CaptureAgendaFourMarkFixture.presentation(today: "2026-08-28")
+            ),
+            (
+                "agenda-today-over",
+                CaptureAgendaPresentation(
+                    snapshot: over,
+                    today: over.date ?? "",
+                    now: nil,
+                    walks: CaptureAgendaFourMarkFixture.walks(today: over.date ?? "")
+                )
+            ),
+        ]
+        for (name, presentation) in presentations {
+            XCTAssertEqual(presentation.titleRow.walkMarks.map(\.family), ["s", "t", "w", "b"])
+            for contentWidth in [724, 584] as [CGFloat] {
+                try assertConsistent(
+                    presentation: presentation,
+                    fixture: name,
+                    contentWidth: contentWidth,
+                    budget: 2_000,
+                    expanded: []
+                )
+            }
+        }
+    }
+
     func testSavedBudgetRowStaysFlatAndHasNoExpansionTarget() throws {
         let snapshot = try budgetedSnapshot(
             "agenda-current.json",

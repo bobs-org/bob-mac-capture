@@ -1,18 +1,21 @@
 import Foundation
 
-/// One walk family in bob's `walks` attention report. Unknown family
-/// strings decode to `.other` and are ignored by the presentation, never
-/// thrown, so a future bob family cannot break an older app.
+/// One walk family bob reports attention for: `s`, `w`, and `b` in the
+/// `walks` report, and `t` in the saved agenda's `today_walk`. Unknown
+/// family strings decode to `.other` and are ignored by the presentation,
+/// never thrown, so a future bob family cannot break an older app.
 public enum WalkAttentionFamily: Hashable, Equatable, Sendable {
     case review
+    case today
     case lanes
     case bank
     case other(String)
 
-    /// Canonical single-letter family key from `docs/walks.md`: s, w, b.
+    /// Canonical single-letter family key from `docs/walks.md`: s, t, w, b.
     public var letter: String? {
         switch self {
         case .review: return "s"
+        case .today: return "t"
         case .lanes: return "w"
         case .bank: return "b"
         case .other: return nil
@@ -22,6 +25,7 @@ public enum WalkAttentionFamily: Hashable, Equatable, Sendable {
     public init(family: String) {
         switch family {
         case "s": self = .review
+        case "t": self = .today
         case "w": self = .lanes
         case "b": self = .bank
         default: self = .other(family)
@@ -29,11 +33,12 @@ public enum WalkAttentionFamily: Hashable, Equatable, Sendable {
     }
 }
 
-/// One family's attention row from `bob walks --format json`. `counts`
-/// carries the display count for the `s` (walk landings) and `b` (waiting)
-/// marks; `w` carries Bob's lane excess (`counts.excess`). An older bob
-/// without that count keeps a bare `w`. Counts come from bob's JSON, never
-/// from the app.
+/// One family's attention row, from `bob walks --format json` or, for `t`,
+/// from `today_walk` in `bob capture-pomodoros --tasks`. `counts` carries
+/// the display count for the `s` (walk landings) and `b` (waiting) marks;
+/// `t` and `w` carry Bob's excess (`counts.excess`). An older bob without
+/// that count keeps a bare `w`. Counts come from bob's JSON, never from the
+/// app.
 public struct WalkAttention: Decodable, Equatable, Sendable {
     public let family: WalkAttentionFamily
     public let name: String
@@ -42,9 +47,13 @@ public struct WalkAttention: Decodable, Equatable, Sendable {
     public let tier: String?
     public let label: String?
     public let reason: String?
-    /// Display count for `s` (walk landings), `w` (Bob's lane excess), and
-    /// `b` (waiting). Nil when bob omits the field, including older `w` data.
+    /// Display count for `s` (walk landings), `t` (Bob's link excess), `w`
+    /// (Bob's lane excess), and `b` (waiting). Nil when bob omits the field,
+    /// including older `w` data.
     public let count: Int?
+    /// The links meter `t` was projected from. The presentation only compares
+    /// it with the saved `plan_budget`; nil for every other family.
+    public let meter: WalkAttentionLinkMeter?
 
     public init(
         family: WalkAttentionFamily = .other(""),
@@ -54,7 +63,8 @@ public struct WalkAttention: Decodable, Equatable, Sendable {
         tier: String? = nil,
         label: String? = nil,
         reason: String? = nil,
-        count: Int? = nil
+        count: Int? = nil,
+        meter: WalkAttentionLinkMeter? = nil
     ) {
         self.family = family
         self.name = name
@@ -64,6 +74,7 @@ public struct WalkAttention: Decodable, Equatable, Sendable {
         self.label = label
         self.reason = reason
         self.count = count
+        self.meter = meter
     }
 
     public init(from decoder: Decoder) throws {
@@ -77,20 +88,25 @@ public struct WalkAttention: Decodable, Equatable, Sendable {
         label = try container.decodeIfPresent(String.self, forKey: .label)
         reason = try container.decodeIfPresent(String.self, forKey: .reason)
         // Counts live under `counts` with per-family keys: `walk` for `s`
-        // (falling back to legacy `commitments`), `excess` for `w`, and
-        // `waiting` for `b`. An older bob without `excess` leaves `w` bare.
+        // (falling back to legacy `commitments`), `excess` for `t` and `w`,
+        // and `waiting` for `b`. An older bob without `excess` leaves `w`
+        // bare.
         if let counts = try? container.decodeIfPresent(
             WalkAttentionCounts.self, forKey: .counts)
         {
             switch family {
             case .review: count = counts.walk ?? counts.commitments
-            case .lanes: count = counts.excess
+            case .today, .lanes: count = counts.excess
             case .bank: count = counts.waiting
             case .other: count = nil
             }
         } else {
             count = nil
         }
+        meter =
+            family == .today
+            ? (try? container.decodeIfPresent(WalkAttentionLinkMeter.self, forKey: .counts)) ?? nil
+            : nil
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -102,6 +118,18 @@ public struct WalkAttention: Decodable, Equatable, Sendable {
         case label
         case reason
         case counts
+    }
+}
+
+/// The counted links and cap behind bob's `t` excess (`counts.links` and
+/// `counts.cap`). A report missing either has no meter.
+public struct WalkAttentionLinkMeter: Decodable, Equatable, Sendable {
+    public let links: Int
+    public let cap: Int
+
+    public init(links: Int, cap: Int) {
+        self.links = links
+        self.cap = cap
     }
 }
 

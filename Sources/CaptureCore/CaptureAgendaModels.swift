@@ -122,6 +122,11 @@ public struct CaptureAgendaSnapshot: Decodable, Equatable, Sendable {
     public let pomodoros: [CaptureAgendaPomodoro]
     public let warnings: [String]
     public let planBudget: CapturePlanBudget?
+    /// Bob's Today link excess, projected from the same saved meter as
+    /// `planBudget` (`capture-pomodoros --tasks` `today_walk`). Bob sends
+    /// it only while today's links exceed the cap. Nil on an older bob and
+    /// when the block is malformed, so the agenda shows no `t` mark.
+    public let todayWalk: WalkAttention?
     /// Largest numbered Task Link lineup among today's open entries. Nil
     /// when an older bob omits `max_task_link_count`, so `x=` stays unassisted.
     public let maxTaskLinkCount: Int?
@@ -155,7 +160,8 @@ public struct CaptureAgendaSnapshot: Decodable, Equatable, Sendable {
         maxTaskLinkCount: Int? = nil,
         headline: String? = nil,
         snoozed: CaptureAgendaSnoozed? = nil,
-        daySpan: CaptureAgendaDaySpan? = nil
+        daySpan: CaptureAgendaDaySpan? = nil,
+        todayWalk: WalkAttention? = nil
     ) {
         self.ok = ok
         self.schemaVersion = schemaVersion
@@ -164,6 +170,7 @@ public struct CaptureAgendaSnapshot: Decodable, Equatable, Sendable {
         self.pomodoros = pomodoros
         self.warnings = warnings
         self.planBudget = planBudget
+        self.todayWalk = todayWalk
         self.events = events
         self.maxTaskLinkCount = maxTaskLinkCount
         let trimmed = headline?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -191,6 +198,8 @@ public struct CaptureAgendaSnapshot: Decodable, Equatable, Sendable {
         ) ?? []
         warnings = try container.decodeIfPresent([String].self, forKey: .warnings) ?? []
         planBudget = try container.decodeIfPresent(CapturePlanBudget.self, forKey: .planBudget)
+        // A malformed optional Today mark must not fail the agenda.
+        todayWalk = (try? container.decodeIfPresent(WalkAttention.self, forKey: .todayWalk)) ?? nil
         events = try container.decodeIfPresent(
             CaptureAgendaEvents.self,
             forKey: .events
@@ -229,6 +238,7 @@ public struct CaptureAgendaSnapshot: Decodable, Equatable, Sendable {
         case pomodoros
         case warnings
         case planBudget = "plan_budget"
+        case todayWalk = "today_walk"
         case events
         case maxTaskLinkCount = "max_task_link_count"
         case headline

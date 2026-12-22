@@ -233,7 +233,7 @@ defines flags, refusals, and vectors.
 
 ## Timeouts and guards
 
-Most `bob` calls time out in 20 seconds; quit cancels outstanding calls.
+Most `bob` calls time out in 20 seconds; quit cancels them.
 
 Known guard refusals retry once per executable: `--refuse-override`,
 `ref scan -a` / `--attended`, and `-p` retry without the rejected flag
@@ -281,7 +281,7 @@ Missing fields hide dependent UI.
 
 - `creates_pomodoro`, `pomodoro_start`, `pomodoro_adjust`, `pomodoro_shift`, `pomodoro_close` (plus `log`, `details`, `typed_work_log`, `typed_work_log_details`)
 - `pomodoro_start.override`, `toggle_behavior`, `toggle_direction` with `status_changed`
-- `plan_budget`, destination `role`, `code`, `added_theme_refs`
+- `plan_budget`, `today_walk`, destination `role`, `code`, `added_theme_refs`
 - span `themes` (`pomodoro_name`, `task_toggle_pomodoro_name`, `task_type`), agenda entry `themes`, Refs Today row `themes`
 - `task_type` completion context, top-level `subject` (`new`/`existing`), candidate `current` / `inherited` / `effect` / `refused` / `lead`
 - `task_theme.action` `kept`, `type_relocation` (`outcome`, `from`, `to`)
@@ -292,7 +292,7 @@ Missing fields hide dependent UI.
 - `block_id` object, `picker` descriptor, `parent_replacement`, Parent Task continuation metadata, `pomodoro_start_name` context
 - `wikilink_task` `link_target`, `wikilink_replacement`
 - `open_notes`, `homes`, `task_links`, successor-offer payloads
-- `walks` counts (s=`walk`/`commitments`, w=`excess`, b=`waiting`), tiers, labels, and reasons
+- `walks` counts (s=`walk`/`commitments`, w=`excess`, b=`waiting`), tiers, labels, reasons
 - `keep.indicator` from `gkeep status`
 - `inbox_route` (candidates, destinations, `repaired_files`, `renamed_block_ids`, `needs_reconcile`) and `refused` detail on `inbox_route_refused`
 - `mail_close` on success
@@ -376,8 +376,8 @@ Missing fields hide dependent UI.
 | `marker_id` | Copy-card `I` row | `I` asks for a newer `bob`; other copy rows still work | Upgrade `bob` for marker IDs |
 | `open_notes` | Control-Return lands on captured lines | Tabs open without landing | Upgrade `bob`; needs plugin 2.44.1+ |
 | `headline`, `snoozed`, `woke_at` / `snoozed_target`, `snooze` | Headline row; Later today band with woken accents; `%z` schedule tint | Neither row nor band; neutral `%z` | Upgrade `bob` |
-| `day_span` schema 1 (`version: 1`) | Gap Time ribbon with totals, live edge, minute ticks, and warnings | No ribbon; agenda unchanged | Upgrade `bob` |
-| `bob walks` | s/w/b title-row marks | No marks | Upgrade `bob` |
+| `day_span` schema 1 (`version: 1`) | Gap Time ribbon with totals, live edge, minute ticks, warnings | No ribbon; agenda unchanged | Upgrade `bob` |
+| `bob walks` (s/w/b), `today_walk` (t) | Title-row marks | Marks hidden | Upgrade `bob` |
 | `--tasks` on `capture-pomodoros` | Agenda, counts, `=name` names | Agenda hidden; counts from plain output | Upgrade `bob`, then Recheck |
 | `pomodoro_start_name` | Start list for `=name` | No rows | Upgrade `bob` |
 | Template spans, `%t` | Template rows, shelf, preview capsule | Ordinary drafts keep working; `%t` may be refused before writing | Upgrade `bob` for templates |

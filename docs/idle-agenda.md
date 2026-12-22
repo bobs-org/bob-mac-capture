@@ -38,10 +38,11 @@ before, including ordinary checkbox text.
 
 ## Walk attention
 
-The title row's trailing edge can show bare monospaced `s`, `w`, and `b` marks
-with small hue dots for review, lane, and bank attention. Bob's `walks` report
-decides whether each mark appears: the family must be available and need attention
-for today. The dots use the same default tier hues as the Obsidian walker selector.
+The title row's trailing edge can show bare monospaced `s`, `t`, `w`, and `b`
+marks with small hue dots for review, Today, lane, and bank attention, always in
+that order. Bob decides whether each mark appears: the family must be available and
+need attention for today. The dots use the same default tier hues as the Obsidian
+walker selector.
 The `s` mark appears whenever today's available review walk has a row `]s` can land on,
 including ROTTEN upkeep and the POST closeout. Its dot uses the first due tier's hue:
 PRE and POST are cyan, and ROTTEN is orange. It shows Bob's walk count (falling back to
@@ -49,10 +50,26 @@ the commitment count from older Bob versions); `b` shows its waiting-row count. 
 shows how many lane tasks sit over their caps: Bob's `counts.excess`, the fewest task
 changes that silence `w`. For example, WIP 11/10 and NEXT 22/20 show `w 3`. Older Bob
 versions without that count show a bare `w`. Calm or unavailable families leave no
-placeholder. Marks can appear with any idle title row, including while today's agenda
-is loading.
+placeholder. Marks can appear with any idle title row; `s`, `w`, and `b` can show
+while today's agenda is loading.
 
-The walks request has its own Bob process lane, so it does not delay the agenda.
+The `t` mark appears when the TODAY badge is red, in the same red as `w`. Its count
+is Bob's `counts.excess`: how many counted links to take off today's plan to reach
+the limit. TODAY 12/10 shows `t 2`; at 10/10 the badge is magenta and the mark is
+gone. Hover help and VoiceOver say `Today: 12/10 links · 2 over limit`. `t` counts
+planned links rather than walk stops, so Obsidian's `]t` can have nowhere to land
+while the badge is red. See [walk attention](https://bobs-org.github.io/walks/#t-today)
+for the shared rule.
+
+`t` arrives inside the agenda itself, as `today_walk` beside `plan_budget` in
+`bob capture-pomodoros --tasks`, so the mark and the badge always change together.
+The app shows it only when its links and cap equal the saved budget's. It needs no
+walks report: a loading, stale, or failed walks request leaves it alone, and a
+report that carries a `t` of its own is ignored. A stale same-day agenda keeps the
+mark and badge as a pair. Older Bob versions without `today_walk` show no `t`.
+
+The other three marks come from the `bob walks` report. That request has its own Bob
+process lane, so it does not delay the agenda.
 The app prefetches it after the agenda request, reuses fresh cached marks on show,
 and refreshes on show when dirty, never fetched, or at least 60 seconds old. Relevant
 vault changes use the agenda's filter and a trailing delay of 2 seconds while the
@@ -60,7 +77,7 @@ panel is visible; while hidden they only mark the marks dirty and the next show
 refreshes. Submit, wake, unlock, day or clock
 change, and Recheck Bob refresh immediately. A failed refresh keeps the last good
 same-day marks; Settings reports the error. Older Bob versions without `walks` show
-no marks and report "Upgrade bob for walk marks" in Settings.
+no `s`, `w`, or `b` marks and report "Upgrade bob for walk marks" in Settings.
 
 ## Keep mark
 

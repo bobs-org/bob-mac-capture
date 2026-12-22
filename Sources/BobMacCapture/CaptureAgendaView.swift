@@ -1008,6 +1008,8 @@ struct CaptureAgendaRowView: View {
             Text(head.trimmingCharacters(in: .whitespaces))
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.primary)
+                // A crowded title drops the secondary text first.
+                .layoutPriority(1)
             if !rest.isEmpty {
                 Text(rest)
                     .font(.subheadline)
@@ -1902,8 +1904,8 @@ struct CaptureAgendaRowView: View {
 }
 
 /// The title-row selector glyphs: a fixed monospaced letter with a small
-/// tier dot, plus Bob's optional `s`/`w`/`b` count. This view has no controls or
-/// VoiceOver children; the title row speaks the full Bob-provided labels.
+/// tier dot, plus Bob's optional `s`/`t`/`w`/`b` count. This view has no controls
+/// or VoiceOver children; the title row speaks the full Bob-provided labels.
 private struct WalkMarksView: View {
     let marks: [CaptureAgendaWalkMark]
 

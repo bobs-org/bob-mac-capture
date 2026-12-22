@@ -2,7 +2,7 @@ import Foundation
 
 /// Tier hues for the walk attention marks. Mirrors the Obsidian
 /// `data-attention-tier` CSS on the default palette (nav's bracket-mode
-/// indicator), so the idle agenda's `s`/`w`/`b` dots match the selector.
+/// indicator), so the idle agenda's `s`/`t`/`w`/`b` dots match the selector.
 /// Vault CSS-snippet overrides are not mirrored: bob reports the tier and
 /// the app paints the stock hue. Unknown tiers return nil and the view
 /// falls back to the accent color.
