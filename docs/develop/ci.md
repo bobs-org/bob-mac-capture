@@ -65,6 +65,50 @@ exact bundle through a running reinstall (old PID gone, one new PID, a fresh
 while stopped (must stay stopped). An ordinary launch of the installed copy must not emit
 the install-restart notification signpost.
 
+## Measured times
+
+Measured on 2026-12-22 from 06:00 to 17:20 UTC. Times are medians with the range in
+parentheses. The wait counts only jobs that got a runner. A miss is a job that GitHub
+cancelled because it found no runner.
+
+| Job | Run time | Wait for a runner | Misses |
+| --- | --- | --- | --- |
+| `test (1/2)` | 15m53s (12m22s to 17m47s) | 28m01s (4m15s to 59m15s) | 11 of 24 |
+| `test (2/2)` | 17m22s (15m45s to 18m39s) | 44m13s (8m52s to 88m08s) | 14 of 27 |
+| `package` | 11m55s (9m55s to 13m01s) | 31m56s (1m16s to 62m01s) | 19 of 28 |
+| `check` | 0m19s (0m13s to 0m22s) | 0m07s (0m06s to 0m21s) | none |
+| The single job before the split | 35m16s (28m07s to 38m58s) | 24m28s (0m03s to 55m43s) | 13 of 31 |
+
+Older branches still ran the single job that day, so both layouts met the runner shortage.
+The comparison is rough: the new layout has only four green runs, and most of its runs
+started after 12:00 UTC, when more jobs were waiting.
+
+| Push to green | Single job | Three jobs |
+| --- | --- | --- |
+| Precommit check, same day | 76m23s (50m05s to 143m17s, 8 runs) | 133m22s (130m09s to 203m56s, 3 runs) |
+| Master, same day | 97m08s (35m48s to 158m14s, 5 runs) | 69m13s (1 run) |
+| Precommit check, before that day | 33.9 minutes (39 runs) | None ran |
+
+**The target of about 17 minutes per check was missed.** The work itself fits: the longest
+job plus `check` took a median of 17m45s in the four green runs. The rest was waiting.
+Three jobs need three runners, so a shortage delays a run more often than it did with one
+job. A green run also uses more macOS time in total, 42m53s instead of 35m16s.
+
+Of the 13 runs that finished on the new layout, 4 passed, 5 ended with a job that got no
+runner, and 4 were cancelled while a job was still waiting. A missed job waited a median
+of 58 minutes before GitHub cancelled it.
+
+The account's limit of five macOS jobs was not the cause. This repository and bob-cli
+averaged 2.7 running macOS jobs and reached five in 2% of minutes.
+
+The slowest step left is the test step of shard 2, at 10m30s, followed by its build, at
+6m21s.
+
+All three green precommit checks took longer than the gate's default limit of 90 minutes.
+When runners are short, set `BOB_MACOS_CI_TOTAL_SECONDS` higher, for example to 14400, and
+raise the monitor's timeout to match. These counts leave out checks that reused an earlier
+green run, because those start no new run.
+
 ## Precommit macOS check
 
 `Scripts/macos-ci-check` checks this checkout's current files on GitHub Actions. It snapshots the
@@ -117,8 +161,9 @@ instead of retrying.
 
 ### Runner misses
 
-GitHub sometimes cancels a job after about 15 minutes because no hosted runner picked
-it up, and may still mark the whole run failed. The gate treats a cancelled job with no
+GitHub sometimes cancels a job because no hosted runner picked it up, and may still mark
+the whole run failed. This can take 15 minutes, or more than an hour when runners are
+short. The gate treats a cancelled job with no
 steps as unverified. It asks for a rerun only when GitHub's annotation confirms the
 miss, nothing else failed, and the branch still points at the tested SHA. It retries at
 most twice within the total deadline and accepts only results from the new attempt.
