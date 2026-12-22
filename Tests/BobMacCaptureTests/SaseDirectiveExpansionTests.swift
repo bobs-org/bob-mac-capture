@@ -24,7 +24,18 @@ final class SaseDirectiveExpansionTests: XCTestCase {
 
         let (undoModel, undoEditor) = makeEditor("Fix @work:demo %o:agent %s")
         defer { undoModel.closeRetainingDraft() }
+        let undoWindow = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 640, height: 120),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        undoWindow.contentView = undoEditor
+        undoWindow.makeKeyAndOrderFront(nil)
+        defer { undoWindow.orderOut(nil) }
+        XCTAssertTrue(undoWindow.makeFirstResponder(undoEditor))
         try await typeShortcut("a", into: undoModel, editor: undoEditor)
+        XCTAssertNotNil(undoEditor.undoManager)
         undoEditor.undoManager?.undo()
         XCTAssertEqual(undoEditor.string, "Fix @work:demo %o:agent %sa")
     }
@@ -93,6 +104,7 @@ final class SaseDirectiveExpansionTests: XCTestCase {
         XCTAssertEqual(row.kind, "directive")
         XCTAssertEqual(row.replacement, "%sase: ")
         XCTAssertEqual(try XCTUnwrap(row.cursorAfter), response.replacement.start + 7)
+        XCTAssertNil(row.recordContinuation)
         let content = model.rowContent(for: row)
         XCTAssertEqual(content.contextLabel, "CAPTURE AS")
         XCTAssertEqual(content.category, .directive)
@@ -127,9 +139,7 @@ final class SaseDirectiveExpansionTests: XCTestCase {
                 && controller.replayedKeyRouteCountForTesting == 5
         }
         XCTAssertTrue(panel.firstResponder === editor)
-        let rewrites = (try String(contentsOf: record)).components(separatedBy: .newlines)
-            .filter { $0.hasPrefix("argv=capture-rewrite ") }
-        XCTAssertEqual(rewrites.count, 1)
+        XCTAssertEqual(nonCloseAliasRewriteCalls(in: try String(contentsOf: record)).count, 1)
     }
 
     func testDelayedBobAndQueuedReturnDoNotSubmitAnEmptyRecipe() async throws {

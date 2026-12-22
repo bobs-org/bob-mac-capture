@@ -10,7 +10,7 @@ its commit, then run `Scripts/generate-sase-block-fixtures.sh`. The script
 creates a scratch vault with a synthetic work note, a fixed clock and empty
 config. The invalid target has two direct recipe fences.
 
- is Bob's  insertion, and  is
-the CAPTURE AS menu after  on a plus target. The screenshot parse
-fixtures carry the directive marker and recipe payload spans used by the Mac
-editor presentation tests.
+`rewrite-expand.json` is Bob's `%sa` insertion, and `complete-agent.json` is
+the CAPTURE AS menu after `%o:agent` on a plus target. `parse-agent-percent.json`
+is the parse of that same trailing `%`. The screenshot parse fixtures carry the
+directive marker and recipe payload spans used by the Mac editor presentation tests.

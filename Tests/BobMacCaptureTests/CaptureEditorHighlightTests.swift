@@ -103,7 +103,8 @@ final class CaptureEditorHighlightTests: XCTestCase {
                     return NSColor(color) == tint
                 }
                 let expected = ranges.compactMap { item -> String? in
-                    guard response.grammar == 52, item.span.kind == "sase_block_payload",
+                    guard CaptureGrammarGate.supportsSaseBlocks(response.grammar),
+                        item.span.kind == "sase_block_payload",
                         !item.range.isEmpty
                     else { return nil }
                     return String(parse.input[item.range])

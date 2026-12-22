@@ -230,7 +230,7 @@ final class SasePreloadTests: XCTestCase {
     func testEditsRefuseClosedGate() throws {
         let raw = try fixture("parse-empty")
         let old = String(decoding: raw, as: UTF8.self).replacingOccurrences(
-            of: "\"grammar\":52", with: "\"grammar\":51")
+            of: "\"grammar\":53", with: "\"grammar\":51")
         let parse = try JSONDecoder().decode(
             CaptureParseResponse.self, from: Data(old.utf8))
         let preview = try preview("present")

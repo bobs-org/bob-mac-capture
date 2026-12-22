@@ -6938,6 +6938,10 @@ final class CapturePanelModel: ObservableObject {
                 holdInputUntilRewrite: true
             )
             analysisCursor = intent.expectedCaretUTF8
+        } else if let insertionOffset,
+                  sasePayloadOwnsCaret(draft: draft, cursorUTF8: insertionOffset)
+        {
+            invalidateRewrite()
         } else if let probe = hashAliasProbe,
            draft == probe.secondDraft,
            Self.hashAliasProbeCursorMatches(insertionOffset, probe: probe)
@@ -7560,19 +7564,37 @@ final class CapturePanelModel: ObservableObject {
         // first). Hide the alias tip now so a held rewrite cannot flash it
         // while File-under waits for the in-flight live preview.
         retireAliasTipDisplayEligibility()
-        if !hasFreshAppliedParse, analysisTask != nil || pendingAnalysis != nil {
-            // Queue a fast Return behind the current draft's in-flight parse
-            // instead of dropping it. Caret-goto still uses the bounded wait
-            // inside `submitAfterCurrentAnalysis`.
-            submitAfterCurrentAnalysis(
-                openAfterCapture: shouldOpenAfterCapture,
-                copyTaskText: copyTaskText,
-                caretGotoOnly: false
-            )
-            return
+        if !hasFreshAppliedParse {
+            // Queue a fast Return behind this draft's parse instead of
+            // submitting a stale rewrite result (empty `%sase:` after expansion).
+            // Without Bob, fall through to the unresolved-client error.
+            if processClient != nil, analysisTask == nil, pendingAnalysis == nil {
+                scheduleAnalysis(
+                    cursorUTF8Offset: collapsedSelectionUTF8Offset(),
+                    requestCompletion: false,
+                    trigger: .edit
+                )
+            }
+            if analysisTask != nil || pendingAnalysis != nil {
+                submitAfterCurrentAnalysis(
+                    openAfterCapture: shouldOpenAfterCapture,
+                    copyTaskText: copyTaskText,
+                    caretGotoOnly: false
+                )
+                return
+            }
         }
         if mergeInNeedsSource {
             statusText = CapturePickerNeed.mergeInSource.statusText
+            return
+        }
+        if hasFreshAppliedParse,
+           let parse = latestParse,
+           parse.input == plainDraft,
+           let need = Self.pickerNeed(in: parse),
+           need == .sasePayload || need == .saseBlockClose
+        {
+            statusText = need.statusText
             return
         }
         if let refusal = mergeInRefusalPresentation {
@@ -30112,6 +30134,27 @@ final class CapturePanelModel: ObservableObject {
         }
     }
 
+    /// SASE payload carets belong to SASE LSP, not Bob complete or rewrite.
+    private func sasePayloadOwnsCaret(draft: String, cursorUTF8: Int) -> Bool {
+        if let parse = latestParse, parse.input.utf8.elementsEqual(draft.utf8),
+           let caretUTF16 = utf16Range(in: draft, start: cursorUTF8, end: cursorUTF8)?.location,
+           SasePayload.at(caretUTF16: caretUTF16, in: parse) != nil
+        {
+            return true
+        }
+        if saseDirectiveExpansionOvertypeArm != nil {
+            return true
+        }
+        let bytes = Array(draft.utf8)
+        guard cursorUTF8 >= 0, cursorUTF8 <= bytes.count else {
+            return false
+        }
+        let prefix = String(decoding: bytes[..<cursorUTF8], as: UTF8.self)
+        let line = prefix.split(separator: "\n", omittingEmptySubsequences: false).last
+            .map(String.init) ?? prefix
+        return line.contains("%sase:")
+    }
+
     private func shouldRequestCompletion(
         parse: CaptureParseResponse,
         cursor: Int,
@@ -30119,6 +30162,11 @@ final class CapturePanelModel: ObservableObject {
     ) -> Bool {
         if Self.leadingSingleAtRouteReplacementRange(in: draft, cursor: cursor) != nil {
             return true
+        }
+        if let caretUTF16 = utf16Range(in: draft, start: cursor, end: cursor)?.location,
+           SasePayload.at(caretUTF16: caretUTF16, in: parse) != nil
+        {
+            return false
         }
 
         let completionNeeds = Set([
@@ -31225,6 +31273,9 @@ extension CapturePanelModel {
         sigil: String
     ) {
         guard typingTipsEnabled, let processClient else {
+            return
+        }
+        if sasePayloadOwnsCaret(draft: draft, cursorUTF8: cursorUTF8Offset) {
             return
         }
         if let identity = aliasTipIncapableIdentity,
