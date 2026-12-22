@@ -378,6 +378,8 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
     private let reduceTransparency: () -> Bool
     private let increaseContrast: () -> Bool
     private let backdropStyleRawValue: () -> String
+    let peek: CapturePanelPeek
+    private var submitPeekCancellable: AnyCancellable?
     private let keyRouter = CaptureKeyCommandRouter()
     private var panel: NSPanel?
     private var displayOptionsObserver: NSObjectProtocol?
@@ -443,6 +445,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         increaseContrast: @escaping () -> Bool = {
             NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
         },
+        reduceMotion: @escaping () -> Bool = {
+            NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        },
         backdropStyleRawValue: @escaping () -> String = {
             CapturePanelBackdropStyle.popover.rawValue
         }
@@ -451,6 +456,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         self.reduceTransparency = reduceTransparency
         self.increaseContrast = increaseContrast
         self.backdropStyleRawValue = backdropStyleRawValue
+        self.peek = CapturePanelPeek(reduceMotion: reduceMotion)
         let eventNotes = eventNotes ?? GcalNotePanelModel()
         self.eventNotes = eventNotes
         self.meetingNotes = meetingNotes ?? MeetingNotesPanelModel()
@@ -465,6 +471,15 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             }
         }
         refreshAccessibilityDisplayOptions()
+        peek.hasMarkedText = { [weak self] in
+            guard let self else { return false }
+            return (self.panel?.firstResponder as? NSTextView)?.hasMarkedText() == true
+                || self.cachedEditor.textView?.hasMarkedText() == true
+        }
+        // A queued submit can start after its key was released, so the key alone is not enough.
+        submitPeekCancellable = model.$isSubmitting
+            .filter { $0 }
+            .sink { [weak self] _ in self?.peek.send(.submit) }
         eventNotes.onPresentationChange = { [weak self] isPresented in
             guard let self else { return }
             if isPresented {
@@ -631,6 +646,10 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         refreshAccessibilityDisplayOptions()
     }
 
+    func setPeekEnabled(_ enabled: Bool) {
+        peek.send(.setEnabled(enabled))
+    }
+
     func refreshAccessibilityDisplayOptions() {
         let wasTranslucent = model.capturePanelTranslucencyEffective
         model.capturePanelIncreaseContrast = increaseContrast()
@@ -718,6 +737,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         model.savedTemplateShelf.refresh(reason: .show)
         let panel = makePanelIfNeeded()
         replayLatestContentMetricsForPresentation()
+        peek.panelWillShow()
         panel.makeKeyAndOrderFront(nil)
         // The SwiftUI TextEditor's backing NSTextView enables smart dashes by
         // default, which would rewrite `--3` as `–3`/`—3` before Bob ever sees
@@ -793,6 +813,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_: Notification) {
+        peek.send(.hide)
         onVisibilityChange()
     }
 
@@ -819,6 +840,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
     }
 
     func windowDidResignKey(_: Notification) {
+        peek.send(.resignKey)
         flushTypeAheadHoldBeforeFocusOrDismissal()
         model.clearEditorLeader()
         eventNotes.clearCalendarFocus()
@@ -832,6 +854,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
     }
 
     func windowDidBecomeKey(_: Notification) {
+        peek.panelWillShow()
         // Activation refreshes the live preview through the model's normal
         // debounced analysis; a `%c` draft also re-arms counter polling.
         model.notePanelKeyActive(true)
@@ -1152,6 +1175,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         let created = Self.makePanel()
         created.delegate = self
         panel = created
+        peek.panel = created
         refreshAccessibilityDisplayOptions()
         (created as? CapturePanelWindow)?.willChangeFirstResponder = { [weak self] old, new in
             guard let self,
@@ -3229,10 +3253,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         case .meetingNotesPassThrough:
             return false
         case .switchPanel:
-            let switcher = panelSwitcher
-            DispatchQueue.main.async {
-                switcher()
-            }
+            requestPanelSwitch()
             return true
         case .consumeKey:
             model.disarmTemplateDeleteIfNeeded()
@@ -3508,6 +3529,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
     }
 
     private func hidePanel() {
+        peek.send(.hide)
         if meetingNotes.isWriting { return }
         if eventNotes.session?.navigationDeferred == true { return }
         if model.gapNoteSession?.isWriting == true { return }
@@ -3536,19 +3558,33 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             else {
                 return event
             }
-            if event.type == .leftMouseDown
-                || event.type == .rightMouseDown
-                || event.type == .otherMouseDown
-            {
-                self.noteMouseDownInPanel(windowNumber: event.windowNumber)
-                return event
-            }
-            if event.type == .flagsChanged {
-                self.model.noteModifierFlagsChanged(event.modifierFlags)
-                return event
-            }
-            return self.routeKeyDown(event)
+            return self.handleMonitoredEvent(event)
         }
+    }
+
+    /// The local monitor's body once the panel is known to be key. Hosted tests call it directly.
+    func handleMonitoredEvent(_ event: NSEvent) -> NSEvent? {
+        switch event.type {
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown:
+            peek.send(.pointerDown)
+            noteMouseDownInPanel(windowNumber: event.windowNumber)
+            return event
+        case .flagsChanged:
+            peek.modifierFlagsChanged(event.modifierFlags)
+            model.noteModifierFlagsChanged(event.modifierFlags)
+            return event
+        default:
+            // Restore first, so every key acts on a readable panel.
+            peek.send(.keyDown)
+            return routeKeyDown(event)
+        }
+    }
+
+    /// Hops on the next main-queue turn so the other panel's monitor never sees this key.
+    private func requestPanelSwitch() {
+        peek.send(.panelSwitch)
+        let switcher = panelSwitcher
+        DispatchQueue.main.async { switcher() }
     }
 
     private enum TypeAheadKeyKind: Equatable {
@@ -4623,8 +4659,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         guard let command else { return event }
         switch command {
         case .switchPanel:
-            let switcher = panelSwitcher
-            DispatchQueue.main.async { switcher() }
+            requestPanelSwitch()
             return nil
         case .gcalNoteEscape:
             eventNotes.handleEscape()
@@ -4685,8 +4720,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         switch command {
         case .switchPanel:
             if meetingNotes.isWriting { return nil }
-            let switcher = panelSwitcher
-            DispatchQueue.main.async { switcher() }
+            requestPanelSwitch()
             return nil
         case .meetingNotesEscape:
             meetingNotes.handleEscape()

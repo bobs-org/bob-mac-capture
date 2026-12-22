@@ -94,6 +94,10 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(capturePanelTranslucent, forKey: Keys.capturePanelTranslucent) }
     }
 
+    @Published var capturePeekEnabled: Bool {
+        didSet { defaults.set(capturePeekEnabled, forKey: Keys.capturePeekEnabled) }
+    }
+
     /// Hidden launch-time choice used to compare the panel backdrop primitives on device.
     private(set) var capturePanelBackdrop: String
 
@@ -313,6 +317,10 @@ final class AppSettings: ObservableObject {
             defaults.object(forKey: Keys.capturePanelTranslucent) == nil
             ? true
             : defaults.bool(forKey: Keys.capturePanelTranslucent)
+        capturePeekEnabled =
+            defaults.object(forKey: Keys.capturePeekEnabled) == nil
+            ? true
+            : defaults.bool(forKey: Keys.capturePeekEnabled)
         capturePanelBackdrop = defaults.string(forKey: Keys.capturePanelBackdrop) ?? "popover"
         refsNotifyOpenPDFUpdates =
             defaults.object(forKey: Keys.refsNotifyOpenPDFUpdates) == nil
@@ -418,6 +426,7 @@ private enum Keys {
     static let similarTasksEnabled = "similarTasksEnabled"
     static let typingTipsEnabled = "typingTipsEnabled"
     static let capturePanelTranslucent = "capturePanelTranslucent"
+    static let capturePeekEnabled = "capturePeekEnabled"
     static let capturePanelBackdrop = "capturePanelBackdrop"
     static let refsNotifyOpenPDFUpdates = "refsNotifyOpenPDFUpdates"
     static let refsScanOnHighlightsSave = "refsScanOnHighlightsSave"

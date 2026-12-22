@@ -293,6 +293,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.probeDisplayOverrides.contrast()
                     ?? NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
             },
+            reduceMotion: { [weak self] in
+                self?.probeDisplayOverrides.motion()
+                    ?? NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            },
             backdropStyleRawValue: { [settings] in settings.capturePanelBackdrop }
         )
         capturePanelController.setTranslucentBackgroundEnabled(settings.capturePanelTranslucent)
@@ -302,6 +306,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .removeDuplicates()
             .sink { [weak capturePanelController] enabled in
                 capturePanelController?.setTranslucentBackgroundEnabled(enabled)
+            }
+            .store(in: &agendaCancellables)
+        capturePanelController.setPeekEnabled(settings.capturePeekEnabled)
+        settings.$capturePeekEnabled
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak capturePanelController] enabled in
+                capturePanelController?.setPeekEnabled(enabled)
             }
             .store(in: &agendaCancellables)
         capturePanelController.prewarm()

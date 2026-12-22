@@ -11,6 +11,16 @@ Ctrl-Tab and Ctrl-Shift-Tab switch panels.
 
 [Event note](event-notes.md). [Meeting notes](meeting-notes.md).
 
+## Peeking behind the panel (hold Option)
+
+Hold Option alone for 0.3 s to fade Capture and read the page behind it. Releasing
+Option fades it back; any key, click, other modifier, submit, hide, or focus loss
+restores it at once.
+
+Peek never swallows a key or clicks through. Each one needs a fresh press of Option alone,
+outside IME composition. Reduce Motion skips the fades. Disable Peek in
+[Settings › Appearance](settings.md#appearance).
+
 ## Settings window
 
 | Key | Action |
@@ -312,10 +322,9 @@ Ctrl-R opens rename with the old name prefilled, showing a live dry-run (`N link
 
 ## Focus
 
-Every capture action is keyboard-reachable: the hotkey, editor, completion
-list, footer buttons, Open chip, snippet picker, and stash picker never need a pointer.
-Opening a prompt focuses its field;
-a keystroke with no focused holder reclaims it.
+Every capture action, including the footer buttons and Open chip, works without a
+pointer. Opening a prompt focuses its field; a keystroke with no focused holder
+reclaims it.
 
 ## Canceled-draft stash keys
 
@@ -331,8 +340,7 @@ a keystroke with no focused holder reclaims it.
 | Control-T | Close the stash and open the saved-template shelf |
 | Command-\ | Consume the key; finish or cancel the stash first |
 
-The 36-entry bound gives every retained row a unique one-key
-accelerator while reserving `D` for Delete All.
+The 36-entry limit gives each row its own key and keeps `D` for Delete All.
 
 ## Saved-template shelf keys
 
@@ -348,8 +356,7 @@ accelerator while reserving `D` for Delete All.
 | Escape / Ctrl-[ | Disarm deletion, or close the shelf |
 
 Control-T replaces AppKit's transpose-characters shortcut in the capture editor; in
-pickers, prompts, and successor choices it is consumed so it never edits or
-transposes text.
+pickers, prompts, and successor choices it is consumed and edits nothing.
 
 ## Snippet picker keys
 
@@ -363,7 +370,7 @@ filters.
 
 ## Opening today's Pomodoro (Command-\)
 
-`Command-\` is both the global Capture alias and the in-panel key: from another app the first press opens/focuses Capture, and inside Capture it opens today's Pomodoro. With **Also open Capture with Command-\\** off, `Command-\` acts only inside the panel (Control-backslash is unbound). Each press runs fresh `bob capture-pomodoros --format json --all` on the pomodoros lane (never the idle-agenda cache or daily note):
+From another app, `Command-\` opens or focuses Capture; inside Capture it opens today's Pomodoro. With **Also open Capture with Command-\\** off, `Command-\` acts only inside the panel (Control-backslash is unbound). Each press runs fresh `bob capture-pomodoros --format json --all` on the pomodoros lane (never the idle-agenda cache or daily note):
 
 1. Missing/empty/relative `day_file`: status `bob sent no daily-note path — update bob` (panel stays open).
 2. Entry with `is_current`: its line and valid `ref`.
@@ -371,11 +378,11 @@ filters.
 4. Else last `completed` entry.
 5. Else line 1, no `ref`.
 
-Dispatches `obsidian://bob-goto-task` (`path`, `line`, optional `ref`), hiding the panel on success and retaining a nonempty draft. Failures report `Couldn't open Obsidian` (panel stays), `Couldn't read today's Pomodoros`, `Wait for the capture to finish`, or `Bob is not resolved`. Second presses in flight or late results after hide are ignored; overlays, pickers, the snippet picker, and prompts consume `Command-\`.
+Dispatches `obsidian://bob-goto-task` (`path`, `line`, optional `ref`), hiding the panel on success and retaining a nonempty draft. Failures report `Couldn't open Obsidian` (panel stays), `Couldn't read today's Pomodoros`, `Wait for the capture to finish`, or `Bob is not resolved`. Second presses in flight or late results after hide are ignored; overlays, pickers, and prompts consume `Command-\`.
 
 ## Going to a task from any app (Command-\ then /) {#going-to-a-task-from-any-app}
 
-`Command-\` then `/` searches tasks from any app (first press opens/focuses Capture; `/` on a blank draft opens Go To; with the global setting off, `/` works only inside Capture). Unlike `Command-\` `Command-\`, stash (`Control-C`) or clear a retained draft first. Empty-start `\` types `#` (`\\#fix` → `\#fix`); double-tapping an aliased `#`/`%` leaves one literal.
+`Command-\` then `/` searches tasks from any app: `/` on a blank draft opens Go To. Unlike `Command-\` `Command-\`, stash (`Control-C`) or clear a retained draft first. Empty-start `\` types `#` (`\\#fix` → `\#fix`); double-tapping an aliased `#`/`%` leaves one literal.
 
 ## Editing the draft
 
@@ -399,8 +406,7 @@ arms a one-key leader; its footer reads `⌃G · U toggle line case · S insert 
 · esc cancel`. U toggles physical-line case (lowercase if already uppercase),
 ignoring capture syntax (`x1` becomes `X1`). S opens the Insert Snippet card. Escape,
 Ctrl-[, or a second Ctrl-G cancels silently; other keys beep. Holding
-Control-G stays armed; click or hide drops it. These shortcuts use the
-native text view; Bob's live parse and preview remain authoritative.
+Control-G stays armed; click or hide drops it.
 
 Ctrl-Shift-J/K move one physical line down/up, preserving column; after a clamp,
 the next press restores it on the first long-enough line. They stop at the last/first

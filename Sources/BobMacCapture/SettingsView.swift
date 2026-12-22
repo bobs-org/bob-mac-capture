@@ -87,6 +87,7 @@ struct SettingsView: View {
                         Text("macOS Reduce Transparency is on, so the panel stays opaque.")
                             .settingsCaption()
                     }
+                    Toggle("Hold Option to peek", isOn: $settings.capturePeekEnabled)
                 }
 
                 Section("References") {
