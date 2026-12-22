@@ -46,9 +46,9 @@ sase_block_fixture() {
     "@work+preview %sase:") stem=empty ;;
     "@work+preview %sase: %m:@xlarge #plan") stem=replace ;;
     "@work+preview %o:agent %sase: #plan") stem=agent ;;
-    "@work+preview %o:agent %") stem=agent-percent ;;
     "@work+preview %o:agent %sase:") stem=screenshot-empty ;;
     "Fix @work:demo %o:agent %sase: ") stem=shortcut-empty ;;
+    "@work+preview %o:agent %") stem=directive-menu ;;
     "@work+preview %sase") stem=unfinished ;;
     "@work+preview %sase!") stem=clear ;;
     *) return 1 ;;

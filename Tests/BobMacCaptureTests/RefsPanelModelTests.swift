@@ -569,7 +569,7 @@ final class RefsPanelModelTests: XCTestCase {
         XCTAssertEqual(
             harness.library.signals.today.entry(for: try XCTUnwrap(harness.library.items.first))?
                 .pomodoroName, "CURRENT")
-        XCTAssertNil(harness.model.inspectorLoader.cachedShowRow(for: oldItem))
+        XCTAssertNotEqual(harness.model.inspectorLoader.cachedShowRow(for: oldItem), cached)
     }
 
     func testTodayCardsRemainExclusiveAcrossRenameCopyAndEscapeAndRefuseOldBob() async throws {

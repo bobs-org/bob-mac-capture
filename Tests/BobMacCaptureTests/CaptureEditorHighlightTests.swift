@@ -83,6 +83,10 @@ final class CaptureEditorHighlightTests: XCTestCase {
                 .appendingPathComponent("Fixtures/sase-block/parse-\(name).json")
             let parse = try JSONDecoder().decode(
                 CaptureParseResponse.self, from: Data(contentsOf: url))
+            let supported = CaptureParseResponse(
+                ok: true, schemaVersion: 1, grammar: 52, input: parse.input, body: parse.body,
+                mode: parse.mode, needs: parse.needs, spans: parse.spans
+            )
             let old = CaptureParseResponse(
                 ok: true, schemaVersion: 1, grammar: 51, input: parse.input, body: parse.body,
                 mode: parse.mode, needs: parse.needs, spans: parse.spans
@@ -91,7 +95,7 @@ final class CaptureEditorHighlightTests: XCTestCase {
             XCTAssertNil(CapturePanelModel.pickerNeed(in: old))
 
             let ranges = try XCTUnwrap(validatedSpanRanges(in: parse.input, spans: parse.spans))
-            for response in [parse, old] {
+            for response in [supported, old] {
                 var text = AttributedString(parse.input)
                 XCTAssertFalse(
                     CapturePanelModel.paintHighlighting(

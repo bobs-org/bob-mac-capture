@@ -109,6 +109,11 @@ starts, or if assist is off or unavailable, Bob’s tint still marks the recipe
 and you can keep editing. If startup fails, check the executable override and
 use **Restart server**. A plain draft starts no server.
 
+From Bob grammar 52, Capture tints recipe text. Assist adds semantic colors
+and advisory underlines; unchanged token colors persist through edits and
+retries. Project tags use the server’s 18 hues. Disabled, unknown, and
+deprecated tokens dim.
+
 Move the caret to a dotted underline to read the message in the footer.
 Language-server diagnostics are advisory. Bob still checks the capture when
 you submit it.

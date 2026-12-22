@@ -167,6 +167,11 @@ private struct SaseDirectiveExpansionOvertypeArm: Equatable {
     var continuation: String
 }
 
+private struct SaseDirectivePayloadInputContext: Equatable {
+    let expandedDraft: String
+    let payloadStartUTF8: Int
+}
+
 private struct SaseDirectiveContinuationIntent: Equatable {
     let expectedDraft: String
     let expectedCaretUTF8: Int
@@ -176,6 +181,7 @@ private struct SaseDirectiveContinuationIntent: Equatable {
 enum SaseDirectiveExpansionKeyAction: Equatable {
     case passThrough
     case consume
+    case insertLiteral(String)
     case removeTypedContinuation(NSRange)
     case removeAutomaticSuffix(NSRange)
 }
@@ -1878,6 +1884,7 @@ final class CapturePanelModel: ObservableObject {
     private var pendingSaseDirectiveExpansionIntent: SaseDirectiveExpansionIntent?
     private var saseDirectiveExpansionOvertypeArm: SaseDirectiveExpansionOvertypeArm?
     private var pendingSaseDirectiveContinuationIntent: SaseDirectiveContinuationIntent?
+    private var saseDirectivePayloadInputContext: SaseDirectivePayloadInputContext?
     private var drawerTitleExpansionSession: DrawerTitleExpansionSession?
     private var pendingDrawerTitleTypingIntent: DrawerTitleTypingIntent?
     /// A `\` sent to the rewrite lane whose reply has not landed: the
@@ -3421,6 +3428,29 @@ final class CapturePanelModel: ObservableObject {
             let caret = collapsedSelectionUTF16Offset()
         else { return false }
         return SasePayload.at(caretUTF16: caret, in: parse) != nil
+    }
+
+    func isSasePayloadInputContext(text: String, caretUTF8: Int?) -> Bool {
+        guard let caretUTF8,
+              let caretUTF16 = utf16Range(
+                  in: text, start: caretUTF8, end: caretUTF8
+              )?.location
+        else {
+            return false
+        }
+        if let parse = latestParse, parse.input == text,
+           SasePayload.at(caretUTF16: caretUTF16, in: parse) != nil
+        {
+            return true
+        }
+        guard let context = saseDirectivePayloadInputContext,
+              text.hasPrefix(context.expandedDraft),
+              caretUTF8 >= context.payloadStartUTF8
+        else {
+            saseDirectivePayloadInputContext = nil
+            return false
+        }
+        return true
     }
 
     /// A Bob-scoped `@<digit>` menu with zero rows stays open as an empty
@@ -5427,11 +5457,10 @@ final class CapturePanelModel: ObservableObject {
                     expectedCaretUTF8: arm.caretUTF8 + 1,
                     character: typed
                 )
-            } else {
-                saseDirectiveExpansionOvertypeArm = nil
-                pendingSaseDirectiveContinuationIntent = nil
+                return .passThrough
             }
-            return .passThrough
+            return insertLiteralSasePayloadText(typed, arm: arm)
+                ?? clearSaseDirectiveExpansionArm()
 
         case "s":
             if typed == "e" {
@@ -5440,26 +5469,24 @@ final class CapturePanelModel: ObservableObject {
                     expectedCaretUTF8: arm.caretUTF8 + 1,
                     character: typed
                 )
-            } else {
-                saseDirectiveExpansionOvertypeArm = nil
-                pendingSaseDirectiveContinuationIntent = nil
+                return .passThrough
             }
-            return .passThrough
+            return insertLiteralSasePayloadText(typed, arm: arm)
+                ?? clearSaseDirectiveExpansionArm()
 
         case "se":
-            guard typed == ":" || typed == "!",
-                  arm.caretUTF8 >= arm.suffixRange.end,
+            if typed != ":" && typed != "!" {
+                return insertLiteralSasePayloadText(typed, arm: arm)
+                    ?? clearSaseDirectiveExpansionArm()
+            }
+            guard arm.caretUTF8 >= arm.suffixRange.end,
                   let continuationRange = utf16Range(
                       in: text,
                       start: arm.suffixRange.end,
                       end: arm.caretUTF8
                   ),
                   String((text as NSString).substring(with: continuationRange)) == "se"
-            else {
-                saseDirectiveExpansionOvertypeArm = nil
-                pendingSaseDirectiveContinuationIntent = nil
-                return .passThrough
-            }
+            else { return clearSaseDirectiveExpansionArm() }
             pendingSaseDirectiveContinuationIntent = nil
             saseDirectiveExpansionOvertypeArm = nil
             if typed == ":" {
@@ -5473,10 +5500,35 @@ final class CapturePanelModel: ObservableObject {
             return .removeAutomaticSuffix(suffixRange)
 
         default:
-            saseDirectiveExpansionOvertypeArm = nil
-            pendingSaseDirectiveContinuationIntent = nil
-            return .passThrough
+            return clearSaseDirectiveExpansionArm()
         }
+    }
+
+    private func insertLiteralSasePayloadText(
+        _ typed: String,
+        arm: SaseDirectiveExpansionOvertypeArm
+    ) -> SaseDirectiveExpansionKeyAction? {
+        guard typed.count == 1,
+              typed.unicodeScalars.allSatisfy({ scalar in
+                  !CharacterSet.controlCharacters.contains(scalar)
+                      && !(0xF700...0xF8FF).contains(scalar.value)
+              })
+        else {
+            return nil
+        }
+        saseDirectiveExpansionOvertypeArm = nil
+        pendingSaseDirectiveContinuationIntent = nil
+        saseDirectivePayloadInputContext = SaseDirectivePayloadInputContext(
+            expandedDraft: arm.draft,
+            payloadStartUTF8: arm.suffixRange.end
+        )
+        return .insertLiteral(typed)
+    }
+
+    private func clearSaseDirectiveExpansionArm() -> SaseDirectiveExpansionKeyAction {
+        saseDirectiveExpansionOvertypeArm = nil
+        pendingSaseDirectiveContinuationIntent = nil
+        return .passThrough
     }
 
     func consumeSaseDirectiveExpansionBackspace(caretLocation: Int, text: String) -> NSRange? {
@@ -7583,6 +7635,15 @@ final class CapturePanelModel: ObservableObject {
                 )
                 return
             }
+        }
+        if let parse = latestParse,
+           parse.input == plainDraft,
+           let caret = collapsedSelectionUTF16Offset(),
+           let payload = SasePayload.at(caretUTF16: caret, in: parse),
+           payload.isTail,
+           payload.isEmptyTail
+        {
+            return
         }
         if mergeInNeedsSource {
             statusText = CapturePickerNeed.mergeInSource.statusText
@@ -30166,6 +30227,13 @@ final class CapturePanelModel: ObservableObject {
         cursor: Int,
         draft: String
     ) -> Bool {
+        if let caretUTF16 = utf16Range(
+            in: draft, start: cursor, end: cursor
+        )?.location,
+           SasePayload.at(caretUTF16: caretUTF16, in: parse) != nil
+        {
+            return false
+        }
         if Self.leadingSingleAtRouteReplacementRange(in: draft, cursor: cursor) != nil {
             return true
         }

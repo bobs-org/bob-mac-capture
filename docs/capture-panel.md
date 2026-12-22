@@ -143,11 +143,8 @@ See [Idle agenda](idle-agenda.md) for the agenda UI.
 
 ### SASE recipe highlighting
 
-With Bob grammar 52 or later, Capture tints recipe text. [Recipe assist](settings.md#sase) adds
-semantic colors and advisory underlines. Unchanged tokens retain their colors
-through edits and retries. Project tags use the server’s 18 hues. Disabled,
-unknown and deprecated tokens dim. See [SASE recipes](sase-recipes.md) for
-preload, Shift-Return, diagnostics and clearing.
+From Bob grammar 52, Capture tints recipes. See [SASE recipes](sase-recipes.md)
+for assist colors, preload, Shift-Return, diagnostics and clearing.
 
 ## Snippets
 

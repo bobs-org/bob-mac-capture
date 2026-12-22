@@ -4417,6 +4417,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 typeExpansionLeadApplied: model.typeExpansionLeadAppliedForKeys,
                 saseCompletionVisible: model.saseCompletionVisible,
                 sasePayloadCaret: model.sasePayloadCaret
+                    || isSasePayloadInputContextOfCurrentEditor
             )
         ) else {
             // A focused similar-task row owns its strip keys. Any other
@@ -4430,13 +4431,15 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             if model.pullInChoiceVisible {
                 model.disarmPullInDiscardForNativeKey()
             }
-            noteRequirementMarkerExpansionIntentFromEvent(event)
-            noteDrawerMarkerExpansionIntentFromEvent(event)
-            noteTaskTagColonInsertionIntentFromEvent(event)
-            noteSaseDirectiveExpansionIntentFromEvent(event)
-            noteSeparatorToggleIntentFromEvent(event)
-            noteTypedSigilIntentFromEvent(event)
-            noteTypedCharacterIntentFromEvent(event)
+            if !isSasePayloadInputContextOfCurrentEditor {
+                noteRequirementMarkerExpansionIntentFromEvent(event)
+                noteDrawerMarkerExpansionIntentFromEvent(event)
+                noteTaskTagColonInsertionIntentFromEvent(event)
+                noteSaseDirectiveExpansionIntentFromEvent(event)
+                noteSeparatorToggleIntentFromEvent(event)
+                noteTypedSigilIntentFromEvent(event)
+                noteTypedCharacterIntentFromEvent(event)
+            }
             return event
         }
 
@@ -5280,8 +5283,6 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             && !textView.hasMarkedText()
             && selection.length == 0
             && modifiers.intersection([.command, .control, .option]).isEmpty
-            && (modifiers.intersection(.shift).isEmpty
-                || event.characters == ":" || event.characters == "!")
         switch model.saseDirectiveExpansionKeyAction(
             typed: canAbsorb ? event.characters : nil,
             text: textView.string,
@@ -5292,6 +5293,17 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             return false
         case .consume:
             return true
+        case .insertLiteral(let literal):
+            textView.insertText(literal, replacementRange: selection)
+            model.plainDraft = textView.string
+            model.attributedDraft = AttributedString(textView.string)
+            model.editorTextDidChange(
+                cursorUTF8Offset: utf8Offset(
+                    in: textView.string,
+                    utf16Offset: textView.selectedRange().location
+                )
+            )
+            return true
         case .removeTypedContinuation(let range):
             Self.deleteSaseDirectiveRange(range, in: textView, model: model)
             return true
@@ -5299,6 +5311,20 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             Self.deleteSaseDirectiveRange(range, in: textView, model: model)
             return false
         }
+    }
+
+    private var isSasePayloadInputContextOfCurrentEditor: Bool {
+        guard let textView = Self.editableTextView(panel?.firstResponder),
+              isDraftEditorResponder(textView),
+              textView.selectedRange().length == 0,
+              let caretUTF8 = utf8Offset(
+                  in: textView.string,
+                  utf16Offset: textView.selectedRange().location
+              )
+        else {
+            return false
+        }
+        return model.isSasePayloadInputContext(text: textView.string, caretUTF8: caretUTF8)
     }
 
     private static func deleteSaseDirectiveRange(

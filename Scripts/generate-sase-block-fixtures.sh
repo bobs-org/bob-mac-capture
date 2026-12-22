@@ -94,7 +94,7 @@ for name, vector in zip(["tail", "crlf", "unclosed"], vectors, strict=True):
     record(name, vector["input"])
 record("two-items", "@work Fix %sase: #plan\n\n@work Second\n```sase\n+demo\n```")
 record("screenshot-empty", "@work+preview %o:agent %sase:")
-record("agent-percent", "@work+preview %o:agent %")
+record("directive-menu", "@work+preview %o:agent %")
 record("shortcut-empty", "Fix @work:demo %o:agent %sase: ")
 record("unfinished", "@work+preview %sase")
 for name, draft in {
@@ -129,7 +129,7 @@ creates a scratch vault with a synthetic work note, a fixed clock and empty
 config. The invalid target has two direct recipe fences.
 
 \`rewrite-expand.json\` is Bob's \`%sa\` insertion, and \`complete-agent.json\` is
-the CAPTURE AS menu after \`%o:agent\` on a plus target. \`parse-agent-percent.json\`
+the CAPTURE AS menu after \`%o:agent\` on a plus target. \`parse-directive-menu.json\`
 is the parse of that same trailing \`%\`. The screenshot parse fixtures carry the
 directive marker and recipe payload spans used by the Mac editor presentation tests.
 EOF

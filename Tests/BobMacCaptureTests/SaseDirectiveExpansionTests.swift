@@ -22,20 +22,27 @@ final class SaseDirectiveExpansionTests: XCTestCase {
             ))
         XCTAssertEqual(editor.string, "Fix @work:demo %o:agent %sa")
 
-        let (undoModel, undoEditor) = makeEditor("Fix @work:demo %o:agent %s")
+        let temporary = FileManager.default.temporaryDirectory
+            .appendingPathComponent("sase-directive-undo-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        let (undoModel, undoController, undoEditor, undoPanel) = makeHostedEditor(
+            "Fix @work:demo %o:agent %s", record: temporary.appendingPathComponent("bob.record"),
+            delayedRewrite: false)
+        undoPanel.makeKeyAndOrderFront(nil)
+        XCTAssertTrue(undoPanel.makeFirstResponder(undoEditor))
+        defer { undoPanel.orderOut(nil) }
         defer { undoModel.closeRetainingDraft() }
-        let undoWindow = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 640, height: 120),
-            styleMask: [.titled],
-            backing: .buffered,
-            defer: false
-        )
-        undoWindow.contentView = undoEditor
-        undoWindow.makeKeyAndOrderFront(nil)
-        defer { undoWindow.orderOut(nil) }
-        XCTAssertTrue(undoWindow.makeFirstResponder(undoEditor))
-        try await typeShortcut("a", into: undoModel, editor: undoEditor)
         XCTAssertNotNil(undoEditor.undoManager)
+        XCTAssertNotNil(
+            typeKey(
+                keyEvent(0, "a"), into: undoEditor, model: undoModel,
+                controller: undoController
+            )
+        )
+        try await waitFor {
+            undoEditor.string == "Fix @work:demo %o:agent %sase: "
+        }
         undoEditor.undoManager?.undo()
         XCTAssertEqual(undoEditor.string, "Fix @work:demo %o:agent %sa")
     }
@@ -68,7 +75,11 @@ final class SaseDirectiveExpansionTests: XCTestCase {
                 typed: String(character), text: text,
                 caretUTF8: text.utf8.count, canAbsorb: true
             )
-            XCTAssertEqual(action, .passThrough)
+            if case .insertLiteral(let literal) = action {
+                XCTAssertEqual(literal, String(character))
+            } else {
+                XCTAssertEqual(action, .passThrough)
+            }
             searchEditor.insertText(String(character), replacementRange: searchEditor.selectedRange())
             searchModel.plainDraft = searchEditor.string
             searchModel.editorTextDidChange(cursorUTF8Offset: searchEditor.string.utf8.count)
@@ -139,7 +150,15 @@ final class SaseDirectiveExpansionTests: XCTestCase {
                 && controller.replayedKeyRouteCountForTesting == 5
         }
         XCTAssertTrue(panel.firstResponder === editor)
-        XCTAssertEqual(nonCloseAliasRewriteCalls(in: try String(contentsOf: record)).count, 1)
+        let recordText = try String(contentsOf: record)
+        let rewrites = recordText.components(separatedBy: .newlines)
+            .filter { $0.hasPrefix("argv=capture-rewrite ") }
+        XCTAssertEqual(nonCloseAliasRewriteCalls(in: recordText).count, 1)
+        XCTAssertEqual(
+            rewrites.filter { !$0.hasSuffix("-- xx") },
+            ["argv=capture-rewrite --cursor 27 --format json -- Fix @work:demo %o:agent %sa"],
+            rewrites.joined(separator: "\n")
+        )
     }
 
     func testDelayedBobAndQueuedReturnDoNotSubmitAnEmptyRecipe() async throws {
