@@ -1,0 +1,355 @@
+#!/usr/bin/env python3
+"""Run one of CI's two Swift test shards, or prove that together they ran every test once.
+
+.github/test-shard-1.txt lists the test classes of shard 1. Every other class, including
+a new one, belongs to shard 2.
+
+Usage:
+    Scripts/ci-test-shards check SHARDS_DIR
+    Scripts/ci-test-shards combine SHARDS_DIR OUTPUT_DIR
+    Scripts/ci-test-shards run SHARD --hang-samples DIR --output DIR
+
+    check    Compare SHARDS_DIR/test-shard-{1,2}/report.json with the tests each shard
+             should have run. Exits 1 if any test is missing, repeated, or misplaced.
+    combine  Copy both shards' render-fixtures into OUTPUT_DIR.
+    run      Run shard 1 or 2 from an existing `swift build --build-tests`, and write
+             DIR/report.json even when tests fail. Exits with the status of `swift test`.
+"""
+
+from __future__ import annotations
+
+import argparse
+from collections import Counter
+import json
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from typing import Any, BinaryIO, Iterable, NamedTuple
+
+ROOT = Path(__file__).resolve().parent.parent
+SWIFT = (str(ROOT / "Scripts" / "xcode-swift.sh"),)
+CLASS_LIST = ROOT / ".github" / "test-shard-1.txt"
+SHARDS = (1, 2)
+
+# XCTest has no per-test timeout, so one limit covers all of a shard's batches.
+WATCHDOG_SECONDS = 20 * 60
+LIST_SECONDS = 5 * 60
+# How long to keep reading output after `swift test` itself has exited.
+DRAIN_SECONDS = 10
+# SwiftPM passes every selected test ID to xctest in one argument, and macOS allows
+# 1 MiB for all arguments plus the environment.
+MAX_ID_BYTES = 700_000
+
+CLASS = re.compile(r"[A-Za-z_]\w*\.[A-Za-z_]\w*", re.ASCII)
+TEST_ID = re.compile(rf"{CLASS.pattern}/\w+", re.ASCII)
+# Searched, not matched: a test may print without ending its line.
+RESULT = re.compile(
+    rf"Test Case '-\[({CLASS.pattern}) (\w+)\]' (passed|failed|skipped) "
+    r"\((\d+(?:\.\d+)?) seconds\)".encode()
+)
+
+
+class ShardError(Exception):
+    """The shard cannot run, or the shards do not add up."""
+
+
+class Result(NamedTuple):
+    test: str
+    outcome: str
+    seconds: float
+
+
+class Report(NamedTuple):
+    status: int
+    discovered: list[str]
+    results: list[Result]
+
+
+def say(message: str) -> None:
+    print(message, flush=True)
+
+
+def class_of(test: str) -> str:
+    return test.split("/", 1)[0]
+
+
+def read_class_list(path: Path) -> set[str]:
+    lines = [line.strip() for line in path.read_text(encoding="utf-8").splitlines()]
+    names = [line for line in lines if line and not line.startswith("#")]
+    for name, count in Counter(names).items():
+        if not CLASS.fullmatch(name):
+            raise ShardError(f"{path.name}: not a Module.Class name: {name!r}")
+        if count > 1:
+            raise ShardError(f"{path.name}: {name} is listed {count} times")
+    return set(names)
+
+
+def parse_list(output: str) -> list[str]:
+    tests = [line.strip() for line in output.splitlines() if line.strip()]
+    for test in tests:
+        if not TEST_ID.fullmatch(test):
+            raise ShardError(
+                "`swift test list` printed something other than an XCTest ID "
+                f"(Swift Testing is not supported here): {test!r}"
+            )
+    repeated = [test for test, count in Counter(tests).items() if count > 1]
+    if repeated:
+        raise ShardError(f"`swift test list` repeated {named(repeated)}")
+    if not tests:
+        raise ShardError("`swift test list` found no tests")
+    return tests
+
+
+def tests_in(shard: int, tests: Iterable[str], first: set[str]) -> list[str]:
+    return [test for test in tests if (class_of(test) in first) == (shard == 1)]
+
+
+def batches(tests: Iterable[str], limit: int) -> list[list[str]]:
+    """Group whole classes so that each group's test IDs fit in one argument."""
+    sizes: Counter[str] = Counter()
+    for test in tests:
+        sizes[class_of(test)] += len(test) + 1
+    groups: list[list[str]] = []
+    used = 0
+    for name, size in sizes.items():
+        if not groups or used + size > limit:
+            groups.append([])
+            used = 0
+        groups[-1].append(name)
+        used += size
+    return groups
+
+
+def filter_for(classes: Iterable[str]) -> str:
+    """One anchored pattern, because SwiftPM would run a test once per matching filter."""
+    return "^(?:" + "|".join(re.escape(name) for name in classes) + ")/"
+
+
+def named(tests: Iterable[str], most: int = 20) -> str:
+    names = sorted(tests)
+    more = f", and {len(names) - most} more" if len(names) > most else ""
+    return ", ".join(names[:most]) + more
+
+
+# --- run -----------------------------------------------------------------------------
+
+
+def discover() -> list[str]:
+    listed = subprocess.run(
+        [*SWIFT, "test", "list", "--skip-build"],
+        stdout=subprocess.PIPE,
+        timeout=LIST_SECONDS,
+        check=False,
+    )
+    if listed.returncode:
+        raise ShardError(f"`swift test list` exited {listed.returncode}")
+    return parse_list(listed.stdout.decode("utf-8", "replace"))
+
+
+def relay(stream: BinaryIO, results: list[Result]) -> None:
+    with stream:
+        for line in stream:
+            sys.stdout.buffer.write(line)
+            sys.stdout.buffer.flush()
+            for owner, method, outcome, seconds in RESULT.findall(line):
+                test = f"{owner.decode()}/{method.decode()}"
+                results.append(Result(test, outcome.decode(), float(seconds)))
+
+
+def attempt(*command: str) -> str | None:
+    """Run a diagnostic command; None if it is missing, fails, or takes too long."""
+    try:
+        done = subprocess.run(command, capture_output=True, timeout=60, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return None if done.returncode else done.stdout.decode("utf-8", "replace")
+
+
+def stop_hung(process: subprocess.Popen[bytes], samples: Path) -> None:
+    """Sample every xctest process, so the log names the stuck test, then kill it all."""
+    minutes = WATCHDOG_SECONDS // 60
+    say(f"::error::swift test ran longer than {minutes} minutes; sampling xctest")
+    samples.mkdir(parents=True, exist_ok=True)
+    for pid in (attempt("pgrep", "-x", "xctest") or "").split():
+        path = samples / f"xctest-{pid}.txt"
+        sample = ("sample", pid, "5", "-file", str(path))
+        if attempt("sudo", "-n", *sample) is None:
+            attempt(*sample)
+        if path.is_file():
+            text = path.read_text(encoding="utf-8", errors="replace")
+            say("\n".join(text.splitlines()[:200]))
+    attempt("pkill", "-x", "xctest")
+    process.terminate()
+    try:
+        process.wait(timeout=30)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+
+
+def run_batch(
+    classes: list[str], deadline: float, samples: Path, results: list[Result]
+) -> tuple[int, bool]:
+    """Run some classes. Returns the exit status and whether the watchdog fired."""
+    process = subprocess.Popen(
+        [*SWIFT, "test", "--skip-build", "--filter", filter_for(classes)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    )
+    assert process.stdout is not None
+    # Read on a thread: a process that a test left behind can hold the pipe open.
+    reader = threading.Thread(target=relay, args=(process.stdout, results), daemon=True)
+    reader.start()
+    hung = False
+    try:
+        process.wait(timeout=max(0.0, deadline - time.monotonic()))
+    except subprocess.TimeoutExpired:
+        hung = True
+        stop_hung(process, samples)
+    reader.join(DRAIN_SECONDS)
+    status = process.returncode
+    if status < 0:
+        status = 128 - status
+    return (status or 1) if hung else status, hung
+
+
+def run_shard(shard: int, output: Path, samples: Path) -> int:
+    tests = discover()
+    mine = tests_in(shard, tests, read_class_list(CLASS_LIST))
+    if not mine:
+        raise ShardError(f"shard {shard} has no tests")
+    groups = batches(mine, MAX_ID_BYTES)
+    say(f"shard {shard}: {len(mine)} of {len(tests)} tests in {len(groups)} batch(es)")
+    results: list[Result] = []
+    status = 1
+    deadline = time.monotonic() + WATCHDOG_SECONDS
+    try:
+        codes = []
+        for classes in groups:
+            code, hung = run_batch(classes, deadline, samples, results)
+            codes.append(code)
+            if hung:
+                break
+        status = next((code for code in codes if code), 0)
+    finally:
+        output.mkdir(parents=True, exist_ok=True)
+        report = Report(status, tests, list(results))
+        (output / "report.json").write_text(json.dumps(report._asdict()), encoding="utf-8")
+    say(f"shard {shard}: `swift test` exited {status} after {len(results)} test results")
+    return status
+
+
+# --- check and combine ---------------------------------------------------------------
+
+
+def shard_dir(shards: Path, shard: int) -> Path:
+    return shards / f"test-shard-{shard}"
+
+
+def read_report(path: Path) -> Report:
+    try:
+        data: Any = json.loads(path.read_text(encoding="utf-8"))
+        report = Report(
+            int(data["status"]),
+            [str(test) for test in data["discovered"]],
+            [Result(str(t), str(outcome), float(s)) for t, outcome, s in data["results"]],
+        )
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise ShardError(f"cannot read {path}: {error!r}") from error
+    return report
+
+
+def problems(reports: dict[int, Report], first: set[str]) -> list[str]:
+    """Every way in which the shards did not run each discovered test exactly once."""
+    lists = [sorted(reports[shard].discovered) for shard in SHARDS]
+    if lists[0] != lists[1]:
+        differing = set(lists[0]) ^ set(lists[1])
+        return [f"the shards discovered different tests: {named(differing)}"]
+    found = []
+    ran = {shard: Counter(r.test for r in reports[shard].results) for shard in SHARDS}
+    for shard in SHARDS:
+        expected = Counter(tests_in(shard, lists[0], first))
+        if not expected:
+            found.append(f"shard {shard} has no tests")
+        if reports[shard].status:
+            found.append(f"shard {shard} exited {reports[shard].status}")
+        for what, tests in (
+            ("never finished", expected - ran[shard]),
+            ("ran more than once", {t for t, count in ran[shard].items() if count > 1}),
+            ("ran but belong to the other shard", set(ran[shard]) - set(expected)),
+        ):
+            if tests:
+                found.append(f"shard {shard}: {len(tests)} {what}: {named(tests)}")
+    return found
+
+
+def check_shards(shards: Path) -> int:
+    first = read_class_list(CLASS_LIST)
+    reports = {
+        shard: read_report(shard_dir(shards, shard) / "report.json") for shard in SHARDS
+    }
+    for shard, report in reports.items():
+        seconds = sum(result.seconds for result in report.results)
+        say(f"shard {shard}: {len(report.results)} tests, {seconds:.0f} s")
+    skipped = [r.test for report in reports.values() for r in report.results
+               if r.outcome == "skipped"]
+    say(f"skipped by XCTest: {len(skipped)}" + (f": {named(skipped)}" if skipped else ""))
+    unused = first - {class_of(test) for test in reports[1].discovered}
+    if unused:
+        say(f"note: {CLASS_LIST.name} lists classes with no tests: {named(unused)}")
+    found = problems(reports, first)
+    if found:
+        raise ShardError("\nerror: ".join(found))
+    say(f"all {len(reports[1].discovered)} discovered tests ran exactly once")
+    return 0
+
+
+def combine_fixtures(shards: Path, output: Path) -> int:
+    copied = 0
+    for shard in SHARDS:
+        source = shard_dir(shards, shard) / "render-fixtures"
+        for path in sorted(p for p in source.rglob("*") if p.is_file()):
+            target = output / path.relative_to(source)
+            if target.exists() and target.read_bytes() != path.read_bytes():
+                raise ShardError(f"both shards rendered a different {path.relative_to(source)}")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, target)
+            copied += 1
+    say(f"combined {copied} render fixtures")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+    check = commands.add_parser("check", help="compare both shards' reports")
+    check.add_argument("shards", type=Path, metavar="SHARDS_DIR")
+    combine = commands.add_parser("combine", help="merge both shards' render fixtures")
+    combine.add_argument("shards", type=Path, metavar="SHARDS_DIR")
+    combine.add_argument("output", type=Path, metavar="OUTPUT_DIR")
+    run = commands.add_parser("run", help="run one shard")
+    run.add_argument("shard", type=int, choices=SHARDS)
+    run.add_argument("-s", "--hang-samples", type=Path, required=True, metavar="DIR",
+                     help="where to save stack samples if the tests hang")
+    run.add_argument("-o", "--output", type=Path, required=True, metavar="DIR",
+                     help="where to write report.json")
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "run":
+            return run_shard(args.shard, args.output, args.hang_samples)
+        if args.command == "check":
+            return check_shards(args.shards)
+        return combine_fixtures(args.shards, args.output)
+    except (ShardError, subprocess.TimeoutExpired) as error:
+        say(f"error: {error}")
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

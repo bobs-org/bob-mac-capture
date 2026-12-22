@@ -1,5 +1,8 @@
 name: CI
 
+# The precommit gate requires the jobs and steps named in .github/ci-gate.json. Update
+# that file in the same commit as this one.
+
 on:
   push:
     branches:
@@ -8,11 +11,108 @@ on:
   pull_request:
 
 jobs:
-  macos:
-    name: macOS 26 SwiftPM
+  test:
+    name: test (${{ matrix.shard }}/2)
     runs-on: macos-26
     timeout-minutes: 60
+    strategy:
+      # One shard's failure must not hide the other's.
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          swift --version
+          ./Scripts/xcode-swift.sh --version
+          sdk_version="$(xcrun --sdk macosx --show-sdk-version)"
+          major="${sdk_version%%.*}"
+          test "${major}" -ge 26
+
+      # This builds every product as well as the tests. It is separate from Test because
+      # a cold runner can spend more than 20 minutes compiling, which is not a hang.
+      - name: Build
+        run: ./Scripts/xcode-swift.sh build --build-tests
+
+      - name: Test
+        timeout-minutes: 30
+        env:
+          BOB_MAC_CAPTURE_RENDER_DIR: ${{ runner.temp }}/test-shard/render-fixtures
+          NSUnbufferedIO: "YES"
+        run: |
+          set -euo pipefail
+          mkdir -p "${BOB_MAC_CAPTURE_RENDER_DIR}"
+          python3 -B Scripts/ci-test-shards run "${{ matrix.shard }}" \
+            --hang-samples "${RUNNER_TEMP}/test-hang" \
+            --output "${RUNNER_TEMP}/test-shard"
+
+      # `overwrite` lets a rerun of this job replace its earlier upload.
+      - name: Upload shard report and render fixtures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/test-shard
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
+
+      - name: Upload test hang samples
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-hang-samples-${{ matrix.shard }}
+          path: ${{ runner.temp }}/test-hang
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
+
+  # Never run this under `always()`: when a shard gets no runner, this job would fail and
+  # the precommit gate would report a real failure instead of retrying the shard.
+  check:
+    name: check
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Download shards
+        uses: actions/download-artifact@v4
+        with:
+          pattern: test-shard-*
+          path: ${{ runner.temp }}/shards
+
+      - name: Compare shards
+        run: python3 -B Scripts/ci-test-shards check "${RUNNER_TEMP}/shards"
+
+      - name: Combine render fixtures
+        run: |
+          python3 -B Scripts/ci-test-shards combine "${RUNNER_TEMP}/shards" \
+            "${RUNNER_TEMP}/render-fixtures"
+
+      # Scripts/docs_media.py downloads this artifact by name.
+      - name: Upload render fixtures
+        uses: actions/upload-artifact@v4
+        with:
+          name: render-fixtures
+          path: ${{ runner.temp }}/render-fixtures
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
+
+  package:
+    name: package
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      # The bundle stamp counts commits, so it needs the full history.
       - name: Check out repository
         uses: actions/checkout@v4
         with:
@@ -24,6 +124,7 @@ jobs:
           python3 -B Scripts/test_macos_ci_check.py
           python3 -B Scripts/test_capture_perf_report.py
           python3 -B Scripts/test_build_version.py
+          python3 -B Scripts/test_ci_test_shards.py
 
       - name: Show toolchain
         run: |
@@ -43,67 +144,6 @@ jobs:
           else
             ./Scripts/xcode-swift.sh format lint --recursive Package.swift Sources Tests
           fi
-
-      - name: Build
-        run: ./Scripts/xcode-swift.sh build
-
-      - name: Test
-        timeout-minutes: 45
-        env:
-          BOB_MAC_CAPTURE_RENDER_DIR: ${{ runner.temp }}/render-fixtures
-          BOB_MAC_CAPTURE_TEST_HANG_DIR: ${{ runner.temp }}/test-hang
-          NSUnbufferedIO: "YES"
-        run: |
-          set -euo pipefail
-          mkdir -p "${BOB_MAC_CAPTURE_RENDER_DIR}" "${BOB_MAC_CAPTURE_TEST_HANG_DIR}"
-
-          # Compile the full test target before starting the runtime watchdog.
-          # On a cold runner, SwiftPM can spend more than 20 minutes compiling tests;
-          # that is build time, not an XCTest hang.
-          ./Scripts/xcode-swift.sh build --build-tests
-
-          ./Scripts/xcode-swift.sh test --skip-build &
-          test_pid=$!
-          started_at=$SECONDS
-
-          # XCTest has no per-test timeout. Keep the job responsive when an async test
-          # waits forever, and leave a sampled stack that identifies the stuck test.
-          while kill -0 "${test_pid}" 2>/dev/null; do
-            if (( SECONDS - started_at >= 1200 )); then
-              echo "::error::swift test ran longer than 20 minutes; sampling xctest"
-              for pid in $(pgrep -x xctest || true); do
-                sample_file="${BOB_MAC_CAPTURE_TEST_HANG_DIR}/xctest-${pid}.txt"
-                sudo -n sample "${pid}" 5 -file "${sample_file}" || \
-                  sample "${pid}" 5 -file "${sample_file}" || true
-                sed -n '1,200p' "${sample_file}" || true
-              done
-              pkill -x xctest || true
-              kill "${test_pid}" 2>/dev/null || true
-              wait "${test_pid}" || true
-              exit 1
-            fi
-            sleep 5
-          done
-
-          wait "${test_pid}"
-
-      - name: Upload render fixtures
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: render-fixtures
-          path: ${{ runner.temp }}/render-fixtures
-          if-no-files-found: ignore
-          retention-days: 14
-
-      - name: Upload test hang samples
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: test-hang-samples
-          path: ${{ runner.temp }}/test-hang
-          if-no-files-found: ignore
-          retention-days: 14
 
       - name: Bundle
         run: ./Scripts/bundle.sh --identity "-"
@@ -234,6 +274,7 @@ jobs:
             launch-smoke-test.log
             ~/Library/Logs/DiagnosticReports/
           if-no-files-found: ignore
+          overwrite: true
 
       - name: Install and reinstall
         run: |

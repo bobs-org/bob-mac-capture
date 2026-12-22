@@ -8,7 +8,8 @@ description: Refresh the synthetic CI panel images, inspect their provenance, an
 The documentation images are real SwiftUI renders from synthetic test inputs. They
 show the agenda, a task-completion card, and the Refs browse panel. They do not read
 an installed app's state or a personal vault. The [CI workflow](ci.md) uploads
-`render-fixtures` with 14-day retention; an upload can exist even when CI fails.
+`render-fixtures` with 14-day retention once both test shards pass. After a failed test,
+look in that run's `test-shard-1` and `test-shard-2` artifacts instead.
 The documentation importer accepts only a completed, successful `ci.yml` run on
 `master`.
 

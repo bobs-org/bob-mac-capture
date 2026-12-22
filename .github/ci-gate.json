@@ -4,11 +4,22 @@
       "path": ".github/workflows/ci.yml",
       "jobs": [
         {
-          "name": "macOS 26 SwiftPM",
+          "name": "test (1/2)",
+          "steps": ["Show toolchain", "Build", "Test"]
+        },
+        {
+          "name": "test (2/2)",
+          "steps": ["Show toolchain", "Build", "Test"]
+        },
+        {
+          "name": "check",
+          "steps": ["Compare shards", "Combine render fixtures", "Upload render fixtures"]
+        },
+        {
+          "name": "package",
           "steps": [
+            "Check scripts",
             "Lint Swift formatting",
-            "Build",
-            "Test",
             "Bundle",
             "Verify plist and signature",
             "Launch smoke test",

@@ -1,35 +1,69 @@
 ---
 title: "Mac Capture CI"
-description: "GitHub Actions gates for Bob Mac Capture: format, build, test, bundle, launch signpost, and installer restart."
+description: "GitHub Actions gates for Bob Mac Capture: sharded tests, format, bundle, launch signpost, and installer restart."
 ---
 
 CI facts for the Mac app. Local recipes are in [Build](build.md). Launch and install-restart signposts are in [Diagnostics](https://bobs-org.github.io/reference/mac-capture/diagnostics/#signposts).
 
 ## Workflow
 
-GitHub Actions runs on `macos-26` for pushes to `master`, pushes to `ci/**`, and pull
-requests. The `ci/**` trigger exists so `Scripts/macos-ci-check` can run the workflow
-from a throwaway branch without opening a pull request. Formatting runs first, and a
-Swift parse error there skips Build, Test, Bundle, and the install gates, so a red lint
-step can hide compile errors further down. Before the Swift toolchain steps, CI runs the
-offline Python script tests (`Scripts/test_docs_scripts.py`,
-`Scripts/test_macos_ci_check.py`, `Scripts/test_capture_perf_report.py`, and
-`Scripts/test_build_version.py`)
-with the runner's Python; those tests never invoke the
-live gate. Checkout uses `fetch-depth: 0` so the bundle stamp can include the
-commit count. The workflow
-checks Swift formatting, `swift build`, `swift test`, bundle assembly, `plutil -lint`,
-signature verification, the bundle identifier, and the stamped
-`BobDisplayVersion` / `BobGitCommit` / `CFBundleVersion` (a `.dirty` stamp fails
-the job; do not strip the marker). It also launches the bundled app and
-requires the `launch-complete` signpost to appear in the unified log before quitting it,
-so a broken entry point (no delegate assigned, no menu bar item, no hotkey) fails CI
-instead of shipping silently. The installer gate then installs into a temporary `HOME`
-while stopped (must not auto-launch), relaunches that exact bundle through a running
-reinstall (old PID gone, one new PID, a fresh `launch-complete` and
-`install-restart-notification-requested`), and reinstalls once more while stopped
-(must stay stopped). An ordinary launch of the installed copy must not emit the
-install-restart notification signpost.
+GitHub Actions runs for pushes to `master`, pushes to `ci/**`, and pull requests. The
+`ci/**` trigger exists so `Scripts/macos-ci-check` can run the workflow from a throwaway
+branch without opening a pull request. Three `macos-26` jobs run side by side, so a
+failure in one does not hide the others. `check` starts once both test shards pass.
+
+| Job | Runner | Work |
+| --- | --- | --- |
+| `test (1/2)`, `test (2/2)` | `macos-26` | `swift build --build-tests`, then one shard of the tests |
+| `package` | `macos-26` | Offline script tests, Swift format lint, bundle, plist and signature, launch, install and reinstall |
+| `check` | `ubuntu-latest` | Prove that the shards ran every test once, and combine their render fixtures |
+
+One run needs up to three of the account's five macOS slots, and overlapping runs share
+those slots.
+
+### Test shards
+
+`Scripts/ci-test-shards` runs the tests and checks the result:
+
+- `.github/test-shard-1.txt` lists the test classes of shard 1. Every other class,
+  including a new one, runs in shard 2.
+- Each shard lists all tests after building, then runs its own classes through one exact
+  `--filter` pattern. SwiftPM passes the selected test IDs to `xctest` as one argument,
+  so a shard with more than 700 KB of IDs runs in several batches.
+- A 20-minute watchdog covers all of a shard's batches. When it fires, it samples
+  `xctest`, prints the stack, and uploads it as `test-hang-samples-1` or
+  `test-hang-samples-2`. Compiling has its own step and does not count.
+- Each shard uploads the IDs it discovered and finished. `check` fails if the two
+  discovery lists differ, a shard is empty, or any test is missing, repeated, or in the
+  wrong shard. Tests that XCTest skips count as run and are listed separately.
+
+The shard report reads XCTest results only, so a Swift Testing test fails the job
+instead of going uncounted.
+
+`check` prints each shard's test time. If they drift apart by more than about two
+minutes, move classes between the shards by editing the list. `report.json` in the
+`test-shard-1` and `test-shard-2` artifacts has the time of every test.
+
+`swift build --build-tests` compiles every product, including `refs-rank` and
+`capture-sase-lsp-bench`, so there is no separate `swift build`.
+
+### Package job
+
+`package` first runs the offline Python script tests with the runner's Python; they never
+invoke the live gate. Checkout uses `fetch-depth: 0` so the bundle stamp can include the
+commit count. The job then checks Swift formatting, bundle assembly, `plutil -lint`,
+signature verification, the bundle identifier, and the stamped `BobDisplayVersion` /
+`BobGitCommit` / `CFBundleVersion` (a `.dirty` stamp fails the job; do not strip the
+marker). A red format lint skips the rest of this job but not the test shards.
+
+It also launches the bundled app and requires the `launch-complete` signpost to appear in
+the unified log before quitting it, so a broken entry point (no delegate assigned, no
+menu bar item, no hotkey) fails CI instead of shipping silently. The installer gate then
+installs into a temporary `HOME` while stopped (must not auto-launch), relaunches that
+exact bundle through a running reinstall (old PID gone, one new PID, a fresh
+`launch-complete` and `install-restart-notification-requested`), and reinstalls once more
+while stopped (must stay stopped). An ordinary launch of the installed copy must not emit
+the install-restart notification signpost.
 
 ## Precommit macOS check
 
@@ -65,17 +99,21 @@ Default deadlines, overridable with positive finite `BOB_MACOS_CI_*_SECONDS` val
 
 `.github/ci-gate.json` names the workflows, their required jobs, and each job's required
 steps. The gate reads it from the revision being tested, so change it in the same commit
-as the workflow. Today that is `ci.yml` with job `macOS 26 SwiftPM`
-and steps `Lint Swift formatting`, `Build`, `Test`, `Bundle`,
-`Verify plist and signature`, `Launch smoke test`, and `Install and reinstall`.
+as the workflow. Today that is `ci.yml` with these jobs:
+
+| Job | Required steps |
+| --- | --- |
+| `test (1/2)`, `test (2/2)` | `Show toolchain`, `Build`, `Test` |
+| `check` | `Compare shards`, `Combine render fixtures`, `Upload render fixtures` |
+| `package` | `Check scripts`, `Lint Swift formatting`, `Bundle`, `Verify plist and signature`, `Launch smoke test`, `Install and reinstall` |
 
 Each named workflow must succeed as a whole, including jobs the file does not name.
 Every named job and step must succeed; other steps may be skipped. A missing or
 malformed file, or a green run without the named coverage, exits `2`.
 
-A job that depends on others should not run under `always()`. If one of them gets no
-runner, that job would fail, and the gate would report a real failure instead of
-retrying.
+A job that depends on others, such as `check`, should not run under `always()`. If one of
+them gets no runner, that job would fail, and the gate would report a real failure
+instead of retrying.
 
 ### Runner misses
 
@@ -134,4 +172,4 @@ evidence, and close the assigned bead. Wait for `sase monitor start` itself to e
 
 ## Render fixtures
 
-The Test step sets `BOB_MAC_CAPTURE_RENDER_DIR` and uploads that directory as the `render-fixtures` artifact (14-day retention) even when the job fails. Tests that opt in write PNGs there (menu-bar glyph, close/adjust/link-move/created-start cards, Pomodoro-block and task-block designs, Refs panel). Architecture names those families; [Build](build.md#menu-bar-glyph-fixtures) has the glyph filter. [Render fixtures](render-fixtures.md) explains the curated documentation images, provenance, refresh commands, and appearance checks.
+The Test step sets `BOB_MAC_CAPTURE_RENDER_DIR`, and each shard uploads its PNGs in `test-shard-1` or `test-shard-2`, even when the job fails. When both shards pass, `check` combines them into the `render-fixtures` artifact. All three are kept for 14 days. Two shards must not render different images under one name; `check` fails if they do. Tests that opt in write PNGs there (menu-bar glyph, close/adjust/link-move/created-start cards, Pomodoro-block and task-block designs, Refs panel). Architecture names those families; [Build](build.md#menu-bar-glyph-fixtures) has the glyph filter. [Render fixtures](render-fixtures.md) explains the curated documentation images, provenance, refresh commands, and appearance checks.
