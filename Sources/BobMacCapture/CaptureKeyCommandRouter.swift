@@ -115,6 +115,7 @@ enum CaptureKeyCommand: Equatable {
     case acceptPullInLink
     case acceptPullInLinkFromTab
     case closePullInLinkBand
+    case togglePullInClosedTasks
     /// NAME stage of the tasks band: write the ID and insert the link.
     case commitPullInLinkName
     /// NAME stage: back to the task list with the filter intact.
@@ -258,6 +259,7 @@ struct CaptureKeyRoutingContext: Equatable {
     var pullInReasonFocused = false
     /// The LINK band is visible in the recall slot: its keys win.
     var pullInLinkOpen = false
+    var pullInLinkCanToggleScope = false
     /// The LINK band has a selected row to insert.
     var pullInLinkCanAccept = false
     /// The tasks band's NAME stage owns the keys: its block ID field holds
@@ -733,6 +735,13 @@ struct CaptureKeyCommandRouter {
             return moveChoiceCommand(for: event, modifiers: modifiers, context: context)
         }
         if context.pullInChoiceVisible {
+            if context.pullInReasonFocused, context.pullInLinkOpen,
+                context.pullInLinkCanToggleScope, !context.pullInLinkNaming,
+                event.keyCode == KeyCode.x, modifiers == .command
+            {
+                return taskScopeCommand(
+                    for: event, context: context, toggle: .togglePullInClosedTasks)
+            }
             return pullInChoiceCommand(
                 for: event,
                 modifiers: modifiers,
@@ -1183,6 +1192,14 @@ struct CaptureKeyCommandRouter {
             }
         }
         return .consumeKey
+    }
+
+    /// Keep Cut and IME composition native in every task filter.
+    private func taskScopeCommand(
+        for event: NSEvent, context: CaptureKeyRoutingContext, toggle: CaptureKeyCommand
+    ) -> CaptureKeyCommand? {
+        guard !context.editorHasMarkedText, context.editorSelectionIsCollapsed else { return nil }
+        return context.keyIsRepeat || event.isARepeat ? .consumeKey : toggle
     }
 
     private func pullInChoiceCommand(
@@ -1800,12 +1817,7 @@ struct CaptureKeyCommandRouter {
                 // Every other picker keeps native Cut in its filter field.
                 return nil
             }
-            // A highlighted filter selection stays native Cut, and an
-            // in-progress composition stays with the input method.
-            if context.editorHasMarkedText || !context.editorSelectionIsCollapsed {
-                return nil
-            }
-            return context.keyIsRepeat || event.isARepeat ? .consumeKey : .togglePickerClosedTasks
+            return taskScopeCommand(for: event, context: context, toggle: .togglePickerClosedTasks)
         case KeyCode.return, KeyCode.keypadEnter:
             let keys = Self.strippedReturnModifiers(modifiers)
             if keys == Self.retiredCopyReturnModifiers {

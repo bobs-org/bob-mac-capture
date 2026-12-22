@@ -271,6 +271,7 @@ final class PullInLinkStateTests: XCTestCase {
         disabled: String? = nil,
         symbol: String = " ",
         statusType: String = "TODO",
+        closed: String? = nil,
         hidden: Bool = false
     ) -> CaptureCompletionCandidate {
         let stem = (note as NSString).lastPathComponent.replacingOccurrences(of: ".md", with: "")
@@ -289,6 +290,7 @@ final class PullInLinkStateTests: XCTestCase {
             linkTarget: stem,
             blockIDSuggestions: suggestions,
             group: group,
+            closed: closed,
             notePath: note,
             locator: stem,
             disabledReason: disabled,
@@ -329,6 +331,147 @@ final class PullInLinkStateTests: XCTestCase {
             )
         )
         return state
+    }
+
+    func testClosedScopeSurvivesEditsButNeverFollowsTheCaretToAnotherToken() {
+        var state = openTasksBand()
+        XCTAssertFalse(state.includesClosedTasks)
+        let old = state.generation
+        XCTAssertTrue(state.toggleTaskScope())
+        XCTAssertEqual(state.text, Self.tasksText)
+        XCTAssertEqual(state.cursorUTF8, 22)
+        XCTAssertTrue(state.includesClosedTasks)
+        XCTAssertFalse(state.selectionCanAccept)
+        XCTAssertNotNil(state.selectedCandidate)
+        XCTAssertNil(state.acceptEdit(fieldText: Self.tasksText, caretUTF8: 22))
+        XCTAssertFalse(
+            state.receive(
+                text: Self.tasksText, cursorUTF8: 22, context: .wikilinkTask,
+                replacement: state.replacement, candidates: [], opensWithoutSelection: false,
+                generation: old))
+        let draft = Self.tasksText + "c🧭"
+        state.inputChanged(text: draft, cursorUTF8: draft.utf8.count)
+        state.inputChanged(text: Self.tasksText, cursorUTF8: 22)
+        state.inputChanged(text: Self.tasksText, cursorUTF8: 17)
+        XCTAssertTrue(state.includesClosedTasks)
+        XCTAssertTrue(
+            state.receive(
+                text: Self.tasksText, cursorUTF8: 17, context: .wikilinkTask,
+                replacement: CaptureRange(start: 14, end: 19), candidates: [],
+                opensWithoutSelection: false, generation: state.generation))
+        XCTAssertEqual(state.tasksDetailLine, "No closed tasks match — ⌘X for open, or esc")
+        state.inputChanged(text: Self.tasksText, cursorUTF8: 22)
+        XCTAssertTrue(state.includesClosedTasks)
+        // Leave and return within one debounce. Neither the old scope nor
+        // its key binding may leak from the rows that are still on screen.
+        state.inputChanged(text: Self.tasksText, cursorUTF8: 13)
+        state.inputChanged(text: Self.tasksText, cursorUTF8: 22)
+        XCTAssertFalse(state.includesClosedTasks)
+        XCTAssertFalse(state.toggleTaskScope())
+
+        state = openTasksBand()
+        XCTAssertTrue(state.toggleTaskScope())
+        state.inputChanged(text: Self.tasksText + " ((new", cursorUTF8: 28)
+        XCTAssertFalse(state.includesClosedTasks)
+        XCTAssertFalse(state.canToggleTaskScope)
+    }
+
+    func testFirstReplyInsideAWordDoesNotLimitScopeToThatWord() {
+        var state = PullInLinkState()
+        // "Superseded by ((a|pi do" replaces "((api" only.
+        state.inputChanged(text: Self.tasksText, cursorUTF8: 17)
+        XCTAssertTrue(
+            state.receive(
+                text: Self.tasksText, cursorUTF8: 17, context: .wikilinkTask,
+                replacement: CaptureRange(start: 14, end: 19), candidates: [],
+                opensWithoutSelection: false, generation: state.generation))
+        XCTAssertTrue(state.toggleTaskScope())
+        state.inputChanged(text: Self.tasksText, cursorUTF8: 22)
+        XCTAssertTrue(state.includesClosedTasks)
+        XCTAssertTrue(
+            state.receive(
+                text: Self.tasksText, cursorUTF8: 22, context: .wikilinkTask,
+                replacement: CaptureRange(start: 14, end: 22), candidates: [],
+                opensWithoutSelection: false, generation: state.generation))
+        XCTAssertTrue(state.includesClosedTasks)
+
+        let finished = Self.tasksText + ")) after"
+        state.inputChanged(text: finished, cursorUTF8: 24)
+        XCTAssertTrue(state.includesClosedTasks)
+        state.inputChanged(text: finished, cursorUTF8: 25)
+        state.inputChanged(text: finished, cursorUTF8: 22)
+        XCTAssertFalse(state.includesClosedTasks)
+        XCTAssertFalse(state.canToggleTaskScope)
+    }
+
+    func testMovingBetweenExistingTokensOrLeavingTheReasonResetsScope() {
+        let draft = "🧭 ((abc)) ((def"
+        var state = PullInLinkState()
+        state.inputChanged(text: draft, cursorUTF8: 10)
+        XCTAssertTrue(
+            state.receive(
+                text: draft, cursorUTF8: 10, context: .wikilinkTask,
+                replacement: CaptureRange(start: 5, end: 12), candidates: [],
+                opensWithoutSelection: false, generation: state.generation))
+        XCTAssertTrue(state.toggleTaskScope())
+        let stale = state.generation
+        state.inputChanged(text: draft, cursorUTF8: draft.utf8.count)
+        XCTAssertFalse(state.includesClosedTasks)
+        XCTAssertFalse(
+            state.receive(
+                text: draft, cursorUTF8: 10, context: .wikilinkTask,
+                replacement: state.replacement, candidates: standardTaskRows(),
+                opensWithoutSelection: false, generation: stale))
+        XCTAssertTrue(
+            state.receive(
+                text: draft, cursorUTF8: draft.utf8.count, context: .wikilinkTask,
+                replacement: CaptureRange(start: 13, end: draft.utf8.count), candidates: [],
+                opensWithoutSelection: false, generation: state.generation))
+        XCTAssertTrue(state.toggleTaskScope())
+        state.beginReason()
+        XCTAssertFalse(state.includesClosedTasks)
+        XCTAssertFalse(state.canToggleTaskScope)
+    }
+
+    func testScopeToggleSkipsGuardsAndSurvivesNameUntilClose() {
+        var state = openTasksBand()
+        XCTAssertTrue(state.toggleTaskScope())
+        let rows = [
+            taskRow("Blocked", disabled: "read only"),
+            taskRow(
+                "Named next", blockID: nil, ref: "3:aaaa", group: "completed",
+                suggestions: ["id"], symbol: "-", statusType: "CANCELLED"),
+        ]
+        XCTAssertTrue(
+            state.receive(
+                text: Self.tasksText, cursorUTF8: 22, context: .wikilinkTask,
+                replacement: state.replacement, candidates: rows,
+                opensWithoutSelection: true, generation: state.generation))
+        XCTAssertEqual(state.selectedIndex, 2)
+        XCTAssertTrue(state.beginName(fieldText: Self.tasksText, caretUTF8: 22))
+        XCTAssertTrue(state.name?.target.allowClosed == true)
+        XCTAssertFalse(state.toggleTaskScope())
+        XCTAssertTrue(state.cancelName())
+        XCTAssertTrue(state.includesClosedTasks)
+        XCTAssertTrue(state.close())
+        XCTAssertFalse(state.includesClosedTasks)
+        XCTAssertFalse(state.toggleTaskScope())
+    }
+
+    func testScopeIsUnavailableForNoteLinksAndMixedLegacyResults() {
+        var state = openNoteBand()
+        XCTAssertFalse(state.toggleTaskScope())
+        state = openTasksBand()
+        XCTAssertTrue(state.toggleTaskScope())
+        XCTAssertTrue(
+            state.receive(
+                text: Self.tasksText, cursorUTF8: 22, context: .wikilinkTask,
+                replacement: state.replacement, candidates: standardTaskRows(),
+                opensWithoutSelection: false, generation: state.generation,
+                supportsTaskScope: false))
+        XCTAssertFalse(state.includesClosedTasks)
+        XCTAssertFalse(state.toggleTaskScope())
+        XCTAssertTrue(state.selectionCanAccept)
     }
 
     func testTaskRowActionsFollowBobsFlags() {
@@ -575,7 +718,7 @@ final class PullInLinkStateTests: XCTestCase {
         XCTAssertEqual(named.tasksDetailLine, "Adding ^x-1…")
 
         let empty = openTasksBand([])
-        XCTAssertEqual(empty.tasksDetailLine, "↵ closes this list · nothing is inserted")
+        XCTAssertEqual(empty.tasksDetailLine, "No open tasks match — ⌘X for closed, or esc")
     }
 
     func testTasksHeaderAndHeights() throws {
@@ -586,6 +729,10 @@ final class PullInLinkStateTests: XCTestCase {
         XCTAssertEqual(
             PullInLinkBandPresentation.header(selectedIndex: nil, total: 0, tasks: true).title,
             "LINK · tasks · no match")
+        XCTAssertEqual(
+            PullInLinkBandPresentation.header(
+                selectedIndex: 1, total: 2, tasks: true, includesClosedTasks: true
+            ).title, "LINK · closed tasks · 1 of 2")
 
         var state = openTasksBand()
         _ = state.moveNext()
@@ -655,11 +802,11 @@ final class PullInLinkStateTests: XCTestCase {
         let empty = PullInTaskRowContent.rows(for: rows, state: state, query: "")
         XCTAssertEqual(
             empty.map(\.groupCapsule),
-            ["this note", nil, "in progress", "open", "history"])
+            ["this note", nil, "in progress", "open", "closed"])
         XCTAssertEqual(empty[3].badge, "Hidden")
-        XCTAssertTrue(empty[3].isDimmed)
+        XCTAssertFalse(empty[3].isDimmed)
         XCTAssertEqual(empty[4].badge, "Done")
-        XCTAssertTrue(empty[4].isDimmed)
+        XCTAssertFalse(empty[4].isDimmed)
         XCTAssertFalse(empty[0].isDimmed)
         // The locator is the link it will insert; an ID-less row shows
         // bob's first suggestion as a suggestion.
@@ -674,6 +821,19 @@ final class PullInLinkStateTests: XCTestCase {
         let filtered = PullInTaskRowContent.rows(for: rows, state: state, query: "api do")
         XCTAssertTrue(filtered.allSatisfy { $0.groupCapsule == nil })
         XCTAssertEqual(filtered[2].matchRanges, [10..<13, 14..<16])
+    }
+
+    func testClosedTaskRowsUsePickerBadgesAtFullContrast() {
+        let rows = [
+            taskRow(
+                "Cancelled task", group: "completed", symbol: "-", statusType: "CANCELLED",
+                closed: "2001-10-03"),
+            taskRow("Archived task", note: "done/old.md", group: "completed"),
+        ]
+        let contents = PullInTaskRowContent.rows(for: rows, state: openTasksBand(rows), query: "")
+        XCTAssertEqual(contents.map(\.badge), ["Cancelled Oct 3, 2001", "Archived"])
+        XCTAssertTrue(contents.allSatisfy { !$0.isDimmed })
+        XCTAssertTrue(contents[0].accessibilityLabel.contains("Cancelled Oct 3, 2001"))
     }
 
     func testTaskRowContentDimsAndLabelsTheSubject() throws {

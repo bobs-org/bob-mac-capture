@@ -29,7 +29,7 @@ struct CapturePullInLinkBand: View {
             link.name.map { PullInLinkBandPresentation.nameHeader(for: $0) }
             ?? PullInLinkBandPresentation.header(
                 selectedIndex: link.selectedIndex, total: link.candidates.count,
-                tasks: link.isTasks)
+                tasks: link.isTasks, includesClosedTasks: link.includesClosedTasks)
         let query = link.queryText()
         let context = rawContext(link.context)
         VStack(alignment: .leading, spacing: 0) {
@@ -51,7 +51,32 @@ struct CapturePullInLinkBand: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
+                    .accessibilityHidden(true)
+                if link.canToggleTaskScope, link.includesClosedTasks {
+                    Button(action: model.togglePullInClosedTasks) {
+                        Label("Closed", systemImage: "archivebox")
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 6)
+                            .background(
+                                Color.orange.opacity(contrast == .increased ? 0.30 : 0.14),
+                                in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .focusable(false)
+                    .accessibilityHint("Show open tasks")
+                }
                 Spacer(minLength: 8)
+                if link.canToggleTaskScope {
+                    Button(action: model.togglePullInClosedTasks) {
+                        Text(link.includesClosedTasks ? "⌘X Show Open" : "⌘X Show Closed")
+                            .font(.caption2.weight(.medium))
+                            .padding(.horizontal, 5)
+                            .background(.quaternary, in: RoundedRectangle(cornerRadius: 4))
+                    }
+                    .buttonStyle(.plain)
+                    .focusable(false)
+                    .fixedSize()
+                }
                 if header.showsKeycaps {
                     Text(header.trailing)
                         .font(.caption2.monospaced())
@@ -67,7 +92,6 @@ struct CapturePullInLinkBand: View {
                 }
             }
             .frame(height: CGFloat(PullInLinkBandPresentation.headerHeight))
-            .accessibilityHidden(true)
             if let stage = link.name {
                 nameStage(stage)
             } else if link.isTasks {
@@ -89,16 +113,25 @@ struct CapturePullInLinkBand: View {
                 }
             }
             if let detail = model.pullInLinkDetailLine {
-                Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .frame(
-                        height: CGFloat(PullInLinkBandPresentation.detailHeight),
-                        alignment: .leading)
-                    .padding(.horizontal, 4)
-                    .accessibilityHidden(true)
+                Group {
+                    if link.canToggleTaskScope, rows.isEmpty, !link.scopeChangePending {
+                        Button(detail, action: model.togglePullInClosedTasks)
+                            .buttonStyle(.plain)
+                            .focusable(false)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text(detail)
+                            .foregroundStyle(.tertiary)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .font(.caption)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .frame(
+                    height: CGFloat(PullInLinkBandPresentation.detailHeight), alignment: .leading
+                )
+                .padding(.horizontal, 4)
             }
         }
         .accessibilityElement(children: .contain)
@@ -186,7 +219,7 @@ struct CapturePullInLinkBand: View {
     /// One task row of the tasks band: a status glyph, the display text, a
     /// group capsule or badge, and the locator drawn as the link it will
     /// insert (target, `#^`, then the ID; an ID-less row shows `⊕` and the
-    /// suggestion in italic). Guarded and closed rows dim.
+    /// suggestion in italic). Only guarded rows dim.
     @ViewBuilder
     private func taskRow(
         _ candidate: CaptureCompletionCandidate,
@@ -219,7 +252,7 @@ struct CapturePullInLinkBand: View {
             .lineLimit(1)
             .truncationMode(.tail)
             .layoutPriority(1)
-            if let capsule = content.groupCapsule ?? content.badge {
+            if let capsule = content.badge ?? content.groupCapsule {
                 Text(capsule)
                     .font(.caption2)
                     .foregroundStyle(.tertiary)

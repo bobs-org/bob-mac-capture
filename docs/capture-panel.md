@@ -174,14 +174,12 @@ Snipstop snapshot. Only fences allow multiline expansion.
 - Capture requires a matching parse with grammar 15 or later. Missing or older
   grammar shows `Update bob to merge tasks with <` and preserves the draft.
   Recheck Bob or a changed executable requires a fresh parse.
-- Bob may send `initial_selection: "none"` on any completion context. The
-  menu then opens with no highlighted row. Return captures the draft as
-  typed; Tab takes the first row; Down / Ctrl-N select the first row
-  without inserting; Escape closes the menu. A disabled row consumes Tab,
-  Return, and click without editing. The footer shows Bob's selected-row
-  summary, or `⇥ take the first · type a letter · ⏎ capture as typed`
-  when nothing is selected. File under highlights its first eligible
-  non-inbox row (`first_run`).
+- Bob's `initial_selection: "none"` opens completion unselected.
+  Return captures as typed, Tab accepts the first row, Down / Ctrl-N
+  highlights it, and Escape closes. Disabled rows consume Tab, Return
+  and clicks. The footer shows Bob's row summary or, without selection,
+  `⇥ take the first · type a letter · ⏎ capture as typed`.
+  File under highlights the first eligible non-inbox row (`first_run`).
 - A bare `%` opens the CAPTURE AS menu from Bob's `directive` need: token,
   name, summary, and detail in Bob's wording. Additive `group` / `kind`
   fields split Item and Task section headers and tint each row by the span
@@ -245,10 +243,9 @@ Snipstop snapshot. Only fences allow multiline expansion.
   toggle. Cached route completion strips `@@` as
   Bob does. The ID side of `@route:` and `@route^` opens the Block ID
   Picker, never the inline list (see [Task pickers](task-pickers.md)).
-  While route completion is visible, typing `+` directly after the route text accepts
-  the selected route and keeps the `+`: an exact typed route (case-insensitive) is kept
-  as typed, otherwise the selected candidate's route is spliced in, and the task picker
-  opens.
+  In route completion, `+` after a route keeps exact matches as typed
+  (case-insensitive), otherwise inserts the selected route. Both keep `+`
+  and open the task picker.
   Typing `,` after a partial route also accepts the selected route, keeps the
   comma, and asks Bob to rewrite it as the Parent Task `+` selector. An exact
   typed route leaves comma to Bob. A complete target run gets ` +` and opens

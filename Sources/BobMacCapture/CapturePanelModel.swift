@@ -10053,6 +10053,13 @@ final class CapturePanelModel: ObservableObject {
         schedulePullInLinkFetch(sourceNote: choice.activeReasonNotePath)
     }
 
+    func togglePullInClosedTasks() {
+        guard let choice = pullInChoice, choice.activeReasonKey != nil,
+            pullInLink.toggleTaskScope()
+        else { return }
+        schedulePullInLinkFetch(sourceNote: choice.activeReasonNotePath)
+    }
+
     /// One debounced `capture-complete --links-only` per input generation.
     /// A stale reply is dropped; the previous rows stay visible. An older
     /// bob fails open for the session, and any other error means no band —
@@ -10072,28 +10079,13 @@ final class CapturePanelModel: ObservableObject {
         let generation = pullInLink.generation
         let text = pullInLink.text
         let cursor = pullInLink.cursorUTF8
+        let closed = pullInLink.includesClosedTasks
         pullInLinkFetchTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: 70_000_000)
             guard !Task.isCancelled else { return }
             do {
-                // `((` task links ride the same call as `-T`. A bob without
-                // it drops `-T` for the session (cached per executable) and
-                // keeps `[[`.
-                let wantsTasks = text.contains("((") && !client.taskLinksKnownUnsupported
-                let response: CaptureCompletionResponse
-                do {
-                    response = try await client.captureComplete(
-                        text, cursor: cursor, linksOnly: true, taskLinks: wantsTasks,
-                        sourceNote: sourceNote,
-                        lane: BobProcessClient.completionBackgroundLane)
-                } catch BobClientError.unsupportedOption(let option)
-                    where option == "--task-links"
-                {
-                    response = try await client.captureComplete(
-                        text, cursor: cursor, linksOnly: true, taskLinks: false,
-                        sourceNote: sourceNote,
-                        lane: BobProcessClient.completionBackgroundLane)
-                }
+                let (response, scoped) = try await client.capturePullInLinks(
+                    text, cursor: cursor, sourceNote: sourceNote, includesClosedTasks: closed)
                 guard !Task.isCancelled else { return }
                 let rawContext = response.context.flatMap(
                     CaptureCompletionContext.init(rawContext:))
@@ -10103,15 +10095,29 @@ final class CapturePanelModel: ObservableObject {
                 case .none, .some:
                     nil
                 }
-                _ = pullInLink.receive(
-                    text: text,
-                    cursorUTF8: cursor,
-                    context: linkContext,
-                    replacement: response.replacement,
-                    candidates: response.candidates,
-                    opensWithoutSelection: response.opensWithoutSelection,
-                    generation: generation
-                )
+                let toggled = pullInLink.scopeChangePending
+                guard
+                    pullInLink.receive(
+                        text: text,
+                        cursorUTF8: cursor,
+                        context: linkContext,
+                        replacement: response.replacement,
+                        candidates: response.candidates,
+                        opensWithoutSelection: response.opensWithoutSelection,
+                        generation: generation,
+                        supportsTaskScope: scoped
+                    )
+                else { return }
+                if toggled, pullInLink.isTasks {
+                    if scoped {
+                        let scope = pullInLink.includesClosedTasks ? "closed" : "open"
+                        let count = response.candidates.count
+                        let matches = count == 1 ? "1 match" : "\(count) matches"
+                        announceStatus("Showing \(scope) tasks, \(matches)")
+                    } else {
+                        announceStatus("Update bob to show closed tasks separately")
+                    }
+                }
                 objectWillChange.send()
             } catch let error as BobClientError {
                 if case .unsupportedOption(let option) = error,

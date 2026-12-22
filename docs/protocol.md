@@ -312,8 +312,9 @@ Missing fields hide dependent UI.
 | `capture-rewrite`, `switch_block_id_separator`, `attach_relation_label`, `expand_sigil_alias`, `toggle_relation_direction` | Rewrites markers, relations, `.` → `@`/`&` and `\` → `#`, `;` → `:`/`*`, Parent Task commas, and `x`/`s` outcomes | Older Bob leaves `.`/`,`/`\` literal; old apps lack fast escapes/restores | Upgrade `bob` |
 | `project_note` span modifier, `project_note_separator` and `project_note_offer_marker` spans, the `@` seal | Chip behind the sealed marker (brown name/seal; green `:`/`@` on offers) | Older Bob omits the modifier; an older app shows a yellow seal and neutral separator, without wash | Upgrade `bob` for the chip; upgrade the app to paint it |
 | `capture-complete --all-tasks` | Full candidate lists | Empty list or local error | Upgrade `bob` |
-| `--open-first` on dependencies, relations, wikilinks | Open rows first; load closed on no match | Older Bob retries without the flag, showing all rows | Upgrade Bob for speed |
-| `--closed-tasks` in `/`, `((` | Command-X switches to closed rows | Older Bob keeps open rows and shows the update hint | Upgrade `bob` |
+| `--open-first` on dependencies, relations, wikilinks | Open only | Unflagged retry, mixed results | Upgrade `bob` |
+| `--closed-tasks` in `/`, draft `((`, `~`, `~~` | Command-X shows Closed | Open with update hint | Upgrade `bob` |
+| [Pull-In](wikilink-completion.md#pull-in-reason-link-band) `--links-only --task-links` | `((` uses `-O`, Command-X requests `-C` | Unscoped retry without toggle | Upgrade `bob` |
 | `--archived-notes` in Go To Notes | Command-X switches to archived notes (`note_goto.archived`) | Older Bob keeps living notes and shows the update hint | Upgrade `bob` |
 | `task_link` / `task_goto` / `task_parent` / `task_block_id` contexts | Picker rows with replacements and intents | No rows; calm browse hint instead of a dry-run error | Upgrade `bob` |
 | `note_goto` context, `note_goto` object (`vault_root`, `listed`, `archived`), and `note_goto` picker descriptor | Go To Notes catalog, grouped rows, Archive scope, and Bob-authored `//` peel range | No Notes picker; `/` stays Go To · Tasks, which asks for an updated Bob when the slash continuation is missing | Upgrade `bob` |

@@ -3429,6 +3429,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         case .closePullInLinkBand:
             model.closePullInLinkBand()
             return true
+        case .togglePullInClosedTasks:
+            model.togglePullInClosedTasks()
+            return true
         case .commitPullInLinkName:
             model.commitPullInLinkName()
             return true
@@ -4326,6 +4329,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                             firstResponder: panel?.firstResponder
                         )?.holdsFirstResponder ?? false),
                     pullInLinkOpen: model.pullInLinkBandVisible,
+                    pullInLinkCanToggleScope: model.pullInLink.canToggleTaskScope,
                     pullInLinkCanAccept: model.pullInLinkBandVisible
                         && model.pullInLink.selectionCanAccept,
                     pullInLinkNaming: model.pullInLinkNaming,

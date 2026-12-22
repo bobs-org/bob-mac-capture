@@ -170,11 +170,9 @@ First-level `#` opens Bob's section menu (Return accepts replacement and continu
 
 ## Capture picker keys
 
-Picker cards accept with Return and cancel with Escape; Backspace on an empty
-filter removes its trigger. Command-X switches the Go To, `((`, `~`, and `~~`
-scopes between Open and Closed tasks; it fires only with a collapsed caret,
-so a highlighted filter selection still cuts. For
-picker-specific keys, see [Pickers](pickers.md),
+Return accepts, Escape cancels, and Backspace in an empty filter removes the
+trigger. Command-X toggles Open/Closed in Go To Tasks, `((`, `~`, and `~~`.
+Selected text still cuts. See [Pickers](pickers.md),
 [Relationship pickers](relationship-pickers.md), [Go To Notes](go-to-notes.md).
 
 ### Go To Notes Picker
@@ -234,7 +232,14 @@ Guarded closes keep the draft on the card.
 
 ## Successor choices
 
-Space marks, Tab marks and advances, Shift-Tab moves back. Command-A preserves verdicts, Control-X stages Done, Control-Shift-X focuses Cancel reason, Return confirms, Esc restores. Shift-Return keeps verdicts; two Esc presses discard them. Control-J pins the jump successor for navigation only; Return lands there after writes. Needs `pull_in.jump`. In Cancel reason, Control-N/P and Up/Down walk `USED BEFORE`; `[[` or `((` opens `LINK` (see [Capture previews](capture-previews.md)).
+Space marks, Tab marks and advances, Shift-Tab goes back. Command-A preserves
+verdicts, Control-X stages Done, Control-Shift-X focuses Cancel reason.
+Return confirms, Esc restores, Shift-Return keeps verdicts, double Esc discards.
+Control-J pins a jump target. Return lands there after writes (`pull_in.jump`).
+
+In Cancel reason, Control-N/P and Up/Down walk `USED BEFORE`. In
+[LINK](wikilink-completion.md#pull-in-reason-link-band), Command-X toggles
+Open/Closed per `((` token. Selections, `[[` and NAME keep native Cut.
 
 Requirements: Control-X=Met; Control-Shift-X=Drop (optional reason);
 Control-Shift-T=Carry; Space=Carry-and-pull; Tab repeats/advances. Return

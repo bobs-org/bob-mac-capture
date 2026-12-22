@@ -3144,6 +3144,69 @@ final class BobProcessClientTests: XCTestCase {
         )
     }
 
+    func testPullInScopesOnlyTaskRequestsAndPreservesSourceAndCursor() async throws {
+        let record = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: record) }
+        let client = BobProcessClient(
+            executablePath: try fakeBobPath(),
+            environment: [
+                "HOME": "/tmp", "PATH": "/usr/bin:/bin", "FAKE_BOB_RECORD_PATH": record.path,
+            ])
+        for closed in [false, true] {
+            let result = try await client.capturePullInLinks(
+                "Superseded by ((api do", cursor: 22, sourceNote: "api.md",
+                includesClosedTasks: closed)
+            XCTAssertTrue(result.supportsTaskScope)
+        }
+        let note = try await client.capturePullInLinks(
+            "fix [[sas", cursor: 9, sourceNote: nil, includesClosedTasks: false)
+        XCTAssertFalse(note.supportsTaskScope)
+        let calls = try String(contentsOf: record).split(separator: "\n").filter {
+            $0.hasPrefix("argv=")
+        }
+        let prefix = "argv=capture-complete --all-tasks --links-only"
+        let task = prefix + " --task-links --source-note api.md"
+        let end = " --cursor 22 --format json -- Superseded by ((api do"
+        XCTAssertEqual(
+            calls.map(String.init),
+            [
+                task + " --open-first" + end,
+                task + " --closed-tasks" + end,
+                prefix + " --cursor 9 --format json -- fix [[sas",
+            ])
+    }
+
+    func testPullInLegacyBobRetriesUnscopedOnceAndRemembersIt() async throws {
+        for closed in [false, true] {
+            let record = FileManager.default.temporaryDirectory
+                .appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: record) }
+            let flag = closed ? "CLOSED_TASKS" : "OPEN_FIRST"
+            let client = BobProcessClient(
+                executablePath: try fakeBobPath(),
+                environment: [
+                    "HOME": "/tmp", "PATH": "/usr/bin:/bin", "FAKE_BOB_RECORD_PATH": record.path,
+                    "FAKE_BOB_\(flag)_UNSUPPORTED": "1",
+                ])
+            for requested in [closed, false] {
+                let result = try await client.capturePullInLinks(
+                    "Superseded by ((api do", cursor: 22, sourceNote: "api.md",
+                    includesClosedTasks: requested)
+                XCTAssertFalse(result.supportsTaskScope)
+                XCTAssertEqual(result.response.context, "wikilink_task")
+            }
+            let calls = try String(contentsOf: record).split(separator: "\n").filter {
+                $0.hasPrefix("argv=")
+            }
+            XCTAssertEqual(calls.count, 3)
+            XCTAssertTrue(calls.first?.contains(closed ? "--closed-tasks" : "--open-first") == true)
+            XCTAssertTrue(calls.dropFirst().allSatisfy {
+                $0.contains("--links-only --task-links --source-note api.md --cursor 22")
+            })
+        }
+    }
+
     func testCaptureCompleteTaskLinksNeedsLinksOnly() async throws {
         let recordURL = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)

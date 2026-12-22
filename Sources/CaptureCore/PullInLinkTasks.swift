@@ -215,7 +215,7 @@ extension PullInLinkState {
 
     /// Whether Tab may act on the selection: a row that inserts or names.
     public var selectionCanAccept: Bool {
-        guard let candidate = selectedCandidate else { return false }
+        guard !isRefreshing, let candidate = selectedCandidate else { return false }
         guard isTasks else { return true }
         switch rowAction(for: candidate) {
         case .insert, .name:
@@ -230,7 +230,7 @@ extension PullInLinkState {
     /// request, so a caret that raced the reply never names a stale range.
     @discardableResult
     public mutating func beginName(fieldText: String, caretUTF8: Int) -> Bool {
-        guard name == nil, case .name(let target)? = selectedAction,
+        guard !isRefreshing, name == nil, case .name(let target)? = selectedAction,
             fieldText == text, caretUTF8 == cursorUTF8
         else {
             return false
@@ -257,8 +257,14 @@ extension PullInLinkState {
             return PullInLinkBandPresentation.nameDetail(for: name)
         }
         guard isTasks else { return nil }
+        if scopeChangePending {
+            return includesClosedTasks ? "Loading closed tasks…" : "Loading open tasks…"
+        }
         guard let candidate = selectedCandidate else {
-            return candidates.isEmpty ? PullInLinkBandPresentation.emptyTasksDetail : nil
+            guard candidates.isEmpty else { return nil }
+            guard canToggleTaskScope else { return "↵ closes this list · nothing is inserted" }
+            return PullInLinkBandPresentation.emptyTasksDetail(
+                includesClosedTasks: includesClosedTasks)
         }
         switch rowAction(for: candidate) {
         case .insert(let link):
@@ -293,7 +299,7 @@ public struct PullInTaskRowContent: Equatable, Sendable {
     public var matchRanges: [Range<Int>] = []
     /// `Hidden`, `Done`, `Cancelled`, or a guard's short badge.
     public let badge: String?
-    /// Done, cancelled, hidden, and disabled rows dim.
+    /// Only a guard dims a row. Closed tasks remain selectable.
     public let isDimmed: Bool
     public let accessibilityLabel: String
 
@@ -319,29 +325,18 @@ public struct PullInTaskRowContent: Equatable, Sendable {
             self.locatorIsSuggestion = false
         }
         self.groupCapsule = nil
-        var badge: String?
-        var disabled = false
         if case .disabled(_, let short) = action {
-            badge = short
-            disabled = true
-        } else if candidate.hidden {
-            badge = "Hidden"
-        } else {
-            switch status {
-            case .done:
-                badge = "Done"
-            case .canceled:
-                badge = "Cancelled"
-            default:
-                break
-            }
-        }
-        self.badge = badge
-        switch status {
-        case .done, .canceled:
+            self.badge = short
             self.isDimmed = true
-        default:
-            self.isDimmed = disabled || candidate.hidden
+        } else {
+            self.badge = CaptureClosedTaskBadge.chipText(
+                hidden: candidate.hidden,
+                archived: CaptureClosedTaskBadge.isArchived(
+                    notePath: candidate.notePath ?? candidate.route),
+                groupIsCompleted: candidate.group == "completed" || status == .done
+                    || status == .canceled,
+                status: status, closed: candidate.closed)
+            self.isDimmed = false
         }
         var parts = [candidate.statusName.flatMap { $0.isEmpty ? nil : $0 } ?? status.displayName]
         parts.append(display.text)
@@ -352,6 +347,8 @@ public struct PullInTaskRowContent: Equatable, Sendable {
         }
         if case .disabled(let reason, _) = action {
             parts.append(reason)
+        } else if let badge, badge != parts.first {
+            parts.append(badge)
         }
         self.accessibilityLabel = parts.joined(separator: ", ")
     }
@@ -389,7 +386,7 @@ public struct PullInTaskRowContent: Equatable, Sendable {
         case .open:
             return "open"
         case .completed:
-            return "history"
+            return "closed"
         }
     }
 
@@ -407,7 +404,7 @@ public struct PullInTaskRowContent: Equatable, Sendable {
             var row = PullInTaskRowContent(
                 candidate: candidate, action: state.rowAction(for: candidate))
             let key = Self.capsule(forGroup: candidate.group)
-            if query.isEmpty, previousGroup != key {
+            if query.isEmpty, previousGroup != key, !state.includesClosedTasks {
                 row.groupCapsule = key
             }
             row.matchRanges = Self.matchRanges(in: row.text, query: query)

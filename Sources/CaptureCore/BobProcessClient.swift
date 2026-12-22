@@ -160,6 +160,7 @@ public final class BobProcessClient: @unchecked Sendable {
     private var unsupportedSnoozeAddIdentity: String?
     private var unsupportedTaskLinksIdentity: String?
     private var unsupportedOpenFirstIdentity: String?
+    private var unsupportedPullInClosedIdentity: String?
     private var savedTemplatesIdentity: String?
     /// Per-executable memory that some decoded capture JSON carried
     /// `inbox_route.supported == true`. Once remembered for the current
@@ -1602,6 +1603,40 @@ public final class BobProcessClient: @unchecked Sendable {
             timeout: timeout
         )
         return response
+    }
+
+    /// Pull-In shares one prose request for notes and tasks. Only a Bob
+    /// that supports both task partitions gets scope controls. A rejected
+    /// flag downgrades this executable only, never an ordinary empty reply.
+    public func capturePullInLinks(
+        _ text: String, cursor: Int, sourceNote: String?, includesClosedTasks: Bool
+    ) async throws -> (response: CaptureCompletionResponse, supportsTaskScope: Bool) {
+        let tasks = text.contains("((") && !taskLinksKnownUnsupported
+        let scoped =
+            tasks && !openFirstKnownUnsupported
+            && stateQueue.sync {
+                guard let unsupportedPullInClosedIdentity else { return true }
+                return unsupportedPullInClosedIdentity != identityToken
+            }
+
+        func fetch(tasks: Bool, scoped: Bool) async throws -> CaptureCompletionResponse {
+            try Task.checkCancellation()
+            return try await captureComplete(
+                text, cursor: cursor, includeClosedTasks: scoped && includesClosedTasks,
+                openFirst: scoped && !includesClosedTasks, linksOnly: true, taskLinks: tasks,
+                sourceNote: sourceNote, lane: Self.completionBackgroundLane)
+        }
+
+        do {
+            let response = try await fetch(tasks: tasks, scoped: scoped)
+            // captureComplete already retries --open-first unflagged.
+            return (response, scoped && !openFirstKnownUnsupported)
+        } catch BobClientError.unsupportedOption("--closed-tasks") {
+            stateQueue.sync { unsupportedPullInClosedIdentity = identityToken }
+            return (try await fetch(tasks: true, scoped: false), false)
+        } catch BobClientError.unsupportedOption("--task-links") {
+            return (try await fetch(tasks: false, scoped: false), false)
+        }
     }
 
     /// `true` `includeClosedTasks` requests Bob's closed-only task list.

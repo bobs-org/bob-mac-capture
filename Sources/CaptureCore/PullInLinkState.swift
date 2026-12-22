@@ -28,6 +28,34 @@ public struct PullInLinkState: Equatable, Sendable {
     public var selectedID: String?
     /// Generation guard: a stale reply never moves a highlight or fills.
     public var generation: UInt64 = 0
+    /// Only Bob's reply can enable scope for the opener at replacement.start.
+    /// Older versions returning a mixed list leave it disabled.
+    private var hasScopedToken = false
+    public private(set) var includesClosedTasks = false
+    public private(set) var scopeChangePending = false
+    /// Held rows are for display only until the live generation answers.
+    public private(set) var isRefreshing = false
+
+    public var canToggleTaskScope: Bool {
+        isTasks && !isNaming && hasScopedToken
+    }
+
+    @discardableResult
+    public mutating func toggleTaskScope() -> Bool {
+        guard canToggleTaskScope else { return false }
+        includesClosedTasks.toggle()
+        scopeChangePending = true
+        isRefreshing = true
+        generation &+= 1
+        return true
+    }
+
+    private mutating func resetTaskScope() {
+        hasScopedToken = false
+        includesClosedTasks = false
+        scopeChangePending = false
+    }
+
     /// The task the reason row itself is about, so the tasks band can dim it.
     public var subject: PullInLinkSubject?
     /// The tasks band's NAME stage, while it names an ID-less task.
@@ -82,6 +110,8 @@ public struct PullInLinkState: Equatable, Sendable {
     /// `subject` names the task the reason row is about; it lasts for the
     /// session and is dropped by the next plain `beginReason()`.
     public mutating func beginReason(subject: PullInLinkSubject? = nil) {
+        resetTaskScope()
+        isRefreshing = false
         text = ""
         cursorUTF8 = 0
         context = nil
@@ -97,9 +127,28 @@ public struct PullInLinkState: Equatable, Sendable {
     /// Typing or a caret move adopts the new input. Rows stay visible while
     /// the refetch is in flight; the reply re-selects.
     public mutating func inputChanged(text: String, cursorUTF8: Int) {
+        if hasScopedToken, !keepsTaskOpener(in: text, cursorUTF8: cursorUTF8) {
+            resetTaskScope()
+        }
+        isRefreshing = isOpen
         self.text = text
         self.cursorUTF8 = cursorUTF8
         generation &+= 1
+    }
+
+    /// Bob's splice can stop at the current word even in a longer query.
+    /// Keep the confirmed opener through word moves, but forget it as soon
+    /// as the caret crosses a link boundary, even within one debounce.
+    private func keepsTaskOpener(in draft: String, cursorUTF8: Int) -> Bool {
+        let queryStart = replacement.start + 2
+        guard cursorUTF8 >= replacement.start,
+            draft.utf8.prefix(queryStart).elementsEqual(text.utf8.prefix(queryStart)),
+            let range = stringRange(in: draft, start: queryStart, end: max(queryStart, cursorUTF8))
+        else { return false }
+        let query = draft[range]
+        // Bob includes the caret immediately after a paired closer.
+        return !query.contains("((") && !query.contains("[[") && !query.dropLast().contains("))")
+            && !query.contains(where: \.isNewline)
     }
 
     /// A background reply: apply only when it answers the live input.
@@ -112,25 +161,41 @@ public struct PullInLinkState: Equatable, Sendable {
         replacement: CaptureRange,
         candidates: [CaptureCompletionCandidate],
         opensWithoutSelection: Bool,
-        generation: UInt64
+        generation: UInt64,
+        supportsTaskScope: Bool = true
     ) -> Bool {
         guard generation == self.generation else { return false }
         // The NAME stage owns the band: a late reply never replaces the rows
         // under it, so Esc returns to the list that was selected.
         guard name == nil else { return false }
+        let scoped = context == .wikilinkTask && supportsTaskScope
+        if !scoped || self.replacement.start != replacement.start {
+            resetTaskScope()
+        }
+        hasScopedToken = scoped
+        let toggled = scopeChangePending
+        scopeChangePending = false
+        isRefreshing = false
         self.text = text
         self.cursorUTF8 = cursorUTF8
         self.context = context
         self.replacement = replacement
         self.candidates = candidates
-        if context == nil {
+        windowStart = 0
+        if toggled {
+            selectedID =
+                candidates.first {
+                    if case .disabled = rowAction(for: $0) { return false }
+                    return true
+                }?.id
+            revealSelection()
+        } else if context == nil {
             selectedID = nil
         } else if opensWithoutSelection || candidates.isEmpty {
             selectedID = nil
         } else {
             selectedID = candidates[0].id
         }
-        windowStart = 0
         return true
     }
 
@@ -138,6 +203,8 @@ public struct PullInLinkState: Equatable, Sendable {
     /// Returns true when consumed (the band was open).
     public mutating func close() -> Bool {
         guard context != nil else { return false }
+        resetTaskScope()
+        isRefreshing = false
         context = nil
         candidates = []
         selectedID = nil
@@ -203,7 +270,9 @@ public struct PullInLinkState: Equatable, Sendable {
     /// Returns false for an unknown key.
     @discardableResult
     public mutating func select(id: String) -> Bool {
-        guard context != nil, name == nil, candidates.contains(where: { $0.id == id }) else {
+        guard !isRefreshing, context != nil, name == nil,
+            candidates.contains(where: { $0.id == id })
+        else {
             return false
         }
         selectedID = id
@@ -231,7 +300,7 @@ public struct PullInLinkState: Equatable, Sendable {
     /// caret that raced the reply closes the band instead of splicing a
     /// stale range.
     public func acceptEdit(fieldText: String, caretUTF8: Int) -> PullInLinkAcceptEdit? {
-        guard context != nil, name == nil else { return nil }
+        guard !isRefreshing, context != nil, name == nil else { return nil }
         guard let candidate = selectedCandidate else { return nil }
         guard fieldText == text, caretUTF8 == cursorUTF8 else { return nil }
         // A `((` row inserts only when bob says it is usable: ID-less and
@@ -362,9 +431,10 @@ public enum PullInLinkBandPresentation {
     /// zero rows names the empty field. The tasks mode reads
     /// `LINK · tasks · k of n`.
     public static func header(
-        selectedIndex: Int?, total: Int, tasks: Bool = false
+        selectedIndex: Int?, total: Int, tasks: Bool = false, includesClosedTasks: Bool = false
     ) -> Header {
-        let title = tasks ? "\(bandTitle) · \(tasksTitle)" : bandTitle
+        let scope = includesClosedTasks ? "closed tasks" : tasksTitle
+        let title = tasks ? "\(bandTitle) · \(scope)" : bandTitle
         if let selectedIndex {
             return Header(
                 title: "\(title) · \(selectedIndex) of \(total)",
@@ -405,8 +475,11 @@ public enum PullInLinkBandPresentation {
     /// A row bob returned with neither a link nor a way to name it.
     public static let unusableReason = "This task can't be linked"
     public static let unusableBadge = "unavailable"
-    /// Zero task rows: Return closes the band and inserts nothing.
-    public static let emptyTasksDetail = "↵ closes this list · nothing is inserted"
+    public static func emptyTasksDetail(includesClosedTasks: Bool) -> String {
+        includesClosedTasks
+            ? "No closed tasks match — ⌘X for open, or esc"
+            : "No open tasks match — ⌘X for closed, or esc"
+    }
 
     /// The detail strip for an ID-less row: what Return will write.
     public static func namesDetail(for target: PullInLinkNameTarget) -> String {
@@ -462,6 +535,7 @@ public enum PullInLinkBandPresentation {
         }
         let showsDetail =
             state.selectedCandidate != nil || (state.isTasks && state.candidates.isEmpty)
+            || state.scopeChangePending
         return bandHeight(
             rowCount: state.visibleCandidates.count, hasSelection: showsDetail)
     }

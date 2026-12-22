@@ -50,12 +50,29 @@ completed link would be corrupted.
 
 ### Task links (`((`)
 
-Typing `((` in the same reason opens the band's tasks mode, headed
-`LINK · tasks · k of n` and requested as `capture-complete --links-only
---task-links`. bob returns `wikilink_task` rows in its order (This note, In
-Progress, Next, open, then history). Each row shows a status glyph, the task
-text, a group capsule on the first row of each run (empty `((` only), and the
-link it will insert: target, `#^`, then the ID, or `⊕` and bob's first
+Typing `((` in the same reason opens `LINK · tasks` with open tasks only.
+Press **⌘X Show Closed** or click the keycap to see `LINK · closed tasks`.
+Bob ranks query matches first, then shows the newest closes first. Closed
+includes Done, Cancelled, and archived tasks in `done/`. The amber archive
+pill and **⌘X Show Open** both take you back. VoiceOver announces the scope
+and match count.
+
+The switch keeps the reason and caret intact. Editing the query or finding
+no matches keeps the same scope. Leaving the token, closing the band, or
+starting another `((` resets it to Open. Command-X cuts selected text and
+leaves composition and the NAME field to the editor. Holding the key never
+toggles twice. While results refresh, the previous rows stay visible and
+cannot insert a link or start naming a task.
+
+Each debounced `bob capture-complete --links-only --task-links` request uses
+`--open-first` (`-O`) or `--closed-tasks` (`-C`). If an older Bob rejects a
+scope flag, the app retries without either flag and shows Bob's mixed list
+without scope controls until Bob is replaced. Note links (`[[`) keep their
+own completion behavior.
+
+Each row shows a status glyph, the task text, a group or status badge
+(such as `Done Oct 3`, `Cancelled`, or `Archived`), and the link it will
+insert. The locator shows the target, `#^`, then the ID, or `⊕` and bob's first
 suggestion for an ID-less task. Return or Tab on an identified row splices
 bob's `[[target#^id]]` over the `((query` bytes as one undo step. The Pull-In
 row's own task, and any row bob guards, dims, shows its reason in the detail
@@ -68,7 +85,7 @@ reusable block ID field, focused and prefilled with bob's first suggestion
 --block-id`, with `--allow-closed` for Done and Cancelled rows. That is the
 only vault write the band causes, and only on that Return. It then splices
 bob's `wikilink_replacement`, returns focus to the reason field, and closes
-the band. Esc returns to the list with the filter intact, and focus moving
+the band. Esc returns to the list with the filter and scope intact, and focus moving
 into the ID field never confirms or restores the Pull-In. The reason is not
 edited before the write succeeds; if it changed meanwhile, nothing is
 inserted, and a fresh `((` finds the task identified. A failed write keeps

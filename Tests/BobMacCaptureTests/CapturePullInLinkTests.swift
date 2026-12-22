@@ -97,6 +97,31 @@ final class CapturePullInLinkTests: XCTestCase {
             .recallNextPullInReason)
     }
 
+    func testCommandXOnlyTogglesAtACollapsedTaskCaret() {
+        let router = CaptureKeyCommandRouter()
+        let cut = keyEvent(7, modifiers: .command)
+        var context = linkContext(canAccept: false)
+        XCTAssertNil(router.command(for: cut, context: context))
+        context.pullInLinkCanToggleScope = true
+        XCTAssertEqual(router.command(for: cut, context: context), .togglePullInClosedTasks)
+        XCTAssertEqual(
+            router.command(for: keyEvent(7, modifiers: .command, repeat: true), context: context),
+            .consumeKey)
+        XCTAssertNil(
+            router.command(for: keyEvent(7, modifiers: [.command, .shift]), context: context))
+        context.editorSelectionIsCollapsed = false
+        XCTAssertNil(router.command(for: cut, context: context))
+        context.editorSelectionIsCollapsed = true
+        context.editorHasMarkedText = true
+        XCTAssertNil(router.command(for: cut, context: context))
+        context.editorHasMarkedText = false
+        context.pullInLinkNaming = true
+        XCTAssertNil(router.command(for: cut, context: context))
+        context.pullInLinkNaming = false
+        context.pullInReasonFocused = false
+        XCTAssertNotEqual(router.command(for: cut, context: context), .togglePullInClosedTasks)
+    }
+
     func testRouterTabPassesThroughWithoutSelection() {
         let router = CaptureKeyCommandRouter()
         let context = linkContext(canAccept: false)
@@ -586,7 +611,7 @@ final class CapturePullInLinkTests: XCTestCase {
     }
 
     @MainActor
-    private func modelNamingATask(
+    private func modelWithBob(
         record: URL, environment: [String: String] = [:]
     ) -> CapturePanelModel {
         var env = [
@@ -611,6 +636,14 @@ final class CapturePullInLinkTests: XCTestCase {
                 supported: true, offerCount: 3, close: CapturePullInClose(supported: true)),
             draft: "draft")
         model.beginPullInCancelForHighlight()
+        return model
+    }
+
+    @MainActor
+    private func modelNamingATask(
+        record: URL, environment: [String: String] = [:]
+    ) -> CapturePanelModel {
+        let model = modelWithBob(record: record, environment: environment)
         openTasksBand(on: model)
         _ = model.movePullInLinkSelection(by: 1)
         _ = model.movePullInLinkSelection(by: 1)
@@ -625,6 +658,35 @@ final class CapturePullInLinkTests: XCTestCase {
             try await Task.sleep(nanoseconds: 5_000_000)
         }
         XCTAssertTrue(condition(), "Timed out waiting for model state")
+    }
+
+    @MainActor
+    func testToggleRefetchesTheSameReasonAndAnnouncesTheSettledScope() async throws {
+        let record = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: record) }
+        let model = modelWithBob(
+            record: record,
+            environment: [
+                "FAKE_BOB_OPEN_FIRST_FIXTURE": "wikilink-task-complete-open-first.json",
+                "FAKE_BOB_CLOSED_TASKS_FIXTURE": "wikilink-task-complete-closed.json",
+            ])
+        let controller = CapturePanelController(model: model)
+        model.updatePullInReasonText("Follow up ((", caretUTF16: 12)
+        try await waitFor { model.pullInLink.candidates.count == 10 }
+        XCTAssertFalse(model.pullInLink.includesClosedTasks)
+        XCTAssertTrue(controller.perform(.togglePullInClosedTasks))
+        XCTAssertTrue(model.pullInLink.scopeChangePending)
+        XCTAssertEqual(model.pullInLink.candidates.count, 10)
+        try await waitFor { model.pullInLink.candidates.count == 7 }
+        XCTAssertTrue(model.pullInLink.includesClosedTasks)
+        XCTAssertEqual(model.statusText, "Showing closed tasks, 7 matches")
+        XCTAssertEqual(model.pullInChoice?.activeReasonText, "Follow up ((")
+        XCTAssertEqual(model.pullInLink.cursorUTF8, 12)
+        XCTAssertTrue(controller.perform(.togglePullInClosedTasks))
+        try await waitFor { model.pullInLink.candidates.count == 10 }
+        XCTAssertFalse(model.pullInLink.includesClosedTasks)
+        XCTAssertEqual(model.statusText, "Showing open tasks, 10 matches")
     }
 
     @MainActor
