@@ -14,6 +14,11 @@ public struct CaptureRelationshipRow: Equatable, Sendable {
     public let usesMutedTint: Bool
     /// True when Bob's `target_verdict` is not `accepts`.
     public let usesAmberTint: Bool
+    /// True when Bob marks the edge `in_draft`: the other task is created by
+    /// this same capture. The row then shows the `draftPillText` pill.
+    public let isInDraft: Bool
+
+    public static let draftPillText = "this capture"
 
     public init(
         text: String,
@@ -21,14 +26,17 @@ public struct CaptureRelationshipRow: Equatable, Sendable {
         usesCancelledTint: Bool = false,
         usesCompletedTint: Bool = false,
         usesMutedTint: Bool = false,
-        usesAmberTint: Bool = false
+        usesAmberTint: Bool = false,
+        isInDraft: Bool = false
     ) {
         self.text = text
-        self.accessibilityLabel = accessibilityLabel ?? text
+        self.accessibilityLabel =
+            accessibilityLabel ?? (isInDraft ? "\(text), \(Self.draftPillText)" : text)
         self.usesCancelledTint = usesCancelledTint
         self.usesCompletedTint = usesCompletedTint
         self.usesMutedTint = usesMutedTint
         self.usesAmberTint = usesAmberTint
+        self.isInDraft = isInDraft
     }
 }
 
@@ -66,8 +74,10 @@ public struct CaptureRelationshipPresentation: Equatable, Sendable {
         }
     }
 
-    public init(capture: CaptureCommandSuccess) {
-        let dependencyRows = capture.dependencyUpdates.flatMap { Self.rows(for: $0) }
+    /// `batch` is every capture of the same command. Only the preview passes
+    /// it, to tell whether a blocked task is one of them.
+    public init(capture: CaptureCommandSuccess, batch: [CaptureCommandSuccess] = []) {
+        let dependencyRows = capture.dependencyUpdates.flatMap { Self.rows(for: $0, batch: batch) }
         let absorbedRows = capture.absorbedPlainLinks.map { Self.row(for: $0) }
         let relationRows = capture.relationUpdates.map { Self.row(for: $0, capture: capture) }
         let cancelRows = capture.relationCancels.flatMap { Self.rows(for: $0) }
@@ -133,7 +143,10 @@ public struct CaptureRelationshipPresentation: Equatable, Sendable {
         return ordered
     }
 
-    private static func rows(for update: DependencyUpdateSummary) -> [CaptureRelationshipRow] {
+    private static func rows(
+        for update: DependencyUpdateSummary,
+        batch: [CaptureCommandSuccess]
+    ) -> [CaptureRelationshipRow] {
         if update.role == "blocked_task" {
             guard !update.dependentText.isEmpty else {
                 return []
@@ -156,7 +169,23 @@ public struct CaptureRelationshipPresentation: Equatable, Sendable {
                 let noun = update.blockedResidents == 1 ? "task" : "tasks"
                 parts.append("blocks \(update.blockedResidents) project \(noun)")
             }
-            return [CaptureRelationshipRow(text: parts.joined(separator: " · "))]
+            // Here Bob's `in_draft` describes this item, the prerequisite,
+            // so it is also set beside a vault dependent. The row names the
+            // dependent, which is in the draft only if this command wrote it.
+            let dependentIsInBatch =
+                update.dependentBlockID.map { blockID in
+                    !blockID.isEmpty
+                        && batch.contains {
+                            $0.blockID == blockID && $0.relativeTarget == update.dependentNote
+                        }
+                } ?? false
+            return [
+                CaptureRelationshipRow(
+                    text: parts.joined(separator: " · "),
+                    isInDraft: dependentIsInBatch
+                        && update.prerequisites.contains(where: \.inDraft)
+                )
+            ]
         }
 
         return update.prerequisites.map { prerequisite in
@@ -179,7 +208,10 @@ public struct CaptureRelationshipPresentation: Equatable, Sendable {
             if !transition.isEmpty {
                 parts.append(transition)
             }
-            return CaptureRelationshipRow(text: parts.joined(separator: " · "))
+            return CaptureRelationshipRow(
+                text: parts.joined(separator: " · "),
+                isInDraft: prerequisite.inDraft
+            )
         }
     }
 
@@ -202,7 +234,8 @@ public struct CaptureRelationshipPresentation: Equatable, Sendable {
         let archivedSuffix = archived ? " · archived: LINKED FROM shows live only" : ""
         if update.subsumedBy != nil {
             return CaptureRelationshipRow(
-                text: "🪢 Already tied by a dependency \(quoted)\(locatorSuffix)\(archivedSuffix)"
+                text: "🪢 Already tied by a dependency \(quoted)\(locatorSuffix)\(archivedSuffix)",
+                isInDraft: update.inDraft
             )
         }
         let text: String
@@ -218,7 +251,7 @@ public struct CaptureRelationshipPresentation: Equatable, Sendable {
                 text = "🪢 links to \(quoted)\(labelSuffix)\(locatorSuffix)\(archivedSuffix)"
             }
         }
-        return CaptureRelationshipRow(text: text)
+        return CaptureRelationshipRow(text: text, isInDraft: update.inDraft)
     }
 
     /// One 🪢 preview row for a plain link a dependency absorbed, rendered

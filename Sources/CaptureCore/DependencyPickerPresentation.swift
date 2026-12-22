@@ -73,6 +73,10 @@ public enum DependencyPickerDirection: Equatable, Sendable {
 /// primary ordering within the open and completed groups; deterministic
 /// empty-query (Bob) order breaks ties.
 ///
+/// `in_draft` rows (grammar 53) are the capture's own tasks. They lead every
+/// vault section as `In this capture`, keep Bob's previous-first order, and
+/// are keyed `draft:<item>`. A leading `^` in the filter narrows to them.
+///
 /// `includesClosedTasks` marks a closed-only snapshot so empty states can
 /// offer the other scope; `omittedClosedTasks` is Bob's `--open-first`
 /// omission count for an open snapshot. Both stay default for the
@@ -114,6 +118,9 @@ public struct DependencyPickerIndex: Sendable {
     /// it would collapse them. Falls back to the display route for rows
     /// from older Bob binaries that predate `note_path`.
     static func key(for candidate: CaptureCompletionCandidate) -> String {
+        if let inDraft = candidate.inDraft {
+            return candidate.draftTaskRef ?? "draft:\(inDraft.item)"
+        }
         let note = candidate.notePath ?? candidate.route ?? ""
         return "\(note)|\(candidate.taskRef ?? "")"
     }
@@ -136,6 +143,14 @@ public struct DependencyPickerIndex: Sendable {
         }
 
         let query = FuzzyQuery(filter, leadingSigil: direction.leadingSigil)
+        if let draftTokens = draftOnlyTokens(for: query) {
+            return draftPresentation(
+                tokens: draftTokens,
+                filter: filter,
+                groupedSections: groupedSections,
+                budget: budget
+            )
+        }
         if query.isEmpty {
             let ids = groupedSections.flatMap { $0.rows.map { $0.id } }
             let byID = Dictionary(uniqueKeysWithValues: groupedSections.flatMap { $0.rows }.map { ($0.id, $0) })
@@ -153,7 +168,59 @@ public struct DependencyPickerIndex: Sendable {
             )
         }
 
-        let ranked = rank(tokens: query.tokens)
+        return filteredPresentation(
+            rows: rank(tokens: query.tokens, in: entries),
+            budget: budget,
+            emptyState: missEmptyState(query: filter)
+        )
+    }
+
+    /// The tokens after a leading `^`, which narrows the picker to this
+    /// capture's tasks the way a typed `&^id` does. Nil without a `^`, and
+    /// nil when Bob sent no draft rows, so an older Bob filters as before.
+    private func draftOnlyTokens(for query: FuzzyQuery) -> [String]? {
+        guard let first = query.tokens.first, first.hasPrefix("^"),
+            entries.contains(where: { $0.group == .inDraft })
+        else {
+            return nil
+        }
+        let rest = String(first.dropFirst())
+        return (rest.isEmpty ? [] : [rest]) + query.tokens.dropFirst()
+    }
+
+    private func draftPresentation(
+        tokens: [String],
+        filter: String,
+        groupedSections: [CapturePickerSection],
+        budget: Int
+    ) -> CapturePickerPresentation {
+        guard tokens.isEmpty else {
+            return filteredPresentation(
+                rows: rank(tokens: tokens, in: entries.filter { $0.group == .inDraft }),
+                budget: budget,
+                emptyState: .noMatches(query: filter, noun: "tasks in this capture")
+            )
+        }
+        let sections = groupedSections.filter { $0.kind == .inDraft }
+        let rows = sections.flatMap(\.rows)
+        return CapturePickerPresentation(
+            mode: .grouped,
+            sections: sections,
+            orderedRowIDs: rows.map(\.id),
+            rowsByID: Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0) }),
+            totalCount: entries.count,
+            matchCount: rows.count,
+            countText: "\(rows.count) of \(entries.count)",
+            emptyState: nil,
+            visibleRowBudget: budget
+        )
+    }
+
+    private func filteredPresentation(
+        rows ranked: [RankedEntry],
+        budget: Int,
+        emptyState: @autoclosure () -> CapturePickerEmptyState
+    ) -> CapturePickerPresentation {
         let rows = ranked.map { scored in
             self.filteredRow(for: scored.entry, highlights: scored.highlights)
         }
@@ -173,7 +240,7 @@ public struct DependencyPickerIndex: Sendable {
             totalCount: entries.count,
             matchCount: rows.count,
             countText: "\(rows.count) of \(entries.count)",
-            emptyState: rows.isEmpty ? missEmptyState(query: filter) : nil,
+            emptyState: rows.isEmpty ? emptyState() : nil,
             visibleRowBudget: budget
         )
     }
@@ -228,6 +295,7 @@ public struct DependencyPickerIndex: Sendable {
                 )
             ]
         }
+        var inDraft: [CapturePickerRow] = []
         var thisNote: [CapturePickerRow] = []
         var inProgress: [CapturePickerRow] = []
         var next: [CapturePickerRow] = []
@@ -236,6 +304,8 @@ public struct DependencyPickerIndex: Sendable {
         var completed: [CapturePickerRow] = []
         for entry in entries {
             switch entry.group {
+            case .inDraft:
+                inDraft.append(groupedRow(for: entry))
             case .thisNote:
                 thisNote.append(groupedNoteRow(for: entry))
             case .inProgress:
@@ -259,6 +329,16 @@ public struct DependencyPickerIndex: Sendable {
         next = Self.hiddenLast(next, entries: entries)
         completed = Self.hiddenLast(completed, entries: entries)
         var sections: [CapturePickerSection] = []
+        if !inDraft.isEmpty {
+            sections.append(
+                CapturePickerSection(
+                    id: "dependency-in-draft",
+                    kind: .inDraft,
+                    title: "In this capture",
+                    rows: inDraft
+                )
+            )
+        }
         if !thisNote.isEmpty {
             sections.append(CapturePickerSection(
                 id: "dependency-this-note",
@@ -321,9 +401,20 @@ public struct DependencyPickerIndex: Sendable {
         let highlights: DependencyMatchHighlights
     }
 
-    private func rank(tokens: [String]) -> [RankedEntry] {
+    private func rank(
+        tokens: [String],
+        in entries: [DependencyPickerIndexEntry]
+    ) -> [RankedEntry] {
         var ranked: [RankedEntry] = []
         for entry in entries {
+            // `-` finishes `&-`: the previous task outranks every row that
+            // merely contains a hyphen.
+            if tokens == ["-"], entry.candidate.inDraft?.isPrevious == true {
+                ranked.append(
+                    RankedEntry(entry: entry, score: .max, highlights: DependencyMatchHighlights())
+                )
+                continue
+            }
             var total = 0
             var highlights = DependencyMatchHighlights()
             var matchesAll = true
@@ -437,19 +528,28 @@ public struct DependencyPickerIndex: Sendable {
             displayText: entry.display.text,
             textSegments: entry.display.segments,
             textMatchRanges: textMatchRanges,
-            route: candidate.locator ?? candidate.route,
+            route: entry.locatorText,
             blockID: entry.effectiveBlockID,
             routeMatchRanges: routeMatchRanges,
             blockIDMatchRanges: blockIDMatchRanges,
             chipText: chipText,
             badgeText: badge,
+            positionText: candidate.inDraft?.badgeText,
             depth: depth,
             insertion: insertion,
+            draftSplice: insertion == nil || candidate.draftEdits.isEmpty
+                ? nil
+                : CaptureDraftSplice(
+                    edits: candidate.draftEdits,
+                    finalCursor: candidate.finalCursor,
+                    summary: candidate.actionSummary
+                ),
             pendingBlockID: pending,
             scheduledText: nil,
             pullsForward: false,
             detail: CapturePickerRowDetail(
-                statusText: entry.status.displayName,
+                statusText: candidate.inDraft.map { "Item \($0.item), \($0.spokenText)" }
+                    ?? entry.status.displayName,
                 route: candidate.locator ?? candidate.route,
                 section: candidate.section,
                 summary: summary(for: entry),
@@ -465,6 +565,10 @@ public struct DependencyPickerIndex: Sendable {
     /// rows, the Add block ID outcome for ID-less rows, or the guard reason
     /// for disabled rows.
     public func actionLine(for row: CapturePickerRow) -> String {
+        if let summary = row.draftSplice?.summary, !summary.isEmpty {
+            // Two lines change, so Bob's own summary replaces the hint.
+            return direction.isRelation ? "↩ \(summary) · ⌃↩ adds a relation" : "↩ \(summary)"
+        }
         if let insertion = row.insertion {
             if direction.isRelation {
                 return "↩ link · ⌃↩ link with a relation · ~ or = flips direction"
@@ -485,6 +589,10 @@ public struct DependencyPickerIndex: Sendable {
     }
 
     private func chipText(for entry: DependencyPickerIndexEntry) -> String? {
+        if entry.group == .inDraft {
+            // The position badge already says where the task is.
+            return nil
+        }
         if direction == .blocks, entry.candidate.alreadyBlocked {
             return "Already blocked"
         }
@@ -575,7 +683,7 @@ public struct DependencyPickerIndex: Sendable {
                     : "Completed history — selecting never blocks",
                 candidate: entry.candidate
             )
-        case .thisNote, .inProgress, .next, .open:
+        case .inDraft, .thisNote, .inProgress, .next, .open:
             switch direction {
             case .blocks:
                 return prefixedWithPlainLinkReplacement(
@@ -627,6 +735,21 @@ public struct DependencyPickerIndex: Sendable {
     }
 
     private func accessibilityLabel(for entry: DependencyPickerIndexEntry) -> String {
+        if let inDraft = entry.candidate.inDraft {
+            var parts = [
+                "In this capture",
+                "Item \(inDraft.item), \(inDraft.spokenText)",
+                entry.display.text,
+            ]
+            if let route = entry.candidate.route, !route.isEmpty {
+                parts.append("Note \(route)")
+            }
+            if let blockID = entry.effectiveBlockID, !blockID.isEmpty {
+                parts.append("Block \(blockID)")
+            }
+            parts.append(entry.candidate.actionSummary ?? summary(for: entry))
+            return parts.joined(separator: ". ") + "."
+        }
         let name = entry.candidate.statusName.flatMap { $0.isEmpty ? nil : $0 }
         let statusText = name ?? entry.status.displayName
         var parts = [statusText, entry.display.text]
@@ -676,6 +799,7 @@ public struct DependencyPickerIndex: Sendable {
 /// Bob's dependency `group` wire value, in precedence order. Missing or
 /// unknown groups fall back to `open` so the row still appears.
 private enum DependencyGroup: Sendable {
+    case inDraft
     case thisNote
     case inProgress
     case next
@@ -684,6 +808,8 @@ private enum DependencyGroup: Sendable {
 
     init(wireValue: String?) {
         switch wireValue {
+        case "in_draft":
+            self = .inDraft
         case "in_this_note":
             self = .thisNote
         case "in_progress":
@@ -712,6 +838,9 @@ private struct DependencyPickerIndexEntry: Sendable {
     /// The locator's block ID: Bob's ID, or the first suggestion on
     /// ID-less rows so `locator plus suggestion` renders and matches.
     let effectiveBlockID: String?
+    /// The row's trailing locator: the note, or `N · <route>` for a task in
+    /// this capture.
+    let locatorText: String?
     /// Short per-note section title: the exact note path including
     /// extension, falling back to the display route for older Bob rows.
     let noteTitle: String
@@ -748,17 +877,27 @@ private struct DependencyPickerIndexEntry: Sendable {
         } else {
             self.blockField = nil
         }
-        let locatorText = candidate.locator ?? candidate.route ?? ""
-        if !locatorText.isEmpty, let effectiveBlockID, !effectiveBlockID.isEmpty {
+        let locator = candidate.locator ?? candidate.route
+        if let inDraft = candidate.inDraft {
+            self.locatorText = ["\(inDraft.item)", locator ?? ""]
+                .filter { !$0.isEmpty }
+                .joined(separator: " · ")
+        } else {
+            self.locatorText = locator
+        }
+        if let locatorText, !locatorText.isEmpty, let effectiveBlockID, !effectiveBlockID.isEmpty {
             self.combinedField = FuzzyField("\(locatorText):\(effectiveBlockID)")
             self.combinedRouteLength = locatorText.count
         } else {
             self.combinedField = nil
             self.combinedRouteLength = 0
         }
-        let routeText = [candidate.locator, candidate.notePath, candidate.route]
-            .compactMap { $0 }
-            .first(where: { !$0.isEmpty })
+        let routeText = [
+            candidate.inDraft == nil ? candidate.locator : locatorText,
+            candidate.notePath, candidate.route,
+        ]
+        .compactMap { $0 }
+        .first(where: { !$0.isEmpty })
         if let routeText {
             self.routeField = FuzzyField(routeText)
         } else {

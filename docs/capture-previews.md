@@ -539,8 +539,8 @@ its inbox.
 Preview shows one `⛓ depends on · Buy shoes · foo.md ^bar · Ready → In Progress` or
 `🧱 blocks · Do cleanup tasks · job.md ^cleanup · Next → Blocked` row per
 relationship, in `dependency_updates[]` order. Already-present rows say
-`already depends on` or `already blocks`; project-resident counts remain on the
-block row. Absorbed plain links render one
+`already depends on` or `already blocks`; project-resident counts stay on
+the block row. A `this capture` pill marks tasks this draft creates. Absorbed plain links render one
 `🪢 Replaced the link to "Plain peer"` row each under the ⛓ / 🧱
 row, in `absorbed_plain_links[]` order. Managed Depends-On/Blocks
 Markdown is omitted from task cards while these rows are present.

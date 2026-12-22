@@ -74,6 +74,16 @@ enum CaptureEditorPalette {
         Color.teal.opacity(increaseContrast ? 0.28 : 0.16)
     }
 
+    /// Capsule wash behind a complete `draft_ref` tail (`-` or `^id`), on the
+    /// hue of the sigil before it, so a reference into this capture reads
+    /// apart from a vault target.
+    static func draftRefWash(
+        _ category: CaptureSemanticCategory,
+        increaseContrast: Bool
+    ) -> Color {
+        color(for: category).opacity(increaseContrast ? 0.24 : 0.13)
+    }
+
     /// Drawer header ink in the preview pane: the section purple, muted to
     /// secondary while Bob reports the drawer empty. Removed rows dim
     /// through the card's own strike-and-dim instead. Never derives task

@@ -27,9 +27,10 @@ An older Bob that omits owner text falls back to `@body+excercise`. For an
 ownerless leading `&`, the title stays Choose a prerequisite and the subtitle
 is "Then type the task, or + for an existing one" — choosing first stays
 allowed. No word appears twice in the header. With an empty filter rows group
-in Bob's order: **This note** (`in_this_note`) first, then In Progress, Next,
-and one section per note (`note_path`); `#hide` rows render subdued and sort
-last within their section. A non-empty filter replaces the groups with one ranked
+in Bob's order: [In this capture](#in-this-capture) when the draft has other
+tasks, **This note** (`in_this_note`), then In Progress, Next, and one section
+per note (`note_path`); `#hide` rows render subdued and sort last within their
+section. A non-empty filter replaces the groups with one ranked
 flat list. Already-added rows show Already added and accepting one changes
 nothing; guarded rows carry Bob's explanation and neither insert nor open the
 ID flow. The Dependency picker stays open-only: it never offers the closed
@@ -72,6 +73,38 @@ nothing. The prompt buttons read Add ID & Use / Add ID & Capture.
 
 Dependency Picker keys: Return/Tab Insert, Command-Return Insert & Capture,
 Control-Return Insert, Capture & Open when the dependent is complete.
+
+## In this capture
+
+In a draft with several tasks, the `&`, `*`, `~`, and `~~` pickers open with
+**In this capture**, above **This note**. It lists the draft's other tasks: the
+previous task first, then earlier tasks nearest first, then later ones. A badge
+reads `↑ above` or `↓ below`, and the locator reads `2 · bob`: the item number
+and its note.
+
+| Type | Result |
+| --- | --- |
+| `&` then Return, or `.` then Return | `&-`, the previous task. Once the item has a route, `.` types `&` |
+| `^` in the filter | Only this capture's tasks; `^des` narrows them |
+| `-` in the filter | The previous task first, ahead of hyphenated names |
+
+A task that has an ID inserts `&^id`. A task without one needs two edits, so the
+footer shows Bob's summary before Return: `↩ Inserts &^design and names item 1
+^design`. Return writes both lines, and one Command-Z reverts both. If the draft
+changed after Bob answered, the picker closes and edits nothing.
+
+A row that cannot be used stays visible with Bob's reason, such as `would create
+a dependency cycle`. In a relation picker these rows belong to the open scope;
+Closed lists vault history only.
+
+In the editor, the `-` or `^id` after the sigil sits on a soft capsule in the
+sigil's color. Rest the caret on `&^id` to underline the `^id` it names, or on
+that `^id` to underline every reference to it. Preview rows add a
+[this capture pill](capture-previews.md#relationship-rows).
+
+These rows need `bob` grammar 53. With an older `bob`, or in a draft with
+accented letters such as `é`, the pickers list vault tasks only: macOS changes
+those letters' bytes on the way to `bob`, so its edits would miss their place.
 
 ## Blocks Picker
 

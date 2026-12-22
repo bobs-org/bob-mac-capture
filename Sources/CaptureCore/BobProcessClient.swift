@@ -161,6 +161,7 @@ public final class BobProcessClient: @unchecked Sendable {
     private var unsupportedTaskLinksIdentity: String?
     private var unsupportedOpenFirstIdentity: String?
     private var unsupportedPullInClosedIdentity: String?
+    private var unsupportedDraftCandidatesIdentity: String?
     private var savedTemplatesIdentity: String?
     /// Per-executable memory that some decoded capture JSON carried
     /// `inbox_route.supported == true`. Once remembered for the current
@@ -440,6 +441,28 @@ public final class BobProcessClient: @unchecked Sendable {
             }
             return true
         }
+    }
+
+    /// Whether this executable rejected `capture-complete --draft-candidates`.
+    /// Remembered per Bob file identity. Grammar 53 can predate the flag, so
+    /// the grammar gate alone does not prove support.
+    public var draftCandidatesKnownUnsupported: Bool {
+        stateQueue.sync {
+            guard let unsupportedDraftCandidatesIdentity else { return false }
+            let identity = identityToken
+            if unsupportedDraftCandidatesIdentity != identity {
+                self.unsupportedDraftCandidatesIdentity = nil
+                return false
+            }
+            return true
+        }
+    }
+
+    /// Whether `text` reaches a child process byte for byte. On macOS
+    /// Foundation's `Process` decomposes its arguments (`é` becomes `e` and
+    /// U+0301), so Bob's byte offsets for such a draft are not this draft's.
+    static func argumentKeepsItsBytes(_ text: String) -> Bool {
+        text.utf8.elementsEqual(text.decomposedStringWithCanonicalMapping.utf8)
     }
 
     public func captureParse(
@@ -1648,11 +1671,18 @@ public final class BobProcessClient: @unchecked Sendable {
     /// leave unsupported controls unavailable while ordinary draft editing
     /// keeps working. An older Bob rejects unknown flags; that maps to
     /// `unsupportedOption` and never to an unrelated task request.
+    ///
+    /// `draftCandidates` adds the draft's own tasks to an open relationship
+    /// pool. Like `openFirst`, it is an enhancement: a Bob that rejects it is
+    /// asked once more without it, then never again. A draft that cannot reach
+    /// Bob byte for byte is never asked for them, because their edits would
+    /// land at the wrong offsets.
     public func captureComplete(
         _ draft: String,
         cursor: Int,
         includeClosedTasks: Bool = false,
         openFirst: Bool = false,
+        draftCandidates: Bool = false,
         includeArchivedNotes: Bool = false,
         nextMissingField: Bool = false,
         recordField: String? = nil,
@@ -1670,6 +1700,9 @@ public final class BobProcessClient: @unchecked Sendable {
             throw BobClientError.unsupportedOption("--task-links")
         }
         let requestOpenFirst = openFirst && !includeClosedTasks && !openFirstKnownUnsupported
+        let requestDraftCandidates =
+            draftCandidates && !includeClosedTasks && !linksOnly
+            && !draftCandidatesKnownUnsupported && Self.argumentKeepsItsBytes(draft)
         var arguments = ["capture-complete", "--all-tasks"]
         if linksOnly {
             arguments.append("--links-only")
@@ -1688,6 +1721,9 @@ public final class BobProcessClient: @unchecked Sendable {
         }
         if requestOpenFirst {
             arguments.append("--open-first")
+        }
+        if requestDraftCandidates {
+            arguments.append("--draft-candidates")
         }
         if let recordField, !recordField.isEmpty {
             arguments += ["--record-field", recordField]
@@ -1750,13 +1786,40 @@ public final class BobProcessClient: @unchecked Sendable {
                     stateQueue.sync {
                         unsupportedOpenFirstIdentity = identityToken
                     }
-                    var fallbackArguments = arguments
-                    if let flagIndex = fallbackArguments.firstIndex(of: "--open-first") {
-                        fallbackArguments.remove(at: flagIndex)
+                    // Each retry drops the rejected flag, so a Bob that knows
+                    // neither enhancement is asked at most three times.
+                    return try await captureComplete(
+                        draft,
+                        cursor: cursor,
+                        draftCandidates: draftCandidates,
+                        includeArchivedNotes: includeArchivedNotes,
+                        nextMissingField: nextMissingField,
+                        recordField: recordField,
+                        linksOnly: linksOnly,
+                        taskLinks: taskLinks,
+                        sourceNote: sourceNote,
+                        lane: lane
+                    )
+                }
+                if requestDraftCandidates,
+                    Self.isUnsupportedOptionFailure(
+                        stderr: stderr,
+                        option: "--draft-candidates"
+                    )
+                {
+                    stateQueue.sync {
+                        unsupportedDraftCandidatesIdentity = identityToken
                     }
-                    return try await decode(
-                        arguments: fallbackArguments,
-                        expectedSchema: 1,
+                    return try await captureComplete(
+                        draft,
+                        cursor: cursor,
+                        openFirst: openFirst,
+                        includeArchivedNotes: includeArchivedNotes,
+                        nextMissingField: nextMissingField,
+                        recordField: recordField,
+                        linksOnly: linksOnly,
+                        taskLinks: taskLinks,
+                        sourceNote: sourceNote,
                         lane: lane
                     )
                 }

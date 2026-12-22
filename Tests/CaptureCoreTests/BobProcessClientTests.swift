@@ -707,6 +707,95 @@ final class BobProcessClientTests: XCTestCase {
         XCTAssertEqual(record.components(separatedBy: "--open-first").count - 1, 1)
     }
 
+    func testDraftCandidatesFallBackBesideOpenFirstAndAreRemembered() async throws {
+        let recordURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let client = BobProcessClient(
+            executablePath: try fakeBobPath(),
+            environment: [
+                "HOME": "/tmp",
+                "PATH": "/usr/bin:/bin",
+                "FAKE_BOB_RECORD_PATH": recordURL.path,
+                "FAKE_BOB_OPEN_FIRST_UNSUPPORTED": "1",
+                "FAKE_BOB_DRAFT_CANDIDATES_UNSUPPORTED": "1",
+                "FAKE_BOB_DRAFT_DEPENDENCY": "1",
+            ]
+        )
+        let draft = "@bob\n- Design the parser ^design\n- Write docs\n- Implement &"
+
+        let fallback = try await client.captureComplete(
+            draft, cursor: 59, openFirst: true, draftCandidates: true)
+        let remembered = try await client.captureComplete(
+            draft, cursor: 59, openFirst: true, draftCandidates: true)
+
+        XCTAssertEqual(fallback, remembered)
+        XCTAssertEqual(fallback.candidates.map(\.inDraft), [nil, nil])
+        XCTAssertTrue(client.openFirstKnownUnsupported)
+        XCTAssertTrue(client.draftCandidatesKnownUnsupported)
+        // Both flags, then one, then neither; the second call asks once.
+        let record = try String(contentsOf: recordURL)
+        XCTAssertEqual(record.components(separatedBy: "argv=capture-complete").count - 1, 4)
+        XCTAssertEqual(record.components(separatedBy: "--open-first").count - 1, 1)
+        XCTAssertEqual(record.components(separatedBy: "--draft-candidates").count - 1, 2)
+    }
+
+    func testDraftCandidatesReachBobOnlyWhereTheyApply() async throws {
+        let recordURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let client = BobProcessClient(
+            executablePath: try fakeBobPath(),
+            environment: [
+                "HOME": "/tmp",
+                "PATH": "/usr/bin:/bin",
+                "FAKE_BOB_RECORD_PATH": recordURL.path,
+                "FAKE_BOB_DRAFT_DEPENDENCY": "1",
+            ]
+        )
+        let draft = "@bob\n- Design the parser ^design\n- Write docs\n- Implement &"
+
+        let rows = try await client.captureComplete(draft, cursor: 59, draftCandidates: true)
+        XCTAssertEqual(rows.candidates.compactMap(\.inDraft?.item), [2, 1])
+        XCTAssertEqual(rows.candidates.compactMap(\.draftTaskRef), ["draft:2", "draft:1"])
+        XCTAssertFalse(client.draftCandidatesKnownUnsupported)
+
+        // The closed-task pool is vault history.
+        _ = try await client.captureComplete(
+            draft, cursor: 59, includeClosedTasks: true, draftCandidates: true)
+        let record = try String(contentsOf: recordURL)
+        XCTAssertEqual(record.components(separatedBy: "--draft-candidates").count - 1, 1)
+        XCTAssertTrue(
+            record.contains(
+                "argv=capture-complete --all-tasks --draft-candidates --cursor 59 --format json"))
+    }
+
+    /// macOS `Process` decomposes `é`, so Bob's draft edits would miss this
+    /// draft. Such a draft keeps the vault rows.
+    func testDraftThatCannotReachBobByteForByteKeepsVaultRows() async throws {
+        XCTAssertFalse(BobProcessClient.argumentKeepsItsBytes("Design the pars\u{E9}r"))
+        XCTAssertTrue(BobProcessClient.argumentKeepsItsBytes("Design the parse\u{301}r"))
+        XCTAssertTrue(BobProcessClient.argumentKeepsItsBytes("Design the parsør 🧪 — ok"))
+
+        let recordURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let client = BobProcessClient(
+            executablePath: try fakeBobPath(),
+            environment: [
+                "HOME": "/tmp",
+                "PATH": "/usr/bin:/bin",
+                "FAKE_BOB_RECORD_PATH": recordURL.path,
+                "FAKE_BOB_DRAFT_DEPENDENCY": "1",
+            ]
+        )
+        for name in ["pars\u{E9}r", "parsør"] {
+            let draft = "@bob\n- Design the \(name)\n- Write docs\n- Implement &"
+            _ = try? await client.captureComplete(draft, cursor: 52, draftCandidates: true)
+        }
+        let record = try String(contentsOf: recordURL)
+        XCTAssertEqual(record.components(separatedBy: "argv=capture-complete").count - 1, 2)
+        XCTAssertEqual(record.components(separatedBy: "--draft-candidates").count - 1, 1)
+        XCTAssertFalse(client.draftCandidatesKnownUnsupported)
+    }
+
     func testCaptureCompleteClosedTasksUnsupportedOptionMapsOldBob() async throws {
         let client = BobProcessClient(
             executablePath: try fakeBobPath(),

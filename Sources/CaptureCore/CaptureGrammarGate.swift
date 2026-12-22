@@ -54,4 +54,18 @@ public enum CaptureGrammarGate: Sendable {
         }
         return grammar >= saseBlockRevision
     }
+
+    /// Grammar 53 adds draft-local references: `&-` / `&^id` with their
+    /// `*`, `~`, and `~~` forms, `draft_ref` spans, and the `In this capture`
+    /// rows behind `capture-complete --draft-candidates`.
+    public static let draftRefRevision = 53
+
+    /// True when Bob's reported revision carries draft-local references. The
+    /// app asks for draft rows only then.
+    public static func supportsDraftRefs(_ grammar: Int?) -> Bool {
+        guard let grammar else {
+            return false
+        }
+        return grammar >= draftRefRevision
+    }
 }

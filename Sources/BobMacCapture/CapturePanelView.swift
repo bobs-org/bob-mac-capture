@@ -5333,7 +5333,8 @@ struct PreviewPane: View {
                         pullIn: success.pullIn,
                         moveChoice: success.moveChoice,
                         noteFile: noteFilesByIndex[index],
-                        blockClipItems: blockClipItems
+                        blockClipItems: blockClipItems,
+                        batch: captures
                     )
                 }
             }
@@ -5477,7 +5478,8 @@ struct PreviewPane: View {
         pullIn: CapturePullIn? = nil,
         moveChoice: CaptureMoveChoice? = nil,
         noteFile: CaptureNoteFile? = nil,
-        blockClipItems: Set<Int> = []
+        blockClipItems: Set<Int> = [],
+        batch: [CaptureCommandSuccess] = []
     ) -> some View {
         let isLocalOverride =
             globalDestination.map {
@@ -5631,7 +5633,8 @@ struct PreviewPane: View {
                     total: total,
                     isLocalOverride: isLocalOverride,
                     blocks: blocks,
-                    taskBlocks: taskBlocks
+                    taskBlocks: taskBlocks,
+                    batch: batch
                 )
             }
 
@@ -7718,9 +7721,10 @@ struct PreviewPane: View {
         total: Int,
         isLocalOverride: Bool,
         blocks: [CapturePomodoroBlock],
-        taskBlocks: [CaptureTaskBlock] = []
+        taskBlocks: [CaptureTaskBlock] = [],
+        batch: [CaptureCommandSuccess] = []
     ) -> some View {
-        let relationship = CaptureRelationshipPresentation(capture: success)
+        let relationship = CaptureRelationshipPresentation(capture: success, batch: batch)
         let subBullet = CaptureSubBulletPresentation(capture: success)
         // When the batch blocks already show every verbatim preview line,
         // the item omits its `previewBlockLines` stack so the headline never
@@ -7904,23 +7908,36 @@ struct PreviewPane: View {
         if !relationship.rows.isEmpty {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(Array(relationship.rows.enumerated()), id: \.offset) { _, row in
-                    Text(row.text)
-                        .font(.system(.callout, design: .monospaced))
-                        .foregroundStyle(
-                            row.usesAmberTint
-                                ? Color.orange
-                                : row.usesMutedTint
-                                    ? Color.secondary
-                                    : row.usesCancelledTint
-                                        ? CaptureEditorPalette.color(for: .relationCancelLabel)
-                                        : row.usesCompletedTint
-                                            ? CaptureEditorPalette.color(
-                                                for: .relationCompleteLabel
-                                            )
-                                            : Color.primary
-                        )
-                        .textSelection(.enabled)
-                        .accessibilityLabel(row.accessibilityLabel)
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(row.text)
+                            .font(.system(.callout, design: .monospaced))
+                            .foregroundStyle(
+                                row.usesAmberTint
+                                    ? Color.orange
+                                    : row.usesMutedTint
+                                        ? Color.secondary
+                                        : row.usesCancelledTint
+                                            ? CaptureEditorPalette.color(for: .relationCancelLabel)
+                                            : row.usesCompletedTint
+                                                ? CaptureEditorPalette.color(
+                                                    for: .relationCompleteLabel
+                                                )
+                                                : Color.primary
+                            )
+                            .textSelection(.enabled)
+                            .accessibilityLabel(row.accessibilityLabel)
+                        if row.isInDraft {
+                            Text(CaptureRelationshipRow.draftPillText)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .fixedSize()
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(.secondary.opacity(0.12), in: Capsule())
+                                .accessibilityHidden(true)
+                        }
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -182,7 +182,8 @@ First-level `#` opens Bob's section menu (Return accepts replacement and continu
 
 Return accepts, Escape cancels, and Backspace in an empty filter removes the
 trigger. Command-X toggles Open/Closed in Go To Tasks, `((`, `~`, and `~~`.
-Selected text still cuts. See [Pickers](pickers.md),
+Selected text still cuts. In relationship pickers, `^` keeps only this
+capture's tasks. See [Pickers](pickers.md),
 [Relationship pickers](relationship-pickers.md), [Go To Notes](go-to-notes.md).
 
 ### Go To Notes Picker

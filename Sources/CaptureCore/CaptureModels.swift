@@ -910,6 +910,15 @@ public struct CaptureParseRelationshipMarker: Codable, Equatable, Sendable {
     /// True when the draft spells this relation `||` (one-off). Bob omits
     /// the key otherwise, so missing decodes as false.
     public let hidden: Bool
+    /// Additive draft-local reference (`&-` / `&^id`, grammar 53). Bob omits
+    /// `note` / `block_id` on these markers; older Bob omits the reference.
+    public let draftRef: CaptureDraftRef?
+    /// Zero-based draft item the reference resolves to. Omitted while it
+    /// names no draft task.
+    public let resolvedItem: Int?
+    public let resolvedText: String?
+    /// The target's `^id` / `:id` token, or its title for an unnamed `&-`.
+    public let resolvedSpan: CaptureRange?
 
     public init(
         raw: String,
@@ -920,7 +929,11 @@ public struct CaptureParseRelationshipMarker: Codable, Equatable, Sendable {
         direction: String? = nil,
         label: String? = nil,
         labelRange: CaptureRange? = nil,
-        hidden: Bool = false
+        hidden: Bool = false,
+        draftRef: CaptureDraftRef? = nil,
+        resolvedItem: Int? = nil,
+        resolvedText: String? = nil,
+        resolvedSpan: CaptureRange? = nil
     ) {
         self.raw = raw
         self.note = note
@@ -931,6 +944,10 @@ public struct CaptureParseRelationshipMarker: Codable, Equatable, Sendable {
         self.label = label
         self.labelRange = labelRange
         self.hidden = hidden
+        self.draftRef = draftRef
+        self.resolvedItem = resolvedItem
+        self.resolvedText = resolvedText
+        self.resolvedSpan = resolvedSpan
     }
 
     public init(from decoder: Decoder) throws {
@@ -944,6 +961,11 @@ public struct CaptureParseRelationshipMarker: Codable, Equatable, Sendable {
         label = (try? container.decodeIfPresent(String.self, forKey: .label)) ?? nil
         labelRange = (try? container.decodeIfPresent(CaptureRange.self, forKey: .labelRange)) ?? nil
         hidden = (try? container.decodeIfPresent(Bool.self, forKey: .hidden)) ?? false
+        draftRef = (try? container.decodeIfPresent(CaptureDraftRef.self, forKey: .draftRef)) ?? nil
+        resolvedItem = (try? container.decodeIfPresent(Int.self, forKey: .resolvedItem)) ?? nil
+        resolvedText = (try? container.decodeIfPresent(String.self, forKey: .resolvedText)) ?? nil
+        resolvedSpan =
+            (try? container.decodeIfPresent(CaptureRange.self, forKey: .resolvedSpan)) ?? nil
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -956,6 +978,10 @@ public struct CaptureParseRelationshipMarker: Codable, Equatable, Sendable {
         case label
         case labelRange = "label_range"
         case hidden
+        case draftRef = "draft_ref"
+        case resolvedItem = "resolved_item"
+        case resolvedText = "resolved_text"
+        case resolvedSpan = "resolved_span"
     }
 }
 
@@ -6826,6 +6852,10 @@ public struct DependencyPrerequisite: Codable, Equatable, Sendable {
     /// Present only when this write changed the prerequisite's status.
     public let previousStatus: String?
     public let previousStatusName: String?
+    /// True when this capture creates the prerequisite. Older Bob omits it.
+    public let inDraft: Bool
+    /// Zero-based draft item of an `inDraft` prerequisite.
+    public let draftItem: Int?
 
     public init(
         note: String,
@@ -6837,7 +6867,9 @@ public struct DependencyPrerequisite: Codable, Equatable, Sendable {
         isOpen: Bool,
         alreadyPresent: Bool? = nil,
         previousStatus: String? = nil,
-        previousStatusName: String? = nil
+        previousStatusName: String? = nil,
+        inDraft: Bool = false,
+        draftItem: Int? = nil
     ) {
         self.note = note
         self.blockID = blockID
@@ -6849,6 +6881,8 @@ public struct DependencyPrerequisite: Codable, Equatable, Sendable {
         self.alreadyPresent = alreadyPresent
         self.previousStatus = previousStatus
         self.previousStatusName = previousStatusName
+        self.inDraft = inDraft
+        self.draftItem = draftItem
     }
 
     public init(from decoder: Decoder) throws {
@@ -6863,6 +6897,8 @@ public struct DependencyPrerequisite: Codable, Equatable, Sendable {
         alreadyPresent = try container.decodeIfPresent(Bool.self, forKey: .alreadyPresent)
         previousStatus = try container.decodeIfPresent(String.self, forKey: .previousStatus)
         previousStatusName = try container.decodeIfPresent(String.self, forKey: .previousStatusName)
+        inDraft = try container.decodeIfPresent(Bool.self, forKey: .inDraft) ?? false
+        draftItem = try container.decodeIfPresent(Int.self, forKey: .draftItem)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -6876,6 +6912,8 @@ public struct DependencyPrerequisite: Codable, Equatable, Sendable {
         case alreadyPresent = "already_present"
         case previousStatus = "previous_status"
         case previousStatusName = "previous_status_name"
+        case inDraft = "in_draft"
+        case draftItem = "draft_item"
     }
 }
 
@@ -7223,6 +7261,10 @@ public struct CaptureRelationUpdate: Codable, Equatable, Sendable {
     /// added nothing because a dependency already ties the pair. Older
     /// Bob omits it; missing decodes as nil.
     public let subsumedBy: String?
+    /// True when this capture creates the related task. Older Bob omits it.
+    public let inDraft: Bool
+    /// Zero-based draft item of an `inDraft` related task.
+    public let draftItem: Int?
 
     public init(
         direction: String = "to",
@@ -7233,7 +7275,9 @@ public struct CaptureRelationUpdate: Codable, Equatable, Sendable {
         action: String = "added",
         cancelEffect: String? = nil,
         completeEffect: String? = nil,
-        subsumedBy: String? = nil
+        subsumedBy: String? = nil,
+        inDraft: Bool = false,
+        draftItem: Int? = nil
     ) {
         self.direction = direction
         self.source = source
@@ -7244,6 +7288,8 @@ public struct CaptureRelationUpdate: Codable, Equatable, Sendable {
         self.cancelEffect = cancelEffect
         self.completeEffect = completeEffect
         self.subsumedBy = subsumedBy
+        self.inDraft = inDraft
+        self.draftItem = draftItem
     }
 
     public init(from decoder: Decoder) throws {
@@ -7261,6 +7307,8 @@ public struct CaptureRelationUpdate: Codable, Equatable, Sendable {
         cancelEffect = (try? container.decodeIfPresent(String.self, forKey: .cancelEffect)) ?? nil
         completeEffect = (try? container.decodeIfPresent(String.self, forKey: .completeEffect)) ?? nil
         subsumedBy = (try? container.decodeIfPresent(String.self, forKey: .subsumedBy)) ?? nil
+        inDraft = (try? container.decodeIfPresent(Bool.self, forKey: .inDraft)) ?? false
+        draftItem = (try? container.decodeIfPresent(Int.self, forKey: .draftItem)) ?? nil
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -7273,6 +7321,8 @@ public struct CaptureRelationUpdate: Codable, Equatable, Sendable {
         case cancelEffect = "cancel_effect"
         case completeEffect = "complete_effect"
         case subsumedBy = "subsumed_by"
+        case inDraft = "in_draft"
+        case draftItem = "draft_item"
     }
 }
 
@@ -12407,6 +12457,19 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
     /// conditionally required. Older Bob omits it; malformed rows decode
     /// as empty so the candidate still renders.
     public let ruleEffects: [CaptureRecordRuleEffect]
+    /// Additive `draft:<item>` key of an `in_draft` row (grammar 53). Vault
+    /// rows carry `ref` instead.
+    public let draftTaskRef: String?
+    /// Additive draft position of an `in_draft` row.
+    public let inDraft: CaptureDraftTaskPosition?
+    /// Additive edits that name an unnamed draft task and reference it. Any
+    /// row that carries them must apply all of them, never `replacement`
+    /// alone, or the reference would dangle.
+    public let draftEdits: [CaptureDraftEdit]
+    /// Caret after `draftEdits`, in UTF-8 bytes of the edited draft.
+    public let finalCursor: Int?
+    /// Bob's summary of `draftEdits`, shown before Return.
+    public let actionSummary: String?
 
     public var id: String {
         [
@@ -12419,6 +12482,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
             locator,
             title,
             taskRef,
+            draftTaskRef,
             blockID,
             text,
             path,
@@ -12551,7 +12615,12 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         recordDefaulted: Bool = false,
         recordFields: [CaptureRecordTargetField] = [],
         recordContinuation: CaptureRecordContinuation? = nil,
-        ruleEffects: [CaptureRecordRuleEffect] = []
+        ruleEffects: [CaptureRecordRuleEffect] = [],
+        draftTaskRef: String? = nil,
+        inDraft: CaptureDraftTaskPosition? = nil,
+        draftEdits: [CaptureDraftEdit] = [],
+        finalCursor: Int? = nil,
+        actionSummary: String? = nil
     ) {
         self.replacement = replacement
         self.token = token
@@ -12670,6 +12739,11 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         self.recordFields = recordFields
         self.recordContinuation = recordContinuation
         self.ruleEffects = ruleEffects
+        self.draftTaskRef = draftTaskRef
+        self.inDraft = inDraft
+        self.draftEdits = draftEdits
+        self.finalCursor = finalCursor
+        self.actionSummary = actionSummary
     }
 
     public init(from decoder: Decoder) throws {
@@ -12825,6 +12899,13 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
                 CaptureLossyArray<CaptureRecordRuleEffect>.self,
                 forKey: .ruleEffects
             ))?.values ?? []
+        draftTaskRef = try container.decodeIfPresent(String.self, forKey: .draftTaskRef)
+        inDraft = try container.decodeIfPresent(CaptureDraftTaskPosition.self, forKey: .inDraft)
+        // Strict: dropping malformed edits would leave a dangling reference.
+        draftEdits =
+            try container.decodeIfPresent([CaptureDraftEdit].self, forKey: .draftEdits) ?? []
+        finalCursor = try container.decodeIfPresent(Int.self, forKey: .finalCursor)
+        actionSummary = try container.decodeIfPresent(String.self, forKey: .actionSummary)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -12944,6 +13025,11 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         case recordFields = "fields"
         case recordContinuation = "continuation"
         case ruleEffects = "rule_effects"
+        case draftTaskRef = "task_ref"
+        case inDraft = "in_draft"
+        case draftEdits = "draft_edits"
+        case finalCursor = "final_cursor"
+        case actionSummary = "action_summary"
     }
 }
 

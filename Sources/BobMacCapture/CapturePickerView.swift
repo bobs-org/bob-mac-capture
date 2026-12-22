@@ -742,7 +742,7 @@ private struct CapturePickerSectionHeader: View {
             return AnyView(suggestionHeader)
         case .usedIDs:
             return AnyView(usedIDsHeader)
-        case .taskCompleteFiltered, .thisNote:
+        case .taskCompleteFiltered, .thisNote, .inDraft:
             return AnyView(taskCompleteFilteredHeader)
         case .pomodoro, .unqueuedInProgress, .unqueuedNext, .other, .matches, .note,
             .noteGotoGroup:
@@ -1000,6 +1000,17 @@ private struct CapturePickerRowView: View {
                             in: Capsule()
                         )
                 }
+                if let position = row.positionText {
+                    // Where the task sits in the draft, not a state.
+                    Text(position)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(.secondary.opacity(0.12), in: Capsule())
+                }
                 if let badge = row.badgeText {
                     Text(badge)
                         .font(.caption2)
@@ -1186,7 +1197,11 @@ private struct CapturePickerRowView: View {
     /// reads `route^id`, a parent-task session reads `route+id`, and a
     /// project-task session reads the bare `:id` / `^id`.
     private var locatorMarker: String {
-        completion.picker?.source.locatorMarker ?? ":"
+        if row.positionText != nil {
+            // `2 · bob ^design`: a draft row inserts `&^design`, not a route.
+            return " ^"
+        }
+        return completion.picker?.source.locatorMarker ?? ":"
     }
 
     private var locatorText: some View {

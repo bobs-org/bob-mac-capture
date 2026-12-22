@@ -83,6 +83,16 @@ task_tag_fixture_stem() {
   esac
 }
 
+# Same-capture dependency (`&-`, `&^id`, grammar 53) drafts recorded from a real
+# Bob by Scripts/generate-draft-dependency-fixtures.sh, keyed by parse stem.
+draft_dependency_stem() {
+  case "$1" in
+    $'@bob\n- Design the parser ^design\n- Write docs\n- Implement &') printf 'sigil' ;;
+    $'@bob\n- Design the parsør\n- Write docs\n- Implement &') printf 'unnamed' ;;
+    $'@bob\n- Design the parser ^design\n- Write docs\n- Implement ~') printf 'relation' ;;
+  esac
+}
+
 release_record_lock() {
   if [[ -n "${FAKE_BOB_RECORD_PATH:-}" ]]; then
     local record_lock_path="${FAKE_BOB_RECORD_PATH}.lock"
@@ -606,6 +616,13 @@ PY
       if [[ -n "${task_tag_stem}" \
         && -f "${fixtures_dir}/task-tag-parse-${task_tag_stem}.json" ]]; then
         cat "${fixtures_dir}/task-tag-parse-${task_tag_stem}.json"
+        exit 0
+      fi
+    fi
+    if [[ -n "${FAKE_BOB_DRAFT_DEPENDENCY:-}" ]]; then
+      draft_dependency="$(draft_dependency_stem "${draft}")"
+      if [[ -n "${draft_dependency}" ]]; then
+        cat "${fixtures_dir}/draft-dependency-parse-${draft_dependency}.json"
         exit 0
       fi
     fi
@@ -3218,6 +3235,7 @@ JSON
     all_tasks="false"
     closed_tasks="false"
     open_first="false"
+    draft_candidates="false"
     archived_notes="false"
     next_missing="false"
     record_field=""
@@ -3240,6 +3258,9 @@ JSON
       fi
       if [[ "${args[$i]}" == "--open-first" ]]; then
         open_first="true"
+      fi
+      if [[ "${args[$i]}" == "--draft-candidates" || "${args[$i]}" == "-D" ]]; then
+        draft_candidates="true"
       fi
       if [[ "${args[$i]}" == "--next-missing-field" || "${args[$i]}" == "-n" ]]; then
         next_missing="true"
@@ -3266,6 +3287,22 @@ JSON
     if [[ "${open_first}" == "true" && "${FAKE_BOB_OPEN_FIRST_UNSUPPORTED:-}" == "1" ]]; then
       printf "error: unexpected argument '--open-first' found\\n\\nUsage: bob capture-complete [OPTIONS] -- <TEXT>\\n" >&2
       exit 2
+    fi
+    if [[ "${draft_candidates}" == "true" && "${FAKE_BOB_DRAFT_CANDIDATES_UNSUPPORTED:-}" == "1" ]]; then
+      printf "error: unexpected argument '--draft-candidates' found\\n\\nUsage: bob capture-complete [OPTIONS] -- <TEXT>\\n" >&2
+      exit 2
+    fi
+    if [[ -n "${FAKE_BOB_DRAFT_DEPENDENCY:-}" ]]; then
+      draft_dependency="$(draft_dependency_stem "${draft}")"
+      if [[ -n "${draft_dependency}" ]]; then
+        if [[ "${draft_candidates}" != "true" ]]; then
+          draft_dependency="older-bob"
+        elif [[ "${draft_dependency}" == "sigil" ]]; then
+          draft_dependency="named"
+        fi
+        cat "${fixtures_dir}/draft-dependency-complete-${draft_dependency}.json"
+        exit 0
+      fi
     fi
     if [[ "${open_first}" == "true" && -n "${FAKE_BOB_OPEN_FIRST_FIXTURE:-}" ]]; then
       sed "s/\"cursor\":[0-9][0-9]*/\"cursor\":${cursor}/" "${fixtures_dir}/${FAKE_BOB_OPEN_FIRST_FIXTURE}"

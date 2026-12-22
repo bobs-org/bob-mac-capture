@@ -44,6 +44,26 @@ public enum CaptureRelationshipCopy: Sendable {
         return trimmed
     }
 
+    /// A draft-local reference takes its name from Bob's `resolved_text`:
+    /// the same `&-` names a different task on every line, so a name
+    /// remembered from an earlier pick would be wrong.
+    public static func displayName(
+        for marker: CaptureParseRelationshipMarker,
+        names: [String: String]
+    ) -> String {
+        if marker.draftRef != nil {
+            return displayName(
+                raw: marker.resolvedText.flatMap { $0.isEmpty ? nil : $0 } ?? marker.raw,
+                note: nil,
+                blockID: nil,
+                names: [:]
+            )
+        }
+        return displayName(
+            raw: marker.raw, note: marker.note, blockID: marker.blockID, names: names
+        )
+    }
+
     public static func parseHasRelationshipModifiers(_ parse: CaptureParseResponse) -> Bool {
         if !parse.dependencies.isEmpty || !parse.blockedTasks.isEmpty || !parse.relations.isEmpty {
             return true
@@ -75,12 +95,8 @@ public enum CaptureRelationshipCopy: Sendable {
         names: [String: String]
     ) -> String {
         let markers = relationshipMarkers(in: parse)
-        let dependencyNames = markers.dependencies.map {
-            displayName(raw: $0.raw, note: $0.note, blockID: $0.blockID, names: names)
-        }
-        let blockedNames = markers.blocked.map {
-            displayName(raw: $0.raw, note: $0.note, blockID: $0.blockID, names: names)
-        }
+        let dependencyNames = markers.dependencies.map { displayName(for: $0, names: names) }
+        let blockedNames = markers.blocked.map { displayName(for: $0, names: names) }
         return dependencyTargetHint(
             dependencyNames: dependencyNames,
             blockedNames: blockedNames

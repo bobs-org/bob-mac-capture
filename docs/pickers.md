@@ -7,7 +7,7 @@ Pickers browse what `bob` returns and insert exactly its replacement range. One 
 
 - [Task pickers](task-pickers.md): Task Link (`:`), Go To Tasks (`/`), Parent Task (`@file+` and vault `+`), Active Task (`^`), Move (`- ^` / `- :` in a project-note item), and Block ID (`@route:` / `@route^`), plus Name Pomodoro and named-start lists.
 - [Go To Notes](go-to-notes.md): browse and open Bob's read-only note catalog with `//`.
-- [Relationship pickers](relationship-pickers.md): Dependency (`&`), Blocks (`*`), Complete (`!`), and Relations (`~` / `~~`).
+- [Relationship pickers](relationship-pickers.md): Dependency (`&`), Blocks (`*`), Complete (`!`), and Relations (`~` / `~~`), with the draft's own tasks first under **In this capture**.
 - [Wikilink completion](wikilink-completion.md): Obsidian note, heading, block, and alias completion, plus the Task Wikilink picker (`((`) that links any task in the vault and names a block ID when the task has none.
 - File under: a Return-opened card for a queued reference that still needs a named parent. It lists area and project rows (never inboxes), filters locally without editing the draft, splices ` @<route>` at Bob's `insert_at`, and then captures. Escape dismisses; the next Return reopens it. Keys are in [Keyboard](keyboard.md#file-under).
 

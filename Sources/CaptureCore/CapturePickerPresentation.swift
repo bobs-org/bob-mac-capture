@@ -1266,6 +1266,8 @@ public enum CapturePickerSectionKind: Equatable, Sendable {
     case usedIDs
     case note
     case thisNote
+    /// The draft's own tasks, above every vault section.
+    case inDraft
     case noteGotoGroup
     case noteGotoHint
 }
@@ -1457,6 +1459,9 @@ public struct CapturePickerRow: Equatable, Sendable {
     /// Trailing badge capsule: Bob's `disabled_reason`, already-added, or
     /// already-blocked copy. Nil when the row inserts or opens Add block ID.
     public let badgeText: String?
+    /// `↑ above` / `↓ below` for a task in this capture; nil on every vault
+    /// row. It sits beside `badgeText`, never instead of it.
+    public let positionText: String?
     /// Nesting depth; the row indents 14pt per depth (max 2). Always 0 for
     /// `^`, and nonzero only in grouped `:` note sections.
     public let depth: Int
@@ -1467,6 +1472,10 @@ public struct CapturePickerRow: Equatable, Sendable {
     /// for ID-less `:` rows (the Add block ID prompt names them first) and
     /// when not selectable.
     public let insertion: String?
+    /// Bob's edits for an unnamed draft task. When set, every accept applies
+    /// this splice; writing `insertion` alone would leave the reference
+    /// pointing at an ID no line carries.
+    public let draftSplice: CaptureDraftSplice?
     /// Pending block-ID assignment for ID-less `:` rows. Nil everywhere
     /// else, so other sources behave byte-identically.
     public let pendingBlockID: CapturePickerPendingBlockID?
@@ -1501,9 +1510,11 @@ public struct CapturePickerRow: Equatable, Sendable {
         chipText: String? = nil,
         isHidden: Bool = false,
         badgeText: String? = nil,
+        positionText: String? = nil,
         depth: Int = 0,
         isSelectable: Bool = true,
         insertion: String?,
+        draftSplice: CaptureDraftSplice? = nil,
         pendingBlockID: CapturePickerPendingBlockID? = nil,
         scheduledText: String? = nil,
         pullsForward: Bool = false,
@@ -1527,9 +1538,11 @@ public struct CapturePickerRow: Equatable, Sendable {
         self.chipText = chipText
         self.isHidden = isHidden
         self.badgeText = badgeText
+        self.positionText = positionText
         self.depth = depth
         self.isSelectable = isSelectable
         self.insertion = insertion
+        self.draftSplice = draftSplice
         self.pendingBlockID = pendingBlockID
         self.scheduledText = scheduledText
         self.pullsForward = pullsForward

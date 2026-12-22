@@ -14710,7 +14710,8 @@ final class CapturePanelModel: ObservableObject {
                 tokenStart: r.start,
                 processClient: processClient,
                 draft: draft,
-                openFirst: true
+                openFirst: true,
+                draftCandidates: requestsDraftCandidates
             ),
                isCurrentAnalysis(generation),
                plainDraft == draft,
@@ -14879,7 +14880,8 @@ final class CapturePanelModel: ObservableObject {
                 tokenStart: r.start,
                 processClient: processClient,
                 draft: draft,
-                openFirst: true
+                openFirst: true,
+                draftCandidates: requestsDraftCandidates
             ),
                isCurrentAnalysis(generation),
                plainDraft == draft,
@@ -15721,6 +15723,8 @@ final class CapturePanelModel: ObservableObject {
         announceStatus(
             request.includesClosedTasks ? "Loading closed tasks…" : "Loading open tasks…"
         )
+        let draftCandidates =
+            source.isRelation && !request.includesClosedTasks && requestsDraftCandidates
         Task { [weak self, processClient] in
             do {
                 let snapshot = try await processClient.captureComplete(
@@ -15728,7 +15732,8 @@ final class CapturePanelModel: ObservableObject {
                     cursor: Self.closedTaskPoolCursor(for: source, range: range),
                     includeClosedTasks: request.includesClosedTasks,
                     openFirst: (source.isWikilinkTask || source.isRelation)
-                        && !request.includesClosedTasks
+                        && !request.includesClosedTasks,
+                    draftCandidates: draftCandidates
                 )
                 await MainActor.run {
                     guard let self,
@@ -16365,6 +16370,60 @@ final class CapturePanelModel: ObservableObject {
         return true
     }
 
+    /// Applies Bob's edits for an unnamed draft task and closes the picker.
+    /// Both lines land in one covering replacement through the focused text
+    /// view, so one Undo reverts them together; without a wired text view the
+    /// draft is replaced wholesale. The caller has already checked that the
+    /// draft is the one Bob answered for. Returns nil, leaving the draft as it
+    /// was, when the edits do not fit it.
+    private func applyDraftSplice(
+        _ splice: CaptureDraftSplice,
+        trailing: String,
+        picker: CapturePickerState
+    ) -> CaptureDraftSplice.Applied? {
+        let draft = plainDraft
+        guard
+            let applied = splice.applied(
+                to: draft,
+                token: picker.replacementRange,
+                trailing: trailing
+            ),
+            let replacementRange = utf16Range(in: draft, byteRange: applied.range),
+            let caretUTF16 = utf16Range(
+                in: applied.draft,
+                start: applied.caret,
+                end: applied.caret
+            )?.location
+        else {
+            closePickerAfterStaleDraft()
+            return nil
+        }
+        let edit = CaptureNativeRewriteEdit(
+            replacementRange: replacementRange,
+            replacementText: applied.written,
+            resultingSelection: NSRange(location: caretUTF16, length: 0),
+            expectedDraft: draft,
+            resultingDraft: applied.draft
+        )
+        if applyBlockIDSpliceNatively(edit: edit, caretUTF8: applied.caret) {
+            closePickerForAccept()
+        } else {
+            closePickerForAccept()
+            suppressedCompletionAcceptanceDraft = applied.draft
+            setPlainDraft(
+                applied.draft,
+                cursorUTF8Offset: applied.caret,
+                suppressSelectionCallbacks: true
+            )
+        }
+        scheduleAnalysis(
+            cursorUTF8Offset: applied.caret,
+            requestCompletion: false,
+            trigger: .edit
+        )
+        return applied
+    }
+
     /// One native undoable edit for an ordinary insertion (older Bob with no
     /// splice, or any non-splice picker accept): Bob's `replacement` range
     /// with `insertion` written over it.
@@ -16453,6 +16512,7 @@ final class CapturePanelModel: ObservableObject {
             text[lower..<upper].backgroundColor = nil
             if let chipRanges {
                 Self.paintProjectNoteWash(&text, ranges: chipRanges, within: stringRange)
+                Self.paintDraftRefWash(&text, ranges: chipRanges, within: stringRange)
                 Self.paintRequirementMarkerChips(
                     &text, draft: draftSnapshot, ranges: chipRanges, within: stringRange
                 )
@@ -16480,6 +16540,29 @@ final class CapturePanelModel: ObservableObject {
                 continue
             }
             text[lower..<upper].backgroundColor = wash
+        }
+    }
+
+    /// Restores the capsule wash of each `draft_ref` span that overlaps
+    /// `bounds`, parallel to `paintProjectNoteWash`.
+    static func paintDraftRefWash(
+        _ text: inout AttributedString,
+        ranges: [ValidatedCaptureSpan],
+        within bounds: Range<String.Index>
+    ) {
+        let categories = CaptureDraftRefPresentation.categories(in: ranges.map(\.span))
+        for item in ranges where item.span.kind == CaptureDraftRefPresentation.spanKind {
+            guard item.range.overlaps(bounds),
+                let category = categories[item.span.start],
+                let lower = AttributedString.Index(item.range.lowerBound, within: text),
+                let upper = AttributedString.Index(item.range.upperBound, within: text)
+            else {
+                continue
+            }
+            text[lower..<upper].backgroundColor = CaptureEditorPalette.draftRefWash(
+                category,
+                increaseContrast: NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+            )
         }
     }
 
@@ -17021,6 +17104,29 @@ final class CapturePanelModel: ObservableObject {
             insertionText = insertion.hasSuffix(" ") ? insertion : insertion + " "
         } else {
             insertionText = insertion
+        }
+        if let draftSplice = row.draftSplice {
+            guard
+                applyDraftSplice(
+                    draftSplice,
+                    trailing: String(insertionText.dropFirst(insertion.count)),
+                    picker: picker
+                ) != nil
+            else {
+                return
+            }
+            announceStatus("Inserted \(insertion) and named that task")
+            if followUp.submits {
+                if picker.dependencyOwner == nil {
+                    announceStatus("Add task text or @note+id, then capture")
+                    return
+                }
+                submitAfterCurrentAnalysis(
+                    openAfterCapture: followUp.opens,
+                    copyTaskText: followUp.copies
+                )
+            }
+            return
         }
         if let splice = Self.blockIDSplice(for: picker.source) {
             // A project-task prompt sends Bob's splice: the ID goes on the
@@ -18290,11 +18396,13 @@ final class CapturePanelModel: ObservableObject {
         if needsRefetch, let processClient {
             // The chip came from a caret snapshot; refetch the full list at
             // the token start. A keystroke in the meantime abandons the open.
+            let draftCandidates = chip.source.isRelationshipModifier && requestsDraftCandidates
             Task { [weak self, processClient] in
                 guard
                     let snapshot = try? await processClient.captureComplete(
                         draft,
-                        cursor: r.start
+                        cursor: r.start,
+                        draftCandidates: draftCandidates
                     )
                 else {
                     return
@@ -20537,6 +20645,30 @@ final class CapturePanelModel: ObservableObject {
             insertionText = insertion.hasSuffix(" ") ? insertion : insertion + " "
         } else {
             insertionText = insertion
+        }
+        if let draftSplice = row.draftSplice {
+            // Name the target first: the label card then edits the token in
+            // the draft that both edits produced.
+            guard
+                let applied = applyDraftSplice(
+                    draftSplice,
+                    trailing: String(insertionText.dropFirst(insertion.count)),
+                    picker: picker
+                )
+            else {
+                return
+            }
+            openRelationLabelPrompt(
+                draftSnapshot: applied.draft,
+                tokenRange: applied.tokenRange,
+                labelRange: CaptureRange(start: applied.tokenRange.end, end: applied.caret),
+                direction: direction,
+                ownerText: picker.dependencyOwner?.text ?? "",
+                targetText: row.displayText,
+                restoreCursor: applied.caret,
+                returnPicker: picker
+            )
+            return
         }
         text.replaceSubrange(range, with: insertionText)
         let tokenEnd = picker.replacementRange.start + insertionText.trimmingCharacters(in: .whitespaces).utf8.count
@@ -26420,6 +26552,11 @@ final class CapturePanelModel: ObservableObject {
                                             parse: parse,
                                             cursor: cursorUTF8Offset
                                         ),
+                                        draftCandidates:
+                                            CaptureDraftRefPresentation.wantsDraftCandidates(
+                                                in: parse,
+                                                cursorUTF8: cursorUTF8Offset
+                                            ),
                                         nextMissingField: nextMissingRecordField,
                                         recordField: recordField
                                     )
@@ -28352,6 +28489,12 @@ final class CapturePanelModel: ObservableObject {
         return span.start
     }
 
+    /// Whether a relationship fetch outside the analysis pass asks Bob for the
+    /// draft's own tasks. The analysis pass reads the caret's spans instead.
+    private var requestsDraftCandidates: Bool {
+        CaptureGrammarGate.supportsDraftRefs(lastAppliedParseGrammar)
+    }
+
     /// Reuses `existing` when this analysis already asked at `tokenStart`.
     /// Bob's response `cursor` is not the request cursor: token-start
     /// fixtures often echo the sigil caret (`1` for `:`) even when we
@@ -28361,7 +28504,8 @@ final class CapturePanelModel: ObservableObject {
         tokenStart: Int,
         processClient: BobProcessClient,
         draft: String,
-        openFirst: Bool = false
+        openFirst: Bool = false,
+        draftCandidates: Bool = false
     ) async -> CaptureCompletionResponse? {
         if analysisCompletionRequestCursor == tokenStart {
             return existing
@@ -28394,7 +28538,11 @@ final class CapturePanelModel: ObservableObject {
             return existing.replacingCandidatePool(with: snapshot.response)
         }
         return await captureTokenStartSnapshot(
-            processClient, draft: draft, cursor: tokenStart, openFirst: openFirst
+            processClient,
+            draft: draft,
+            cursor: tokenStart,
+            openFirst: openFirst,
+            draftCandidates: draftCandidates
         )
     }
 
@@ -28407,14 +28555,16 @@ final class CapturePanelModel: ObservableObject {
         _ processClient: BobProcessClient,
         draft: String,
         cursor: Int,
-        openFirst: Bool = false
+        openFirst: Bool = false,
+        draftCandidates: Bool = false
     ) async -> CaptureCompletionResponse? {
         let token = CaptureSignpost.begin(CaptureSignpost.completionRefetch)
         defer { CaptureSignpost.end(token) }
         guard let snapshot = try? await processClient.captureComplete(
             draft,
             cursor: cursor,
-            openFirst: openFirst
+            openFirst: openFirst,
+            draftCandidates: draftCandidates
         ) else {
             return nil
         }
@@ -29949,6 +30099,7 @@ final class CapturePanelModel: ObservableObject {
         concealRouteStartGlyphs: Bool = false
     ) -> Bool {
         clearEditorHighlightAttributes(&text)
+        let draftRefCategories = CaptureDraftRefPresentation.categories(in: ranges.map(\.span))
         let concealedRouteStarts: Set<Int> =
             concealRouteStartGlyphs
             ? Set(CaptureRecordRouteAdornment.all(in: parse).map(\.start))
@@ -29969,7 +30120,11 @@ final class CapturePanelModel: ObservableObject {
                 return true
             }
 
-            let category = captureSemanticCategory(forSpan: item.span, mode: parse.mode)
+            let draftRefCategory =
+                item.span.kind == CaptureDraftRefPresentation.spanKind
+                ? draftRefCategories[item.span.start] : nil
+            let category =
+                draftRefCategory ?? captureSemanticCategory(forSpan: item.span, mode: parse.mode)
             let increaseContrast =
                 NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
             var color = CaptureEditorPalette.color(for: category)
@@ -30031,6 +30186,12 @@ final class CapturePanelModel: ObservableObject {
                 // contiguous, so the per-span washes read as one chip; the
                 // `#name` pill after the seal is a separate span.
                 text[lower..<upper].backgroundColor = CaptureEditorPalette.projectNoteWash(
+                    increaseContrast: increaseContrast
+                )
+            }
+            if let draftRefCategory {
+                text[lower..<upper].backgroundColor = CaptureEditorPalette.draftRefWash(
+                    draftRefCategory,
                     increaseContrast: increaseContrast
                 )
             }
@@ -30115,6 +30276,22 @@ final class CapturePanelModel: ObservableObject {
         }
         paintRequirementMarkerChips(&text, draft: draft, ranges: ranges)
         paintRecordValueRanges(&text, parse: parse, draft: draft)
+        for endpoint in CaptureDraftRefPresentation.endpointRanges(
+            in: parse,
+            cursorUTF8: cursorUTF8
+        ) {
+            guard let typedRange = stringRange(in: draft, byteRange: endpoint),
+                let lower = AttributedString.Index(typedRange.lowerBound, within: text),
+                let upper = AttributedString.Index(typedRange.upperBound, within: text),
+                lower < upper
+            else {
+                continue
+            }
+            // Name the AppKit type: a bare `.single` lands in SwiftUI's own
+            // underline key, which `clearEditorHighlightAttributes` never
+            // clears, so the line would outlive the caret's visit.
+            text[lower..<upper].underlineStyle = NSUnderlineStyle.single
+        }
         if parse.template != nil {
             for diagnostic in parse.diagnostics where diagnostic.severity != "info" && diagnostic.code != "template_missing_rows" {
                 guard let range = diagnostic.range,
@@ -30350,9 +30527,17 @@ final class CapturePanelModel: ObservableObject {
             "record_section",
         ])
 
-        return parse.spans.contains { span in
+        if parse.spans.contains(where: { span in
             completionSpanKinds.contains(span.kind) && cursor >= span.start && cursor <= span.end
+        }) {
+            return true
         }
+        // `draft_ref` is not in the list above: `&-` and a resolved `&^id`
+        // are finished, and only an ID that names no draft task is a query.
+        return CaptureDraftRefPresentation.caretTouchesUnresolvedAnchor(
+            in: parse,
+            cursorUTF8: cursor
+        )
     }
 
     /// `--open-first` applies only when Bob's parse puts the caret in a
