@@ -1,0 +1,21 @@
+{
+  "workflows": [
+    {
+      "path": ".github/workflows/ci.yml",
+      "jobs": [
+        {
+          "name": "macOS 26 SwiftPM",
+          "steps": [
+            "Lint Swift formatting",
+            "Build",
+            "Test",
+            "Bundle",
+            "Verify plist and signature",
+            "Launch smoke test",
+            "Install and reinstall"
+          ]
+        }
+      ]
+    }
+  ]
+}
