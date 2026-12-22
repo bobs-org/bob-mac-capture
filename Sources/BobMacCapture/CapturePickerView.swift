@@ -293,9 +293,8 @@ struct CapturePickerCard: View {
         .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: source)
         .background(.regularMaterial)
         .clipShape(RoundedRectangle(cornerRadius: CapturePanelLayout.pickerCornerRadius))
-        .overlay(
-            RoundedRectangle(cornerRadius: CapturePanelLayout.pickerCornerRadius)
-                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
+        .capturePanelWellHairline(
+            cornerRadius: CapturePanelLayout.pickerCornerRadius, inset: true
         )
         .shadow(radius: 18, y: 8)
         .accessibilityElement(children: .contain)

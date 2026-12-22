@@ -34,9 +34,8 @@ struct CaptureMailCloseCard: View {
         }
         .background(.regularMaterial)
         .clipShape(RoundedRectangle(cornerRadius: CapturePanelLayout.pickerCornerRadius))
-        .overlay(
-            RoundedRectangle(cornerRadius: CapturePanelLayout.pickerCornerRadius)
-                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
+        .capturePanelWellHairline(
+            cornerRadius: CapturePanelLayout.pickerCornerRadius, inset: true
         )
         .shadow(radius: 18, y: 8)
         .accessibilityElement(children: .contain)

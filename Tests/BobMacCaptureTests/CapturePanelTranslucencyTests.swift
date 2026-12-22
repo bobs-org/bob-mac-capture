@@ -52,7 +52,7 @@ final class CapturePanelTranslucencyTests: XCTestCase {
         XCTAssertTrue(hostingView.layer?.isOpaque == false)
         await Task.yield()
         hostingView.layoutSubtreeIfNeeded()
-        XCTAssertTrue(containsVisualEffectView(in: hostingView))
+        assertPopoverBackdrop(in: hostingView)
         assertPanelInputBehavior(panel)
 
         reduceTransparency = true
@@ -67,7 +67,7 @@ final class CapturePanelTranslucencyTests: XCTestCase {
         )
         await Task.yield()
         hostingView.layoutSubtreeIfNeeded()
-        XCTAssertFalse(containsVisualEffectView(in: hostingView))
+        XCTAssertTrue(backdropHosts(in: hostingView).isEmpty)
         assertPanelInputBehavior(panel)
 
         reduceTransparency = false
@@ -76,7 +76,7 @@ final class CapturePanelTranslucencyTests: XCTestCase {
         XCTAssertTrue(model.capturePanelTranslucencyEffective)
         await Task.yield()
         hostingView.layoutSubtreeIfNeeded()
-        XCTAssertTrue(containsVisualEffectView(in: hostingView))
+        assertPopoverBackdrop(in: hostingView)
         assertPanelInputBehavior(panel)
 
         increaseContrast = true
@@ -106,7 +106,7 @@ final class CapturePanelTranslucencyTests: XCTestCase {
         host.frame = NSRect(x: 0, y: 0, width: 520, height: 180)
         host.layoutSubtreeIfNeeded()
         await Task.yield()
-        XCTAssertFalse(containsVisualEffectView(in: host))
+        XCTAssertTrue(backdropHosts(in: host).isEmpty)
     }
 
     func testTranslucencyDoesNotChangeCompactMetricsOrEyeLine() throws {
@@ -136,11 +136,24 @@ final class CapturePanelTranslucencyTests: XCTestCase {
         XCTAssertEqual(panel.frame.maxY, translucentTop, accuracy: 0.5)
     }
 
-    private func containsVisualEffectView(in view: NSView) -> Bool {
-        if view is NSVisualEffectView {
-            return true
+    private func backdropHosts(in view: NSView) -> [CapturePanelBackdropHostView] {
+        if let host = view as? CapturePanelBackdropHostView {
+            return [host]
         }
-        return view.subviews.contains { containsVisualEffectView(in: $0) }
+        return view.subviews.flatMap { backdropHosts(in: $0) }
+    }
+
+    private func assertPopoverBackdrop(
+        in view: NSView,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        let hosts = backdropHosts(in: view)
+        XCTAssertEqual(hosts.count, 1, file: file, line: line)
+        let effect = hosts.first?.subviews.first as? NSVisualEffectView
+        XCTAssertEqual(effect?.material, .popover, file: file, line: line)
+        XCTAssertEqual(effect?.blendingMode, .behindWindow, file: file, line: line)
+        XCTAssertEqual(effect?.state, .active, file: file, line: line)
     }
 
     private func assertPanelInputBehavior(_ panel: NSPanel) {

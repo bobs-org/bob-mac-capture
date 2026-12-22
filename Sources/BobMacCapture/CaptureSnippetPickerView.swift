@@ -224,6 +224,7 @@ struct CaptureSnippetPickerView: View {
         )
         .background(.regularMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 8))
+        .capturePanelWellHairline(cornerRadius: 8)
         .shadow(radius: 12, y: 6)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(listAccessibilityLabel)

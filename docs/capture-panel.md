@@ -20,9 +20,11 @@ The panel owns presentation, process orchestration, and hotkeys; `bob` owns gram
 - Production hotkey (the default): Control-Shift-Command-I.
 - Development/rollback hotkey: Control-Shift-Command-R, selectable in Settings.
 - **Appearance.** The panel uses a behind-window frost so the page's colors and shapes
-  remain visible while text stays on its existing material wells. Settings › Appearance
-  can turn the translucent background off; macOS Reduce Transparency also makes the
-  panel opaque, and Increase Contrast strengthens the 0.5 pt well outlines. The hidden
+  remain visible around its text wells. On the frost, the editor uses thick material and
+  the agenda and preview regular; on the opaque panel they use regular and thin. Settings
+  › Appearance can turn the translucent background off; macOS Reduce Transparency also
+  makes the panel opaque, and Increase Contrast strengthens the 0.5 pt outlines of wells
+  and cards in either mode. The hidden
   `capturePanelBackdrop` defaults key selects `popover`, `hudWindow`, or `glass` and
   takes effect after relaunch. Render fixtures stay opaque because CI cannot capture
   blur behind the panel. Hold Option to

@@ -740,11 +740,16 @@ struct CapturePanelView: View {
             && !model.placeMenuVisibleForShell
     }
 
+    private var showsFrostedBackdrop: Bool {
+        model.capturePanelTranslucencyEffective && !previewMode
+    }
+
     var body: some View {
         eventNoteObservedContent
             .environment(\.capturePanelIncreaseContrast, model.capturePanelIncreaseContrast)
+            .environment(\.capturePanelFrosted, showsFrostedBackdrop)
             .background {
-                if model.capturePanelTranslucencyEffective && !previewMode {
+                if showsFrostedBackdrop {
                     CapturePanelBackdrop(
                         style: CapturePanelBackdropStyle.resolve(backdropStyleRawValue),
                         previewMode: previewMode
@@ -2393,7 +2398,7 @@ private struct AutosizingCaptureEditor: View {
                     .frame(height: max(heightPolicy.lineHeight, editorHeight - textInset * 2))
                     .padding(textInset)
                     .frame(maxWidth: .infinity, alignment: .topLeading)
-                    .background(.regularMaterial)
+                    .capturePanelWellBackground(.editor)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                     .capturePanelWellHairline(cornerRadius: 8)
                     .disabled(model.isSubmitting || model.editorInputLocked)
@@ -5121,7 +5126,7 @@ struct PreviewPane: View {
             }
         }
         .padding(10)
-        .background(.thinMaterial)
+        .capturePanelWellBackground(.preview)
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .capturePanelWellHairline(cornerRadius: 8)
         .layoutPriority(1)
