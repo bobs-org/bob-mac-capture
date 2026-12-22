@@ -316,6 +316,48 @@ final class TodayWalkAttentionTests: XCTestCase {
         XCTAssertTrue(present(try agenda(unbudgeted)).walkMarks.isEmpty)
     }
 
+    /// A lit object whose meter matches the saved badge but is not over its
+    /// cap contradicts itself. The badge keeps its own tone and `t` is quiet.
+    func testContradictoryExcessStaysQuietUnlessTheBadgeIsRed() throws {
+        let report = try walks(object("walks-today-over.json"))
+        let cases: [(name: String, links: Int, cap: Int, tone: WorkBadgeTone?, text: String)] = [
+            ("at cap", 10, 10, .magenta, "TODAY 10/10"),
+            ("below cap", 9, 10, .orange, "TODAY 9/10"),
+            ("empty", 0, 10, .grey, "TODAY 0/10"),
+            ("negative count", -1, 10, nil, "TODAY –"),
+            ("zero cap", 0, 0, nil, "TODAY –"),
+            ("links over a zero cap", 12, 0, nil, "TODAY –"),
+            ("negative cap", 12, -1, nil, "TODAY –"),
+        ]
+        for (name, links, cap, tone, text) in cases {
+            var walk = todayWalk(links: links, cap: cap, excess: 2)
+            walk["label"] = "Today"
+            let snapshot = try agenda(agendaObject(links: links, cap: cap, todayWalk: walk))
+            XCTAssertEqual(
+                snapshot.todayWalk?.meter, WalkAttentionLinkMeter(links: links, cap: cap), name)
+            XCTAssertEqual(snapshot.todayWalk?.count, 2, name)
+
+            let alone = present(snapshot)
+            XCTAssertEqual(alone.state, .agenda, name)
+            XCTAssertEqual(alone.planBudgetRow?.planBudget?.today.tone, tone, name)
+            XCTAssertEqual(alone.planBudgetRow?.planBudget?.today.text, text, name)
+            XCTAssertTrue(alone.walkMarks.isEmpty, name)
+            XCTAssertFalse(
+                alone.titleRow.accessibilityLabel?.contains("Walks needing attention") ?? false,
+                name)
+            assertMarkMatchesBadge(alone, name)
+
+            let merged = present(snapshot, walks: report)
+            XCTAssertEqual(merged.walkMarks.map(\.family), ["s", "w", "b"], name)
+            XCTAssertTrue(
+                try XCTUnwrap(merged.titleRow.accessibilityLabel).hasSuffix(
+                    "Walks needing attention: Review: 2 due · 2 commitments — NEXT first; "
+                        + "Lanes over limit: NEXT 2/1; Bank: 1 waiting · oldest Fri Aug 28"
+                ),
+                name)
+        }
+    }
+
     func testExcessIsBobsNumberVerbatim() throws {
         // Swift never recomputes the count from the meter.
         let snapshot = try agenda(

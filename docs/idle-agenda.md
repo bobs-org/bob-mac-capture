@@ -63,10 +63,11 @@ for the shared rule.
 
 `t` arrives inside the agenda itself, as `today_walk` beside `plan_budget` in
 `bob capture-pomodoros --tasks`, so the mark and the badge always change together.
-The app shows it only when its links and cap equal the saved budget's. It needs no
-walks report: a loading, stale, or failed walks request leaves it alone, and a
-report that carries a `t` of its own is ignored. A stale same-day agenda keeps the
-mark and badge as a pair. Older Bob versions without `today_walk` show no `t`.
+The app shows it only when its links and cap equal the saved budget's and that
+badge is red. It needs no walks report: a loading, stale, or failed walks request
+leaves it alone, and a report that carries a `t` of its own is ignored. A stale
+same-day agenda keeps the mark and badge as a pair. Older Bob versions without
+`today_walk` show no `t`.
 
 The `a` mark counts the open tasks whose agent is waiting on you. The dot takes the
 most urgent group's hue: the system accent when an agent needs you, red when one

@@ -768,9 +768,10 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
     }
 
     /// The `t` mark from a same-day agenda's saved `today_walk`. The report
-    /// must be lit and complete, and its links and cap must equal the saved
-    /// `plan_budget` meter, so the mark and the TODAY badge can never
-    /// disagree. Bob supplies the excess; nothing is computed here.
+    /// must be lit and complete, its links and cap must equal the saved
+    /// `plan_budget` meter, and the TODAY badge drawn from that meter must be
+    /// red, so the mark and the badge can never disagree. Bob supplies the
+    /// excess; nothing is computed here.
     static func makeTodayWalkMark(
         agenda: CaptureAgendaSnapshot?,
         today: String
@@ -783,7 +784,8 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
             !label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
             let excess = walk.count, excess > 0,
             let links = agenda.planBudget?.links,
-            walk.meter == WalkAttentionLinkMeter(links: links.count, cap: links.cap)
+            walk.meter == WalkAttentionLinkMeter(links: links.count, cap: links.cap),
+            WorkBadgeTone(count: links.count, cap: links.cap) == .red
         else {
             return nil
         }
