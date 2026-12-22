@@ -113,21 +113,21 @@ wikilink spans, which the app uses to request completion.
 
 The card groups an empty filter in `bob`'s order — This note, In Progress,
 Next, then one section per note — and a non-empty filter becomes one ranked
-flat list. `bob` sends open tasks first. A zero-match miss never fetches
-closed history on its own: the empty row offers **⌘X Show Closed** when Bob
-omitted closed rows, and Command-X loads the closed list explicitly.
+flat list. The open list never holds closed tasks. A zero-match miss never
+fetches closed history on its own: the empty row offers **⌘X Show Closed** when
+Bob omitted closed rows, and Command-X loads the closed list explicitly.
 
 Rows show the status glyph, the task text (`` `code` `` on a faint fill,
 `[[links]]` and Markdown `[labels](url)` accent-tinted by their label), and a
 trailing locator drawn as the link it will insert (`note` in the wikilink
 target color, `#^` in the delimiter color, `id` in the block-ID color).
 ID-less rows show the note plus an Add ID badge; guarded rows are dimmed with
-`bob`'s reason; completed rows carry a quiet capsule with their outcome and
-close date (`Done Oct 3`, `Cancelled Oct 3`), or just `Done` / `Cancelled`
-when the task has no date. The detail strip names the exact insert
+`bob`'s reason; closed rows carry a quiet capsule with their outcome and
+close date (`Done Oct 3`, `Cancelled Oct 3`), just `Done` / `Cancelled`
+when the task has no date, or `Archived` in `done/`. The detail strip names the exact insert
 (`↩ inserts [[note#^id]]`, or `↩ names it ^suggestion in note.md, then
 links it`), and the footer reads `↑↓ Move · ↩ Insert link · ⌘↩ Insert &
-Capture · ⌘X Show Closed · ⌃↩ Capture & Open · esc Clear/Cancel`.
+Capture · ⌘X Show Closed · esc Clear / Cancel`.
 
 Accepting an ID-less row opens the Add block ID prompt in Task Wikilink
 mode: the field is prefilled with `bob`'s first suggestion fully selected,
@@ -142,8 +142,9 @@ clears a non-empty filter or cancels, and Backspace on an empty filter
 deletes the trigger back to one literal `(`.
 
 Command-X switches between open and closed tasks while the picker is open,
-and keeps the typed filter. The selected row stays selected if it is in both
-lists; otherwise the first row is selected. The title reads
+and keeps the typed filter and caret. The first row is selected after each
+switch. Selected filter text still cuts, and holding the key never toggles
+twice. The title reads
 **Link to Task · Closed** with an amber archivebox, and the footer
 **⌘X Show Open**, while closed tasks show. The first Closed press keeps the
 open rows on screen with **Loading closed tasks…** until `bob` answers; a
@@ -159,7 +160,8 @@ is dimmed, because archived tasks cannot be given one.
 
 Escape and the reopen chip keep the list you were on; a new `((` starts on open
 tasks. With an older `bob` the picker stays on open tasks and shows
-**Update bob to show closed tasks**.
+**Update bob to show closed tasks**. See the shared
+[Task picker scope](https://bobs-org.github.io/capture/#task-picker-scope).
 
 Unlike `[[^^` vault block search — which finds existing block IDs anywhere
 in the vault — `((` lists tasks (including ID-less ones that `[[^^` can

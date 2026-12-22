@@ -28,13 +28,14 @@ ownerless leading `&`, the title stays Choose a prerequisite and the subtitle
 is "Then type the task, or + for an existing one" — choosing first stays
 allowed. No word appears twice in the header. With an empty filter rows group
 in Bob's order: **This note** (`in_this_note`) first, then In Progress, Next,
-one section per note (`note_path`), then a separate Completed history section
-(selecting there never blocks); `#hide` rows render subdued and sort last
-within their section. A non-empty filter replaces the groups with one ranked
+and one section per note (`note_path`); `#hide` rows render subdued and sort
+last within their section. A non-empty filter replaces the groups with one ranked
 flat list. Already-added rows show Already added and accepting one changes
 nothing; guarded rows carry Bob's explanation and neither insert nor open the
 ID flow. The Dependency picker stays open-only: it never offers the closed
-scope and never merges history on a zero-match miss.
+scope and never merges history on a zero-match miss. Only an older Bob without
+`--open-first` still lists closed tasks here, in a last **Completed history**
+section where selecting never blocks.
 
 When `capture-parse` reports `dependency_target` with no open picker (a
 complete `&foo:bar` and no owner yet), the app skips the doomed live dry run
@@ -64,8 +65,8 @@ types one `.`; Space/Escape/Ctrl+[ restores it on the empty list.
 Rows without an ID show `locator:` plus a dim suggestion; accepting one opens
 the Add block ID prompt ("Add ID and use task — edits that note now") in
 dependency mode, calling `bob capture-task-id --note-path` with the exact path
-(passing `--allow-closed` for Done/Cancelled history rows, which never
-reopens them) and splicing Bob's `dependency_replacement` verbatim. Escape
+(passing `--allow-closed` for any Done/Cancelled row, which never
+reopens it) and splicing Bob's `dependency_replacement` verbatim. Escape
 returns to the picker with the filter intact; assignment failure inserts
 nothing. The prompt buttons read Add ID & Use / Add ID & Capture.
 
@@ -120,19 +121,22 @@ by removing one `~`; Backspace on empty-filter `~` removes the token.
 Every fresh `~` / `~~` picker opens on open tasks. Command-X toggles to the
 closed scope (newest close first) and back; it fires only with a collapsed
 caret, so a highlighted filter selection still cuts, and repeats are ignored.
-The toggle keeps the filter, the caret, and the selection; a `~` / `=`
+The toggle keeps the filter and the caret and selects the first row; a `~` / `=`
 direction flip, the relation-label card, and the Add block ID prompt keep the
 scope, and a reopen chip keeps its session's scope while a new token starts
 open. A zero-match miss never fetches history on its own: the empty row names
 the other scope (`No open tasks match “q” · ⌘X Show Closed`, shown only while
 Bob omits closed rows, and `No closed tasks match “q” · ⌘X Show Open`), and
-the ⌘X half toggles without leaving the filter field. Linked From Closed
-offers editable closed tasks in living notes only
-(`No editable closed tasks match “q” · archived tasks are read-only`),
-matching `bob`'s `~~ -C` pool; closed rows wear `Done Dec 14` /
-`Cancelled Nov 30` capsules, or quiet `Archived` on `done/` rows. An older
+the ⌘X half toggles without leaving the filter field. Once both lists are
+loaded, the row adds the other scope's count, as in `⌘X Show Closed · 2 matches`.
+Linked From Closed offers editable closed tasks in living notes only, matching
+`bob`'s `~~ -C` pool. Its miss reads `No editable closed tasks match “q”`, then
+`Archived tasks are read-only — ~ flips to Links To`; closed rows wear
+`Done Dec 14` / `Cancelled Nov 30` capsules, or quiet `Archived` on `done/` rows. An older
 `bob` without `-C` support keeps the open rows with **Update bob to show
-closed tasks**.
+closed tasks**. Every Bob picker follows the same
+[Task picker scope](https://bobs-org.github.io/capture/#task-picker-scope).
+
 Typing `=` after a space or tab aliases `~` only where Bob opens Links To.
 While that alias-opened picker still has an empty filter, Space restores `= `
 and Escape restores `=`; other keys enter the filter normally. Undo after a
@@ -171,7 +175,7 @@ as a prerequisite shows **Prerequisite · ~ needs a label**, a row tied as a
 dependent shows **Waits on this · ~ needs a label**, and either summary reads
 **Already tied by a dependency · a plain ~ adds nothing; add a `|label` to
 relate them**. Archived rows (locator `done/` or `/archive`) show
-**Archived**. Done history rows show **Done**. Disabled explanations appear
+**Archived**. Disabled explanations appear
 verbatim from Bob (`its LINKS line is malformed`, `read-only note`, `archived
 tasks can't get an id`).
 
@@ -225,7 +229,7 @@ Owner-mode `+` copy uses `picker.relationship.relations[]`
 
 ID-less rows use `capture-task-id --note-path` and splice
 `relation_to_replacement` / `relation_from_replacement`; older Bob shows
-**This Bob is too old for ~ links. Update Bob first.** Done/Cancelled history
+**This Bob is too old for ~ links. Update Bob first.** Done/Cancelled
 rows pass `--allow-closed` so the ID lands without reopening them. The prompt
 buttons read Add ID & Use / Add ID & Capture.
 

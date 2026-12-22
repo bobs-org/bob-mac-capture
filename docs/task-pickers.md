@@ -126,10 +126,10 @@ discards it instead of pushing it to the canceled-draft stash.
 Go To Picker keys: Return/Tab/Command-Return/Control-Return Go To, Command-X
 Show Closed / Show Open, Shift-Return consumed, Escape Clear/Cancel, Backspace on
 empty filter removes `/`; `\` types into the filter normally; Control-C
-discards. Command-X
-replaces the native cut shortcut only while a picker that switches scope is
-open: Go To, [Go To Notes](go-to-notes.md), or
-[Task Wikilink](wikilink-completion.md#task-wikilinks).
+discards. Command-X replaces native Cut only in Go To,
+[Go To Notes](go-to-notes.md), [Task Wikilink](wikilink-completion.md#task-wikilinks),
+and [relations](relationship-pickers.md#relation-picker); outside Go To Notes,
+selected text still cuts.
 
 ## Go To Notes Picker
 
