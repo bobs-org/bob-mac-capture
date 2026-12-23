@@ -850,6 +850,10 @@ struct CapturePanelView: View {
                 measuredAuxiliaryContentHeight = 0
                 reportContentMetrics()
             }
+            .onChange(of: model.snippetCardShellVisible) { _, _ in
+                measuredAuxiliaryContentHeight = 0
+                reportContentMetrics()
+            }
             .onChange(of: model.pickerShellVisible) { _, _ in
                 measuredAuxiliaryContentHeight = 0
                 reportContentMetrics()
@@ -965,7 +969,7 @@ struct CapturePanelView: View {
                     heightPolicy: editorHeightPolicy
                 )
                 .opacity(model.pickerShellVisible ? 0.5 : 1)
-                .allowsHitTesting(!model.pickerShellVisible)
+                .allowsHitTesting(!model.pickerShellVisible && !model.snippetCardShellVisible)
                 if model.pickerShellVisible {
                     Color.clear
                         .contentShape(Rectangle())
@@ -1060,7 +1064,8 @@ struct CapturePanelView: View {
             CapturePanelFooter(
                 model: model,
                 editor: model.editor,
-                preview: model.previewPresentation
+                preview: model.previewPresentation,
+                publisher: model.snippetPublisher
             )
                 .fixedSize(horizontal: false, vertical: true)
                 .layoutPriority(2)
@@ -1079,6 +1084,7 @@ struct CapturePanelView: View {
         model.isStashPickerPresented
             || model.isTemplateShelfPresented
             || model.isSnippetPickerPresented
+            || model.snippetCardShellVisible
             || model.inlinePromptVisible
             || model.pickerShellVisible
             || model.recordCardActive
@@ -1108,6 +1114,11 @@ struct CapturePanelView: View {
                 } action: { height in
                     updateMeasuredAuxiliaryContentHeight(height)
                 }
+        } else if model.snippetCardShellVisible {
+            CaptureSnippetCardView(state: model.snippetCard)
+                .frame(width: 520)
+                .padding(.leading, 14)
+                .layoutPriority(0)
         } else if let report = model.mailCloseReport {
             CaptureMailCloseCard(
                 report: report,
@@ -1675,6 +1686,10 @@ struct CapturePanelView: View {
             )
         }
 
+        if model.snippetCardShellVisible {
+            return CaptureSnippetCardHeightPolicy().auxiliaryHeight
+        }
+
         if model.moveChoiceVisible {
             return CapturePanelAuxiliaryHeight(
                 idealHeight: max(260, measuredAuxiliaryContentHeight), minimumVisibleHeight: 260
@@ -2141,11 +2156,15 @@ private struct CapturePanelFooter: View {
     @ObservedObject var model: CapturePanelModel
     @ObservedObject var editor: CaptureEditorState
     @ObservedObject var preview: CapturePreviewPresentationState
+    @ObservedObject var publisher: SnippetPublisher
     @AccessibilityFocusState private var statusIsFocused: Bool
 
     private var statusLine: String {
         if model.editorLeaderPending {
             return CapturePanelModel.editorLeaderStatusHint
+        }
+        if !model.statusIsRefusal, let receipt = publisher.receipt, receipt.fades {
+            return receipt.line
         }
         if !model.statusIsRefusal, model.statusText.isEmpty || model.statusText == "Ready",
            let message = model.saseIsStarting ? "Starting SASE…" : model.saseDiagnosticHint
@@ -2156,6 +2175,21 @@ private struct CapturePanelFooter: View {
     }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let receipt = publisher.receipt, !receipt.fades {
+                CaptureSnippetReceiptView(
+                    receipt: receipt,
+                    onAction: publisher.pressAction,
+                    onDismiss: publisher.dismissReceipt
+                )
+            }
+            statusRow
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Capture actions")
+    }
+
+    private var statusRow: some View {
         HStack(alignment: .center, spacing: 8) {
             Text(statusLine)
                 .foregroundStyle(.secondary)
@@ -2208,8 +2242,6 @@ private struct CapturePanelFooter: View {
             CaptureFooterActions(values: .init(model), model: model)
                 .equatable()
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Capture actions")
     }
 }
 
@@ -2233,8 +2265,11 @@ private struct CaptureFooterActions: View, Equatable {
 
         @MainActor
         init(_ model: CapturePanelModel) {
+            // The buttons act on the draft, which a prompt, a picker, or the
+            // snippet card covers.
             let isBusy =
                 model.isSubmitting || model.inlinePromptVisible || model.pickerShellVisible
+                || model.snippetCardShellVisible
             templateCount = model.savedTemplatesFooterVisible ? model.templateShelfCount : nil
             templateIsInDraft = model.templateOrigin != nil
             stashCount = model.stashCount
@@ -2244,7 +2279,7 @@ private struct CaptureFooterActions: View, Equatable {
                 || model.isSubmitting
                 || model.taskIDPrompt?.isSaving == true
                 || model.pomodoroNamePrompt?.isSaving == true
-                || model.pickerShellVisible
+                || model.pickerShellVisible || model.snippetCardShellVisible
             previewDisabled =
                 model.caretGoto == nil ? !model.hasDraft || model.isPreviewing || isBusy : nil
             openHint = model.openHintChipVisible ? model.openHintPresentation : nil

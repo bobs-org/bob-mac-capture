@@ -710,6 +710,11 @@ enum CapturePanelFocusTarget: Hashable {
     case refParentFilter
     case refParentRows
     case snippetPickerFilter
+    /// Model-level focus intent for the New snippet card. Its fields own the keyboard, and
+    /// `CaptureSnippetCardPresentationState` decides which one has it.
+    case snippetCard
+    /// The card's Trigger field. Only that field's own focus requests use it.
+    case snippetCardTrigger
 }
 
 struct CapturePanelFocusRequest: Equatable {
@@ -987,6 +992,16 @@ final class CapturePanelModel: ObservableObject {
     private var snippetCatalogCancellable: AnyCancellable?
     private var saseSnippetCatalogCancellable: AnyCancellable?
     let snipstopCatalogStore: SnipstopCatalogStore?
+    /// The New snippet card. Only the card's view observes it.
+    let snippetCard: CaptureSnippetCardPresentationState
+    /// Publishes what the card saved. The footer observes it for the receipt.
+    let snippetPublisher: SnippetPublisher
+    /// Deduplicated copy of `snippetCard.isVisible` for the panel shell.
+    @Published private(set) var snippetCardShellVisible = false {
+        didSet { completionVisibilityDidChange() }
+    }
+    /// Opening the card cancelled an analysis that closing it must start again.
+    private var snippetCardSetAsideAnalysis = false
     let saseLspStore: SaseLspStore?
     private var saseKeystrokes = SaseCompletionKeystrokes()
     /// The last text `editorTextDidChange` or a programmatic write covered.
@@ -1654,7 +1669,7 @@ final class CapturePanelModel: ObservableObject {
     /// first key. Re-asks Bob about `firstDraft`; see `CaptureEqualsProbe`.
     var equalsProbe: CaptureEqualsProbe?
     static let editorLeaderStatusHint =
-        "⌃G · U toggle line case · S insert snippet · esc cancel"
+        "⌃G · U toggle line case · S insert snippet · T new snippet · esc cancel"
     /// Visible-frame height of the screen hosting the panel. `nil` until the controller
     /// observes a screen; the editor height budget then falls back to
     /// `CapturePanelLayout.panelMaximumContentHeight`.
@@ -2302,7 +2317,7 @@ final class CapturePanelModel: ObservableObject {
             && !pomodoroNamePromptVisible && !relationLabelPromptVisible && !pullInChoiceVisible
             && !inboxRouteChoiceVisible
             && !refParentPickerVisible
-            && !isStashPickerPresented && !isTemplateShelfPresented && !isSnippetPickerPresented
+            && !isStashPickerPresented && !isTemplateShelfPresented && !snippetModalVisible
     }
 
     /// Clears only the pending mark while keeping the held rows, for a
@@ -2488,7 +2503,7 @@ final class CapturePanelModel: ObservableObject {
     }
 
     private var auxiliaryOwnedByOther: Bool {
-        isStashPickerPresented || isTemplateShelfPresented || isSnippetPickerPresented
+        isStashPickerPresented || isTemplateShelfPresented || snippetModalVisible
             || inlinePromptVisible || pickerVisible
             || pickerChipVisible || completionVisible
             || destinationSummary != nil || errorMessage != nil
@@ -2899,6 +2914,10 @@ final class CapturePanelModel: ObservableObject {
         self.noteGotoOpenLogStore = noteGotoOpenLogStore
         self.presentationWorker = presentationWorker
         self.snipstopCatalogStore = snipstopCatalogStore
+        let snippetCard = CaptureSnippetCardPresentationState(store: snipstopCatalogStore)
+        let snippetPublisher = SnippetPublisher(makeClient: snippetCard.makeClient)
+        self.snippetCard = snippetCard
+        self.snippetPublisher = snippetPublisher
         self.saseLspStore = saseLspStore
         saseLspStore?.onPaint = { [weak self] in
             guard let self, self.saseLspStore?.generation == self.analysisGeneration,
@@ -2922,6 +2941,18 @@ final class CapturePanelModel: ObservableObject {
         saseSnippetCatalogCancellable = snipstopCatalogStore?.$saseScopeSnapshot.sink {
             [weak self] snapshot in
             self?.updateSaseSnippetCatalogSnapshot(snapshot)
+        }
+        snippetCard.unpublished = { [weak snippetPublisher] in
+            snippetPublisher?.queue.unpublished ?? []
+        }
+        snippetCard.didClose = { [weak self] origin in
+            self?.snippetCardDidClose(origin)
+        }
+        snippetCard.didSave = { [weak snippetPublisher] trigger, isLive in
+            snippetPublisher?.saved(trigger, isLive: isLive)
+        }
+        snippetPublisher.didFinishRun = { [weak snippetCard] in
+            snippetCard?.refreshDestination()
         }
         previewPresentation.stateDidChange = { [weak self] state in
             self?.previewStateDidChange(state)
@@ -3103,7 +3134,82 @@ final class CapturePanelModel: ObservableObject {
             && !inlinePromptVisible
             && !pickerVisible
             && !gapNoteCardVisible
-            && !isSnippetPickerPresented
+            && !snippetModalVisible
+    }
+
+    var snippetCardVisible: Bool { snippetCard.isVisible }
+
+    /// The snippet picker or the New snippet card covers the draft.
+    var snippetModalVisible: Bool { isSnippetPickerPresented || snippetCardVisible }
+
+    /// Opens the New snippet card over the untouched draft. `anchorSelection` is the live
+    /// editor selection in UTF-16 units; the text it covers fills the card's Text field.
+    func openSnippetCard(anchorSelection: NSRange? = nil) {
+        if snippetCardVisible {
+            snippetCard.refocus()
+            return
+        }
+        guard !captureSubmitIsPending else {
+            announceStatus("Wait for the capture to finish")
+            return
+        }
+        guard canOpenSnippetPicker else { return }
+
+        // Settle every typing assist first: a late reply must not change the
+        // draft behind the card.
+        snippetCardSetAsideAnalysis = rewriteTask != nil
+        cancelPendingExplicitSubmit()
+        invalidateRewrite()
+        clearEditorLeader()
+        clearHashAliasLiteralArm()
+        disarmTypeLeadPeel()
+        clearTypeExpansionState()
+        unfocusSimilarRow()
+        dismissCompletion()
+        dismissStashPicker()
+        dismissTemplateShelf()
+        retireAliasTipDisplayEligibility()
+
+        let token = CaptureSignpost.begin(CaptureSignpost.snippetCardOpen)
+        let draft = plainDraft
+        let selection = clampedUTF16Selection(
+            anchorSelection ?? currentEditorUTF16Selection(in: draft), in: draft)
+        // Where the selection starts decides, because it can cover several recipe lines.
+        let start = NSRange(location: selection.location, length: 0)
+        let isInRecipe = latestParse.map { parse in
+            parse.input.utf8.elementsEqual(draft.utf8)
+                && SasePayload.containing(draftRange: start, in: parse) != nil
+        }
+        snippetCard.open(
+            origin: .editor(selection: selection),
+            selection: (draft as NSString).substring(with: selection),
+            isInRecipe: isInRecipe ?? false
+        )
+        snippetCardShellVisible = true
+        requestFocus(.snippetCard)
+        CaptureSignpost.end(token)
+    }
+
+    /// Puts the keyboard back exactly where it was before the card opened.
+    private func snippetCardDidClose(_ origin: CaptureSnippetCardState.Origin) {
+        snippetCardShellVisible = false
+        guard case .editor(let selection) = origin else {
+            requestFocus(.snippetPickerFilter)
+            return
+        }
+        let draft = plainDraft
+        let restored = clampedUTF16Selection(selection, in: draft)
+        _ = restoreDraftEditorFocus?(restored)
+        restoreSelection(utf16Range: restored, in: draft, suppressEditorCallbacks: true)
+        requestFocus(.editor)
+        if snippetCardSetAsideAnalysis, hasDraft, processClient != nil {
+            scheduleAnalysis(
+                cursorUTF8Offset: utf8Offset(in: draft, utf16Offset: restored.location),
+                requestCompletion: restored.length == 0,
+                trigger: .selection
+            )
+        }
+        snippetCardSetAsideAnalysis = false
     }
 
     var selectedSnippetPickerRow: CaptureSnippetPickerRankedRow? {
@@ -3541,7 +3647,7 @@ final class CapturePanelModel: ObservableObject {
     var completionVisible: Bool {
         !isStashPickerPresented
             && !isTemplateShelfPresented
-            && !isSnippetPickerPresented
+            && !snippetModalVisible
             && !inlinePromptVisible
             && (
                 saseCompletionVisible
@@ -3772,7 +3878,7 @@ final class CapturePanelModel: ObservableObject {
         pickerChip != nil
             && !isStashPickerPresented
             && !isTemplateShelfPresented
-            && !isSnippetPickerPresented
+            && !snippetModalVisible
             && !inlinePromptVisible
             && !completionVisible
     }
@@ -4804,13 +4910,13 @@ final class CapturePanelModel: ObservableObject {
                 && !isSubmitting
                 && !inlinePromptVisible
                 && !pickerVisible
-                && !isSnippetPickerPresented
+                && !snippetModalVisible
         }
         return hasDraft
             && !isSubmitting
             && !inlinePromptVisible
             && !pickerVisible
-            && !isSnippetPickerPresented
+            && !snippetModalVisible
             && !isClosePending
             && !mergeInNeedsSource
             && mergeInRefusalPresentation == nil
@@ -7958,7 +8064,7 @@ final class CapturePanelModel: ObservableObject {
             statusText = CaptureGrammarGate.blockedMessage
             return
         }
-        guard !inlinePromptVisible, !isSnippetPickerPresented, gotoSession == nil,
+        guard !inlinePromptVisible, !snippetModalVisible, gotoSession == nil,
             !isSubmitting, hasDraft
         else {
             return
@@ -7993,7 +8099,7 @@ final class CapturePanelModel: ObservableObject {
         cancelPastBoundaryRefresh()
         clearOpenHintReveal()
         // The Go To card never submits the draft underneath it.
-        guard !inlinePromptVisible, !isSnippetPickerPresented, gotoSession == nil,
+        guard !inlinePromptVisible, !snippetModalVisible, gotoSession == nil,
             !isSubmitting, hasDraft
         else {
             return
@@ -12008,7 +12114,14 @@ final class CapturePanelModel: ObservableObject {
         relationFlipAliasOpen = nil
     }
 
-    func requestFocus(_ target: CapturePanelFocusTarget) {
+    func requestFocus(_ requested: CapturePanelFocusTarget) {
+        var target = requested
+        // Showing the panel or leaving Event notes asks for the editor. The card is still up,
+        // so the keyboard belongs to the field that had it.
+        if target == .editor, snippetCardVisible {
+            target = .snippetCard
+            snippetCard.refocus()
+        }
         focusSequence &+= 1
         focusRequest = CapturePanelFocusRequest(sequence: focusSequence, target: target)
     }
@@ -12153,7 +12266,7 @@ final class CapturePanelModel: ObservableObject {
             announceStatus("Wait for the capture to finish")
             return
         }
-        guard picker == nil, !inlinePromptVisible, !isSnippetPickerPresented,
+        guard picker == nil, !inlinePromptVisible, !snippetModalVisible,
             !isStashPickerPresented, !isTemplateShelfPresented, !gapNoteCardVisible
         else {
             return
@@ -28704,7 +28817,7 @@ final class CapturePanelModel: ObservableObject {
               !inlinePromptVisible,
               !isStashPickerPresented,
               !isTemplateShelfPresented,
-              !isSnippetPickerPresented,
+              !snippetModalVisible,
               !pickerVisible,
               !pickerChipVisible,
               !recordCardActive,

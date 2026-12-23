@@ -399,12 +399,12 @@ shift. After expansion, Tab/Shift-Tab walk numbered fields (Shift-Tab consumes a
 field 1 without outdenting); otherwise they indent or outdent continuation bullets
 by two spaces, at most two deeper than the previous row; odd indentation, tabs, and
 other rows stay unchanged. One Command-Z undoes a snippet insertion. A `⇥ 1/N`
-capsule appears only while numbered fields remain. Escape keeps the session. Ctrl-G
-arms a one-key leader; its footer reads `⌃G · U toggle line case · S insert snippet
-· esc cancel`. U toggles physical-line case (lowercase if already uppercase),
-ignoring capture syntax (`x1` becomes `X1`). S opens the Insert Snippet card. Escape,
-Ctrl-[, or a second Ctrl-G cancels silently; other keys beep. Holding
-Control-G stays armed; click or hide drops it.
+capsule shows while numbered fields remain. Escape keeps the session. Ctrl-G arms a
+leader; its footer reads `⌃G · U toggle line case · S insert snippet · T new snippet ·
+esc cancel`. U toggles physical-line case (lowercase if already uppercase), ignoring
+capture syntax (`x1` becomes `X1`). S and T open their cards. Escape, Ctrl-[, or
+Ctrl-G cancels; other keys beep. Holding Control-G stays armed; click or hide drops
+it.
 
 Ctrl-Shift-J/K move one physical line down/up, preserving column; after a clamp,
 the next press restores it on the first long-enough line. They stop at the last/first

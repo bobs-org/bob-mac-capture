@@ -14,7 +14,7 @@ let snippetPickerFilterFieldAccessibilityIdentifier =
     "org.bobs.bob-mac-capture.snippet-picker-filter"
 
 @available(macOS 26.0, *)
-final class CapturePickerFilterNSTextField: NSTextField {
+class CapturePickerFilterNSTextField: NSTextField {
     private var wantsFirstResponder = false
 
     /// Claims first responder now if the field is already in a window, and otherwise
@@ -34,6 +34,10 @@ final class CapturePickerFilterNSTextField: NSTextField {
         } else {
             CaptureSignpost.event("picker-filter-focus-claim-failed")
         }
+    }
+
+    func fieldFont(ofSize size: CGFloat) -> NSFont {
+        .systemFont(ofSize: size)
     }
 
     /// True when this field or its field editor currently holds first responder.
@@ -67,6 +71,8 @@ struct CapturePickerFilterField: NSViewRepresentable {
     var fieldIdentifier = pickerFilterFieldAccessibilityIdentifier
     var focusTarget: CapturePanelFocusTarget = .pickerFilter
     var fontSize: CGFloat = 15
+    /// Builds the field, for a caller that needs more than this one does.
+    var makeField: () -> CapturePickerFilterNSTextField = { CapturePickerFilterNSTextField() }
     var onFocusChange: (Bool) -> Void = { _ in }
     /// Caret-aware text change: when set, the coordinator calls this with
     /// the post-edit caret (UTF-16, nil for a ranged selection) instead of
@@ -78,7 +84,7 @@ struct CapturePickerFilterField: NSViewRepresentable {
     var onSelectionChange: ((Int, Int) -> Void)? = nil
 
     func makeNSView(context: Context) -> CapturePickerFilterNSTextField {
-        let field = CapturePickerFilterNSTextField()
+        let field = makeField()
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
@@ -87,7 +93,7 @@ struct CapturePickerFilterField: NSViewRepresentable {
         field.usesSingleLineMode = true
         field.lineBreakMode = .byClipping
         field.placeholderString = placeholder
-        field.font = NSFont.systemFont(ofSize: fontSize)
+        field.font = field.fieldFont(ofSize: fontSize)
         field.delegate = context.coordinator
         field.setAccessibilityIdentifier(fieldIdentifier)
         field.setAccessibilityLabel(accessibilityLabel)
@@ -116,8 +122,12 @@ struct CapturePickerFilterField: NSViewRepresentable {
         }
         context.coordinator.appliedFocusSequence = focusRequest.sequence
         field.requestFirstResponder()
-        DispatchQueue.main.async { [weak field] in
-            guard let field, !field.holdsFirstResponder else {
+        let coordinator = context.coordinator
+        DispatchQueue.main.async { [weak field, weak coordinator, focusRequest] in
+            // Focus can have moved on, and this must not take it back.
+            guard let field, !field.holdsFirstResponder,
+                coordinator?.parent.focusRequest == focusRequest
+            else {
                 return
             }
             field.requestFirstResponder()

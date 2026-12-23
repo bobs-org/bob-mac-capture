@@ -145,6 +145,10 @@ enum CaptureSignpost {
     static let snippetPaint: StaticString = "snippet-paint"
     static let snippetPickerOpen: StaticString = "snippet-picker-open"
     static let snippetCatalogRefresh: StaticString = "snippet-catalog-refresh"
+    static let snippetCardOpen: StaticString = "snippet-card-open"
+    static let snippetCardCheck: StaticString = "snippet-card-check"
+    static let snippetCardSave: StaticString = "snippet-card-save"
+    static let snippetPublish: StaticString = "snippet-publish"
 
     /// Tags one `completion` (or `completion-refetch`) run with the context
     /// bob reported and the lane that ran it (`"analysis"` or `"refetch"`).

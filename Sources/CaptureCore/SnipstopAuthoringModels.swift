@@ -75,6 +75,7 @@ public struct SnipstopRefusal: Error, Decodable, Sendable, Equatable {
         case literalVariable = "literal_variable"
         case needsVariable = "needs_variable"
         case notFound = "not_found"
+        case notInRepo = "not_in_repo"
         case targetEdited = "target_edited"
         case validation
         /// Anything else, such as a catalog that cannot be read.

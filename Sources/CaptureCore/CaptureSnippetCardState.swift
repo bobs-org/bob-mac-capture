@@ -635,7 +635,7 @@ public struct CaptureSnippetCardState: Sendable {
         case .alreadyExists, .aliasConflict, .emptyBody, .invalidTrigger, .literalCall,
             .literalUnrepresentable, .literalVariable, .needsVariable, .notFound, .validation:
             true
-        case .applyFailed, .chezmoiMissing, .conflict, .targetEdited, .other:
+        case .applyFailed, .chezmoiMissing, .conflict, .notInRepo, .targetEdited, .other:
             false
         }
     }
@@ -666,7 +666,7 @@ public struct CaptureSnippetCardState: Sendable {
         case .alreadyExists, .aliasConflict, .emptyBody, .invalidTrigger, .literalCall,
             .literalUnrepresentable, .literalVariable:
             return refusal.message
-        case .other:
+        case .notInRepo, .other:
             return facts == nil
                 ? "snipstop could not read snippets.yml. Nothing was saved."
                 : "snipstop could not save this. Nothing was saved."

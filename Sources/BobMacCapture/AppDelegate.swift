@@ -557,6 +557,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 keyEquivalent: ""
             )
         )
+        menu.addItem(
+            NSMenuItem(
+                title: "New Snippet…",
+                action: #selector(AppDelegate.newSnippet(_:)),
+                keyEquivalent: ""
+            )
+        )
         return menu
     }
 
@@ -1583,8 +1590,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.sendAction(Selector(("paste:")), to: nil, from: sender)
     }
 
+    @objc func newSnippet(_ sender: Any?) {
+        guard canOpenSnippetSurfaceFromMenu else {
+            return
+        }
+        if let panelController {
+            panelController.openSnippetCard()
+        } else {
+            panelModel?.openSnippetCard()
+        }
+    }
+
     @objc func insertSnippet(_ sender: Any?) {
-        guard canInsertSnippetFromMenu else {
+        guard canOpenSnippetSurfaceFromMenu else {
             return
         }
         if let panelController {
@@ -1594,7 +1612,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private var canInsertSnippetFromMenu: Bool {
+    private var canOpenSnippetSurfaceFromMenu: Bool {
         guard let panelModel else {
             return false
         }
@@ -1629,8 +1647,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             menuItem.isHidden = hidden
             return !hidden
         }
-        if menuItem.action == #selector(AppDelegate.insertSnippet(_:)) {
-            return canInsertSnippetFromMenu
+        if menuItem.action == #selector(AppDelegate.insertSnippet(_:))
+            || menuItem.action == #selector(AppDelegate.newSnippet(_:))
+        {
+            return canOpenSnippetSurfaceFromMenu
         }
         guard menuItem.action == #selector(AppDelegate.pastePlainText(_:)) else {
             return true

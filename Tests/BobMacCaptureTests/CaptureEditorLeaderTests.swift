@@ -9,7 +9,7 @@ final class CaptureEditorLeaderTests: XCTestCase {
     func testHintStringMatchesKeyboardDocs() {
         XCTAssertEqual(
             CapturePanelModel.editorLeaderStatusHint,
-            "⌃G · U toggle line case · S insert snippet · esc cancel"
+            "⌃G · U toggle line case · S insert snippet · T new snippet · esc cancel"
         )
     }
 

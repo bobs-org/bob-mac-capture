@@ -210,6 +210,8 @@ enum CaptureKeyCommand: Equatable {
     case nextSnippetPickerRow
     case previousSnippetPickerRow
     case acceptSnippetPickerRow
+    case openSnippetCard
+    case snippetCardKey(CaptureSnippetCardKeyAction)
     case rejectEditorLeaderKey
 }
 
@@ -241,6 +243,11 @@ struct CaptureKeyRoutingContext: Equatable {
     var templateShelfVisible = false
     var templateEntryCount = 0
     var snippetPickerVisible = false
+    var snippetCardVisible = false
+    /// The card's field that has the keyboard.
+    var snippetCardFocus: CaptureSnippetCardState.Field? = nil
+    /// The card asked for a field that does not have the keyboard yet.
+    var snippetCardFocusIsPending = false
     var taskIDPromptVisible = false
     var taskIDPromptIsTaskLink = false
     var taskIDPromptIsDependency = false
@@ -654,6 +661,21 @@ struct CaptureKeyCommandRouter {
                 return .meetingNotesPassThrough
             }
             return .consumeKey
+        }
+
+        // Before every app-wide chord: the card owns the keyboard while it is up.
+        if context.snippetCardVisible {
+            if context.snippetCardFocus != nil, context.editorHasMarkedText {
+                return nil
+            }
+            return .snippetCardKey(
+                CaptureSnippetCardKeyMapper.action(
+                    for: event,
+                    focus: context.snippetCardFocus,
+                    isFocusPending: context.snippetCardFocusIsPending,
+                    isRepeat: context.keyIsRepeat || event.isARepeat
+                )
+            )
         }
 
         if event.keyCode == KeyCode.e,
@@ -1581,6 +1603,7 @@ struct CaptureKeyCommandRouter {
     private static let editorLeaderBindings: [String: CaptureKeyCommand] = [
         "u": .toggleLineCase,
         "s": .openSnippetPicker,
+        "t": .openSnippetCard,
     ]
 
     private func editorLeaderCommand(
@@ -1603,6 +1626,10 @@ struct CaptureKeyCommandRouter {
             let command = Self.editorLeaderBindings[characters.lowercased()]
         {
             return command
+        }
+        // Control still held from Control-G.
+        if event.keyCode == KeyCode.t, modifiers.subtracting(.capsLock) == .control {
+            return .openSnippetCard
         }
         return .rejectEditorLeaderKey
     }

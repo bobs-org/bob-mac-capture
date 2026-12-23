@@ -437,6 +437,8 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
     /// itself without this controller having to observe every other input path.
     private var verticalMovementGoal: (column: Int, caret: NSRange)?
     private var editorLeaderAnchor: (selection: NSRange, text: String)?
+    /// A key the New snippet card acted on. Its repeats are dropped until another key-down.
+    private var snippetCardHeldKey: UInt16?
     var beep: () -> Void = { NSSound.beep() }
     private var latestContentMetrics: CapturePanelContentMetrics?
     /// Hosted title tests compare this across version states to prove the
@@ -655,12 +657,55 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         _ = makePanelIfNeeded()
     }
 
+    /// Any text view that is the draft's, and not a note's or the New snippet card's.
+    static func canBeDraftEditor(_ textView: NSTextView) -> Bool {
+        textView.isEditable && !textView.isFieldEditor
+            && textView.identifier?.rawValue != gcalNoteEditorAccessibilityIdentifier
+            && !(textView is CaptureSnippetTextNSTextView)
+    }
+
+    /// The live draft editor. The one with the keyboard wins.
+    private var liveDraftEditor: NSTextView? {
+        Self.editableTextView(panel?.firstResponder).flatMap {
+            Self.canBeDraftEditor($0) ? $0 : nil
+        }
+            ?? Self.draftEditorTextView(
+                panel: panel,
+                cachedEditor: cachedEditor.textView,
+                expectedText: model.plainDraft
+            )
+    }
+
+    /// Ends a composition and adopts the live editor's text, so a keystroke SwiftUI has not
+    /// delivered yet is part of the draft a card floats over. Returns the exact selection.
+    private func settleDraftEditor() -> NSRange? {
+        guard let editor = liveDraftEditor else { return nil }
+        if editor.hasMarkedText() {
+            editor.unmarkText()
+            model.adoptEditorPlainTextIfChanged(editor.string)
+        } else if editor.string != model.plainDraft {
+            model.adoptEditorPlainTextIfChanged(editor.string)
+        }
+        return editor.selectedRange()
+    }
+
+    func openSnippetCard() {
+        guard !eventNotes.isPresented, !meetingNotes.isPresented else { return }
+        guard model.canOpenSnippetPicker else {
+            // The model refocuses an open card, and says why a running capture blocks it.
+            model.openSnippetCard()
+            return
+        }
+        model.openSnippetCard(anchorSelection: settleDraftEditor())
+    }
+
     func openSnippetPicker() {
         guard !model.isSubmitting,
             !model.editorInputLocked,
             !model.inlinePromptVisible,
             !model.pickerVisible,
             !model.gapNoteCardVisible,
+            !model.snippetCardVisible,
             !eventNotes.isPresented,
             !meetingNotes.isPresented
         else {
@@ -670,24 +715,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             model.requestFocus(.snippetPickerFilter)
             return
         }
-        let responderEditor = Self.editableTextView(panel?.firstResponder).flatMap {
-            !$0.isFieldEditor && $0.identifier?.rawValue != gcalNoteEditorAccessibilityIdentifier
-                ? $0 : nil
-        }
-        let editor = responderEditor
-            ?? Self.draftEditorTextView(
-                panel: panel,
-                cachedEditor: cachedEditor.textView,
-                expectedText: model.plainDraft
-            )
-        if let editor, editor.hasMarkedText() {
-            editor.unmarkText()
-            model.adoptEditorPlainTextIfChanged(editor.string)
-        } else if let editor, editor.string != model.plainDraft {
-            model.adoptEditorPlainTextIfChanged(editor.string)
-        }
-        let anchor = editor?.selectedRange()
-        model.openSnippetPicker(anchorSelection: anchor)
+        model.openSnippetPicker(anchorSelection: settleDraftEditor())
     }
 
     /// Control-F. Opening adopts the live editor's text first, so a keystroke
@@ -698,17 +726,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             model.openOrSwitchGoto()
             return
         }
-        let responderEditor = Self.editableTextView(panel?.firstResponder).flatMap {
-            !$0.isFieldEditor && $0.identifier?.rawValue != gcalNoteEditorAccessibilityIdentifier
-                ? $0 : nil
-        }
-        let editor =
-            responderEditor
-            ?? Self.draftEditorTextView(
-                panel: panel,
-                cachedEditor: cachedEditor.textView,
-                expectedText: model.plainDraft
-            )
+        let editor = liveDraftEditor
         if let editor, editor.string != model.plainDraft {
             model.adoptEditorPlainTextIfChanged(editor.string)
         }
@@ -2016,9 +2034,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             return nil
         }
         if let textView = view as? NSTextView,
-           textView.identifier?.rawValue != gcalNoteEditorAccessibilityIdentifier,
-           textView.isEditable,
-           !textView.isFieldEditor,
+           canBeDraftEditor(textView),
            !textView.hasMarkedText(),
            textView.string == expected
         {
@@ -2036,11 +2052,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         guard let view else {
             return nil
         }
-        if let textView = view as? NSTextView,
-            textView.identifier?.rawValue != gcalNoteEditorAccessibilityIdentifier,
-            textView.isEditable,
-            !textView.isFieldEditor
-        {
+        if let textView = view as? NSTextView, canBeDraftEditor(textView) {
             return textView
         }
         for subview in view.subviews {
@@ -2974,6 +2986,11 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         case .openSnippetPicker:
             openSnippetPicker()
             return true
+        case .openSnippetCard:
+            openSnippetCard()
+            return true
+        case .snippetCardKey(let action):
+            return performSnippetCardKey(action)
         case .dismissSnippetPicker:
             model.dismissSnippetPicker()
             return true
@@ -3729,7 +3746,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             || model.pickerVisible
             || model.isStashPickerPresented
             || model.isTemplateShelfPresented
-            || model.isSnippetPickerPresented
+            || model.snippetModalVisible
             || model.editorInputLocked
     }
 
@@ -4173,6 +4190,11 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
     }
 
     private func routeCaptureKeyDown(_ event: NSEvent) -> NSEvent? {
+        if let heldKey = snippetCardHeldKey {
+            guard !event.isARepeat || event.keyCode != heldKey else { return nil }
+            snippetCardHeldKey = nil
+        }
+        model.snippetPublisher.noteKeystroke()
         invalidateHashItemStartRestoreArmBeforeRouting(event)
         #if DEBUG
             if isRoutingReplayedKeyForTesting {
@@ -4191,6 +4213,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         }
         if model.tookCardVisible {
             return routeTookKeyDown(event)
+        }
+        if model.snippetCardVisible {
+            return routeSnippetCardKeyDown(event)
         }
         if isReplayingTypeAheadKeys, !isDispatchingReplayedKey {
             if Self.typeAheadKeyKind(for: event) != nil {
@@ -4591,6 +4616,10 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             return event
         }
 
+        if command == .openSnippetCard {
+            // Held down, T must not type into the card.
+            snippetCardHeldKey = event.keyCode
+        }
         if command == .consumeKey,
            let arm = takenHashArm,
            let literalKey = hashAliasLiteralKey,
@@ -4697,6 +4726,92 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             return event
         }
         return perform(command) ? nil : event
+    }
+
+    private func routeSnippetCardKeyDown(_ event: NSEvent) -> NSEvent? {
+        let focus = settleSnippetCardFocus()
+        let context = CaptureKeyRoutingContext(
+            snippetCardVisible: true,
+            snippetCardFocus: focus,
+            snippetCardFocusIsPending: model.snippetCard.isFocusPending,
+            keyIsRepeat: event.isARepeat,
+            editorHasMarkedText: (panel?.firstResponder as? NSTextView)?.hasMarkedText() ?? false
+        )
+        guard let command = keyRouter.command(for: event, context: context) else {
+            return event
+        }
+        switch command {
+        case .snippetCardKey(.native), .snippetCardKey(.typeAhead), .snippetCardKey(.deleteAhead),
+            .snippetCardKey(.newLine):
+            break
+        default:
+            // Held down, this key must not reach what the card uncovers when it closes.
+            snippetCardHeldKey = event.keyCode
+        }
+        return perform(command) ? nil : event
+    }
+
+    /// Gives the field the card wants the keyboard if it is on screen, and reports which
+    /// field has it. A field can be one redraw behind the card, so it gets the card's text
+    /// first: the next key must add to what was typed, never replace it.
+    private func settleSnippetCardFocus() -> CaptureSnippetCardState.Field? {
+        guard let panel, let card = model.snippetCard.card else { return nil }
+        if model.snippetCard.isFocusPending {
+            switch card.focus {
+            case .trigger:
+                Self.firstSubview(CaptureSnippetTriggerNSTextField.self, in: panel.contentView)?
+                    .requestFirstResponder()
+            case .text:
+                Self.firstSubview(CaptureSnippetTextNSTextView.self, in: panel.contentView)?
+                    .requestFirstResponder()
+            }
+        }
+        if let text = panel.firstResponder as? CaptureSnippetTextNSTextView {
+            if text.string != card.text, !text.hasMarkedText() {
+                text.replaceAll(with: card.text)
+            }
+            return .text
+        }
+        let trigger =
+            panel.firstResponder as? CaptureSnippetTriggerNSTextField
+            ?? (panel.firstResponder as? NSTextView)?.delegate as? CaptureSnippetTriggerNSTextField
+        guard let trigger else { return nil }
+        if trigger.currentEditor().map({ !(($0 as? NSTextView)?.hasMarkedText() ?? false) }) ?? true,
+            trigger.stringValue != card.trigger
+        {
+            trigger.replaceAll(with: card.trigger)
+        }
+        return .trigger
+    }
+
+    private static func firstSubview<Match: NSView>(
+        _ type: Match.Type, in view: NSView?
+    ) -> Match? {
+        guard let view else { return nil }
+        if let match = view as? Match { return match }
+        for subview in view.subviews {
+            if let match = firstSubview(type, in: subview) { return match }
+        }
+        return nil
+    }
+
+    private func performSnippetCardKey(_ action: CaptureSnippetCardKeyAction) -> Bool {
+        let card = model.snippetCard
+        switch action {
+        case .native: return false
+        case .consume: break
+        case .pressReturn: card.pressReturn()
+        case .newLine:
+            let view = panel?.firstResponder as? CaptureSnippetTextNSTextView
+            view?.insertText("\n", replacementRange: view?.selectedRange() ?? NSRange())
+        case .pressTab: card.pressTab()
+        case .flipScope: card.flipScope()
+        case .edit: card.pressEdit()
+        case .escape: card.pressEscape()
+        case .typeAhead(let characters): card.typeAhead(characters)
+        case .deleteAhead: card.deleteAhead()
+        }
+        return true
     }
 
     private func routeGapNoteKeyDown(_ event: NSEvent) -> NSEvent? {
@@ -5199,7 +5314,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 || model.pomodoroNamePromptVisible
                 || model.isStashPickerPresented
                 || model.isTemplateShelfPresented
-                || model.isSnippetPickerPresented
+                || model.snippetModalVisible
                 || model.editorInputLocked
         )
     }
@@ -5618,7 +5733,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 || model.pomodoroNamePromptVisible
                 || model.isStashPickerPresented
                 || model.isTemplateShelfPresented
-                || model.isSnippetPickerPresented
+                || model.snippetModalVisible
                 || model.editorInputLocked
         )
     }
@@ -5634,7 +5749,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             || model.pomodoroNamePromptVisible
             || model.isStashPickerPresented
             || model.isTemplateShelfPresented
-            || model.isSnippetPickerPresented
+            || model.snippetModalVisible
             || model.editorInputLocked
         guard !modalFieldActive,
               !event.isARepeat,
@@ -5678,7 +5793,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
               !model.inlinePromptVisible,
               !model.isStashPickerPresented,
               !model.isTemplateShelfPresented,
-              !model.isSnippetPickerPresented,
+              !model.snippetModalVisible,
               let textView = Self.editableTextView(panel?.firstResponder),
               isDraftEditorResponder(textView),
               !textView.hasMarkedText()
