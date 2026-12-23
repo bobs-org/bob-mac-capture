@@ -120,6 +120,10 @@ public final class BobProcessClient: @unchecked Sendable {
     /// `completionBackgroundLane` so the two never kill each other.
     public static let completionLane = "completion"
     public static let completionBackgroundLane = "completion-background"
+    /// Control-F Go To rows. Its own lane, so a slow draft completion neither
+    /// delays the card nor replaces its fetch, and the card never cancels
+    /// draft work it will need again after Escape.
+    public static let gotoLane = "completion-goto"
     /// Independent `gkeep-status` lane for the Keep mark. It never
     /// shares a lane with or delays the agenda, walks, or capture
     /// lanes, and it is non-cancelling.
@@ -155,6 +159,7 @@ public final class BobProcessClient: @unchecked Sendable {
     private var unsupportedMeetingNotesIdentity: String?
     private var unsupportedLogHistoryIdentity: String?
     private var unsupportedLinksOnlyIdentity: String?
+    private var unsupportedGotoIdentity: String?
     private var unsupportedSnoozeWakeIdentity: String?
     private var unsupportedSnoozeListIdentity: String?
     private var unsupportedSnoozeAddIdentity: String?
@@ -406,6 +411,21 @@ public final class BobProcessClient: @unchecked Sendable {
             let identity = identityToken
             if unsupportedLinksOnlyIdentity != identity {
                 self.unsupportedLinksOnlyIdentity = nil
+                return false
+            }
+            return true
+        }
+    }
+
+    /// Whether this executable has already rejected `capture-complete
+    /// --goto`. Cached per executable identity like `--links-only`, so
+    /// replacing Bob permits a fresh capability probe.
+    public var gotoKnownUnsupported: Bool {
+        stateQueue.sync {
+            guard let unsupportedGotoIdentity else { return false }
+            let identity = identityToken
+            if unsupportedGotoIdentity != identity {
+                self.unsupportedGotoIdentity = nil
                 return false
             }
             return true
@@ -1662,6 +1682,8 @@ public final class BobProcessClient: @unchecked Sendable {
         }
     }
 
+    /// `goto` sends `--goto tasks|notes`: `draft` is then a plain Go To query,
+    /// not draft grammar, and Bob answers with that scope's pool.
     /// `true` `includeClosedTasks` requests Bob's closed-only task list.
     /// `true` `includeArchivedNotes` appends `--archived-notes` for the
     /// Notes archive catalog. Record parameters are default-off:
@@ -1680,6 +1702,7 @@ public final class BobProcessClient: @unchecked Sendable {
     public func captureComplete(
         _ draft: String,
         cursor: Int,
+        goto gotoScope: CaptureGotoScope? = nil,
         includeClosedTasks: Bool = false,
         openFirst: Bool = false,
         draftCandidates: Bool = false,
@@ -1694,6 +1717,9 @@ public final class BobProcessClient: @unchecked Sendable {
         if linksOnlyKnownUnsupported, linksOnly {
             throw BobClientError.unsupportedOption("--links-only")
         }
+        if gotoScope != nil, gotoKnownUnsupported {
+            throw BobClientError.unsupportedOption("--goto")
+        }
         // `--task-links` only exists beside `--links-only`.
         let taskLinks = taskLinks && linksOnly
         if taskLinks, taskLinksKnownUnsupported {
@@ -1704,6 +1730,9 @@ public final class BobProcessClient: @unchecked Sendable {
             draftCandidates && !includeClosedTasks && !linksOnly
             && !draftCandidatesKnownUnsupported && Self.argumentKeepsItsBytes(draft)
         var arguments = ["capture-complete", "--all-tasks"]
+        if let gotoScope {
+            arguments += ["--goto", gotoScope.rawValue]
+        }
         if linksOnly {
             arguments.append("--links-only")
         }
@@ -1739,6 +1768,14 @@ public final class BobProcessClient: @unchecked Sendable {
             )
         } catch let error as BobClientError {
             if case .processFailed(_, _, let stderr) = error {
+                if gotoScope != nil,
+                    Self.isUnsupportedOptionFailure(stderr: stderr, option: "--goto")
+                {
+                    stateQueue.sync {
+                        unsupportedGotoIdentity = identityToken
+                    }
+                    throw BobClientError.unsupportedOption("--goto")
+                }
                 if linksOnly,
                     Self.isUnsupportedOptionFailure(
                         stderr: stderr,
@@ -1791,6 +1828,7 @@ public final class BobProcessClient: @unchecked Sendable {
                     return try await captureComplete(
                         draft,
                         cursor: cursor,
+                        goto: gotoScope,
                         draftCandidates: draftCandidates,
                         includeArchivedNotes: includeArchivedNotes,
                         nextMissingField: nextMissingField,
@@ -1813,6 +1851,7 @@ public final class BobProcessClient: @unchecked Sendable {
                     return try await captureComplete(
                         draft,
                         cursor: cursor,
+                        goto: gotoScope,
                         openFirst: openFirst,
                         includeArchivedNotes: includeArchivedNotes,
                         nextMissingField: nextMissingField,

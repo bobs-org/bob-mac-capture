@@ -37,7 +37,7 @@ final class NoteGotoRecentPresentationTests: XCTestCase {
         let presentation = NoteGotoPickerIndex(
             candidates: values,
             noteGoto: noteGoto()
-        ).presentation(filter: "//")
+        ).presentation(filter: "")
 
         XCTAssertFalse(presentation.sections.map(\.title).contains("Recent"))
         XCTAssertFalse(presentation.orderedRowIDs.contains { $0.hasPrefix("recent:") })
@@ -54,7 +54,7 @@ final class NoteGotoRecentPresentationTests: XCTestCase {
             candidates: values,
             noteGoto: noteGoto(),
             recentNotePaths: ["Areas/cash.md"]
-        ).presentation(filter: "//")
+        ).presentation(filter: "")
 
         XCTAssertEqual(
             presentation.sections.map(\.title),
@@ -74,7 +74,7 @@ final class NoteGotoRecentPresentationTests: XCTestCase {
             candidates: values,
             noteGoto: noteGoto(),
             recentNotePaths: ["Areas/cash.md"]
-        ).presentation(filter: "//")
+        ).presentation(filter: "")
 
         XCTAssertEqual(presentation.sections.first?.title, "Recent")
     }
@@ -96,7 +96,7 @@ final class NoteGotoRecentPresentationTests: XCTestCase {
             candidates: values,
             noteGoto: noteGoto(),
             recentNotePaths: recent
-        ).presentation(filter: "//")
+        ).presentation(filter: "")
 
         let recentSection = try? XCTUnwrap(presentation.sections.first { $0.title == "Recent" })
         XCTAssertEqual(recentSection?.rows.count, 8)
@@ -119,7 +119,7 @@ final class NoteGotoRecentPresentationTests: XCTestCase {
             noteGoto: noteGoto(vaultRoot: "/vault"),
             recentNotePaths: ["Areas/cash.md"]
         )
-        let presentation = index.presentation(filter: "//")
+        let presentation = index.presentation(filter: "")
         let bobRow = try XCTUnwrap(presentation.row(id: "Areas/cash.md"))
         let recentRow = try XCTUnwrap(presentation.row(id: "recent:Areas/cash.md"))
 
@@ -144,14 +144,14 @@ final class NoteGotoRecentPresentationTests: XCTestCase {
         let plain = NoteGotoPickerIndex(
             candidates: response.candidates,
             noteGoto: try XCTUnwrap(response.noteGoto)
-        ).presentation(filter: "//")
+        ).presentation(filter: "")
         let hintBefore = plain.sections.last?.rows.first?.displayText
 
         let withRecent = NoteGotoPickerIndex(
             candidates: response.candidates,
             noteGoto: try XCTUnwrap(response.noteGoto),
             recentNotePaths: ["Areas/cash.md", "Other/money.md"]
-        ).presentation(filter: "//")
+        ).presentation(filter: "")
 
         XCTAssertEqual(withRecent.sections.last?.rows.first?.displayText, hintBefore)
         XCTAssertEqual(withRecent.totalCount, plain.totalCount)
@@ -168,7 +168,7 @@ final class NoteGotoRecentPresentationTests: XCTestCase {
             candidates: values,
             noteGoto: noteGoto(),
             recentNotePaths: ["Areas/cash.md"]
-        ).presentation(filter: "//cash")
+        ).presentation(filter: "cash")
 
         XCTAssertEqual(presentation.mode, .filtered)
         XCTAssertFalse(presentation.orderedRowIDs.contains { $0.hasPrefix("recent:") })

@@ -90,21 +90,22 @@ suggestions.
 
 ## Go To Picker
 
-Typing `/` as the whole capture draft opens the Go To · Tasks picker
-(`task_goto` context), the same card as `:` with scope `/`. Type `/` to open
-Go To from Mac Capture; a blank-draft `\` types `#` and opens the type menu. When
-`capture-parse` reports `task_goto` in `needs`, the app skips the doomed live
-dry run and shows "Pick a task to open — press Tab to browse".
+Control-F opens the Go To · Tasks picker over the draft from the editor, a
+completion list, or a focused similar row. The card is the same as `:` but its
+scope capsule reads `⌃F`, and it is not capture grammar: the app asks Bob for
+`capture-complete --goto tasks` with an empty query and never edits, sends, or
+submits the draft. While a capture is in flight, Control-F announces "Wait for
+the capture to finish". Older Bob shows **Update bob to search tasks**.
 
 Bob lists the same open tasks as `:`, in the same order. Press Command-X to
-switch between open tasks and closed tasks only for this `/` session.
+switch between open tasks and closed tasks only for this card.
 With the toggle on, Bob lists closed tasks from the whole vault catalog,
 including done archives, reference notes, and daily notes, done and canceled.
 Grouped newest-close-date first, undated rows last. Filters rank by Bob's
 match score. A closed row shows status glyph, locator, and a `Done Oct 3` /
 `Cancelled Oct 3` capsule, or quiet `Archived` on `done/` rows. Capsule reads
-**Go To · Closed** with an amber archivebox while on. Each new `/` session
-starts open; Escape and the reopen chip preserve the toggle; a return
+**Go To · Closed** with an amber archivebox while on. Each new card starts open;
+switching to Notes and back preserves the toggle; a return
 Command-X restores the cached open list. On older Bob, Command-X leaves the
 picker open and shows **Update bob to show closed tasks**.
 
@@ -113,29 +114,26 @@ Every row is selectable, including ID-less ones: open rows show `note.md:line` w
 "↩ Opens note.md at ^id" or "↩ Opens note.md at line N". A scheduled date
 still shows as context; there is no "pulls it forward" warning. Accepting a
 row dispatches `obsidian://bob-goto-task` (provided by bob-navigation-hotkeys)
-and, once that open succeeds, hides the panel and discards the draft. Nothing
+and, once that open succeeds, hides the panel and keeps the draft. Nothing
 is minted, stamped, linked, walked, or captured. A failed dispatch keeps the
 picker open with "Couldn't open Obsidian".
 
-Return, Tab, click, Command-Return, and Control-Return all Go To the selected row.
-Shift-Return and Option-Return are consumed. Escape clears a non-empty
-filter, then cancels to the reopen chip; Backspace on an empty filter removes
-the `/` token and the idle agenda returns. Control-C on a Go To draft
-discards it instead of pushing it to the canceled-draft stash.
-
-Go To Picker keys: Return/Tab/Command-Return/Control-Return Go To, Command-X
-Show Closed / Show Open, Shift-Return consumed, Escape Clear/Cancel, Backspace on
-empty filter removes `/`; `\` types into the filter normally; Control-C
-discards. Command-X replaces native Cut only in Go To,
+Go To Picker keys: Return/Tab/click/Command-Return/Control-Return Go To,
+Control-F Notes, Command-X Show Closed / Show Open. Other Return chords, and
+every one of them without a selected row, are consumed, so the draft is never
+captured. Escape clears a non-empty filter, then closes and restores the caret
+or selection; Backspace on an empty filter closes too, and no reopen chip is
+left. `/` and `\` type into the filter. Control-C stashes the draft behind the
+card. Command-X replaces native Cut only in Go To,
 [Go To Notes](go-to-notes.md), [Task Wikilink](wikilink-completion.md#task-wikilinks),
 and [relations](relationship-pickers.md#relation-picker); outside Go To Notes,
 selected text still cuts.
 
 ## Go To Notes Picker
 
-Type a second `/` in an empty Go To · Tasks filter or paste `//query` as a
-whole draft. Bob's `note_goto` results open read-only. See [Go To Notes](go-to-notes.md)
-for keys, swap, snapshot, and compatibility.
+Press Control-F again in Go To · Tasks. Bob's `note_goto` results open
+read-only. See [Go To Notes](go-to-notes.md) for keys, switching, snapshot, and
+compatibility.
 
 ## Parent Task Picker
 

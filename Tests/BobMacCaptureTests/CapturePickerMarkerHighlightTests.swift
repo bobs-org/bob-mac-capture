@@ -74,15 +74,16 @@ final class CapturePickerMarkerHighlightTests: XCTestCase {
         )
     }
 
-    func testMarkerHighlightRangeForTaskGotoKeepsSigilRange() {
-        XCTAssertEqual(
-            CapturePanelModel.pickerMarkerHighlightRange(
-                source: .taskGoto,
-                replacementRange: CaptureRange(start: 0, end: 4),
-                markerRange: nil
-            ),
-            CaptureRange(start: 0, end: 4)
-        )
+    func testGotoNeverPaintsTheDraftItFloatsOver() {
+        for source in CaptureGotoScope.allCases.map(\.pickerSource) {
+            XCTAssertNil(
+                CapturePanelModel.pickerMarkerHighlightRange(
+                    source: source,
+                    replacementRange: CaptureRange(start: 4, end: 4),
+                    markerRange: nil
+                )
+            )
+        }
     }
 
     func testMarkerHighlightRangeForParentTaskUsesDescriptorRange() {

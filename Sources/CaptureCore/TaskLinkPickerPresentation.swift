@@ -79,7 +79,8 @@ public struct TaskLinkPickerIndex: Sendable {
 
     /// Presents the snapshot for `filter`: grouped sections for an empty
     /// query, one ranked flat section otherwise. The filter may carry the
-    /// `:` or `/` seed from the draft; it is stripped before matching.
+    /// `:` seed from the draft, which is stripped before matching; a Go To
+    /// filter is typed text only, so `/` stays searchable.
     public func presentation(filter: String) -> CapturePickerPresentation {
         let groupedSections = groupedRows()
         let groupedRowCount = groupedSections.reduce(0) { $0 + $1.rows.count }
@@ -90,7 +91,7 @@ public struct TaskLinkPickerIndex: Sendable {
             budget = min(max(groupedRowCount + groupedSections.count, 4), 11)
         }
 
-        let leadingSigil: Character = mode == .taskGoto ? "/" : ":"
+        let leadingSigil = mode == .taskGoto ? "" : ":"
         let query = FuzzyQuery(filter, leadingSigil: leadingSigil)
         if query.isEmpty {
             let ids = groupedSections.flatMap { $0.rows.map { $0.id } }

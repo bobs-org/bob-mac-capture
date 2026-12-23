@@ -2088,7 +2088,7 @@ final class CaptureSeparatorToggleTests: XCTestCase {
         XCTAssertNil(model.hashAliasLiteralArm)
     }
 
-    func testBlankDraftSlashRecordsNoRewriteAndOpensGoto() async throws {
+    func testBlankDraftSlashRecordsNoRewriteAndOpensNoPicker() async throws {
         let recordURL = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)
         let model = CapturePanelModel(debounceNanoseconds: 0)
@@ -2097,9 +2097,10 @@ final class CaptureSeparatorToggleTests: XCTestCase {
         wireNativeApply(model, textView: textView)
 
         typeSeparator("/", into: textView, model: model)
-        await waitUntil { model.pickerVisible }
+        await waitUntil { model.latestParse?.input == "/" }
+        try await Task.sleep(nanoseconds: 200_000_000)
 
-        XCTAssertTrue(model.pickerSourceIsTaskGoto)
+        XCTAssertFalse(model.pickerVisible)
         XCTAssertEqual(model.plainDraft, "/")
         let record = try String(contentsOf: recordURL)
         XCTAssertFalse(!nonCloseAliasRewriteCalls(in: record).isEmpty)

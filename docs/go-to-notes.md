@@ -1,16 +1,19 @@
 ---
 title: "Go To Notes in Mac Capture"
-description: "Browse and open notes from Bob Mac Capture without capturing a draft."
+description: "Browse and open notes from Bob Mac Capture without touching the draft."
 ---
 
 ## Open the Notes picker
 
-Type `/` to open Go To · Tasks, then type a second `/` while its filter is
-empty. Paste `//query` as the whole draft to open Notes with a search already
-applied. A backslash is ordinary filter text. A slash in a nonempty Tasks
-filter stays in the search; repeats, IME-marked input, and a third slash in an
-empty Notes filter are consumed. Older Bob builds that do not advertise the
-continuation show **Update bob to search notes**.
+Press Control-F to open Go To · Tasks over the draft, then Control-F again for
+Go To · Notes. Each further press switches scope and keeps the filter text,
+the card height, and each scope's Closed or Archive setting. Holding the keys
+does nothing extra, and an input method that is composing keeps the chord. `/`
+and `\` are ordinary filter text.
+
+The card floats over whatever you were typing. It never edits, sends, or
+submits the draft. A `bob` without `capture-complete --goto` shows **Update bob
+to search notes**.
 
 ## Browse and open a note
 
@@ -20,37 +23,36 @@ to search Bob's title, alias, and path keys. Obsidian Base (`.base`) rows stay
 available as View rows and open through the same read-only Obsidian route.
 
 Return, Tab, click, Command-Return, and Control-Return open a note through
-`obsidian://bob-open-notes` without line or caret movement. The panel hides and
-discards the draft after dispatch succeeds; a failure keeps the picker open.
-No `capture` request is made. Backspace on an empty Notes filter peels Bob's
-`trigger_removal_range` back to `/`; Backspace on the empty Tasks filter then
-removes `/`. Escape clears a search first, then leaves a `//` reopen chip.
-Command-X toggles Notes ⇄ Archive. Shift-Return and Option-Return stay
-consumed. Control-C discards the navigation draft without stashing it.
+`obsidian://bob-open-notes` without line or caret movement. After dispatch
+succeeds the panel hides and keeps the draft; a failure keeps the picker open.
+Every other Return chord, and any of them without a selected row, is consumed:
+no `capture` request is made.
 
-The card stays mounted across the swap: the scope capsule morphs, rows
+Escape clears a search first, then closes the card and restores the caret or
+selection. Backspace on an empty filter closes it too. There is no reopen chip.
+Command-X toggles Notes ⇄ Archive. Control-C stashes the draft behind the card,
+as in the editor.
+
+The card stays mounted across the switch: the scope capsule morphs, rows
 cross-fade in about 120 ms with an ease-out curve (instant under Reduce
-Motion), and the panel height never changes. Continuation renders the warm
-in-memory Notes snapshot immediately while the real `//` fetch revalidates
-and replaces only on change, keeping the live row; the peel back restores
-the retained Tasks rows the same way. The snapshot fills from a background
-`//` fetch on the first `/` session, on panel show (stale-while-revalidate),
-and on debounced visible-note vault events; it is never persisted or logged.
-Until rows exist, a quiet "Loading notes…" placeholder shows — never a
-spinner. A failed fetch shows "Couldn't load notes", distinct from an empty
-search. Scope changes announce ("Go To Notes, 184 notes"), and filter result
-counts announce as usual.
+Motion), and the panel height never changes. A scope paints its warm in-memory
+rows immediately while one `--goto` fetch revalidates them, and replaces them
+only on change, keeping the live row. The Notes snapshot fills in the background
+when Go To opens, on panel show (stale-while-revalidate), and on debounced
+visible-note vault events; it is never persisted or logged. Until rows exist, a
+quiet "Loading notes…" placeholder shows — never a spinner. A failed fetch shows
+"Couldn't load notes", distinct from an empty search. Scope changes announce
+("Go To Notes, 184 notes"), and filter result counts announce as usual.
 
 ## Archive notes
 
-Command-X on Notes fetches Bob's archive catalog (`capture-complete
+Command-X on Notes fetches Bob's archive catalog (`capture-complete --goto notes
 --archived-notes`) and retitles the card **Go To · Archive**. The grouped view
 maps Bob's `done` group to **Done Archives**; `archive` and `satellite` rows
 use archive-box and calendar glyphs. Recent never appears in Archive, and
 opening an archived note does not record a Recent event. Toggle back renders
-the warm living snapshot immediately when it exists. `/` → `//` continuation
-and a Backspace peel always return to Notes; the `//` reopen chip keeps
-Archive, matching how `/` keeps Closed. Older Bob stays in Notes and
+the warm living snapshot immediately when it exists. Archive survives switching
+to Tasks and back, and ends when the card closes. Older Bob stays in Notes and
 announces **Update bob to show archived notes**.
 
 ## Recent notes

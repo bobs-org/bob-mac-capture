@@ -114,7 +114,7 @@ final class CaptureClosedTaskScopeStateTests: XCTestCase {
         let closed = candidate("closed")
         var state = CaptureClosedTaskScopeState()
         state.retainOrBeginSession(
-            key: sessionKey(draft: "/a"),
+            key: sessionKey(draft: "a"),
             candidates: [open],
             appliedIncludesClosedTasks: false
         )
@@ -123,7 +123,7 @@ final class CaptureClosedTaskScopeStateTests: XCTestCase {
         XCTAssertNotNil(state.cachedClosedSnapshot)
 
         state.retainOrBeginSession(
-            key: sessionKey(draft: "/b"),
+            key: sessionKey(draft: "b"),
             candidates: [open],
             appliedIncludesClosedTasks: false
         )
@@ -155,8 +155,35 @@ final class CaptureClosedTaskScopeStateTests: XCTestCase {
         XCTAssertEqual(state.candidates, [open])
     }
 
+    func testRefreshReplacesOnlyTheHiddenOpenSnapshot() throws {
+        let closed = candidate("closed")
+        var state = CaptureClosedTaskScopeState()
+        state.retainOrBeginSession(
+            key: sessionKey(),
+            candidates: [candidate("open")],
+            appliedIncludesClosedTasks: false
+        )
+        // Open rows on screen are replaced by presenting them, not here.
+        state.refreshOpenSnapshot(
+            candidates: [candidate("ignored")], omittedClosedTasks: nil, warnings: [])
+        XCTAssertEqual(state.cachedOpenSnapshot?.candidates, [candidate("open")])
+
+        let request = try XCTUnwrap(state.toggle())
+        XCTAssertTrue(state.apply(candidates: [closed], for: request))
+        state.refreshOpenSnapshot(
+            candidates: [candidate("fresh")], omittedClosedTasks: 2, warnings: [])
+
+        XCTAssertEqual(state.candidates, [closed])
+        XCTAssertTrue(state.appliedIncludesClosedTasks)
+        guard case .cached(let returning) = try XCTUnwrap(state.toggleScope()) else {
+            return XCTFail("the refreshed open rows should serve the return toggle")
+        }
+        XCTAssertEqual(returning.candidates, [candidate("fresh")])
+        XCTAssertEqual(returning.omittedClosedTasks, 2)
+    }
+
     private func sessionKey(
-        draft: String = "/",
+        draft: String = "Buy milk",
         identity: String = "bob"
     ) -> CaptureClosedTaskScopeState.SessionKey {
         CaptureClosedTaskScopeState.SessionKey(

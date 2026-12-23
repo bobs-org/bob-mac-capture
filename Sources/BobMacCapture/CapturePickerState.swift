@@ -49,20 +49,15 @@ struct CapturePickerState: Equatable {
     /// is empty, typing one closes the picker and types the key so `!!`
     /// falls back to prose and `![` hands off to embed completion.
     var taskCompleteContinuationKeys: [String] = []
-    /// Whether this closed-scope session (`/`, `((`, `~`, `~~`) shows
-    /// Bob's closed-only list. `true` describes the closed-only scope. New
-    /// sessions start open-only; Escape carries this into its chip.
+    /// Whether this closed-scope session (Go To Tasks, `((`, `~`, `~~`)
+    /// shows Bob's closed-only list. `true` describes the closed-only scope.
+    /// New sessions start open-only; Escape carries this into its chip.
     var includesClosedTasks = false
     /// Whether this Go To Notes session shows Bob's archived catalog.
-    /// `true` describes the Archive scope. New `//` sessions start living;
-    /// Escape carries this into its chip.
+    /// `true` describes the Archive scope. New sessions start living.
     var includesArchivedNotes = false
-    /// Bob's advertised `/` continuation on a bare Tasks picker.
-    var taskGotoContinuationKeys: [String] = []
     /// Read-only note-catalog metadata returned with `note_goto`.
     var noteGoto: CaptureCompletionNoteGoto? = nil
-    /// Bob's byte range for peeling `//query` back to `/`.
-    var triggerRemovalRange: CaptureRange? = nil
     /// Count of history rows omitted by Bob's `--open-first` response.
     /// Zero-match empty states read it so the miss row can offer the
     /// closed scope without a subprocess.
@@ -86,19 +81,11 @@ struct CapturePickerChipState: Equatable {
     /// refetch-free reopen keeps the capture-and-open gate. Nil for other
     /// sources and ownerless picks.
     var dependencyOwner: DependencyOwner? = nil
-    /// The closed-scope toggle (`/`, `((`, `~`, `~~`) for this session.
+    /// The closed-scope toggle (`((`, `~`, `~~`) for this session.
     /// This is the desired scope; `snapshotIncludesClosedTasks` records the
     /// scope actually represented by `candidates` while a refetch is pending.
     var includesClosedTasks = false
     var snapshotIncludesClosedTasks = false
-    /// Go To Notes archive toggle for this session. `includesArchivedNotes`
-    /// is the desired scope; `snapshotIncludesArchivedNotes` records the
-    /// scope of `candidates` while a refetch is pending.
-    var includesArchivedNotes = false
-    var snapshotIncludesArchivedNotes = false
-    var taskGotoContinuationKeys: [String] = []
-    var noteGoto: CaptureCompletionNoteGoto? = nil
-    var triggerRemovalRange: CaptureRange? = nil
     /// Bob's `--open-first` omission count for an open snapshot, so a
     /// reopened picker can name the closed scope in its empty state.
     var omittedClosedTasks: Int? = nil

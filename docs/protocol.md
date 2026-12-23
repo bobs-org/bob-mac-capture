@@ -16,11 +16,13 @@ Caret Go To decodes `task_goto`, `goto`, and `block_id.goto`; unknowns stay neut
   `marker_end`). Needs include `sase_payload` and
   `sase_block_close`. Dry runs supply `inferred_route`, `existing_sase_block`
   and `sase_block_edited` diffs.
-- For whole-draft `//query`, `capture-parse` reports `note_goto`. Only then can the
-  app open a relative `note_path`. `capture-complete` returns candidates, catalog
-  metadata (`vault_root`, `listed`, `archived`) and `picker.trigger_removal_range`.
-  `--archived-notes` selects the archive (`archived: true`). Bare `/` returns a
-  `task_goto` descriptor with a `/` continuation to Notes.
+- `capture-complete --goto tasks|notes` answers Go To. The app always sends an
+  empty query and cursor 0, never the draft, and accepts only a response whose
+  context, `picker.kind` (`task_goto` or `note_goto`), and `picker.scope_token`
+  match the scope it asked for. Notes add catalog metadata (`vault_root`,
+  `listed`, `archived`), which a relative `note_path` needs to open.
+  `--closed-tasks` and `--archived-notes` select the other set. A `task_goto` or
+  `note_goto` completion for draft text (older Bob) is ignored.
 - Bob supports route-only `@@route` global destination declarations
   anywhere in the draft, `capture-rewrite` (including
   `switch_block_id_separator` for `^`, `:`, `+`, a glued `.`, and a glued `,`),
@@ -28,8 +30,8 @@ Caret Go To decodes `task_goto`, `goto`, and `block_id.goto`; unknowns stay neut
   `omitted_closed_tasks`,
   `capture-task-id`, `capture-pomodoro-name`, the `task_link` completion context for
   `:` picker queries (with `note_kind`, `block_id_suggestions`, `group`, `scheduled`,
-  and `pulls_forward` candidate fields), the `task_goto` completion context for a
-  whole-draft `/` query (`note_path` and absolute `target` candidate fields), the
+  and `pulls_forward` candidate fields), the `task_goto` completion context for
+  `--goto tasks` (`note_path` and absolute `target` candidate fields), the
   `task_parent` completion context for leading and prose-terminal `+` (picker
   descriptor with `action_continuation_aliases`), and that descriptor on scoped
   `@route+` `task` responses,
@@ -250,7 +252,7 @@ preview or write-free refusal.
 Missing commands hide or disable features.
 
 - `capture-parse --format json` (spans, needs, replacements, ranges, `cursor_after`; records add `record`)
-- `capture-complete --all-tasks [--open-first] [--draft-candidates] [--closed-tasks] [--next-missing-field] [--record-field KEY] --cursor BYTE --format json` (candidates; records add `record` and `continuation`)
+- `capture-complete --all-tasks [--goto SCOPE] [--open-first] [--draft-candidates] [--closed-tasks] [--archived-notes] [--next-missing-field] [--record-field KEY] --cursor BYTE --format json` (candidates; records add `record` and `continuation`)
 - `capture-rewrite --cursor BYTE --format json` (marker and separator rewrites, relation-label attachment, sigil aliases including item-start `.`/`\` → `@`/`#`, spaced `.` → `@`/`&`, `;` → `:`/`*`, template start)
 - `capture --dry-run [--no-clip] --format json` (live preview; `--no-clip` unless a clip is [live](clips.md)) and `capture --format json` (submit)
 - `capture-pomodoros --format json --tasks` (agenda, counts, landing, `max_task_link_count`); plain `capture-pomodoros` reports the bound on older Bob
@@ -317,12 +319,11 @@ Missing fields hide dependent UI.
 | `capture-complete --all-tasks` | Full candidate lists | Empty list or local error | Upgrade `bob` |
 | `--open-first` on dependencies, relations, wikilinks | Open only | Unflagged retry, mixed results | Upgrade `bob` |
 | `--draft-candidates` (grammar 53; newer for `((`) | [In this capture](relationship-pickers.md#in-this-capture) rows | Omitted | Upgrade `bob` |
-| `--closed-tasks` in `/`, draft `((`, `~`, `~~` | Command-X shows Closed | Open with update hint | Upgrade `bob` |
+| `--closed-tasks` in Go To Tasks, draft `((`, `~`, `~~` | Command-X shows Closed | Open with update hint | Upgrade `bob` |
 | [Pull-In](wikilink-completion.md#pull-in-reason-link-band) `--links-only --task-links` | `((` uses `-O`, Command-X requests `-C` | Unscoped retry without toggle | Upgrade `bob` |
 | `--archived-notes` in Go To Notes | Command-X switches to archived notes (`note_goto.archived`) | Older Bob keeps living notes and shows the update hint | Upgrade `bob` |
-| `task_link` / `task_goto` / `task_parent` / `task_block_id` contexts | Picker rows with replacements and intents | No rows; calm browse hint instead of a dry-run error | Upgrade `bob` |
-| `note_goto` context, `note_goto` object (`vault_root`, `listed`, `archived`), and `note_goto` picker descriptor | Go To Notes catalog, grouped rows, Archive scope, and Bob-authored `//` peel range | No Notes picker; `/` stays Go To · Tasks, which asks for an updated Bob when the slash continuation is missing | Upgrade `bob` |
-| `task_goto` picker descriptor with `/` continuation | Empty-filter `/` opens Go To Notes | Slash is consumed and the picker says **Update bob to search notes** | Upgrade `bob` |
+| `task_link` / `task_parent` / `task_block_id` contexts | Picker rows with replacements and intents | No rows; calm browse hint instead of a dry-run error | Upgrade `bob` |
+| `--goto tasks` / `--goto notes`, `task_goto` / `note_goto` contexts and picker descriptors, and the `note_goto` object (`vault_root`, `listed`, `archived`) | Control-F opens Go To Tasks and Notes over the draft | The card says **Update bob to search tasks** (or **notes**); remembered per executable | Upgrade `bob` |
 | `picker` descriptor, `parent_replacement`, Parent Task continuation metadata | Vault-wide `+` picks, ID-less splice, comma alias, and accept-and-continue | Inline list only; comma filters and Shift-Return stays consumed | Upgrade `bob` |
 | `pomodoro_name` completion | `#` completion after resolved markers | No rows | Upgrade `bob` |
 | `creates_pomodoro` | Explicit Create row | Captures without it | Upgrade `bob` |

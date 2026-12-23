@@ -5,26 +5,18 @@ import XCTest
 
 @testable import BobMacCapture
 
-/// Command-X Archive scope on Go To Notes: toggle, races, chip, peel, accept,
-/// old bob, and the no-capture contract.
+/// Command-X Archive scope on Go To Notes: toggle, races, scope switches,
+/// accept, old bob, and the no-capture contract.
 @MainActor
 final class CaptureNoteGotoArchivePanelTests: XCTestCase {
     func testCommandXShowsAndHidesArchivedNotesWithExactArgv() async throws {
-        let (model, recordURL) = try noteGotoModel()
-        model.plainDraft = "//"
-        model.editorTextDidChange(cursorUTF8Offset: 2)
-        await waitUntil { model.pickerVisible && model.pickerSourceIsNoteGoto }
-        await model.waitForPickerPresentationForTests()
-        model.updatePickerFilter("a")
-        await model.waitForPickerPresentationForTests()
+        let fixture = try GotoPanelFixture()
+        let model = fixture.model
+        await fixture.openNotes()
+        await fixture.filter("a")
 
         model.toggleGotoArchivedNotes()
-        await model.waitForPickerPresentationForTests()
-        await waitUntil {
-            model.picker?.includesArchivedNotes == true
-                && model.picker?.candidates.count == 6
-        }
-        await model.waitForPickerPresentationForTests()
+        await showsArchive(fixture)
         XCTAssertEqual(model.picker?.filterText, "a")
         XCTAssertNotNil(model.pickerPresentation?.row(id: "done/a_done.md"))
         XCTAssertEqual(model.statusText, "Showing archived notes, 6 notes")
@@ -33,86 +25,64 @@ final class CaptureNoteGotoArchivePanelTests: XCTestCase {
         )
 
         model.toggleGotoArchivedNotes()
-        await model.waitForPickerPresentationForTests()
-        await waitUntil {
-            model.picker?.includesArchivedNotes == false
-                && model.picker?.candidates.count == 5
-                && model.statusText == "Showing notes, 5 notes"
-        }
-        await model.waitForPickerPresentationForTests()
+        await showsLiving(fixture)
+        XCTAssertEqual(model.statusText, "Showing notes, 5 notes")
         XCTAssertEqual(model.picker?.filterText, "a")
         XCTAssertNil(model.pickerPresentation?.row(id: "done/a_done.md"))
         XCTAssertNotNil(model.pickerPresentation?.row(id: "Areas/cash.md"))
-        let record = try String(contentsOf: recordURL)
-        XCTAssertTrue(
-            record.contains(
-                "argv=capture-complete --all-tasks --archived-notes --cursor 0 --format json -- //"
-            )
-        )
-        XCTAssertFalse(record.contains("argv=capture --"))
+        XCTAssertEqual(fixture.count(of: GotoPanelFixture.archivedNotes), 1)
+        XCTAssertTrue(fixture.writes.isEmpty)
     }
 
     func testSecondToggleWinsOverAnEarlierSlowArchiveSnapshot() async throws {
-        let (model, recordURL) = try noteGotoModel(extraEnvironment: [
-            "FAKE_BOB_CAPTURE_COMPLETE_DELAY_SECONDS": "0.4"
+        let fixture = try GotoPanelFixture(environment: [
+            "FAKE_BOB_GOTO_NOTES_DELAY_SECONDS": "0.4"
         ])
-        model.plainDraft = "//"
-        model.editorTextDidChange(cursorUTF8Offset: 2)
-        await waitUntil { model.pickerVisible && model.pickerSourceIsNoteGoto }
+        let model = fixture.model
+        await fixture.openNotes()
 
         model.toggleGotoArchivedNotes()
-        await waitUntil { Self.record(recordURL, contains: "--archived-notes") }
+        await waitForGoto { fixture.count(of: GotoPanelFixture.archivedNotes) == 1 }
         model.toggleGotoArchivedNotes()
-        await waitUntil { model.statusText == "Showing notes, 5 notes" }
-        try? await Task.sleep(nanoseconds: 500_000_000)
+        await waitForGoto { model.statusText == "Showing notes, 5 notes" }
+        await waitForLateGotoReply()
 
         XCTAssertFalse(model.picker?.includesArchivedNotes ?? true)
-        XCTAssertEqual(model.picker?.candidates.count, 5)
-        XCTAssertFalse(try String(contentsOf: recordURL).contains("argv=capture --"))
+        XCTAssertEqual(model.picker?.candidates.count, GotoPanelFixture.noteRowCount)
+        XCTAssertTrue(fixture.writes.isEmpty)
     }
 
     func testLateLivingResponseCannotReplaceArchive() async throws {
-        let (model, recordURL) = try noteGotoModel(extraEnvironment: [
-            "FAKE_BOB_CAPTURE_COMPLETE_DELAY_SECONDS": "0.4"
+        let fixture = try GotoPanelFixture(environment: [
+            "FAKE_BOB_GOTO_NOTES_DELAY_SECONDS": "0.4"
         ])
-        model.plainDraft = "//"
-        model.editorTextDidChange(cursorUTF8Offset: 2)
-        await waitUntil { model.pickerVisible && model.pickerSourceIsNoteGoto }
+        let model = fixture.model
+        await fixture.openNotes()
         model.toggleGotoArchivedNotes()
-        await waitUntil {
-            model.picker?.includesArchivedNotes == true
-                && model.picker?.candidates.count == 6
-        }
+        await showsArchive(fixture)
         model.noteGotoSnapshotStore.invalidate()
+        let living = fixture.count(of: GotoPanelFixture.livingNotes)
 
         model.toggleGotoArchivedNotes()
-        await waitUntil {
-            Self.recordCount(
-                recordURL,
-                contains: "argv=capture-complete --all-tasks --cursor"
-            ) >= 2
-        }
+        await waitForGoto { fixture.count(of: GotoPanelFixture.livingNotes) > living }
         model.toggleGotoArchivedNotes()
-        await waitUntil {
+        await waitForGoto {
             model.picker?.includesArchivedNotes == true
                 && model.statusText == "Showing archived notes, 6 notes"
         }
-        try? await Task.sleep(nanoseconds: 500_000_000)
+        await waitForLateGotoReply()
 
         XCTAssertTrue(model.picker?.includesArchivedNotes ?? false)
-        XCTAssertEqual(model.picker?.candidates.count, 6)
+        XCTAssertEqual(model.picker?.candidates.count, GotoPanelFixture.archivedNoteRowCount)
     }
 
     func testArchiveResponseLeavesTheWarmLivingStoreUntouched() async throws {
-        let (model, _) = try noteGotoModel()
-        model.plainDraft = "//"
-        model.editorTextDidChange(cursorUTF8Offset: 2)
-        await waitUntil { model.pickerVisible && model.pickerSourceIsNoteGoto }
-        XCTAssertFalse(model.noteGotoSnapshotStore.isEmpty)
-        let livingPaths =
-            model.noteGotoSnapshotStore.rows(
-                bobIdentity: try XCTUnwrap(model.processClient?.identityToken)
-            )?.candidates.map(\.notePath) ?? []
+        let fixture = try GotoPanelFixture()
+        let model = fixture.model
+        await fixture.openNotes()
+        let identity = try XCTUnwrap(model.processClient?.identityToken)
+        let livingPaths = model.noteGotoSnapshotStore.rows(bobIdentity: identity)?
+            .candidates.map(\.notePath)
         XCTAssertEqual(
             livingPaths,
             [
@@ -122,54 +92,31 @@ final class CaptureNoteGotoArchivePanelTests: XCTestCase {
         )
 
         model.toggleGotoArchivedNotes()
-        await waitUntil { model.picker?.includesArchivedNotes == true }
-        XCTAssertEqual(
-            model.noteGotoSnapshotStore.rows(
-                bobIdentity: try XCTUnwrap(model.processClient?.identityToken)
-            )?.candidates.map(\.notePath),
-            livingPaths
-        )
-        XCTAssertEqual(
-            model.noteGotoSnapshotStore.rows(
-                bobIdentity: try XCTUnwrap(model.processClient?.identityToken)
-            )?.noteGoto.archived,
-            false
-        )
+        await showsArchive(fixture)
+        let warm = model.noteGotoSnapshotStore.rows(bobIdentity: identity)
+        XCTAssertEqual(warm?.candidates.map(\.notePath), livingPaths)
+        XCTAssertEqual(warm?.noteGoto.archived, false)
     }
 
-    func testArchiveToggleSurvivesEscapeChipAndReopen() async throws {
-        let (model, _) = try noteGotoModel()
-        model.plainDraft = "//"
-        model.editorTextDidChange(cursorUTF8Offset: 2)
-        await waitUntil { model.pickerVisible && model.pickerSourceIsNoteGoto }
+    func testArchiveSettingSurvivesScopeSwitchesAndEndsWithTheCard() async throws {
+        let fixture = try GotoPanelFixture()
+        let model = fixture.model
+        await fixture.openNotes()
         model.toggleGotoArchivedNotes()
-        await waitUntil { model.picker?.candidates.count == 6 }
+        await showsArchive(fixture)
+
+        await fixture.switchScope(to: .tasks)
+        XCTAssertFalse(model.picker?.includesClosedTasks ?? true)
+        await fixture.switchScope(to: .notes)
+        XCTAssertTrue(model.picker?.includesArchivedNotes ?? false)
+        XCTAssertEqual(model.picker?.candidates.count, GotoPanelFixture.archivedNoteRowCount)
+        XCTAssertEqual(model.statusText, "Go To Notes, 6 notes")
+        XCTAssertEqual(fixture.count(of: GotoPanelFixture.archivedNotes), 1)
 
         model.escapePicker()
-        XCTAssertEqual(model.pickerChip?.includesArchivedNotes, true)
-        model.openPickerFromChip()
-
-        XCTAssertTrue(model.pickerVisible)
-        XCTAssertTrue(model.picker?.includesArchivedNotes ?? false)
-        XCTAssertEqual(model.picker?.candidates.count, 6)
-    }
-
-    func testPeelAndContinuationResetTheArchiveScope() async throws {
-        let (model, _) = try noteGotoModel()
-        model.plainDraft = "//"
-        model.editorTextDidChange(cursorUTF8Offset: 2)
-        await waitUntil { model.pickerVisible && model.pickerSourceIsNoteGoto }
-        model.toggleGotoArchivedNotes()
-        await waitUntil { model.picker?.includesArchivedNotes == true }
-
-        model.removePickerTrigger()
-        XCTAssertEqual(model.plainDraft, "/")
-        await waitUntil { model.pickerVisible && model.pickerSourceIsTaskGoto }
-
-        model.continuePickerOperator("/")
-        await waitUntil { model.pickerVisible && model.pickerSourceIsNoteGoto }
+        await fixture.openNotes()
         XCTAssertFalse(model.picker?.includesArchivedNotes ?? true)
-        XCTAssertEqual(model.picker?.candidates.count, 5)
+        XCTAssertEqual(model.picker?.candidates.count, GotoPanelFixture.noteRowCount)
     }
 
     func testAcceptingArchiveRowOpensDonePathAndRecordsNoRecentEvent() async throws {
@@ -180,26 +127,17 @@ final class CaptureNoteGotoArchivePanelTests: XCTestCase {
         let store = NoteGotoOpenLogStore(
             fileURL: directory.appendingPathComponent("note-goto-open-log.json")
         )
-        let (model, recordURL) = try noteGotoModel(store: store)
-        model.plainDraft = "//"
-        model.editorTextDidChange(cursorUTF8Offset: 2)
-        await waitUntil { model.pickerVisible && model.pickerSourceIsNoteGoto }
-        await model.waitForPickerPresentationForTests()
+        let fixture = try GotoPanelFixture(store: store)
+        let model = fixture.model
+        await fixture.openNotes()
         model.toggleGotoArchivedNotes()
-        await model.waitForPickerPresentationForTests()
-        await waitUntil { model.picker?.includesArchivedNotes == true }
-        await model.waitForPickerPresentationForTests()
+        await showsArchive(fixture)
 
-        var opened: [URL] = []
-        model.taskGotoOpener = { url, completion in
-            opened.append(url)
-            completion(true)
-        }
-        model.panelDismisser = {}
+        let recorder = GotoOpenRecorder(on: model)
         model.acceptPickerRow(id: "done/a_done.md", submitAfterInsert: true)
 
-        XCTAssertEqual(opened.count, 1)
-        let url = try XCTUnwrap(opened.first)
+        XCTAssertEqual(recorder.opened.count, 1)
+        let url = try XCTUnwrap(recorder.opened.first)
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         XCTAssertEqual(
             items.first { $0.name == "path1" }?.value,
@@ -207,91 +145,56 @@ final class CaptureNoteGotoArchivePanelTests: XCTestCase {
         )
         XCTAssertNil(items.first { $0.name == "line1" })
         XCTAssertTrue(store.load().isEmpty)
-        XCTAssertFalse(try String(contentsOf: recordURL).contains("argv=capture --"))
+        XCTAssertTrue(fixture.writes.isEmpty)
+        XCTAssertEqual(model.plainDraft, "Buy milk")
     }
 
     func testUnsupportedArchivedNotesKeepsPickerOpenWithUpdateHint() async throws {
-        let (model, recordURL) = try noteGotoModel(extraEnvironment: [
+        let fixture = try GotoPanelFixture(environment: [
             "FAKE_BOB_ARCHIVED_NOTES_UNSUPPORTED": "1"
         ])
-        model.plainDraft = "//"
-        model.editorTextDidChange(cursorUTF8Offset: 2)
-        await waitUntil { model.pickerVisible && model.pickerSourceIsNoteGoto }
+        let model = fixture.model
+        await fixture.openNotes()
 
         model.toggleGotoArchivedNotes()
-        await waitUntil {
+        await waitForGoto {
             model.picker?.warnings.contains("Update bob to show archived notes") == true
         }
 
         XCTAssertTrue(model.pickerVisible)
         XCTAssertFalse(model.picker?.includesArchivedNotes ?? true)
-        XCTAssertEqual(model.picker?.candidates.count, 5)
+        XCTAssertEqual(model.picker?.candidates.count, GotoPanelFixture.noteRowCount)
         XCTAssertEqual(model.statusText, "Update bob to show archived notes")
-        XCTAssertFalse(try String(contentsOf: recordURL).contains("argv=capture --"))
+        XCTAssertTrue(fixture.writes.isEmpty)
     }
 
-    private func noteGotoModel(
-        recordURL: URL? = nil,
-        store: NoteGotoOpenLogStore? = nil,
-        extraEnvironment: [String: String] = [:]
-    ) throws -> (CapturePanelModel, URL) {
-        let url =
-            recordURL
-            ?? FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString)
-        var environment = [
-            "HOME": "/tmp",
-            "PATH": "/usr/bin:/bin",
-            "FAKE_BOB_RECORD_PATH": url.path,
-            "FAKE_BOB_NOTE_GOTO_FIXTURES": "1",
-        ]
-        environment.merge(extraEnvironment) { _, replacement in replacement }
-        let model = CapturePanelModel(
-            processClient: BobProcessClient(
-                executablePath: try fakeBobPath(),
-                environment: environment
-            ),
-            debounceNanoseconds: 5_000_000,
-            canceledDraftStash: CanceledDraftStash(capacity: 10),
-            noteGotoOpenLogStore: store
-        )
-        return (model, url)
-    }
-
-    private func fakeBobPath() throws -> String {
-        let source = URL(fileURLWithPath: #filePath)
-        let packageRoot =
-            source
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        return packageRoot.appendingPathComponent("Tests/Fixtures/fake-bob").path
-    }
-
-    private static func record(_ recordURL: URL, contains needle: String) -> Bool {
-        (try? String(contentsOf: recordURL))?.contains(needle) == true
-    }
-
-    private static func recordCount(_ recordURL: URL, contains needle: String) -> Int {
-        guard let record = try? String(contentsOf: recordURL) else {
-            return 0
-        }
-        return record.components(separatedBy: needle).count - 1
-    }
-
-    private func waitUntil(
-        timeout: TimeInterval = 5,
-        file: StaticString = #filePath,
-        line: UInt = #line,
-        _ condition: @escaping () -> Bool
+    private func showsArchive(
+        _ fixture: GotoPanelFixture, file: StaticString = #filePath, line: UInt = #line
     ) async {
-        let deadline = Date().addingTimeInterval(timeout)
-        while !condition() {
-            if Date() > deadline {
-                XCTFail("Condition not met before timeout", file: file, line: line)
-                return
-            }
-            try? await Task.sleep(nanoseconds: 20_000_000)
+        await shows(
+            fixture, archived: true, count: GotoPanelFixture.archivedNoteRowCount, file: file,
+            line: line)
+    }
+
+    private func showsLiving(
+        _ fixture: GotoPanelFixture, file: StaticString = #filePath, line: UInt = #line
+    ) async {
+        await shows(
+            fixture, archived: false, count: GotoPanelFixture.noteRowCount, file: file, line: line)
+    }
+
+    private func shows(
+        _ fixture: GotoPanelFixture,
+        archived: Bool,
+        count: Int,
+        file: StaticString,
+        line: UInt
+    ) async {
+        let model = fixture.model
+        await waitForGoto(file: file, line: line) {
+            model.picker?.includesArchivedNotes == archived
+                && model.picker?.candidates.count == count
         }
+        await model.waitForPickerPresentationForTests(file: file, line: line)
     }
 }

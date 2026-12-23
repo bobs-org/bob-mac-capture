@@ -318,21 +318,21 @@ final class CaptureCompletionSnapshotPanelTests: XCTestCase {
     }
 
     func testSnapshotProbeYieldsBobConfirmedTaskGoto() async throws {
-        // Contract: the slash probe must yield Bob-confirmed task_goto on
-        // grammar 43 (verified against the real CLI: `/` is task_goto,
-        // `\` is prose again). The store rejects any mismatched context, so
-        // a stale or version-skewed pool never certifies as fresh.
+        // Contract: the Go To probe sends `--goto tasks` with an empty query
+        // and must yield Bob-confirmed task_goto. The store rejects any
+        // mismatched context, so a stale or version-skewed pool never
+        // certifies as fresh.
         let logURL = recordURL()
-        let slashClient = client(record: logURL)
-        let slashResponse = try await slashClient.captureComplete("/", cursor: 1)
-        XCTAssertEqual(slashResponse.context, "task_goto")
+        let gotoClient = client(record: logURL)
+        let gotoResponse = try await gotoClient.captureComplete("", cursor: 0, goto: .tasks)
+        XCTAssertEqual(gotoResponse.context, "task_goto")
         var store = CaptureCompletionSnapshotStore()
         XCTAssertTrue(
             store.store(
-                slashResponse,
+                gotoResponse,
                 for: .taskGoto,
-                bobIdentity: slashClient.identityToken,
-                vaultIdentity: slashClient.vaultDirectoryIdentity,
+                bobIdentity: gotoClient.identityToken,
+                vaultIdentity: gotoClient.vaultDirectoryIdentity,
                 localDay: CaptureTaskTypeMenuPresentation.todayISODate()
             )
         )
@@ -348,8 +348,8 @@ final class CaptureCompletionSnapshotPanelTests: XCTestCase {
             store.store(
                 proseResponse,
                 for: .taskGoto,
-                bobIdentity: slashClient.identityToken,
-                vaultIdentity: slashClient.vaultDirectoryIdentity,
+                bobIdentity: gotoClient.identityToken,
+                vaultIdentity: gotoClient.vaultDirectoryIdentity,
                 localDay: CaptureTaskTypeMenuPresentation.todayISODate()
             )
         )

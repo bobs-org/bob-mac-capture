@@ -2082,7 +2082,6 @@ private struct PickerFooterHints: View {
         CapturePickerKeyHints(
             source: completion.picker?.source ?? .activeTask,
             showOperatorHint: model.pickerFilterIsEmpty,
-            noteGotoContinuationAvailable: model.pickerOperatorContinuationKeys.contains("/"),
             includesClosedTasks: completion.picker?.includesClosedTasks ?? false,
             includesArchivedNotes: completion.picker?.includesArchivedNotes ?? false,
             onToggleClosedScope: (completion.picker?.source.supportsClosedTaskScope ?? false)

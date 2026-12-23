@@ -986,6 +986,13 @@ final class BobMacCaptureTests: XCTestCase {
             .acceptPickerRow
         )
         XCTAssertEqual(
+            router.command(
+                for: keyEvent(keyCode: 36, modifiers: [.control, .shift]),
+                context: CaptureKeyRoutingContext(pickerVisible: true, pickerSourceIsTaskGoto: true)
+            ),
+            .consumeKey
+        )
+        XCTAssertEqual(
             router.command(for: keyEvent(keyCode: 36, modifiers: [.control, .shift]), context: context),
             .acceptPickerRowAndSubmitAndCopy
         )

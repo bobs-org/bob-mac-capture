@@ -337,6 +337,45 @@ final class SaseMachineHostedTests: XCTestCase {
         XCTAssertNil(hosted.model.sasePreloadEdit())
     }
 
+    // MARK: - Go To over the chain
+
+    func testControlFOverTheLeadLeavesItInTheDraft() async throws {
+        let hosted = try makeHosted("Fix it %o:")
+        defer { hosted.panel.orderOut(nil) }
+        typeKey("a", hosted)
+        await waitUntil { hosted.menuIsOpen("Fix it %o:agent %sase:") }
+
+        pressControlF(hosted)
+        XCTAssertNil(hosted.model.completionResponse)
+        await waitUntil { hosted.model.picker?.candidates.isEmpty == false }
+        // This Escape closes the card. It must not also take the lead back.
+        XCTAssertNil(hosted.controller.routeKeyDown(keyEvent("\u{1b}", keyCode: 53)))
+        XCTAssertFalse(hosted.model.gotoCardIsOpen)
+        XCTAssertEqual(hosted.text, "Fix it %o:agent %sase:")
+        XCTAssertEqual(hosted.model.plainDraft, "Fix it %o:agent %sase:")
+        XCTAssertEqual(hosted.caret, 22)
+        XCTAssertTrue(hosted.writes.isEmpty, hosted.record)
+    }
+
+    func testControlFCancelsAChainThatHasNotLanded() async throws {
+        let hosted = try makeHosted("@work+plain %o:", slowDraft: "@work+plain %o:agent")
+        defer { hosted.panel.orderOut(nil) }
+        typeKey("a", hosted)
+        await waitUntil { hosted.text == "@work+plain %o:agent" }
+
+        pressControlF(hosted)
+        await waitUntil { hosted.model.picker?.candidates.isEmpty == false }
+        XCTAssertNil(hosted.controller.routeKeyDown(keyEvent("\u{1b}", keyCode: 53)))
+        XCTAssertFalse(hosted.model.gotoCardIsOpen)
+        // The dry run now proves there is no recipe, which would land the lead.
+        await waitUntil {
+            hosted.model.previewState.heldSuccess?.existingSaseBlock?.state == .absent
+        }
+        try await settle()
+        XCTAssertEqual(hosted.text, "@work+plain %o:agent")
+        XCTAssertEqual(hosted.model.plainDraft, "@work+plain %o:agent")
+    }
+
     // MARK: - Preview and paint
 
     func testPreviewSaysWhereTheRecipeRuns() async throws {
@@ -483,6 +522,13 @@ final class SaseMachineHostedTests: XCTestCase {
 
     private func pressReturn(_ hosted: Hosted) {
         XCTAssertNil(hosted.controller.routeKeyDown(keyEvent("\r", keyCode: 36)))
+    }
+
+    private func pressControlF(_ hosted: Hosted) {
+        XCTAssertNil(
+            hosted.controller.routeKeyDown(
+                keyEvent("\u{6}", keyCode: 3, modifiers: .control)))
+        XCTAssertTrue(hosted.model.gotoCardIsOpen)
     }
 
     private func sync(_ hosted: Hosted) {

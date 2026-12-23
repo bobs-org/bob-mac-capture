@@ -12,10 +12,13 @@
 #   ref_history/blogs/old.md (archive)
 #   2026/20261114_{habit,done,poms,events}.md (satellites)
 #
-# Outputs cover capture-parse and capture-complete for `/`, `//`, `//cash`,
-# and the `-A` archive catalog. The note-goto.json alias remains the generated
-# full living `//` catalog consumed by CaptureCoreTests. Output paths use a
+# Outputs are the three `capture-complete --goto` pools the Control-F card
+# fetches: open tasks, the living notes (note-goto.json), and the archived
+# notes. Each request sends an empty query, as the app does. Output paths use a
 # stable synthetic root after generation.
+#
+# The note-goto-old-bob-* and goto-old-bob-stderr.txt fixtures record Bobs that
+# predate `--goto`, so this script does not write them.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -141,17 +144,11 @@ pathlib.Path(destination).write_text(raw)
 PY
 }
 
-parse() {
-  local draft="$1" out="$2"
-  "$bob_bin" capture-parse --format json -- "$draft" > "$scratch_root/raw.json"
-  persist "$scratch_root/raw.json" "$out"
-}
-
-complete() {
-  local draft="$1" cursor="$2" out="$3"
-  shift 3
-  "$bob_bin" capture-complete -b "$vault" "$@" --cursor "$cursor" --format json -- \
-    "$draft" > "$scratch_root/raw.json"
+goto_pool() {
+  local scope="$1" out="$2"
+  shift 2
+  "$bob_bin" capture-complete -b "$vault" --all-tasks --goto "$scope" "$@" \
+    --cursor 0 --format json -- "" > "$scratch_root/raw.json"
   persist "$scratch_root/raw.json" "$out"
 }
 
@@ -159,28 +156,14 @@ assert_json() {
   python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$fixtures/$1"
 }
 
-parse "/" note-goto-parse-tasks.json
-parse "//" note-goto-parse-notes.json
-parse "//cash" note-goto-parse-notes-cash.json
-complete "/" 1 note-goto-complete-tasks.json
-complete "//" 2 note-goto-complete-notes.json
-complete "//" 2 note-goto.json
-complete "//cash" 6 note-goto-complete-notes-cash.json
-complete "//cash" 2 note-goto-complete-notes-cash-full.json
-complete "//" 2 note-goto-archive.json --archived-notes
-complete "//a" 3 note-goto-archive-a.json --archived-notes
+goto_pool tasks note-goto-complete-tasks.json
+goto_pool notes note-goto.json
+goto_pool notes note-goto-archive.json --archived-notes
 
 for fixture in \
-  note-goto-parse-tasks.json \
-  note-goto-parse-notes.json \
-  note-goto-parse-notes-cash.json \
   note-goto-complete-tasks.json \
-  note-goto-complete-notes.json \
-  note-goto-complete-notes-cash.json \
-  note-goto-complete-notes-cash-full.json \
   note-goto.json \
-  note-goto-archive.json \
-  note-goto-archive-a.json
+  note-goto-archive.json
 do
   assert_json "$fixture"
 done

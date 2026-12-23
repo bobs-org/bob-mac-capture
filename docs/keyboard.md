@@ -146,10 +146,11 @@ Other `Command`/`Control`/`Option` chords (`⌘Q`, `⌘H`, `⌘F`) dismiss and a
 | - | Literal after a space; in past `x=` segments, `-`/`.` map to `~` | The same past-segment rewrite | Native text-field behavior | Native text-field behavior |
 | x / s | In close slots, `x`/`s` become `!`/`*` (sized too: `2xx`→`2x!`, `12xs`→`12x*`); `Plan 2xx`, `x made 2xx`, and `2Xx` stay literal prose. Time goes before `x`, numbers after it; see [Closing at a size](https://bobs-org.github.io/capture/#closing-at-a-size) | Same | Native text-field behavior | Native text-field behavior |
 | = | After space/tab, `=` → `~` opens Links To; after bare `~`/`~~` or a relation token, flips direction. Fast `==` (350 ms) types one `=` | In a relation picker, flips Links To ↔ Linked From; fast `==` undoes into the filter | Native text-field behavior | Native text-field behavior |
-| \\ or / | `/` → `#` where Bob opens it; whole-draft `/` opens Go To. `\` → `#` at item start before space/tab; `\` → `%` at directives. For records, first-level `- #` or `- /` opens H2; `#hide` hides nested bullets. `/` stays literal after album routes, in `=/`, wikilinks, or Pomodoro names; `#` opens sections. | Same rewrite. Empty type menu restores `\` (Space, Escape, Ctrl+[) | Native text-field behavior | Native text-field behavior |
+| \\ or / | `/` → `#` where Bob opens it. `\` → `#` at item start before space/tab; `\` → `%` at directives. For records, first-level `- #` or `- /` opens H2; `#hide` hides nested bullets. `/` stays literal after album routes, in `=/`, wikilinks, or Pomodoro names; `#` opens sections. | Same rewrite. Empty type menu restores `\` (Space, Escape, Ctrl+[) | Native text-field behavior | Native text-field behavior |
 | Tab | Type expansion: consume on an untouched lead, re-insert a removed one, or consume. Else, after modal surfaces, expand a prose-safe snippet or advance its field; then indent continuation bullets two spaces (max two deeper) or traverse focus. Bare `--` / `--3` stay ASCII. In recipes, advance fields, preload empty tails, then try snippets | Accept the selected Bob or SASE row, defaulting to the first | In link mode cycle suggestions; in the `@route+` prompt consume the key | Consume the key; do not expand, indent, or capture |
 | Ctrl-Space | Open SASE payload completion | Refresh SASE; ignore Bob's list | Native text-field behavior | Native text-field behavior |
 | Shift-Tab | When a snippet field is active, retreat and consume at field 1 without outdenting. Else outdent the current continuation bullet by two spaces from any even depth ≥ 2 | Same outdent, then close completion | In link mode cycle suggestions backward; in the `@route+` prompt consume the key | Consume the key; do not outdent or capture |
+| Ctrl-F | Open [Go To · Tasks](#go-to-picker) over the untouched draft, also from a focused similar row. During a capture, announce `Wait for the capture to finish` | Same, closing completion | Native text-field behavior | Native text-field behavior |
 | Down / Ctrl-N | (normal focus traversal) | Select the next completion; with no selected row, select the first | Consume the key; do not move completion selection | Consume the key; do not move completion selection |
 | Up / Ctrl-P | (normal focus traversal) | Select the previous completion; with no selected row, select the last | Consume the key; do not move completion selection | Consume the key; do not move completion selection |
 | Ctrl-D | (no editor binding) | Hide or show the selected type in a `task_type` menu, or the selected history row in a `pomodoro_name`/`pomodoro_start_name` menu, via `bob themes hide`/`unhide`. Typed rows never write; the ghost row stays until the draft changes | Native text-field behavior | Native text-field behavior |
@@ -163,7 +164,7 @@ Other `Command`/`Control`/`Option` chords (`⌘Q`, `⌘H`, `⌘F`) dismiss and a
 | Command-J | Join the focus calendar event in the default browser when the draft is empty and the band shows a join link; with a nonempty draft the key is unconsumed | Unconsumed (completion stays open) | Native text-field behavior | Native text-field behavior |
 | Command-M | Open [Meeting notes](meeting-notes.md) | Unconsumed | Native text-field behavior | Native text-field behavior |
 | Command-S | Save the current `%t` draft | Save the current `%t` draft | Consume the key; finish or cancel the prompt first | Consume the key; finish or cancel the prompt first |
-| Control-C | Stash a nonempty draft, then clear and close. A Go To (`/`) draft is discarded instead of stashed, and nothing is retained when stashing is off (capacity 0) | Same as in the editor | Same as in the editor | Same as in the editor |
+| Control-C | Stash a nonempty draft, then clear and close. A caret Go To (`@route^id`) draft is discarded instead of stashed, and nothing is retained when stashing is off (capacity 0) | Same as in the editor | Same as in the editor | Same as in the editor |
 | Command-1…5 | Focus that similar-tasks row and open its strip; pressing the same key again unfocuses it | Close completion, then focus that row | Consume the key; finish or cancel the prompt first | Consume the key; finish or cancel the prompt first |
 
 ### Record cards
@@ -186,27 +187,25 @@ Selected text still cuts. In `((` and relationship pickers, `^` keeps only
 this capture's tasks. See [Pickers](pickers.md),
 [Relationship pickers](relationship-pickers.md), [Go To Notes](go-to-notes.md).
 
-### Go To Notes Picker
+### Go To Picker
+
+Both scopes share these keys.
 
 | Key | Action |
 | --- | --- |
-| `/` on an empty Go To · Tasks filter | Open Notes when Bob advertises the continuation |
-| `\` in the Go To · Tasks filter | Type into the filter as ordinary text |
-| Return / Tab / click / Command-Return / Control-Return | Open the selected note in Obsidian without writing |
-| Backspace on an empty `//` filter | Peel to Go To · Tasks (`/`) |
-| Escape | Clear the filter, then cancel to the `//` reopen chip |
-| Command-X | Toggle Notes ⇄ Archive (`--archived-notes`); a key repeat is consumed |
-| Shift-Return / Option-Return | Consume |
-| `/` on an empty Notes filter | Consume |
-| `\` on an empty Notes filter | Type into the filter |
-| Control-C | Discard the navigation draft without stashing |
+| Control-F | Switch Tasks ⇄ Notes, keeping the filter; a key repeat is consumed |
+| Return / Tab / click / Command-Return / Control-Return | Open the row in Obsidian, hide the panel, keep the draft |
+| Any submit key without a selected row; Control-Shift-, Shift-, or Option-Return | Consume; never capture the draft |
+| Escape / Ctrl-[ | Clear the filter, then close and restore the caret or selection |
+| Backspace on an empty filter | Close, like the second Escape |
+| Command-X | Toggle Open ⇄ Closed tasks, or Notes ⇄ Archive; a key repeat is consumed |
+| `/` or `\` | Type into the filter |
+| Control-C | Stash a nonempty draft, then clear and close |
 
-The Go To · Tasks footer shows a `/ Notes` keycap only when Bob advertises
-that continuation. With older Bob, the empty-filter slash is consumed and the
-status says **Update bob to search notes**. See [Go To Notes](go-to-notes.md) for
-the full picker behavior.
+With older Bob the card says **Update bob to search tasks** (or **notes**). See
+[Go To Notes](go-to-notes.md).
 
-Control-Shift-Return copies task text in capture pickers; Go To · Notes consumes
+Control-Shift-Return copies task text in capture pickers; Go To consumes
 it ([copy behavior](copy-task-text.md)). Command-Shift-Return is consumed
 everywhere and copies nothing.
 
@@ -381,9 +380,9 @@ From another app, `Command-\` opens or focuses Capture; inside Capture it opens 
 
 Dispatches `obsidian://bob-goto-task` (`path`, `line`, optional `ref`), hiding the panel on success and retaining a nonempty draft. Failures report `Couldn't open Obsidian` (panel stays), `Couldn't read today's Pomodoros`, `Wait for the capture to finish`, or `Bob is not resolved`. Second presses in flight or late results after hide are ignored; overlays, pickers, and prompts consume `Command-\`.
 
-## Going to a task from any app (Command-\ then /) {#going-to-a-task-from-any-app}
+## Going to a task from any app (Command-\ then Control-F) {#going-to-a-task-from-any-app}
 
-`Command-\` then `/` searches tasks from any app: `/` on a blank draft opens Go To. Unlike `Command-\` `Command-\`, stash (`Control-C`) or clear a retained draft first. Empty-start `\` types `#` (`\\#fix` → `\#fix`); double-tapping an aliased `#`/`%` leaves one literal.
+`Command-\` then `Control-F` searches tasks from any app; a second `Control-F` searches notes. A retained draft stays put, so there is nothing to stash or clear first. Empty-start `\` types `#` (`\\#fix` → `\#fix`); double-tapping an aliased `#`/`%` leaves one literal.
 
 ## Editing the draft
 

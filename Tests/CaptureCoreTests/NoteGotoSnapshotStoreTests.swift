@@ -189,16 +189,23 @@ final class NoteGotoSnapshotStoreTests: XCTestCase {
         )
     }
 
-    func testLoadingAndUnavailableStatesStayDistinct() {
-        XCTAssertEqual(CapturePickerEmptyState.loadingNotes.title, "Loading notes…")
-        XCTAssertEqual(CapturePickerEmptyState.notesUnavailable.title, "Couldn't load notes")
-        XCTAssertNotEqual(
-            CapturePickerEmptyState.loadingNotes.message,
-            CapturePickerEmptyState.noMatches(query: "cash").message
-        )
-        XCTAssertNotEqual(
-            CapturePickerEmptyState.notesUnavailable.message,
-            CapturePickerEmptyState.noMatches(query: "cash").message
-        )
+    func testLoadingUnavailableAndUnsupportedStatesStayDistinct() {
+        XCTAssertEqual(CapturePickerEmptyState.loadingGoto(.tasks).title, "Loading tasks…")
+        XCTAssertEqual(CapturePickerEmptyState.loadingGoto(.notes).title, "Loading notes…")
+        XCTAssertEqual(CapturePickerEmptyState.gotoUnavailable(.tasks).title, "Couldn't load tasks")
+        XCTAssertEqual(CapturePickerEmptyState.gotoUnavailable(.notes).title, "Couldn't load notes")
+        XCTAssertEqual(
+            CapturePickerEmptyState.gotoUnsupported(.tasks).title, "Update bob to search tasks")
+        XCTAssertEqual(
+            CapturePickerEmptyState.gotoUnsupported(.notes).title, "Update bob to search notes")
+        for scope in CaptureGotoScope.allCases {
+            let messages = [
+                CapturePickerEmptyState.loadingGoto(scope).message,
+                CapturePickerEmptyState.gotoUnavailable(scope).message,
+                CapturePickerEmptyState.gotoUnsupported(scope).message,
+                CapturePickerEmptyState.noMatches(query: "cash").message,
+            ]
+            XCTAssertEqual(Set(messages).count, messages.count)
+        }
     }
 }

@@ -35,7 +35,7 @@ public struct NoteGotoPickerIndex: Sendable {
     /// Presents Bob's canonical map when the filter is empty and every
     /// matching result when it is non-empty. Filtered results are never capped.
     public func presentation(filter: String) -> CapturePickerPresentation {
-        let query = FuzzyQuery(filter, leadingSigil: "//")
+        let query = FuzzyQuery(filter, leadingSigil: "")
         if query.isEmpty {
             return groupedPresentation()
         }

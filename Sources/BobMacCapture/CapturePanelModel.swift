@@ -697,36 +697,43 @@ struct CapturePanelFocusRequest: Equatable {
     let target: CapturePanelFocusTarget
 }
 
-/// In-flight `/` ⇄ `//` scope swap. The card stays mounted on the old
-/// scope's rows while the new scope's analysis runs; the real response
-/// then re-presents in place, keeps the panel height (the carried budget),
-/// and keeps the live selection on the same row ID when it survives.
-private struct GotoScopeSwapState: Equatable {
-    enum Target: Equatable {
-        case notes
-        case tasks
+/// One Control-F Go To card over the untouched draft.
+///
+/// The session never edits, sends, or submits the draft: `draft` is only a
+/// staleness key, `anchor` is an empty range at the caret that keys the shared
+/// picker machinery, and `selection` is put back on every way out.
+private struct GotoSession {
+    /// What one scope showed when the card switched away from it, so its
+    /// Closed or Archive setting and its row lists survive until the card
+    /// closes.
+    struct RetainedScope {
+        var picker: CapturePickerState
+        var closedTasks: CaptureClosedTaskScopeState?
+        var archivedNotes: CaptureNoteGotoScopeState?
     }
 
-    /// Which scope the swap is moving to. Only a present of this scope
-    /// completes the swap.
-    var target: Target
-    /// The exact draft the swap is moving to (`//…` or `/…`).
-    var targetDraft: String
-    /// Token ranges for the target draft, captured at suspend time so a
-    /// failed fetch can still mount the failure card for the right token.
-    var markerRange = CaptureRange(start: 0, end: 0)
-    var triggerRemovalRange = CaptureRange(start: 0, end: 0)
-    var restoreCursor = 0
-    /// Panel height carried across the swap.
-    var budget = 4
-    /// Tasks snapshot retained when continuing to Notes, restored
-    /// instantly on the peel back.
-    var retainedTaskCandidates: [CaptureCompletionCandidate] = []
-    var retainedTaskWarnings: [String] = []
-    var retainedTaskContinuationKeys: [String] = []
-    var retainedTaskIncludesClosedTasks = false
-    var retainedTaskRange: CaptureRange?
-    var retainedTaskDraft = ""
+    let id = UUID()
+    let draft: String
+    /// Editor selection at open, in UTF-16 units. It may be a range.
+    let selection: NSRange
+    let anchor: CaptureRange
+    /// The reopen chip that stood beside the editor, put back on close.
+    let chip: CapturePickerChipState?
+    var scope: CaptureGotoScope = .tasks
+    var retained: [CaptureGotoScope: RetainedScope] = [:]
+    /// Scopes whose open or living pool Bob has answered in this session.
+    var revalidated: Set<CaptureGotoScope> = []
+    /// Scopes with a pool fetch still running or waiting in the Go To lane.
+    var fetching: Set<CaptureGotoScope> = []
+    /// Loading or unavailable card, while the scope has no rows to show.
+    var placeholder: CapturePickerPresentation?
+    /// Row budget fixed by the first settled rows and kept across scopes.
+    var budget: Int?
+    /// The next settled rows are announced with their scope and count.
+    var announcesPresentation = false
+    /// An analysis reply for the draft was set aside while the card was open;
+    /// closing asks again.
+    var setAsideDraftAnalysis: Bool
 }
 
 private struct CapturePullInPreviewSnapshot {
@@ -1529,6 +1536,10 @@ final class CapturePanelModel: ObservableObject {
                 }
             }
             completion.picker = newValue
+            // The Go To session lives exactly as long as its card.
+            if gotoSession != nil, newValue?.source.isGoto != true {
+                gotoSession = nil
+            }
         }
     }
     /// Last-good rendered picker rows. Assigning publishes them as the
@@ -1771,7 +1782,7 @@ final class CapturePanelModel: ObservableObject {
     /// card: insert into the draft `NSTextView` with `breakUndoCoalescing()`
     /// and restore focus + saved `NSRange` anchor on `Escape` / `Ctrl-[`.
     var applySnippetPickerInsert: ((CaptureSnippetEdit) -> Bool)?
-    var restoreSnippetPickerEditorFocus: ((NSRange) -> Bool)?
+    var restoreDraftEditorFocus: ((NSRange) -> Bool)?
     let canceledDraftStash: CanceledDraftStash
     let savedTemplateShelf: SavedTemplateShelf
 
@@ -1889,22 +1900,19 @@ final class CapturePanelModel: ObservableObject {
     /// replacement bumps it so a stale peek can never overwrite the
     /// current draft's lines.
     private var gmailPeekGeneration: UInt64 = 0
-    /// Candidate provenance and request ordering for the active `/` or `((`
-    /// session. Core keeps requested scope separate from the scope of the
+    /// Candidate provenance and request ordering for the active Go To Tasks or
+    /// `((` session. Core keeps requested scope separate from the scope of the
     /// displayed rows.
     private var closedTaskScopeState: CaptureClosedTaskScopeState?
     /// Candidate provenance and request ordering for the active Go To Notes
     /// archive session. Sibling of `closedTaskScopeState`.
     private var gotoArchivedNotesState: CaptureNoteGotoScopeState?
-    /// In-flight `/` ⇄ `//` scope swap. While set, the picker card stays
-    /// mounted: the old scope's rows keep showing until the new scope's
-    /// response re-presents in place, so the panel never blinks through
-    /// the idle agenda. The retained task snapshot restores Tasks rows
-    /// instantly on the peel back.
-    private var gotoScopeSwap: GotoScopeSwapState?
-    /// Warm `note_goto` rows. Rendered immediately on continuation while
-    /// the real `//` analysis revalidates; filled only from validated
-    /// `note_goto` responses, never persisted, never logged.
+    /// The open Control-F Go To card, or nil. Set exactly while `picker` shows
+    /// a Go To source.
+    private var gotoSession: GotoSession?
+    /// Warm `note_goto` rows. Rendered immediately when Go To switches to
+    /// Notes while a `--goto notes` fetch revalidates; filled only from
+    /// validated `note_goto` responses, never persisted, never logged.
     var noteGotoSnapshotStore = NoteGotoSnapshotStore()
     /// Bounded process-local Bob responses for the open-task pools and
     /// empty-query `#` / `=` catalogs.
@@ -1917,7 +1925,7 @@ final class CapturePanelModel: ObservableObject {
     /// (the in-flight reply will drop as stale) or the caller forces.
     private var completionSnapshotRefreshInvalidationGeneration: UInt64 = 0
     private var completionSnapshotWatcherTask: Task<Void, Never>?
-    /// App-local `//` open history. Injected in production through
+    /// App-local Go To Notes open history. Injected in production through
     /// `AppDelegate`; tests pass a temp-file store. Nil keeps every
     /// Notes presentation without a Recent section.
     var noteGotoOpenLogStore: NoteGotoOpenLogStore?
@@ -2097,17 +2105,15 @@ final class CapturePanelModel: ObservableObject {
     private var presentationWorkerRevision: UInt64 = 0
     private var pickerIndexBuilder: (@Sendable () -> CapturePickerIndex)?
     /// First-open intent retained if the user types before the initial
-    /// preparation finishes, so budget, selection, alias-tip, status, and
-    /// swap completion still land on the latest filter.
+    /// preparation finishes, so budget, selection, alias-tip, and status
+    /// still land on the latest filter.
     private var pendingPickerOpenIntent: PendingPickerOpenIntent?
 
     private struct PendingPickerOpenIntent {
         var opensWithoutSelection: Bool
         var preservingSelection: Bool
-        var completingSwap: Bool
         var preservingBudget: Int?
         var mountedSelection: String?
-        var mountedBudget: Int?
         var preparedStatusText: String?
         var source: CapturePickerSource
         var draft: String
@@ -2123,12 +2129,6 @@ final class CapturePanelModel: ObservableObject {
     private(set) var todayPomodoroGotoInFlight = false
     private var todayPomodoroGotoGeneration: UInt64 = 0
     private var todayPomodoroGotoTask: Task<Void, Never>?
-    /// Latest parse reported the `task_goto` need. Ctrl-C uses this so a `/`
-    /// draft is discarded even when the picker has already chipped.
-    private var lastAnalysisNeedsTaskGoto = false
-    /// Latest parse reported `note_goto`. Ctrl-C discards a read-only
-    /// navigation draft instead of saving it to the canceled-draft stash.
-    private var lastAnalysisNeedsNoteGoto = false
     /// Replacement-range start of a `^` or block-ID token auto-open is
     /// suppressed for (set by the two-stage Escape cancel). Cleared when an
     /// `.edit` analysis leaves the token.
@@ -3169,7 +3169,7 @@ final class CapturePanelModel: ObservableObject {
         snippetPickerAnchorSelection = nil
         snippetPickerSasePayload = nil
         if let savedAnchor {
-            _ = restoreSnippetPickerEditorFocus?(savedAnchor)
+            _ = restoreDraftEditorFocus?(savedAnchor)
             restoreSelection(
                 utf16Range: savedAnchor,
                 in: plainDraft,
@@ -3818,7 +3818,7 @@ final class CapturePanelModel: ObservableObject {
         return false
     }
 
-    /// True when the open picker belongs to the `/` source.
+    /// True when the open picker is Go To Tasks.
     var pickerSourceIsTaskGoto: Bool {
         picker?.source == .taskGoto
     }
@@ -3835,7 +3835,7 @@ final class CapturePanelModel: ObservableObject {
         return index.isGotoBrowse
     }
 
-    /// True when the open picker belongs to the read-only `//` source.
+    /// True when the open picker is Go To Notes.
     var pickerSourceIsNoteGoto: Bool {
         picker?.source == .noteGoto
     }
@@ -3976,9 +3976,6 @@ final class CapturePanelModel: ObservableObject {
     var pickerOperatorContinuationKeys: [String] {
         guard pickerFilterIsEmpty else {
             return []
-        }
-        if picker?.source == .taskGoto {
-            return picker?.taskGotoContinuationKeys ?? []
         }
         if case .parentTask(let context) = picker?.source {
             return context.actionContinuationKeys
@@ -5074,6 +5071,8 @@ final class CapturePanelModel: ObservableObject {
         let changed = self.processClient !== processClient
         self.processClient = processClient
         if changed {
+            // Another Bob or vault owns different rows.
+            closeGoto()
             cancelPendingExplicitSubmit()
             cancelPastBoundaryRefresh()
             // Recheck Bob is not an editor echo of the last splice: drop the
@@ -7007,6 +7006,9 @@ final class CapturePanelModel: ObservableObject {
         guard !isApplyingProgrammaticDraft else {
             return
         }
+        if setAsideDraftEchoForGoto() {
+            return
+        }
         copyTextSequence.cancel()
 
         let draft = plainDraft
@@ -7386,6 +7388,10 @@ final class CapturePanelModel: ObservableObject {
                 return
             }
             programmaticSelectionOffsetToIgnore = nil
+        }
+        // The Go To card holds the keyboard and restores the selection itself.
+        guard gotoSession == nil else {
+            return
         }
         if let arm = hashItemStartRestoreArm,
            arm.draft != plainDraft || insertionOffset != arm.caretUTF8
@@ -7802,7 +7808,9 @@ final class CapturePanelModel: ObservableObject {
             statusText = CaptureGrammarGate.blockedMessage
             return
         }
-        guard !inlinePromptVisible, !isSnippetPickerPresented, !isSubmitting, hasDraft else {
+        guard !inlinePromptVisible, !isSnippetPickerPresented, gotoSession == nil,
+            !isSubmitting, hasDraft
+        else {
             return
         }
         if intent.caretGotoOnly {
@@ -7834,7 +7842,10 @@ final class CapturePanelModel: ObservableObject {
         cancelPendingExplicitSubmit()
         cancelPastBoundaryRefresh()
         clearOpenHintReveal()
-        guard !inlinePromptVisible, !isSnippetPickerPresented, !isSubmitting, hasDraft else {
+        // The Go To card never submits the draft underneath it.
+        guard !inlinePromptVisible, !isSnippetPickerPresented, gotoSession == nil,
+            !isSubmitting, hasDraft
+        else {
             return
         }
         if tookSubmitContext != nil,
@@ -11163,14 +11174,11 @@ final class CapturePanelModel: ObservableObject {
         resetAnalysisState()
     }
 
+    /// A caret Go To address (`@route^id`) is navigation, not capture text, so
+    /// closing never stashes it. The Control-F card holds no draft text at all:
+    /// whatever sits behind it is a real draft.
     private var draftIsReadOnlyGoto: Bool {
         caretGoto != nil
-            || picker?.source == .taskGoto
-            || pickerChip?.source == .taskGoto
-            || lastAnalysisNeedsTaskGoto
-            || picker?.source == .noteGoto
-            || pickerChip?.source == .noteGoto
-            || lastAnalysisNeedsNoteGoto
     }
 
     func stashDraftAndClose() {
@@ -11888,8 +11896,6 @@ final class CapturePanelModel: ObservableObject {
         lastProvenanceDraft = plainDraft
         taskGotoDispatchInFlight = false
         invalidateTodayPomodoroGoto()
-        lastAnalysisNeedsTaskGoto = false
-        lastAnalysisNeedsNoteGoto = false
         clearPickerState()
         clearInlinePrompts()
         unfinishedSaseRecipePreview = nil
@@ -11970,98 +11976,654 @@ final class CapturePanelModel: ObservableObject {
         }
     }
 
-    func showNoteGotoUpgradeHint() {
-        announceStatus("Update bob to search notes")
-    }
+    // MARK: Go To (Control-F)
 
-    /// True when this completion is the swap target's own response for the
-    /// current draft: the mounted card is stale by design, so the response
-    /// must route to its handler and re-present in place instead of being
-    /// dismissed as a stale open-picker reply.
-    private func isCurrentGotoScopeSwapResponse(
-        _ completion: CaptureCompletionResponse,
-        draft: String
-    ) -> Bool {
-        guard let swap = gotoScopeSwap,
-              plainDraft == swap.targetDraft,
-              draft == swap.targetDraft
-        else {
-            return false
-        }
-        switch (swap.target, completion.context) {
-        case (.notes, "note_goto"):
-            return true
-        case (.tasks, "task_goto"):
-            return true
-        default:
-            return false
-        }
-    }
+    /// True while the Control-F card floats over the draft.
+    var gotoCardIsOpen: Bool { gotoSession != nil }
 
-    /// Mounts the failure card when the swap's own fetch throws. Returns
-    /// true when the swap consumed the error, so the generic status-text
-    /// path stays quiet and the card carries the failure instead.
-    private func failGotoScopeSwapIfTarget() -> Bool {
-        guard let swap = gotoScopeSwap,
-              swap.target == .notes,
-              plainDraft == swap.targetDraft
-        else {
-            return false
+    /// Control-F: opens Go To Tasks over the untouched draft, or switches the
+    /// open card to its other scope. `anchorSelection` is the live editor
+    /// selection in UTF-16 units.
+    func openOrSwitchGoto(anchorSelection: NSRange? = nil) {
+        guard !taskGotoDispatchInFlight, !todayPomodoroGotoInFlight else {
+            return
         }
-        presentNoteGotoUnavailable(
-            draft: swap.targetDraft,
-            markerRange: swap.markerRange,
-            triggerRemovalRange: swap.triggerRemovalRange,
-            restoreCursor: swap.restoreCursor,
-            budget: swap.budget
+        if let session = gotoSession {
+            showGotoScope(session.scope.other)
+            return
+        }
+        guard !captureSubmitIsPending else {
+            announceStatus("Wait for the capture to finish")
+            return
+        }
+        guard picker == nil, !inlinePromptVisible, !isSnippetPickerPresented,
+            !isStashPickerPresented, !isTemplateShelfPresented, !gapNoteCardVisible
+        else {
+            return
+        }
+        guard processClient != nil else {
+            announceStatus("Bob is not resolved")
+            return
+        }
+
+        // Settle every typing assist first: a late reply must not change the
+        // draft behind the card.
+        let rewriteWasPending = rewriteTask != nil
+        cancelPendingExplicitSubmit()
+        invalidateRewrite()
+        clearEditorLeader()
+        clearHashAliasLiteralArm()
+        disarmTypeLeadPeel()
+        clearTypeExpansionState()
+        unfocusSimilarRow()
+        dismissCompletion()
+        retireAliasTipDisplayEligibility()
+
+        let draft = plainDraft
+        let selection = clampedUTF16Selection(
+            anchorSelection ?? currentEditorUTF16Selection(in: draft),
+            in: draft
         )
+        let caret = utf8Offset(in: draft, utf16Offset: selection.location) ?? draft.utf8.count
+        gotoSession = GotoSession(
+            draft: draft,
+            selection: selection,
+            anchor: CaptureRange(start: caret, end: caret),
+            chip: pickerChip,
+            setAsideDraftAnalysis: rewriteWasPending
+        )
+        showGotoScope(.tasks)
+        // Warm Notes too, so the first switch paints rows at once.
+        refreshNoteGotoSnapshot()
+    }
+
+    /// True while Return's work for this draft has not finished, including the
+    /// waits for a parse, a rewrite, a preview, or a type expansion that end in
+    /// a capture.
+    private var captureSubmitIsPending: Bool {
+        isSubmitting
+            || pendingExplicitSubmitTask != nil
+            || pendingLivePreviewSubmitTask != nil
+            || heldTypeExpansionReturn != nil
+            || (pendingRewriteSubmitIntent != nil
+                && (rewriteTask != nil || analysisTask != nil || pendingAnalysis != nil))
+    }
+
+    /// Paints `scope` in the mounted card, or mounts the card: the scope's own
+    /// retained state first, then the warm pool, then a quiet loading card.
+    /// Bob revalidates the open or living pool once per session.
+    private func showGotoScope(_ scope: CaptureGotoScope) {
+        guard var session = gotoSession, let processClient else {
+            return
+        }
+        let mounted = picker
+        if let mounted, session.placeholder == nil, mounted.source.gotoScope == session.scope {
+            var closedTasks = closedTaskScopeState
+            closedTasks?.invalidatePendingRequest()
+            var archivedNotes = gotoArchivedNotesState
+            archivedNotes?.invalidatePendingRequest()
+            session.retained[session.scope] = GotoSession.RetainedScope(
+                picker: mounted,
+                closedTasks: closedTasks,
+                archivedNotes: archivedNotes
+            )
+        }
+        session.scope = scope
+        session.placeholder = nil
+        // The mounting card announces itself; an in-place switch cannot.
+        session.announcesPresentation = mounted != nil
+        gotoSession = session
+        let filter = mounted?.filterText ?? ""
+
+        if let retained = session.retained[scope] {
+            presentRetainedGotoScope(retained, filter: filter, processClient: processClient)
+            return
+        }
+        if let pool = warmGotoPool(scope, processClient: processClient) {
+            presentGotoPool(pool, filter: filter)
+        } else if processClient.gotoKnownUnsupported {
+            mountGotoPlaceholder(.gotoUnsupported(scope), scope: scope, filter: filter)
+            announceStatus(scope.unsupportedText)
+            return
+        } else {
+            mountGotoPlaceholder(.loadingGoto(scope), scope: scope, filter: filter)
+        }
+        startGotoFetch(scope)
+    }
+
+    /// One scope's open or living pool, from the warm store or a fresh reply.
+    private struct GotoPool {
+        var scope: CaptureGotoScope
+        var candidates: [CaptureCompletionCandidate]
+        var warnings: [String] = []
+        var noteGoto: CaptureCompletionNoteGoto?
+        var omittedClosedTasks: Int?
+    }
+
+    private func warmGotoPool(
+        _ scope: CaptureGotoScope,
+        processClient: BobProcessClient
+    ) -> GotoPool? {
+        switch scope {
+        case .tasks:
+            // The caller revalidates this scope itself, so reading the pool must
+            // not start the shared snapshot refresh as well.
+            guard
+                let snapshot = completionSnapshotStore.snapshot(
+                    for: .taskGoto,
+                    bobIdentity: processClient.identityToken,
+                    vaultIdentity: processClient.vaultDirectoryIdentity,
+                    localDay: CaptureTaskTypeMenuPresentation.todayISODate()
+                ),
+                scope.matches(snapshot.response)
+            else {
+                return nil
+            }
+            return GotoPool(
+                scope: scope,
+                candidates: snapshot.response.candidates,
+                warnings: snapshot.response.warnings,
+                omittedClosedTasks: snapshot.response.omittedClosedTasks
+            )
+        case .notes:
+            guard let warm = noteGotoSnapshotStore.rows(bobIdentity: processClient.identityToken)
+            else {
+                return nil
+            }
+            return GotoPool(scope: scope, candidates: warm.candidates, noteGoto: warm.noteGoto)
+        }
+    }
+
+    /// Presents an open or living pool for the session's current scope.
+    private func presentGotoPool(
+        _ pool: GotoPool,
+        filter: String,
+        preservingSelection: Bool = false
+    ) {
+        guard let session = gotoSession, session.scope == pool.scope else {
+            return
+        }
+        switch pool.scope {
+        case .tasks:
+            presentPicker(
+                source: .taskGoto,
+                index: Self.taskCatalogIndex(source: .taskGoto, candidates: pool.candidates),
+                candidates: pool.candidates,
+                warnings: pool.warnings,
+                draft: session.draft,
+                range: session.anchor,
+                restoreCursor: session.anchor.start,
+                query: filter,
+                snapshotIsPartial: false,
+                omittedClosedTasks: pool.omittedClosedTasks,
+                preservingBudget: session.budget,
+                preservingSelection: preservingSelection
+            )
+        case .notes:
+            guard let noteGoto = pool.noteGoto else {
+                return
+            }
+            let indexRequest = noteGotoIndexRequest(pool.candidates, noteGoto: noteGoto)
+            presentPicker(
+                source: .noteGoto,
+                index: indexRequest.makeIndex(),
+                candidates: pool.candidates,
+                warnings: pool.warnings,
+                draft: session.draft,
+                range: session.anchor,
+                restoreCursor: session.anchor.start,
+                query: filter,
+                snapshotIsPartial: false,
+                noteGoto: noteGoto,
+                preservingBudget: session.budget,
+                preservingSelection: preservingSelection
+            )
+        }
+    }
+
+    private func noteGotoIndexRequest(
+        _ candidates: [CaptureCompletionCandidate],
+        noteGoto: CaptureCompletionNoteGoto
+    ) -> CapturePickerIndexRequest {
+        .noteGoto(
+            candidates,
+            noteGoto: noteGoto,
+            recentNotePaths: noteGoto.archived ? [] : recentNotePaths(for: noteGoto.vaultRoot)
+        )
+    }
+
+    /// Repaints a scope the card already showed, with its Closed or Archive
+    /// setting. A setting whose rows had not arrived is requested again.
+    private func presentRetainedGotoScope(
+        _ retained: GotoSession.RetainedScope,
+        filter: String,
+        processClient: BobProcessClient
+    ) {
+        guard let session = gotoSession else {
+            return
+        }
+        let shown = retained.picker
+        switch session.scope {
+        case .tasks:
+            closedTaskScopeState = retained.closedTasks
+            let applied = retained.closedTasks?.appliedIncludesClosedTasks ?? false
+            let desired = retained.closedTasks?.desiredIncludesClosedTasks ?? applied
+            presentPicker(
+                source: .taskGoto,
+                index: Self.taskCatalogIndex(source: .taskGoto, candidates: shown.candidates),
+                candidates: shown.candidates,
+                warnings: shown.warnings,
+                draft: session.draft,
+                range: session.anchor,
+                restoreCursor: session.anchor.start,
+                query: filter,
+                snapshotIsPartial: false,
+                includesClosedTasks: applied,
+                desiredIncludesClosedTasks: desired,
+                omittedClosedTasks: shown.omittedClosedTasks,
+                preservingBudget: session.budget,
+                preservingSelection: true,
+                preferredRowID: shown.selectedRowID
+            )
+            if desired != applied, var state = closedTaskScopeState,
+                let request = state.request(includesClosedTasks: desired)
+            {
+                closedTaskScopeState = state
+                startClosedTaskScopeFetch(
+                    request: request,
+                    source: .taskGoto,
+                    draft: session.draft,
+                    range: session.anchor,
+                    processClient: processClient
+                )
+            } else if !applied {
+                startGotoFetch(.tasks)
+            }
+        case .notes:
+            guard let noteGoto = shown.noteGoto else {
+                return
+            }
+            let applied = retained.archivedNotes?.appliedIncludesArchivedNotes ?? noteGoto.archived
+            let desired = retained.archivedNotes?.desiredIncludesArchivedNotes ?? applied
+            let indexRequest = noteGotoIndexRequest(shown.candidates, noteGoto: noteGoto)
+            presentPicker(
+                source: .noteGoto,
+                index: indexRequest.makeIndex(),
+                candidates: shown.candidates,
+                warnings: shown.warnings,
+                draft: session.draft,
+                range: session.anchor,
+                restoreCursor: session.anchor.start,
+                query: filter,
+                snapshotIsPartial: false,
+                noteGoto: noteGoto,
+                includesArchivedNotes: applied,
+                gotoDesiredIncludesArchivedNotes: desired,
+                preservingBudget: session.budget,
+                preservingSelection: true,
+                preferredRowID: shown.selectedRowID
+            )
+            if desired != applied, var state = gotoArchivedNotesState,
+                let request = state.request(includesArchivedNotes: desired)
+            {
+                gotoArchivedNotesState = state
+                startGotoArchivedNotesFetch(
+                    request: request,
+                    draft: session.draft,
+                    range: session.anchor,
+                    processClient: processClient
+                )
+            } else if !applied {
+                startGotoFetch(.notes)
+            }
+        }
+    }
+
+    /// Fetches one scope's open or living pool with an empty query. The draft
+    /// is never sent.
+    private func startGotoFetch(_ scope: CaptureGotoScope) {
+        guard let processClient, var session = gotoSession,
+            !session.revalidated.contains(scope),
+            !session.fetching.contains(scope)
+        else {
+            return
+        }
+        session.fetching.insert(scope)
+        gotoSession = session
+        let sessionID = session.id
+        Task { [weak self, processClient] in
+            let outcome: Result<CaptureCompletionResponse, Error>
+            do {
+                outcome = .success(
+                    try await processClient.captureComplete(
+                        "",
+                        cursor: 0,
+                        goto: scope,
+                        lane: BobProcessClient.gotoLane
+                    )
+                )
+            } catch {
+                outcome = .failure(error)
+            }
+            guard let self, self.processClient === processClient else {
+                return
+            }
+            self.finishGotoFetch(
+                scope,
+                sessionID: sessionID,
+                outcome: outcome,
+                processClient: processClient
+            )
+        }
+    }
+
+    private func finishGotoFetch(
+        _ scope: CaptureGotoScope,
+        sessionID: UUID,
+        outcome: Result<CaptureCompletionResponse, Error>,
+        processClient: BobProcessClient
+    ) {
+        let sessionIsLive = gotoSession?.id == sessionID
+        if sessionIsLive {
+            gotoSession?.fetching.remove(scope)
+        }
+        switch outcome {
+        case .success(let response):
+            guard scope.matches(response), response.noteGoto?.archived != true else {
+                if sessionIsLive {
+                    failGotoFetch(scope, hint: "Bob returned a different Go To result")
+                }
+                return
+            }
+            let pool = GotoPool(
+                scope: scope,
+                candidates: response.candidates,
+                warnings: response.warnings,
+                noteGoto: response.noteGoto,
+                omittedClosedTasks: response.omittedClosedTasks
+            )
+            // The pool stays useful after the card closes.
+            storeWarmGotoPool(response, scope: scope, processClient: processClient)
+            if sessionIsLive {
+                gotoSession?.revalidated.insert(scope)
+                applyRevalidatedGotoPool(pool)
+            }
+        case .failure(let error):
+            guard sessionIsLive else {
+                return
+            }
+            if error is CancellationError {
+                // A newer request took this lane's turn. Ask again only when
+                // this scope is on screen without any rows.
+                if gotoSession?.scope == scope, gotoSession?.placeholder != nil {
+                    startGotoFetch(scope)
+                }
+                return
+            }
+            NSLog("%@", String(describing: error))
+            if case .unsupportedOption(let option)? = error as? BobClientError,
+                option == "--goto"
+            {
+                failGotoFetch(scope, hint: scope.unsupportedText, unsupported: true)
+            } else {
+                let verb = gotoSession?.placeholder == nil ? "refresh" : "load"
+                failGotoFetch(scope, hint: "Couldn't \(verb) \(scope.rawValue)")
+            }
+        }
+    }
+
+    private func storeWarmGotoPool(
+        _ response: CaptureCompletionResponse,
+        scope: CaptureGotoScope,
+        processClient: BobProcessClient
+    ) {
+        let identity = processClient.identityToken
+        switch scope {
+        case .tasks:
+            let vaultIdentity = processClient.vaultDirectoryIdentity
+            let localDay = CaptureTaskTypeMenuPresentation.todayISODate()
+            let warm = completionSnapshotStore.snapshot(
+                for: .taskGoto,
+                bobIdentity: identity,
+                vaultIdentity: vaultIdentity,
+                localDay: localDay
+            )
+            guard warm?.response != response else {
+                return
+            }
+            completionSnapshotStore.store(
+                response,
+                for: .taskGoto,
+                bobIdentity: identity,
+                vaultIdentity: vaultIdentity,
+                localDay: localDay
+            )
+        case .notes:
+            guard let noteGoto = response.noteGoto else {
+                return
+            }
+            noteGotoSnapshotStore.store(
+                candidates: response.candidates,
+                noteGoto: noteGoto,
+                bobIdentity: identity
+            )
+        }
+    }
+
+    /// Lands a fresh open or living pool. It replaces mounted rows only when
+    /// they differ, and never while the card shows Closed or Archive.
+    private func applyRevalidatedGotoPool(_ pool: GotoPool) {
+        guard var session = gotoSession else {
+            return
+        }
+        guard session.scope == pool.scope else {
+            // Off screen: drop open or living rows so the next switch paints
+            // the warm pool just stored, but keep a Closed or Archive scope.
+            let retained = session.retained[pool.scope]
+            if retained?.closedTasks?.desiredIncludesClosedTasks != true,
+                retained?.archivedNotes?.desiredIncludesArchivedNotes != true
+            {
+                session.retained[pool.scope] = nil
+                gotoSession = session
+            }
+            return
+        }
+        guard let mounted = picker else {
+            return
+        }
+        if session.placeholder != nil {
+            session.placeholder = nil
+            session.announcesPresentation = true
+            gotoSession = session
+            presentGotoPool(pool, filter: mounted.filterText)
+            return
+        }
+        switch pool.scope {
+        case .tasks:
+            if closedTaskScopeState?.desiredIncludesClosedTasks == true
+                || closedTaskScopeState?.appliedIncludesClosedTasks == true
+            {
+                closedTaskScopeState?.refreshOpenSnapshot(
+                    candidates: pool.candidates,
+                    omittedClosedTasks: pool.omittedClosedTasks,
+                    warnings: pool.warnings
+                )
+                return
+            }
+        case .notes:
+            if gotoArchivedNotesState?.desiredIncludesArchivedNotes == true
+                || gotoArchivedNotesState?.appliedIncludesArchivedNotes == true
+            {
+                return
+            }
+        }
+        guard
+            mounted.candidates != pool.candidates
+                || mounted.warnings != pool.warnings
+                || mounted.omittedClosedTasks != pool.omittedClosedTasks
+                || mounted.noteGoto != pool.noteGoto
+        else {
+            return
+        }
+        presentGotoPool(pool, filter: mounted.filterText, preservingSelection: true)
+    }
+
+    /// Rows already on screen stay with a warning; an empty card says why.
+    private func failGotoFetch(
+        _ scope: CaptureGotoScope,
+        hint: String,
+        unsupported: Bool = false
+    ) {
+        guard let session = gotoSession, session.scope == scope, var mounted = picker else {
+            return
+        }
+        if session.placeholder != nil {
+            mountGotoPlaceholder(
+                unsupported ? .gotoUnsupported(scope) : .gotoUnavailable(scope),
+                scope: scope,
+                filter: mounted.filterText
+            )
+        } else if !mounted.warnings.contains(hint) {
+            mounted.warnings.append(hint)
+            picker = mounted
+        }
+        announceStatus(hint)
+    }
+
+    /// Mounts an empty card that explains itself: loading, unavailable, or an
+    /// older Bob. Typing still edits the filter and applies when rows arrive.
+    private func mountGotoPlaceholder(
+        _ emptyState: CapturePickerEmptyState,
+        scope: CaptureGotoScope,
+        filter: String
+    ) {
+        guard var session = gotoSession else {
+            return
+        }
+        let budget = session.budget ?? picker?.visibleRowBudget ?? 4
+        let empty = CapturePickerPresentation(
+            mode: .grouped,
+            sections: [],
+            orderedRowIDs: [],
+            rowsByID: [:],
+            totalCount: 0,
+            matchCount: 0,
+            countText: "",
+            emptyState: emptyState,
+            visibleRowBudget: budget
+        )
+        session.placeholder = empty
+        gotoSession = session
+        let cardWasMounted = picker != nil
+        closedTaskScopeState = nil
+        gotoArchivedNotesState = nil
+        pickerIndex = nil
+        pickerIndexBuilder = nil
+        picker = CapturePickerState(
+            source: scope.pickerSource,
+            draftSnapshot: session.draft,
+            replacementRange: session.anchor,
+            restoreCursor: session.anchor.start,
+            candidates: [],
+            warnings: [],
+            filterText: filter,
+            selectedRowID: nil,
+            visibleRowBudget: budget,
+            snapshotIsPartial: false
+        )
+        pickerPresentation = empty
+        pickerChip = nil
+        editorInputLocked = true
+        if !cardWasMounted {
+            requestFocus(.pickerFilter)
+        }
+    }
+
+    /// Settled Go To rows fix the card height for the session and announce an
+    /// in-place scope change.
+    private func gotoPresentationDidSettle(_ presentation: CapturePickerPresentation) {
+        guard var session = gotoSession else {
+            return
+        }
+        let announces = session.announcesPresentation
+        session.announcesPresentation = false
+        session.budget = picker?.visibleRowBudget
+        gotoSession = session
+        if announces {
+            let prefix = session.scope.pickerSource.appearedAnnouncementPrefix
+            announceStatus("\(prefix), \(presentation.countText)")
+        }
+    }
+
+    /// Sets aside a draft analysis reply that would otherwise close or replace
+    /// the Go To card. Closing the card asks again.
+    private func setAsideDraftAnalysisForGoto() -> Bool {
+        guard gotoSession != nil else {
+            return false
+        }
+        gotoSession?.setAsideDraftAnalysis = true
         return true
     }
 
-    /// Suspends the mounted picker across a `/` ⇄ `//` scope swap instead
-    /// of tearing it down. The card keeps showing the old scope's rows
-    /// until the new scope's response re-presents in place; the panel
-    /// height never changes because the carried budget survives the swap.
-    private func suspendPickerForGotoSwap(to target: GotoScopeSwapState.Target, targetDraft: String) {
-        retireAliasTipDisplayEligibility()
-        clearEqualsGestureArm()
-        if let openPicker = picker {
-            clearPickerMarkerHighlight(draftSnapshot: openPicker.draftSnapshot)
+    /// SwiftUI can report the last keystroke after Control-F has already opened
+    /// the card. The card opened on that same text, so only the analysis waits.
+    private func setAsideDraftEchoForGoto() -> Bool {
+        guard let session = gotoSession else {
+            return false
         }
-        presentedAliasTip = nil
-        pickerChip = nil
-        var swap = gotoScopeSwap ?? GotoScopeSwapState(target: target, targetDraft: targetDraft)
-        swap.target = target
-        swap.targetDraft = targetDraft
-        gotoScopeSwap = swap
-        requestFocus(.editor)
+        guard plainDraft == session.draft else {
+            closeGoto()
+            return false
+        }
+        return setAsideDraftAnalysisForGoto()
     }
 
-    /// Completes a scope swap when the real response for the target scope
-    /// presents: announces the new scope with its row count and clears the
-    /// in-flight swap. Immediate warm/retained renders keep the swap open.
-    private func completeGotoScopeSwapIfTarget(
-        source: CapturePickerSource,
-        presentation: CapturePickerPresentation
-    ) {
-        guard let swap = gotoScopeSwap else {
+    /// Closes the Go To card and puts the editor back as it was: same draft,
+    /// same caret or selection. No reopen chip, because the draft holds no
+    /// token to reopen.
+    private func closeGoto(reanalyzesDraft: Bool = true) {
+        guard let session = gotoSession else {
             return
         }
-        let matches: Bool = switch (swap.target, source) {
-        case (.notes, .noteGoto): true
-        case (.tasks, .taskGoto): true
-        default: false
+        gotoSession = nil
+        clearEqualsGestureArm()
+        picker = nil
+        presentedAliasTip = nil
+        pickerIndex = nil
+        closedTaskScopeState = nil
+        gotoArchivedNotesState = nil
+        if let chip = session.chip, chip.draftSnapshot == plainDraft {
+            pickerChip = chip
         }
-        guard matches else {
+        clearEditorInputLockIfFree()
+        let selection = clampedUTF16Selection(session.selection, in: plainDraft)
+        _ = restoreDraftEditorFocus?(selection)
+        restoreSelection(utf16Range: selection, in: plainDraft, suppressEditorCallbacks: true)
+        requestFocus(.editor)
+        if reanalyzesDraft, session.setAsideDraftAnalysis, hasDraft, processClient != nil {
+            let caret = utf8Offset(in: plainDraft, utf16Offset: selection.location)
+            scheduleAnalysis(
+                cursorUTF8Offset: caret,
+                requestCompletion: selection.length == 0,
+                trigger: .selection
+            )
+        }
+    }
+
+    /// A row opened in Obsidian: hide the panel and keep the draft, as
+    /// Command-\ does. A card that already closed has nothing left to do.
+    private func finishGotoOpen(sessionID: UUID) {
+        guard gotoSession?.id == sessionID else {
             return
         }
-        gotoScopeSwap = nil
-        announceStatus("\(source.appearedAnnouncementPrefix), \(presentation.countText)")
+        closeGoto(reanalyzesDraft: false)
+        prepareForRetainedClose()
+        panelDismisser()
     }
 
     /// App-local Recent paths for one vault, newest first and distinct.
     /// The log is loaded lazily and kept in memory; appends update the
-    /// copy so the next empty `//` view renders Recent immediately.
+    /// copy so the next empty Notes view renders Recent immediately.
     func recentNotePaths(for vaultRoot: String) -> [String] {
         let opens: [NoteGotoOpenEvent]
         if let cached = cachedNoteGotoOpens {
@@ -12100,9 +12662,6 @@ final class CapturePanelModel: ObservableObject {
     }
 
     private func recordNoteGotoOpen(notePath: String, vaultRoot: String) {
-        guard picker?.includesArchivedNotes != true else {
-            return
-        }
         guard let store = noteGotoOpenLogStore else {
             return
         }
@@ -12120,179 +12679,14 @@ final class CapturePanelModel: ObservableObject {
         }
     }
 
-    /// Clears the app-local `//` history and the in-memory copy, so the
+    /// Clears the app-local Go To Notes history and the in-memory copy, so the
     /// next empty Notes view omits Recent. Wired to Settings.
     func clearNoteGotoHistory() {
         noteGotoOpenLogStore?.reset()
         cachedNoteGotoOpens = []
     }
 
-    /// Presents the warm snapshot's rows immediately on continuation, so
-    /// the swap never shows a blank card. The real `//` analysis (already
-    /// scheduled) replaces them only when its content differs, keeping the
-    /// live selection on the same note path.
-    private func presentWarmNoteGotoSnapshot(
-        _ snapshot: NoteGotoSnapshot,
-        draft: String,
-        markerRange: CaptureRange,
-        triggerRemovalRange: CaptureRange,
-        restoreCursor: Int,
-        budget: Int?
-    ) {
-        let query = Self.noteGotoPickerQuery(in: draft, range: markerRange, cursor: restoreCursor)
-        let indexRequest = CapturePickerIndexRequest.noteGoto(
-            snapshot.candidates,
-            noteGoto: snapshot.noteGoto,
-            recentNotePaths: snapshot.noteGoto.archived
-                ? []
-                : recentNotePaths(for: snapshot.noteGoto.vaultRoot)
-        )
-        presentPicker(
-            source: .noteGoto,
-            index: indexRequest.makeIndex(),
-            candidates: snapshot.candidates,
-            warnings: [],
-            draft: draft,
-            range: markerRange,
-            restoreCursor: restoreCursor,
-            query: query,
-            snapshotIsPartial: true,
-            noteGoto: snapshot.noteGoto,
-            triggerRemovalRange: triggerRemovalRange,
-            preservingBudget: budget
-        )
-    }
-
-    /// Presents the retained Tasks rows instantly on the peel back, so the
-    /// swap never shows a blank card. The real `/` analysis (already
-    /// scheduled) replaces them only when its content differs.
-    private func presentRetainedTaskGotoSnapshot(
-        draft: String,
-        range: CaptureRange,
-        restoreCursor: Int,
-        budget: Int?
-    ) {
-        guard let swap = gotoScopeSwap, !swap.retainedTaskCandidates.isEmpty else {
-            return
-        }
-        presentPicker(
-            source: .taskGoto,
-            index: .taskGoto(
-                TaskLinkPickerIndex(
-                    candidates: swap.retainedTaskCandidates,
-                    mode: .taskGoto,
-                    includesClosedTasks: swap.retainedTaskIncludesClosedTasks
-                )
-            ),
-            candidates: swap.retainedTaskCandidates,
-            warnings: swap.retainedTaskWarnings,
-            draft: draft,
-            range: range,
-            restoreCursor: restoreCursor,
-            query: "",
-            snapshotIsPartial: true,
-            taskGotoContinuationKeys: swap.retainedTaskContinuationKeys,
-            includesClosedTasks: swap.retainedTaskIncludesClosedTasks,
-            preservingBudget: budget
-        )
-    }
-
-    /// Presents the quiet loading placeholder while the swap's `//` fetch
-    /// is still running and no warm snapshot exists: the card stays
-    /// mounted with no spinner. Only call while a notes swap is in flight.
-    private func presentNoteGotoLoading(
-        draft: String,
-        markerRange: CaptureRange,
-        triggerRemovalRange: CaptureRange,
-        restoreCursor: Int,
-        budget: Int?
-    ) {
-        mountNoteGotoPlaceholder(
-            .loadingNotes,
-            draft: draft,
-            markerRange: markerRange,
-            triggerRemovalRange: triggerRemovalRange,
-            restoreCursor: restoreCursor,
-            budget: budget,
-            announcement: nil
-        )
-    }
-
-    /// Presents an empty Notes card with the failure state when the swap's
-    /// `//` fetch fails. Kept distinct from "No notes match" so a failed
-    /// fetch never reads as an empty vault; the card stays mounted either
-    /// way. Only call while a notes swap is in flight.
-    private func presentNoteGotoUnavailable(
-        draft: String,
-        markerRange: CaptureRange,
-        triggerRemovalRange: CaptureRange,
-        restoreCursor: Int,
-        budget: Int?
-    ) {
-        mountNoteGotoPlaceholder(
-            .notesUnavailable,
-            draft: draft,
-            markerRange: markerRange,
-            triggerRemovalRange: triggerRemovalRange,
-            restoreCursor: restoreCursor,
-            budget: budget,
-            announcement: "Couldn't load notes"
-        )
-    }
-
-    private func mountNoteGotoPlaceholder(
-        _ emptyState: CapturePickerEmptyState,
-        draft: String,
-        markerRange: CaptureRange,
-        triggerRemovalRange: CaptureRange,
-        restoreCursor: Int,
-        budget: Int?,
-        announcement: String?
-    ) {
-        guard gotoScopeSwap?.target == .notes else {
-            return
-        }
-        let empty = CapturePickerPresentation(
-            mode: .grouped,
-            sections: [],
-            orderedRowIDs: [],
-            rowsByID: [:],
-            totalCount: 0,
-            matchCount: 0,
-            countText: "0 notes",
-            emptyState: emptyState,
-            visibleRowBudget: budget ?? 4
-        )
-        pickerIndex = .noteGoto(
-            NoteGotoPickerIndex(
-                candidates: [],
-                noteGoto: CaptureCompletionNoteGoto(vaultRoot: "", listed: 0)
-            )
-        )
-        picker = CapturePickerState(
-            source: .noteGoto,
-            draftSnapshot: draft,
-            replacementRange: markerRange,
-            restoreCursor: restoreCursor,
-            candidates: [],
-            warnings: [],
-            filterText: "",
-            selectedRowID: nil,
-            visibleRowBudget: budget ?? empty.visibleRowBudget,
-            snapshotIsPartial: true,
-            noteGoto: nil,
-            triggerRemovalRange: triggerRemovalRange
-        )
-        pickerPresentation = empty
-        pickerChip = nil
-        editorInputLocked = true
-        requestFocus(.pickerFilter)
-        if let announcement {
-            announceStatus(announcement)
-        }
-    }
-
-    /// Background `//` fetch that fills the warm snapshot. Best-effort:
+    /// Background `--goto notes` fetch that fills the warm snapshot. Best-effort:
     /// failures stay silent and the next trigger retries. Never presents,
     /// never announces, never touches the mounted card.
     private func refreshNoteGotoSnapshot(force: Bool = false) {
@@ -12323,18 +12717,15 @@ final class CapturePanelModel: ObservableObject {
             }
             do {
                 let snapshot = try await processClient.captureComplete(
-                    "//",
+                    "",
                     cursor: 0,
+                    goto: .notes,
                     lane: BobProcessClient.completionBackgroundLane
                 )
                 guard !Task.isCancelled,
-                      snapshot.context == "note_goto",
+                    CaptureGotoScope.notes.matches(snapshot),
                       let noteGoto = snapshot.noteGoto,
-                      !noteGoto.archived,
-                      let descriptor = snapshot.picker,
-                      descriptor.kind == "note_goto",
-                      descriptor.scope == "vault",
-                      descriptor.scopeToken == "//"
+                    !noteGoto.archived
                 else {
                     return
                 }
@@ -12358,7 +12749,7 @@ final class CapturePanelModel: ObservableObject {
 
     /// Panel-show hook (stale-while-revalidate): an existing snapshot
     /// refetches in the background while it keeps serving rows. A missing
-    /// snapshot waits for the first `/` session so showing the panel alone
+    /// snapshot waits for the first Go To session so showing the panel alone
     /// never spawns bob.
     func noteGotoSnapshotRefreshIfNeeded() {
         guard !noteGotoSnapshotStore.isEmpty else {
@@ -12370,7 +12761,7 @@ final class CapturePanelModel: ObservableObject {
     }
 
     /// Vault-watcher hook: a visible note write debounces into a
-    /// background refetch so the next continuation serves fresh rows.
+    /// background refetch so the next switch to Notes serves fresh rows.
     /// Dot-paths and non-note files never invalidate the warm snapshot.
     func noteCatalogDidChange(_ batch: VaultChangeBatch, vaultRoot: String) {
         guard !noteGotoSnapshotStore.isEmpty,
@@ -12403,8 +12794,8 @@ final class CapturePanelModel: ObservableObject {
     }
 
     /// Opens only Bob-authored empty-query pools whose replacement token is
-    /// identified by the current parse. Bob's `task_parent_candidates`,
-    /// `task_link_candidates`, and `task_goto_candidates` builders derive these
+    /// identified by the current parse. Bob's `task_parent_candidates` and
+    /// `task_link_candidates` builders derive these
     /// pools from the resolved picker scope; a filtered query and every other
     /// draft-dependent context still go through Bob's scheduled analysis.
     private func presentWarmTaskPickerIfAvailable(
@@ -12427,8 +12818,6 @@ final class CapturePanelModel: ObservableObject {
         switch need {
         case .taskLink:
             kind = .taskLink
-        case .taskGoto:
-            kind = .taskGoto
         case .taskParent:
             kind = .parentTask
         default:
@@ -12451,17 +12840,14 @@ final class CapturePanelModel: ObservableObject {
         }
         let range = CaptureRange(start: span.start, end: span.end)
         switch need {
-        case .taskLink, .taskGoto:
+        case .taskLink:
             guard Self.taskLinkPickerQuery(in: draft, range: range, cursor: cursor).isEmpty else {
                 return false
             }
-            let source: CapturePickerSource = need == .taskGoto ? .taskGoto : .taskLink
-            let continuationKeys = need == .taskGoto
-                ? snapshot.response.picker?.actionContinuationKeys ?? [] : []
             presentPicker(
-                source: source,
+                source: .taskLink,
                 index: Self.taskCatalogIndex(
-                    source: source,
+                    source: .taskLink,
                     candidates: snapshot.response.candidates
                 ),
                 candidates: snapshot.response.candidates,
@@ -12471,7 +12857,6 @@ final class CapturePanelModel: ObservableObject {
                 restoreCursor: cursor,
                 query: "",
                 snapshotIsPartial: false,
-                taskGotoContinuationKeys: continuationKeys,
                 opensWithoutSelection: snapshot.response.opensWithoutSelection
             )
         case .taskParent:
@@ -12627,26 +13012,26 @@ final class CapturePanelModel: ObservableObject {
         let capturedInvalidationGeneration =
             completionSnapshotStore.currentInvalidationGeneration
         completionSnapshotRefreshInvalidationGeneration = capturedInvalidationGeneration
-        // Go To probe follows the grammar Bob actually serves: slash on grammar
-        // 43 (bob-cli-tk restored it; backslash is prose again there). A
-        // mismatched context is rejected by the store and falls back to live
-        // fetch, never to a fake pool.
-        let probes: [(CaptureCompletionSnapshotKind, String, Int)] = [
-            (.parentTask, "+", 1),
-            (.taskLink, ":", 1),
-            (.taskGoto, "/", 1),
-            (.taskType, "#", 1),
-            (.pomodoroStartName, "=", 1),
+        // Draft probes follow the grammar Bob actually serves; Go To asks for
+        // its pool by scope. A mismatched context is rejected by the store and
+        // falls back to live fetch, never to a fake pool.
+        let probes: [(CaptureCompletionSnapshotKind, String, Int, CaptureGotoScope?)] = [
+            (.parentTask, "+", 1, nil),
+            (.taskLink, ":", 1, nil),
+            (.taskGoto, "", 0, .tasks),
+            (.taskType, "#", 1, nil),
+            (.pomodoroStartName, "=", 1, nil),
         ]
         completionSnapshotRefreshTask = Task { [weak self, processClient] in
             let responses = await withTaskGroup(
                 of: (CaptureCompletionSnapshotKind, CaptureCompletionResponse?).self
             ) { group in
-                for (kind, draft, cursor) in probes {
+                for (kind, draft, cursor, gotoScope) in probes {
                     group.addTask {
                         let response = try? await processClient.captureComplete(
                             draft,
                             cursor: cursor,
+                            goto: gotoScope,
                             lane: "completion-background-snapshot-\(kind.rawValue)"
                         )
                         return (kind, response)
@@ -12660,6 +13045,9 @@ final class CapturePanelModel: ObservableObject {
                 }
                 return collected
             }
+            // An older Bob has no `--goto`. That is a settled answer, so it
+            // must not keep the other pools dirty.
+            let gotoIsUnsupported = processClient.gotoKnownUnsupported
 
             var allResponses = responses
             if let taskLink = responses[.taskLink],
@@ -12720,7 +13108,11 @@ final class CapturePanelModel: ObservableObject {
                 let requiredKinds: [CaptureCompletionSnapshotKind] = [
                     .parentTask, .taskLink, .taskGoto, .taskType, .pomodoroStartName,
                 ]
-                guard requiredKinds.allSatisfy({ allResponses[$0] != nil }) else {
+                guard
+                    requiredKinds.allSatisfy({
+                        allResponses[$0] != nil || ($0 == .taskGoto && gotoIsUnsupported)
+                    })
+                else {
                     self.completionSnapshotStore.markDirty()
                     if followUp {
                         self.captureCompletionSnapshotsRefreshIfNeeded(force: true)
@@ -12996,31 +13388,27 @@ final class CapturePanelModel: ObservableObject {
         )
     }
 
-    /// Go To preview hook: mounts the `/` session production presents for a
-    /// decoded `task_goto` response, so panel tests can dispatch without a
+    /// Go To preview hook: mounts the card Control-F presents for a decoded
+    /// `task_goto` response over `draft`, so panel tests can dispatch without a
     /// subprocess round trip.
     func installTaskGotoPickerForPreviews(
         candidates: [CaptureCompletionCandidate],
         warnings: [String] = [],
         filter: String = "",
-        draft: String = "/",
-        replacement: CaptureRange = CaptureRange(start: 0, end: 1),
-        continuationKeys: [String] = ["/"]
+        draft: String = ""
     ) {
-        let index = CapturePickerIndex.taskGoto(
-            TaskLinkPickerIndex(candidates: candidates, mode: .taskGoto)
-        )
+        installGotoSessionForPreviews(scope: .tasks, draft: draft)
+        let caret = CaptureRange(start: draft.utf8.count, end: draft.utf8.count)
         installPickerSessionForPreviews(
             source: .taskGoto,
-            index: index,
+            index: .taskGoto(TaskLinkPickerIndex(candidates: candidates, mode: .taskGoto)),
             candidates: candidates,
             warnings: warnings,
             draftSnapshot: draft,
-            replacementRange: replacement,
-            restoreCursor: replacement.end,
+            replacementRange: caret,
+            restoreCursor: caret.start,
             filter: filter,
-            snapshotIsPartial: false,
-            taskGotoContinuationKeys: continuationKeys
+            snapshotIsPartial: false
         )
     }
 
@@ -13034,12 +13422,10 @@ final class CapturePanelModel: ObservableObject {
         ),
         warnings: [String] = [],
         filter: String = "",
-        draft: String = "//",
-        replacement: CaptureRange = CaptureRange(start: 0, end: 2),
-        triggerRemovalRange: CaptureRange? = nil
+        draft: String = ""
     ) {
-        let removalRange = triggerRemovalRange
-            ?? CaptureRange(start: replacement.start + 1, end: replacement.end)
+        installGotoSessionForPreviews(scope: .notes, draft: draft)
+        let caret = CaptureRange(start: draft.utf8.count, end: draft.utf8.count)
         installPickerSessionForPreviews(
             source: .noteGoto,
             index: .noteGoto(
@@ -13048,12 +13434,23 @@ final class CapturePanelModel: ObservableObject {
             candidates: candidates,
             warnings: warnings,
             draftSnapshot: draft,
-            replacementRange: replacement,
-            restoreCursor: replacement.end,
+            replacementRange: caret,
+            restoreCursor: caret.start,
             filter: filter,
             snapshotIsPartial: false,
-            noteGoto: noteGoto,
-            triggerRemovalRange: removalRange
+            noteGoto: noteGoto
+        )
+    }
+
+    private func installGotoSessionForPreviews(scope: CaptureGotoScope, draft: String) {
+        let end = draft.utf8.count
+        gotoSession = GotoSession(
+            draft: draft,
+            selection: NSRange(location: (draft as NSString).length, length: 0),
+            anchor: CaptureRange(start: end, end: end),
+            chip: nil,
+            scope: scope,
+            setAsideDraftAnalysis: false
         )
     }
 
@@ -13352,9 +13749,7 @@ final class CapturePanelModel: ObservableObject {
         scopeLineNumber: Int? = nil,
         dependencyOwner: DependencyOwner? = nil,
         taskCompleteContinuationKeys: [String] = [],
-        taskGotoContinuationKeys: [String] = [],
         noteGoto: CaptureCompletionNoteGoto? = nil,
-        triggerRemovalRange: CaptureRange? = nil,
         includesClosedTasks: Bool = false
     ) {
         if !draftSnapshot.isEmpty {
@@ -13378,9 +13773,7 @@ final class CapturePanelModel: ObservableObject {
             taskCompleteContinuationKeys: taskCompleteContinuationKeys,
             includesClosedTasks: includesClosedTasks,
             includesArchivedNotes: noteGoto?.archived ?? false,
-            taskGotoContinuationKeys: taskGotoContinuationKeys,
-            noteGoto: noteGoto,
-            triggerRemovalRange: triggerRemovalRange
+            noteGoto: noteGoto
         )
         // Authorized filter is picker.filterText; publish after the session
         // is mounted so a nonempty preview filter can accept immediately.
@@ -13415,7 +13808,7 @@ final class CapturePanelModel: ObservableObject {
     }
 
     /// Routes one completion result: `active_task`, `task_link`,
-    /// `task_goto`, `task_dependency`, and block-ID responses feed the
+    /// `task_dependency`, and block-ID responses feed the
     /// picker or the reopen chip and never populate the inline list; every
     /// other context keeps the inline list and clears the chip.
     private static func isRecordCandidate(_ candidate: CaptureCompletionCandidate) -> Bool {
@@ -13529,6 +13922,19 @@ final class CapturePanelModel: ObservableObject {
         guard isCurrentAnalysis(generation) else {
             return
         }
+        // Nothing the draft's analysis finds may touch an open Go To card,
+        // record completions and Bob's auto-applied expansions included.
+        if setAsideDraftAnalysisForGoto() {
+            return
+        }
+        // Go To is an app gesture. An older Bob can still offer it for `/`
+        // text; that draft is ordinary capture text here.
+        if completion.context == CaptureGotoScope.tasks.context
+            || completion.context == CaptureGotoScope.notes.context
+        {
+            handleMissingCompletion(trigger: trigger)
+            return
+        }
         CaptureSignpost.completionContext(completion.context, origin: "analysis")
         latestCompletionContext = completion.context
         latestCompletionResponse = completion
@@ -13568,34 +13974,19 @@ final class CapturePanelModel: ObservableObject {
         if picker != nil {
             if Self.isRecordCompletion(completion) {
                 closePickerForAccept()
-            } else if !isCurrentGotoScopeSwapResponse(completion, draft: draft) {
+            } else {
                 dismissCompletion()
                 return
             }
         }
-        if completion.context == "note_goto" {
-            await handleNoteGotoCompletion(
-                completion,
-                draft: draft,
-                cursor: cursor,
-                generation: generation,
-                processClient: processClient,
-                trigger: trigger
-            )
-            return
-        }
-        if let context = completion.context, context == "task_link" || context == "task_goto" {
+        if completion.context == "task_link" {
             await handleTaskLinkCompletion(
                 completion,
                 draft: draft,
                 cursor: cursor,
                 generation: generation,
                 processClient: processClient,
-                trigger: trigger,
-                source: context == "task_goto" ? .taskGoto : .taskLink,
-                expectedContext: context,
-                taskGotoContinuationKeys: context == "task_goto"
-                    ? completion.picker?.actionContinuationKeys ?? [] : []
+                trigger: trigger
             )
             return
         }
@@ -14222,23 +14613,19 @@ final class CapturePanelModel: ObservableObject {
         )
     }
 
-    /// Routes a `task_link` or `task_goto` completion response into the picker
-    /// card: dismiss the inline list, auto-open only on `.edit` when not
-    /// suppressed, show the
+    /// Routes a `task_link` completion response into the picker card: dismiss
+    /// the inline list, auto-open only on `.edit` when not suppressed, show the
     /// chip on `.selection`, and refetch the full list at `r.start` when the
-    /// caret is past the sigil. The catalog source decides the index mode
-    /// (link vs Go To) and the expected Bob context.
+    /// caret is past the sigil.
     private func handleTaskLinkCompletion(
         _ completion: CaptureCompletionResponse,
         draft: String,
         cursor: Int,
         generation: UInt64,
         processClient: BobProcessClient,
-        trigger: CompletionTrigger,
-        source: CapturePickerSource = .taskLink,
-        expectedContext: String = "task_link",
-        taskGotoContinuationKeys: [String] = []
+        trigger: CompletionTrigger
     ) async {
+        let source = CapturePickerSource.taskLink
         // A catalog response never sets `completionResponse`, even when
         // `candidates` is empty.
         dismissCompletion(preservePendingAliasTip: true)
@@ -14260,8 +14647,7 @@ final class CapturePanelModel: ObservableObject {
                 replacementRange: r,
                 cursor: cursor,
                 candidates: completion.candidates,
-                warnings: completion.warnings,
-                taskGotoContinuationKeys: taskGotoContinuationKeys
+                warnings: completion.warnings
             )
             return
         }
@@ -14275,8 +14661,8 @@ final class CapturePanelModel: ObservableObject {
             ),
                isCurrentAnalysis(generation),
                plainDraft == draft,
-               snapshot.context == expectedContext,
-               snapshot.replacement.start == r.start
+                snapshot.context == "task_link",
+                snapshot.replacement.start == r.start
             {
                 presentPicker(
                     source: source,
@@ -14288,9 +14674,7 @@ final class CapturePanelModel: ObservableObject {
                     restoreCursor: cursor,
                     query: query,
                     snapshotIsPartial: false,
-                    taskGotoContinuationKeys: taskGotoContinuationKeys,
-                    opensWithoutSelection: snapshot.opensWithoutSelection,
-                    completingSwap: gotoScopeSwap?.target == .tasks
+                    opensWithoutSelection: snapshot.opensWithoutSelection
                 )
                 return
             }
@@ -14307,9 +14691,7 @@ final class CapturePanelModel: ObservableObject {
                 restoreCursor: cursor,
                 query: query,
                 snapshotIsPartial: true,
-                taskGotoContinuationKeys: taskGotoContinuationKeys,
-                opensWithoutSelection: completion.opensWithoutSelection,
-                completingSwap: gotoScopeSwap?.target == .tasks
+                opensWithoutSelection: completion.opensWithoutSelection
             )
             return
         }
@@ -14323,173 +14705,7 @@ final class CapturePanelModel: ObservableObject {
             restoreCursor: cursor,
             query: query,
             snapshotIsPartial: false,
-            taskGotoContinuationKeys: taskGotoContinuationKeys,
-            opensWithoutSelection: completion.opensWithoutSelection,
-            completingSwap: gotoScopeSwap?.target == .tasks
-        )
-    }
-
-    /// Installs Bob's complete read-only note catalog for a `note_goto`
-    /// response. When the caret follows `//query`, refetch at the token start
-    /// so local filtering always receives the unfiltered candidate snapshot.
-    private func handleNoteGotoCompletion(
-        _ completion: CaptureCompletionResponse,
-        draft: String,
-        cursor: Int,
-        generation: UInt64,
-        processClient: BobProcessClient,
-        trigger: CompletionTrigger
-    ) async {
-        dismissCompletion(preservePendingAliasTip: true)
-        defer {
-            if picker == nil {
-                deferAliasTipOpportunity(reason: .unanchored)
-            }
-        }
-        let range = completion.replacement
-        guard let noteGoto = completion.noteGoto,
-              let descriptor = completion.picker,
-              descriptor.kind == "note_goto",
-              descriptor.scope == "vault",
-              descriptor.scopeToken == "//",
-              descriptor.markerRange == range,
-              stringRange(in: draft, byteRange: range) != nil,
-              stringRange(in: draft, byteRange: descriptor.triggerRemovalRange) != nil,
-              stringRange(in: draft, start: range.start, end: min(cursor, range.end)) != nil
-        else {
-            return
-        }
-        let candidates = completion.candidates
-        let query = Self.noteGotoPickerQuery(in: draft, range: range, cursor: cursor)
-        if gotoArchivedNotesState?.desiredIncludesArchivedNotes == true {
-            return
-        }
-        guard trigger == .edit, pickerAutoOpenSuppressedStart != range.start else {
-            pickerChip = CapturePickerChipState(
-                source: .noteGoto,
-                draftSnapshot: draft,
-                replacementRange: range,
-                cursor: cursor,
-                candidates: candidates,
-                warnings: completion.warnings,
-                noteGoto: noteGoto,
-                triggerRemovalRange: descriptor.triggerRemovalRange
-            )
-            return
-        }
-        if cursor > range.start + 2 {
-            if let snapshot = await tokenStartPool(
-                existing: completion,
-                tokenStart: range.start,
-                processClient: processClient,
-                draft: draft
-            ),
-               isCurrentAnalysis(generation),
-               plainDraft == draft,
-               snapshot.context == "note_goto",
-               snapshot.replacement.start == range.start,
-               let fullNoteGoto = snapshot.noteGoto,
-               let fullDescriptor = snapshot.picker,
-               fullDescriptor.kind == "note_goto",
-               fullDescriptor.scope == "vault",
-               fullDescriptor.scopeToken == "//",
-               fullDescriptor.markerRange == range,
-               stringRange(in: draft, byteRange: fullDescriptor.triggerRemovalRange) != nil
-            {
-                let fullCandidates = snapshot.candidates
-                if !fullNoteGoto.archived {
-                    noteGotoSnapshotStore.store(
-                        candidates: fullCandidates,
-                        noteGoto: fullNoteGoto,
-                        bobIdentity: processClient.identityToken
-                    )
-                }
-                let indexRequest = CapturePickerIndexRequest.noteGoto(
-                    fullCandidates,
-                    noteGoto: fullNoteGoto,
-                    recentNotePaths: fullNoteGoto.archived
-                        ? []
-                        : recentNotePaths(for: fullNoteGoto.vaultRoot)
-                )
-                presentPicker(
-                    source: .noteGoto,
-                    index: indexRequest.makeIndex(),
-                    candidates: fullCandidates,
-                    warnings: snapshot.warnings,
-                    draft: draft,
-                    range: range,
-                    restoreCursor: cursor,
-                    query: query,
-                    snapshotIsPartial: false,
-                    noteGoto: fullNoteGoto,
-                    triggerRemovalRange: fullDescriptor.triggerRemovalRange,
-                    includesArchivedNotes: fullNoteGoto.archived,
-                    completingSwap: gotoScopeSwap?.target == .notes
-                )
-                return
-            }
-            guard isCurrentAnalysis(generation), plainDraft == draft else {
-                return
-            }
-            if !noteGoto.archived {
-                noteGotoSnapshotStore.store(
-                    candidates: candidates,
-                    noteGoto: noteGoto,
-                    bobIdentity: processClient.identityToken
-                )
-            }
-            let indexRequest = CapturePickerIndexRequest.noteGoto(
-                candidates,
-                noteGoto: noteGoto,
-                recentNotePaths: noteGoto.archived
-                    ? []
-                    : recentNotePaths(for: noteGoto.vaultRoot)
-            )
-            presentPicker(
-                source: .noteGoto,
-                index: indexRequest.makeIndex(),
-                candidates: candidates,
-                warnings: completion.warnings,
-                draft: draft,
-                range: range,
-                restoreCursor: cursor,
-                query: query,
-                snapshotIsPartial: true,
-                noteGoto: noteGoto,
-                triggerRemovalRange: descriptor.triggerRemovalRange,
-                includesArchivedNotes: noteGoto.archived,
-                completingSwap: gotoScopeSwap?.target == .notes
-            )
-            return
-        }
-        if !noteGoto.archived {
-            noteGotoSnapshotStore.store(
-                candidates: candidates,
-                noteGoto: noteGoto,
-                bobIdentity: processClient.identityToken
-            )
-        }
-        let indexRequest = CapturePickerIndexRequest.noteGoto(
-            candidates,
-            noteGoto: noteGoto,
-            recentNotePaths: noteGoto.archived
-                ? []
-                : recentNotePaths(for: noteGoto.vaultRoot)
-        )
-        presentPicker(
-            source: .noteGoto,
-            index: indexRequest.makeIndex(),
-            candidates: candidates,
-            warnings: completion.warnings,
-            draft: draft,
-            range: range,
-            restoreCursor: cursor,
-            query: query,
-            snapshotIsPartial: false,
-            noteGoto: noteGoto,
-            triggerRemovalRange: descriptor.triggerRemovalRange,
-            includesArchivedNotes: noteGoto.archived,
-            completingSwap: gotoScopeSwap?.target == .notes
+            opensWithoutSelection: completion.opensWithoutSelection
         )
     }
 
@@ -15600,18 +15816,6 @@ final class CapturePanelModel: ObservableObject {
         return String(draft[queryRange])
     }
 
-    /// The `//` filter seed: draft bytes `(r.start + 2)..<caret`.
-    private static func noteGotoPickerQuery(in draft: String, range: CaptureRange, cursor: Int) -> String {
-        let start = range.start + 2
-        let queryEnd = pickerQueryEnd(in: draft, range: range, cursor: cursor)
-        guard start <= queryEnd,
-              let queryRange = stringRange(in: draft, start: start, end: queryEnd)
-        else {
-            return ""
-        }
-        return String(draft[queryRange])
-    }
-
     /// The `!` filter seed: draft bytes `(r.start + 1)..<caret`, so the sigil
     /// itself never filters. The index also strips a leading `!`
     /// defensively.
@@ -15715,9 +15919,7 @@ final class CapturePanelModel: ObservableObject {
         snapshotIsPartial: Bool,
         dependencyOwner: DependencyOwner? = nil,
         taskCompleteContinuationKeys: [String] = [],
-        taskGotoContinuationKeys: [String] = [],
         noteGoto: CaptureCompletionNoteGoto? = nil,
-        triggerRemovalRange: CaptureRange? = nil,
         opensWithoutSelection: Bool = false,
         includesClosedTasks: Bool = false,
         desiredIncludesClosedTasks: Bool? = nil,
@@ -15726,20 +15928,20 @@ final class CapturePanelModel: ObservableObject {
         omittedClosedTasks: Int? = nil,
         preservingBudget: Int? = nil,
         preservingSelection: Bool = false,
-        preparedStatusText: String? = nil,
-        completingSwap: Bool = false
+        preferredRowID: String? = nil,
+        preparedStatusText: String? = nil
     ) {
+        // An analysis reply that was already past its own checks when Control-F
+        // arrived must not replace the Go To card.
+        if !source.isGoto, setAsideDraftAnalysisForGoto() {
+            return
+        }
         let range = CaptureRange(
             start: range.start,
             end: Self.pickerQueryEnd(in: draft, range: range, cursor: restoreCursor)
         )
-        // A present for any other draft retires a stale swap: the card
-        // moved on, so a late target response must not complete it.
-        if !completingSwap, let swap = gotoScopeSwap, draft != swap.targetDraft {
-            gotoScopeSwap = nil
-        }
         let pickerWasVisible = picker != nil
-        let mountedSelection = picker?.selectedRowID
+        let mountedSelection = preferredRowID ?? picker?.selectedRowID
         let mountedBudget = picker?.visibleRowBudget
         let caretAtRequest = collapsedSelectionUTF8Offset()
         let processIdentity = processClient?.identityToken
@@ -15747,7 +15949,10 @@ final class CapturePanelModel: ObservableObject {
             && picker?.draftSnapshot == draft
             && picker?.replacementRange == range
             && pickerPresentation != nil
-        if sameSession {
+        // Switching Go To scopes keeps the card mounted: the old rows hold,
+        // without authority to act, until the new ones are ready.
+        let switchesGotoScope = !sameSession && source.isGoto && pickerPresentation != nil
+        if sameSession || switchesGotoScope {
             completion.beginPickerHold()
         } else {
             completion.clearPickerPresentation()
@@ -15806,7 +16011,7 @@ final class CapturePanelModel: ObservableObject {
         if case .blockID = source, let marker = markerRange {
             scopeLine = Self.scopeLineNumber(draft: draft, markerStart: marker.start)
         }
-        picker = CapturePickerState(
+        let presented = CapturePickerState(
             source: source,
             draftSnapshot: draft,
             replacementRange: range,
@@ -15815,27 +16020,28 @@ final class CapturePanelModel: ObservableObject {
             warnings: warnings,
             filterText: query,
             selectedRowID: sameSession ? mountedSelection : nil,
-            visibleRowBudget: completingSwap
-                ? mountedBudget ?? preservingBudget ?? 4
-                : preservingBudget ?? mountedBudget ?? 4,
+            visibleRowBudget: preservingBudget ?? mountedBudget ?? 4,
             snapshotIsPartial: snapshotIsPartial,
             scopeLineNumber: scopeLine,
             dependencyOwner: dependencyOwner,
             taskCompleteContinuationKeys: taskCompleteContinuationKeys,
             includesClosedTasks: includesClosedTasks,
             includesArchivedNotes: includesArchivedNotes,
-            taskGotoContinuationKeys: taskGotoContinuationKeys,
             noteGoto: noteGoto,
-            triggerRemovalRange: triggerRemovalRange,
             omittedClosedTasks: omittedClosedTasks
         )
+        if switchesGotoScope {
+            // The `picker` setter drops the rows of a different source; this
+            // switch is holding them.
+            completion.picker = presented
+        } else {
+            picker = presented
+        }
         pendingPickerOpenIntent = PendingPickerOpenIntent(
             opensWithoutSelection: opensWithoutSelection,
             preservingSelection: preservingSelection,
-            completingSwap: completingSwap,
             preservingBudget: preservingBudget,
             mountedSelection: mountedSelection,
-            mountedBudget: mountedBudget,
             preparedStatusText: preparedStatusText,
             source: source,
             draft: draft,
@@ -15857,14 +16063,10 @@ final class CapturePanelModel: ObservableObject {
         pickerChip = nil
         editorInputLocked = true
         applyOwnerModeParentStatus(source: source)
-        requestFocus(.pickerFilter)
-        // A fresh `/` session (no card mounted, no swap running) fills the
-        // warm Notes snapshot in the background so the next continuation
-        // renders instantly. Refetches, chip reopens for a mounted card,
-        // and swap replaces never spawn: the store is freshness-guarded,
-        // and the swap's own analysis refills it on every real response.
-        if source == .taskGoto, !pickerWasVisible, gotoScopeSwap == nil {
-            refreshNoteGotoSnapshot()
+        // A mounted Go To filter already has the keyboard. Focusing it again
+        // would select its text, so the next key would replace the filter.
+        if !(source.isGoto && pickerWasVisible) {
+            requestFocus(.pickerFilter)
         }
         let makeIndex = pickerIndexBuilder ?? index
         Task { [weak self, presentationWorker] in
@@ -15877,9 +16079,9 @@ final class CapturePanelModel: ObservableObject {
                   let result,
                   !Task.isCancelled,
                   self.pickerPreparationRevision == preparationRevision,
-                  self.analysisGeneration == preparationGeneration,
+                source.isGoto || self.analysisGeneration == preparationGeneration,
                   self.plainDraft == draft,
-                  self.collapsedSelectionUTF8Offset() == caretAtRequest,
+                source.isGoto || self.collapsedSelectionUTF8Offset() == caretAtRequest,
                   self.processClient?.identityToken == processIdentity,
                   self.picker?.source == source,
                   self.picker?.draftSnapshot == draft,
@@ -15890,9 +16092,7 @@ final class CapturePanelModel: ObservableObject {
                   self.picker?.includesArchivedNotes == includesArchivedNotes,
                   self.picker?.dependencyOwner == dependencyOwner,
                   self.picker?.taskCompleteContinuationKeys == taskCompleteContinuationKeys,
-                  self.picker?.taskGotoContinuationKeys == taskGotoContinuationKeys,
                   self.picker?.noteGoto == noteGoto,
-                  self.picker?.triggerRemovalRange == triggerRemovalRange,
                   self.picker?.scopeLineNumber == scopeLine
             else {
                 return
@@ -15907,8 +16107,8 @@ final class CapturePanelModel: ObservableObject {
     }
 
     /// Publishes a settled picker snapshot and, when the first-open intent
-    /// is still pending, delivers budget, selection, alias-tip, status, and
-    /// swap completion even if the user typed a newer filter first.
+    /// is still pending, delivers budget, selection, alias-tip, and status
+    /// even if the user typed a newer filter first.
     private func applyPreparedPicker(
         result: PreparedCapturePicker,
         filter: String,
@@ -15925,7 +16125,7 @@ final class CapturePanelModel: ObservableObject {
         if let intent {
             if intent.opensWithoutSelection {
                 selectedRowID = nil
-            } else if intent.completingSwap || intent.preservingSelection {
+            } else if intent.preservingSelection {
                 selectedRowID = CapturePickerNavigation.resolvedSelection(
                     preferred: intent.mountedSelection,
                     in: presentation.orderedRowIDs
@@ -15935,22 +16135,15 @@ final class CapturePanelModel: ObservableObject {
                     in: presentation.orderedRowIDs
                 )
             }
-            let budget: Int
-            if intent.completingSwap, let mountedBudget = intent.mountedBudget {
-                budget = mountedBudget
+            picker?.visibleRowBudget =
+                intent.preservingBudget ?? presentation.visibleRowBudget
+            if intent.source.isGoto {
+                gotoPresentationDidSettle(presentation)
             } else {
-                budget = intent.preservingBudget ?? presentation.visibleRowBudget
-            }
-            picker?.visibleRowBudget = budget
-            consumePendingAliasTipOnPickerOpen(
-                draft: intent.draft,
-                range: intent.range,
-                visibleRowBudget: presentation.visibleRowBudget
-            )
-            if intent.completingSwap {
-                completeGotoScopeSwapIfTarget(
-                    source: intent.source,
-                    presentation: presentation
+                consumePendingAliasTipOnPickerOpen(
+                    draft: intent.draft,
+                    range: intent.range,
+                    visibleRowBudget: presentation.visibleRowBudget
                 )
             }
             if let preparedStatusText = intent.preparedStatusText {
@@ -16020,8 +16213,6 @@ final class CapturePanelModel: ObservableObject {
         }
         gotoArchivedNotesState = state
         pickerPreparationRevision &+= 1
-        let draft = openPicker.draftSnapshot
-        let range = openPicker.replacementRange
         if !request.includesArchivedNotes,
             let warm = noteGotoSnapshotStore.rows(
                 bobIdentity: processClient.identityToken
@@ -16033,22 +16224,19 @@ final class CapturePanelModel: ObservableObject {
                 candidates: warm.candidates,
                 warnings: [],
                 noteGoto: warm.noteGoto,
-                triggerRemovalRange: openPicker.triggerRemovalRange,
                 state: state
             )
             return
         }
         startGotoArchivedNotesFetch(
             request: request,
-            draft: draft,
-            range: range,
-            cursor: range.start,
-            processClient: processClient,
-            showPlaceholder: true
+            draft: openPicker.draftSnapshot,
+            range: openPicker.replacementRange,
+            processClient: processClient
         )
     }
 
-    /// Toggle closed rows for the current closed-scope session (`/`,
+    /// Toggle closed rows for the current closed-scope session (Go To Tasks,
     /// `((`, `~`, `~~`). A cache hit swaps rows with no subprocess. A miss
     /// makes one latest-wins fetch; only the latest response for the
     /// unchanged draft and session can replace the rows, which stay up
@@ -16101,15 +16289,22 @@ final class CapturePanelModel: ObservableObject {
         let draftCandidates =
             (source.isRelation || source.isWikilinkTask)
             && !request.includesClosedTasks && requestsDraftCandidates
+        // Go To sends its scope and an empty query; every other source sends
+        // the draft it completes.
+        let gotoScope = source.gotoScope
         Task { [weak self, processClient] in
             do {
                 let snapshot = try await processClient.captureComplete(
-                    draft,
-                    cursor: Self.closedTaskPoolCursor(for: source, range: range),
+                    gotoScope == nil ? draft : "",
+                    cursor: gotoScope == nil
+                        ? Self.closedTaskPoolCursor(for: source, range: range) : 0,
+                    goto: gotoScope,
                     includeClosedTasks: request.includesClosedTasks,
                     openFirst: (source.isWikilinkTask || source.isRelation)
                         && !request.includesClosedTasks,
-                    draftCandidates: draftCandidates
+                    draftCandidates: draftCandidates,
+                    lane: gotoScope == nil
+                        ? BobProcessClient.completionLane : BobProcessClient.gotoLane
                 )
                 await MainActor.run {
                     guard let self,
@@ -16122,12 +16317,7 @@ final class CapturePanelModel: ObservableObject {
                     else {
                         return
                     }
-                    guard snapshot.context == Self.closedTaskContext(for: source),
-                        Self.closedTaskReplacementMatches(
-                            snapshot.replacement,
-                            source: source,
-                            range: range
-                        )
+                    guard Self.closedTaskResponseMatches(snapshot, source: source, range: range)
                     else {
                         if self.settleFailedClosedTaskScopeFetch(
                             request: request,
@@ -16213,15 +16403,23 @@ final class CapturePanelModel: ObservableObject {
         }
     }
 
-    /// Whether Bob answered for the token this session opened on. Bob's
-    /// unclosed `((` end depends on the caret, so only its opener must match;
-    /// a `/` token must also end inside the session's range.
-    private static func closedTaskReplacementMatches(
-        _ replacement: CaptureRange,
+    /// Whether Bob answered for this session. Go To checks its scope: a
+    /// `--goto` range covers the query it was sent, never the draft. The others
+    /// must name the token the session opened on. Bob's unclosed `((` end
+    /// depends on the caret, so only its opener must match; a relation token
+    /// must also end inside the session's range.
+    private static func closedTaskResponseMatches(
+        _ response: CaptureCompletionResponse,
         source: CapturePickerSource,
         range: CaptureRange
     ) -> Bool {
-        guard replacement.start == range.start else {
+        if let gotoScope = source.gotoScope {
+            return gotoScope.matches(response)
+        }
+        let replacement = response.replacement
+        guard response.context == closedTaskContext(for: source),
+            replacement.start == range.start
+        else {
             return false
         }
         return source.isWikilinkTask
@@ -16329,7 +16527,6 @@ final class CapturePanelModel: ObservableObject {
             query: openPicker.filterText,
             snapshotIsPartial: false,
             dependencyOwner: openPicker.dependencyOwner,
-            taskGotoContinuationKeys: openPicker.taskGotoContinuationKeys,
             includesClosedTasks: includesClosedTasks,
             desiredIncludesClosedTasks: state.desiredIncludesClosedTasks,
             omittedClosedTasks: cached?.omittedClosedTasks,
@@ -16351,23 +16548,22 @@ final class CapturePanelModel: ObservableObject {
         request: CaptureNoteGotoScopeState.Request,
         draft: String,
         range: CaptureRange,
-        cursor: Int,
-        processClient: BobProcessClient,
-        showPlaceholder: Bool
+        processClient: BobProcessClient
     ) {
         announceStatus(
             request.includesArchivedNotes
                 ? "Loading archived notes…" : "Loading notes…"
         )
-        if showPlaceholder {
-            presentNoteGotoScopeLoading(archived: request.includesArchivedNotes)
-        }
+        // The mounted rows hold until Bob answers.
+        completion.beginPickerHold()
         Task { [weak self, processClient] in
             do {
                 let snapshot = try await processClient.captureComplete(
-                    draft,
-                    cursor: cursor,
-                    includeArchivedNotes: request.includesArchivedNotes
+                    "",
+                    cursor: 0,
+                    goto: .notes,
+                    includeArchivedNotes: request.includesArchivedNotes,
+                    lane: BobProcessClient.gotoLane
                 )
                 await MainActor.run {
                     guard let self,
@@ -16379,17 +16575,9 @@ final class CapturePanelModel: ObservableObject {
                     else {
                         return
                     }
-                    let responseRange = snapshot.replacement
-                    let archived = snapshot.noteGoto?.archived ?? false
-                    guard snapshot.context == "note_goto",
-                        archived == request.includesArchivedNotes,
-                        responseRange.start == range.start,
-                        responseRange.end >= responseRange.start,
-                        responseRange.end <= range.end,
+                    guard CaptureGotoScope.notes.matches(snapshot),
                         let noteGoto = snapshot.noteGoto,
-                        let descriptor = snapshot.picker,
-                        descriptor.kind == "note_goto",
-                        descriptor.scopeToken == "//"
+                        noteGoto.archived == request.includesArchivedNotes
                     else {
                         if self.settleFailedGotoArchivedNotesFetch(
                             request: request,
@@ -16410,7 +16598,6 @@ final class CapturePanelModel: ObservableObject {
                         candidates: snapshot.candidates,
                         warnings: snapshot.warnings,
                         noteGoto: noteGoto,
-                        triggerRemovalRange: descriptor.triggerRemovalRange,
                         state: state
                     )
                 }
@@ -16467,32 +16654,6 @@ final class CapturePanelModel: ObservableObject {
         }
     }
 
-    private func presentNoteGotoScopeLoading(archived: Bool) {
-        guard var openPicker = picker, openPicker.source == .noteGoto else {
-            return
-        }
-        if pickerPresentation != nil {
-            completion.beginPickerHold()
-            return
-        }
-        let emptyState: CapturePickerEmptyState =
-            archived ? .loadingArchivedNotes : .loadingNotes
-        let empty = CapturePickerPresentation(
-            mode: .grouped,
-            sections: [],
-            orderedRowIDs: [],
-            rowsByID: [:],
-            totalCount: 0,
-            matchCount: 0,
-            countText: "0 notes",
-            emptyState: emptyState,
-            visibleRowBudget: openPicker.visibleRowBudget
-        )
-        completion.publishSettledPickerPresentation(empty, filter: openPicker.filterText)
-        openPicker.selectedRowID = nil
-        picker = openPicker
-    }
-
     private func isCurrentGotoArchivedNotesFetch(
         request: CaptureNoteGotoScopeState.Request,
         draft: String,
@@ -16531,11 +16692,7 @@ final class CapturePanelModel: ObservableObject {
         let noteGoto = openPicker.noteGoto ?? CaptureCompletionNoteGoto(vaultRoot: "", listed: 0)
         let candidates = state.candidates
         let includesArchivedNotes = state.appliedIncludesArchivedNotes
-        let indexRequest = CapturePickerIndexRequest.noteGoto(
-            candidates,
-            noteGoto: noteGoto,
-            recentNotePaths: noteGoto.archived ? [] : recentNotePaths(for: noteGoto.vaultRoot)
-        )
+        let indexRequest = noteGotoIndexRequest(candidates, noteGoto: noteGoto)
         presentPicker(
             source: .noteGoto,
             index: indexRequest.makeIndex(),
@@ -16547,7 +16704,6 @@ final class CapturePanelModel: ObservableObject {
             query: openPicker.filterText,
             snapshotIsPartial: openPicker.snapshotIsPartial,
             noteGoto: noteGoto,
-            triggerRemovalRange: openPicker.triggerRemovalRange,
             includesArchivedNotes: includesArchivedNotes,
             gotoDesiredIncludesArchivedNotes: state.desiredIncludesArchivedNotes,
             preservingBudget: openPicker.visibleRowBudget
@@ -16558,7 +16714,6 @@ final class CapturePanelModel: ObservableObject {
         candidates: [CaptureCompletionCandidate],
         warnings: [String],
         noteGoto: CaptureCompletionNoteGoto,
-        triggerRemovalRange: CaptureRange?,
         state: CaptureNoteGotoScopeState
     ) {
         guard let openPicker = picker else {
@@ -16576,11 +16731,7 @@ final class CapturePanelModel: ObservableObject {
         let candidates = state.candidates
         let includesArchivedNotes = state.appliedIncludesArchivedNotes
         let desiredIncludesArchivedNotes = state.desiredIncludesArchivedNotes
-        let indexRequest = CapturePickerIndexRequest.noteGoto(
-            candidates,
-            noteGoto: noteGoto,
-            recentNotePaths: noteGoto.archived ? [] : recentNotePaths(for: noteGoto.vaultRoot)
-        )
+        let indexRequest = noteGotoIndexRequest(candidates, noteGoto: noteGoto)
         let countText =
             state.candidates.count == 1
             ? "1 note"
@@ -16597,7 +16748,6 @@ final class CapturePanelModel: ObservableObject {
             query: openPicker.filterText,
             snapshotIsPartial: false,
             noteGoto: noteGoto,
-            triggerRemovalRange: triggerRemovalRange ?? openPicker.triggerRemovalRange,
             includesArchivedNotes: includesArchivedNotes,
             gotoDesiredIncludesArchivedNotes: desiredIncludesArchivedNotes,
             preservingBudget: openPicker.visibleRowBudget,
@@ -16636,12 +16786,9 @@ final class CapturePanelModel: ObservableObject {
         case .taskLink:
             // Bob's `task_link` replacement already includes the `:` sigil.
             return replacementRange
-        case .taskGoto:
-            // Bob's `task_goto` replacement already includes the `/` sigil.
-            return replacementRange
-        case .noteGoto:
-            // Bob's `note_goto` replacement includes the `//` scope token.
-            return replacementRange
+        case .taskGoto, .noteGoto:
+            // The Control-F card edits no token, so it paints none.
+            return nil
         case .dependency, .blockedTask, .linksTo, .linkedFrom:
             // Bob's directional replacement includes `&`, `*`, `~`, or `~~`,
             // with any quoted note included.
@@ -16968,6 +17115,13 @@ final class CapturePanelModel: ObservableObject {
             commitBlockIDTypeThrough(id: split.id, remainder: split.remainder)
             return
         }
+        if let placeholder = gotoSession?.placeholder {
+            // No rows yet: keep the text for when they arrive.
+            updated.filterText = text
+            picker = updated
+            completion.publishSettledPickerPresentation(placeholder, filter: text)
+            return
+        }
         if let index = pickerIndex,
            index.count <= Self.localPickerFilterCandidateLimit
         {
@@ -17020,9 +17174,9 @@ final class CapturePanelModel: ObservableObject {
                   let result,
                   !Task.isCancelled,
                   self.pickerPreparationRevision == preparationRevision,
-                  self.analysisGeneration == preparationGeneration,
+                source.isGoto || self.analysisGeneration == preparationGeneration,
                   self.plainDraft == draft,
-                  self.collapsedSelectionUTF8Offset() == caretAtRequest,
+                source.isGoto || self.collapsedSelectionUTF8Offset() == caretAtRequest,
                   self.processClient?.identityToken == processIdentity,
                   self.picker?.source == source,
                   self.picker?.draftSnapshot == draft,
@@ -17033,9 +17187,7 @@ final class CapturePanelModel: ObservableObject {
                   self.picker?.includesArchivedNotes == updated.includesArchivedNotes,
                   self.picker?.dependencyOwner == updated.dependencyOwner,
                   self.picker?.taskCompleteContinuationKeys == updated.taskCompleteContinuationKeys,
-                  self.picker?.taskGotoContinuationKeys == updated.taskGotoContinuationKeys,
                   self.picker?.noteGoto == updated.noteGoto,
-                  self.picker?.triggerRemovalRange == updated.triggerRemovalRange,
                   self.picker?.scopeLineNumber == updated.scopeLineNumber
             else {
                 return
@@ -17364,7 +17516,7 @@ final class CapturePanelModel: ObservableObject {
         }
         // A block-ID Go To browse row lands through the shared Go To dispatch
         // on Return, Control-Return, Command-Return, and click; the follow-up
-        // is ignored exactly like the `/` Go To picker. Tab completes through
+        // is ignored exactly like the Go To card. Tab completes through
         // its own command and never reaches this branch.
         if case .blockID = picker?.source,
            let row = pickerPresentation?.row(id: id),
@@ -17794,21 +17946,14 @@ final class CapturePanelModel: ObservableObject {
         todayPomodoroGotoGeneration &+= 1
     }
 
-    /// Dispatches `obsidian://bob-goto-task` for a Go To row. Command-Return
-    /// equals Return: `submitAfterInsert` is ignored and nothing is captured.
-    /// A missing destination keeps the picker open; a failed open keeps it
-    /// open with an error; success discards the draft (no stash) and hides
-    /// the panel. In-flight accepts are no-ops so a double Return opens once.
+    /// Dispatches `obsidian://bob-goto-task` for a Go To row. Every submit key
+    /// equals Return: nothing is captured. A missing destination or a failed
+    /// open keeps the card up; success hides the panel and keeps the draft.
+    /// In-flight accepts are no-ops so a double Return opens once.
     func acceptTaskGotoRow(id: String) {
-        if taskGotoDispatchInFlight {
-            return
-        }
-        guard let picker = picker,
-              picker.source == .taskGoto,
-              plainDraft == picker.draftSnapshot,
-              stringRange(in: plainDraft, byteRange: picker.replacementRange) != nil
+        guard !taskGotoDispatchInFlight, let session = gotoSession,
+            picker?.source == .taskGoto
         else {
-            closePickerAfterStaleDraft()
             return
         }
         guard let row = pickerPresentation?.row(id: id),
@@ -17817,21 +17962,18 @@ final class CapturePanelModel: ObservableObject {
             announceStatus("bob sent no location for this task — update bob")
             return
         }
-        dispatchGoto(destination: destination)
+        dispatchGoto(destination: destination) { [weak self] in
+            self?.finishGotoOpen(sessionID: session.id)
+        }
     }
 
     /// Opens a Go To Notes row through Bob Navigation Hotkeys' established
-    /// line-less URI. Command/Control-Return share Return's read-only action.
+    /// line-less URI, with the same outcomes as a task row. A living note also
+    /// joins the app-local Recent list.
     func acceptNoteGotoRow(id: String) {
-        if taskGotoDispatchInFlight {
-            return
-        }
-        guard let picker = picker,
-              picker.source == .noteGoto,
-              plainDraft == picker.draftSnapshot,
-              stringRange(in: plainDraft, byteRange: picker.replacementRange) != nil
+        guard !taskGotoDispatchInFlight, let session = gotoSession,
+            let picker = picker, picker.source == .noteGoto
         else {
-            closePickerAfterStaleDraft()
             return
         }
         guard let row = pickerPresentation?.row(id: id),
@@ -17843,6 +17985,7 @@ final class CapturePanelModel: ObservableObject {
         }
         let openedNotePath = destination.notePath
         let openedVaultRoot = picker.noteGoto?.vaultRoot ?? destination.vaultRoot
+        let joinsRecent = !picker.includesArchivedNotes
         taskGotoDispatchInFlight = true
         announceStatus("Opening in Obsidian…")
         taskGotoOpener(url) { [weak self] success in
@@ -17851,9 +17994,13 @@ final class CapturePanelModel: ObservableObject {
             }
             self.taskGotoDispatchInFlight = false
             if success {
-                self.recordNoteGotoOpen(notePath: openedNotePath, vaultRoot: openedVaultRoot)
-                self.discardDraft()
-                self.panelDismisser()
+                if joinsRecent {
+                    self.recordNoteGotoOpen(
+                        notePath: openedNotePath,
+                        vaultRoot: openedVaultRoot
+                    )
+                }
+                self.finishGotoOpen(sessionID: session.id)
             } else {
                 self.announceStatus("Couldn't open Obsidian")
             }
@@ -17862,7 +18009,7 @@ final class CapturePanelModel: ObservableObject {
 
     /// Lands a block-ID Go To browse row through the shared Go To dispatch.
     /// Return, Command-Return, Control-Return, and click share this path, so
-    /// the follow-up is ignored exactly like the `/` Go To picker. A row
+    /// the follow-up is ignored exactly like the Go To card. A row
     /// without a destination, or a draft that moved under the picker, never
     /// lands. Tab completes through `completeSelectedBlockIDGotoRow` instead.
     private func acceptBlockIDGotoRow(id: String) {
@@ -18153,10 +18300,6 @@ final class CapturePanelModel: ObservableObject {
             guard context.actionContinuationKeys.contains(key) else {
                 return
             }
-        } else if openPicker.source == .taskGoto {
-            guard openPicker.taskGotoContinuationKeys.contains(key) else {
-                return
-            }
         } else {
             return
         }
@@ -18168,11 +18311,6 @@ final class CapturePanelModel: ObservableObject {
             return
         }
         let suppressedStart = openPicker.replacementRange.start
-        let opensNotesFromTaskGoto = openPicker.source == .taskGoto && key == "/"
-        if opensNotesFromTaskGoto {
-            continueTaskGotoToNotes(openPicker: openPicker, text: text, caret: caret)
-            return
-        }
         closePickerForAccept()
         pickerAutoOpenSuppressedStart = suppressedStart
         suppressedCompletionAcceptanceDraft = text
@@ -18180,70 +18318,19 @@ final class CapturePanelModel: ObservableObject {
         scheduleAnalysis(cursorUTF8Offset: caret, requestCompletion: true, trigger: .edit)
     }
 
-    /// Mounted `/` → `//` continuation. The Tasks rows stay on screen (the
-    /// card never unmounts) while the new draft analyzes; the warm snapshot
-    /// renders immediately when one exists, else a quiet loading
-    /// placeholder. The real `//` response then replaces in place, keeping
-    /// the panel height and the live selection.
-    private func continueTaskGotoToNotes(
-        openPicker: CapturePickerState,
-        text: String,
-        caret: Int
-    ) {
-        let tokenStart = openPicker.replacementRange.start
-        let markerRange = CaptureRange(start: tokenStart, end: tokenStart + 2)
-        let triggerRemovalRange = CaptureRange(start: tokenStart + 1, end: tokenStart + 2)
-        let budget = openPicker.visibleRowBudget
-        suspendPickerForGotoSwap(to: .notes, targetDraft: text)
-        var swap = gotoScopeSwap ?? GotoScopeSwapState(target: .notes, targetDraft: text)
-        swap.target = .notes
-        swap.targetDraft = text
-        swap.markerRange = markerRange
-        swap.triggerRemovalRange = triggerRemovalRange
-        swap.restoreCursor = caret
-        swap.budget = budget
-        swap.retainedTaskCandidates = openPicker.candidates
-        swap.retainedTaskWarnings = openPicker.warnings
-        swap.retainedTaskContinuationKeys = openPicker.taskGotoContinuationKeys
-        swap.retainedTaskIncludesClosedTasks = openPicker.includesClosedTasks
-        swap.retainedTaskRange = openPicker.replacementRange
-        swap.retainedTaskDraft = openPicker.draftSnapshot
-        gotoScopeSwap = swap
-        pickerAutoOpenSuppressedStart = nil
-        suppressedCompletionAcceptanceDraft = text
-        setPlainDraft(text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true)
-        if let identity = processClient?.identityToken,
-           let warm = noteGotoSnapshotStore.rows(bobIdentity: identity)
-        {
-            presentWarmNoteGotoSnapshot(
-                warm,
-                draft: text,
-                markerRange: markerRange,
-                triggerRemovalRange: triggerRemovalRange,
-                restoreCursor: caret,
-                budget: budget
-            )
-        } else {
-            presentNoteGotoLoading(
-                draft: text,
-                markerRange: markerRange,
-                triggerRemovalRange: triggerRemovalRange,
-                restoreCursor: caret,
-                budget: budget
-            )
-        }
-        scheduleAnalysis(cursorUTF8Offset: caret, requestCompletion: true, trigger: .edit)
-    }
-
     /// Cancel leaves the draft unchanged, restores the caret, suppresses
-    /// auto-open for this token, and shows the reopen chip.
+    /// auto-open for this token, and shows the reopen chip. The Go To card
+    /// edits no token, so it only closes.
     func cancelPicker() {
         guard let openPicker = picker else {
             return
         }
+        if gotoSession != nil {
+            closeGoto()
+            return
+        }
         clearEqualsGestureArm()
         var scopeSnapshot: CaptureClosedTaskScopeState.Snapshot?
-        var archiveSnapshot: CaptureNoteGotoScopeState.Snapshot?
         if openPicker.source.supportsClosedTaskScope {
             var state = closedTaskScopeState ?? CaptureClosedTaskScopeState()
             if state.sessionID == nil {
@@ -18256,26 +18343,12 @@ final class CapturePanelModel: ObservableObject {
             closedTaskScopeState = state
             scopeSnapshot = state.snapshot
         }
-        if openPicker.source == .noteGoto {
-            var state = gotoArchivedNotesState ?? CaptureNoteGotoScopeState()
-            if state.sessionID == nil {
-                state.beginSession(
-                    candidates: openPicker.candidates,
-                    appliedIncludesArchivedNotes: openPicker.includesArchivedNotes
-                )
-            }
-            state.invalidatePendingRequest()
-            gotoArchivedNotesState = state
-            archiveSnapshot = state.snapshot
-        }
         let range = openPicker.replacementRange
         clearPickerMarkerHighlight(draftSnapshot: openPicker.draftSnapshot)
         picker = nil
         presentedAliasTip = nil
         pickerPresentation = nil
         pickerIndex = nil
-        // Escaping abandons an in-flight scope swap with the card.
-        gotoScopeSwap = nil
         clearEditorInputLockIfFree()
         if plainDraft == openPicker.draftSnapshot,
            stringRange(in: plainDraft, start: openPicker.restoreCursor, end: openPicker.restoreCursor) != nil
@@ -18293,20 +18366,12 @@ final class CapturePanelModel: ObservableObject {
             draftSnapshot: openPicker.draftSnapshot,
             replacementRange: range,
             cursor: openPicker.restoreCursor,
-            candidates: scopeSnapshot?.candidates ?? archiveSnapshot?.candidates
-                ?? openPicker.candidates,
+            candidates: scopeSnapshot?.candidates ?? openPicker.candidates,
             warnings: openPicker.warnings,
             includesClosedTasks: scopeSnapshot?.desiredIncludesClosedTasks
                 ?? openPicker.includesClosedTasks,
             snapshotIncludesClosedTasks: scopeSnapshot?.appliedIncludesClosedTasks
                 ?? openPicker.includesClosedTasks,
-            includesArchivedNotes: archiveSnapshot?.desiredIncludesArchivedNotes
-                ?? openPicker.includesArchivedNotes,
-            snapshotIncludesArchivedNotes: archiveSnapshot?.appliedIncludesArchivedNotes
-                ?? openPicker.includesArchivedNotes,
-            taskGotoContinuationKeys: openPicker.taskGotoContinuationKeys,
-            noteGoto: openPicker.noteGoto,
-            triggerRemovalRange: openPicker.triggerRemovalRange,
             omittedClosedTasks: openPicker.omittedClosedTasks
         )
         if case .projectTaskMove(let context) = openPicker.source {
@@ -18415,14 +18480,18 @@ final class CapturePanelModel: ObservableObject {
 
     /// Backspace on an empty filter removes the source's trigger byte together
     /// with any fragment it opened on (`^` for active tasks, `:` for task
-    /// links, `/` for Go To, `&` for dependencies, `*` for Blocks, and `~`
-    /// for links-to). On linked-from (`~~`) it removes one tilde and flips
+    /// links, `&` for dependencies, `*` for Blocks, and `~`
+    /// for links-to). The Go To card has no trigger byte and just closes. On linked-from (`~~`) it removes one tilde and flips
     /// back. Parent-task uses Bob's `trigger_removal_range` and never hunts
     /// for the marker. The Task Wikilink picker deletes Bob's
     /// `trigger_removal_range` (the second `(` plus any fragment), leaving
     /// one literal `(`. Otherwise behaves like cancel.
     func removePickerTrigger() {
         guard let picker = picker, picker.filterText.isEmpty else {
+            return
+        }
+        if gotoSession != nil {
+            closeGoto()
             return
         }
         if picker.source == .linkedFrom {
@@ -18487,28 +18556,13 @@ final class CapturePanelModel: ObservableObject {
             cancelPicker()
             return
         }
-        if picker.source == .noteGoto {
-            guard let removal = picker.triggerRemovalRange,
-                  plainDraft == picker.draftSnapshot,
-                  let deleteRange = stringRange(in: plainDraft, byteRange: removal)
-            else {
-                cancelPicker()
-                return
-            }
-            var text = plainDraft
-            text.removeSubrange(deleteRange)
-            peelNoteGotoToTasks(openPicker: picker, text: text, caret: removal.start)
-            return
-        }
-        if picker.source == .taskLink || picker.source == .taskGoto
+        if picker.source == .taskLink
             || picker.source == .dependency || picker.source == .blockedTask
             || picker.source == .linksTo || picker.source == .taskComplete
         {
             let sigil: UInt8
             if picker.source == .taskLink {
                 sigil = 58 // `:`
-            } else if picker.source == .taskGoto {
-                sigil = 47 // `/`
             } else if picker.source == .dependency {
                 sigil = 38 // `&`
             } else if picker.source == .blockedTask {
@@ -18555,34 +18609,6 @@ final class CapturePanelModel: ObservableObject {
         cancelPicker()
     }
 
-    /// Mounted `//` → `/` peel. The Notes rows stay on screen (the card
-    /// never unmounts) while the new draft analyzes; the retained Tasks
-    /// rows render immediately when this swap continued from a Tasks
-    /// session, else the card waits on the real `/` response. The response
-    /// then replaces in place, keeping the panel height.
-    private func peelNoteGotoToTasks(
-        openPicker: CapturePickerState,
-        text: String,
-        caret: Int
-    ) {
-        let budget = openPicker.visibleRowBudget
-        suspendPickerForGotoSwap(to: .tasks, targetDraft: text)
-        pickerAutoOpenSuppressedStart = nil
-        suppressedCompletionAcceptanceDraft = text
-        setPlainDraft(text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true)
-        // The `/` token covers one byte ending at the caret after the
-        // peel; without a retained snapshot the mounted Notes rows wait
-        // for the real response below.
-        let taskRange = CaptureRange(start: max(caret - 1, 0), end: caret)
-        presentRetainedTaskGotoSnapshot(
-            draft: text,
-            range: taskRange,
-            restoreCursor: caret,
-            budget: budget
-        )
-        scheduleAnalysis(cursorUTF8Offset: caret, requestCompletion: true, trigger: .edit)
-    }
-
     func openPickerFromChip() {
         guard let chip = pickerChip else {
             return
@@ -18608,10 +18634,8 @@ final class CapturePanelModel: ObservableObject {
            let partRange = stringRange(in: draft, byteRange: r)
         {
             query = String(draft[partRange])
-        } else if chip.source == .taskLink || chip.source == .taskGoto {
+        } else if chip.source == .taskLink {
             query = Self.taskLinkPickerQuery(in: draft, range: r, cursor: chip.cursor)
-        } else if chip.source == .noteGoto {
-            query = Self.noteGotoPickerQuery(in: draft, range: r, cursor: chip.cursor)
         } else if let direction = chip.source.dependencyDirection {
             query = Self.dependencyPickerQuery(
                 in: draft,
@@ -18638,10 +18662,8 @@ final class CapturePanelModel: ObservableObject {
         // after the sigil refetches at `r.start`. Vault parent-task matches
         // that rule; scoped parent-task matches `^` (ID-only range).
         let needsRefetch: Bool
-        if chip.source == .taskLink || chip.source == .taskGoto || chip.source == .taskComplete {
+        if chip.source == .taskLink || chip.source == .taskComplete {
             needsRefetch = chip.cursor > r.start + 1
-        } else if chip.source == .noteGoto {
-            needsRefetch = chip.cursor > r.start + 2
         } else if chip.source.isWikilinkTask {
             needsRefetch = chip.cursor > r.start + 2
         } else if let direction = chip.source.dependencyDirection {
@@ -18670,7 +18692,6 @@ final class CapturePanelModel: ObservableObject {
                 query: query,
                 snapshotIsPartial: false,
                 dependencyOwner: chip.dependencyOwner,
-                taskGotoContinuationKeys: chip.taskGotoContinuationKeys,
                 includesClosedTasks: chip.snapshotIncludesClosedTasks,
                 desiredIncludesClosedTasks: chip.includesClosedTasks,
                 omittedClosedTasks: chip.omittedClosedTasks
@@ -18708,64 +18729,6 @@ final class CapturePanelModel: ObservableObject {
                 draft: draft,
                 range: chip.source.isWikilinkTask ? picker?.replacementRange ?? r : r,
                 processClient: processClient
-            )
-            return
-        }
-        if chip.source == .noteGoto {
-            guard let noteGoto = chip.noteGoto,
-                  let triggerRemovalRange = chip.triggerRemovalRange
-            else {
-                announceStatus("Update bob to search notes")
-                return
-            }
-            let indexRequest = CapturePickerIndexRequest.noteGoto(
-                chip.candidates,
-                noteGoto: noteGoto,
-                recentNotePaths: noteGoto.archived ? [] : recentNotePaths(for: noteGoto.vaultRoot)
-            )
-            presentPicker(
-                source: .noteGoto,
-                index: indexRequest.makeIndex(),
-                candidates: chip.candidates,
-                warnings: chip.warnings,
-                draft: draft,
-                range: r,
-                restoreCursor: chip.cursor,
-                query: query,
-                snapshotIsPartial: false,
-                noteGoto: noteGoto,
-                triggerRemovalRange: triggerRemovalRange,
-                includesArchivedNotes: chip.snapshotIncludesArchivedNotes,
-                gotoDesiredIncludesArchivedNotes: chip.includesArchivedNotes
-            )
-
-            guard
-                needsRefetch
-                    || chip.includesArchivedNotes != chip.snapshotIncludesArchivedNotes
-            else {
-                return
-            }
-            guard let processClient,
-                var state = gotoArchivedNotesState,
-                let request = state.request(includesArchivedNotes: chip.includesArchivedNotes)
-            else {
-                if var state = gotoArchivedNotesState,
-                    let request = state.request(includesArchivedNotes: chip.includesArchivedNotes)
-                {
-                    _ = state.fail(request)
-                    gotoArchivedNotesState = state
-                }
-                announceStatus("Could not refresh archived notes")
-                return
-            }
-            gotoArchivedNotesState = state
-            startGotoArchivedNotesFetch(
-                request: request,
-                draft: draft,
-                range: r,
-                cursor: r.start,
-                processClient: processClient,
-                showPlaceholder: false
             )
             return
         }
@@ -18834,44 +18797,12 @@ final class CapturePanelModel: ObservableObject {
                             query: query,
                             snapshotIsPartial: false
                         )
-                    case .taskGoto, .wikilinkTask(_):
+                    case .wikilinkTask(_):
                         // Scope pickers reopened above.
                         return
-                    case .noteGoto:
-                        guard let noteGoto = snapshot.noteGoto,
-                              let descriptor = snapshot.picker,
-                              descriptor.kind == "note_goto",
-                              descriptor.scope == "vault",
-                              descriptor.scopeToken == "//",
-                              descriptor.markerRange == r,
-                              stringRange(
-                                  in: draft,
-                                  byteRange: descriptor.triggerRemovalRange
-                              ) != nil
-                        else {
-                            return
-                        }
-                        let candidates = snapshot.candidates
-                        let indexRequest = CapturePickerIndexRequest.noteGoto(
-                            candidates,
-                            noteGoto: noteGoto,
-                            recentNotePaths: noteGoto.archived
-                                ? []
-                                : self.recentNotePaths(for: noteGoto.vaultRoot)
-                        )
-                        self.presentPicker(
-                            source: .noteGoto,
-                            index: indexRequest.makeIndex(),
-                            candidates: candidates,
-                            warnings: snapshot.warnings,
-                            draft: draft,
-                            range: r,
-                            restoreCursor: chip.cursor,
-                            query: query,
-                            snapshotIsPartial: false,
-                            noteGoto: noteGoto,
-                            triggerRemovalRange: descriptor.triggerRemovalRange
-                        )
+                    case .taskGoto, .noteGoto:
+                        // The Go To card never leaves a chip.
+                        return
                     case .dependency, .blockedTask, .linksTo, .linkedFrom:
                         let direction = chip.source.dependencyDirection ?? .prerequisite
                         let expectedContext: String
@@ -18980,9 +18911,7 @@ final class CapturePanelModel: ObservableObject {
                 query: query,
                 snapshotIsPartial: false
             )
-        case .taskGoto, .wikilinkTask(_):
-            return
-        case .noteGoto:
+        case .taskGoto, .noteGoto, .wikilinkTask(_):
             return
         case .dependency, .blockedTask, .linksTo, .linkedFrom:
             let direction = chip.source.dependencyDirection ?? .prerequisite
@@ -19312,7 +19241,7 @@ final class CapturePanelModel: ObservableObject {
         pickerPresentation = nil
         pickerIndex = nil
         closedTaskScopeState = nil
-        gotoScopeSwap = nil
+        gotoSession = nil
         pickerChip = nil
         clearEditorInputLockIfFree()
         requestFocus(.editor)
@@ -19344,7 +19273,7 @@ final class CapturePanelModel: ObservableObject {
         pickerPresentation = nil
         pickerIndex = nil
         closedTaskScopeState = nil
-        gotoScopeSwap = nil
+        gotoSession = nil
         clearEditorInputLockIfFree()
         requestFocus(.editor)
         announceStatus("Draft changed — reopen the task picker")
@@ -19354,12 +19283,13 @@ final class CapturePanelModel: ObservableObject {
     /// and clear the chip. Re-show reopens via the retained-draft analysis.
     private func closePickerForDismissal() {
         clearEqualsGestureArm()
+        closeGoto(reanalyzesDraft: false)
         guard let openPicker = picker else {
             pickerMarkerHighlight = nil
             pickerChip = nil
             pickerAutoOpenSuppressedStart = nil
             closedTaskScopeState = nil
-            gotoScopeSwap = nil
+            gotoSession = nil
             return
         }
         clearPickerMarkerHighlight(draftSnapshot: openPicker.draftSnapshot)
@@ -19369,7 +19299,7 @@ final class CapturePanelModel: ObservableObject {
         pickerPresentation = nil
         pickerIndex = nil
         closedTaskScopeState = nil
-        gotoScopeSwap = nil
+        gotoSession = nil
         pickerChip = nil
         pickerAutoOpenSuppressedStart = nil
         clearEditorInputLockIfFree()
@@ -19391,7 +19321,7 @@ final class CapturePanelModel: ObservableObject {
         pickerPresentation = nil
         pickerIndex = nil
         closedTaskScopeState = nil
-        gotoScopeSwap = nil
+        gotoSession = nil
         pickerChip = nil
         pickerAutoOpenSuppressedStart = nil
     }
@@ -20240,12 +20170,8 @@ final class CapturePanelModel: ObservableObject {
                 snapshotIsPartial: returnPicker.snapshotIsPartial,
                 dependencyOwner: returnPicker.dependencyOwner,
                 taskCompleteContinuationKeys: returnPicker.taskCompleteContinuationKeys,
-                taskGotoContinuationKeys: returnPicker.taskGotoContinuationKeys,
-                noteGoto: returnPicker.noteGoto,
-                triggerRemovalRange: returnPicker.triggerRemovalRange,
                 opensWithoutSelection: returnPicker.selectedRowID == nil,
                 includesClosedTasks: returnPicker.includesClosedTasks,
-                includesArchivedNotes: returnPicker.includesArchivedNotes,
                 omittedClosedTasks: returnPicker.omittedClosedTasks,
                 preservingBudget: returnPicker.visibleRowBudget,
                 preservingSelection: true
@@ -20266,8 +20192,6 @@ final class CapturePanelModel: ObservableObject {
                 statusText = CapturePickerNeed.relationTarget.statusText
             } else if returnPicker.source == .taskComplete {
                 statusText = CapturePickerNeed.taskComplete.statusText
-            } else if returnPicker.source == .taskGoto {
-                statusText = CapturePickerNeed.taskGoto.statusText
             } else if returnPicker.source.isWikilinkTask {
                 statusText = CapturePickerNeed.wikilinkTask.statusText
             } else if case .projectTaskMove = returnPicker.source {
@@ -22407,12 +22331,8 @@ final class CapturePanelModel: ObservableObject {
                 snapshotIsPartial: returnPicker.snapshotIsPartial,
                 dependencyOwner: returnPicker.dependencyOwner,
                 taskCompleteContinuationKeys: returnPicker.taskCompleteContinuationKeys,
-                taskGotoContinuationKeys: returnPicker.taskGotoContinuationKeys,
-                noteGoto: returnPicker.noteGoto,
-                triggerRemovalRange: returnPicker.triggerRemovalRange,
                 opensWithoutSelection: returnPicker.selectedRowID == nil,
                 includesClosedTasks: returnPicker.includesClosedTasks,
-                includesArchivedNotes: returnPicker.includesArchivedNotes,
                 preservingBudget: returnPicker.visibleRowBudget,
                 preservingSelection: true
             )
@@ -26629,9 +26549,13 @@ final class CapturePanelModel: ObservableObject {
         let generation = analysisGeneration
         presentationWorkerRevision &+= 1
         let workerRevision = presentationWorkerRevision
+        // The Go To card's rows do not depend on the draft.
+        let cancelsPickerWork = gotoSession == nil
         Task { [presentationWorker] in
             await presentationWorker.cancelPending(.analysis, before: workerRevision)
-            await presentationWorker.cancelPending(.picker, before: workerRevision)
+            if cancelsPickerWork {
+                await presentationWorker.cancelPending(.picker, before: workerRevision)
+            }
         }
         pendingKeystrokePaintGeneration = generation
         CaptureSignpost.keystrokeScheduled(generation: generation)
@@ -26860,7 +26784,12 @@ final class CapturePanelModel: ObservableObject {
                     }
                     if let cursorUTF8Offset, requestCompletion, shouldRequestCompletion
                     {
-                        if warmPickerOpened {
+                        // The Go To card would discard the reply, so do not ask.
+                        // Parse and preview still finish behind it.
+                        let isSetAside = await MainActor.run {
+                            self?.setAsideDraftAnalysisForGoto() == true
+                        }
+                        if isSetAside || warmPickerOpened {
                             await MainActor.run {
                                 guard let self, self.isCurrentAnalysis(generation) else {
                                     return
@@ -26912,7 +26841,9 @@ final class CapturePanelModel: ObservableObject {
                             draft: draft
                         ) {
                             let shouldApply = await MainActor.run { () -> Bool in
-                                guard let self, self.isCurrentAnalysis(generation) else {
+                                guard let self, self.isCurrentAnalysis(generation),
+                                    !self.setAsideDraftAnalysisForGoto()
+                                else {
                                     return false
                                 }
                                 guard self.recordCompletionDidArrive(
@@ -26992,9 +26923,7 @@ final class CapturePanelModel: ObservableObject {
                                     guard self?.isCurrentAnalysis(generation) == true else {
                                         return
                                     }
-                                    // A failed swap fetch mounts the failure card
-                                    // instead of flashing the raw error.
-                                    if self?.failGotoScopeSwapIfTarget() != true {
+                                    if self?.setAsideDraftAnalysisForGoto() != true {
                                         self?.statusText = String(describing: error)
                                     }
                                     self?.editAnalysisBaseline = draft
@@ -27027,7 +26956,6 @@ final class CapturePanelModel: ObservableObject {
                         guard self?.isCurrentAnalysis(generation) == true else {
                             return
                         }
-                        self?.failGotoScopeSwapIfTarget()
                         self?.previewState = .failed(String(describing: error))
                     }
                 }
@@ -28926,8 +28854,6 @@ final class CapturePanelModel: ObservableObject {
             snapshotKind = .parentTask
         case "task_link":
             snapshotKind = .taskLink
-        case "task_goto":
-            snapshotKind = .taskGoto
         default:
             snapshotKind = nil
         }
@@ -30244,9 +30170,6 @@ final class CapturePanelModel: ObservableObject {
         if plainDraft == draft, parse.template == nil {
             assignIfChanged(\.templateOrigin, nil)
         }
-        let need = Self.pickerNeed(in: parse)
-        lastAnalysisNeedsTaskGoto = need == .taskGoto
-        lastAnalysisNeedsNoteGoto = need == .noteGoto
         parseDiagnostics = parse.diagnostics
         latestParse = parse
         if parse.input == plainDraft { sasePayloadInputScope = nil }
@@ -30352,6 +30275,7 @@ final class CapturePanelModel: ObservableObject {
               lastAppliedParseDraft == plainDraft,
               lastAppliedParseGeneration == analysisGeneration,
               lastAppliedParseClientIdentity == processClient.identityToken,
+            gotoSession == nil,
               parse.diagnostics.contains(where: { $0.rewrite == rewrite }),
               let edit = Self.nativeEditForOrdinaryInsertion(
                   insertion: rewrite.replacement,
@@ -30826,7 +30750,7 @@ final class CapturePanelModel: ObservableObject {
 
         let completionNeeds = Set([
             "route", "section", "pomodoro_id", "pomodoro_name", "task", "drawer",
-            "active_task", "task_link", "task_goto", "task_parent", "task_dependency", "blocked_task",
+            "active_task", "task_link", "task_parent", "task_dependency", "blocked_task",
             "relation_target", "relation_to", "relation_from", "relation_label",
             "dependency_target", "task_complete", "wikilink_task", "block_id", "project_task_move",
             "transfer_destination", "task_type",

@@ -174,7 +174,7 @@ other supported install target (`/Applications` versus `~/Applications`) or from
 
 Automatic restart uses the same quit-and-relaunch sequence as
 `menu-bar icon → Restart Bob Mac Capture`: a nonempty unsent draft goes onto the
-canceled-draft stash (a Task Go-To (`/`) draft and capacity 0 excepted), so restore it
+canceled-draft stash (a caret Go To (`@route^id`) draft and capacity 0 excepted), so restore it
 with Control-S after the restart; retained canceled drafts survive; and there is no
 confirmation dialog. The menu item remains the manual restart mechanism when you want
 to relaunch without reinstalling.

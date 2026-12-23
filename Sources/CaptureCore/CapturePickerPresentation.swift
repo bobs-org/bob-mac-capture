@@ -86,9 +86,10 @@ public struct BlockIDPickerContext: Equatable, Sendable {
     }
 }
 
-/// Which picker source a session belongs to. `^`, `:`, `/`, `&`, `*`, `~`,
-/// `~~`, and the Block ID picker are sources feeding one state machine,
-/// routing, focus repair, filter field, sizing, and card.
+/// Which picker source a session belongs to. `^`, `:`, `&`, `*`, `~`, `~~`,
+/// the Block ID picker, and the two Control-F Go To scopes are sources
+/// feeding one state machine, routing, focus repair, filter field, sizing,
+/// and card.
 public enum CapturePickerSource: Equatable, Sendable {
     case activeTask
     case taskLink
@@ -158,7 +159,7 @@ public enum CapturePickerSource: Equatable, Sendable {
     }
 
     /// True when Command-X switches this picker between open and closed
-    /// tasks: Go To Tasks (`/`), Link to Task (`((`), and the `~` / `~~`
+    /// tasks: Go To Tasks, Link to Task (`((`), and the `~` / `~~`
     /// relation pickers. `&` Depends On and `*` Blocked stay open-only: a
     /// closed prerequisite never blocks.
     public var supportsClosedTaskScope: Bool {
@@ -204,21 +205,20 @@ public enum CapturePickerSource: Equatable, Sendable {
         }
     }
 
-    /// Draft byte the picker opened on (`^` for active tasks, `:`, `/`, `&`, or `*`
-    /// for the pickers, `:` or `^` for block IDs, `+` for parent tasks).
+    /// Draft byte the picker opened on (`^` for active tasks, `:`, `&`, or `*`
+    /// for the pickers, `:` or `^` for block IDs, `+` for parent tasks). Nil
+    /// for Go To, which opens on Control-F and holds no byte in the draft.
     /// Backspace on an empty filter removes this byte together with any
     /// fragment it opened on, except parent-task which uses Bob's
     /// `trigger_removal_range` instead of hunting for the marker.
-    public var triggerByte: UInt8 {
+    public var triggerByte: UInt8? {
         switch self {
         case .activeTask:
             return 94 // `^`
         case .taskLink:
             return 58 // `:`
-        case .taskGoto:
-            return 47  // `/`
-        case .noteGoto:
-            return 47  // `//`
+        case .taskGoto, .noteGoto:
+            return nil
         case .dependency:
             return 38 // `&`
         case .blockedTask:
@@ -313,17 +313,16 @@ public enum CapturePickerSource: Equatable, Sendable {
         }
     }
 
-    /// Scope-token symbol text (`^`, `@sase:`, `/`) shown in the filter bar capsule.
+    /// Scope-token symbol text (`^`, `@sase:`) shown in the filter bar
+    /// capsule. Go To shows the chord that switches it.
     public var scopeSymbolText: String {
         switch self {
         case .activeTask:
             return "^"
         case .taskLink:
             return ":"
-        case .taskGoto:
-            return "/"
-        case .noteGoto:
-            return "//"
+        case .taskGoto, .noteGoto:
+            return "⌃F"
         case .dependency:
             return "&"
         case .blockedTask:
@@ -494,9 +493,9 @@ public enum CapturePickerSource: Equatable, Sendable {
         case .taskLink:
             return "Reopen the Task Link Picker for the : item (Tab)."
         case .taskGoto:
-            return "Reopen the Go To picker for the / item (Tab)."
+            return "Search tasks to open (Control-F)."
         case .noteGoto:
-            return "Reopen the Go To Notes picker for the // item (Tab)."
+            return "Search notes to open (Control-F)."
         case .dependency:
             return "Reopen the dependency picker for the & item (Tab)."
         case .blockedTask:
@@ -629,10 +628,10 @@ public enum CapturePickerSource: Equatable, Sendable {
             return "Arrow keys move, Return inserts the task link, Shift-Return inserts it and starts its session, Control-Return inserts, captures, and opens, Escape cancels."
         case .taskGoto:
             return
-                "Arrow keys move, Return or Command-Return opens the task in Obsidian, Escape cancels."
+                "Arrow keys move, Return, Tab, Command-Return, or Control-Return opens the task in Obsidian without writing, Control-F switches to notes, Escape cancels."
         case .noteGoto:
             return
-                "Arrow keys move, Return, Tab, Command-Return, or Control-Return opens the note in Obsidian without writing, Escape cancels."
+                "Arrow keys move, Return, Tab, Command-Return, or Control-Return opens the note in Obsidian without writing, Control-F switches to tasks, Escape cancels."
         case .dependency:
             return "Arrow keys move, Return inserts the prerequisite, Command Return inserts and captures, Control-Return inserts, captures, and opens, Escape cancels."
         case .blockedTask:
@@ -780,7 +779,7 @@ public enum CapturePickerSource: Equatable, Sendable {
             var items: [(keys: String, action: String)] = [
                 ("↑↓", "Move"),
                 ("↩", "Open"),
-                ("⌘↩", "Open"),
+                ("⌃F", "Notes"),
                 ("esc", "Clear / Cancel"),
             ]
             let toggleHint = ("⌘X", includesClosedTasks ? "Show Open" : "Show Closed")
@@ -790,7 +789,7 @@ public enum CapturePickerSource: Equatable, Sendable {
             var items: [(keys: String, action: String)] = [
                 ("↑↓", "Move"),
                 ("↩", "Open"),
-                ("⌫", "Tasks"),
+                ("⌃F", "Tasks"),
                 ("esc", "Clear / Cancel"),
             ]
             let toggleHint = ("⌘X", includesArchivedNotes ? "Show Notes" : "Show Archive")
@@ -905,14 +904,14 @@ public enum CapturePickerSource: Equatable, Sendable {
                 ? "Command X to show open tasks"
                 : "Command X to show closed tasks"
             return
-                "Picker keys: up and down to move, Return or Command Return to open the task in Obsidian, \(toggle), Escape to clear or cancel."
+                "Picker keys: up and down to move, Return, Tab, Command Return, or Control Return to open the task in Obsidian without writing, Control F to switch to notes, \(toggle), Escape to clear or cancel."
         case .noteGoto:
             let toggle =
                 includesArchivedNotes
                 ? "Command X to show notes"
                 : "Command X to show archived notes"
             return
-                "Picker keys: up and down to move, Return, Tab, Command Return, or Control Return to open the note in Obsidian without writing, \(toggle), Escape to clear or cancel."
+                "Picker keys: up and down to move, Return, Tab, Command Return, or Control Return to open the note in Obsidian without writing, Control F to switch to tasks, \(toggle), Escape to clear or cancel."
         case .dependency:
             return "Picker keys: up and down to move, Return to use the task, Command Return to use it and capture, Control Return to use it, capture, and open, Escape to clear or cancel."
         case .blockedTask:
@@ -994,7 +993,7 @@ public enum CapturePickerSource: Equatable, Sendable {
         }
     }
 
-    /// Locator separator between route and block ID (`:` for `:`/`^`/`&`/`/`,
+    /// Locator separator between route and block ID (`:` for `:`/`^`/`&`/Go To,
     /// `+` for parent-task, the session marker for block IDs, `#^` for the
     /// Task Wikilink picker which renders the link it will insert).
     public var locatorMarker: String {
@@ -1027,6 +1026,8 @@ public enum CapturePickerSource: Equatable, Sendable {
 public enum CapturePickerNeed: Equatable, Sendable {
     case activeTask
     case taskLink
+    /// A Bob older than grammar 55 still parses a leading `/` or `//` as Go
+    /// To. The draft opens no picker for it; the status names Control-F.
     case taskGoto
     case noteGoto
     case taskParent
@@ -1062,12 +1063,12 @@ public enum CapturePickerNeed: Equatable, Sendable {
     /// list-item, templates, Pomodoro id/split/merge) keep the caret.
     public var usesTokenStartPool: Bool {
         switch self {
-        case .activeTask, .taskLink, .taskGoto, .noteGoto, .taskParent,
+        case .activeTask, .taskLink, .taskParent,
             .mergeInSource, .dependency, .blockedTask, .relationTarget,
             .taskComplete, .wikilinkTask, .dependencyTarget, .blockID,
             .projectTaskMove:
             return true
-        case .relationLabel, .pomodoroID, .pomodoroStart, .pomodoroSplitType,
+        case .taskGoto, .noteGoto, .relationLabel, .pomodoroID, .pomodoroStart, .pomodoroSplitType,
             .pomodoroMergeDestination, .templateRow, .listItem, .section,
             .notebookNote, .sasePayload, .saseBlockClose:
             return false
@@ -1081,9 +1082,9 @@ public enum CapturePickerNeed: Equatable, Sendable {
         case .taskLink:
             return "Pick any open task — press Tab to browse"
         case .taskGoto:
-            return "Pick a task to open — press Tab to browse"
+            return "Press ⌃F to search tasks"
         case .noteGoto:
-            return "Pick a note to open — press Tab to browse"
+            return "Press ⌃F to search notes"
         case .taskParent:
             return "Choose a task to append to — press Tab to browse"
         case .mergeInSource:
@@ -1621,29 +1622,38 @@ public struct CapturePickerEmptyState: Equatable, Sendable {
     /// Alias for closed-scope empty pools; row badges still say Done or Cancelled.
     public static var noCompletedTasks: Self { noClosedTasks }
 
-    /// Quiet placeholder while the `/` ⇄ `//` scope swap is still fetching:
+    /// Quiet placeholder while a Go To scope with no warm rows is fetching:
     /// the card stays mounted and never shows a spinner.
-    public static var loadingNotes: Self {
+    public static func loadingGoto(_ scope: CaptureGotoScope) -> Self {
+        switch scope {
+        case .tasks:
+            Self(
+                title: "Loading tasks…",
+                message: "Fetching open tasks from bob."
+            )
+        case .notes:
+            Self(
+                title: "Loading notes…",
+                message: "Fetching the living-notes catalog from bob."
+            )
+        }
+    }
+
+    /// Bob could not list the scope. Kept distinct from "No matches" (a
+    /// successful empty search) so a failure never reads as an empty vault.
+    public static func gotoUnavailable(_ scope: CaptureGotoScope) -> Self {
         Self(
-            title: "Loading notes…",
-            message: "Fetching the living-notes catalog from bob."
+            title: "Couldn't load \(scope.rawValue)",
+            message:
+                "Bob couldn't list \(scope.rawValue) — press Escape, then Control-F to try again."
         )
     }
 
-    public static var loadingArchivedNotes: Self {
+    /// The resolved Bob is older than `capture-complete --goto`.
+    public static func gotoUnsupported(_ scope: CaptureGotoScope) -> Self {
         Self(
-            title: "Loading archived notes…",
-            message: "Fetching the archived-notes catalog from bob."
-        )
-    }
-
-    /// The swap fetched but bob could not list notes. Kept distinct from
-    /// "No notes match" (a successful empty search) so a failure never
-    /// reads as an empty vault.
-    public static var notesUnavailable: Self {
-        Self(
-            title: "Couldn't load notes",
-            message: "Bob couldn't list notes — press Backspace to return to tasks and try again."
+            title: scope.unsupportedText,
+            message: "This bob is too old for Control-F search. Your draft is safe."
         )
     }
 
@@ -1703,7 +1713,7 @@ public struct CapturePickerEmptyState: Equatable, Sendable {
         )
     }
 
-    /// Filter miss for `/`, `((`, `~`, and `~~`. Exact other-scope counts
+    /// Filter miss for Go To Tasks, `((`, `~`, and `~~`. Exact other-scope counts
     /// appear only from a cached snapshot; an open miss offers ⌘X only
     /// while Bob omitted closed rows or that cache has matches. A closed
     /// miss always names Closed and offers Show Open — a zero open-cache
@@ -1768,8 +1778,8 @@ public struct CapturePickerEmptyState: Equatable, Sendable {
     }
 }
 
-/// Done / Cancelled / Archived / Hidden capsules shared by `/`, `((`, `~`,
-/// and `~~`. Close dates use the same `Oct 3` / `Oct 3, 2025` rendering as
+/// Done / Cancelled / Archived / Hidden capsules shared by Go To Tasks,
+/// `((`, `~`, and `~~`. Close dates use the same `Oct 3` / `Oct 3, 2025` rendering as
 /// scheduled dates. `done/` and archive paths wear quiet `Archived`.
 public enum CaptureClosedTaskBadge: Sendable {
     public static func chipText(

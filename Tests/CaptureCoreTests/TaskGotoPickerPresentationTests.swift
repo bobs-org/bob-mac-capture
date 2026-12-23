@@ -34,7 +34,7 @@ final class TaskGotoPickerPresentationTests: XCTestCase {
         XCTAssertNil(candidates[0].blockID)
 
         let index = TaskLinkPickerIndex(candidates: candidates, mode: .taskGoto)
-        let presentation = index.presentation(filter: "/")
+        let presentation = index.presentation(filter: "")
         XCTAssertEqual(presentation.mode, .grouped)
         XCTAssertEqual(presentation.countText, "3 tasks")
 
@@ -72,7 +72,7 @@ final class TaskGotoPickerPresentationTests: XCTestCase {
             linkAll.sections.flatMap(\.rows).map(\.displayText)
         )
 
-        let gotoMatches = goto.presentation(filter: "/ship")
+        let gotoMatches = goto.presentation(filter: "ship")
         let linkMatches = link.presentation(filter: ":ship")
         XCTAssertEqual(
             gotoMatches.sections.flatMap(\.rows).map(\.displayText),
@@ -108,7 +108,7 @@ final class TaskGotoPickerPresentationTests: XCTestCase {
             notePath: "Inbox.md"
         )
         let index = TaskLinkPickerIndex(candidates: [candidate], mode: .taskGoto)
-        let row = try XCTUnwrap(index.presentation(filter: "/").row(id: "Inbox.md|1:abcd1234"))
+        let row = try XCTUnwrap(index.presentation(filter: "").row(id: "Inbox.md|1:abcd1234"))
 
         XCTAssertTrue(row.isSelectable)
         XCTAssertNil(row.insertion)
@@ -120,10 +120,10 @@ final class TaskGotoPickerPresentationTests: XCTestCase {
     func testCompletedTasksTrailOpenRowsAndUseVaultPathKeys() throws {
         let all = try closedCandidates()
         let index = TaskLinkPickerIndex(candidates: all, mode: .taskGoto)
-        let presentation = index.presentation(filter: "/")
+        let presentation = index.presentation(filter: "")
         let openCandidates = all.filter { $0.group != "completed" }
         let openOnly = TaskLinkPickerIndex(candidates: openCandidates, mode: .taskGoto)
-            .presentation(filter: "/")
+            .presentation(filter: "")
 
         XCTAssertEqual(
             Array(presentation.orderedRowIDs.prefix(openOnly.orderedRowIDs.count)),
@@ -169,7 +169,7 @@ final class TaskGotoPickerPresentationTests: XCTestCase {
             at: 0
         )
         let index = TaskLinkPickerIndex(candidates: all, mode: .taskGoto)
-        let rows = index.presentation(filter: "/old").sections.flatMap(\.rows)
+        let rows = index.presentation(filter: "old").sections.flatMap(\.rows)
 
         XCTAssertGreaterThan(rows.count, 1)
         XCTAssertEqual(rows.first?.id, "Areas/old-work.md|1:11111111")
@@ -188,7 +188,7 @@ final class TaskGotoPickerPresentationTests: XCTestCase {
             mode: .taskGoto,
             includesClosedTasks: true
         )
-        let presentation = index.presentation(filter: "/")
+        let presentation = index.presentation(filter: "")
         XCTAssertEqual(presentation.sections.count, 1)
         XCTAssertEqual(presentation.sections.first?.title, "")
         XCTAssertEqual(presentation.sections.first?.kind, .matches)
@@ -206,14 +206,17 @@ final class TaskGotoPickerPresentationTests: XCTestCase {
                 "References/old.md|12:deadbeef",
             ]
         )
-        let filtered = index.presentation(filter: "/old").sections.flatMap(\.rows)
+        let filtered = index.presentation(filter: "old").sections.flatMap(\.rows)
         XCTAssertEqual(filtered.count, 2)
         XCTAssertTrue(filtered.allSatisfy { $0.id.contains("old.md|12:deadbeef") })
     }
 
     func testTaskGotoSourceNeedAndCompletionContextStrings() throws {
-        XCTAssertEqual(CapturePickerSource.taskGoto.triggerByte, 47)
-        XCTAssertEqual(CapturePickerSource.taskGoto.scopeSymbolText, "/")
+        XCTAssertNil(CapturePickerSource.taskGoto.triggerByte)
+        XCTAssertEqual(CapturePickerSource.taskGoto.scopeSymbolText, "⌃F")
+        XCTAssertEqual(CapturePickerSource.taskGoto.gotoScope, .tasks)
+        XCTAssertEqual(CapturePickerSource.noteGoto.gotoScope, .notes)
+        XCTAssertNil(CapturePickerSource.taskLink.gotoScope)
         XCTAssertEqual(CapturePickerSource.taskGoto.scopeCaption, "Go To · Tasks")
         XCTAssertEqual(
             CapturePickerSource.taskGoto.scopeCaption(includesClosedTasks: true),
@@ -233,13 +236,15 @@ final class TaskGotoPickerPresentationTests: XCTestCase {
             candidates: [],
             mode: .taskGoto,
             includesClosedTasks: true
-        ).presentation(filter: "/")
+        ).presentation(filter: "")
         XCTAssertEqual(emptyCompleted.emptyState, .noClosedTasks)
         XCTAssertEqual(emptyCompleted.emptyState?.title, "No closed tasks")
-        XCTAssertEqual(
-            CapturePickerNeed.taskGoto.statusText,
-            "Pick a task to open — press Tab to browse"
+        XCTAssertTrue(
+            CapturePickerSource.taskGoto.keyHintsAccessibilityLabel()
+                .contains("Control F to switch to notes")
         )
+        XCTAssertEqual(CapturePickerNeed.taskGoto.statusText, "Press ⌃F to search tasks")
+        XCTAssertFalse(CapturePickerNeed.taskGoto.usesTokenStartPool)
         XCTAssertEqual(CaptureCompletionContext(rawContext: "task_goto"), .taskGoto)
 
         let candidate = try candidates()[0]

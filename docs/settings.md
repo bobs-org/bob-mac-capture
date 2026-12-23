@@ -64,7 +64,7 @@ If the lookup fails, the current context stays in place.
 | --- | --- | --- |
 | Use production Control-Shift-Command-I | on | Off selects the development/rollback binding Control-Shift-Command-R. Turn it off only when restoring the retired Hammerspoon capture workflow. |
 | Active binding | Control-Shift-Command-I | Read-only display of the live capture chord. |
-| **Also open Capture with Command-\\** | on | Global. Re-registers immediately when toggled. Off unregisters only that chord. Press it again while Capture is focused to open today's Pomodoro. Press `/` right after it to open Go To. |
+| **Also open Capture with Command-\\** | on | Global. Re-registers immediately when toggled. Off unregisters only that chord. Press it again while Capture is focused to open today's Pomodoro. Press Control-F right after it to open Go To. |
 
 One Carbon handler (`HotKeyRegistry`, signature `'BOBC'`) owns capture (id 1), Refs (id 2), the Highlights-frontmost open key (id 3), Tabs key (id 4), Copy key (id 5), code key (id 6), link key (id 7), capture alias (id 8), Refs alias (id 9), and task key (id 10). Each registration is independent: a failed one leaves the others intact. A conflict reports `Hotkey conflict` (or `Refs hotkey conflict: …`, `Capture alias hotkey conflict: …`, or `Refs alias hotkey conflict: …`) in Diagnostics and Recent Activity; takeover conflicts name the chord and action, and toast once per launch. Recovery is in [Resolve a Mac Capture hotkey conflict](https://bobs-org.github.io/guides/resolve-mac-capture-hotkey-conflict/).
 
@@ -155,7 +155,7 @@ Recent history is app-local and never written to the vault. See
 | Clear Stash... | — | Confirmed. Permanently removes retained canceled drafts. Disabled when the stash is empty. |
 
 Canceled drafts live on disk and survive quit and restart. Quitting or restarting with
-a nonempty unsent draft stashes it (a Task Go-To (`/`) draft and capacity 0 excepted).
+a nonempty unsent draft stashes it (a caret Go To (`@route^id`) draft and capacity 0 excepted).
 Capacity 0 or Clear Stash... deletes the file. Storage rules are in
 [Permissions](permissions.md). Stash keys are in [Keyboard](keyboard.md) and
 [Capture panel](capture-panel.md).

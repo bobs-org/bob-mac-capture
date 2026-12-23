@@ -12,7 +12,7 @@ The panel owns presentation, process orchestration, and hotkeys; `bob` owns gram
 - The menu-bar icon's menu offers Capture, Settings, Recheck Bob, Restart Bob Mac
   Capture, and Quit Bob Mac Capture, plus a conditional
   `bob Not Resolved — Open Settings…` row while `bob` is unresolved. Restart and
-  Quit stash a nonempty unsent draft (a Task Go-To (`/`) draft and capacity 0
+  Quit stash a nonempty unsent draft (a [caret Go To](#caret-go-to) draft and capacity 0
   excepted); restore it with Control-S after relaunch. There is no confirmation
   dialog. Restart refuses to quit when the process is not launched from an
   installed `.app` bundle or that bundle is gone. See
@@ -61,9 +61,11 @@ faded moot/excluded, slashed dropped, or carried arrow. Bob's annotations contro
 Canceling or completing the prompt restores editor focus. The editor starts at
 one line, grows to its screen budget, then scrolls.
 
-The Go To `/` ⇄ `//` scope swap never unmounts the picker card: continuation
-and peel keep the old rows while the new draft analyzes, then replace them in
-place with height unchanged. See [Go To Notes](go-to-notes.md).
+Control-F floats [Go To](keyboard.md#go-to-picker) over the draft and never
+changes it: closing the card restores the caret or selection, and an analysis
+reply that lands meanwhile waits for the close. Switching Tasks ⇄ Notes never
+unmounts the card; the old rows hold until the new ones replace them in place,
+with height unchanged.
 
 ## Editor
 

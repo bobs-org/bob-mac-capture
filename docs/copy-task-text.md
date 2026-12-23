@@ -16,7 +16,7 @@ from the configured capture template.
 | Completion | Accept the selected row, then capture and copy; without a selection, submit the draft as typed |
 | Capture picker | Accept the selected row, then capture and copy; without a selection, submit as typed |
 | Move, Mail Close, Successor, or Inbox routing card | Confirm the staged choice and carry the copy action through capture |
-| Go To · Notes, record card, Add block ID, Name Pomodoro | Consume the chord; these surfaces do not capture |
+| Go To (Tasks and Notes), record card, Add block ID, Name Pomodoro | Consume the chord; these surfaces do not capture |
 
 Command-Return and Control-Return keep their existing open-notes behavior. Copy
 and open are mutually exclusive. Command-Shift-Return no longer copies; the

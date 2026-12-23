@@ -589,7 +589,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             self.model.adoptEditorPlainTextIfChanged(textView.string)
             return true
         }
-        model.restoreSnippetPickerEditorFocus = { [weak self] savedAnchor in
+        model.restoreDraftEditorFocus = { [weak self] savedAnchor in
             guard let self,
                 let textView = Self.draftEditorTextView(
                     panel: self.panel,
@@ -674,6 +674,31 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         }
         let anchor = editor?.selectedRange()
         model.openSnippetPicker(anchorSelection: anchor)
+    }
+
+    /// Control-F. Opening adopts the live editor's text first, so a keystroke
+    /// SwiftUI has not delivered yet is part of the draft the card floats over
+    /// and Escape can restore the exact selection.
+    private func openOrSwitchGoto() {
+        guard !model.gotoCardIsOpen else {
+            model.openOrSwitchGoto()
+            return
+        }
+        let responderEditor = Self.editableTextView(panel?.firstResponder).flatMap {
+            !$0.isFieldEditor && $0.identifier?.rawValue != gcalNoteEditorAccessibilityIdentifier
+                ? $0 : nil
+        }
+        let editor =
+            responderEditor
+            ?? Self.draftEditorTextView(
+                panel: panel,
+                cachedEditor: cachedEditor.textView,
+                expectedText: model.plainDraft
+            )
+        if let editor, editor.string != model.plainDraft {
+            model.adoptEditorPlainTextIfChanged(editor.string)
+        }
+        model.openOrSwitchGoto(anchorSelection: editor?.selectedRange())
     }
 
     /// Whether the capture panel is currently visible. The panel
@@ -3100,8 +3125,8 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         case .toggleGotoArchivedNotes:
             model.toggleGotoArchivedNotes()
             return true
-        case .showNoteGotoUpgradeHint:
-            model.showNoteGotoUpgradeHint()
+        case .openOrSwitchGoto:
+            openOrSwitchGoto()
             return true
         case .cycleTaskLinkSuggestionForward:
             model.cycleTaskLinkSuggestion(forward: true)
@@ -3214,6 +3239,8 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             showEventNotes(url: url)
             return true
         case .preloadSaseBlock:
+            // The Go To filter holds the keyboard; the draft stays untouched.
+            guard !model.gotoCardIsOpen else { return true }
             guard let textView = Self.editableTextView(panel?.firstResponder),
                 !textView.hasMarkedText(),
                 textView.selectedRange().length == 0

@@ -269,7 +269,7 @@ struct CapturePickerCard: View {
                     }
                 }
             }
-            // A `/` ⇄ `//` scope swap replaces the rows in place (about
+            // A Control-F scope switch replaces the rows in place (about
             // 120 ms ease-out) instead of tearing the card down. Reduce
             // Motion swaps instantly.
             .id("picker-rows-\(source)")
@@ -511,7 +511,11 @@ struct CapturePickerCard: View {
             let countText = suggestions == 1 ? "1 suggestion" : "\(suggestions) suggestions"
             announcement = "\(source.appearedAnnouncementPrefix), \(countText)"
         } else {
-            announcement = "\(source.appearedAnnouncementPrefix), \(presentation.countText)"
+            // A card still loading, or one Bob cannot fill, has no count.
+            let detail =
+                presentation.countText.isEmpty
+                ? presentation.emptyState?.title ?? "" : presentation.countText
+            announcement = "\(source.appearedAnnouncementPrefix), \(detail)"
         }
         guard let tip = pickerTipAccessibilitySentence else {
             return announcement
@@ -566,7 +570,7 @@ private struct CapturePickerFilterBar: View {
     var body: some View {
         HStack(spacing: 8) {
             scopeCapsule
-            // The scope capsule morphs across `/` ⇄ `//` with the card's
+            // The scope capsule morphs across Tasks ⇄ Notes with the card's
             // swap animation (instant under Reduce Motion).
             .id("goto-scope-capsule-\(source)-\(includesClosedTasks)")
             .transition(.opacity)
@@ -1497,7 +1501,7 @@ private struct CapturePickerDetailStrip: View {
             let line = row.taskGotoDestination?.actionLine ?? "Task location unavailable"
             return Text(line).foregroundColor(.secondary)
         }
-        // A block-ID Go To browse row lands read-only like a `/` row; Tab
+        // A block-ID Go To browse row lands read-only like a Go To row; Tab
         // (not Return) is the path that inserts, so the strip names opening.
         if case .blockID = source, let destination = row.taskGotoDestination {
             return Text(destination.actionLine).foregroundColor(.secondary)
@@ -1694,7 +1698,6 @@ struct CapturePickerChip: View {
 struct CapturePickerKeyHints: View {
     var source: CapturePickerSource = .activeTask
     var showOperatorHint = false
-    var noteGotoContinuationAvailable = false
     var includesClosedTasks = false
     var includesArchivedNotes = false
     var onToggleClosedScope: (() -> Void)? = nil
@@ -1713,19 +1716,10 @@ struct CapturePickerKeyHints: View {
     }
 
     private var hintVariants: [[(keys: String, action: String)]] {
-        let variants = source.keyHintVariants(
+        source.keyHintVariants(
             includesClosedTasks: includesClosedTasks,
             includesArchivedNotes: includesArchivedNotes
         )
-        guard source == .taskGoto, showOperatorHint, noteGotoContinuationAvailable else {
-            return variants
-        }
-        return variants.map { items in
-            var items = items
-            let insertAt = items.last?.keys == "esc" ? items.count - 1 : items.count
-            items.insert((keys: "/", action: "Notes"), at: insertAt)
-            return items
-        }
     }
 
     var body: some View {
@@ -1751,9 +1745,6 @@ struct CapturePickerKeyHints: View {
                 includesClosedTasks: includesClosedTasks,
                 includesArchivedNotes: includesArchivedNotes
             )
-                + (source == .taskGoto && showOperatorHint && noteGotoContinuationAvailable
-                    ? " Slash opens Notes."
-                    : "")
         )
     }
 

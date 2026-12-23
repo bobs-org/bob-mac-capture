@@ -110,9 +110,9 @@ client capability.
 
 | bob | Mac | Behavior |
 | --- | --- | --- |
-| ≤41 and current bob | this release | Tips are shown. A blank `/` opens Go To and `//` Go To Notes. An item-start `.` types `@` with its route-list escapes; an item-start `\` types `#` and restores `\` through the key Bob echoes. The `#` tip teaches `\`. |
+| ≤41 and current bob | this release | Tips are shown. Go To is Control-F, and `/` and `//` never open it. An item-start `.` types `@` with its route-list escapes; an item-start `\` types `#` and restores `\` through the key Bob echoes. The `#` tip teaches `\`. |
 | grammar 43 before `76cb3515` | this release | An item-start `.` types `#` with all escapes (the `.` opener is kept); `\` stays literal. The `#` tip teaches `.`. |
 | `76cb3515` only | any | An item-start `.` types `#` and `\` types `@` with no `\\` escape. Upgrade bob. |
 | grammar 43 before `76cb3515` | older | A blank `/` opens Go To. An item-start `.` types `#` and opens the type menu, but a fast `..` leaves `#.` and Space/Escape do not restore the `.`. |
 | current bob | older | An item-start `.` types `@` and `\` types `#`. Space/Escape restore the echoed key when this Mac already had those restore arms; Ctrl+[ on the item-start `.` route opener needs this release. |
-| 42 | this release | A blank `/` does not open Go To, because that Bob moved Go To to `\`. Upgrade `bob`. |
+| without `--goto` | this release | Control-F says **Update bob to search tasks**. Upgrade `bob`. |

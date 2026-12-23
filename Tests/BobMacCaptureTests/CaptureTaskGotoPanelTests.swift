@@ -5,7 +5,8 @@ import XCTest
 
 @testable import BobMacCapture
 
-/// Go To picker panel wiring: dispatch, keys, ID-less open, Ctrl-C discard.
+/// Go To Tasks panel wiring over an untouched draft: opening, dispatch, keys,
+/// the Closed scope, and every way out.
 @MainActor
 final class CaptureTaskGotoPanelTests: XCTestCase {
     private func identifiedCandidate() -> CaptureCompletionCandidate {
@@ -54,88 +55,75 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
         )!
     }
 
-    private func installTwoRowPicker(filter: String = "") -> CapturePanelModel {
-        let model = CapturePanelModel()
+    private func installTwoRowPicker(
+        stash: CanceledDraftStash? = nil,
+        draft: String = "Buy milk"
+    ) -> CapturePanelModel {
+        let model = CapturePanelModel(canceledDraftStash: stash)
         model.installTaskGotoPickerForPreviews(
             candidates: [identifiedCandidate(), idlessCandidate()],
-            filter: filter,
-            draft: "/",
-            replacement: CaptureRange(start: 0, end: 1)
+            draft: draft
         )
         return model
     }
 
+    // MARK: Dispatch
+
     func testNeedStatusAndSourceStrings() {
-        XCTAssertEqual(
-            CapturePickerNeed.taskGoto.statusText,
-            "Pick a task to open — press Tab to browse"
-        )
+        XCTAssertEqual(CapturePickerNeed.taskGoto.statusText, "Press ⌃F to search tasks")
         XCTAssertEqual(CapturePickerSource.taskGoto.scopeCaption, "Go To · Tasks")
-        XCTAssertEqual(CapturePickerSource.taskGoto.triggerByte, 47)
+        XCTAssertNil(CapturePickerSource.taskGoto.triggerByte)
     }
 
-    func testAcceptDispatchesURLAndDismissesWithoutStash() {
-        let stash = CanceledDraftStash(capacity: 10)
-        let model = CapturePanelModel(canceledDraftStash: stash)
-        model.installTaskGotoPickerForPreviews(
-            candidates: [identifiedCandidate(), idlessCandidate()],
-            draft: "/",
-            replacement: CaptureRange(start: 0, end: 1)
-        )
-        var opened: [URL] = []
-        var dismissed = 0
-        model.taskGotoOpener = { url, completion in
-            opened.append(url)
-            completion(true)
+    func testAcceptDispatchesURLAndDismissesKeepingTheDraft() {
+        for draft in ["", "Buy milk", "Buy milk\n\nCall the bank"] {
+            let stash = CanceledDraftStash(capacity: 10)
+            let model = installTwoRowPicker(stash: stash, draft: draft)
+            let recorder = GotoOpenRecorder(on: model)
+
+            model.acceptPickerRow(id: "sase.md|6:41d049f2", submitAfterInsert: false)
+
+            XCTAssertEqual(
+                recorder.opened,
+                [expectedURL(line: 6, ref: "6:41d049f2", blockID: "deep-fix")]
+            )
+            XCTAssertEqual(recorder.dismissals, 1)
+            XCTAssertEqual(model.plainDraft, draft)
+            XCTAssertFalse(model.pickerVisible)
+            XCTAssertFalse(model.gotoCardIsOpen)
+            XCTAssertFalse(model.editorInputLocked)
+            XCTAssertTrue(stash.entries.isEmpty)
+            XCTAssertFalse(model.taskGotoDispatchInFlight)
+            if !draft.isEmpty {
+                XCTAssertEqual(model.statusText, "Draft retained")
+            }
         }
-        model.panelDismisser = { dismissed += 1 }
-
-        model.acceptPickerRow(id: "sase.md|6:41d049f2", submitAfterInsert: false)
-
-        XCTAssertEqual(opened, [expectedURL(line: 6, ref: "6:41d049f2", blockID: "deep-fix")])
-        XCTAssertEqual(dismissed, 1)
-        XCTAssertEqual(model.plainDraft, "")
-        XCTAssertFalse(model.hasDraft)
-        XCTAssertFalse(model.pickerVisible)
-        XCTAssertTrue(stash.entries.isEmpty)
-        XCTAssertFalse(model.taskGotoDispatchInFlight)
     }
 
     func testCommandReturnEqualsReturnAndDoesNotCapture() {
         let model = installTwoRowPicker()
-        var opened: [URL] = []
-        model.taskGotoOpener = { url, completion in
-            opened.append(url)
-            completion(true)
-        }
+        let recorder = GotoOpenRecorder(on: model)
         model.acceptPickerRow(id: "sase.md|6:41d049f2", submitAfterInsert: true)
-        XCTAssertEqual(opened.count, 1)
-        XCTAssertEqual(model.plainDraft, "")
+        XCTAssertEqual(recorder.opened.count, 1)
+        XCTAssertEqual(model.plainDraft, "Buy milk")
+        XCTAssertFalse(model.isSubmitting)
     }
 
     func testIdlessRowOpensDirectlyWithNoPrompt() {
         let model = installTwoRowPicker()
-        var opened: [URL] = []
-        model.taskGotoOpener = { url, completion in
-            opened.append(url)
-            completion(true)
-        }
+        let recorder = GotoOpenRecorder(on: model)
         model.acceptPickerRow(id: "sase.md|7:446bd057", submitAfterInsert: false)
-        XCTAssertEqual(opened, [expectedURL(line: 7, ref: "7:446bd057")])
+        XCTAssertEqual(recorder.opened, [expectedURL(line: 7, ref: "7:446bd057")])
         XCTAssertFalse(model.taskIDPromptVisible)
-        XCTAssertEqual(model.plainDraft, "")
+        XCTAssertEqual(model.plainDraft, "Buy milk")
     }
 
     func testShiftReturnDoesNothing() {
         let model = installTwoRowPicker()
-        var opened: [URL] = []
-        model.taskGotoOpener = { url, completion in
-            opened.append(url)
-            completion(true)
-        }
+        let recorder = GotoOpenRecorder(on: model)
         model.acceptPickerRowAndStart(id: "sase.md|6:41d049f2")
-        XCTAssertTrue(opened.isEmpty)
-        XCTAssertEqual(model.plainDraft, "/")
+        XCTAssertTrue(recorder.opened.isEmpty)
+        XCTAssertEqual(model.plainDraft, "Buy milk")
         XCTAssertTrue(model.pickerVisible)
         XCTAssertTrue(model.pickerSourceIsTaskGoto)
         XCTAssertFalse(model.pickerSourceIsTaskLink)
@@ -143,15 +131,12 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
 
     func testDispatchFailureKeepsPickerAndDraft() {
         let model = installTwoRowPicker()
-        var dismissed = 0
-        model.taskGotoOpener = { _, completion in
-            completion(false)
-        }
-        model.panelDismisser = { dismissed += 1 }
+        let recorder = GotoOpenRecorder(on: model, result: false)
         model.acceptPickerRow(id: "sase.md|6:41d049f2", submitAfterInsert: false)
-        XCTAssertEqual(dismissed, 0)
+        XCTAssertEqual(recorder.opened.count, 1)
+        XCTAssertEqual(recorder.dismissals, 0)
         XCTAssertTrue(model.pickerVisible)
-        XCTAssertEqual(model.plainDraft, "/")
+        XCTAssertEqual(model.plainDraft, "Buy milk")
         XCTAssertEqual(model.statusText, "Couldn't open Obsidian")
         XCTAssertFalse(model.taskGotoDispatchInFlight)
     }
@@ -167,20 +152,15 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
                     text: "Call the bank",
                     line: 1,
                     notePath: "Inbox.md"
-                ),
+                )
             ],
-            draft: "/",
-            replacement: CaptureRange(start: 0, end: 1)
+            draft: "Buy milk"
         )
-        var opened = 0
-        model.taskGotoOpener = { _, completion in
-            opened += 1
-            completion(true)
-        }
+        let recorder = GotoOpenRecorder(on: model)
         model.acceptPickerRow(id: "Inbox.md|1:abcd1234", submitAfterInsert: false)
-        XCTAssertEqual(opened, 0)
+        XCTAssertTrue(recorder.opened.isEmpty)
         XCTAssertTrue(model.pickerVisible)
-        XCTAssertEqual(model.plainDraft, "/")
+        XCTAssertEqual(model.plainDraft, "Buy milk")
         XCTAssertEqual(
             model.statusText,
             "bob sent no location for this task — update bob"
@@ -189,35 +169,33 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
 
     func testDoubleReturnDuringInFlightOpensOnce() {
         let model = installTwoRowPicker()
-        var opened: [URL] = []
-        var pending: (@MainActor (Bool) -> Void)?
-        model.taskGotoOpener = { url, completion in
-            opened.append(url)
-            pending = completion
-        }
+        let recorder = GotoOpenRecorder(on: model, result: nil)
         model.acceptPickerRow(id: "sase.md|6:41d049f2", submitAfterInsert: false)
         XCTAssertTrue(model.taskGotoDispatchInFlight)
         model.acceptPickerRow(id: "sase.md|6:41d049f2", submitAfterInsert: true)
-        XCTAssertEqual(opened.count, 1)
-        pending?(true)
-        XCTAssertEqual(model.plainDraft, "")
+        XCTAssertEqual(recorder.opened.count, 1)
+        // Control-F waits for the open too.
+        model.openOrSwitchGoto()
+        XCTAssertTrue(model.pickerSourceIsTaskGoto)
+
+        recorder.reply(true)
+        XCTAssertEqual(recorder.dismissals, 1)
+        XCTAssertEqual(model.plainDraft, "Buy milk")
         XCTAssertFalse(model.taskGotoDispatchInFlight)
     }
 
-    func testStaleDraftAcceptClosesWithoutOpening() {
+    func testOpenReplyAfterTheCardClosedDismissesNothing() {
         let model = installTwoRowPicker()
-        var opened = 0
-        model.taskGotoOpener = { _, completion in
-            opened += 1
-            completion(true)
-        }
-        model.plainDraft = "/changed"
+        let recorder = GotoOpenRecorder(on: model, result: nil)
         model.acceptPickerRow(id: "sase.md|6:41d049f2", submitAfterInsert: false)
-        XCTAssertEqual(opened, 0)
-        XCTAssertFalse(model.pickerVisible)
-        XCTAssertEqual(model.plainDraft, "/changed")
-        XCTAssertEqual(model.statusText, "Draft changed — reopen the task picker")
+        model.discardDraft()
+        XCTAssertFalse(model.gotoCardIsOpen)
+
+        recorder.reply(true)
+        XCTAssertEqual(recorder.dismissals, 0)
     }
+
+    // MARK: Router
 
     func testRouterMappingsForTaskGoto() {
         let router = CaptureKeyCommandRouter()
@@ -226,40 +204,37 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
             pickerSourceIsTaskLink: false,
             pickerSourceIsTaskGoto: true
         )
+        for (keyCode, modifiers): (UInt16, NSEvent.ModifierFlags) in [
+            (36, []), (76, []), (48, []), (36, .command), (36, .control),
+        ] {
+            XCTAssertEqual(
+                router.command(
+                    for: gotoKeyEvent(keyCode, modifiers: modifiers), context: context),
+                .acceptPickerRow
+            )
+        }
+        for modifiers: NSEvent.ModifierFlags in [
+            .shift, .option, [.control, .shift], [.command, .shift],
+        ] {
+            XCTAssertEqual(
+                router.command(for: gotoKeyEvent(36, modifiers: modifiers), context: context),
+                .consumeKey
+            )
+        }
         XCTAssertEqual(
-            router.command(for: keyEvent(keyCode: 36), context: context),
-            .acceptPickerRow
-        )
-        XCTAssertEqual(
-            router.command(for: keyEvent(keyCode: 48), context: context),
-            .acceptPickerRow
-        )
-        XCTAssertEqual(
-            router.command(for: keyEvent(keyCode: 36, modifiers: .command), context: context),
-            .acceptPickerRowAndSubmit
-        )
-        XCTAssertEqual(
-            router.command(for: keyEvent(keyCode: 36, modifiers: .shift), context: context),
-            .consumeKey
-        )
-        XCTAssertEqual(
-            router.command(for: keyEvent(keyCode: 36, modifiers: .option), context: context),
-            .consumeKey
-        )
-        XCTAssertEqual(
-            router.command(for: keyEvent(keyCode: 8, modifiers: .control), context: context),
+            router.command(for: gotoKeyEvent(8, modifiers: .control), context: context),
             .stashDraftAndClose
         )
         XCTAssertEqual(
             router.command(
-                for: keyEvent(keyCode: 7, modifiers: .command, characters: "x"),
+                for: gotoKeyEvent(7, modifiers: .command, characters: "x"),
                 context: context
             ),
             .togglePickerClosedTasks
         )
         XCTAssertEqual(
             router.command(
-                for: keyEvent(keyCode: 7, modifiers: .command, characters: "x"),
+                for: gotoKeyEvent(7, modifiers: .command, characters: "x"),
                 context: CaptureKeyRoutingContext(
                     keyIsRepeat: true,
                     pickerVisible: true,
@@ -270,7 +245,7 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
         )
         XCTAssertNil(
             router.command(
-                for: keyEvent(keyCode: 7, modifiers: .command, characters: "x"),
+                for: gotoKeyEvent(7, modifiers: .command, characters: "x"),
                 context: CaptureKeyRoutingContext(pickerVisible: true)
             )
         )
@@ -278,59 +253,195 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
             pickerVisible: true,
             pickerDispatchInFlight: true
         )
-        XCTAssertEqual(
-            router.command(for: keyEvent(keyCode: 36), context: inFlight),
-            .consumeKey
-        )
-        XCTAssertEqual(
-            router.command(for: keyEvent(keyCode: 8, modifiers: .control), context: inFlight),
-            .consumeKey
-        )
-        XCTAssertEqual(
-            router.command(for: keyEvent(keyCode: 0, characters: "a"), context: inFlight),
-            .consumeKey
-        )
+        for event in [
+            gotoKeyEvent(36),
+            gotoKeyEvent(8, modifiers: .control),
+            gotoKeyEvent(3, modifiers: .control),
+            gotoKeyEvent(0, characters: "a"),
+        ] {
+            XCTAssertEqual(router.command(for: event, context: inFlight), .consumeKey)
+        }
     }
 
-    func testSlashOpensGotoPickerWithAnalysisPlusWarmPrefetch() async throws {
-        let (model, recordURL) = try gotoModel()
-        model.plainDraft = "/"
-        model.editorTextDidChange(cursorUTF8Offset: 1)
-        await waitUntil { model.pickerVisible }
+    // MARK: Opening
+
+    func testControlFOpensTasksOverTheDraftAndWarmsNotes() async throws {
+        let fixture = try GotoPanelFixture()
+        let model = fixture.model
+        await fixture.openTasks()
 
         XCTAssertTrue(model.pickerSourceIsTaskGoto)
         XCTAssertFalse(model.picker?.includesClosedTasks ?? true)
         XCTAssertFalse(model.pickerSourceIsTaskLink)
         XCTAssertEqual(model.picker?.filterText, "")
-        XCTAssertEqual(model.picker?.candidates.count, 8)
+        XCTAssertEqual(model.picker?.candidates.count, GotoPanelFixture.taskRowCount)
         XCTAssertNil(model.completionResponse)
-        XCTAssertEqual(model.statusText, "Pick a task to open — press Tab to browse")
-        XCTAssertEqual(model.previewState, .idle)
-        // The fresh session also warms the Notes snapshot in the
-        // background: one analysis fetch plus one `//` prefetch.
-        await waitUntil { Self.recordCount(recordURL, contains: "-- //") == 1 }
-        let record = try String(contentsOf: recordURL)
-        XCTAssertEqual(record.components(separatedBy: "argv=capture-complete").count - 1, 2)
-        XCTAssertFalse(record.contains("argv=capture --"))
-        XCTAssertFalse(record.contains("argv=capture-task-id"))
+        XCTAssertEqual(model.plainDraft, "Buy milk")
+        XCTAssertNil(model.pickerMarkerHighlight)
+        XCTAssertTrue(model.editorInputLocked)
+        await waitForGoto { fixture.count(of: GotoPanelFixture.livingNotes) == 1 }
+        XCTAssertEqual(fixture.count(of: GotoPanelFixture.openTasks), 1)
+        XCTAssertTrue(fixture.writes.isEmpty)
     }
 
-    func testCommandXShowsAndHidesCompletedTasksWhileKeepingFilterAndSelection() async throws {
-        let (model, recordURL) = try gotoModel()
-        model.plainDraft = "/"
+    func testWarmTasksPaintBeforeBobAnswers() async throws {
+        let fixture = try GotoPanelFixture()
+        let model = fixture.model
+        await fixture.openTasks()
+        model.escapePicker()
+        XCTAssertFalse(model.pickerVisible)
+
+        fixture.arm(.delayOpen)
+        model.openOrSwitchGoto()
+        XCTAssertEqual(model.picker?.candidates.count, GotoPanelFixture.taskRowCount)
+        await model.waitForPickerPresentationForTests()
+        XCTAssertEqual(
+            model.pickerPresentation?.orderedRowIDs.count, GotoPanelFixture.taskRowCount)
+        // One revalidation per scope and card, and it repaints nothing.
+        await waitForGoto { fixture.count(of: GotoPanelFixture.openTasks) == 2 }
+        let selected = model.picker?.selectedRowID
+        await waitForLateGotoReply()
+        XCTAssertEqual(model.picker?.selectedRowID, selected)
+        XCTAssertEqual(fixture.count(of: GotoPanelFixture.openTasks), 2)
+    }
+
+    func testColdOpenShowsTheLoadingCardThenAnnouncesTheRows() async throws {
+        let fixture = try GotoPanelFixture()
+        let model = fixture.model
+        fixture.arm(.delayOpen)
+        model.plainDraft = "Buy milk"
+        model.openOrSwitchGoto()
+
+        XCTAssertTrue(model.pickerSourceIsTaskGoto)
+        XCTAssertEqual(model.pickerPresentation?.emptyState, .loadingGoto(.tasks))
+        // Typing while the rows load filters them when they land.
+        model.updatePickerFilter("bank")
+        await fixture.waitForRows(.tasks)
+        XCTAssertEqual(model.picker?.filterText, "bank")
+        XCTAssertEqual(model.pickerPresentation?.orderedRowIDs, ["mac_inbox.md|4:bf5e981c"])
+        XCTAssertEqual(model.statusText, "Go To Tasks, 1 of 8")
+    }
+
+    func testFailedFetchMountsTheUnavailableCard() async throws {
+        let fixture = try GotoPanelFixture(environment: ["FAKE_BOB_GOTO_FAIL_TASKS": "1"])
+        let model = fixture.model
+        model.plainDraft = "Buy milk"
+        model.openOrSwitchGoto()
+        await waitForGoto { model.pickerPresentation?.emptyState == .gotoUnavailable(.tasks) }
+
+        XCTAssertEqual(model.statusText, "Couldn't load tasks")
+        XCTAssertTrue(model.pickerSourceIsTaskGoto)
+        XCTAssertEqual(model.plainDraft, "Buy milk")
+    }
+
+    func testOlderBobNamesTheUpdateInBothScopesAndIsNotAskedAgain() async throws {
+        let fixture = try GotoPanelFixture(environment: ["FAKE_BOB_GOTO_UNSUPPORTED": "1"])
+        let model = fixture.model
+        model.plainDraft = "Buy milk"
+        model.openOrSwitchGoto()
+        await waitForGoto { model.pickerPresentation?.emptyState == .gotoUnsupported(.tasks) }
+        XCTAssertEqual(model.statusText, "Update bob to search tasks")
+        XCTAssertEqual(
+            model.pickerPresentation?.emptyState?.title, "Update bob to search tasks")
+
+        await waitForGoto { fixture.requests.filter { $0.contains("--goto") }.count == 2 }
+        model.openOrSwitchGoto()
+        XCTAssertEqual(model.pickerPresentation?.emptyState, .gotoUnsupported(.notes))
+        XCTAssertEqual(model.statusText, "Update bob to search notes")
+
+        model.escapePicker()
+        XCTAssertFalse(model.pickerVisible)
+        model.openOrSwitchGoto()
+        XCTAssertEqual(model.pickerPresentation?.emptyState, .gotoUnsupported(.tasks))
+        await waitForLateGotoReply()
+        XCTAssertEqual(fixture.requests.filter { $0.contains("--goto") }.count, 2)
+        XCTAssertEqual(model.plainDraft, "Buy milk")
+    }
+
+    func testDraftSlashesFromAnOlderBobOpenNothing() async throws {
+        let fixture = try GotoPanelFixture()
+        let model = fixture.model
+        for draft in ["/", "//"] {
+            model.plainDraft = draft
+            model.editorTextDidChange(cursorUTF8Offset: draft.utf8.count)
+            await waitForGoto { model.latestParse?.input == draft }
+            await waitForLateGotoReply()
+            XCTAssertFalse(model.pickerVisible)
+            XCTAssertFalse(model.pickerChipVisible)
+            XCTAssertFalse(model.completionVisible)
+            XCTAssertEqual(model.plainDraft, draft)
+        }
+    }
+
+    func testLateDraftAnalysisNeverReplacesTheCard() async throws {
+        // `^` opens the active-task picker by itself; its reply lands late here.
+        let fixture = try GotoPanelFixture(environment: [
+            "FAKE_BOB_CAPTURE_COMPLETE_DELAY_SECONDS": "0.4"
+        ])
+        let model = fixture.model
+        model.plainDraft = "^"
         model.editorTextDidChange(cursorUTF8Offset: 1)
-        await waitUntil { model.pickerVisible }
-        await model.waitForPickerPresentationForTests()
-        model.updatePickerFilter("fix")
-        await model.waitForPickerPresentationForTests()
+        await waitForGoto {
+            fixture.requests.contains {
+                $0.hasPrefix("argv=capture-complete") && $0.hasSuffix("-- ^")
+            }
+        }
+        model.openOrSwitchGoto()
+        await fixture.waitForRows(.tasks)
+        await waitForLateGotoReply()
+        XCTAssertTrue(model.pickerSourceIsTaskGoto)
+        XCTAssertEqual(model.picker?.candidates.count, GotoPanelFixture.taskRowCount)
+        XCTAssertEqual(model.plainDraft, "^")
+
+        // Closing asks again, so the draft's own picker is one step away.
+        model.escapePicker()
+        await waitForGoto { model.pickerChip?.source == .activeTask }
+        XCTAssertEqual(model.plainDraft, "^")
+    }
+
+    func testSubmitInFlightKeepsControlFOut() async throws {
+        let fixture = try GotoPanelFixture(environment: ["FAKE_BOB_DELAY_SECONDS": "0.3"])
+        let model = fixture.model
+        _ = GotoOpenRecorder(on: model)
+        model.plainDraft = "Buy milk"
+        model.installCompatibleCaptureGrammarForTests()
+        model.submit(openAfterCapture: false)
+        XCTAssertTrue(model.isSubmitting)
+
+        model.openOrSwitchGoto()
+        XCTAssertFalse(model.pickerVisible)
+        XCTAssertEqual(model.statusText, "Wait for the capture to finish")
+        await waitForGoto { !model.isSubmitting }
+        XCTAssertFalse(model.pickerVisible)
+    }
+
+    func testSubmitNeverReachesTheDraftBehindTheCard() async throws {
+        let fixture = try GotoPanelFixture()
+        let model = fixture.model
+        await fixture.openTasks()
+        model.installCompatibleCaptureGrammarForTests()
+        for copyTaskText in [false, true] {
+            model.submit(openAfterCapture: true, copyTaskText: copyTaskText)
+            model.submitAfterTypeAheadReplay(
+                openAfterCapture: false, copyTaskText: copyTaskText)
+        }
+        XCTAssertFalse(model.isSubmitting)
+        await waitForLateGotoReply()
+        XCTAssertTrue(fixture.writes.isEmpty)
+        XCTAssertTrue(model.pickerSourceIsTaskGoto)
+        XCTAssertEqual(model.plainDraft, "Buy milk")
+    }
+
+    // MARK: Closed scope
+
+    func testCommandXShowsAndHidesCompletedTasksWhileKeepingFilterAndSelection() async throws {
+        let fixture = try GotoPanelFixture()
+        let model = fixture.model
+        await fixture.openTasks()
+        await fixture.filter("fix")
 
         model.togglePickerClosedTasks()
-        await model.waitForPickerPresentationForTests()
-        await waitUntil {
-            model.picker?.includesClosedTasks == true
-                && model.picker?.candidates.count == 3
-        }
-        await model.waitForPickerPresentationForTests()
+        await showsClosed(fixture)
         XCTAssertEqual(model.picker?.filterText, "fix")
         XCTAssertNotNil(model.pickerPresentation?.row(id: "done/old.md|12:deadbeef"))
         XCTAssertNil(model.pickerPresentation?.row(id: "sase.md|6:41d049f2"))
@@ -344,13 +455,8 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
         XCTAssertEqual(model.statusText, "Showing closed tasks, 3 matches")
 
         model.togglePickerClosedTasks()
-        await model.waitForPickerPresentationForTests()
-        await waitUntil {
-            model.picker?.includesClosedTasks == false
-                && model.picker?.candidates.count == 8
-                && model.statusText == "Showing open tasks, 8 matches"
-        }
-        await model.waitForPickerPresentationForTests()
+        await showsOpen(fixture)
+        XCTAssertEqual(model.statusText, "Showing open tasks, 8 matches")
         XCTAssertEqual(model.picker?.filterText, "fix")
         XCTAssertNil(model.pickerPresentation?.row(id: "done/old.md|12:deadbeef"))
         XCTAssertNotNil(model.pickerPresentation?.row(id: "sase.md|6:41d049f2"))
@@ -361,397 +467,149 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
             model.picker?.selectedRowID,
             CapturePickerNavigation.first(in: model.pickerPresentation?.orderedRowIDs ?? [])
         )
-        let record = try String(contentsOf: recordURL)
-        XCTAssertTrue(
-            record.contains(
-                "argv=capture-complete --all-tasks --closed-tasks --cursor 0 --format json -- /"))
-        XCTAssertTrue(
-            record.contains("argv=capture-complete --all-tasks --cursor 0 --format json -- /"))
+        XCTAssertEqual(fixture.count(of: GotoPanelFixture.closedTasks), 1)
+        XCTAssertEqual(fixture.count(of: GotoPanelFixture.openTasks), 1)
     }
 
-    func testCompletedToggleSurvivesEscapeChipAndReopen() async throws {
-        let (model, _) = try gotoModel()
-        model.plainDraft = "/"
-        model.editorTextDidChange(cursorUTF8Offset: 1)
-        await waitUntil { model.pickerVisible }
+    func testClosedSettingEndsWithTheCard() async throws {
+        let fixture = try GotoPanelFixture()
+        let model = fixture.model
+        await fixture.openTasks()
         model.togglePickerClosedTasks()
-        await waitUntil { model.picker?.candidates.count == 3 }
+        await showsClosed(fixture)
 
         model.escapePicker()
-        XCTAssertEqual(model.pickerChip?.includesClosedTasks, true)
-        model.openPickerFromChip()
+        XCTAssertFalse(model.pickerVisible)
+        XCTAssertFalse(model.pickerChipVisible)
 
-        XCTAssertTrue(model.pickerVisible)
-        XCTAssertTrue(model.picker?.includesClosedTasks ?? false)
-        XCTAssertEqual(model.picker?.candidates.count, 3)
+        model.openOrSwitchGoto()
+        await fixture.waitForRows(.tasks)
+        XCTAssertFalse(model.picker?.includesClosedTasks ?? true)
+        XCTAssertEqual(model.picker?.candidates.count, GotoPanelFixture.taskRowCount)
     }
 
     func testUnsupportedClosedTasksKeepsPickerOpenWithUpdateHint() async throws {
-        let (model, _) = try gotoModel(extraEnvironment: ["FAKE_BOB_CLOSED_TASKS_UNSUPPORTED": "1"])
-        model.plainDraft = "/"
-        model.editorTextDidChange(cursorUTF8Offset: 1)
-        await waitUntil { model.pickerVisible }
+        let fixture = try GotoPanelFixture()
+        let model = fixture.model
+        await fixture.openTasks()
 
+        fixture.arm(.unsupportedClosed)
         model.togglePickerClosedTasks()
-        await waitUntil {
+        await waitForGoto {
             model.picker?.warnings.contains("Update bob to show closed tasks") == true
         }
 
         XCTAssertTrue(model.pickerVisible)
         XCTAssertFalse(model.picker?.includesClosedTasks ?? true)
-        XCTAssertEqual(model.picker?.candidates.count, 8)
+        XCTAssertEqual(model.picker?.candidates.count, GotoPanelFixture.taskRowCount)
         XCTAssertEqual(model.statusText, "Update bob to show closed tasks")
+    }
+
+    func testFailedClosedRequestKeepsOpenRowsAndCanBeRetried() async throws {
+        let fixture = try GotoPanelFixture()
+        let model = fixture.model
+        await fixture.openTasks()
+
+        fixture.arm(.failClosed)
+        model.togglePickerClosedTasks()
+        await waitForGoto { model.statusText == "Couldn't load closed tasks · ⌘X Retry" }
+        XCTAssertTrue(model.pickerVisible)
+        XCTAssertFalse(model.picker?.includesClosedTasks ?? true)
+        XCTAssertEqual(model.picker?.candidates.count, GotoPanelFixture.taskRowCount)
+
+        model.togglePickerClosedTasks()
+        await showsClosed(fixture)
     }
 
     func testSecondToggleWinsOverAnEarlierSlowSnapshot() async throws {
-        let (model, recordURL) = try gotoModel(extraEnvironment: ["FAKE_BOB_DELAY_SECONDS": "0.4"])
-        model.plainDraft = "/"
-        model.editorTextDidChange(cursorUTF8Offset: 1)
-        await waitUntil { model.pickerVisible }
-
-        model.togglePickerClosedTasks()
-        await waitUntil {
-            (try? String(contentsOf: recordURL))?.contains("--closed-tasks") == true
-        }
-        model.togglePickerClosedTasks()
-        await waitUntil { model.statusText == "Showing open tasks, 8 matches" }
-        try? await Task.sleep(nanoseconds: 500_000_000)
-
-        XCTAssertFalse(model.picker?.includesClosedTasks ?? true)
-        XCTAssertEqual(model.picker?.candidates.count, 8)
-    }
-
-    func testPendingShowEscapesAndBareSlashReopenFetchesCompletedRows() async throws {
-        let (model, recordURL) = try gotoModel()
-        model.plainDraft = "/"
-        model.editorTextDidChange(cursorUTF8Offset: 1)
-        await waitUntil { model.pickerVisible }
-        armGotoMarker("delay-closed", recordURL: recordURL)
-
-        model.togglePickerClosedTasks()
-        await waitUntil { Self.record(recordURL, contains: "--closed-tasks") }
-        await waitUntil { !Self.markerExists("delay-closed", recordURL: recordURL) }
-        model.escapePicker()
-
-        XCTAssertEqual(model.pickerChip?.includesClosedTasks, true)
-        XCTAssertEqual(model.pickerChip?.snapshotIncludesClosedTasks, false)
-        model.openPickerFromChip()
-        XCTAssertTrue(model.pickerVisible)
-        XCTAssertFalse(model.picker?.includesClosedTasks ?? true)
-
-        await waitUntil {
-            model.picker?.includesClosedTasks == true
-                && model.picker?.candidates.count == 3
-        }
-        try await Task.sleep(nanoseconds: 500_000_000)
-        XCTAssertTrue(model.picker?.includesClosedTasks ?? false)
-        XCTAssertEqual(model.picker?.candidates.count, 3)
-    }
-
-    func testPendingHideEscapesAndReopenDoesNotKeepCompletedRows() async throws {
-        let (model, recordURL) = try gotoModel()
-        model.plainDraft = "/"
-        model.editorTextDidChange(cursorUTF8Offset: 1)
-        await waitUntil { model.pickerVisible }
-        model.togglePickerClosedTasks()
-        await waitUntil { model.picker?.candidates.count == 3 }
-
-        model.togglePickerClosedTasks()
-        await waitUntil {
-            model.picker?.includesClosedTasks == false
-                && model.picker?.candidates.count == 8
-                && model.statusText == "Showing open tasks, 8 matches"
-        }
-        XCTAssertEqual(
-            Self.recordCount(recordURL, contains: "--closed-tasks"),
-            1
-        )
-
-        model.escapePicker()
-        XCTAssertEqual(model.pickerChip?.includesClosedTasks, false)
-        XCTAssertEqual(model.pickerChip?.snapshotIncludesClosedTasks, false)
-        model.openPickerFromChip()
-        await waitUntil {
-            model.picker?.includesClosedTasks == false
-                && model.picker?.candidates.count == 8
-        }
-        try await Task.sleep(nanoseconds: 500_000_000)
-        XCTAssertFalse(model.picker?.includesClosedTasks ?? true)
-        XCTAssertEqual(model.picker?.candidates.count, 8)
-    }
-
-    func testDelayedChipRefetchCannotReplaceReopenedSnapshot() async throws {
-        let (model, recordURL) = try gotoModel()
-        model.plainDraft = "/dee"
-        model.editorTextDidChange(cursorUTF8Offset: 4)
-        await waitUntil { model.pickerVisible }
-        XCTAssertEqual(model.picker?.filterText, "dee")
-
-        model.escapePicker()
-        model.escapePicker()
-        XCTAssertTrue(model.pickerChipVisible)
-        armGotoMarker("delay-open", recordURL: recordURL)
-        model.openPickerFromChip()
-        XCTAssertTrue(model.pickerVisible)
-        await waitUntil {
-            Self.recordCount(recordURL, contains: "argv=capture-complete --all-tasks --cursor") >= 3
-        }
-        await waitUntil { !Self.markerExists("delay-open", recordURL: recordURL) }
-
-        model.escapePicker()
-        model.escapePicker()
-        XCTAssertTrue(model.pickerChipVisible)
-        model.openPickerFromChip()
-        await waitUntil {
-            model.pickerVisible
-                && model.statusText == "Showing open tasks, 8 matches"
-        }
-        try await Task.sleep(nanoseconds: 500_000_000)
-
-        XCTAssertTrue(model.pickerVisible)
-        XCTAssertFalse(model.picker?.includesClosedTasks ?? true)
-        XCTAssertEqual(model.picker?.candidates.count, 8)
-    }
-
-    func testLateFailureAfterChipReopenSuccessHasNoEffect() async throws {
-        let (model, recordURL) = try gotoModel()
-        model.plainDraft = "/"
-        model.editorTextDidChange(cursorUTF8Offset: 1)
-        await waitUntil { model.pickerVisible }
-        armGotoMarker("delay-closed", recordURL: recordURL)
-        armGotoMarker("fail-closed", recordURL: recordURL)
-
-        model.togglePickerClosedTasks()
-        await waitUntil { Self.record(recordURL, contains: "--closed-tasks") }
-        await waitUntil { !Self.markerExists("delay-closed", recordURL: recordURL) }
-        await waitUntil { !Self.markerExists("fail-closed", recordURL: recordURL) }
-        model.escapePicker()
-        model.openPickerFromChip()
-        await waitUntil {
-            model.picker?.includesClosedTasks == true
-                && model.picker?.candidates.count == 3
-        }
-
-        try await Task.sleep(nanoseconds: 500_000_000)
-        XCTAssertTrue(model.picker?.includesClosedTasks ?? false)
-        XCTAssertEqual(model.picker?.candidates.count, 3)
-        XCTAssertEqual(model.statusText, "Showing closed tasks, 3 matches")
-    }
-
-    func testLatestOffFailureAfterPendingOnKeepsOriginalOpenSnapshot() async throws {
-        let (model, recordURL) = try gotoModel()
-        model.plainDraft = "/"
-        model.editorTextDidChange(cursorUTF8Offset: 1)
-        await waitUntil { model.pickerVisible }
-        model.updatePickerFilter("Call")
-        await model.waitForPickerPresentationForTests()
+        let fixture = try GotoPanelFixture()
+        let model = fixture.model
+        await fixture.openTasks()
+        await fixture.filter("Call")
         let selected = try XCTUnwrap(model.picker?.selectedRowID)
-        armGotoMarker("delay-closed", recordURL: recordURL)
 
+        fixture.arm(.delayClosed)
         model.togglePickerClosedTasks()
-        await waitUntil { Self.record(recordURL, contains: "--closed-tasks") }
-        await waitUntil { !Self.markerExists("delay-closed", recordURL: recordURL) }
-        armGotoMarker("fail-open", recordURL: recordURL)
+        await waitForGoto { fixture.used(.delayClosed) }
         model.togglePickerClosedTasks()
-        await waitUntil {
-            model.picker?.includesClosedTasks == false
-                && model.statusText == "Showing open tasks, 8 matches"
-        }
+        await waitForGoto { model.statusText == "Showing open tasks, 8 matches" }
+        await waitForLateGotoReply()
 
         XCTAssertFalse(model.picker?.includesClosedTasks ?? true)
-        XCTAssertEqual(model.picker?.candidates.count, 8)
+        XCTAssertEqual(model.picker?.candidates.count, GotoPanelFixture.taskRowCount)
         XCTAssertEqual(model.picker?.filterText, "Call")
         XCTAssertEqual(model.picker?.selectedRowID, selected)
-        try await Task.sleep(nanoseconds: 500_000_000)
-        XCTAssertFalse(model.picker?.includesClosedTasks ?? true)
-        XCTAssertEqual(model.picker?.candidates.count, 8)
     }
 
-    func testLatestOnFailureFromCompletedSnapshotPreservesCompletedRows() async throws {
-        let (model, recordURL) = try gotoModel()
-        model.plainDraft = "/"
-        model.editorTextDidChange(cursorUTF8Offset: 1)
-        await waitUntil { model.pickerVisible }
-        await model.waitForPickerPresentationForTests()
+    func testClosedRowsAreCachedForTheCard() async throws {
+        let fixture = try GotoPanelFixture()
+        let model = fixture.model
+        await fixture.openTasks()
         model.togglePickerClosedTasks()
-        await model.waitForPickerPresentationForTests()
-        await waitUntil { model.picker?.candidates.count == 3 }
-        await model.waitForPickerPresentationForTests()
-        let completedID = "done/old.md|12:deadbeef"
-        model.selectPickerRow(id: completedID)
+        await showsClosed(fixture)
+        model.togglePickerClosedTasks()
+        await showsOpen(fixture)
+        model.togglePickerClosedTasks()
+        await showsClosed(fixture)
 
-        model.togglePickerClosedTasks()
-        await model.waitForPickerPresentationForTests()
-        await waitUntil {
-            model.picker?.includesClosedTasks == false
-                && model.statusText == "Showing open tasks, 8 matches"
+        XCTAssertEqual(model.statusText, "Showing closed tasks, 3 matches")
+        XCTAssertEqual(fixture.count(of: GotoPanelFixture.closedTasks), 1)
+    }
+
+    func testClosedReplyFromAnEarlierCardChangesNothing() async throws {
+        for outcome in [nil, GotoPanelFixture.Marker.failClosed] {
+            let fixture = try GotoPanelFixture()
+            let model = fixture.model
+            await fixture.openTasks()
+            fixture.arm(.delayClosed)
+            if let outcome {
+                fixture.arm(outcome)
+            }
+            model.togglePickerClosedTasks()
+            await waitForGoto { fixture.used(.delayClosed) }
+            model.escapePicker()
+
+            model.openOrSwitchGoto()
+            await fixture.waitForRows(.tasks)
+            await waitForLateGotoReply()
+            XCTAssertFalse(model.picker?.includesClosedTasks ?? true)
+            XCTAssertEqual(model.picker?.candidates.count, GotoPanelFixture.taskRowCount)
+            XCTAssertEqual(model.picker?.warnings, [])
         }
-        model.togglePickerClosedTasks()
-        await model.waitForPickerPresentationForTests()
-        await waitUntil {
-            model.picker?.includesClosedTasks == true
-                && model.picker?.candidates.count == 3
-                && model.statusText == "Showing closed tasks, 3 matches"
-        }
-
-        XCTAssertTrue(model.picker?.includesClosedTasks ?? false)
-        XCTAssertEqual(model.picker?.candidates.count, 3)
-        XCTAssertEqual(
-            Self.recordCount(recordURL, contains: "--closed-tasks"),
-            1
-        )
-        try await Task.sleep(nanoseconds: 500_000_000)
-        XCTAssertTrue(model.picker?.includesClosedTasks ?? false)
-        XCTAssertEqual(model.picker?.candidates.count, 3)
-    }
-
-    func testFailureOnChipRefetchRetainsRowsAndReportsError() async throws {
-        let (model, recordURL) = try gotoModel()
-        model.plainDraft = "/"
-        model.editorTextDidChange(cursorUTF8Offset: 1)
-        await waitUntil { model.pickerVisible }
-        armGotoMarker("delay-closed", recordURL: recordURL)
-        armGotoMarker("fail-closed", recordURL: recordURL)
-
-        model.togglePickerClosedTasks()
-        await waitUntil { Self.record(recordURL, contains: "--closed-tasks") }
-        await waitUntil { !Self.markerExists("delay-closed", recordURL: recordURL) }
-        await waitUntil { !Self.markerExists("fail-closed", recordURL: recordURL) }
-        model.escapePicker()
-        XCTAssertEqual(model.pickerChip?.includesClosedTasks, true)
-
-        armGotoMarker("fail-closed", recordURL: recordURL)
-        model.openPickerFromChip()
-        await waitUntil { model.statusText == "Couldn't load closed tasks · ⌘X Retry" }
-
-        XCTAssertTrue(model.pickerVisible)
-        XCTAssertFalse(model.picker?.includesClosedTasks ?? true)
-        XCTAssertEqual(model.picker?.candidates.count, 8)
-        try await Task.sleep(nanoseconds: 500_000_000)
-        XCTAssertEqual(model.statusText, "Couldn't load closed tasks · ⌘X Retry")
-        XCTAssertFalse(model.picker?.includesClosedTasks ?? true)
-        XCTAssertEqual(model.picker?.candidates.count, 8)
-    }
-
-    func testUnsupportedChipRefetchSettlesOffAndShowsUpdateHint() async throws {
-        let (model, recordURL) = try gotoModel()
-        model.plainDraft = "/"
-        model.editorTextDidChange(cursorUTF8Offset: 1)
-        await waitUntil { model.pickerVisible }
-        armGotoMarker("delay-closed", recordURL: recordURL)
-        armGotoMarker("unsupported-closed", recordURL: recordURL)
-
-        model.togglePickerClosedTasks()
-        await waitUntil { Self.record(recordURL, contains: "--closed-tasks") }
-        await waitUntil { !Self.markerExists("delay-closed", recordURL: recordURL) }
-        await waitUntil { !Self.markerExists("unsupported-closed", recordURL: recordURL) }
-        model.escapePicker()
-        XCTAssertEqual(model.pickerChip?.includesClosedTasks, true)
-        XCTAssertEqual(model.pickerChip?.snapshotIncludesClosedTasks, false)
-
-        armGotoMarker("unsupported-closed", recordURL: recordURL)
-        model.openPickerFromChip()
-        await waitUntil {
-            model.picker?.warnings.contains("Update bob to show closed tasks") == true
-        }
-
-        XCTAssertTrue(model.pickerVisible)
-        XCTAssertFalse(model.picker?.includesClosedTasks ?? true)
-        XCTAssertEqual(model.picker?.candidates.count, 8)
-        XCTAssertEqual(model.statusText, "Update bob to show closed tasks")
-        try await Task.sleep(nanoseconds: 500_000_000)
-        XCTAssertEqual(model.statusText, "Update bob to show closed tasks")
-        XCTAssertFalse(model.picker?.includesClosedTasks ?? true)
-    }
-
-    func testOldFailureCannotChangeARecreatedIdenticalSlashSession() async throws {
-        let (model, recordURL) = try gotoModel()
-        model.plainDraft = "/"
-        model.editorTextDidChange(cursorUTF8Offset: 1)
-        await waitUntil { model.pickerVisible }
-        armGotoMarker("delay-closed", recordURL: recordURL)
-        armGotoMarker("fail-closed", recordURL: recordURL)
-
-        model.togglePickerClosedTasks()
-        await waitUntil { Self.record(recordURL, contains: "--closed-tasks") }
-        await waitUntil { !Self.markerExists("delay-closed", recordURL: recordURL) }
-        await waitUntil { !Self.markerExists("fail-closed", recordURL: recordURL) }
-        model.escapePicker()
-        model.plainDraft = ""
-        model.editorTextDidChange(cursorUTF8Offset: 0)
-        await waitUntil { model.pickerChip == nil }
-
-        model.plainDraft = "/"
-        model.editorTextDidChange(cursorUTF8Offset: 1)
-        await waitUntil { model.pickerVisible }
-        XCTAssertFalse(model.picker?.includesClosedTasks ?? true)
-        XCTAssertEqual(model.picker?.candidates.count, 8)
-        try await Task.sleep(nanoseconds: 500_000_000)
-
-        XCTAssertFalse(model.picker?.includesClosedTasks ?? true)
-        XCTAssertEqual(model.picker?.candidates.count, 8)
     }
 
     func testTurningOffFallsBackWhenSelectedCompletedRowDisappears() async throws {
-        let (model, _) = try gotoModel()
-        model.plainDraft = "/"
-        model.editorTextDidChange(cursorUTF8Offset: 1)
-        await waitUntil { model.pickerVisible }
+        let fixture = try GotoPanelFixture()
+        let model = fixture.model
+        await fixture.openTasks()
         model.togglePickerClosedTasks()
-        await waitUntil { model.picker?.candidates.count == 3 }
+        await showsClosed(fixture)
         let completedID = "done/old.md|12:deadbeef"
         model.selectPickerRow(id: completedID)
 
         model.togglePickerClosedTasks()
-        await waitUntil { model.statusText == "Showing open tasks, 8 matches" }
+        await showsOpen(fixture)
 
         let selectedID = try XCTUnwrap(model.picker?.selectedRowID)
         XCTAssertNotEqual(selectedID, completedID)
-        XCTAssertNotNil(model.pickerPresentation?.row(id: selectedID))
         XCTAssertEqual(
             selectedID,
             CapturePickerNavigation.first(in: model.pickerPresentation?.orderedRowIDs ?? [])
         )
     }
 
-    func testFreshSlashSessionStartsOpenOnlyAfterDiscardingCompletedSession() async throws {
-        let (model, _) = try gotoModel()
-        model.plainDraft = "/"
-        model.editorTextDidChange(cursorUTF8Offset: 1)
-        await waitUntil { model.pickerVisible }
-        model.togglePickerClosedTasks()
-        await waitUntil { model.picker?.candidates.count == 3 }
-        model.discardDraft()
-        XCTAssertFalse(model.pickerVisible)
-
-        model.plainDraft = "/"
-        model.editorTextDidChange(cursorUTF8Offset: 1)
-        await waitUntil { model.pickerVisible }
-
-        XCTAssertFalse(model.picker?.includesClosedTasks ?? true)
-        XCTAssertEqual(model.picker?.candidates.count, 8)
-    }
-
     func testAcceptingCompletedRowOpensItsVaultArchivePath() async throws {
-        let (model, _) = try gotoModel()
-        var opened: [URL] = []
-        model.taskGotoOpener = { url, completion in
-            opened.append(url)
-            completion(true)
-        }
-        model.plainDraft = "/"
-        model.editorTextDidChange(cursorUTF8Offset: 1)
-        await waitUntil { model.pickerVisible }
-        await model.waitForPickerPresentationForTests()
+        let fixture = try GotoPanelFixture()
+        let model = fixture.model
+        let recorder = GotoOpenRecorder(on: model)
+        await fixture.openTasks()
         model.togglePickerClosedTasks()
-        await model.waitForPickerPresentationForTests()
-        await waitUntil { model.picker?.candidates.count == 3 }
-        await model.waitForPickerPresentationForTests()
+        await showsClosed(fixture)
 
         model.acceptPickerRow(id: "done/old.md|12:deadbeef", submitAfterInsert: false)
 
         XCTAssertEqual(
-            opened,
+            recorder.opened,
             [
                 ObsidianOpenURL.taskGotoURL(
                     path: "/tmp/bob-fixture/done/old.md",
@@ -761,269 +619,215 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
                 )!
             ]
         )
+        XCTAssertEqual(model.plainDraft, "Buy milk")
     }
 
-    func testSlashChipReopensWithoutRefetch() async throws {
-        let (model, recordURL) = try gotoModel()
-        model.plainDraft = "/"
-        model.editorSelectionDidChange(cursorUTF8Offset: 1)
-        await waitUntil { model.pickerChipVisible }
+    // MARK: Switching scopes
 
-        XCTAssertFalse(model.pickerVisible)
-        XCTAssertEqual(model.pickerChip?.source, .taskGoto)
+    func testTwoSwitchesReturnToTasksWithFilterAndClosedSetting() async throws {
+        let fixture = try GotoPanelFixture()
+        let model = fixture.model
+        await fixture.openTasks()
+        let budget = try XCTUnwrap(model.picker?.visibleRowBudget)
+        await fixture.filter("fix")
+        model.togglePickerClosedTasks()
+        await showsClosed(fixture)
+        let closedID = "References/old.md|12:deadbeef"
+        model.selectPickerRow(id: closedID)
 
-        model.openPickerFromChip()
-        await waitUntil { model.pickerVisible }
+        await fixture.switchScope(to: .notes)
+        XCTAssertEqual(model.picker?.filterText, "fix")
+        XCTAssertEqual(model.picker?.visibleRowBudget, budget)
 
+        await fixture.switchScope(to: .tasks)
+        XCTAssertEqual(model.picker?.filterText, "fix")
+        XCTAssertTrue(model.picker?.includesClosedTasks ?? false)
+        XCTAssertEqual(model.picker?.candidates.count, GotoPanelFixture.closedTaskRowCount)
+        XCTAssertEqual(model.picker?.selectedRowID, closedID)
+        XCTAssertEqual(model.picker?.visibleRowBudget, budget)
+        XCTAssertEqual(model.plainDraft, "Buy milk")
+        XCTAssertEqual(fixture.count(of: GotoPanelFixture.closedTasks), 1)
+
+        // Opening the card warms Notes, and the first switch asks for them again.
+        await waitForGoto { fixture.count(of: GotoPanelFixture.livingNotes) == 2 }
+
+        // The retained open rows still answer Command-X without a request.
+        let requests = fixture.requests
+        model.togglePickerClosedTasks()
+        await showsOpen(fixture)
+        XCTAssertEqual(fixture.requests, requests)
+    }
+
+    func testSwitchingAwayBeforeClosedRowsArriveAsksForThemAgain() async throws {
+        let fixture = try GotoPanelFixture()
+        let model = fixture.model
+        await fixture.openTasks()
+        fixture.arm(.delayClosed)
+        model.togglePickerClosedTasks()
+        await waitForGoto { fixture.used(.delayClosed) }
+
+        await fixture.switchScope(to: .notes)
+        await waitForLateGotoReply()
+        XCTAssertTrue(model.pickerSourceIsNoteGoto)
+        XCTAssertEqual(model.picker?.candidates.count, GotoPanelFixture.noteRowCount)
+
+        model.openOrSwitchGoto()
+        await showsClosed(fixture)
+        XCTAssertEqual(fixture.count(of: GotoPanelFixture.closedTasks), 2)
+    }
+
+    func testFilterTypingSpawnsNoBobProcess() async throws {
+        let fixture = try GotoPanelFixture()
+        let model = fixture.model
+        await fixture.openTasks()
+        await waitForGoto { fixture.count(of: GotoPanelFixture.livingNotes) == 1 }
+        let requests = fixture.requests
+
+        for filter in ["b", "ba", "bank", "/bank", "//"] {
+            await fixture.filter(filter)
+        }
+        await waitForLateGotoReply()
+        XCTAssertEqual(fixture.requests, requests)
         XCTAssertTrue(model.pickerSourceIsTaskGoto)
-        XCTAssertEqual(model.picker?.candidates.count, 8)
-        // Reopening from the chip is a fresh session, so it warms the
-        // Notes snapshot once in the background: one analysis fetch plus
-        // one `//` prefetch, and no refetch for the chip itself.
-        await waitUntil { Self.recordCount(recordURL, contains: "-- //") == 1 }
-        let record = try String(contentsOf: recordURL)
-        XCTAssertEqual(record.components(separatedBy: "argv=capture-complete").count - 1, 2)
+        XCTAssertEqual(model.picker?.filterText, "//")
     }
 
-    func testSlashDeeOpensPickerWithOneCaptureComplete() async throws {
-        let (model, recordURL) = try gotoModel()
-        model.plainDraft = "/dee"
-        model.editorTextDidChange(cursorUTF8Offset: 4)
-        await waitUntil { model.pickerVisible }
-
-        XCTAssertTrue(model.pickerSourceIsTaskGoto)
-        XCTAssertEqual(model.picker?.filterText, "dee")
-        XCTAssertEqual(model.picker?.snapshotIsPartial, false)
-        // One analysis fetch at the token start plus the background `//`
-        // prefetch from the fresh session open.
-        await waitUntil { Self.recordCount(recordURL, contains: "-- //") == 1 }
-        let record = try String(contentsOf: recordURL)
-        XCTAssertEqual(record.components(separatedBy: "argv=capture-complete").count - 1, 2)
-        XCTAssertTrue(record.contains("argv=capture-complete --all-tasks --cursor 0 "))
-    }
+    // MARK: Leaving
 
     func testLiveAcceptByReturnTabAndCommandReturn() async throws {
         for submitAfter in [false, true] {
-            let (model, recordURL) = try gotoModel()
-            var opened: [URL] = []
-            var dismissed = 0
-            model.taskGotoOpener = { url, completion in
-                opened.append(url)
-                completion(true)
-            }
-            model.panelDismisser = { dismissed += 1 }
-            model.plainDraft = "/"
-            model.editorTextDidChange(cursorUTF8Offset: 1)
-            await waitUntil { model.pickerVisible }
-            await model.waitForPickerPresentationForTests()
+            let stash = CanceledDraftStash(capacity: 10)
+            let fixture = try GotoPanelFixture(stash: stash)
+            let model = fixture.model
+            let recorder = GotoOpenRecorder(on: model)
+            await fixture.openTasks()
 
             model.acceptSelectedPickerRow(submitAfterInsert: submitAfter)
 
             XCTAssertEqual(
-                opened,
+                recorder.opened,
                 [expectedURL(line: 6, ref: "6:41d049f2", blockID: "deep-fix")]
             )
-            XCTAssertEqual(dismissed, 1)
-            XCTAssertEqual(model.plainDraft, "")
-            XCTAssertFalse(model.hasDraft)
-            XCTAssertTrue(model.stashEntries.isEmpty)
-            let record = try String(contentsOf: recordURL)
-            XCTAssertFalse(record.contains("argv=capture --"))
-            XCTAssertFalse(record.contains("argv=capture-task-id"))
+            XCTAssertEqual(recorder.dismissals, 1)
+            XCTAssertEqual(model.plainDraft, "Buy milk")
+            XCTAssertTrue(stash.entries.isEmpty)
+            XCTAssertTrue(fixture.writes.isEmpty)
         }
     }
 
-    func testLiveIdlessRowOpensDirectly() async throws {
-        let (model, recordURL) = try gotoModel()
-        var opened: [URL] = []
-        model.taskGotoOpener = { url, completion in
-            opened.append(url)
-            completion(true)
+    func testBackspaceOnEmptyFilterClosesAndRestoresTheSelection() async throws {
+        let fixture = try GotoPanelFixture()
+        let model = fixture.model
+        var restored: [NSRange] = []
+        model.restoreDraftEditorFocus = {
+            restored.append($0)
+            return true
         }
-        model.plainDraft = "/"
-        model.editorTextDidChange(cursorUTF8Offset: 1)
-        await waitUntil { model.pickerVisible }
-        await model.waitForPickerPresentationForTests()
+        let selection = NSRange(location: 4, length: 4)
+        await fixture.openTasks(selection: selection)
 
-        model.acceptPickerRow(id: "sase.md|7:446bd057", submitAfterInsert: false)
-
-        XCTAssertEqual(opened, [expectedURL(line: 7, ref: "7:446bd057")])
-        XCTAssertFalse(model.taskIDPromptVisible)
-        let record = try String(contentsOf: recordURL)
-        XCTAssertFalse(record.contains("argv=capture-task-id"))
-        XCTAssertFalse(record.contains("argv=capture --"))
-    }
-
-    func testLiveShiftReturnDoesNothing() async throws {
-        let (model, _) = try gotoModel()
-        var opened = 0
-        model.taskGotoOpener = { _, completion in
-            opened += 1
-            completion(true)
-        }
-        model.plainDraft = "/"
-        model.editorTextDidChange(cursorUTF8Offset: 1)
-        await waitUntil { model.pickerVisible }
-        model.acceptSelectedPickerRowAndStart()
-        XCTAssertEqual(opened, 0)
-        XCTAssertEqual(model.plainDraft, "/")
-        XCTAssertTrue(model.pickerVisible)
-    }
-
-    func testBackspaceOnEmptyFilterRemovesSlash() async throws {
-        let (model, _) = try gotoModel()
-        model.plainDraft = "/"
-        model.editorTextDidChange(cursorUTF8Offset: 1)
-        await waitUntil { model.pickerVisible }
+        await fixture.filter("dee")
         model.removePickerTrigger()
-        XCTAssertEqual(model.plainDraft, "")
-        XCTAssertFalse(model.hasDraft)
+        XCTAssertTrue(model.pickerVisible)
+        await fixture.filter("")
+        model.removePickerTrigger()
+
         XCTAssertFalse(model.pickerVisible)
+        XCTAssertFalse(model.pickerChipVisible)
+        XCTAssertFalse(model.editorInputLocked)
+        XCTAssertEqual(model.plainDraft, "Buy milk")
+        XCTAssertEqual(restored, [selection])
     }
 
-    func testTwoStageEscapeClearsFilterThenChips() async throws {
-        let (model, _) = try gotoModel()
-        model.plainDraft = "/"
-        model.editorTextDidChange(cursorUTF8Offset: 1)
-        await waitUntil { model.pickerVisible }
-        model.updatePickerFilter("dee")
+    func testTwoStageEscapeClearsFilterThenClosesWithoutAChip() async throws {
+        let fixture = try GotoPanelFixture()
+        let model = fixture.model
+        var restored: [NSRange] = []
+        model.restoreDraftEditorFocus = {
+            restored.append($0)
+            return true
+        }
+        let caret = NSRange(location: 3, length: 0)
+        await fixture.openTasks(selection: caret)
+        await fixture.filter("dee")
+
         model.escapePicker()
         XCTAssertTrue(model.pickerVisible)
         XCTAssertEqual(model.picker?.filterText, "")
+        XCTAssertTrue(restored.isEmpty)
+
         model.escapePicker()
         XCTAssertFalse(model.pickerVisible)
-        await waitUntil { model.pickerChipVisible }
-        XCTAssertEqual(model.pickerChip?.source, .taskGoto)
+        XCTAssertFalse(model.pickerChipVisible)
+        XCTAssertEqual(restored, [caret])
+        XCTAssertEqual(model.plainDraft, "Buy milk")
     }
 
-    func testCtrlCOnGotoDraftDiscardsInsteadOfStashing() async throws {
+    func testControlCStashesTheDraftBehindTheCard() async throws {
         let stash = CanceledDraftStash(capacity: 10)
-        let (model, _) = try gotoModel(stash: stash)
-        model.plainDraft = "/dee"
-        model.editorTextDidChange(cursorUTF8Offset: 4)
-        await waitUntil { model.pickerVisible }
+        let fixture = try GotoPanelFixture(stash: stash)
+        let model = fixture.model
+        let recorder = GotoOpenRecorder(on: model)
+        for draft in ["Buy milk", "/dee"] {
+            await fixture.openTasks(over: draft)
+            model.stashDraftAndClose()
+            XCTAssertEqual(stash.entries.first?.text, draft)
+            XCTAssertEqual(model.plainDraft, "")
+            XCTAssertFalse(model.gotoCardIsOpen)
+            XCTAssertEqual(model.statusText, "Canceled draft stashed")
+        }
+        XCTAssertEqual(stash.entries.count, 2)
+        XCTAssertEqual(recorder.dismissals, 2)
+
+        await fixture.openTasks(over: "")
         model.stashDraftAndClose()
-        XCTAssertTrue(stash.entries.isEmpty)
-        XCTAssertEqual(model.plainDraft, "")
-        XCTAssertEqual(model.statusText, "Canceled draft discarded")
+        XCTAssertEqual(stash.entries.count, 2)
+        XCTAssertFalse(model.gotoCardIsOpen)
     }
 
-    func testStashDraftForTerminationDoesNotPushGotoDraft() async throws {
+    func testTerminationStashesTheDraftBehindTheCard() async throws {
         let stash = CanceledDraftStash(capacity: 10)
-        let (model, _) = try gotoModel(stash: stash)
-        model.plainDraft = "/dee"
-        model.editorTextDidChange(cursorUTF8Offset: 4)
-        await waitUntil { model.pickerVisible }
-        XCTAssertNil(model.stashDraftForTermination())
-        XCTAssertTrue(stash.entries.isEmpty)
-        XCTAssertEqual(model.plainDraft, "/dee")
-        XCTAssertEqual(
-            model.statusText,
-            "Pick a task to open — press Tab to browse"
-        )
+        let fixture = try GotoPanelFixture(stash: stash)
+        await fixture.openTasks()
+        XCTAssertNotNil(fixture.model.stashDraftForTermination())
+        XCTAssertEqual(stash.entries.map(\.text), ["Buy milk"])
+        XCTAssertEqual(fixture.model.plainDraft, "Buy milk")
     }
 
-    private func gotoModel(
-        recordURL: URL? = nil,
-        stash: CanceledDraftStash? = nil,
-        extraEnvironment: [String: String] = [:]
-    ) throws -> (CapturePanelModel, URL) {
-        let url = recordURL ?? FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString)
-        var environment = [
-            "HOME": "/tmp",
-            "PATH": "/usr/bin:/bin",
-            "FAKE_BOB_RECORD_PATH": url.path,
-            "FAKE_BOB_GOTO_DELAY_CLOSED_MARKER": url.path + ".delay-closed",
-            "FAKE_BOB_GOTO_DELAY_OPEN_MARKER": url.path + ".delay-open",
-            "FAKE_BOB_GOTO_FAIL_CLOSED_MARKER": url.path + ".fail-closed",
-            "FAKE_BOB_GOTO_FAIL_OPEN_MARKER": url.path + ".fail-open",
-            "FAKE_BOB_GOTO_UNSUPPORTED_CLOSED_MARKER": url.path + ".unsupported-closed",
-            "FAKE_BOB_GOTO_DELAY_SECONDS": "0.4",
-        ]
-        environment.merge(extraEnvironment) { _, replacement in replacement }
-        let model = CapturePanelModel(
-            processClient: BobProcessClient(
-                executablePath: try fakeBobPath(),
-                environment: environment
-            ),
-            debounceNanoseconds: 5_000_000,
-            canceledDraftStash: stash
-        )
-        return (model, url)
-    }
+    // MARK: Helpers
 
-    private func armGotoMarker(_ name: String, recordURL: URL) {
-        XCTAssertTrue(
-            FileManager.default.createFile(
-                atPath: Self.marker(name, recordURL: recordURL).path,
-                contents: Data()
-            )
-        )
-    }
-
-    private static func marker(_ name: String, recordURL: URL) -> URL {
-        URL(fileURLWithPath: recordURL.path + "." + name)
-    }
-
-    private static func markerExists(_ name: String, recordURL: URL) -> Bool {
-        FileManager.default.fileExists(atPath: marker(name, recordURL: recordURL).path)
-    }
-
-    private static func record(_ url: URL, contains text: String) -> Bool {
-        (try? String(contentsOf: url))?.contains(text) == true
-    }
-
-    private static func recordCount(_ url: URL, contains text: String) -> Int {
-        guard let contents = try? String(contentsOf: url) else {
-            return 0
-        }
-        return contents.components(separatedBy: text).count - 1
-    }
-
-    private func fakeBobPath() throws -> String {
-        let source = URL(fileURLWithPath: #filePath)
-        let packageRoot = source
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        return packageRoot
-            .appendingPathComponent("Tests/Fixtures/fake-bob")
-            .path
-    }
-
-    private func waitUntil(
-        timeout: TimeInterval = 5,
+    private func showsClosed(
+        _ fixture: GotoPanelFixture,
         file: StaticString = #filePath,
-        line: UInt = #line,
-        _ condition: @escaping () -> Bool
+        line: UInt = #line
     ) async {
-        let deadline = Date().addingTimeInterval(timeout)
-        while !condition() {
-            if Date() > deadline {
-                XCTFail("Condition not met before timeout", file: file, line: line)
-                return
-            }
-            try? await Task.sleep(nanoseconds: 20_000_000)
-        }
+        await shows(
+            fixture, closed: true, count: GotoPanelFixture.closedTaskRowCount, file: file,
+            line: line)
     }
 
-    private func keyEvent(
-        keyCode: UInt16,
-        modifiers: NSEvent.ModifierFlags = [],
-        characters: String = ""
-    ) -> NSEvent {
-        NSEvent.keyEvent(
-            with: .keyDown,
-            location: .zero,
-            modifierFlags: modifiers,
-            timestamp: 0,
-            windowNumber: 0,
-            context: nil,
-            characters: characters,
-            charactersIgnoringModifiers: characters,
-            isARepeat: false,
-            keyCode: keyCode
-        )!
+    private func showsOpen(
+        _ fixture: GotoPanelFixture,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) async {
+        await shows(
+            fixture, closed: false, count: GotoPanelFixture.taskRowCount, file: file, line: line)
+    }
+
+    private func shows(
+        _ fixture: GotoPanelFixture,
+        closed: Bool,
+        count: Int,
+        file: StaticString,
+        line: UInt
+    ) async {
+        let model = fixture.model
+        await waitForGoto(file: file, line: line) {
+            model.pickerSourceIsTaskGoto
+                && model.picker?.includesClosedTasks == closed
+                && model.picker?.candidates.count == count
+        }
+        await model.waitForPickerPresentationForTests(file: file, line: line)
     }
 }

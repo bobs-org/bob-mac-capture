@@ -151,7 +151,9 @@ enum CaptureKeyCommand: Equatable {
     case completeBlockIDGotoRow
     case togglePickerClosedTasks
     case toggleGotoArchivedNotes
-    case showNoteGotoUpgradeHint
+    /// Control-F: open Go To Tasks over the draft, or switch the open Go To
+    /// card to its other scope.
+    case openOrSwitchGoto
     case nextPickerRow
     case previousPickerRow
     case pagePickerRowsDown
@@ -344,6 +346,14 @@ struct CaptureKeyCommandRouter {
     /// Retired Command-Shift-Return chord; it is swallowed everywhere.
     private static let retiredCopyReturnModifiers: NSEvent.ModifierFlags = [.command, .shift]
 
+    /// Exactly Control-F. Caps Lock is ignored; Control-Shift-F and other
+    /// combinations stay native.
+    private static func isGotoChord(
+        _ event: NSEvent, modifiers: NSEvent.ModifierFlags
+    ) -> Bool {
+        event.keyCode == KeyCode.f && modifiers.subtracting(.capsLock) == .control
+    }
+
     private static func strippedReturnModifiers(
         _ modifiers: NSEvent.ModifierFlags
     ) -> NSEvent.ModifierFlags {
@@ -444,6 +454,7 @@ struct CaptureKeyCommandRouter {
         static let c: UInt16 = 8
         static let x: UInt16 = 7
         static let d: UInt16 = 2
+        static let f: UInt16 = 3
         static let g: UInt16 = 5
         static let h: UInt16 = 4
         static let l: UInt16 = 37
@@ -829,6 +840,12 @@ struct CaptureKeyCommandRouter {
             context: context
         ) {
             return command
+        }
+
+        // Before the similar-row branch, which would hand the chord back to
+        // the text view: Control-F opens Go To from a focused row too.
+        if Self.isGotoChord(event, modifiers: modifiers) {
+            return context.keyIsRepeat || event.isARepeat ? .consumeKey : .openOrSwitchGoto
         }
 
         if event.keyCode == KeyCode.d,
@@ -1822,21 +1839,12 @@ struct CaptureKeyCommandRouter {
         ) {
             return command
         }
-        if context.pickerFilterIsEmpty,
-           modifiers.intersection([.command, .option, .control]).isEmpty,
-           event.characters == "/"
-        {
-            if context.pickerSourceIsNoteGoto {
-                return .consumeKey
+        let sourceIsGoto = context.pickerSourceIsTaskGoto || context.pickerSourceIsNoteGoto
+        if sourceIsGoto, Self.isGotoChord(event, modifiers: modifiers) {
+            if context.editorHasMarkedText {
+                return nil
             }
-            if context.pickerSourceIsTaskGoto {
-                if context.keyIsRepeat || event.isARepeat || context.editorHasMarkedText {
-                    return .consumeKey
-                }
-                return context.pickerOperatorContinuationKeys.contains("/")
-                    ? .continuePickerOperator("/")
-                    : .showNoteGotoUpgradeHint
-            }
+            return context.keyIsRepeat || event.isARepeat ? .consumeKey : .openOrSwitchGoto
         }
         switch event.keyCode {
         case KeyCode.x:
@@ -1857,31 +1865,25 @@ struct CaptureKeyCommandRouter {
             if keys == Self.retiredCopyReturnModifiers {
                 return .consumeKey
             }
+            if sourceIsGoto {
+                // Go To floats over an unrelated draft, so no submit key may
+                // capture it. A miss is a dead key, not a submit.
+                let opens = keys.isEmpty || keys == .command || keys == .control
+                return opens && context.pickerHasSelection ? .acceptPickerRow : .consumeKey
+            }
             if keys == Self.copyReturnModifiers {
-                if context.pickerSourceIsNoteGoto {
-                    return .consumeKey
-                }
                 return context.pickerHasSelection
                     ? .acceptPickerRowAndSubmitAndCopy : .submitAndCopy
             }
             if keys.contains(.command) {
-                if context.pickerSourceIsNoteGoto {
-                    return context.pickerHasSelection ? .acceptPickerRow : .consumeKey
-                }
                 return context.pickerHasSelection ? .acceptPickerRowAndSubmit : .submitAndOpen
             }
             if keys == .control {
                 if context.pickerSourceIsRelation {
                     return .openRelationLabelPrompt
                 }
-                if !context.pickerHasSelection {
-                    if context.pickerSourceIsNoteGoto {
-                        return .consumeKey
-                    }
-                    return .submitAndOpen
-                }
-                return context.pickerSourceIsTaskGoto || context.pickerSourceIsNoteGoto
-                    ? .acceptPickerRow : .acceptPickerRowAndSubmitAndOpen
+                return context.pickerHasSelection
+                    ? .acceptPickerRowAndSubmitAndOpen : .submitAndOpen
             }
             if keys.contains(.control) {
                 return .consumeKey
@@ -1907,9 +1909,6 @@ struct CaptureKeyCommandRouter {
                 return .consumeKey
             }
             if keys.isEmpty {
-                if context.pickerSourceIsNoteGoto, !context.pickerHasSelection {
-                    return .consumeKey
-                }
                 return context.pickerHasSelection ? .acceptPickerRow : .submit
             }
             return nil
@@ -1918,7 +1917,7 @@ struct CaptureKeyCommandRouter {
                 if context.pickerSourceIsBlockIDGoto {
                     return .completeBlockIDGotoRow
                 }
-                if context.pickerSourceIsNoteGoto, !context.pickerHasSelection {
+                if sourceIsGoto, !context.pickerHasSelection {
                     return .consumeKey
                 }
                 return .acceptPickerRow

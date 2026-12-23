@@ -77,10 +77,10 @@ final class NoteGotoPickerPresentationTests: XCTestCase {
         XCTAssertNil(decoded.candidates.first?.hue)
     }
 
-    func testNotesFooterNamesOpenPeelArchiveToggleAndCancelActions() {
+    func testNotesFooterNamesOpenSwitchArchiveToggleAndCancelActions() {
         XCTAssertEqual(
             CapturePickerSource.noteGoto.keyHintItems().map(\.keys),
-            ["↑↓", "↩", "⌫", "⌘X", "esc"]
+            ["↑↓", "↩", "⌃F", "⌘X", "esc"]
         )
         XCTAssertEqual(
             CapturePickerSource.noteGoto.keyHintItems().map(\.action),
@@ -99,7 +99,7 @@ final class NoteGotoPickerPresentationTests: XCTestCase {
             candidates: response.candidates,
             noteGoto: try XCTUnwrap(response.noteGoto)
         )
-        let presentation = index.presentation(filter: "//")
+        let presentation = index.presentation(filter: "")
 
         XCTAssertEqual(presentation.mode, .grouped)
         XCTAssertEqual(presentation.totalCount, 5)
@@ -147,7 +147,7 @@ final class NoteGotoPickerPresentationTests: XCTestCase {
             candidate("Notes/bob-second.md", title: "Cash", rank: 2),
             candidate("Notes/cash-path.md", title: "Document", rank: 0),
         ]
-        let presentation = index(values).presentation(filter: "//cash")
+        let presentation = index(values).presentation(filter: "cash")
 
         XCTAssertEqual(
             presentation.orderedRowIDs,
@@ -277,6 +277,16 @@ final class NoteGotoPickerPresentationTests: XCTestCase {
         XCTAssertEqual(NoteGotoPickerIndex.kindLabel(for: "satellite"), "Daily log")
     }
 
+    func testSlashInTheFilterIsPlainText() {
+        let values = [
+            candidate("Areas/cash.md", title: "Cash", rank: 0),
+            candidate("cash.md", title: "Cash", rank: 0),
+        ]
+        XCTAssertEqual(
+            index(values).presentation(filter: "/cash").orderedRowIDs, ["Areas/cash.md"])
+        XCTAssertEqual(index(values).presentation(filter: "//").matchCount, 0)
+    }
+
     func testArchiveFixtureGroupsDoneArchivesOmitsRecentAndUsesArchiveCopy() throws {
         let fixture = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
@@ -302,7 +312,7 @@ final class NoteGotoPickerPresentationTests: XCTestCase {
             noteGoto: try XCTUnwrap(response.noteGoto),
             recentNotePaths: ["done/a_done.md", "Areas/cash.md"]
         )
-        let grouped = index.presentation(filter: "//")
+        let grouped = index.presentation(filter: "")
         XCTAssertEqual(grouped.sections.map(\.title), ["Done Archives", ""])
         XCTAssertEqual(grouped.orderedRowIDs.first, "done/a_done.md")
         XCTAssertFalse(grouped.orderedRowIDs.contains { $0.hasPrefix("recent:") })
@@ -326,7 +336,7 @@ final class NoteGotoPickerPresentationTests: XCTestCase {
             candidates: [],
             noteGoto: CaptureCompletionNoteGoto(vaultRoot: "/vault", listed: 0, archived: true)
         )
-        XCTAssertEqual(empty.presentation(filter: "//").emptyState, .noArchivedNotes)
+        XCTAssertEqual(empty.presentation(filter: "").emptyState, .noArchivedNotes)
         XCTAssertEqual(
             empty.presentation(filter: "zzz").emptyState,
             .noMatches(query: "zzz", noun: "archived notes")
@@ -340,8 +350,8 @@ final class NoteGotoPickerPresentationTests: XCTestCase {
             "Go To · Closed"
         )
         XCTAssertEqual(CapturePickerSource.taskGoto.cardAccessibilityLabel, "Go To Tasks picker")
-        XCTAssertEqual(CapturePickerSource.noteGoto.triggerByte, 47)
-        XCTAssertEqual(CapturePickerSource.noteGoto.scopeSymbolText, "//")
+        XCTAssertNil(CapturePickerSource.noteGoto.triggerByte)
+        XCTAssertEqual(CapturePickerSource.noteGoto.scopeSymbolText, "⌃F")
         XCTAssertEqual(CapturePickerSource.noteGoto.scopeCaption, "Go To · Notes")
         XCTAssertEqual(
             CapturePickerSource.noteGoto.scopeCaption(includesArchivedNotes: true),
@@ -352,10 +362,11 @@ final class NoteGotoPickerPresentationTests: XCTestCase {
             CapturePickerSource.noteGoto.keyHintsAccessibilityLabel(includesArchivedNotes: true)
                 .contains("Command X to show notes")
         )
-        XCTAssertEqual(
-            CapturePickerNeed.noteGoto.statusText,
-            "Pick a note to open — press Tab to browse"
+        XCTAssertTrue(
+            CapturePickerSource.noteGoto.keyHintsAccessibilityLabel()
+                .contains("Control F to switch to tasks")
         )
+        XCTAssertEqual(CapturePickerNeed.noteGoto.statusText, "Press ⌃F to search notes")
         XCTAssertEqual(CaptureCompletionContext(rawContext: "note_goto"), .noteGoto)
 
         let destination = try XCTUnwrap(

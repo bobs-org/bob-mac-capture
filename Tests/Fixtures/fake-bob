@@ -438,12 +438,48 @@ notebook_complete_fixture() {
   esac
 }
 
-note_goto_parse_fixture() {
+# One-shot controls for one closed-scope request, shared by `--goto tasks` and
+# `((`. Each marker file is removed as it is used.
+run_goto_markers() {
+  local set="$1" delay_marker fail_marker unsupported_marker
+  local unsupported_request="false" fail_request="false"
+  if [[ "${set}" == "closed" ]]; then
+    delay_marker="${FAKE_BOB_GOTO_DELAY_CLOSED_MARKER:-}"
+    fail_marker="${FAKE_BOB_GOTO_FAIL_CLOSED_MARKER:-}"
+    unsupported_marker="${FAKE_BOB_GOTO_UNSUPPORTED_CLOSED_MARKER:-}"
+  else
+    delay_marker="${FAKE_BOB_GOTO_DELAY_OPEN_MARKER:-}"
+    fail_marker="${FAKE_BOB_GOTO_FAIL_OPEN_MARKER:-}"
+    unsupported_marker="${FAKE_BOB_GOTO_UNSUPPORTED_OPEN_MARKER:-}"
+  fi
+  if [[ -n "${unsupported_marker}" && -e "${unsupported_marker}" ]]; then
+    rm -f "${unsupported_marker}"
+    unsupported_request="true"
+  fi
+  if [[ -n "${fail_marker}" && -e "${fail_marker}" ]]; then
+    rm -f "${fail_marker}"
+    fail_request="true"
+  fi
+  if [[ -n "${delay_marker}" && -e "${delay_marker}" ]]; then
+    rm -f "${delay_marker}"
+    sleep "${FAKE_BOB_GOTO_DELAY_SECONDS:-0.35}"
+  fi
+  if [[ "${unsupported_request}" == "true" ]]; then
+    printf "error: unexpected argument '--closed-tasks' found\\n\\nUsage: bob capture-complete [OPTIONS] -- <TEXT>\\n" >&2
+    exit 2
+  fi
+  if [[ "${fail_request}" == "true" ]]; then
+    printf "controlled Go To fixture failure\\n" >&2
+    exit 7
+  fi
+}
+
+# Bob before grammar 55 parses a leading `/` or `//` as Go To. The app must
+# treat both as ordinary draft text, so these replay that older Bob.
+old_bob_goto_parse_fixture() {
   case "$1" in
-    "/") echo note-goto-parse-tasks.json ;;
-    "//") echo note-goto-parse-notes.json ;;
-    "//cash") echo note-goto-parse-notes-cash.json ;;
-    "//monthly") echo note-goto-parse-notes-monthly.json ;;
+    "/") echo task-goto-parse-slash.json ;;
+    "//") echo note-goto-old-bob-parse-notes.json ;;
     *) return 1 ;;
   esac
 }
@@ -877,12 +913,10 @@ PY
         exit 0
       fi
     fi
-    if [[ "${FAKE_BOB_NOTE_GOTO_FIXTURES:-}" == "1" ]]; then
-      note_fixture="$(note_goto_parse_fixture "$draft" || true)"
-      if [[ -n "$note_fixture" ]]; then
-        cat "${fixtures_dir}/${note_fixture}" | inject_parse_grammar
-        exit 0
-      fi
+    old_goto_fixture="$(old_bob_goto_parse_fixture "$draft" || true)"
+    if [[ -n "$old_goto_fixture" ]]; then
+      cat "${fixtures_dir}/${old_goto_fixture}" | inject_parse_grammar
+      exit 0
     fi
     if [[ "${FAKE_BOB_NOTEBOOK_PLACE_MENU:-}" == "1" ]]; then
       notebook_fixture="$(notebook_parse_fixture "$draft" || true)"
@@ -2025,27 +2059,6 @@ JSON
 JSON
     elif [[ "${draft}" == ":" ]]; then
       cat "${fixtures_dir}/task-link-parse-colon.json" | inject_parse_grammar
-    elif [[ "${draft}" == "/" ]]; then
-      cat "${fixtures_dir}/task-goto-parse-slash.json" | inject_parse_grammar
-    elif [[ "${draft}" == "/dee" ]]; then
-      cat <<'JSON'
-{
-  "ok": true,
-  "schema_version": 1,
-  "grammar": 15,
-  "input": "/dee",
-  "body": "",
-  "mode": "incomplete",
-  "route": null,
-  "section": null,
-  "block_id": null,
-  "needs": ["task_goto"],
-  "spans": [
-    { "start": 0, "end": 4, "kind": "interactive_placeholder" }
-  ],
-  "diagnostics": []
-}
-JSON
     elif [[ "${draft}" == "+" ]]; then
       cat "${fixtures_dir}/parent-task-parse-plus.json" | inject_parse_grammar
     elif [[ "${draft}" == "+bank" ]]; then
@@ -3418,8 +3431,12 @@ JSON
     links_only="false"
     task_links="false"
     source_note=""
+    goto_scope=""
     args=("$@")
     for ((i = 0; i < ${#args[@]}; i++)); do
+      if [[ "${args[$i]}" == "--goto" || "${args[$i]}" == "-g" ]]; then
+        goto_scope="${args[$((i + 1))]:-}"
+      fi
       if [[ "${args[$i]}" == "--cursor" || "${args[$i]}" == "-c" ]]; then
         cursor="${args[$((i + 1))]:-0}"
       fi
@@ -3454,6 +3471,57 @@ JSON
         source_note="${args[$((i + 1))]:-}"
       fi
     done
+    # Every `--goto` reply is a recorded Bob response; see
+    # Scripts/generate-note-goto-fixtures.sh.
+    #   FAKE_BOB_GOTO_UNSUPPORTED=1       an older Bob without `--goto`
+    #   FAKE_BOB_GOTO_<SCOPE>_DELAY_SECONDS, FAKE_BOB_GOTO_FAIL_<SCOPE>=1
+    #   FAKE_BOB_NOTE_GOTO_FIXTURES=1     the note fixture vault's one task
+    #   FAKE_BOB_GOTO_<ACTION>_<SET>_MARKER  one-shot controls for one request
+    if [[ -n "${goto_scope}" ]]; then
+      if [[ "${FAKE_BOB_GOTO_UNSUPPORTED:-}" == "1" ]]; then
+        cat "${fixtures_dir}/goto-old-bob-stderr.txt" >&2
+        exit 2
+      fi
+      if [[ -n "${draft}" || "${cursor}" != "0" ]]; then
+        printf 'fake-bob: --goto must send an empty query, got %q\n' "${draft}" >&2
+        exit 3
+      fi
+      goto_set="open"
+      if [[ "${closed_tasks}" == "true" ]]; then
+        goto_set="closed"
+      fi
+      if [[ "${goto_scope}" == "notes" ]]; then
+        if [[ -n "${FAKE_BOB_GOTO_NOTES_DELAY_SECONDS:-}" ]]; then
+          sleep "${FAKE_BOB_GOTO_NOTES_DELAY_SECONDS}"
+        fi
+        if [[ "${FAKE_BOB_GOTO_FAIL_NOTES:-}" == "1" ]]; then
+          printf 'controlled Go To fixture failure\n' >&2
+          exit 7
+        fi
+        if [[ "${archived_notes}" == "true" ]]; then
+          cat "${fixtures_dir}/note-goto-archive.json"
+        else
+          cat "${fixtures_dir}/note-goto.json"
+        fi
+        exit 0
+      fi
+      if [[ -n "${FAKE_BOB_GOTO_TASKS_DELAY_SECONDS:-}" ]]; then
+        sleep "${FAKE_BOB_GOTO_TASKS_DELAY_SECONDS}"
+      fi
+      if [[ "${FAKE_BOB_GOTO_FAIL_TASKS:-}" == "1" ]]; then
+        printf 'controlled Go To fixture failure\n' >&2
+        exit 7
+      fi
+      run_goto_markers "${goto_set}"
+      if [[ "${goto_set}" == "closed" ]]; then
+        cat "${fixtures_dir}/task-goto-complete-closed.json"
+      elif [[ "${FAKE_BOB_NOTE_GOTO_FIXTURES:-}" == "1" ]]; then
+        cat "${fixtures_dir}/note-goto-complete-tasks.json"
+      else
+        cat "${fixtures_dir}/task-goto-complete-full.json"
+      fi
+      exit 0
+    fi
     if [[ -n "${FAKE_BOB_CAPTURE_COMPLETE_DELAY_SECONDS:-}" ]]; then
       sleep "${FAKE_BOB_CAPTURE_COMPLETE_DELAY_SECONDS}"
     fi
@@ -3736,72 +3804,14 @@ PY
       sed "s/\"cursor\":[0-9][0-9]*/\"cursor\":${cursor}/" "${fixtures_dir}/pull-in-links-note.json"
       exit 0
     fi
-    if [[ "${FAKE_BOB_NOTE_GOTO_FIXTURES:-}" == "1" ]]; then
-      if [[ "${draft}" == "//"* && "${FAKE_BOB_NOTE_GOTO_FAIL_NOTES:-}" == "1" ]]; then
-        printf 'fake capture-complete failure\n' >&2
-        exit 42
-      fi
-      note_fixture=""
-      case "${draft}" in
-        "/")
-          if [[ "${FAKE_BOB_NOTE_GOTO_OLD_TASKS:-}" == "1" ]]; then
-            note_fixture="note-goto-old-bob-task-complete.json"
-          else
-            note_fixture="note-goto-complete-tasks.json"
-          fi
-          if [[ -n "${FAKE_BOB_NOTE_GOTO_TASK_DELAY_SECONDS:-}" ]]; then
-            if [[ -n "${FAKE_BOB_NOTE_GOTO_TASK_DELAY_MARKER:-}" ]]; then
-              : > "${FAKE_BOB_NOTE_GOTO_TASK_DELAY_MARKER}"
-            fi
-            sleep "${FAKE_BOB_NOTE_GOTO_TASK_DELAY_SECONDS}"
-          fi
-          ;;
-        "//")
-          if [[ "${archived_notes}" == "true" ]]; then
-            note_fixture="note-goto-archive.json"
-          else
-            note_fixture="note-goto-complete-notes.json"
-          fi
-          ;;
-        "//cash")
-          if [[ "$cursor" -le 2 ]]; then
-            note_fixture="note-goto-complete-notes-cash-full.json"
-          else
-            note_fixture="note-goto-complete-notes-cash.json"
-          fi
-          ;;
-        "//a")
-          if [[ "${archived_notes}" == "true" ]]; then
-            if [[ "$cursor" -le 2 ]]; then
-              note_fixture="note-goto-archive.json"
-            else
-              note_fixture="note-goto-archive-a.json"
-            fi
-          fi
-          ;;
-        "//monthly")
-          note_fixture="note-goto-complete-notes-cash-full.json"
-          ;;
-      esac
-      if [[ -n "$note_fixture" ]]; then
-        python3 - "${fixtures_dir}/${note_fixture}" "$cursor" "$draft" <<'PY'
-import json
-import pathlib
-import sys
-
-payload = json.loads(pathlib.Path(sys.argv[1]).read_text())
-payload["cursor"] = int(sys.argv[2])
-draft = sys.argv[3]
-if draft.startswith("//"):
-    end = len(draft)
-    payload["replacement"]["end"] = end
-    payload["picker"]["marker_range"]["end"] = end
-    payload["picker"]["trigger_removal_range"]["end"] = end
-json.dump(payload, sys.stdout, ensure_ascii=False)
-print()
-PY
-        exit 0
-      fi
+    # An older Bob still completes `/` and `//` text as Go To.
+    if [[ "${draft}" == "/" ]]; then
+      cat "${fixtures_dir}/note-goto-old-bob-task-complete.json"
+      exit 0
+    fi
+    if [[ "${draft}" == "//" ]]; then
+      cat "${fixtures_dir}/note-goto-old-bob-note-complete.json"
+      exit 0
     fi
     if [[ -n "${FAKE_BOB_CAPTURE_COMPLETE_FIXTURE:-}" \
        && !( "${FAKE_BOB_RECORD_ASSIST:-}" == "1" && "${next_missing}" == "true" ) ]]; then
@@ -3954,39 +3964,11 @@ PY
       cat "${fixtures_dir}/capture-complete-modifier-blocked-task.json"
       exit 0
     fi
-    delay_request="false"
-    if [[ ("${draft}" == "/" || "${draft}" == "/dee" || "${draft}" == *"(("*) && "${all_tasks}" == "true" ]]; then
+    if [[ "${draft}" == *"(("* && "${all_tasks}" == "true" ]]; then
       if [[ "${closed_tasks}" == "true" ]]; then
-        delay_marker="${FAKE_BOB_GOTO_DELAY_CLOSED_MARKER:-}"
-        fail_marker="${FAKE_BOB_GOTO_FAIL_CLOSED_MARKER:-}"
-        unsupported_marker="${FAKE_BOB_GOTO_UNSUPPORTED_CLOSED_MARKER:-}"
+        run_goto_markers closed
       else
-        delay_marker="${FAKE_BOB_GOTO_DELAY_OPEN_MARKER:-}"
-        fail_marker="${FAKE_BOB_GOTO_FAIL_OPEN_MARKER:-}"
-        unsupported_marker="${FAKE_BOB_GOTO_UNSUPPORTED_OPEN_MARKER:-}"
-      fi
-      unsupported_request="false"
-      if [[ -n "${unsupported_marker}" && -e "${unsupported_marker}" ]]; then
-        rm -f "${unsupported_marker}"
-        unsupported_request="true"
-      fi
-      fail_request="false"
-      if [[ -n "${fail_marker}" && -e "${fail_marker}" ]]; then
-        rm -f "${fail_marker}"
-        fail_request="true"
-      fi
-      if [[ -n "${delay_marker}" && -e "${delay_marker}" ]]; then
-        rm -f "${delay_marker}"
-        delay_request="true"
-        sleep "${FAKE_BOB_GOTO_DELAY_SECONDS:-0.35}"
-      fi
-      if [[ "${unsupported_request}" == "true" ]]; then
-        printf "error: unexpected argument '--closed-tasks' found\\n\\nUsage: bob capture-complete [OPTIONS] -- <TEXT>\\n" >&2
-        exit 2
-      fi
-      if [[ "${fail_request}" == "true" ]]; then
-        printf "controlled Go To fixture failure\\n" >&2
-        exit 7
+        run_goto_markers open
       fi
     fi
     task_type_edge=0
@@ -5199,26 +5181,6 @@ JSON
         cat "${fixtures_dir}/task-link-complete-full.json"
       else
         cat "${fixtures_dir}/task-link-complete-dee.json"
-      fi
-    elif [[ "${draft}" == "/" ]]; then
-      if [[ " $* " == *" --closed-tasks "* ]]; then
-        cat "${fixtures_dir}/task-goto-complete-closed.json"
-      else
-        cat "${fixtures_dir}/task-goto-complete-full.json"
-      fi
-    elif [[ "${draft}" == "/dee" ]]; then
-      if [[ "${cursor}" == "0" ]]; then
-        if [[ "${delay_request}" == "true" ]]; then
-          sed -e 's/"cursor":4/"cursor":0/' \
-              -e 's/"replacement":{"start":0,"end":4}/"replacement":{"start":0,"end":1}/' \
-              "${fixtures_dir}/task-goto-complete-dee.json"
-        elif [[ " $* " == *" --closed-tasks "* ]]; then
-          cat "${fixtures_dir}/task-goto-complete-closed.json"
-        else
-          cat "${fixtures_dir}/task-goto-complete-full.json"
-        fi
-      else
-        cat "${fixtures_dir}/task-goto-complete-dee.json"
       fi
     elif [[ "${draft}" == "^sase:deep-fix#b" ]]; then
       cat <<JSON

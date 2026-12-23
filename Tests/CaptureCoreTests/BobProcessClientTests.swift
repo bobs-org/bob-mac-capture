@@ -347,14 +347,15 @@ final class BobProcessClientTests: XCTestCase {
                 "FAKE_BOB_RECORD_PATH": recordURL.path,
                 "FAKE_BOB_TERM_PATH": termURL.path,
                 "FAKE_BOB_CAPTURE_COMPLETE_DELAY_SECONDS": "0.35",
-                "FAKE_BOB_NOTE_GOTO_FIXTURES": "1",
+                "FAKE_BOB_GOTO_NOTES_DELAY_SECONDS": "0.35",
             ]
         )
 
         let background = Task {
             try await client.captureComplete(
-                "//",
+                "",
                 cursor: 0,
+                goto: .notes,
                 lane: BobProcessClient.completionBackgroundLane
             )
         }
@@ -618,8 +619,9 @@ final class BobProcessClientTests: XCTestCase {
         )
 
         let response = try await client.captureComplete(
-            "/",
+            "",
             cursor: 0,
+            goto: .tasks,
             includeClosedTasks: true
         )
 
@@ -628,8 +630,87 @@ final class BobProcessClientTests: XCTestCase {
         let record = try String(contentsOf: recordURL)
         XCTAssertTrue(
             record.contains(
-                "argv=capture-complete --all-tasks --closed-tasks --cursor 0 --format json -- /")
+                "argv=capture-complete --all-tasks --goto tasks --closed-tasks --cursor 0 "
+                    + "--format json -- \n")
         )
+    }
+
+    func testGotoSendsItsScopeAndAnEmptyQuery() async throws {
+        let recordURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let client = BobProcessClient(
+            executablePath: try fakeBobPath(),
+            environment: [
+                "HOME": "/tmp",
+                "PATH": "/usr/bin:/bin",
+                "FAKE_BOB_RECORD_PATH": recordURL.path,
+            ]
+        )
+
+        let tasks = try await client.captureComplete("", cursor: 0, goto: .tasks)
+        let notes = try await client.captureComplete("", cursor: 0, goto: .notes)
+
+        XCTAssertTrue(CaptureGotoScope.tasks.matches(tasks))
+        XCTAssertFalse(CaptureGotoScope.notes.matches(tasks))
+        XCTAssertTrue(CaptureGotoScope.notes.matches(notes))
+        XCTAssertFalse(CaptureGotoScope.tasks.matches(notes))
+        XCTAssertFalse(client.gotoKnownUnsupported)
+        let record = try String(contentsOf: recordURL)
+        for scope in ["tasks", "notes"] {
+            XCTAssertTrue(
+                record.contains(
+                    "argv=capture-complete --all-tasks --goto \(scope) --cursor 0 --format json -- \n"
+                ),
+                record
+            )
+        }
+    }
+
+    func testGotoUnsupportedOptionIsRememberedForThatBob() async throws {
+        let recordURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let client = BobProcessClient(
+            executablePath: try fakeBobPath(),
+            environment: [
+                "HOME": "/tmp",
+                "PATH": "/usr/bin:/bin",
+                "FAKE_BOB_RECORD_PATH": recordURL.path,
+                "FAKE_BOB_GOTO_UNSUPPORTED": "1",
+            ]
+        )
+
+        for scope in CaptureGotoScope.allCases {
+            do {
+                _ = try await client.captureComplete("", cursor: 0, goto: scope)
+                XCTFail("Expected unsupportedOption")
+            } catch BobClientError.unsupportedOption(let option) {
+                XCTAssertEqual(option, "--goto")
+            } catch {
+                XCTFail("Expected unsupportedOption, got \(error)")
+            }
+        }
+        XCTAssertTrue(client.gotoKnownUnsupported)
+        // The draft's own completion still works, and only one probe ran.
+        _ = try await client.captureComplete("+", cursor: 1)
+        let record = try String(contentsOf: recordURL)
+        XCTAssertEqual(record.components(separatedBy: "--goto").count - 1, 1)
+    }
+
+    /// An older Bob answers `/` text with a Go To context but no scope the app
+    /// asked for, so it can never fill a Go To pool.
+    func testDraftSlashCompletionNeverMatchesAGotoScope() async throws {
+        let client = BobProcessClient(
+            executablePath: try fakeBobPath(),
+            environment: ["HOME": "/tmp", "PATH": "/usr/bin:/bin"]
+        )
+
+        let tasks = try await client.captureComplete("/", cursor: 1)
+        let notes = try await client.captureComplete("//", cursor: 2)
+
+        XCTAssertEqual(tasks.context, "task_goto")
+        XCTAssertFalse(CaptureGotoScope.tasks.matches(tasks))
+        XCTAssertEqual(notes.context, "note_goto")
+        XCTAssertFalse(CaptureGotoScope.notes.matches(notes))
     }
 
     func testCaptureCompleteOptionallyIncludesArchivedNotes() async throws {
@@ -641,13 +722,13 @@ final class BobProcessClientTests: XCTestCase {
                 "HOME": "/tmp",
                 "PATH": "/usr/bin:/bin",
                 "FAKE_BOB_RECORD_PATH": recordURL.path,
-                "FAKE_BOB_NOTE_GOTO_FIXTURES": "1",
             ]
         )
 
         let response = try await client.captureComplete(
-            "//",
-            cursor: 2,
+            "",
+            cursor: 0,
+            goto: .notes,
             includeArchivedNotes: true
         )
 
@@ -658,7 +739,8 @@ final class BobProcessClientTests: XCTestCase {
         let record = try String(contentsOf: recordURL)
         XCTAssertTrue(
             record.contains(
-                "argv=capture-complete --all-tasks --archived-notes --cursor 2 --format json -- //")
+                "argv=capture-complete --all-tasks --goto notes --archived-notes --cursor 0 "
+                    + "--format json -- \n")
         )
     }
 
@@ -673,7 +755,8 @@ final class BobProcessClientTests: XCTestCase {
         )
 
         do {
-            _ = try await client.captureComplete("//", cursor: 2, includeArchivedNotes: true)
+            _ = try await client.captureComplete(
+                "", cursor: 0, goto: .notes, includeArchivedNotes: true)
             XCTFail("Expected unsupportedOption")
         } catch BobClientError.unsupportedOption(let option) {
             XCTAssertEqual(option, "--archived-notes")
@@ -860,7 +943,8 @@ final class BobProcessClientTests: XCTestCase {
         )
 
         do {
-            _ = try await client.captureComplete("/", cursor: 0, includeClosedTasks: true)
+            _ = try await client.captureComplete(
+                "", cursor: 0, goto: .tasks, includeClosedTasks: true)
             XCTFail("Expected unsupportedOption")
         } catch BobClientError.unsupportedOption(let option) {
             XCTAssertEqual(option, "--closed-tasks")

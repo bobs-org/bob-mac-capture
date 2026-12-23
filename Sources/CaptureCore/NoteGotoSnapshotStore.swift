@@ -24,9 +24,8 @@ public struct NoteGotoSnapshot: Equatable, Sendable {
 }
 
 /// App-memory cache for the last good `note_goto` rows. It is never
-/// persisted and never logged: on continuation (`/` → `//`) the store's
-/// rows render immediately while the real `//` analysis revalidates, and
-/// the `/` session's task rows are retained separately for the peel back.
+/// persisted and never logged: when Control-F switches to Notes the store's
+/// rows render immediately while one `--goto notes` fetch revalidates them.
 /// A snapshot is trusted only for the bob identity that produced it and
 /// only while fresh; a stale snapshot still renders (stale-while-revalidate)
 /// but always triggers a background refetch.
@@ -45,7 +44,7 @@ public struct NoteGotoSnapshotStore: Equatable, Sendable {
     }
 
     /// Records a validated `note_goto` response. Call only after the
-    /// response context, scope token, and marker range checks pass.
+    /// response context and scope token checks pass.
     public mutating func store(
         candidates: [CaptureCompletionCandidate],
         noteGoto: CaptureCompletionNoteGoto,

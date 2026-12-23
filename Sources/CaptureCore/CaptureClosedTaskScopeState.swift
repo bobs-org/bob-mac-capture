@@ -1,7 +1,7 @@
 import Foundation
 
-/// Open/closed scope and candidate provenance for one `/`, `((`, `~`, or
-/// `~~` picker session.
+/// Open/closed scope and candidate provenance for one Go To Tasks, `((`,
+/// `~`, or `~~` picker session.
 ///
 /// The requested scope can move ahead of the displayed rows while Bob is
 /// fetching. `appliedIncludesClosedTasks` always describes `candidates`; a
@@ -210,6 +210,23 @@ public struct CaptureClosedTaskScopeState: Equatable {
 
     public func cachedSnapshot(includesClosedTasks: Bool) -> CachedSnapshot? {
         includesClosedTasks ? cachedClosedSnapshot : cachedOpenSnapshot
+    }
+
+    /// Replaces the hidden open rows a return toggle shows, after a background
+    /// refresh landed while the closed list was on screen.
+    public mutating func refreshOpenSnapshot(
+        candidates: [CaptureCompletionCandidate],
+        omittedClosedTasks: Int?,
+        warnings: [String]
+    ) {
+        guard sessionID != nil, appliedIncludesClosedTasks || desiredIncludesClosedTasks else {
+            return
+        }
+        cachedOpenSnapshot = CachedSnapshot(
+            candidates: candidates,
+            omittedClosedTasks: omittedClosedTasks,
+            warnings: warnings
+        )
     }
 
     /// Invalidates in-flight responses while preserving the chip's desired scope
