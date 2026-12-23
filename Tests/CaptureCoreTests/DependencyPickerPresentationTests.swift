@@ -266,7 +266,7 @@ final class DependencyPickerPresentationTests: XCTestCase {
         let presentation = try workedExamplePresentation()
         XCTAssertEqual(presentation.mode, .grouped)
         let titles = presentation.sections.map { $0.title }
-        XCTAssertEqual(titles, ["In Progress", "Next", "cash.md", "ref/chat/memo.md", "Completed history"])
+        XCTAssertEqual(titles, ["In Progress", "Next", "cash.md", "ref/chat/memo.md", "Closed history"])
         XCTAssertEqual(presentation.countText, "6 tasks")
     }
 
@@ -279,12 +279,67 @@ final class DependencyPickerPresentationTests: XCTestCase {
         XCTAssertEqual(cash.rows[0].displayText, "Confirm grocery budget")
     }
 
-    func testCompletedHistoryIsSeparate() throws {
+    func testClosedHistoryIsSeparate() throws {
         let presentation = try workedExamplePresentation()
         let history = try XCTUnwrap(presentation.sections.last)
-        XCTAssertEqual(history.title, "Completed history")
+        XCTAssertEqual(history.title, "Closed history")
         XCTAssertEqual(history.subtitle, "Non-blocking")
         XCTAssertEqual(history.rows.count, 1)
+    }
+
+    /// Closed `~` and `~~` lists are one untitled section, because the scope
+    /// capsule already says Closed.
+    func testClosedRelationScopeIsOneUntitledSectionInBobOrder() throws {
+        for direction in [DependencyPickerDirection.linksTo, .linkedFrom] {
+            let index = DependencyPickerIndex(
+                candidates: closedHistoryCandidates(),
+                direction: direction,
+                includesClosedTasks: true
+            )
+            let presentation = index.presentation(filter: "")
+            XCTAssertEqual(presentation.sections.map(\.id), ["closed"])
+            let section = try XCTUnwrap(presentation.sections.first)
+            XCTAssertEqual(section.kind, .matches)
+            XCTAssertEqual(section.title, "")
+            XCTAssertNil(section.subtitle)
+            XCTAssertEqual(
+                section.rows.map(\.id),
+                ["c.md|0:row", "a.md|1:row", "b.md|2:row"]
+            )
+            XCTAssertEqual(section.rows.first?.detail.summary, "Closed history")
+        }
+    }
+
+    /// An older Bob still mixes closed rows into `&`, where the copy says
+    /// they never block.
+    func testClosedHistorySummaries() {
+        let prerequisite = DependencyPickerIndex(candidates: closedHistoryCandidates())
+        let row = prerequisite.presentation(filter: "").sections.last?.rows.first
+        XCTAssertEqual(row?.detail.summary, "Closed history — selecting never blocks")
+        let relation = DependencyPickerIndex(
+            candidates: closedHistoryCandidates(), direction: .linksTo)
+        let mixed = relation.presentation(filter: "").sections.last
+        XCTAssertEqual(mixed?.title, "Closed history")
+        XCTAssertEqual(mixed?.rows.first?.detail.summary, "Closed history")
+    }
+
+    /// Three closed rows whose Bob order matches neither note path nor
+    /// visibility.
+    private func closedHistoryCandidates() -> [CaptureCompletionCandidate] {
+        [("c.md", true), ("a.md", false), ("b.md", false)].enumerated().map { index, row in
+            CaptureCompletionCandidate(
+                replacement: "~\(row.0.dropLast(3)):done",
+                taskRef: "\(index):row",
+                blockID: "done",
+                statusSymbol: "x",
+                statusName: "Done",
+                text: "Closed \(index)",
+                group: "completed",
+                notePath: row.0,
+                locator: String(row.0.dropLast(3)),
+                hidden: row.1
+            )
+        }
     }
 
     // MARK: - Rows

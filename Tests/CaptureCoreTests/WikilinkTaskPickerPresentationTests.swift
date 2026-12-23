@@ -187,8 +187,37 @@ final class WikilinkTaskPickerPresentationTests: XCTestCase {
             titles,
             [
                 "This note", "In Progress", "Next", "cash.md", "sase_cleanup.md", "twin.md",
-                "Completed history",
+                "Closed history",
             ])
+        XCTAssertEqual(presentation.sections.last?.rows.first?.detail.summary, "Closed history")
+    }
+
+    /// The Closed `((` list is one untitled section, because the scope
+    /// capsule already says Closed.
+    func testClosedScopeIsOneUntitledSectionInBobOrder() throws {
+        let candidates = [("c.md", true), ("a.md", false), ("b.md", false)].enumerated()
+            .map { index, row in
+                CaptureCompletionCandidate(
+                    replacement: "[[\(row.0.dropLast(3))#^done]]",
+                    taskRef: "\(index):row",
+                    blockID: "done",
+                    statusSymbol: "x",
+                    statusName: "Done",
+                    text: "Closed \(index)",
+                    group: "completed",
+                    notePath: row.0,
+                    locator: String(row.0.dropLast(3)),
+                    hidden: row.1
+                )
+            }
+        let index = WikilinkTaskPickerIndex(candidates: candidates, includesClosedTasks: true)
+        let presentation = index.presentation(filter: "")
+        XCTAssertEqual(presentation.sections.map(\.id), ["closed"])
+        let section = try XCTUnwrap(presentation.sections.first)
+        XCTAssertEqual(section.kind, .matches)
+        XCTAssertEqual(section.title, "")
+        XCTAssertEqual(section.rows.map(\.id), ["c.md|0:row", "a.md|1:row", "b.md|2:row"])
+        XCTAssertEqual(section.rows.first?.detail.summary, "Closed history")
     }
 
     func testHiddenSortsLastWithinSection() throws {
@@ -404,7 +433,8 @@ final class WikilinkTaskPickerPresentationTests: XCTestCase {
             ]
         )
         XCTAssertTrue(rows[0].accessibilityLabel.contains("Done Oct 31, 2020"))
-        XCTAssertFalse(rows[5].accessibilityLabel.contains("Closed"))
+        // Undated, so the label goes from the capsule to the summary with no date.
+        XCTAssertTrue(rows[5].accessibilityLabel.hasSuffix(". Done. Closed history."))
         XCTAssertEqual(rows[0].insertion, "[[sase_cleanup#^footprint-leak]]")
         XCTAssertEqual(rows[3].badgeText, "archived tasks can't get an id")
         XCTAssertNil(rows[3].pendingBlockID)

@@ -68,7 +68,7 @@ public enum DependencyPickerDirection: Equatable, Sendable {
 /// Bob's order and `group` instead of the `^` buckets.
 ///
 /// Grouped sections in Bob precedence: In Progress, Next, per-note Open
-/// sections, then one separate Completed history section. `#hide` rows are
+/// sections, then one separate Closed history section. `#hide` rows are
 /// subdued and ordered last within their section. Query matches are the
 /// primary ordering within the open and completed groups; deterministic
 /// empty-query (Bob) order breaks ties.
@@ -288,10 +288,10 @@ public struct DependencyPickerIndex: Sendable {
         if direction.isRelation, includesClosedTasks {
             return [
                 CapturePickerSection(
-                    id: "dependency-closed",
+                    id: "closed",
                     kind: .matches,
                     title: "",
-                    rows: Self.hiddenLast(entries.map { groupedRow(for: $0) }, entries: entries)
+                    rows: entries.map { groupedRow(for: $0) }
                 )
             ]
         }
@@ -375,7 +375,7 @@ public struct DependencyPickerIndex: Sendable {
             sections.append(CapturePickerSection(
                 id: "dependency-completed",
                 kind: .other,
-                title: "Completed history",
+                title: "Closed history",
                 subtitle: "Non-blocking",
                 rows: completed
             ))
@@ -679,8 +679,8 @@ public struct DependencyPickerIndex: Sendable {
         case .completed:
             return prefixedWithPlainLinkReplacement(
                 direction.isRelation
-                    ? "Completed history"
-                    : "Completed history — selecting never blocks",
+                    ? "Closed history"
+                    : "Closed history — selecting never blocks",
                 candidate: entry.candidate
             )
         case .inDraft, .thisNote, .inProgress, .next, .open:

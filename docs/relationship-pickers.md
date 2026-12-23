@@ -35,7 +35,7 @@ flat list. Already-added rows show Already added and accepting one changes
 nothing; guarded rows carry Bob's explanation and neither insert nor open the
 ID flow. The Dependency picker stays open-only: it never offers the closed
 scope and never merges history on a zero-match miss. Only an older Bob without
-`--open-first` still lists closed tasks here, in a last **Completed history**
+`--open-first` still lists closed tasks here, in a last **Closed history**
 section where selecting never blocks.
 
 When `capture-parse` reports `dependency_target` with no open picker (a

@@ -29,7 +29,7 @@ public struct WikilinkTaskPickerContext: Equatable, Sendable {
 /// Bob's order and `group`.
 ///
 /// Grouped sections in Bob precedence: This note, In Progress, Next, one
-/// section per note for other open tasks, then Completed history. `#hide`
+/// section per note for other open tasks, then Closed history. `#hide`
 /// rows are subdued and ordered last within their section. A non-empty
 /// filter becomes one ranked flat list (spaces are AND terms) with open
 /// matches ahead of completed ones at equal score; Bob's order breaks the
@@ -170,10 +170,10 @@ public struct WikilinkTaskPickerIndex: Sendable {
         if includesClosedTasks {
             return [
                 CapturePickerSection(
-                    id: "wikilink-closed",
+                    id: "closed",
                     kind: .matches,
                     title: "",
-                    rows: Self.hiddenLast(entries.map { groupedRow(for: $0) }, entries: entries)
+                    rows: entries.map { groupedRow(for: $0) }
                 )
             ]
         }
@@ -249,7 +249,7 @@ public struct WikilinkTaskPickerIndex: Sendable {
                 CapturePickerSection(
                     id: "wikilink-completed",
                     kind: .other,
-                    title: "Completed history",
+                    title: "Closed history",
                     rows: completed
                 ))
         }
@@ -457,7 +457,7 @@ public struct WikilinkTaskPickerIndex: Sendable {
         case .open:
             return "Open"
         case .completed:
-            return "Completed history"
+            return "Closed history"
         }
     }
 

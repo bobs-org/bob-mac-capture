@@ -1056,7 +1056,7 @@ final class CapturePickerDesignTests: XCTestCase {
         return list
     }
 
-    /// History fixture: one open row plus the Completed history rows, so the
+    /// History fixture: one open row plus the Closed history rows, so the
     /// history section (including an ID-less completed row) is what the
     /// review judges.
     private static var wikilinkTaskHistoryCandidates: [CaptureCompletionCandidate] {
@@ -1286,7 +1286,7 @@ final class CapturePickerDesignTests: XCTestCase {
 
     /// Dependency render fixture: long task/path text, match highlights via
     /// the `budget` filter, a nested-note row, an ID-less row, an
-    /// already-added row, a guarded row, and completed history.
+    /// already-added row, a guarded row, and closed history.
     private static var dependencyRenderCandidates: [CaptureCompletionCandidate] {
         [
             CaptureCompletionCandidate(
