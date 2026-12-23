@@ -80,6 +80,32 @@ the install-restart notification signpost.
 
 ## Measured times
 
+### What changed for landings
+
+**The median green precommit run took 65 minutes with one Mac, down from 231
+minutes with three.** The queue still mattered. A run on one Mac could still
+take hours or end without a runner.
+
+| Push | Three Macs, green / started | Median to green | One Mac, green / started | Median to green |
+| --- | --- | --- | --- | --- |
+| Precommit | 7 / 17 | 3h51m | 14 / 15 | 1h05m |
+| Master | 2 / 4 | 6h08m | 10 / 16 | 1h20m |
+
+These are Apple silicon runs started from 18:25 UTC on December 22 through
+12:21 UTC on December 23, 2026. The job names identify the layout, since older
+branches still used three Macs. Each run counts once, including all retries.
+The medians cover successful runs only. Two master runs were still open at
+the cutoff. This excludes the layout trials, the short cancellation probe
+and the Intel trial. Runner supply changed during the rollout, so the table
+cannot isolate the effect of the workflow change.
+
+Agents sometimes waited less. For the [gate update](https://github.com/bobs-org/bob-mac-capture/actions/runs/51279836411),
+one precommit run took 1h54m, including two misses. After master moved twice,
+the gate proved the rebase in 4.7 seconds without another push. The
+[master run](https://github.com/bobs-org/bob-mac-capture/actions/runs/51303404940)
+tested the combined files in 37 minutes. The [Control-F change](https://github.com/bobs-org/bob-mac-capture/actions/runs/51304997820)
+also kept its last precommit pass across three intervening commits.
+
 ### Now: one macOS job
 
 These numbers come from only three runs, pushed on 2026-12-22 between 18:44 and 21:16

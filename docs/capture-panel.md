@@ -215,9 +215,9 @@ Snipstop snapshot. Only fences allow multiline expansion.
   Bob's `accelerator`.
 - Inside a recipe, `sase lsp` supplies completion on triggers, continued
   typing and Ctrl-Space. Capture ranks by `sortText`/`filterText` and shows
-  eight one-line rows at most, in the recipe’s own colors. Help for the selected
-  row and the key hints stay pinned below them. Accepting a row applies its edit
-  and then runs any attached command. See
+  up to eight single-line rows in recipe colors. The selected row’s help and
+  key hints stay pinned below. Accepting a row applies its edit, then runs
+  any attached command. See
   [the menu’s keys](sase-recipes.md#complete-text-and-expand-snippets).
 - Outside recipes, inline completion calls
   `bob capture-complete --all-tasks --cursor BYTE --format json -- <draft>`; accepted

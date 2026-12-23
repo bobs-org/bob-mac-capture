@@ -13,9 +13,8 @@ Ctrl-Tab and Ctrl-Shift-Tab switch panels.
 
 ## Peeking behind the panel (hold Option)
 
-Hold Option alone for 0.3 s to fade Capture and read the page behind it. Releasing
-Option fades it back; any key, click, other modifier, submit, hide, or focus loss
-restores it at once.
+Hold Option alone for 0.3 s to see through Capture. Release Option to fade back.
+Any key, click, other modifier, submit, hide, or focus loss restores Capture immediately.
 
 Peek never swallows a key or clicks through. Each one needs a fresh press of Option alone,
 outside IME composition. Reduce Motion skips the fades. Disable Peek in

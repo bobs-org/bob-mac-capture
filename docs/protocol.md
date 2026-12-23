@@ -16,10 +16,10 @@ Caret Go To decodes `task_goto`, `goto`, and `block_id.goto`; unknowns stay neut
   `marker_end`). Needs include `sase_payload` and
   `sase_block_close`. Dry runs supply `inferred_route`, `existing_sase_block`
   and `sase_block_edited` diffs.
-- `capture-complete --goto tasks|notes` answers Go To. The app always sends an
-  empty query and cursor 0, never the draft, and accepts only a response whose
-  context, `picker.kind` (`task_goto` or `note_goto`), and `picker.scope_token`
-  match the scope it asked for. Notes add catalog metadata (`vault_root`,
+- For Go To, `capture-complete --goto tasks|notes` always receives an empty
+  query and cursor 0, never the draft. The response context, `picker.kind`
+  (`task_goto` or `note_goto`), and `picker.scope_token` must match the
+  requested scope. Notes add catalog metadata (`vault_root`,
   `listed`, `archived`), which a relative `note_path` needs to open.
   `--closed-tasks` and `--archived-notes` select the other set. A `task_goto` or
   `note_goto` completion for draft text (older Bob) is ignored.
