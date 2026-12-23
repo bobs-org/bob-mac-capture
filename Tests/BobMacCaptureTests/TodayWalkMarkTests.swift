@@ -291,7 +291,7 @@ final class TodayWalkMarkTests: XCTestCase {
 
 /// The busiest idle title: four multi-digit marks beside the worked and
 /// off-clock summaries and the stale caption, with an optional Keep mark.
-/// An agent count adds the fifth mark, `a`.
+/// An agent count adds the fifth mark, `a`, and a Gmail count both envelopes.
 @MainActor
 enum CaptureAgendaFourMarkFixture {
     static func presentation(
@@ -299,7 +299,8 @@ enum CaptureAgendaFourMarkFixture {
         includesMarks: Bool = true,
         isStale: Bool = true,
         keepCount: Int? = nil,
-        agentCount: Int? = nil
+        agentCount: Int? = nil,
+        gmailCount: Int? = nil
     ) -> CaptureAgendaPresentation {
         let label = "Today: 22/10 links · 12 over limit"
         let agenda = CaptureAgendaSnapshot(
@@ -326,12 +327,15 @@ enum CaptureAgendaFourMarkFixture {
             now: nil,
             locale: Locale(identifier: "en_US_POSIX"),
             isStale: isStale,
-            walks: includesMarks ? walks(today: today, agentCount: agentCount) : nil,
+            walks: includesMarks
+                ? walks(today: today, agentCount: agentCount, gmailCount: gmailCount) : nil,
             keep: keepCount.map { keep(today: today, count: $0) }
         )
     }
 
-    static func walks(today: String, agentCount: Int? = nil) -> WalkAttentionSnapshot {
+    static func walks(
+        today: String, agentCount: Int? = nil, gmailCount: Int? = nil
+    ) -> WalkAttentionSnapshot {
         WalkAttentionSnapshot(
             date: today,
             walks: [
@@ -350,6 +354,15 @@ enum CaptureAgendaFourMarkFixture {
                 WalkAttention(
                     family: .agents, name: "agents", available: true, attention: true,
                     tier: "needs_you", label: "Agents: \($0) need you", count: $0)
+            },
+            gmailTasks: gmailCount.map {
+                GmailTasksReport(
+                    news: GmailTasksReport.Pill(
+                        count: $0, label: "\($0) new or replied email tasks",
+                        lines: ["↩ Ada · 9d — job"]),
+                    due: GmailTasksReport.Pill(
+                        count: $0, label: "\($0) email tasks due again",
+                        lines: ["Stale 2d · Bo — house"]))
             }
         )
     }

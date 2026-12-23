@@ -152,6 +152,35 @@ refresh keeps the last good same-day mark and reports the error in Settings; a
 failure never revives yesterday's cache. Older Bob versions without
 `keep.indicator` show no mark and report "Upgrade bob for the Keep mark".
 
+## Gmail mark
+
+The title row ends with the envelope pills from Obsidian's status bar. A red sealed
+envelope counts the email tasks that are new or have a reply. An orange opened
+envelope with a dashed border counts the ones that are due again. A pill with
+nothing to count is absent and leaves no gap, so on most days you see one pill or
+none. They sit after the Keep mark, red first.
+
+Hover help is Obsidian's tooltip: the count in words, up to three tasks such as
+`↩ Ada · 9d — job`, then `+N more`. VoiceOver reads only the count in words, after
+the Keep label. The pills are read-only: use Obsidian to go to a task.
+
+Bob supplies the counts and every word as `gmail_tasks` in the `bob walks` report;
+the Mac computes nothing. See
+[Gmail tasks](https://bobs-org.github.io/walks/#gmail-tasks) for the report and the
+[Gmail task indicator](https://bobs-org.github.io/mail-link-marks/#gmail-task-indicator)
+for what counts. The red count is often larger than the `s` mark's email tasks,
+because it also includes replies on tasks the review skips, such as Blocked ones.
+
+The pills arrive and refresh with the [walk marks](#walk-attention), so an edited
+mail note updates them like any other vault change. They can show while the agenda is
+loading, and hide while typing or when Settings › Agenda is off. A failed request
+keeps the last good same-day pills. A report that says its scan failed hides them, as
+does yesterday's report. Older Bob versions without `gmail_tasks` show the other
+marks and no envelope.
+
+The capsule is the Keep mark's, with red and orange from the work badges and darker
+inks that hold 4.5:1 contrast.
+
 Directly under `Today` sits the Gap Time day ribbon when bob supplies a
 supported same-day `day_span` block with a span. Red marks counted Gap Time,
 and green marks Worked time. Its hero line leads with Bob's settled total

@@ -518,6 +518,39 @@ final class CaptureAgendaDesignTests: XCTestCase {
         )
     }
 
+    func testRenderGmailMarksToPNG() throws {
+        // Each envelope alone and both, on a calm title, then after five
+        // two-digit walk marks and the Keep mark in the busiest one.
+        let day = "2026-08-28"
+        let agenda = try agendaSnapshot("agenda-empty.json")
+        let news = GmailTasksReport.Pill(count: 1, label: "1 new or replied email task")
+        let due = GmailTasksReport.Pill(count: 3, label: "3 email tasks due again")
+        for (name, tasks) in [
+            ("news", GmailTasksReport(news: news)),
+            ("due", GmailTasksReport(due: due)),
+            ("both", GmailTasksReport(news: news, due: due)),
+        ] {
+            try render(
+                presentation: CaptureAgendaPresentation(
+                    snapshot: agenda, today: day, now: nil,
+                    walks: WalkAttentionSnapshot(date: day, gmailTasks: tasks),
+                    keep: keepFixture(tone: .fresh, day: day)),
+                base: "gmail-marks-\(name)",
+                budget: 2_000,
+                widths: [620]
+            )
+        }
+        let busiest = CaptureAgendaFourMarkFixture.presentation(
+            today: day, keepCount: 12, agentCount: 15, gmailCount: 12)
+        try render(presentation: busiest, base: "gmail-marks-busiest", budget: 2_000)
+        try render(
+            presentation: busiest,
+            base: "gmail-marks-busiest-high-contrast",
+            budget: 2_000,
+            contrast: .increased
+        )
+    }
+
     func testRenderAgentWalkTiersToPNG() throws {
         // The `a` dot alone in accent, red, and green.
         let day = "2026-08-28"

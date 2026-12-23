@@ -205,14 +205,17 @@ final class AgentWalkMarkTests: XCTestCase {
     }
 
     /// Five two-digit marks fit beside every other title accessory without
-    /// widening or wrapping the row, down to the narrowest panel.
+    /// widening or wrapping the row, down to the narrowest panel. So do the
+    /// Keep mark and both envelopes after them. "Today" and the marks have
+    /// fixed sizes, so a row that fits shows them whole.
     func testFiveMarksFitTheBusiestTitleRow() throws {
-        for keepCount in [nil, 12] as [Int?] {
+        for (keepCount, gmailCount) in [(nil, nil), (12, nil), (12, 12)] as [(Int?, Int?)] {
             let row = CaptureAgendaFourMarkFixture.presentation(
-                today: day, keepCount: keepCount, agentCount: 15
+                today: day, keepCount: keepCount, agentCount: 15, gmailCount: gmailCount
             ).titleRow
             XCTAssertEqual(row.walkMarks.map(\.family), ["s", "t", "w", "a", "b"])
             XCTAssertTrue(row.walkMarks.allSatisfy { ($0.count ?? 0) > 9 })
+            XCTAssertEqual(row.gmailMarks.map(\.kind), gmailCount == nil ? [] : [.news, .due])
             let plain = CaptureAgendaFourMarkFixture.presentation(
                 today: day, includesMarks: false
             ).titleRow

@@ -157,17 +157,23 @@ public struct WalkAttentionSnapshot: Decodable, Equatable, Sendable {
     /// older bob and when the object is malformed, so the title shows no
     /// `a` mark and the other families are unaffected.
     public let agentWalk: WalkAttention?
+    /// Bob's `gmail_tasks`: the counts behind Obsidian's envelope. Nil on an
+    /// older bob and when the object is malformed, which hides only the
+    /// Gmail marks.
+    public let gmailTasks: GmailTasksReport?
 
     public init(
         schemaVersion: Int = 1,
         date: String? = nil,
         walks: [WalkAttention] = [],
-        agentWalk: WalkAttention? = nil
+        agentWalk: WalkAttention? = nil,
+        gmailTasks: GmailTasksReport? = nil
     ) {
         self.schemaVersion = schemaVersion
         self.date = date
         self.walks = walks
         self.agentWalk = agentWalk
+        self.gmailTasks = gmailTasks
     }
 
     public init(from decoder: Decoder) throws {
@@ -175,8 +181,10 @@ public struct WalkAttentionSnapshot: Decodable, Equatable, Sendable {
         schemaVersion = try container.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 1
         date = try container.decodeIfPresent(String.self, forKey: .date)
         walks = try container.decodeIfPresent([WalkAttention].self, forKey: .walks) ?? []
-        // A malformed optional agent mark must not fail its siblings.
+        // A malformed optional object must not fail its siblings.
         agentWalk = (try? container.decodeIfPresent(WalkAttention.self, forKey: .agentWalk)) ?? nil
+        gmailTasks =
+            (try? container.decodeIfPresent(GmailTasksReport.self, forKey: .gmailTasks)) ?? nil
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -184,6 +192,7 @@ public struct WalkAttentionSnapshot: Decodable, Equatable, Sendable {
         case date
         case walks
         case agentWalk = "agent_walk"
+        case gmailTasks = "gmail_tasks"
     }
 }
 

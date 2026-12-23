@@ -927,6 +927,16 @@ struct CaptureAgendaRowView: View {
                     .fixedSize()
                     .layoutPriority(1)
             }
+            if !row.gmailMarks.isEmpty {
+                HStack(spacing: 4) {
+                    ForEach(row.gmailMarks, id: \.kind) { mark in
+                        GmailMarkView(mark: mark)
+                    }
+                }
+                .padding(.leading, 2)
+                .fixedSize()
+                .layoutPriority(1)
+            }
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(row.accessibilityLabel ?? row.text)
@@ -2021,13 +2031,78 @@ private struct WalkMarksView: View {
     }
 }
 
+/// The capsule a read-only title-row mark is drawn in: an icon with an
+/// optional count. The Keep and Gmail marks share it, so they have one
+/// height, padding, type size, and transition. The title row speaks for them.
+private struct TitleMarkCapsule: View {
+    let symbol: String
+    let count: Int?
+    let ink: Color
+    let fill: Color
+    let stroke: Color
+    let isDashed: Bool
+    let help: [String]
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: symbol)
+                .font(.system(.caption, weight: .semibold))
+            if let count {
+                Text(String(count))
+                    .font(.system(.caption, design: .default).monospacedDigit().weight(.semibold))
+                    .contentTransition(
+                        reduceMotion ? .identity : .numericText(value: Double(count))
+                    )
+            }
+        }
+        .foregroundStyle(ink)
+        .padding(.horizontal, 5)
+        .frame(height: 15)
+        .background {
+            Capsule()
+                .fill(fill)
+        }
+        .overlay {
+            Capsule()
+                .stroke(
+                    stroke,
+                    style: StrokeStyle(lineWidth: 1, dash: isDashed ? [3, 2] : [])
+                )
+        }
+        .fixedSize()
+        .help(help.joined(separator: "\n"))
+        .accessibilityHidden(true)
+        .transition(
+            reduceMotion
+                ? .identity
+                : .opacity.combined(with: .scale(scale: 0.6, anchor: .topTrailing))
+        )
+    }
+
+    /// An sRGB color from a pinned `#RRGGBB` tone.
+    static func color(hex: String) -> Color {
+        let digits = hex.dropFirst()
+        guard digits.count == 6, let value = UInt32(digits, radix: 16) else {
+            return .yellow
+        }
+        return Color(
+            .sRGB,
+            red: Double((value >> 16) & 0xff) / 255,
+            green: Double((value >> 8) & 0xff) / 255,
+            blue: Double(value & 0xff) / 255,
+            opacity: 1
+        )
+    }
+}
+
 /// Bob's read-only Google Keep mark. The status, tone, count, and copy
 /// come directly from `keep.indicator`; this view only paints them.
 private struct KeepMarkView: View {
     let mark: CaptureAgendaKeepMark
 
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
     private var increaseContrast: Bool {
@@ -2046,7 +2121,7 @@ private struct KeepMarkView: View {
         case (true, true):
             hex = KeepMarkTone.increasedContrastDarkInkHex
         }
-        return color(hex: hex)
+        return TitleMarkCapsule.color(hex: hex)
     }
 
     private var symbol: String {
@@ -2064,45 +2139,20 @@ private struct KeepMarkView: View {
         let hex: String =
             colorScheme == .dark
             ? KeepMarkTone.darkSurfaceHex : KeepMarkTone.lightSurfaceHex
-        return color(hex: hex)
+        return TitleMarkCapsule.color(hex: hex)
     }
 
     var body: some View {
-        HStack(spacing: 3) {
-            Image(systemName: symbol)
-                .font(.system(.caption, weight: .semibold))
-            if let count = mark.count {
-                Text(String(count))
-                    .font(.system(.caption, design: .default).monospacedDigit().weight(.semibold))
-                    .contentTransition(
-                        reduceMotion ? .identity : .numericText(value: Double(count))
-                    )
-            }
-        }
-        .foregroundStyle(mark.tone == .fresh ? ink : Color.secondary)
-        .padding(.horizontal, 5)
-        .frame(height: 15)
-        .background {
-            Capsule()
-                .fill(mark.tone == .fresh ? surface.opacity(freshFillOpacity) : .clear)
-        }
-        .overlay {
-            Capsule()
-                .stroke(
-                    increaseContrast ? Color.primary.opacity(0.35) : surface.opacity(strokeOpacity),
-                    style: StrokeStyle(
-                        lineWidth: 1,
-                        dash: mark.tone == .fresh ? [] : [3, 2]
-                    )
-                )
-        }
-        .fixedSize()
-        .help(mark.help.joined(separator: "\n"))
-        .accessibilityHidden(true)
-        .transition(
-            reduceMotion
-                ? .identity
-                : .opacity.combined(with: .scale(scale: 0.6, anchor: .topTrailing))
+        TitleMarkCapsule(
+            symbol: symbol,
+            count: mark.count,
+            ink: mark.tone == .fresh ? ink : Color.secondary,
+            fill: mark.tone == .fresh ? surface.opacity(freshFillOpacity) : .clear,
+            stroke: increaseContrast
+                ? Color.primary.opacity(KeepMarkTone.increasedContrastStrokeOpacity)
+                : surface.opacity(strokeOpacity),
+            isDashed: mark.tone != .fresh,
+            help: mark.help
         )
     }
 
@@ -2117,24 +2167,67 @@ private struct KeepMarkView: View {
     }
 
     private var strokeOpacity: Double {
-        increaseContrast
-            ? KeepMarkTone.increasedContrastStrokeOpacity
-            : mark.tone == .fresh
-                ? KeepMarkTone.freshStrokeOpacity
-                : KeepMarkTone.staleStrokeOpacity
+        mark.tone == .fresh
+            ? KeepMarkTone.freshStrokeOpacity
+            : KeepMarkTone.staleStrokeOpacity
+    }
+}
+
+/// One of Obsidian's envelope pills. The count and copy come directly from
+/// `gmail_tasks`; this view only paints them.
+private struct GmailMarkView: View {
+    let mark: CaptureAgendaGmailMark
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+
+    private var increaseContrast: Bool {
+        colorSchemeContrast == .increased
     }
 
-    private func color(hex: String) -> Color {
-        let digits = hex.dropFirst()
-        guard digits.count == 6, let value = UInt32(digits, radix: 16) else {
-            return .yellow
+    private var ink: Color {
+        let hex: String
+        switch (colorScheme == .dark, increaseContrast) {
+        case (false, false):
+            hex = GmailMarkTone.lightInkHex(for: mark.kind)
+        case (true, false):
+            hex = GmailMarkTone.darkInkHex(for: mark.kind)
+        case (false, true):
+            hex = GmailMarkTone.increasedContrastLightInkHex(for: mark.kind)
+        case (true, true):
+            hex = GmailMarkTone.increasedContrastDarkInkHex(for: mark.kind)
         }
-        return Color(
-            .sRGB,
-            red: Double((value >> 16) & 0xff) / 255,
-            green: Double((value >> 8) & 0xff) / 255,
-            blue: Double(value & 0xff) / 255,
-            opacity: 1
+        return TitleMarkCapsule.color(hex: hex)
+    }
+
+    private var surface: Color {
+        let tone = GmailMarkTone.surface(for: mark.kind)
+        return TitleMarkCapsule.color(hex: colorScheme == .dark ? tone.darkHex : tone.lightHex)
+    }
+
+    private var newsFillOpacity: Double {
+        if increaseContrast {
+            GmailMarkTone.newsFillOpacityIncreasedContrast
+        } else if colorScheme == .dark {
+            GmailMarkTone.newsFillOpacityDark
+        } else {
+            GmailMarkTone.newsFillOpacityLight
+        }
+    }
+
+    var body: some View {
+        let isNews = mark.kind == .news
+        TitleMarkCapsule(
+            symbol: isNews ? "envelope" : "envelope.open",
+            count: mark.count,
+            ink: ink,
+            fill: isNews ? surface.opacity(newsFillOpacity) : .clear,
+            stroke: increaseContrast
+                ? Color.primary.opacity(GmailMarkTone.increasedContrastStrokeOpacity)
+                : surface.opacity(
+                    isNews ? GmailMarkTone.newsStrokeOpacity : GmailMarkTone.dueStrokeOpacity),
+            isDashed: !isNews,
+            help: mark.help
         )
     }
 }

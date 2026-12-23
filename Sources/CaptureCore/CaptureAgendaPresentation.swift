@@ -109,6 +109,9 @@ public struct CaptureAgendaRowKey: Hashable, Equatable, Sendable {
     /// Keep mark on the title row's trailing edge. Part of the measure
     /// key so the height cache invalidates when the mark changes.
     public let keepMark: CaptureAgendaKeepMark?
+    /// Gmail marks after the Keep mark, part of the measure key for the
+    /// same reason.
+    public let gmailMarks: [CaptureAgendaGmailMark]
     public let req: CaptureRequirementAnnotation?
     /// Later today facts for a `.snoozedRow`: time, countdown, and
     /// status wording all affect measurement.
@@ -137,6 +140,7 @@ public struct CaptureAgendaRowKey: Hashable, Equatable, Sendable {
         hintDimmed: Bool = false,
         walkMarks: [CaptureAgendaWalkMark] = [],
         keepMark: CaptureAgendaKeepMark? = nil,
+        gmailMarks: [CaptureAgendaGmailMark] = [],
         req: CaptureRequirementAnnotation? = nil,
         snoozed: CaptureAgendaSnoozedRowData? = nil,
         woke: CaptureAgendaWokeAccent? = nil,
@@ -160,6 +164,7 @@ public struct CaptureAgendaRowKey: Hashable, Equatable, Sendable {
         self.hintDimmed = hintDimmed
         self.walkMarks = walkMarks
         self.keepMark = keepMark
+        self.gmailMarks = gmailMarks
         self.req = req
         self.snoozed = snoozed
         self.woke = woke
@@ -223,6 +228,9 @@ public struct CaptureAgendaRow: Equatable, Sendable {
     /// row and whenever the Keep snapshot is absent, hidden, from
     /// another day, or unsupported.
     public let keepMark: CaptureAgendaKeepMark?
+    /// Gmail marks for the title row's trailing edge, after the Keep mark.
+    /// Empty for every other row.
+    public let gmailMarks: [CaptureAgendaGmailMark]
     public let req: CaptureRequirementAnnotation?
     /// Later today facts for a `.snoozedRow`. Nil for every other kind.
     public let snoozed: CaptureAgendaSnoozedRowData?
@@ -257,6 +265,7 @@ public struct CaptureAgendaRow: Equatable, Sendable {
         hintDimmed: Bool = false,
         walkMarks: [CaptureAgendaWalkMark] = [],
         keepMark: CaptureAgendaKeepMark? = nil,
+        gmailMarks: [CaptureAgendaGmailMark] = [],
         req: CaptureRequirementAnnotation? = nil,
         snoozed: CaptureAgendaSnoozedRowData? = nil,
         woke: CaptureAgendaWokeAccent? = nil,
@@ -286,6 +295,7 @@ public struct CaptureAgendaRow: Equatable, Sendable {
         self.hintDimmed = hintDimmed
         self.walkMarks = walkMarks
         self.keepMark = keepMark
+        self.gmailMarks = gmailMarks
         self.req = req
         self.snoozed = snoozed
         self.woke = woke
@@ -297,7 +307,7 @@ public struct CaptureAgendaRow: Equatable, Sendable {
             lineLimit: lineLimit,
             hasAccessory: numberBadge != nil || accessoryText != nil
                 || titleOffClockText != nil || sessionOffClock || !walkMarks.isEmpty
-                || keepMark != nil || snoozed != nil || woke != nil,
+                || keepMark != nil || !gmailMarks.isEmpty || snoozed != nil || woke != nil,
             notesChip: notesChip,
             nameIsDerived: nameIsDerived,
             homeChip: homeChip,
@@ -311,6 +321,7 @@ public struct CaptureAgendaRow: Equatable, Sendable {
             hintDimmed: hintDimmed,
             walkMarks: walkMarks,
             keepMark: keepMark,
+            gmailMarks: gmailMarks,
             req: req,
             snoozed: snoozed,
             woke: woke,
@@ -495,6 +506,10 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
     /// marks with an 8 pt gap. Nil unless the Keep snapshot is same-day
     /// and bob's `keep.indicator` says to show.
     public let keepMark: CaptureAgendaKeepMark?
+    /// Gmail marks for the title row's trailing edge, after the Keep mark:
+    /// new or replied, then due again. They come from the walks snapshot and
+    /// are empty unless it is from today.
+    public let gmailMarks: [CaptureAgendaGmailMark]
     /// The strip with every Later name: the unmeasured fallback for
     /// budgeting the strip; the rendered strip lists the current
     /// members.
@@ -516,6 +531,7 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
         self.ribbonNow = ribbonNow
         walkMarks = Self.makeWalkMarks(walks: walks, agenda: snapshot, today: today)
         keepMark = Self.makeKeepMark(keep: keep, today: today)
+        gmailMarks = CaptureAgendaGmailMark.make(walks: walks, today: today)
         let titleSummary = CaptureAgendaClock.summary(
             count: snapshot.completedSummary.count,
             minutes: snapshot.completedSummary.minutes
@@ -538,7 +554,8 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
             locale: locale,
             stale: isStale,
             walkMarks: walkMarks,
-            keepMark: keepMark
+            keepMark: keepMark,
+            gmailMarks: gmailMarks
         )
         let ordered = Self.orderEntries(entries)
         warningRow = openCount >= 2 ? Self.makeMultiOpenWarningRow() : nil
@@ -668,13 +685,15 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
     ) -> CaptureAgendaPresentation {
         let marks = makeWalkMarks(walks: walks, today: today)
         let keepMark = makeKeepMark(keep: keep, today: today)
+        let gmailMarks = CaptureAgendaGmailMark.make(walks: walks, today: today)
         let titleRow = makeTitleRow(
             rawDate: today,
             nothingRunning: false,
             summaryText: nil,
             locale: locale,
             walkMarks: marks,
-            keepMark: keepMark
+            keepMark: keepMark,
+            gmailMarks: gmailMarks
         )
         return CaptureAgendaPresentation(
             state: .loading,
@@ -695,7 +714,8 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
             stateRow: makeStateRow(text: "Loading today…"),
             stripFullRow: makeStripRow(names: []),
             walkMarks: marks,
-            keepMark: keepMark
+            keepMark: keepMark,
+            gmailMarks: gmailMarks
         )
     }
 
@@ -721,7 +741,8 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
         stateRow: CaptureAgendaRow?,
         stripFullRow: CaptureAgendaRow,
         walkMarks: [CaptureAgendaWalkMark] = [],
-        keepMark: CaptureAgendaKeepMark? = nil
+        keepMark: CaptureAgendaKeepMark? = nil,
+        gmailMarks: [CaptureAgendaGmailMark] = []
     ) {
         self.state = state
         self.conflictRow = conflictRow
@@ -745,6 +766,7 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
         self.stripFullRow = stripFullRow
         self.walkMarks = walkMarks
         self.keepMark = keepMark
+        self.gmailMarks = gmailMarks
     }
 
     /// Walk marks in selector order (`s`, `t`, `w`, `a`, `b`) for families
@@ -854,7 +876,8 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
         locale: Locale,
         stale: Bool = false,
         walkMarks: [CaptureAgendaWalkMark] = [],
-        keepMark: CaptureAgendaKeepMark? = nil
+        keepMark: CaptureAgendaKeepMark? = nil,
+        gmailMarks: [CaptureAgendaGmailMark] = []
     ) -> CaptureAgendaRow {
         let dateText = CaptureAgendaClock.titleDateText(rawDate: rawDate, locale: locale)
         var text = "Today"
@@ -887,9 +910,8 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
             spokenAccessory = spokenAccessory.isEmpty
                 ? walksSpoken : "\(spokenAccessory), \(walksSpoken)"
         }
-        if let keepMark {
-            spokenAccessory = spokenAccessory.isEmpty
-                ? keepMark.label : "\(spokenAccessory), \(keepMark.label)"
+        for label in [keepMark?.label].compactMap({ $0 }) + gmailMarks.map(\.label) {
+            spokenAccessory = spokenAccessory.isEmpty ? label : "\(spokenAccessory), \(label)"
         }
         return CaptureAgendaRow(
             kind: .title,
@@ -901,7 +923,8 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
             titleOffClockText: offClockChipText,
             titleSummary: titleSummary,
             walkMarks: walkMarks,
-            keepMark: keepMark
+            keepMark: keepMark,
+            gmailMarks: gmailMarks
         )
     }
 

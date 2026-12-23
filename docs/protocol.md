@@ -383,7 +383,7 @@ Missing fields hide dependent UI.
 | `open_notes` | Control-Return lands on captured lines | Tabs open without landing | Upgrade `bob`; needs plugin 2.44.1+ |
 | `headline`, `snoozed`, `woke_at` / `snoozed_target`, `snooze` | Headline row; Later today band with woken accents; `%z` schedule tint | Neither row nor band; neutral `%z` | Upgrade `bob` |
 | `day_span` schema 1 (`version: 1`) | Gap Time ribbon: totals, live edge, minute ticks, warnings | No ribbon | Upgrade `bob` |
-| `bob walks` (s/w/b), `agent_walk` (a), `today_walk` (t) | Title-row marks | Marks hidden | Upgrade `bob` |
+| `bob walks` (s/w/b), `agent_walk` (a), `gmail_tasks` (envelopes), `today_walk` (t) | Title-row marks | Marks hidden | Upgrade `bob` |
 | `--tasks` on `capture-pomodoros` | Agenda, counts, `=name` names | Agenda hidden; counts from plain output | Upgrade `bob`, then Recheck |
 | `pomodoro_start_name` | Start list for `=name` | No rows | Upgrade `bob` |
 | Template spans, `%t` | Template rows, shelf, preview capsule | Ordinary drafts keep working; `%t` may be refused before writing | Upgrade `bob` for templates |
