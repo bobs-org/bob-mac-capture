@@ -5230,6 +5230,16 @@ struct PreviewPane: View {
         ) { _, warning in
             CaptureThemeNotConfiguredCaption(warning: warning)
         }
+        ForEach(
+            Array(CapturePreviewWarningRow.unresolvedBlockLinkRows(for: success).enumerated()),
+            id: \.offset
+        ) { _, warning in
+            Text(warning.text)
+                .font(.caption)
+                .foregroundStyle(Color.orange)
+                .textSelection(.enabled)
+                .accessibilityLabel(warning.accessibilityLabel)
+        }
 
         // A list's bullets are separate results; one capsule heads each list and
         // its results stack beneath it without dividers. A batch with no lists

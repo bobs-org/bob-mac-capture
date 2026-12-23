@@ -34,6 +34,11 @@ public struct WikilinkTaskPickerContext: Equatable, Sendable {
 /// filter becomes one ranked flat list (spaces are AND terms) with open
 /// matches ahead of completed ones at equal score; Bob's order breaks the
 /// remaining ties, so a closed-only list stays newest close date first.
+///
+/// `in_draft` rows are the capture's own tasks, sent with
+/// `--draft-candidates`. They lead every vault section as `In this capture`,
+/// are keyed `draft:<item>`, keep their position badge in a filtered list,
+/// and win ties there. A leading `^` in the filter narrows to them.
 public struct WikilinkTaskPickerIndex: Sendable {
     private let entries: [WikilinkTaskPickerIndexEntry]
     /// True when this snapshot is Bob's closed-only list.
@@ -69,8 +74,12 @@ public struct WikilinkTaskPickerIndex: Sendable {
     /// Deduped row key: exact note path plus the stale-safe task ref.
     /// ID-less and guarded rows share Bob's empty replacement, so keying on
     /// it would collapse them. Falls back to the display route for rows
-    /// from older Bob binaries that predate `note_path`.
-    static func key(for candidate: CaptureCompletionCandidate) -> String {
+    /// from older Bob binaries that predate `note_path`. A draft task has no
+    /// note path yet and is keyed by its place in the draft.
+    public static func key(for candidate: CaptureCompletionCandidate) -> String {
+        if let draftKey = CaptureDraftTaskRows.key(for: candidate) {
+            return draftKey
+        }
         let note = candidate.notePath ?? candidate.route ?? ""
         return "\(note)|\(candidate.taskRef ?? "")"
     }
@@ -93,6 +102,16 @@ public struct WikilinkTaskPickerIndex: Sendable {
         }
 
         let query = FuzzyQuery(filter, leadingSigil: "((")
+        if let draftTokens = CaptureDraftTaskRows.narrowedTokens(
+            for: query, hasDraftRows: entries.contains { $0.group == .inDraft })
+        {
+            return draftPresentation(
+                tokens: draftTokens,
+                filter: filter,
+                groupedSections: groupedSections,
+                budget: budget
+            )
+        }
         if query.isEmpty {
             let ids = groupedSections.flatMap { $0.rows.map { $0.id } }
             let byID = Dictionary(
@@ -111,7 +130,46 @@ public struct WikilinkTaskPickerIndex: Sendable {
             )
         }
 
-        let ranked = rank(tokens: query.tokens)
+        return filteredPresentation(
+            rows: rank(tokens: query.tokens, in: entries),
+            budget: budget,
+            emptyState: missEmptyState(query: filter)
+        )
+    }
+
+    private func draftPresentation(
+        tokens: [String],
+        filter: String,
+        groupedSections: [CapturePickerSection],
+        budget: Int
+    ) -> CapturePickerPresentation {
+        guard tokens.isEmpty else {
+            return filteredPresentation(
+                rows: rank(tokens: tokens, in: entries.filter { $0.group == .inDraft }),
+                budget: budget,
+                emptyState: .noDraftTasksMatch(query: filter)
+            )
+        }
+        let sections = groupedSections.filter { $0.kind == .inDraft }
+        let rows = sections.flatMap(\.rows)
+        return CapturePickerPresentation(
+            mode: .grouped,
+            sections: sections,
+            orderedRowIDs: rows.map(\.id),
+            rowsByID: Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0) }),
+            totalCount: entries.count,
+            matchCount: rows.count,
+            countText: "\(rows.count) of \(entries.count)",
+            emptyState: nil,
+            visibleRowBudget: budget
+        )
+    }
+
+    private func filteredPresentation(
+        rows ranked: [RankedEntry],
+        budget: Int,
+        emptyState: @autoclosure () -> CapturePickerEmptyState
+    ) -> CapturePickerPresentation {
         let rows = ranked.map { scored in
             self.filteredRow(for: scored.entry, highlights: scored.highlights)
         }
@@ -131,7 +189,7 @@ public struct WikilinkTaskPickerIndex: Sendable {
             totalCount: entries.count,
             matchCount: rows.count,
             countText: "\(rows.count) of \(entries.count)",
-            emptyState: rows.isEmpty ? missEmptyState(query: filter) : nil,
+            emptyState: rows.isEmpty ? emptyState() : nil,
             visibleRowBudget: budget
         )
     }
@@ -177,6 +235,7 @@ public struct WikilinkTaskPickerIndex: Sendable {
                 )
             ]
         }
+        var inDraft: [CapturePickerRow] = []
         var thisNote: [CapturePickerRow] = []
         var inProgress: [CapturePickerRow] = []
         var next: [CapturePickerRow] = []
@@ -185,6 +244,8 @@ public struct WikilinkTaskPickerIndex: Sendable {
         var completed: [CapturePickerRow] = []
         for entry in entries {
             switch entry.group {
+            case .inDraft:
+                inDraft.append(groupedRow(for: entry))
             case .thisNote:
                 thisNote.append(groupedNoteRow(for: entry))
             case .inProgress:
@@ -208,6 +269,15 @@ public struct WikilinkTaskPickerIndex: Sendable {
         next = Self.hiddenLast(next, entries: entries)
         completed = Self.hiddenLast(completed, entries: entries)
         var sections: [CapturePickerSection] = []
+        if !inDraft.isEmpty {
+            sections.append(
+                CapturePickerSection(
+                    id: "wikilink-in-draft",
+                    kind: .inDraft,
+                    title: CaptureDraftTaskRows.sectionTitle,
+                    rows: inDraft
+                ))
+        }
         if !thisNote.isEmpty {
             sections.append(
                 CapturePickerSection(
@@ -274,7 +344,10 @@ public struct WikilinkTaskPickerIndex: Sendable {
         let highlights: WikilinkMatchHighlights
     }
 
-    private func rank(tokens: [String]) -> [RankedEntry] {
+    private func rank(
+        tokens: [String],
+        in entries: [WikilinkTaskPickerIndexEntry]
+    ) -> [RankedEntry] {
         var ranked: [RankedEntry] = []
         for entry in entries {
             var total = 0
@@ -296,8 +369,14 @@ public struct WikilinkTaskPickerIndex: Sendable {
             if $0.score != $1.score {
                 return $0.score > $1.score
             }
-            // Open matches ahead of completed ones at equal score; Bob
-            // order (open before completed) breaks remaining ties.
+            // This capture's tasks win a tie, then open matches ahead of
+            // completed ones; Bob order (open before completed) breaks the
+            // remaining ties.
+            let lhsDraft = $0.entry.group == .inDraft
+            let rhsDraft = $1.entry.group == .inDraft
+            if lhsDraft != rhsDraft {
+                return lhsDraft
+            }
             let lhsCompleted = $0.entry.group == .completed
             let rhsCompleted = $1.entry.group == .completed
             if lhsCompleted != rhsCompleted {
@@ -343,6 +422,7 @@ public struct WikilinkTaskPickerIndex: Sendable {
         let pending: CapturePickerPendingBlockID?
         let insertion: String?
         let badge: String?
+        var draftSplice: CaptureDraftSplice?
         if candidate.disabledReason != nil {
             // Guarded rows never supply an insertable replacement and never
             // open the Add block ID flow: accepting one changes nothing and
@@ -350,6 +430,19 @@ public struct WikilinkTaskPickerIndex: Sendable {
             pending = nil
             insertion = nil
             badge = candidate.disabledReason
+        } else if candidate.inDraft != nil {
+            // A draft task is not on disk, so it never opens the Add block
+            // ID flow: Bob's own edits name it. Without all of them the row
+            // inserts nothing, because the link alone would point nowhere.
+            pending = nil
+            if entry.hasCompleteDraftInsertion {
+                insertion = candidate.replacement
+                draftSplice = CaptureDraftTaskRows.splice(for: candidate)
+                badge = nil
+            } else {
+                insertion = nil
+                badge = "Bob sent incomplete edits for this task"
+            }
         } else if candidate.requiresBlockID {
             // ID-less rows never supply an insertable empty replacement:
             // they resolve through the explicit Add block ID flow, keyed by
@@ -380,13 +473,16 @@ public struct WikilinkTaskPickerIndex: Sendable {
             chipText: chipText,
             isHidden: candidate.hidden,
             badgeText: badge,
+            positionText: candidate.inDraft?.badgeText,
             depth: depth,
             insertion: insertion,
+            draftSplice: draftSplice,
             pendingBlockID: pending,
             scheduledText: nil,
             pullsForward: false,
             detail: CapturePickerRowDetail(
-                statusText: entry.status.displayName,
+                statusText: CaptureDraftTaskRows.positionDetail(for: candidate)
+                    ?? entry.status.displayName,
                 route: candidate.locator ?? candidate.route,
                 section: candidate.section,
                 summary: summary(for: entry),
@@ -399,14 +495,18 @@ public struct WikilinkTaskPickerIndex: Sendable {
     // MARK: - Detail lines
 
     /// The detail-strip action line for `row`: the insertion for identified
-    /// rows, the Add block ID outcome for ID-less rows, or the guard reason
-    /// for disabled rows.
+    /// rows, Bob's summary when an accept also names a draft task, the Add
+    /// block ID outcome for ID-less rows, or the guard reason for disabled
+    /// rows.
     public func actionLine(for row: CapturePickerRow) -> String {
         Self.actionLine(for: row)
     }
 
     /// Type-level action line so SwiftUI can render it without owning an index.
     public static func actionLine(for row: CapturePickerRow) -> String {
+        if let summary = row.draftSplice?.summary, !summary.isEmpty {
+            return "↩ \(summary)"
+        }
         if let insertion = row.insertion {
             return "↩ inserts \(insertion)"
         }
@@ -423,7 +523,11 @@ public struct WikilinkTaskPickerIndex: Sendable {
     }
 
     private func chipText(for entry: WikilinkTaskPickerIndexEntry) -> String? {
-        CaptureClosedTaskBadge.chipText(
+        if entry.group == .inDraft {
+            // The position badge already says where the task is.
+            return nil
+        }
+        return CaptureClosedTaskBadge.chipText(
             hidden: entry.candidate.hidden,
             archived: CaptureClosedTaskBadge.isArchived(
                 notePath: entry.candidate.notePath ?? entry.candidate.route
@@ -441,6 +545,11 @@ public struct WikilinkTaskPickerIndex: Sendable {
     }
 
     private func summary(for entry: WikilinkTaskPickerIndexEntry) -> String {
+        if entry.group == .inDraft {
+            // The position and the action line, or Bob's reason there, already
+            // say it all.
+            return ""
+        }
         if let reason = entry.candidate.disabledReason, !reason.isEmpty {
             return reason
         }
@@ -448,6 +557,8 @@ public struct WikilinkTaskPickerIndex: Sendable {
             return "Needs a block ID"
         }
         switch entry.group {
+        case .inDraft:
+            return ""
         case .thisNote:
             return "In this note"
         case .inProgress:
@@ -462,6 +573,9 @@ public struct WikilinkTaskPickerIndex: Sendable {
     }
 
     private func accessibilityLabel(for entry: WikilinkTaskPickerIndexEntry) -> String {
+        if let position = CaptureDraftTaskRows.positionDetail(for: entry.candidate) {
+            return draftAccessibilityLabel(for: entry, position: position)
+        }
         let name = entry.candidate.statusName.flatMap { $0.isEmpty ? nil : $0 }
         let statusText = name ?? entry.status.displayName
         var parts = [statusText, entry.display.text]
@@ -491,6 +605,33 @@ public struct WikilinkTaskPickerIndex: Sendable {
         parts.append(summary(for: entry))
         return parts.joined(separator: ". ") + "."
     }
+
+    private func draftAccessibilityLabel(
+        for entry: WikilinkTaskPickerIndexEntry,
+        position: String
+    ) -> String {
+        let candidate = entry.candidate
+        var parts = [CaptureDraftTaskRows.sectionTitle, position, entry.display.text]
+        let note = candidate.linkTarget ?? candidate.locator ?? candidate.route ?? ""
+        let blockID = entry.effectiveBlockID ?? ""
+        if !note.isEmpty {
+            if blockID.isEmpty {
+                parts.append("Note \(note)")
+            } else if candidate.blockID == nil {
+                parts.append("Note \(note), suggested block \(blockID)")
+            } else {
+                parts.append("Note \(note), block \(blockID)")
+            }
+        }
+        if let reason = candidate.disabledReason, !reason.isEmpty {
+            parts.append(reason)
+        } else if !entry.hasCompleteDraftInsertion {
+            parts.append("Bob sent incomplete edits for this task")
+        } else {
+            parts.append(candidate.actionSummary ?? "Inserts \(candidate.replacement)")
+        }
+        return parts.joined(separator: ". ") + "."
+    }
 }
 
 // MARK: - Index entries
@@ -498,6 +639,7 @@ public struct WikilinkTaskPickerIndex: Sendable {
 /// Bob's wikilink_task `group` wire value, in precedence order. Missing or
 /// unknown groups fall back to `open` so the row still appears.
 enum WikilinkTaskGroup: Sendable {
+    case inDraft
     case thisNote
     case inProgress
     case next
@@ -506,6 +648,8 @@ enum WikilinkTaskGroup: Sendable {
 
     init(wireValue: String?) {
         switch wireValue {
+        case "in_draft":
+            self = .inDraft
         case "in_this_note":
             self = .thisNote
         case "in_progress":
@@ -598,6 +742,20 @@ struct WikilinkTaskPickerIndexEntry: Sendable {
         } else {
             self.sectionField = nil
         }
+    }
+
+    /// Whether Bob sent everything one accept of this draft row writes: the
+    /// link alone for a task that has an ID, or the link plus the one edit
+    /// that names the task.
+    var hasCompleteDraftInsertion: Bool {
+        guard !candidate.replacement.isEmpty else {
+            return false
+        }
+        if candidate.draftEdits.isEmpty {
+            return candidate.blockID?.isEmpty == false
+        }
+        return candidate.draftEdits.count == 2
+            && candidate.draftEdits.count(where: { $0.replacement == candidate.replacement }) == 1
     }
 
     /// The token's best weighted field match (`score * weight / 100`), or nil

@@ -894,6 +894,65 @@ final class CapturePickerDesignTests: XCTestCase {
                 )
             }
         }
+
+        // The draft's own tasks, from a real Bob: long titles, IDs and note
+        // names, the footer that names a second line, filtered badges, a
+        // `^` miss, and rows Bob disables.
+        let draftStates: [(name: String, fixture: String, filter: String, row: String?)] = [
+            ("draft-named", "long", "", "draft:1.1"),
+            ("draft-two-edit", "long", "", "draft:1.2"),
+            ("draft-two-edit-short", "pick", "", "draft:3"),
+            ("draft-filtered", "pick", "bead", nil),
+            ("draft-miss", "pick", "^cables", nil),
+            ("draft-disabled", "disabled", "", "draft:1.2"),
+        ]
+        for state in draftStates {
+            let candidates = try Self.draftLinkCandidates(state.fixture)
+            for width in [760, 620] as [CGFloat] {
+                for appearance in [NSAppearance.Name.aqua, NSAppearance.Name.darkAqua] {
+                    let model = CapturePanelModel()
+                    model.installWikilinkTaskPickerForPreviews(
+                        candidates: candidates, filter: state.filter)
+                    if let row = state.row {
+                        model.selectPickerRow(id: row)
+                        XCTAssertEqual(model.picker?.selectedRowID, row, state.name)
+                    }
+                    let card = CapturePickerCard(model: model).frame(width: width)
+                    let name =
+                        "capture-picker-wikilink-task-\(state.name)-"
+                        + (width == 760 ? "wide" : "minimum")
+                    // Tall enough for the whole nine-row card.
+                    let size = CGSize(width: width, height: 480)
+                    try RenderFixtureWriter.writeHosted(
+                        card, name: name, size: size, appearance: appearance)
+                    try RenderFixtureWriter.writeHosted(
+                        card.environment(\._colorSchemeContrast, .increased),
+                        name: "\(name)-contrast", size: size, appearance: appearance)
+                }
+            }
+        }
+    }
+
+    /// A long title must not squeeze a `((` row's link to a sliver, and a
+    /// short link must not reserve room it does not need.
+    func testALongTitleLeavesRoomForTheLink() {
+        XCTAssertEqual(CapturePickerLinkWidth.width(natural: 400, proposed: 0), 160)
+        XCTAssertEqual(CapturePickerLinkWidth.width(natural: 400, proposed: 200), 200)
+        XCTAssertEqual(CapturePickerLinkWidth.width(natural: 400, proposed: nil), 260)
+        XCTAssertEqual(CapturePickerLinkWidth.width(natural: 400, proposed: .infinity), 260)
+        XCTAssertEqual(CapturePickerLinkWidth.width(natural: 70, proposed: 0), 70)
+        XCTAssertEqual(CapturePickerLinkWidth.width(natural: 70, proposed: .infinity), 70)
+    }
+
+    private static func draftLinkCandidates(
+        _ name: String
+    ) throws -> [CaptureCompletionCandidate] {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/draft-link-complete-\(name).json")
+        return try JSONDecoder().decode(
+            CaptureCompletionResponse.self, from: Data(contentsOf: url)
+        ).candidates
     }
 
     /// Task Wikilink render fixture: This-note (identified plus ID-less with

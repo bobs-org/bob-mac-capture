@@ -377,6 +377,8 @@ public struct PullInTaskRowContent: Equatable, Sendable {
     /// The capsule text for bob's `group` wire value.
     public static func capsule(forGroup wire: String?) -> String {
         switch WikilinkTaskGroup(wireValue: wire) {
+        case .inDraft:
+            return "this capture"
         case .thisNote:
             return "this note"
         case .inProgress:

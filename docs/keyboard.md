@@ -174,7 +174,7 @@ Slot editor assists keep their keys. Tab/Return accept ordinary completion (`[[`
 
 ### Notebook note rows
 
-In a notebook `@route+` picker, rows select note bullets, not tasks; Return, Tab, and click behave as usual, and an ID-less note opens Add block ID (keeping Tab / Shift-Tab cycling). Notebook notes have no task status controls.
+In a notebook `@route+` picker, rows select note bullets, not tasks; Return, Tab, and click behave as usual; an ID-less note opens Add block ID (keeping Tab / Shift-Tab cycling). Notebook notes have no status controls.
 
 First-level `#` opens Bob's section menu (Return accepts replacement and continuation; Escape closes; `/` rewrites to `#`).
 
@@ -182,8 +182,8 @@ First-level `#` opens Bob's section menu (Return accepts replacement and continu
 
 Return accepts, Escape cancels, Backspace in an empty filter removes the
 trigger. Command-X toggles Open/Closed in Go To Tasks, `((`, `~`, and `~~`.
-Selected text still cuts. In relationship pickers, `^` keeps only this
-capture's tasks. See [Pickers](pickers.md),
+Selected text still cuts. In `((` and relationship pickers, `^` keeps only
+this capture's tasks. See [Pickers](pickers.md),
 [Relationship pickers](relationship-pickers.md), [Go To Notes](go-to-notes.md).
 
 ### Go To Notes Picker

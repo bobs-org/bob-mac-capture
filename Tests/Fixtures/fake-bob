@@ -220,6 +220,16 @@ acquire_lock() {
   done
 }
 
+# Draft task link (`((`, grammar 54) drafts recorded from a real Bob by
+# Scripts/generate-draft-link-fixtures.sh, keyed by parse stem.
+draft_link_stem() {
+  case "$1" in
+    $'@sase_bob\n- Create the bøb-beads dir ^bob-beads-dir\n- Plan the move ((\n- Migrate bead creation') printf 'pick' ;;
+    $'@sase_bob\n- Create the bøb-beads dir ^bob-beads-dir\n- Plan ((bead)) then ship\n- Migrate bead creation') printf 'mid' ;;
+    $'@sase_bob\n- Migrate bead creation\n- Move the bead cards ^cards\n- Plan ((bead c') printf 'multi' ;;
+  esac
+}
+
 release_record_lock() {
   if [[ -n "${FAKE_BOB_RECORD_PATH:-}" ]]; then
     local record_lock_path="${FAKE_BOB_RECORD_PATH}.lock"
@@ -743,6 +753,13 @@ PY
       draft_dependency="$(draft_dependency_stem "${draft}")"
       if [[ -n "${draft_dependency}" ]]; then
         cat "${fixtures_dir}/draft-dependency-parse-${draft_dependency}.json"
+        exit 0
+      fi
+    fi
+    if [[ -n "${FAKE_BOB_DRAFT_LINK:-}" ]]; then
+      draft_link="$(draft_link_stem "${draft}")"
+      if [[ -n "${draft_link}" ]]; then
+        cat "${fixtures_dir}/draft-link-parse-${draft_link}.json"
         exit 0
       fi
     fi
@@ -3461,6 +3478,24 @@ JSON
           draft_dependency="named"
         fi
         cat "${fixtures_dir}/draft-dependency-complete-${draft_dependency}.json"
+        exit 0
+      fi
+    fi
+    if [[ -n "${FAKE_BOB_DRAFT_LINK:-}" ]]; then
+      draft_link="$(draft_link_stem "${draft}")"
+      if [[ -n "${draft_link}" ]]; then
+        if [[ "${closed_tasks}" == "true" ]]; then
+          draft_link="closed"
+        elif [[ "${draft_candidates}" != "true" ]]; then
+          draft_link="older-bob"
+        elif [[ "${draft_link}" == "mid" || "${draft_link}" == "multi" ]]; then
+          # The token start answers for its own cursor, as Bob does.
+          case "${cursor}" in
+            62 | 72) draft_link="${draft_link}-start" ;;
+            *) draft_link="${draft_link}-caret" ;;
+          esac
+        fi
+        cat "${fixtures_dir}/draft-link-complete-${draft_link}.json"
         exit 0
       fi
     fi

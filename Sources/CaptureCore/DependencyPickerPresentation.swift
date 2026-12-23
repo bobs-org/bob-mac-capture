@@ -118,8 +118,8 @@ public struct DependencyPickerIndex: Sendable {
     /// it would collapse them. Falls back to the display route for rows
     /// from older Bob binaries that predate `note_path`.
     static func key(for candidate: CaptureCompletionCandidate) -> String {
-        if let inDraft = candidate.inDraft {
-            return candidate.draftTaskRef ?? "draft:\(inDraft.item)"
+        if let draftKey = CaptureDraftTaskRows.key(for: candidate) {
+            return draftKey
         }
         let note = candidate.notePath ?? candidate.route ?? ""
         return "\(note)|\(candidate.taskRef ?? "")"
@@ -143,7 +143,9 @@ public struct DependencyPickerIndex: Sendable {
         }
 
         let query = FuzzyQuery(filter, leadingSigil: direction.leadingSigil)
-        if let draftTokens = draftOnlyTokens(for: query) {
+        if let draftTokens = CaptureDraftTaskRows.narrowedTokens(
+            for: query, hasDraftRows: entries.contains { $0.group == .inDraft })
+        {
             return draftPresentation(
                 tokens: draftTokens,
                 filter: filter,
@@ -175,19 +177,6 @@ public struct DependencyPickerIndex: Sendable {
         )
     }
 
-    /// The tokens after a leading `^`, which narrows the picker to this
-    /// capture's tasks the way a typed `&^id` does. Nil without a `^`, and
-    /// nil when Bob sent no draft rows, so an older Bob filters as before.
-    private func draftOnlyTokens(for query: FuzzyQuery) -> [String]? {
-        guard let first = query.tokens.first, first.hasPrefix("^"),
-            entries.contains(where: { $0.group == .inDraft })
-        else {
-            return nil
-        }
-        let rest = String(first.dropFirst())
-        return (rest.isEmpty ? [] : [rest]) + query.tokens.dropFirst()
-    }
-
     private func draftPresentation(
         tokens: [String],
         filter: String,
@@ -198,7 +187,7 @@ public struct DependencyPickerIndex: Sendable {
             return filteredPresentation(
                 rows: rank(tokens: tokens, in: entries.filter { $0.group == .inDraft }),
                 budget: budget,
-                emptyState: .noMatches(query: filter, noun: "tasks in this capture")
+                emptyState: .noDraftTasksMatch(query: filter)
             )
         }
         let sections = groupedSections.filter { $0.kind == .inDraft }
@@ -334,7 +323,7 @@ public struct DependencyPickerIndex: Sendable {
                 CapturePickerSection(
                     id: "dependency-in-draft",
                     kind: .inDraft,
-                    title: "In this capture",
+                    title: CaptureDraftTaskRows.sectionTitle,
                     rows: inDraft
                 )
             )
@@ -537,18 +526,12 @@ public struct DependencyPickerIndex: Sendable {
             positionText: candidate.inDraft?.badgeText,
             depth: depth,
             insertion: insertion,
-            draftSplice: insertion == nil || candidate.draftEdits.isEmpty
-                ? nil
-                : CaptureDraftSplice(
-                    edits: candidate.draftEdits,
-                    finalCursor: candidate.finalCursor,
-                    summary: candidate.actionSummary
-                ),
+            draftSplice: insertion == nil ? nil : CaptureDraftTaskRows.splice(for: candidate),
             pendingBlockID: pending,
             scheduledText: nil,
             pullsForward: false,
             detail: CapturePickerRowDetail(
-                statusText: candidate.inDraft.map { "Item \($0.item), \($0.spokenText)" }
+                statusText: CaptureDraftTaskRows.positionDetail(for: candidate)
                     ?? entry.status.displayName,
                 route: candidate.locator ?? candidate.route,
                 section: candidate.section,
@@ -735,12 +718,8 @@ public struct DependencyPickerIndex: Sendable {
     }
 
     private func accessibilityLabel(for entry: DependencyPickerIndexEntry) -> String {
-        if let inDraft = entry.candidate.inDraft {
-            var parts = [
-                "In this capture",
-                "Item \(inDraft.item), \(inDraft.spokenText)",
-                entry.display.text,
-            ]
+        if let position = CaptureDraftTaskRows.positionDetail(for: entry.candidate) {
+            var parts = [CaptureDraftTaskRows.sectionTitle, position, entry.display.text]
             if let route = entry.candidate.route, !route.isEmpty {
                 parts.append("Note \(route)")
             }

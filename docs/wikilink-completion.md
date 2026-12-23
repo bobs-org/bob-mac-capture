@@ -111,9 +111,10 @@ app only filters locally, renders, and splices what `bob` returns.
 The picker opens because `bob capture-parse` marks the `((` token with task
 wikilink spans, which the app uses to request completion.
 
-The card groups an empty filter in `bob`'s order — This note, In Progress,
-Next, then one section per note — and a non-empty filter becomes one ranked
-flat list. The open list never holds closed tasks. A zero-match miss never
+The card groups an empty filter in `bob`'s order —
+[In this capture](#tasks-in-this-capture) when the draft has other tasks, This
+note, In Progress, Next, then one section per note — and a non-empty filter
+becomes one ranked flat list. The open list never holds closed tasks. A zero-match miss never
 fetches closed history on its own: the empty row offers **⌘X Show Closed** when
 Bob omitted closed rows, and Command-X loads the closed list explicitly.
 
@@ -186,3 +187,35 @@ never logs it, writes it to `UserDefaults`, or includes it in a notification, si
 or Diagnostics entry; see [Permissions](permissions.md#privacy).
 
 Note metadata stays local: paths, stems, aliases, headings, and block previews are read by `bob` from the vault and are never logged, persisted, or included in notifications or diagnostics. Disk and memory rules are in [Permissions](permissions.md). Empty candidate lists and `Link completion warning:` recovery are in [Fix Mac Capture when bob is not resolved](https://bobs-org.github.io/guides/fix-mac-capture-bob-resolution/).
+
+### Tasks in this capture
+
+When the draft creates other tasks, the `((` picker lists them first under **In
+this capture**: the previous task, then earlier tasks nearest first, then later
+ones. A badge reads `↑ above` or `↓ below`. Type `^` in the filter to keep only
+these tasks, and `^mig` to narrow them. With any other filter they join the one
+ranked list, keep their badge, and win ties.
+
+Picking one inserts an ordinary link such as `[[sase_bob#^bob-beads-dir]]`,
+spelled for the note the task will be saved in. The link does not follow later
+edits: if you change that task's route or ID, pick it again.
+
+A task with no ID shows its note, `⊕`, and a suggested ID. Picking it writes the
+link and names the task in the draft, so the detail strip shows Bob's summary
+first: `↩ Inserts [[sase_bob#^migrate-bead]] and names item 3 ^migrate-bead`. One
+Command-Z reverts both edits. The Add block ID prompt never opens for these
+tasks, because they are not in the vault yet.
+
+- A task that cannot be linked stays visible, dimmed, with Bob's reason.
+- If the draft changed after Bob answered, the picker closes and edits nothing.
+- These rows belong to the open list. Closed lists vault history only.
+- With an older `bob`, or in a draft with accented letters such as `é`, the
+  picker lists vault tasks only, for the reason given under
+  [In this capture](relationship-pickers.md#in-this-capture).
+
+### Links that find nothing
+
+When a typed `[[note#^id]]` names no block, the preview shows Bob's warning in
+amber above the cards, once per link: `[[mac_inbox#^gone]] finds nothing.
+mac_inbox has no ^gone.` Bob may name a link that does work. The warning never
+blocks Capture, and it clears once the link resolves.

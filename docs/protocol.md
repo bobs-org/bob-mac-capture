@@ -316,7 +316,7 @@ Missing fields hide dependent UI.
 | `project_note` span modifier, `project_note_separator` and `project_note_offer_marker` spans, the `@` seal | Chip behind the sealed marker (brown name/seal; green `:`/`@` on offers) | Older Bob omits the modifier; an older app shows a yellow seal and neutral separator, without wash | Upgrade `bob` for the chip; upgrade the app to paint it |
 | `capture-complete --all-tasks` | Full candidate lists | Empty list or local error | Upgrade `bob` |
 | `--open-first` on dependencies, relations, wikilinks | Open only | Unflagged retry, mixed results | Upgrade `bob` |
-| `--draft-candidates` (grammar 53) | [In this capture](relationship-pickers.md#in-this-capture) rows | Omitted | Upgrade `bob` |
+| `--draft-candidates` (grammar 53; newer for `((`) | [In this capture](relationship-pickers.md#in-this-capture) rows | Omitted | Upgrade `bob` |
 | `--closed-tasks` in `/`, draft `((`, `~`, `~~` | Command-X shows Closed | Open with update hint | Upgrade `bob` |
 | [Pull-In](wikilink-completion.md#pull-in-reason-link-band) `--links-only --task-links` | `((` uses `-O`, Command-X requests `-C` | Unscoped retry without toggle | Upgrade `bob` |
 | `--archived-notes` in Go To Notes | Command-X switches to archived notes (`note_goto.archived`) | Older Bob keeps living notes and shows the update hint | Upgrade `bob` |
@@ -325,7 +325,7 @@ Missing fields hide dependent UI.
 | `task_goto` picker descriptor with `/` continuation | Empty-filter `/` opens Go To Notes | Slash is consumed and the picker says **Update bob to search notes** | Upgrade `bob` |
 | `picker` descriptor, `parent_replacement`, Parent Task continuation metadata | Vault-wide `+` picks, ID-less splice, comma alias, and accept-and-continue | Inline list only; comma filters and Shift-Return stays consumed | Upgrade `bob` |
 | `pomodoro_name` completion | `#` completion after resolved markers | No rows | Upgrade `bob` |
-| `creates_pomodoro` | Explicit Create row | Captures without the explicit row | Upgrade `bob` to see it |
+| `creates_pomodoro` | Explicit Create row | Captures without it | Upgrade `bob` |
 | `pomodoro_start` / `pomodoro_adjust` / `pomodoro_shift` | Session, adjust, and shift rows | Omitted rows; malformed suffixes surface `bob`'s diagnostic | Upgrade `bob` for `=` / `+N` / `++N` |
 | `pomodoro_close` with `log` entries | Close card with typed Work Log | Standard card; no close preview | Upgrade `bob` before `x` |
 | `pomodoro_close.closed_name`, `next_pomodoro.shed` | Close card names the narrowed session and its shed types | Older Bob omits these details | Upgrade `bob` for merged-session close names |

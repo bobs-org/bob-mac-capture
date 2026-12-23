@@ -796,6 +796,59 @@ final class BobProcessClientTests: XCTestCase {
         XCTAssertFalse(client.draftCandidatesKnownUnsupported)
     }
 
+    /// The same guards on `((`: the byte check, the Closed scope, and one
+    /// retry without a flag this Bob rejects.
+    func testTaskWikilinkDraftCandidatesKeepEveryGuard() async throws {
+        func client(_ extra: [String: String] = [:]) throws -> (BobProcessClient, URL) {
+            let recordURL = FileManager.default.temporaryDirectory
+                .appendingPathComponent(UUID().uuidString)
+            var environment = [
+                "HOME": "/tmp",
+                "PATH": "/usr/bin:/bin",
+                "FAKE_BOB_RECORD_PATH": recordURL.path,
+                "FAKE_BOB_DRAFT_LINK": "1",
+            ]
+            environment.merge(extra) { $1 }
+            return (
+                BobProcessClient(executablePath: try fakeBobPath(), environment: environment),
+                recordURL
+            )
+        }
+        func flags(_ recordURL: URL) throws -> [Bool] {
+            try String(contentsOf: recordURL, encoding: .utf8).components(separatedBy: "argv=")
+                .filter { $0.hasPrefix("capture-complete") }
+                .map { $0.contains("--draft-candidates") }
+        }
+        let draft = """
+            @sase_bob
+            - Create the bøb-beads dir ^bob-beads-dir
+            - Plan the move ((
+            - Migrate bead creation
+            """
+
+        let (current, record) = try client()
+        let rows = try await current.captureComplete(
+            draft, cursor: 71, openFirst: true, draftCandidates: true)
+        XCTAssertEqual(rows.candidates.compactMap(\.draftTaskRef), ["draft:1", "draft:3"])
+        let closed = try await current.captureComplete(
+            draft, cursor: 71, includeClosedTasks: true, draftCandidates: true)
+        XCTAssertEqual(closed.candidates.compactMap(\.draftTaskRef), [])
+        _ = try? await current.captureComplete(
+            draft.replacingOccurrences(of: "ø", with: "\u{F3}"),
+            cursor: 71, openFirst: true, draftCandidates: true)
+        XCTAssertEqual(try flags(record), [true, false, false])
+
+        let (older, olderRecord) = try client(["FAKE_BOB_DRAFT_CANDIDATES_UNSUPPORTED": "1"])
+        for _ in 1...2 {
+            let fallback = try await older.captureComplete(
+                draft, cursor: 71, openFirst: true, draftCandidates: true)
+            XCTAssertEqual(fallback.context, "wikilink_task")
+            XCTAssertEqual(fallback.candidates.compactMap(\.draftTaskRef), [])
+        }
+        XCTAssertTrue(older.draftCandidatesKnownUnsupported)
+        XCTAssertEqual(try flags(olderRecord), [true, false, false], "one retry, then remembered")
+    }
+
     func testCaptureCompleteClosedTasksUnsupportedOptionMapsOldBob() async throws {
         let client = BobProcessClient(
             executablePath: try fakeBobPath(),

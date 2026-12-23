@@ -97,17 +97,22 @@ public struct CaptureDraftSplice: Equatable, Sendable {
     /// Applies the edits to `draft`. `token` is the picker's replacement
     /// range: exactly one edit must start there, and it widens to the end of
     /// `token` because the picker can hold a filter typed after Bob's range.
+    /// With `widensToToken` off, `token` is the range Bob proved the edits
+    /// against, so the reference edit must cover exactly that range.
     /// `trailing` lands right after the reference. Returns nil when an edit
     /// is off a character boundary, out of bounds, or overlapping, so a
     /// stale or malformed splice never edits the draft.
     public func applied(
         to draft: String,
         token: CaptureRange,
+        widensToToken: Bool = true,
         trailing: String = ""
     ) -> Applied? {
         var ordered = edits.sorted { ($0.start, $0.end) < ($1.start, $1.end) }
         let tokenIndexes = ordered.indices.filter { ordered[$0].start == token.start }
-        guard tokenIndexes.count == 1, let tokenIndex = tokenIndexes.first else {
+        guard tokenIndexes.count == 1, let tokenIndex = tokenIndexes.first,
+            widensToToken || ordered[tokenIndex].end == token.end
+        else {
             return nil
         }
         let reference = ordered[tokenIndex].replacement
@@ -156,6 +161,76 @@ public struct CaptureDraftSplice: Equatable, Sendable {
             written: String(text[written]),
             tokenRange: CaptureRange(start: tokenStart, end: tokenEnd)
         )
+    }
+}
+
+/// What the relationship and Task Wikilink pickers share when they list the
+/// draft's own tasks as `In this capture`.
+enum CaptureDraftTaskRows: Sendable {
+    static let sectionTitle = "In this capture"
+
+    /// The row key of a draft task, or nil for a vault row. `task_ref` keeps
+    /// project siblings apart, because they share one item number.
+    static func key(for candidate: CaptureCompletionCandidate) -> String? {
+        candidate.inDraft.map { candidate.draftTaskRef ?? "draft:\($0.item)" }
+    }
+
+    /// `Item 3, below`: the detail strip and VoiceOver name the position
+    /// where a vault row names its status.
+    static func positionDetail(for candidate: CaptureCompletionCandidate) -> String? {
+        candidate.inDraft.map { "Item \($0.item), \($0.spokenText)" }
+    }
+
+    /// The tokens after a leading `^`, which narrows the picker to this
+    /// capture's tasks. Nil without a `^`, and nil when Bob sent no draft
+    /// rows, so an older Bob filters as before.
+    static func narrowedTokens(for query: FuzzyQuery, hasDraftRows: Bool) -> [String]? {
+        guard hasDraftRows, let first = query.tokens.first, first.hasPrefix("^") else {
+            return nil
+        }
+        let rest = String(first.dropFirst())
+        return (rest.isEmpty ? [] : [rest]) + query.tokens.dropFirst()
+    }
+
+    /// Bob's multi-edit accept, or nil for a row that inserts one link.
+    static func splice(for candidate: CaptureCompletionCandidate) -> CaptureDraftSplice? {
+        candidate.draftEdits.isEmpty
+            ? nil
+            : CaptureDraftSplice(
+                edits: candidate.draftEdits,
+                finalCursor: candidate.finalCursor,
+                summary: candidate.actionSummary
+            )
+    }
+}
+
+/// The draft rows Bob proved at the caret, with the `((` range every one of
+/// their edits covers. The panel's wider vault pool is asked for at another
+/// cursor, where the end of an unclosed multiword token can differ.
+public struct CaptureProvenDraftLinks: Equatable, Sendable {
+    public let draft: String
+    public let markerRange: CaptureRange
+    public let candidates: [CaptureCompletionCandidate]
+
+    public init(
+        draft: String,
+        markerRange: CaptureRange,
+        candidates: [CaptureCompletionCandidate]
+    ) {
+        self.draft = draft
+        self.markerRange = markerRange
+        self.candidates = candidates.filter { $0.inDraft != nil }
+    }
+
+    /// `pool` with only the draft rows that edit `markerRange`. Bob answered
+    /// for `poolRange`: when that is the proven range the pool stands as it
+    /// is, else its vault rows stay and the proven draft rows lead them.
+    public func merged(
+        into pool: [CaptureCompletionCandidate],
+        poolRange: CaptureRange
+    ) -> [CaptureCompletionCandidate] {
+        poolRange == markerRange
+            ? pool : candidates + pool.filter { $0.inDraft == nil }
     }
 }
 
@@ -234,8 +309,8 @@ public enum CaptureDraftRefPresentation: Sendable {
         }
     }
 
-    /// Whether completion at `cursorUTF8` is a relationship context, where
-    /// `--draft-candidates` adds the draft's own tasks.
+    /// Whether completion at `cursorUTF8` is a relationship or Task Wikilink
+    /// context, where `--draft-candidates` adds the draft's own tasks.
     public static func wantsDraftCandidates(
         in parse: CaptureParseResponse,
         cursorUTF8: Int
@@ -247,10 +322,11 @@ public enum CaptureDraftRefPresentation: Sendable {
             "dependency_sigil", "dependency_note", "dependency_block_id",
             "blocked_task_sigil", "blocked_task_note", "blocked_task_block_id",
             "relation_sigil", "relation_note", "relation_block_id", spanKind,
+            "wikilink_task_delimiter", "wikilink_task_query",
         ]
         let needKinds: Set<String> = [
             "task_dependency", "dependency_target", "blocked_task",
-            "relation_target", "relation_to", "relation_from",
+            "relation_target", "relation_to", "relation_from", "wikilink_task",
         ]
         let needs = Set(parse.needs).union(parse.items.flatMap(\.needs))
         return parse.spans.contains { span in

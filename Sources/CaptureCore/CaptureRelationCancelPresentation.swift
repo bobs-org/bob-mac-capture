@@ -41,13 +41,14 @@ public struct CapturePreviewWarningRow: Equatable, Sendable {
 
     /// Unknown structured warnings (for example `attachment_large`) and leftover
     /// text warnings, rendered with Bob's authored `message`. Dedicated
-    /// surfaces already cover theme-not-configured, relation hide, leftover
-    /// cancel, and leftover complete.
+    /// surfaces already cover theme-not-configured, unresolved block links,
+    /// relation hide, leftover cancel, and leftover complete.
     public static func leftoverRows(
         for capture: CaptureCommandSuccess
     ) -> [CapturePreviewWarningRow] {
         capture.warnings.compactMap { warning in
-            if warning.isThemeNotConfigured || warning.isRelationHideWarning
+            if warning.isThemeNotConfigured || warning.isUnresolvedBlockLink
+                || warning.isRelationHideWarning
                 || warning.isRelationCancelledSource || warning.isRelationCompletedSource
             {
                 return nil
@@ -58,6 +59,25 @@ public struct CapturePreviewWarningRow: Equatable, Sendable {
                 accessibilityLabel: "Warning: \(warning.message)"
             )
         }
+    }
+
+    /// Bob's `unresolved_block_link` warnings for a whole draft, once per
+    /// message, for the rows above the item stack. Bob sends them on the
+    /// batch and leaves them off its `captures[]`; a lone item is its own
+    /// batch.
+    public static func unresolvedBlockLinkRows(
+        for draft: CaptureCommandSuccess
+    ) -> [CapturePreviewWarningRow] {
+        var seen: Set<String> = []
+        return (draft.warnings + draft.captures.flatMap(\.warnings))
+            .filter { $0.isUnresolvedBlockLink && seen.insert($0.message).inserted }
+            .map {
+                CapturePreviewWarningRow(
+                    text: $0.message,
+                    style: .amber,
+                    accessibilityLabel: "Warning: \($0.message)"
+                )
+            }
     }
 }
 

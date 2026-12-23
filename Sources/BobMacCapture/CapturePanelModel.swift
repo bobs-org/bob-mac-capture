@@ -2774,6 +2774,9 @@ final class CapturePanelModel: ObservableObject {
     /// reuse keys off the request, not Bob's response `cursor` (often the
     /// sigil caret even when we asked at the token start).
     private var analysisCompletionRequestCursor: Int?
+    /// The draft rows Bob answered at the caret of the current `((` token,
+    /// kept for wider pools that Bob answers with another token end.
+    private var provenDraftLinks: CaptureProvenDraftLinks?
     private var heldTypeExpansionReturn: HeldTypeExpansionReturn?
     private var heldTypeExpansionReturnTask: Task<Void, Never>?
     private var heldTypeExpansionReturnSequence: UInt64 = 0
@@ -15437,6 +15440,11 @@ final class CapturePanelModel: ObservableObject {
             query: bobQuery
         )
         let source = CapturePickerSource.wikilinkTask(context)
+        provenDraftLinks = CaptureProvenDraftLinks(
+            draft: draft,
+            markerRange: context.markerRange,
+            candidates: completion.candidates
+        )
         let query = bobQuery
         let separatorTyped = captureEditWroteSeparator(writtenRange, before: r.start + 2)
         guard trigger == .edit, separatorTyped, pickerAutoOpenSuppressedStart != r.start else {
@@ -15455,23 +15463,26 @@ final class CapturePanelModel: ObservableObject {
             // Multiword full-pool refetch: Bob's unclosed replacement end is
             // caret-dependent by design, so only the opener must match.
             // Keep the original ranges, descriptor, and query; take only the
-            // complete candidate pool from the refetch.
+            // complete candidate pool from the refetch. Draft rows edit the
+            // original range, so they come from it when the ends differ.
             if let snapshot = await tokenStartPool(
                 existing: completion,
                 tokenStart: r.start + 2,
                 processClient: processClient,
                 draft: draft,
-                openFirst: true
+                openFirst: true,
+                draftCandidates: requestsDraftCandidates
             ),
                isCurrentAnalysis(generation),
                plainDraft == draft,
                snapshot.context == "wikilink_task",
                snapshot.replacement.start == r.start
             {
+                let pool = openWikilinkPool(snapshot, source: source, draft: draft)
                 presentPicker(
                     source: source,
-                    index: .wikilinkTask(WikilinkTaskPickerIndex(candidates: snapshot.candidates)),
-                    candidates: snapshot.candidates,
+                    index: .wikilinkTask(WikilinkTaskPickerIndex(candidates: pool)),
+                    candidates: pool,
                     warnings: snapshot.warnings,
                     draft: draft,
                     range: r,
@@ -15516,12 +15527,63 @@ final class CapturePanelModel: ObservableObject {
         )
     }
 
-    /// Row key matching `WikilinkTaskPickerIndex.key`: exact note path plus
-    /// the stale-safe task ref, so `cursor_after` lookup never collides on
-    /// Bob's empty replacement for ID-less and guarded rows.
-    private static func wikilinkTaskKey(for candidate: CaptureCompletionCandidate) -> String {
-        let note = candidate.notePath ?? candidate.locator ?? candidate.route ?? ""
-        return "\(note)|\(candidate.taskRef ?? "")"
+    /// An Open `((` pool asked for at the token start, with only the draft
+    /// rows that edit this session's own range.
+    private func openWikilinkPool(
+        _ snapshot: CaptureCompletionResponse,
+        source: CapturePickerSource,
+        draft: String
+    ) -> [CaptureCompletionCandidate] {
+        guard case .wikilinkTask(let context) = source else {
+            return snapshot.candidates
+        }
+        var proven = CaptureProvenDraftLinks(
+            draft: draft, markerRange: context.markerRange, candidates: [])
+        if let kept = provenDraftLinks, kept.draft == draft,
+            kept.markerRange == context.markerRange
+        {
+            proven = kept
+        }
+        return proven.merged(into: snapshot.candidates, poolRange: snapshot.replacement)
+    }
+
+    /// Bob's candidate behind an accepted `((` row, for its `cursor_after`.
+    private static func wikilinkCandidate(
+        for row: CapturePickerRow,
+        in picker: CapturePickerState
+    ) -> CaptureCompletionCandidate? {
+        guard picker.source.isWikilinkTask else {
+            return nil
+        }
+        return picker.candidates.first { WikilinkTaskPickerIndex.key(for: $0) == row.id }
+    }
+
+    /// The accept of a `((` row for one of the draft's own tasks: Bob's edits
+    /// for an unnamed task, or the link alone for a named one, with the range
+    /// Bob proved them against. That range can end past the caret-clamped
+    /// range the picker mounted, for example at a closing `))`. Nil for every
+    /// vault row.
+    private static func draftLinkAccept(
+        for row: CapturePickerRow,
+        in picker: CapturePickerState
+    ) -> (splice: CaptureDraftSplice, markerRange: CaptureRange)? {
+        guard case .wikilinkTask(let context) = picker.source,
+            let insertion = row.insertion,
+            let candidate = wikilinkCandidate(for: row, in: picker),
+            candidate.inDraft != nil
+        else {
+            return nil
+        }
+        let link = CaptureDraftEdit(
+            start: context.markerRange.start,
+            end: context.markerRange.end,
+            replacement: insertion
+        )
+        return (
+            row.draftSplice
+                ?? CaptureDraftSplice(edits: [link], finalCursor: candidate.cursorAfter),
+            context.markerRange
+        )
     }
 
     /// The `((` filter seed: draft bytes `(r.start + 2)..<caret`, so the
@@ -16037,7 +16099,8 @@ final class CapturePanelModel: ObservableObject {
             request.includesClosedTasks ? "Loading closed tasks…" : "Loading open tasks…"
         )
         let draftCandidates =
-            source.isRelation && !request.includesClosedTasks && requestsDraftCandidates
+            (source.isRelation || source.isWikilinkTask)
+            && !request.includesClosedTasks && requestsDraftCandidates
         Task { [weak self, processClient] in
             do {
                 let snapshot = try await processClient.captureComplete(
@@ -16082,7 +16145,9 @@ final class CapturePanelModel: ObservableObject {
                     }
                     guard var state = self.closedTaskScopeState,
                         state.apply(
-                            candidates: snapshot.candidates,
+                            candidates: request.includesClosedTasks
+                                ? snapshot.candidates
+                                : self.openWikilinkPool(snapshot, source: source, draft: draft),
                             for: request,
                             omittedClosedTasks: snapshot.omittedClosedTasks,
                             warnings: snapshot.warnings
@@ -16683,22 +16748,25 @@ final class CapturePanelModel: ObservableObject {
         return true
     }
 
-    /// Applies Bob's edits for an unnamed draft task and closes the picker.
-    /// Both lines land in one covering replacement through the focused text
-    /// view, so one Undo reverts them together; without a wired text view the
-    /// draft is replaced wholesale. The caller has already checked that the
-    /// draft is the one Bob answered for. Returns nil, leaving the draft as it
-    /// was, when the edits do not fit it.
+    /// Applies Bob's edits for a draft task and closes the picker. Both lines
+    /// of an unnamed task land in one covering replacement through the focused
+    /// text view, so one Undo reverts them together; without a wired text view
+    /// the draft is replaced wholesale. The caller has already checked that
+    /// the draft is the one Bob answered for. `provenRange` is the exact range
+    /// the reference edit must cover when it is not the picker's own. Returns
+    /// nil, leaving the draft as it was, when the edits do not fit it.
     private func applyDraftSplice(
         _ splice: CaptureDraftSplice,
         trailing: String,
-        picker: CapturePickerState
+        picker: CapturePickerState,
+        provenRange: CaptureRange? = nil
     ) -> CaptureDraftSplice.Applied? {
         let draft = plainDraft
         guard
             let applied = splice.applied(
                 to: draft,
-                token: picker.replacementRange,
+                token: provenRange ?? picker.replacementRange,
+                widensToToken: provenRange == nil,
                 trailing: trailing
             ),
             let replacementRange = utf16Range(in: draft, byteRange: applied.range),
@@ -17418,19 +17486,24 @@ final class CapturePanelModel: ObservableObject {
         } else {
             insertionText = insertion
         }
-        if let draftSplice = row.draftSplice {
+        let draftLink = Self.draftLinkAccept(for: row, in: picker)
+        if let draftSplice = draftLink?.splice ?? row.draftSplice {
             guard
                 applyDraftSplice(
                     draftSplice,
                     trailing: String(insertionText.dropFirst(insertion.count)),
-                    picker: picker
+                    picker: picker,
+                    provenRange: draftLink?.markerRange
                 ) != nil
             else {
                 return
             }
-            announceStatus("Inserted \(insertion) and named that task")
+            announceStatus(
+                row.draftSplice == nil
+                    ? "Inserted \(insertion)" : "Inserted \(insertion) and named that task"
+            )
             if followUp.submits {
-                if picker.dependencyOwner == nil {
+                if picker.source.isRelationshipModifier, picker.dependencyOwner == nil {
                     announceStatus("Add task text or @note+id, then capture")
                     return
                 }
@@ -17545,17 +17618,7 @@ final class CapturePanelModel: ObservableObject {
             }
             return
         }
-        let isWikilinkCursorAfter: Int? = {
-            if picker.source.isWikilinkTask,
-               let match = picker.candidates.first(where: {
-                   Self.wikilinkTaskKey(for: $0) == row.id
-               }),
-               let after = match.cursorAfter
-            {
-                return after
-            }
-            return nil
-        }()
+        let isWikilinkCursorAfter = Self.wikilinkCandidate(for: row, in: picker)?.cursorAfter
         if isWikilinkCursorAfter == nil,
            let edit = Self.nativeEditForOrdinaryInsertion(
                insertion: insertionText,

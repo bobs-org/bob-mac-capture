@@ -97,9 +97,9 @@ final class CaptureDraftDependencyTests: XCTestCase {
         XCTAssertEqual(index.presentation(filter: "cables").matchCount, 1)
         let miss = index.presentation(filter: "^cables")
         XCTAssertEqual(miss.matchCount, 0)
+        XCTAssertEqual(miss.emptyState?.title, "No matching tasks in this capture")
         XCTAssertEqual(
-            miss.emptyState?.message,
-            "No tasks in this capture match “^cables” — Esc clears the filter.")
+            miss.emptyState?.message, "Nothing here matches “^cables” — Esc clears the filter.")
     }
 
     func testHyphenFilterPicksThePreviousTaskBeforeHyphenatedNames() throws {

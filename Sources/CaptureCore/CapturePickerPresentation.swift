@@ -1668,6 +1668,15 @@ public struct CapturePickerEmptyState: Equatable, Sendable {
         )
     }
 
+    /// Zero-match miss under a leading `^`, which lists only the draft's own
+    /// tasks. Closed history cannot hold one, so this never offers it.
+    public static func noDraftTasksMatch(query: String) -> Self {
+        Self(
+            title: "No matching tasks in this capture",
+            message: "Nothing here matches “\(query)” — Esc clears the filter."
+        )
+    }
+
     /// Zero-match miss on the open scope of a closed-scope picker. Names
     /// the closed scope without spawning a subprocess; the ⌘X half toggles.
     /// `otherScopeMatchCount` is the cached closed list's local-filter hit

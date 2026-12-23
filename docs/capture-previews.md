@@ -547,7 +547,9 @@ project's rows name their owner first (`⛓ “Book hotel” depends on · …`)
 its `^id` when owners share a title. Absorbed plain links render one
 `🪢 Replaced the link to "Plain peer"` row each under the ⛓ / 🧱
 row, in `absorbed_plain_links[]` order. These rows replace managed
-Depends-On/Blocks Markdown in task cards.
+Depends-On/Blocks Markdown in task cards. A link that
+[finds nothing](wikilink-completion.md#links-that-find-nothing) warns in amber
+above.
 A `task_dependency` item uses an owner header (text,
 note, block ID, status) ahead of related cards, omitting
 its repeated line when covered. Success notifications name
@@ -604,10 +606,10 @@ only shows it, the second ⌘↩ submits.
 
 ## Similar tasks
 
-When a capture draft will create a new task, the preview card may grow a
-**Similar tasks** band at its foot — after every other capture consequence,
-never displacing them. Rows come from `bob capture-related` after typing
-settles; the app only schedules the call and paints what Bob returned. A
+When a draft will create a new task, the preview card may grow a
+**Similar tasks** band at its foot, after every other consequence. Rows come
+from `bob capture-related` after typing settles; the app only paints what Bob
+returned. A
 project-note title uses the same band.
 
 The band takes zero pixels unless a match clears Bob's bar: no header,

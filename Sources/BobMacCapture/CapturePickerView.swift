@@ -1032,8 +1032,12 @@ private struct CapturePickerRowView: View {
                     .background(.secondary.opacity(0.12), in: Capsule())
                 }
                 Spacer(minLength: 8)
-                locatorText
-                    .frame(maxWidth: 260, alignment: .trailing)
+                if completion.picker?.source.isWikilinkTask == true {
+                    CapturePickerLinkWidth { locatorText }
+                } else {
+                    locatorText
+                        .frame(maxWidth: 260, alignment: .trailing)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .frame(
@@ -1196,8 +1200,9 @@ private struct CapturePickerRowView: View {
     /// reads `route^id`, a parent-task session reads `route+id`, and a
     /// project-task session reads the bare `:id` / `^id`.
     private var locatorMarker: String {
-        if row.positionText != nil {
+        if row.positionText != nil, completion.picker?.source.isWikilinkTask != true {
             // `2 · bob ^design`: a draft row inserts `&^design`, not a route.
+            // A `((` row inserts `[[bob#^design]]`, so it keeps `#^`.
             return " ^"
         }
         return completion.picker?.source.locatorMarker ?? ":"
@@ -1209,12 +1214,15 @@ private struct CapturePickerRowView: View {
         // at 260 pt. The display route is the row locator; the pending route
         // is Bob's exact note path, used only for the ID assignment.
         // The Task Wikilink picker renders the link it will insert: the
-        // target in the wikilink target color, `#^` in the delimiter color.
+        // target in the wikilink target color, `#^` in the delimiter color. A
+        // draft task that Bob's edits will name reads like an ID-less row.
         let isWikilink = completion.picker?.source.isWikilinkTask == true
         let routeColor = isWikilink ? CaptureEditorPalette.color(for: .wikilinkTarget) : CaptureEditorPalette.color(for: .route)
         let markerColor = isWikilink ? CaptureEditorPalette.color(for: .wikilinkDelimiter) : .secondary
-        if let pending = row.pendingBlockID {
-            let displayRoute = row.route ?? pending.route
+        let namedByEdits = isWikilink && row.draftSplice != nil
+        if row.pendingBlockID != nil || namedByEdits {
+            let displayRoute = row.route ?? row.pendingBlockID?.route ?? ""
+            let suggestion = namedByEdits ? row.blockID : row.pendingBlockID?.suggestions.first
             return AnyView(HStack(spacing: 2) {
                 if !displayRoute.isEmpty {
                     Text(
@@ -1231,9 +1239,9 @@ private struct CapturePickerRowView: View {
                 Image(systemName: "plus.circle")
                     .foregroundStyle(.secondary)
                 Text(CapturePickerRichText.displayText(
-                    pending.suggestions.first ?? "",
+                    suggestion ?? "",
                     segments: [],
-                    matches: []
+                    matches: namedByEdits ? row.blockIDMatchRanges : []
                 ))
                 .foregroundStyle(.secondary)
                 .italic()
@@ -1270,6 +1278,44 @@ private struct CapturePickerRowView: View {
     }
 }
 
+/// Keeps the link on a `((` row readable beside a long title. The title has
+/// layout priority, so without a floor it squeezes the link to a sliver.
+@available(macOS 26.0, *)
+struct CapturePickerLinkWidth: Layout {
+    static let floor: CGFloat = 160
+    static let ceiling: CGFloat = 260
+
+    /// The proposed width, but never wider than the link itself and never
+    /// below the floor while the link needs it.
+    static func width(natural: CGFloat, proposed: CGFloat?) -> CGFloat {
+        let most = min(natural, ceiling)
+        return min(max(proposed ?? most, floor), most)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let link = subviews.first else {
+            return .zero
+        }
+        let width = Self.width(
+            natural: link.sizeThatFits(.unspecified).width, proposed: proposal.width)
+        let height = link.sizeThatFits(ProposedViewSize(width: width, height: proposal.height)).height
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(
+        in bounds: CGRect,
+        proposal: ProposedViewSize,
+        subviews: Subviews,
+        cache: inout ()
+    ) {
+        subviews.first?.place(
+            at: CGPoint(x: bounds.maxX, y: bounds.midY),
+            anchor: .trailing,
+            proposal: ProposedViewSize(bounds.size)
+        )
+    }
+}
+
 /// Detail strip (80pt) for the selected row: full text wrapped to two lines,
 /// a metadata line, and the insert hint. With no selection it shows the
 /// empty-state guidance.
@@ -1303,16 +1349,33 @@ private struct CapturePickerDetailStrip: View {
                     .lineLimit(2)
                     .truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                HStack(spacing: 4) {
-                    metadataText(for: row)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    Spacer(minLength: 8)
-                    insertionText(for: row)
-                        .font(.caption)
-                        .lineLimit(1)
+                if source.isWikilinkTask, row.positionText != nil {
+                    // Return can change a second line too, so what it names
+                    // must never truncate behind the metadata, and neither
+                    // must Bob's reason on a disabled row. The task text
+                    // gives up its second line first.
+                    Group {
+                        metadataText(for: row)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        insertionText(for: row)
+                            .lineLimit(2)
+                    }
+                    .font(.caption)
+                    .layoutPriority(1)
+                } else {
+                    HStack(spacing: 4) {
+                        metadataText(for: row)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        Spacer(minLength: 8)
+                        insertionText(for: row)
+                            .font(.caption)
+                            .lineLimit(1)
+                    }
                 }
                 if source == .taskLink, let pull = pullForwardLine(for: row) {
                     Text(pull)

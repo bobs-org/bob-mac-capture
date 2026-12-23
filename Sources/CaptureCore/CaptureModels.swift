@@ -5369,6 +5369,16 @@ public enum CaptureWarning: Codable, Equatable, Sendable {
         return false
     }
 
+    /// True for `unresolved_block_link`: a typed `[[note#^id]]` finds no such
+    /// block, in the vault or in this draft. Bob puts it on the batch, so the
+    /// preview shows it once above the items.
+    public var isUnresolvedBlockLink: Bool {
+        if case .structured(let warning) = self {
+            return warning.code == "unresolved_block_link"
+        }
+        return false
+    }
+
     /// A mixed lineup stays worked in full; the start preview surfaces
     /// Bob's structured explanation in its warning style.
     public var isPomodoroClockMixed: Bool {

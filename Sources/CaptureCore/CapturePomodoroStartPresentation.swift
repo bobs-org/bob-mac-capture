@@ -832,7 +832,7 @@ extension CapturePomodoroStartPresentation {
     ) -> [CapturePreviewWarningRow] {
         let hasEventRunLater = capture.warnings.contains { $0.isPomodoroEventRunLater }
         return capture.warnings.compactMap { warning in
-            if warning.isThemeNotConfigured {
+            if warning.isThemeNotConfigured || warning.isUnresolvedBlockLink {
                 return nil
             }
             if warning.isRelationCancelledSource {

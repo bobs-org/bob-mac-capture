@@ -76,8 +76,8 @@ Control-Return Insert, Capture & Open when the dependent is complete.
 
 ## In this capture
 
-In a draft with several tasks, the `&`, `*`, `~`, and `~~` pickers open with
-**In this capture**, above **This note**. It lists the draft's other tasks: the
+In a draft with several tasks, the `&`, `*`, `~`, `~~`, and `((` pickers open
+with **In this capture**, above **This note**. It lists the draft's other tasks: the
 previous task first, then earlier tasks nearest first, then later ones. A badge
 reads `↑ above` or `↓ below`, and the locator reads `2 · bob`: the item number
 and its note.
@@ -102,7 +102,11 @@ sigil's color. Rest the caret on `&^id` to underline the `^id` it names, or on
 that `^id` to underline every reference to it. Preview rows add a
 [this capture pill](capture-previews.md#relationship-rows).
 
-These rows need `bob` grammar 53. With an older `bob`, or in a draft with
+The `((` picker inserts a plain `[[note#^id]]` link instead of a sigil, so it has
+no `-` form. See
+[Tasks in this capture](wikilink-completion.md#tasks-in-this-capture).
+
+These rows need `bob` grammar 53, and a newer `bob` for `((`. With an older `bob`, or in a draft with
 accented letters such as `é`, the pickers list vault tasks only: macOS changes
 those letters' bytes on the way to `bob`, so its edits would miss their place.
 

@@ -534,7 +534,9 @@ public struct CapturePomodoroClosePresentation: Equatable, Sendable {
         } else {
             summaryParts.append(emptyText)
         }
-        let otherWarnings = capture.warnings.filter { !$0.isThemeNotConfigured }
+        let otherWarnings = capture.warnings.filter {
+            !$0.isThemeNotConfigured && !$0.isUnresolvedBlockLink
+        }
         summaryParts.append(contentsOf: otherWarnings.map { "Warning: \($0.message)" })
         accessibilitySummary = summaryParts.joined(separator: ", ")
 
