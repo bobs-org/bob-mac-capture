@@ -1309,6 +1309,8 @@ struct CapturePanelView: View {
                 onMeetingNotesFocusChange: { focused, ref in
                     meetingNotes.setMeetingActionFocused(focused, eventRef: ref)
                 },
+                onReviewConflicts: { model.reviewConflicts() },
+                onOpenConflictRunbook: { model.openConflictRunbook() },
                 onContentWidthChange: { width in
                     guard model.agendaContentWidth != width else {
                         return

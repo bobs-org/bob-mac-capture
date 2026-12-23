@@ -3219,6 +3219,10 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             model.dismissCompletion()
             model.openTodayPomodoroInObsidian()
             return true
+        case .reviewConflicts:
+            model.dismissCompletion()
+            model.reviewConflicts()
+            return true
         case .typeLiteralForHashAlias:
             return false
         case .restoreRelationEqualsOpener:

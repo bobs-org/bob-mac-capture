@@ -272,6 +272,11 @@ struct SettingsView: View {
                                 "Keep mark status, \(settings.keepDiagnostic)"
                             )
                     }
+                    if !settings.conflictsDiagnostic.isEmpty {
+                        Text(settings.conflictsDiagnostic)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
                 }
 
                 Section("Snoozed Tasks") {

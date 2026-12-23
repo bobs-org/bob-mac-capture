@@ -272,6 +272,7 @@ Missing commands hide or disable features.
 - [Gap Notes](gap-notes.md)
 - `walks --format json` (s/w/a/b title-row attention, schema 1)
 - `gkeep status -f json`
+- `conflicts -f json`
 - `bob snooze -f json`; `bob snooze add <route:block-id> +15m -f json`.
 - Wake: latest-only file, Darwin event, live claim; `auto` picks Mac or desktop. [Details](snooze-wake-notices.md).
 - `bob __catalog --protocol 1` gates `ref reparent` (preview/apply); `undo.argv` feeds ⌘Z.
@@ -331,6 +332,7 @@ Missing fields hide dependent UI.
 | `pomodoro_close` with `log` entries | Close card with typed Work Log | Standard card; no close preview | Upgrade `bob` before `x` |
 | `pomodoro_close.closed_name`, `next_pomodoro.shed` | Close card names the narrowed session and its shed types | Older Bob omits these details | Upgrade `bob` for merged-session close names |
 | `gkeep status` | Keep indicator | No Keep mark | Upgrade `bob` |
+| `conflicts` | [Conflict badge](diagnostics.md#sync-conflict-badge) | No badge | Upgrade `bob` |
 | `toggle_behavior` | Ensure Next vs Set Next / Open labels | Two-way labels; status and relocation still exact | Upgrade `bob` for exact labels |
 | `plan_budget`, `role` | TODAY badge and link-cap warnings | Destination row only (`-> NAME`) | Upgrade `bob` for the TODAY badge |
 | `added_theme_refs`, span/entry/row `themes` | Pill and swatch tints in the editor, agenda, previews, and Refs Today | Plain names; neutral pills only where a budget exists | Upgrade `bob` |
@@ -397,7 +399,7 @@ Missing fields hide dependent UI.
 | `homes` | Derived names and home chips | Previous naming | Upgrade `bob` for names |
 | `task_link_count`, `max_task_link_count` | Auto-inserted `,` in `x`/link lists and `x=` lists | Older bob can assist `x`/link lists from the plain count; `x=` stays unassisted | Upgrade `bob` for `x=` assist |
 | `relation_to` / `relation_from` completion | `~` / `~~` picker rows with replacements and intents | No rows; calm browse hint instead of a dry-run error | Upgrade `bob` for relations |
-| `relation_label` completion and `relation` metadata | Relation card suggestions with counts, typed row, token range, direction, and owner | Without the metadata, the app uses its legacy token scan; without the completion context, no card opens | Upgrade `bob` for relation labels and exact token ranges |
+| `relation_label` completion and `relation` metadata | Relation card suggestions with counts, typed row, token range, direction, and owner | Without the metadata, the app uses its legacy token scan; without the completion context, no card opens | Upgrade `bob` |
 | `relation_label` `key` / `inverse` / `hide_replacement` / `existing` / `hidden`, `hidden_count`, `one_off` | Canonical keys, inverse phrases, `||` insertions, typed validation flags, Hidden pill, one-off mode | Local label folding, no inverses, `|` insertions only, no Hidden section or pill, no one-off mode | Upgrade `bob` for the relation vocabulary |
 | `bob relations list -f json`, `hide`, `unhide` on the `relation-label-pref` lane | Hidden section, ghost hide/unhide rows with ⌃D undo | No Hidden pill; Ctrl-D and Ctrl-H give the update hint | Upgrade `bob` to hide relation labels |
 | `bob relations rename -f json` dry run on the `relation-rename-preview` lane, apply on `relation-label-pref` | Rename mode with live preview, merge confirm, draft fix-up from `label_range`s | Ctrl-R gives the update hint | Upgrade `bob` to rename relation labels |
@@ -410,7 +412,7 @@ Missing fields hide dependent UI.
 | `moves_dependents`, `dependents` | **moves dependents** capsule (`arrow.turn.down.right`); Bob's moved/stayed rows; `· move {k} dependent(s)` | Missing flags false; omit extra UI without `dependents` | Upgrade `bob` for moving closes |
 | Candidate/span `offers_source`, `relation_successor` in `capture-complete` | `link` / **offers** capsule and successor-label tint; Bob's `message` verbatim, released `already_parked` / `already_closed` in amber, muted `hint` | Missing flags are false; inverse hints may omit verdicts; the app never infers verdicts | Upgrade `bob` for successor-label authoring |
 | `gcal note` schema 1 | [Event notes](event-notes.md) | Missing command hides menu; Command-E explains upgrade; missing reasons omit rail labels; schema mismatch refuses | Upgrade `bob` |
-| `capture-related` | Settled Similar tasks band beneath matching cards | Band stays hidden; preview and capture continue | Upgrade `bob` to show similar tasks |
+| `capture-related` | Settled Similar tasks band beneath matching cards | Band stays hidden; preview and capture continue | Upgrade `bob` |
 | `wikilink_task_delimiter` / `wikilink_task_query` parse spans, `wikilink_task` / `wikilink_replacement` | Task Wikilink picker with link inserts | Older Bob emits no spans, so no completion | Upgrade `bob` |
 | `project_task_move` need, `project_task_move_marker` / `project_task_move_link_marker` / `project_task_move_block_id` spans, `project_task_move` completion context, `picker` (`kind: project_task_move`), `project_task_move` header, row `consequence` / `scheduled` / `hidden` | Move picker with Bob consequence footer, Shift-Return chaining, Add ID, calm Escape status | Older Bob omits the need, so behaviour is unchanged; without aliases, `.` filters | Upgrade `bob` for move bullets |
 | `moved_tasks[]` / `move_summary` / `move_hint` on `project_note`, `moved_from` on offers | Moves band with repair footer, ghost titles, move hint, `moved from` label, `Created` notification | Band, ghosts, hint, and labels stay hidden; legacy copy remains | Upgrade `bob` for move previews |

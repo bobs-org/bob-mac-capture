@@ -11,7 +11,8 @@ The panel owns presentation, process orchestration, and hotkeys; `bob` owns gram
 - App type: `LSUIElement` resident menu-bar app.
 - The menu-bar icon's menu offers Capture, Settings, Recheck Bob, Restart Bob Mac
   Capture, and Quit Bob Mac Capture, plus a conditional
-  `bob Not Resolved — Open Settings…` row while `bob` is unresolved. Restart and
+  `bob Not Resolved — Open Settings…` row while `bob` is unresolved and
+  [conflict rows](diagnostics.md#sync-conflict-badge) while sync needs an answer. Restart and
   Quit stash a nonempty unsent draft (a [caret Go To](#caret-go-to) draft and capacity 0
   excepted); restore it with Control-S after relaunch. There is no confirmation
   dialog. Restart refuses to quit when the process is not launched from an

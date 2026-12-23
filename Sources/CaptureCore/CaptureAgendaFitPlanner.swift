@@ -22,7 +22,7 @@ public enum CaptureAgendaGroupState: Equatable, Sendable {
 /// The planner's output: everything the agenda view renders, in order,
 /// with no folding logic left for the view.
 public struct CaptureAgendaPlan: Equatable, Sendable {
-    /// Render rows in order: title, saved budget, warning, Now group
+    /// Render rows in order: conflict band, title, saved budget, warning, Now group
     /// rows, the Calendar band, Next/Later group rows, strip, and the
     /// Later today band.
     public let rows: [CaptureAgendaRow]
@@ -583,7 +583,8 @@ public enum CaptureAgendaFitPlanner {
         func height(_ row: CaptureAgendaRow) -> Double {
             heights[row.key] ?? CaptureAgendaLayoutMetrics.defaultRowHeight
         }
-        var rows = [presentation.titleRow]
+        // The conflict band leads and never folds: every step below it does.
+        var rows = [presentation.conflictRow, presentation.titleRow].compactMap { $0 }
         // The day ribbon is a fixed top-level row immediately after the
         // title and before the headline: never a group member or chip
         // expansion.
@@ -616,7 +617,8 @@ public enum CaptureAgendaFitPlanner {
             }
             return height(row)
         }
-        var total = pinnedHeight(presentation.titleRow)
+        var total = presentation.conflictRow.map(height) ?? 0
+        total += pinnedHeight(presentation.titleRow)
         if compactRibbon, presentation.dayRibbonCompactRow != nil {
             total += CaptureAgendaLayoutMetrics.dayRibbonCompactHeight
         } else if presentation.dayRibbonRow != nil {
@@ -772,7 +774,8 @@ public enum CaptureAgendaFitPlanner {
         var shown = 0
         for row in render.rows {
             switch row.kind {
-            case .title, .headline, .dayRibbon, .planBudget, .multiOpenWarning, .stateLine, .strip:
+            case .conflict, .title, .headline, .dayRibbon, .planBudget, .multiOpenWarning,
+                .stateLine, .strip:
                 break
             case .groupHeader, .sessionNote, .taskHeadline, .ledgerNote, .childLine, .logHeader,
                  .logEntry, .warning, .duplicate, .struck, .retired, .emptyGroup, .truncation,

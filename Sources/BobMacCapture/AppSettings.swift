@@ -160,6 +160,10 @@ final class AppSettings: ObservableObject {
     /// persisted; AppDelegate keeps it in sync with KeepStatusStore.
     @Published var keepDiagnostic = ""
 
+    /// What the last sync-conflict check found. Transient, never persisted;
+    /// AppDelegate keeps it in sync with ConflictStatusStore.
+    @Published var conflictsDiagnostic = ""
+
     /// Live bob CLI Settings row from the same store as the title.
     /// Transient, never persisted; AppDelegate keeps it in sync with
     /// BobVersionStore. The value has no `bob ` prefix: the row label

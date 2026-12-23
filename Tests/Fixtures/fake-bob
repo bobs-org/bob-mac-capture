@@ -7821,6 +7821,29 @@ JSON
       cat "${fixtures_dir}/${walks_fixture}"
     fi
     ;;
+  conflicts)
+    # `bob conflicts -f json` for the conflict badge and the idle band.
+    # FAKE_BOB_CONFLICTS_FIXTURE names a file in conflicts/ (default zero.json) or
+    # a path, which a test can rewrite between checks. error.json exits 1, as Bob
+    # does. FAKE_BOB_CONFLICTS_UNSUPPORTED=1 is an old bob without the command, and
+    # FAKE_BOB_CONFLICTS_FAIL=1 dies without an answer.
+    if [[ "${FAKE_BOB_CONFLICTS_UNSUPPORTED:-}" == "1" ]]; then
+      printf "error: unrecognized subcommand 'conflicts'\n\nUsage: bob [COMMAND]\n\nFor more information, try '--help'.\n" >&2
+      exit 2
+    fi
+    if [[ "${FAKE_BOB_CONFLICTS_FAIL:-}" == "1" ]]; then
+      printf 'error: fake conflicts failed\n' >&2
+      exit 1
+    fi
+    conflicts_fixture="${FAKE_BOB_CONFLICTS_FIXTURE:-zero.json}"
+    if [[ "${conflicts_fixture}" != */* ]]; then
+      conflicts_fixture="${fixtures_dir}/conflicts/${conflicts_fixture}"
+    fi
+    cat "${conflicts_fixture}"
+    if grep -q '"ok": false' "${conflicts_fixture}"; then
+      exit 1
+    fi
+    ;;
   logs)
     # `bob logs list -l cancel -f json` for the log-history lane.
     # FAKE_BOB_LOGS_FIXTURE names a fixture in this directory (default

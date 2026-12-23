@@ -64,8 +64,6 @@ These keys act in [Bob Refs](refs.md) and its [inspector](refs-inspector.md). Co
 
 ## Copy card keys
 
-While the Copy card is open:
-
 | Key | Action |
 | --- | --- |
 | C | Open the code picker when the reference has saved Markdown and recorded blocks (Markdown or web page) |
@@ -155,11 +153,12 @@ Other `Command`/`Control`/`Option` chords (`⌘Q`, `⌘H`, `⌘F`) dismiss and a
 | Up / Ctrl-P | (normal focus traversal) | Select the previous completion; with no selected row, select the last | Consume the key; do not move completion selection | Consume the key; do not move completion selection |
 | Ctrl-D | (no editor binding) | Hide or show the selected type in a `task_type` menu, or the selected history row in a `pomodoro_name`/`pomodoro_start_name` menu, via `bob themes hide`/`unhide`. Typed rows never write; the ghost row stays until the draft changes | Native text-field behavior | Native text-field behavior |
 | Escape / Ctrl-[ | Close the panel, retaining a nonempty draft without confirmation | Restore `.` on an empty route list, or `\` on an empty type menu, and keep the panel open; remove [machine leads](sase-recipes.md#choose-a-machine); otherwise close completion | Cancel back to the task list | Cancel back to the Pomodoro list |
-| Ctrl-Tab / Ctrl-Shift-Tab | Switch to Bob Refs, retaining the draft and caret | Same switch, closing completion | Same switch; the prompt closes and the draft is retained | Same switch; the prompt closes and the draft is retained |
+| Ctrl-Tab / Ctrl-Shift-Tab | Switch to Bob Refs, retaining the draft and caret | Same switch, closing completion | Same switch; the prompt closes and the draft is retained | Same as Add block ID |
 | Control-S | Open the canceled-draft stash picker | Open the canceled-draft stash picker | Consume the key; finish or cancel the prompt first | Consume the key; finish or cancel the prompt first |
 | Control-T | Open the saved-template shelf | Open the shelf and close completion | Consume the key; finish or cancel the prompt first | Consume the key; finish or cancel the prompt first |
-| Command-\ | Open today's daily note in Obsidian with the caret on the running Pomodoro (see the landing rule below), hide the panel, and retain a nonempty draft. See [Going to a task from any app](#going-to-a-task-from-any-app) | Same, and close completion | Consume the key; finish or cancel the prompt first | Consume the key; finish or cancel the prompt first |
+| Command-\ | Open today's daily note in Obsidian with the caret on the running Pomodoro, hide the panel, and retain a nonempty draft. See [Going to a task from any app](#going-to-a-task-from-any-app) | Same, and close completion | Consume the key; finish or cancel the prompt first | Consume the key; finish or cancel the prompt first |
 | Shift-Command-E | Preload a saved recipe from a bare target or empty `%sase:` tail. Command-E opens Event notes | Same preload, closing completion | Same | Same |
+| Shift-Command-C | Open [sync conflicts](idle-agenda.md#sync-conflicts) in Obsidian; keep the draft | Same | Unconsumed | Unconsumed |
 | \ | Native typing; Bob applies the eligible backslash aliases described above | Same as in the editor | Native text-field behavior | Native text-field behavior |
 | Command-J | Join the focus calendar event in the default browser when the draft is empty and the band shows a join link; with a nonempty draft the key is unconsumed | Unconsumed (completion stays open) | Native text-field behavior | Native text-field behavior |
 | Command-M | Open [Meeting notes](meeting-notes.md) | Unconsumed | Native text-field behavior | Native text-field behavior |

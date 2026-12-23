@@ -17,6 +17,7 @@ public enum CaptureAgendaUnitID: Hashable, Equatable, Sendable {
 /// The kind of one rendered agenda row. Part of the row key, so a kind
 /// change always re-measures.
 public enum CaptureAgendaRowKind: Hashable, Equatable, Sendable {
+    case conflict
     case title
     case headline
     case dayRibbon
@@ -114,6 +115,8 @@ public struct CaptureAgendaRowKey: Hashable, Equatable, Sendable {
     public let snoozed: CaptureAgendaSnoozedRowData?
     /// Fresh-wake accent for a task headline: expiry changes the row.
     public let woke: CaptureAgendaWokeAccent?
+    /// The alarm a `.conflict` band draws; nil for every other row.
+    public let conflict: ConflictAlarm?
 
     public init(
         kind: CaptureAgendaRowKind,
@@ -136,7 +139,8 @@ public struct CaptureAgendaRowKey: Hashable, Equatable, Sendable {
         keepMark: CaptureAgendaKeepMark? = nil,
         req: CaptureRequirementAnnotation? = nil,
         snoozed: CaptureAgendaSnoozedRowData? = nil,
-        woke: CaptureAgendaWokeAccent? = nil
+        woke: CaptureAgendaWokeAccent? = nil,
+        conflict: ConflictAlarm? = nil
     ) {
         self.kind = kind
         self.text = text
@@ -159,6 +163,7 @@ public struct CaptureAgendaRowKey: Hashable, Equatable, Sendable {
         self.req = req
         self.snoozed = snoozed
         self.woke = woke
+        self.conflict = conflict
     }
 }
 
@@ -224,6 +229,8 @@ public struct CaptureAgendaRow: Equatable, Sendable {
     /// Fresh-wake accent for a task headline. Nil without same-day
     /// provenance inside sixty minutes.
     public let woke: CaptureAgendaWokeAccent?
+    /// The alarm a `.conflict` band draws; nil for every other row.
+    public let conflict: ConflictAlarm?
 
     public init(
         kind: CaptureAgendaRowKind,
@@ -252,7 +259,8 @@ public struct CaptureAgendaRow: Equatable, Sendable {
         keepMark: CaptureAgendaKeepMark? = nil,
         req: CaptureRequirementAnnotation? = nil,
         snoozed: CaptureAgendaSnoozedRowData? = nil,
-        woke: CaptureAgendaWokeAccent? = nil
+        woke: CaptureAgendaWokeAccent? = nil,
+        conflict: ConflictAlarm? = nil
     ) {
         self.kind = kind
         self.text = text
@@ -281,6 +289,7 @@ public struct CaptureAgendaRow: Equatable, Sendable {
         self.req = req
         self.snoozed = snoozed
         self.woke = woke
+        self.conflict = conflict
         key = CaptureAgendaRowKey(
             kind: kind,
             text: text,
@@ -304,7 +313,8 @@ public struct CaptureAgendaRow: Equatable, Sendable {
             keepMark: keepMark,
             req: req,
             snoozed: snoozed,
-            woke: woke
+            woke: woke,
+            conflict: conflict
         )
     }
 
@@ -401,6 +411,9 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
     }
 
     public let state: State
+    /// The red band above the title while sync needs an answer. It holds in
+    /// every state and never folds, so the agenda below it gives up the room.
+    public let conflictRow: CaptureAgendaRow?
     public let titleRow: CaptureAgendaRow
     /// Today's Daily Headline, decoded verbatim from bob's display
     /// string. Present only for a same-day snapshot with a headline;
@@ -495,8 +508,10 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
         locale: Locale = Locale.current,
         isStale: Bool = false,
         walks: WalkAttentionSnapshot? = nil,
-        keep: KeepStatusSnapshot? = nil
+        keep: KeepStatusSnapshot? = nil,
+        conflict: ConflictAlarm? = nil
     ) {
+        conflictRow = conflict.map(Self.makeConflictRow)
         self.isStale = isStale
         self.ribbonNow = ribbonNow
         walkMarks = Self.makeWalkMarks(walks: walks, agenda: snapshot, today: today)
@@ -648,7 +663,8 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
         today: String,
         locale: Locale = Locale.current,
         walks: WalkAttentionSnapshot? = nil,
-        keep: KeepStatusSnapshot? = nil
+        keep: KeepStatusSnapshot? = nil,
+        conflict: ConflictAlarm? = nil
     ) -> CaptureAgendaPresentation {
         let marks = makeWalkMarks(walks: walks, today: today)
         let keepMark = makeKeepMark(keep: keep, today: today)
@@ -662,6 +678,7 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
         )
         return CaptureAgendaPresentation(
             state: .loading,
+            conflictRow: conflict.map(makeConflictRow),
             titleRow: titleRow,
             headlineRow: nil,
             dayRibbon: nil,
@@ -684,6 +701,7 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
 
     private init(
         state: State,
+        conflictRow: CaptureAgendaRow?,
         titleRow: CaptureAgendaRow,
         headlineRow: CaptureAgendaRow? = nil,
         dayRibbon: CaptureAgendaDayRibbon? = nil,
@@ -706,6 +724,7 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
         keepMark: CaptureAgendaKeepMark? = nil
     ) {
         self.state = state
+        self.conflictRow = conflictRow
         self.titleRow = titleRow
         self.headlineRow = headlineRow
         self.dayRibbon = dayRibbon
@@ -934,6 +953,17 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
             lineLimit: 1,
             accessibilityLabel: ribbon.accessibilityLabel,
             accessoryAccessibilityLabel: ribbon.daySpan.display.openHint
+        )
+    }
+
+    static func makeConflictRow(_ alarm: ConflictAlarm) -> CaptureAgendaRow {
+        CaptureAgendaRow(
+            kind: .conflict,
+            text: alarm.headline,
+            depth: 0,
+            lineLimit: 1,
+            accessibilityLabel: alarm.headline,
+            conflict: alarm
         )
     }
 

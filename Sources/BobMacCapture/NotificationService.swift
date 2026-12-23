@@ -270,6 +270,13 @@ final class NotificationService: NSObject, ObservableObject {
         }
     }
 
+    // The status menu has closed by the time Obsidian refuses to open.
+    func notifyConflictReviewFailure() {
+        Task {
+            try? await add(Self.conflictReviewFailureContent())
+        }
+    }
+
     // Best-effort confirmation that an install-triggered replacement reached a usable
     // launch point. Must not request authorization; missing or denied permission is
     // silent and non-fatal, matching the other notify paths.
@@ -585,6 +592,14 @@ final class NotificationService: NSObject, ObservableObject {
         let content = UNMutableNotificationContent()
         content.title = "Restart failed"
         content.body = message
+        content.sound = .default
+        return content
+    }
+
+    nonisolated static func conflictReviewFailureContent() -> UNMutableNotificationContent {
+        let content = UNMutableNotificationContent()
+        content.title = "Couldn't open Obsidian"
+        content.body = "Run \(ConflictAlarm.command) in a terminal to answer the sync conflicts."
         content.sound = .default
         return content
     }

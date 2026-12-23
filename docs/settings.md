@@ -100,8 +100,9 @@ Toggling these controls re-registers the Refs bindings immediately. Opening, Tab
 
 | Control | Default | Notes |
 | --- | --- | --- |
-| Show today's Pomodoros when the draft is empty | on | Off hides the idle agenda. |
+| Show today's Pomodoros when the draft is empty | on | Off hides the idle agenda and its sync-conflict row. The menu-bar badge stays. |
 | Agenda status and walk attention status | empty | Transient. Never persisted. Shows the agenda's last refresh or failure, and the walks scan's last refresh, failure, or Bob-upgrade hint. |
+| Sync conflict status | empty | Transient. When Bob last checked for [sync conflicts](diagnostics.md#sync-conflict-badge) and what it found, or why it could not. |
 
 Agenda facts come from `bob capture-pomodoros --tasks`. Layout and folding are in [Idle agenda](idle-agenda.md).
 The `s`, `w`, `a`, and `b` walk marks come from the independent `bob walks` request; this section also shows its last refresh, failure, or Bob-upgrade status. The `t` mark arrives with the agenda.

@@ -1,4 +1,5 @@
 import AppKit
+import CaptureCore
 
 /// The menu-bar mark for Bob Mac Capture: a geometric lowercase "b" (a vertical
 /// stem plus a circular bowl, both one stroke weight) with a solid bullet
@@ -48,6 +49,13 @@ enum StatusItemGlyph {
         static let beaconCenter = CGPoint(x: 14.2, y: 4.2)
         static let beaconRadius: CGFloat = 3.3
         static let beaconFontSize: CGFloat = 6.5
+        /// Conflict badge: a red pill in the bottom-right corner, below the
+        /// amber badge's feet. Two characters widen it to the left.
+        static let conflictTrailing: CGFloat = 17.8
+        static let conflictTop: CGFloat = 10.2
+        static let conflictHeight: CGFloat = 7.4
+        static let conflictFontSize: CGFloat = 6.5
+        static let conflictWideFontSize: CGFloat = 5.5
         /// Union of all ink in either state.
         static let inkBounds = NSRect(x: 3.5, y: 2.5, width: 11, height: 13)
     }
@@ -181,15 +189,78 @@ enum StatusItemBeaconGlyph {
     }
 }
 
-/// Mouse-transparent overlay for the colored badge. The status-item button
+/// What the red conflict badge draws. Hollow while the last check failed.
+struct StatusItemConflictBadge: Equatable {
+    let text: String
+    let isStale: Bool
+
+    init(_ alarm: ConflictAlarm) {
+        text = alarm.badgeText
+        isStale = alarm.isStale
+    }
+}
+
+/// The red conflict badge, a separate layer for the same reason as the amber one.
+enum StatusItemConflictGlyph {
+    static func image(_ badge: StatusItemConflictBadge) -> NSImage {
+        typealias Metrics = StatusItemGlyph.Metrics
+        let size = NSSize(width: Metrics.canvasLength, height: Metrics.canvasLength)
+        let image = NSImage(size: size, flipped: true) { _ in
+            let red = NSColor(conflictHex: ConflictTone.fillHex)
+            let isWide = badge.text.count > 1
+            let text = NSAttributedString(
+                string: badge.text,
+                attributes: [
+                    .font: NSFont.boldSystemFont(
+                        ofSize: isWide ? Metrics.conflictWideFontSize : Metrics.conflictFontSize),
+                    .foregroundColor: badge.isStale ? red : NSColor.white,
+                ]
+            )
+            let textSize = text.size()
+            let width = isWide ? textSize.width + 1.6 : Metrics.conflictHeight
+            let rect = NSRect(
+                x: Metrics.conflictTrailing - width, y: Metrics.conflictTop,
+                width: width, height: Metrics.conflictHeight)
+            let radius = Metrics.conflictHeight / 2
+            red.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+            if badge.isStale {
+                let inner = rect.insetBy(dx: 0.9, dy: 0.9)
+                NSColor.white.setFill()
+                NSBezierPath(
+                    roundedRect: inner, xRadius: inner.height / 2, yRadius: inner.height / 2
+                ).fill()
+            }
+            text.draw(
+                at: NSPoint(
+                    x: rect.midX - textSize.width / 2,
+                    y: rect.midY - textSize.height / 2 + 0.5))
+            return true
+        }
+        image.isTemplate = false
+        return image
+    }
+}
+
+/// Mouse-transparent overlay for the colored badges. The status-item button
 /// continues to own the template glyph and all click/accessibility behavior.
 @MainActor
 final class StatusItemBeaconAccessoryView: NSView {
     var count = 0 {
         didSet {
-            isHidden = count <= 0
-            needsDisplay = true
+            badgeDidChange()
         }
+    }
+
+    var conflict: StatusItemConflictBadge? {
+        didSet {
+            badgeDidChange()
+        }
+    }
+
+    private func badgeDidChange() {
+        isHidden = count <= 0 && conflict == nil
+        needsDisplay = true
     }
 
     override init(frame frameRect: NSRect) {
@@ -203,7 +274,6 @@ final class StatusItemBeaconAccessoryView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        guard count > 0 else { return }
         let canvas = StatusItemGlyph.Metrics.canvasLength
         let glyphRect = NSRect(
             x: (bounds.width - canvas) / 2,
@@ -211,7 +281,12 @@ final class StatusItemBeaconAccessoryView: NSView {
             width: canvas,
             height: canvas
         )
-        StatusItemBeaconGlyph.image(count: count).draw(in: glyphRect)
+        if count > 0 {
+            StatusItemBeaconGlyph.image(count: count).draw(in: glyphRect)
+        }
+        if let conflict {
+            StatusItemConflictGlyph.image(conflict).draw(in: glyphRect)
+        }
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
@@ -258,8 +333,11 @@ struct StatusItemPresentation: Equatable {
     let issueMenuTitle: String?
     /// Unacknowledged delivered wake tasks. Zero hides the beacon.
     let snoozeCount: Int
+    /// What sync set aside. Nil hides the red badge and its menu rows.
+    let conflict: ConflictAlarm?
 
-    init(isBobResolved: Bool, snoozeCount: Int = 0) {
+    init(isBobResolved: Bool, snoozeCount: Int = 0, conflict: ConflictAlarm? = nil) {
+        self.conflict = conflict
         let count = max(0, snoozeCount)
         self.snoozeCount = count
         if isBobResolved {
@@ -269,18 +347,12 @@ struct StatusItemPresentation: Equatable {
             glyphState = .bobUnresolved
             issueMenuTitle = "bob Not Resolved — Open Settings…"
         }
-        let beaconSuffix: String = {
-            guard count > 0 else { return "" }
-            return count == 1
-                ? " — 1 snoozed task ready"
-                : " — \(count) snoozed tasks ready"
-        }()
-        let beaconAccessibilitySuffix: String = {
-            guard count > 0 else { return "" }
-            return count == 1
-                ? ", 1 snoozed task ready"
-                : ", \(count) snoozed tasks ready"
-        }()
+        var badges = [conflict?.summary].compactMap { $0 }
+        if count > 0 {
+            badges.append(count == 1 ? "1 snoozed task ready" : "\(count) snoozed tasks ready")
+        }
+        let beaconSuffix = badges.map { " — \($0)" }.joined()
+        let beaconAccessibilitySuffix = badges.map { ", \($0)" }.joined()
         if isBobResolved {
             toolTip = "Bob Mac Capture\(beaconSuffix)"
             accessibilityLabel = "Bob Mac Capture\(beaconAccessibilitySuffix)"
@@ -302,4 +374,5 @@ struct StatusItemFrame: Equatable {
     let accessibilityLabel: String
     /// Unacknowledged delivered wake tasks rendered with the frame.
     let snoozeCount: Int
+    let conflictBadge: StatusItemConflictBadge?
 }

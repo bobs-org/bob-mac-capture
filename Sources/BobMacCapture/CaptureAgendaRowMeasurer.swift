@@ -207,6 +207,9 @@ enum CaptureAgendaHeightResolver {
         // headers, whose keys are unique per group outside
         // pathological vaults.
         var out: [(CaptureAgendaRow, CaptureAgendaRole)] = []
+        if let conflict = presentation.conflictRow {
+            out.append((conflict, .later))
+        }
         out.append((presentation.titleRow, .later))
         if let ribbon = presentation.dayRibbonRow {
             out.append((ribbon, .later))

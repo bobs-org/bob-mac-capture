@@ -90,4 +90,4 @@ The menu-bar mark is drawn in code (`Sources/BobMacCapture/StatusItemGlyph.swift
 BOB_MAC_CAPTURE_RENDER_DIR=… ./Scripts/xcode-swift.sh test --filter StatusItemGlyphDesignTests
 ```
 
-Inspect the PNGs it writes: each state at 1x, 2x, and 3x on light, dark, and accent backgrounds, 8x enlargements, and a pulse filmstrip. CI uploads the directory as the `render-fixtures` artifact; see [CI](ci.md).
+Inspect the PNGs it writes: each state at 1x, 2x, and 3x on light, dark, and accent backgrounds, 8x enlargements, and a pulse filmstrip. `--filter ConflictBadgeTests` writes the red conflict badge, alone and beside the amber one, and the idle band in each state. CI uploads the directory as the `render-fixtures` artifact; see [CI](ci.md).

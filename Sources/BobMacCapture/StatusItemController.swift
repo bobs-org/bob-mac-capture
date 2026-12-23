@@ -1,4 +1,5 @@
 import AppKit
+import CaptureCore
 
 /// Owns the menu-bar status item's visual state: the bullet-b glyph, its
 /// tooltip and accessibility label, the conditional "bob not resolved" menu
@@ -8,6 +9,8 @@ import AppKit
 final class StatusItemController {
     /// Tag marking the conditional issue rows so `applyIssue` stays idempotent.
     static let issueRowTag = 0xB0B
+    /// Tag marking the rows that show only while sync needs an answer.
+    static let conflictRowTag = 0xC0F
 
     private let render: (StatusItemFrame) -> Void
     private let menu: NSMenu
@@ -40,7 +43,8 @@ final class StatusItemController {
             bulletRadius: StatusItemGlyph.Metrics.bulletRadius,
             toolTip: presentation.toolTip,
             accessibilityLabel: presentation.accessibilityLabel,
-            snoozeCount: presentation.snoozeCount
+            snoozeCount: presentation.snoozeCount,
+            conflictBadge: presentation.conflict.map(StatusItemConflictBadge.init)
         )
     }
 
@@ -55,7 +59,8 @@ final class StatusItemController {
         pulseTask?.cancel()
         pulseTask = nil
         presentation = StatusItemPresentation(
-            isBobResolved: isBobResolved, snoozeCount: presentation.snoozeCount)
+            isBobResolved: isBobResolved, snoozeCount: presentation.snoozeCount,
+            conflict: presentation.conflict)
         render(restingFrame)
         Self.applyIssue(title: presentation.issueMenuTitle, to: menu)
     }
@@ -69,7 +74,8 @@ final class StatusItemController {
             return
         }
         presentation = StatusItemPresentation(
-            isBobResolved: isBobResolved, snoozeCount: clamped)
+            isBobResolved: isBobResolved, snoozeCount: clamped,
+            conflict: presentation.conflict)
         // When a pulse is in flight its next frame re-renders with the new
         // count; rendering the resting frame here keeps the non-pulse path
         // immediate without resurrecting a stale count later.
@@ -78,6 +84,18 @@ final class StatusItemController {
         } else {
             render(restingFrame)
         }
+    }
+
+    /// Reflects what sync set aside in the red badge, the tooltip, and the menu.
+    /// An in-flight pulse goes on: its frames read the live presentation.
+    func setConflict(_ alarm: ConflictAlarm?) {
+        guard alarm != presentation.conflict else {
+            return
+        }
+        presentation = StatusItemPresentation(
+            isBobResolved: isBobResolved, snoozeCount: presentation.snoozeCount, conflict: alarm)
+        render(restingFrame)
+        Self.applyConflict(alarm, to: menu)
     }
 
     /// Acceptance-probe view of the menu-bar beacon. Count, visibility,
@@ -96,7 +114,8 @@ final class StatusItemController {
         pulseTask?.cancel()
         pulseTask = nil
         presentation = StatusItemPresentation(
-            isBobResolved: isBobResolved, snoozeCount: snoozeCount)
+            isBobResolved: isBobResolved, snoozeCount: snoozeCount,
+            conflict: presentation.conflict)
         render(restingFrame)
         Self.applyIssue(title: presentation.issueMenuTitle, to: menu)
     }
@@ -130,7 +149,8 @@ final class StatusItemController {
                         bulletRadius: radii[index],
                         toolTip: current.toolTip,
                         accessibilityLabel: current.accessibilityLabel,
-                        snoozeCount: current.snoozeCount
+                        snoozeCount: current.snoozeCount,
+                        conflictBadge: current.conflict.map(StatusItemConflictBadge.init)
                     ))
             }
         }
@@ -162,5 +182,42 @@ final class StatusItemController {
         separator.tag = issueRowTag
         menu.insertItem(issueItem, at: 0)
         menu.insertItem(separator, at: 1)
+    }
+
+    /// Idempotently shows the conflict rows above the everyday ones and below any
+    /// issue row: the review action, the runbook while sync is stopped, and the
+    /// terminal command for anyone without the Obsidian plugin.
+    static func applyConflict(_ alarm: ConflictAlarm?, to menu: NSMenu) {
+        for item in menu.items where item.tag == conflictRowTag {
+            menu.removeItem(item)
+        }
+        guard let alarm else {
+            return
+        }
+        let review = NSMenuItem(
+            title: "Review Conflicts…", action: #selector(AppDelegate.reviewConflicts),
+            keyEquivalent: "")
+        review.subtitle = alarm.headline
+        review.toolTip = alarm.detail
+        review.image = NSImage(
+            systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: nil)
+        var rows = [review]
+        if alarm.runbook != nil {
+            rows.append(
+                NSMenuItem(
+                    title: "Open Sync Runbook…", action: #selector(AppDelegate.openSyncRunbook),
+                    keyEquivalent: ""))
+        }
+        // No action, so AppKit draws it as a disabled line of text.
+        rows.append(
+            NSMenuItem(
+                title: "Or run \(ConflictAlarm.command) in a terminal", action: nil,
+                keyEquivalent: ""))
+        rows.append(.separator())
+        let start = menu.items.firstIndex { $0.tag != issueRowTag } ?? menu.items.count
+        for (offset, row) in rows.enumerated() {
+            row.tag = conflictRowTag
+            menu.insertItem(row, at: start + offset)
+        }
     }
 }

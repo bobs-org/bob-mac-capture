@@ -75,6 +75,10 @@ public enum ObsidianOpenURL {
         return URL(string: "obsidian://bob-open-notes?\(query.joined(separator: "&"))")
     }
 
+    /// Opens the Conflict Card on the first conflict. The link carries no
+    /// action: only a key pressed in the card answers anything.
+    public static let conflicts = URL(string: "obsidian://bob-conflicts")
+
     static func isValidTaskRef(_ ref: String) -> Bool {
         let parts = ref.split(separator: ":", omittingEmptySubsequences: false)
         guard parts.count == 2,

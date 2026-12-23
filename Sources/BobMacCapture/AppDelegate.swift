@@ -46,6 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var acceptanceProbe: SnoozeWakeAcceptanceProbe?
     private var walkAttentionStore: WalkAttentionStore?
     private var keepStatusStore: KeepStatusStore?
+    private var conflictStatusStore: ConflictStatusStore?
     private var bobVersionStore: BobVersionStore?
     private var snipstopCatalogStore: SnipstopCatalogStore?
     private lazy var saseLspStore = SaseLspStore(
@@ -184,6 +185,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let keepStatusStore = KeepStatusStore(processClient: processClient)
         self.keepStatusStore = keepStatusStore
         model.keepStatusStore = keepStatusStore
+        let conflictStatusStore = ConflictStatusStore(
+            processClient: processClient,
+            vaultRootPath: Self.vaultRootURL(bobDirectory: settings.bobDirectory).path
+        )
+        self.conflictStatusStore = conflictStatusStore
+        model.conflictStatusStore = conflictStatusStore
+        conflictStatusStore.$alarm
+            .removeDuplicates()
+            .sink { [weak self] alarm in
+                self?.statusItemController?.setConflict(alarm)
+            }
+            .store(in: &statusItemCancellables)
+        conflictStatusStore.$diagnostic
+            .sink { [weak self] line in
+                self?.settings.conflictsDiagnostic = line
+            }
+            .store(in: &agendaCancellables)
         let bobVersionStore: BobVersionStore
         if let existing = self.bobVersionStore {
             bobVersionStore = existing
@@ -309,6 +327,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Keep status paints its cache first. Network refresh waits for a
         // visible panel show and Bob's own presence gates.
         keepStatusStore.refresh(reason: .launch)
+        conflictStatusStore.start()
         bobVersionStore.refresh(reason: .launch)
         // A capture-landed pulse per successful submit, plus a Today
         // refresh with the snapshot marked stale so the next Refs open
@@ -413,6 +432,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         vaultWatcher?.invalidate()
         snipstopCatalogStore?.stop()
         snoozeWakeScheduler?.stop()
+        conflictStatusStore?.stop()
         snoozeNoticeCoordinator?.stop()
         snoozeWakeHUD?.dismiss()
         acceptanceProbe?.stop()
@@ -558,6 +578,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 )
                 beaconView?.frame = button.bounds
                 beaconView?.count = frame.snoozeCount
+                beaconView?.conflict = frame.conflictBadge
                 button.toolTip = frame.toolTip
                 button.setAccessibilityLabel(frame.accessibilityLabel)
             },
@@ -1467,6 +1488,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let vaultPath = Self.vaultRootURL(bobDirectory: settings.bobDirectory).path
         agendaStore?.vaultRootPath = vaultPath
         walkAttentionStore?.vaultRootPath = vaultPath
+        conflictStatusStore?.vaultRootPath = vaultPath
 
         vaultWatcher = VaultTargetWatcher(
             path: vaultPath,
@@ -1481,6 +1503,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     }
                     self.agendaStore?.vaultDidChange(batch)
                     self.walkAttentionStore?.vaultDidChange(batch)
+                    self.conflictStatusStore?.vaultDidChange(batch)
                     self.panelModel?.noteCatalogDidChange(batch, vaultRoot: vaultPath)
                     self.panelModel?.captureCompletionSnapshotsDidChange(
                         batch,
@@ -1643,6 +1666,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panelCoordinator?.toggleRefs()
     }
 
+    /// The status menu's Review Conflicts… row.
+    @objc func reviewConflicts() {
+        guard let url = ObsidianOpenURL.conflicts else {
+            return
+        }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        NSWorkspace.shared.open(url, configuration: configuration) { [weak self] _, error in
+            guard error != nil else {
+                return
+            }
+            Task { @MainActor in
+                self?.notificationService.notifyConflictReviewFailure()
+            }
+        }
+    }
+
+    @objc func openSyncRunbook() {
+        if let url = conflictStatusStore?.alarm?.runbook {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
     @objc func openSettings() {
         settingsPresentation.present()
     }
@@ -1717,7 +1763,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         keepStatusStore?.reset()
         bobVersionStore?.processClient = processClient
         bobVersionStore?.reset()
+        conflictStatusStore?.processClient = processClient
         configureVaultWatcher()
+        // After the watcher moved to the current vault root.
+        conflictStatusStore?.refresh(reason: .recheck)
         refreshTargetsWhenPossible(reason: .recheck)
         // A new Bob executable or vault drops Change Parent's cross-vault
         // state and re-probes `ref reparent` support.

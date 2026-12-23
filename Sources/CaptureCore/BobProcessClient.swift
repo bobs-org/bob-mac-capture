@@ -139,6 +139,10 @@ public final class BobProcessClient: @unchecked Sendable {
     /// Timeout for `bob --version`: the command is milliseconds of
     /// work and never touches the vault.
     public static let bobVersionTimeout: TimeInterval = 5
+    /// Independent lane for the conflict badge. It never shares a lane with
+    /// or delays the agenda, walks, or capture lanes, and a newer check never
+    /// cancels one that is running.
+    public static let conflictsLane = "conflicts"
 
     private let executablePath: String
     private let environment: [String: String]
@@ -1367,6 +1371,58 @@ public final class BobProcessClient: @unchecked Sendable {
             return false
         }
         return stderr.contains("walks")
+    }
+
+    /// What vault sync set aside and whether sync has stopped, from
+    /// `bob conflicts -f json` on its own lane. Bob's own `ok: false` answer
+    /// throws `conflictsFailed`, and a bob without the command throws
+    /// `unsupportedCommand`. There is no byte comparison as in the walks lane:
+    /// the document carries sync times that move every minute, so callers
+    /// compare decoded reports.
+    public func conflicts() async throws -> ConflictReport {
+        let arguments = ["conflicts", "-f", "json"]
+        let result = try await run(
+            arguments: arguments,
+            lane: Self.conflictsLane,
+            cancelsPreviousInLane: false
+        )
+        let command = [executablePath] + arguments
+        let stderr = boundedProcessText(result.stderr)
+        let stdout = Data(result.stdout.utf8)
+
+        if let refused = try? decoder.decode(ConflictErrorEnvelope.self, from: stdout),
+            !refused.ok
+        {
+            throw BobClientError.conflictsFailed(
+                code: refused.error.code, message: refused.error.message)
+        }
+        guard result.exitStatus == 0 else {
+            if result.exitStatus == 2, stderr.contains("unrecognized subcommand") {
+                throw BobClientError.unsupportedCommand("conflicts")
+            }
+            throw BobClientError.processFailed(
+                command: command, exitStatus: result.exitStatus, stderr: stderr)
+        }
+        guard !stdout.isEmpty else {
+            throw BobClientError.emptyStdout(
+                command: command, exitStatus: result.exitStatus, stderr: stderr)
+        }
+        let report: ConflictReport
+        do {
+            report = try decoder.decode(ConflictReport.self, from: stdout)
+        } catch {
+            throw BobClientError.malformedJSON(
+                command: command,
+                exitStatus: result.exitStatus,
+                stderr: stderr,
+                reason: error.localizedDescription
+            )
+        }
+        guard report.schemaVersion == 1 else {
+            throw BobClientError.schemaMismatch(
+                command: command, expected: 1, actual: report.schemaVersion)
+        }
+        return report
     }
 
     /// Installed bob CLI version from `bob --version` on its own

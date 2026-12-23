@@ -360,6 +360,47 @@ final class CapturePanelAgendaLayoutTests: XCTestCase {
         try exportPanelImage(panel, named: "agenda-first-show-nothing-running")
     }
 
+    // MARK: - Conflict band
+
+    func testConflictBandKeepsTheEditorAtItsEyeLine() async throws {
+        let model = try makeModel(agendaFixture: "agenda-heavy.json")
+        let store = ConflictStatusStore(
+            processClient: BobProcessClient(
+                executablePath: try fakeBobPath(),
+                environment: [
+                    "HOME": "/tmp", "PATH": "/usr/bin:/bin",
+                    "FAKE_BOB_CONFLICTS_FIXTURE": "task.json",
+                ]),
+            vaultRootPath: "/tmp"
+        )
+        await waitUntil { model.agendaStore?.snapshot != nil }
+        let controller = CapturePanelController(model: model)
+        let panel = controller.makePanelIfNeeded()
+        guard visibleFrame(for: panel) != nil else {
+            throw XCTSkip("no visible frame on this host")
+        }
+        controller.show()
+        settlePanel(panel)
+        await waitForEditorFocus(panel)
+        func editorTop() throws -> CGFloat {
+            let editor = try XCTUnwrap(editableTextViews(in: panel.contentView).first)
+            return panel.convertToScreen(editor.convert(editor.visibleRect, to: nil)).maxY
+        }
+        let panelTop = panel.frame.maxY
+        let eyeLine = try editorTop()
+
+        model.conflictStatusStore = store
+        store.refresh(reason: .show)
+        await waitUntil { model.agendaPlan?.rows.first?.kind == .conflict }
+        settlePanel(panel)
+        let info = diagnostics(model, panel)
+        XCTAssertEqual(panel.frame.maxY, panelTop, accuracy: 1, info)
+        XCTAssertEqual(try editorTop(), eyeLine, accuracy: 1, info)
+        XCTAssertEqual(model.agendaPlan?.overflows, false, info)
+        assertComposedPanel(model, panel)
+        try exportPanelImage(panel, named: "agenda-conflict-band")
+    }
+
     // MARK: - Settled preview cleared to empty
 
     func testSettledPreviewClearedRestoresAgendaAndFocus() async throws {

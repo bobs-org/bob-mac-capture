@@ -37,6 +37,8 @@ struct CaptureAgendaPaneView: View {
     var onEventNoteFocusChange: (Bool, String?) -> Void = { _, _ in }
     var onOpenMeetingNotes: (String?) -> Void = { _ in }
     var onMeetingNotesFocusChange: (Bool, String?) -> Void = { _, _ in }
+    var onReviewConflicts: () -> Void = {}
+    var onOpenConflictRunbook: () -> Void = {}
     var onContentWidthChange: (CGFloat) -> Void = { _ in }
 
     var body: some View {
@@ -49,6 +51,8 @@ struct CaptureAgendaPaneView: View {
             onEventNoteFocusChange: onEventNoteFocusChange,
             onOpenMeetingNotes: onOpenMeetingNotes,
             onMeetingNotesFocusChange: onMeetingNotesFocusChange,
+            onReviewConflicts: onReviewConflicts,
+            onOpenConflictRunbook: onOpenConflictRunbook,
             onContentWidthChange: onContentWidthChange
         )
         Group {
@@ -131,6 +135,8 @@ struct CaptureAgendaRowsView: View {
     var onEventNoteFocusChange: (Bool, String?) -> Void = { _, _ in }
     var onOpenMeetingNotes: (String?) -> Void = { _ in }
     var onMeetingNotesFocusChange: (Bool, String?) -> Void = { _, _ in }
+    var onReviewConflicts: () -> Void = {}
+    var onOpenConflictRunbook: () -> Void = {}
     var onContentWidthChange: (CGFloat) -> Void = { _ in }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -175,7 +181,9 @@ struct CaptureAgendaRowsView: View {
                         onOpenEventNote: onOpenEventNote,
                         onEventNoteFocusChange: onEventNoteFocusChange,
                         onOpenMeetingNotes: onOpenMeetingNotes,
-                        onMeetingNotesFocusChange: onMeetingNotesFocusChange
+                        onMeetingNotesFocusChange: onMeetingNotesFocusChange,
+                        onReviewConflicts: onReviewConflicts,
+                        onOpenConflictRunbook: onOpenConflictRunbook
                     )
                 case .group(let group, let indices, let spacerBefore):
                     if spacerBefore {
@@ -274,7 +282,8 @@ enum CaptureAgendaSectionBlock {
         case .calendarHeader, .calendarRail, .calendarAllDay, .calendarRow,
              .calendarGap, .calendarConflict, .calendarMore, .calendarClear:
             return true
-        case .title, .headline, .dayRibbon, .planBudget, .multiOpenWarning, .stateLine, .groupHeader,
+        case .conflict, .title, .headline, .dayRibbon, .planBudget, .multiOpenWarning,
+            .stateLine, .groupHeader,
              .sessionNote, .taskHeadline, .ledgerNote, .childLine, .logHeader,
              .logEntry, .warning, .duplicate, .struck, .retired, .emptyGroup,
              .truncation, .groupOneRow, .strip, .snoozedHeader, .snoozedRow, .snoozedSummary:
@@ -289,7 +298,8 @@ enum CaptureAgendaSectionBlock {
         switch kind {
         case .snoozedHeader, .snoozedRow, .snoozedSummary:
             return true
-        case .title, .headline, .dayRibbon, .planBudget, .multiOpenWarning, .stateLine, .groupHeader,
+        case .conflict, .title, .headline, .dayRibbon, .planBudget, .multiOpenWarning,
+            .stateLine, .groupHeader,
              .sessionNote, .taskHeadline, .ledgerNote, .childLine, .logHeader,
              .logEntry, .warning, .duplicate, .struck, .retired, .emptyGroup,
              .truncation, .groupOneRow, .strip, .calendarHeader, .calendarRail,
@@ -407,7 +417,9 @@ enum CaptureAgendaChipMap {
                 targets[index] = .strip
                 continue
             }
-            if row.kind == .planBudget || row.kind == .headline || row.kind == .dayRibbon {
+            if row.kind == .planBudget || row.kind == .headline || row.kind == .dayRibbon
+                || row.kind == .conflict
+            {
                 continue
             }
             if let calendar = presentation.calendar {
@@ -668,6 +680,8 @@ struct CaptureAgendaRowView: View {
     var onEventNoteFocusChange: (Bool, String?) -> Void = { _, _ in }
     var onOpenMeetingNotes: (String?) -> Void = { _ in }
     var onMeetingNotesFocusChange: (Bool, String?) -> Void = { _, _ in }
+    var onReviewConflicts: () -> Void = {}
+    var onOpenConflictRunbook: () -> Void = {}
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @Environment(\.meetingNotesActionsEnabled) private var meetingNotesActionsEnabled
@@ -692,7 +706,8 @@ struct CaptureAgendaRowView: View {
         switch row.kind {
         case .strip, .truncation, .groupOneRow, .calendarMore, .snoozedSummary:
             return true
-        case .title, .headline, .dayRibbon, .planBudget, .multiOpenWarning, .stateLine, .groupHeader,
+        case .conflict, .title, .headline, .dayRibbon, .planBudget, .multiOpenWarning,
+            .stateLine, .groupHeader,
              .sessionNote, .taskHeadline, .ledgerNote, .childLine,
              .logHeader, .logEntry, .warning, .duplicate, .struck,
              .retired, .emptyGroup, .calendarHeader, .calendarRail,
@@ -731,7 +746,8 @@ struct CaptureAgendaRowView: View {
 
     private var bottomPad: CGFloat {
         switch row.kind {
-        case .title, .headline, .groupHeader, .planBudget, .calendarHeader, .snoozedHeader:
+        case .conflict, .title, .headline, .groupHeader, .planBudget, .calendarHeader,
+            .snoozedHeader:
             return CGFloat(CaptureAgendaLayoutMetrics.headerBottomSpacing)
         case .dayRibbon, .stateLine, .strip, .calendarRail:
             // The day ribbon's pinned heights are the row totals.
@@ -748,6 +764,14 @@ struct CaptureAgendaRowView: View {
     @ViewBuilder
     private var content: some View {
         switch row.kind {
+        case .conflict:
+            if let alarm = row.conflict {
+                CaptureConflictBandView(
+                    alarm: alarm,
+                    onReview: onReviewConflicts,
+                    onOpenRunbook: onOpenConflictRunbook
+                )
+            }
         case .title:
             titleView
         case .headline:

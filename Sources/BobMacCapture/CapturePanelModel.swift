@@ -2180,6 +2180,14 @@ final class CapturePanelModel: ObservableObject {
         }
     }
 
+    /// Independent conflict lane, supplied by AppDelegate. Its alarm only
+    /// draws the band above the agenda; typing never asks Bob for it.
+    var conflictStatusStore: ConflictStatusStore? {
+        didSet {
+            subscribeToConflictStatusStore()
+        }
+    }
+
     /// Independent bob-version lane, supplied by AppDelegate. The title
     /// overlay observes this store and never the rest of the model.
     var bobVersionStore: BobVersionStore? {
@@ -2364,6 +2372,9 @@ final class CapturePanelModel: ObservableObject {
     private var agendaDayChangeCancellable: AnyCancellable?
     private var walkAttentionSnapshotCancellable: AnyCancellable?
     private var keepStatusSnapshotCancellable: AnyCancellable?
+    private var conflictAlarmCancellable: AnyCancellable?
+    private var conflictAlarm: ConflictAlarm?
+    private var conflictReviewInFlight = false
 
     /// Whether the panel itself is ordered front. The countdown
     /// ticker mounts only while this is true, so a hidden panel never
@@ -2375,6 +2386,9 @@ final class CapturePanelModel: ObservableObject {
             keepStatusStore?.panelVisibilityDidChange(panelVisible && agendaEnabled)
             bobVersionStore?.panelVisibilityDidChange(panelVisible)
             if panelVisible {
+                if !oldValue {
+                    conflictStatusStore?.refresh(reason: .show)
+                }
                 noteGotoSnapshotRefreshIfNeeded()
                 captureCompletionSnapshotsRefreshIfNeeded()
             } else {
@@ -2592,7 +2606,8 @@ final class CapturePanelModel: ObservableObject {
             now: Date(),
             isStale: stale,
             walks: walkAttentionSourceSnapshot,
-            keep: keepStatusSourceSnapshot
+            keep: keepStatusSourceSnapshot,
+            conflict: conflictAlarm
         )
         publishAgendaPlan(presentation)
         scheduleCalendarBoundaryRefresh()
@@ -2696,7 +2711,8 @@ final class CapturePanelModel: ObservableObject {
             CaptureAgendaPresentation.loading(
                 today: today,
                 walks: walkAttentionSourceSnapshot,
-                keep: keepStatusSourceSnapshot
+                keep: keepStatusSourceSnapshot,
+                conflict: conflictAlarm
             )
         )
     }
@@ -5053,6 +5069,26 @@ final class CapturePanelModel: ObservableObject {
                     transaction.disablesAnimations = true
                     withTransaction(transaction, update)
                 }
+            }
+    }
+
+    /// Re-plans the agenda around the conflict band. The publisher emits before
+    /// its backing property changes, so the sink uses the emitted alarm.
+    private func subscribeToConflictStatusStore() {
+        conflictAlarmCancellable = nil
+        guard let conflictStatusStore else {
+            conflictAlarm = nil
+            refreshAgendaPlan()
+            return
+        }
+        conflictAlarmCancellable = conflictStatusStore.$alarm
+            .removeDuplicates()
+            .sink { [weak self] alarm in
+                guard let self else {
+                    return
+                }
+                self.conflictAlarm = alarm
+                self.refreshAgendaPlan()
             }
     }
 
@@ -17936,6 +17972,55 @@ final class CapturePanelModel: ObservableObject {
                     }
                 }
             }
+        }
+    }
+
+    /// Shift-Command-C or a click on the red band: opens Obsidian's Conflict
+    /// Card, hides the panel, and keeps the draft. The link answers nothing.
+    /// With no alarm lit it says what the last check found instead.
+    func reviewConflicts() {
+        if isSubmitting {
+            announceStatus("Wait for the capture to finish")
+            return
+        }
+        guard conflictAlarm != nil, let url = ObsidianOpenURL.conflicts else {
+            announceStatus(
+                conflictStatusStore?.diagnostic ?? ConflictStatus().diagnosticLine())
+            return
+        }
+        guard !conflictReviewInFlight else {
+            return
+        }
+        conflictReviewInFlight = true
+        taskGotoOpener(url) { [weak self] success in
+            guard let self else {
+                return
+            }
+            self.conflictReviewInFlight = false
+            self.finishConflictOpen(
+                success, failure: "Couldn't open Obsidian — run \(ConflictAlarm.command)")
+        }
+    }
+
+    /// The band's Runbook button while sync is stopped.
+    func openConflictRunbook() {
+        guard let url = conflictAlarm?.runbook else {
+            return
+        }
+        noteOpener(url) { [weak self] error in
+            self?.finishConflictOpen(error == nil, failure: "Couldn't open the sync runbook")
+        }
+    }
+
+    private func finishConflictOpen(_ success: Bool, failure: String) {
+        guard panelVisible else {
+            return
+        }
+        if success {
+            prepareForRetainedClose()
+            panelDismisser()
+        } else {
+            announceStatus(failure)
         }
     }
 

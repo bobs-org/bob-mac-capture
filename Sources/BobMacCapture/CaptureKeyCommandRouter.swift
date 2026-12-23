@@ -170,6 +170,8 @@ enum CaptureKeyCommand: Equatable {
     case flipRelationLabelDirection
     case insertCloseTaskNumber(String)
     case openTodayPomodoro
+    /// Shift-Command-C: opens Obsidian's Conflict Card.
+    case reviewConflicts
     case typeKeyBeforeHashAliasReply
     case typeLiteralForHashAlias
     case typeKeyBeforeEqualsReply
@@ -846,6 +848,12 @@ struct CaptureKeyCommandRouter {
         // the text view: Control-F opens Go To from a focused row too.
         if Self.isGotoChord(event, modifiers: modifiers) {
             return context.keyIsRepeat || event.isARepeat ? .consumeKey : .openOrSwitchGoto
+        }
+
+        if event.keyCode == KeyCode.c,
+            modifiers.subtracting(.capsLock) == [.command, .shift]
+        {
+            return context.keyIsRepeat || event.isARepeat ? .consumeKey : .reviewConflicts
         }
 
         if event.keyCode == KeyCode.d,

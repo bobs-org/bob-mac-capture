@@ -14,8 +14,30 @@ The only always-visible surface is a purpose-designed monochrome mark: a geometr
   `Bob Mac Capture — bob is not resolved. Check Settings.`, and the menu gains a
   `bob Not Resolved — Open Settings…` row above the healthy items.
 - **Wake beacon**: a small amber alarm badge with the unacknowledged delivered-task count in the top-right corner. A separate color accessory keeps the base glyph template-tinted while preserving the badge's amber. The tooltip reads `Bob Mac Capture — N snoozed tasks ready` (or `1 snoozed task ready`), and the accessibility label names the count; the unresolved suffix is kept when both states coexist. Clearing follows the shared acknowledgement lifecycle: panel open, Open, +15m success, 60 minutes after delivery, day rollover, disable, or a change of vault or Bob executable. No stale capture-landed pulse restores a cleared count.
+- **Sync conflicts**: a red badge in the bottom-right corner; see [Sync conflict badge](#sync-conflict-badge).
 - **Capture landed**: after every successful submit, the bullet briefly swells and
   settles (420 ms). The pulse is skipped when Reduce Motion is on. Pulse frames read the live presentation, so a beacon cleared mid-pulse stays cleared, and the pulse coexists with the unresolved marker and the beacon.
+
+## Sync conflict badge
+
+The red badge counts the changes that vault sync set aside, up to `9+`. It shows `!`
+while sync is stopped, also with nothing to answer, and `?` when Bob cannot tell. It
+turns hollow while the last check failed, so the count may be old. It sits below the
+amber wake beacon, and both can show at once. The tooltip and accessibility label
+carry the exact count, as in `Bob Mac Capture — 3 changes set aside by sync`.
+
+While the badge shows, the status menu starts with **Review Conflicts…**, which opens
+Obsidian's Conflict Card, and the terminal command `bob conflicts`. **Open Sync
+Runbook…** joins them while sync is stopped. The capture panel shows the same thing as
+[one red row](idle-agenda.md#sync-conflicts).
+
+The app asks `bob conflicts -f json` on its own process lane: at launch, when the panel
+shows, after a wake or unlock, on Recheck Bob, every 60 seconds, and when the
+conflict journal or a note with an open conflict changes. Typing never asks. After a
+failure it asks again in 5 seconds, twice at most, and then waits for the next minute.
+One timeout changes nothing on screen. A second in a row marks the badge as old, and
+so does an error that Bob reports itself. A bob without the command shows no badge, and
+Settings › Agenda says `Upgrade bob to see sync conflicts`.
 
 ## Settings diagnostics and Recent Activity
 

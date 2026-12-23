@@ -35,6 +35,31 @@ shows depth, and VoiceOver names the state and exact level. Met text is muted wi
 a strike; dropped text is muted and struck. Without the annotation, lines render as
 before, including ordinary checkbox text.
 
+## Sync conflicts
+
+One red row sits above the agenda while [vault sync](https://bobs-org.github.io/conflicts/)
+has set aside a change that needs your answer. It names a single change and its note, as in
+`Lost in sync: Order seed trays · garden`; several read `3 changes set aside by sync`.
+The agenda folds to make room, so the editor stays where it is.
+
+Click the row or press Shift-Command-C to answer in Obsidian. The panel hides and
+keeps your draft. The key also works while you type, when the row is hidden. With
+nothing to answer, it says when Bob last checked. The row never changes a note: only a
+key pressed in Obsidian's Conflict Card does. Without the
+[Bob Conflicts](https://bobs-org.github.io/reference/plugins/bob-conflicts/) plugin, run
+`bob conflicts` in a terminal, as the row says.
+
+When sync has stopped, the row says so even with nothing to answer, and **Runbook**
+opens the steps that finish the merge.
+
+A row with a dashed outline is the last list Bob gave, marked `last checked 09:32`,
+because later checks failed. An open conflict never disappears because a check failed.
+If Bob cannot say whether anything is open, the row reads `Sync conflicts not checked`.
+Hover for the reason.
+
+Turning off Settings › Agenda hides the row. The
+[menu-bar badge](diagnostics.md#sync-conflict-badge) stays.
+
 ## Walk attention
 
 The title row's trailing edge can show bare monospaced `s`, `t`, `w`, `a`, and `b`

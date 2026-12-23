@@ -159,6 +159,9 @@ final class CaptureAgendaFitPlannerTests: XCTestCase {
         func add(_ row: CaptureAgendaRow) {
             heights[row.key] = height
         }
+        if let conflict = presentation.conflictRow {
+            add(conflict)
+        }
         add(presentation.titleRow)
         if let headline = presentation.headlineRow {
             add(headline)
@@ -550,6 +553,49 @@ final class CaptureAgendaFitPlannerTests: XCTestCase {
     /// The report's row-height model: 19 pt per row, 15 pt per extra
     /// wrapped line, about 105 characters per line; the strip never
     /// exceeds 3 lines.
+    func testConflictBandLeadsAndTheAgendaFoldsToMakeRoom() throws {
+        var status = ConflictStatus()
+        status.succeed(
+            ConflictReport(
+                openCount: 1,
+                items: [ConflictItem(id: "c-1", path: "garden.md", title: "Order seed trays")]),
+            at: Date(timeIntervalSince1970: 0))
+        let alarm = try XCTUnwrap(status.alarm())
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/agenda-heavy.json")
+        let snapshot = try JSONDecoder().decode(
+            CaptureAgendaSnapshot.self, from: Data(contentsOf: url))
+        func presentation(_ conflict: ConflictAlarm?) -> CaptureAgendaPresentation {
+            CaptureAgendaPresentation(
+                snapshot: snapshot, today: "2026-08-28", locale: locale, conflict: conflict)
+        }
+        let calm = presentation(nil)
+        let lit = presentation(alarm)
+        XCTAssertNil(calm.conflictRow)
+
+        // The band takes its own height and changes nothing else.
+        for budget in stride(from: 50.0, through: 800.0, by: 50.0) {
+            let without = plan(calm, budget: budget)
+            let with = plan(lit, budget: budget + 10)
+            XCTAssertEqual(with.rows.first?.kind, .conflict)
+            XCTAssertEqual(Array(with.rows.dropFirst()), without.rows)
+            XCTAssertEqual(with.hiddenCount, without.hiddenCount)
+            XCTAssertEqual(with.totalHeight, without.totalHeight + 10)
+        }
+
+        // In the same room the agenda gives way instead of overflowing.
+        let room = plan(calm, budget: 100_000).totalHeight
+        let folded = plan(lit, budget: room)
+        XCTAssertFalse(folded.overflows)
+        XCTAssertLessThanOrEqual(folded.totalHeight, room)
+        XCTAssertGreaterThan(folded.hiddenCount, 0)
+
+        let loading = CaptureAgendaPresentation.loading(
+            today: "2026-08-28", locale: locale, conflict: alarm)
+        XCTAssertEqual(plan(loading, budget: 100).rows.first?.kind, .conflict)
+    }
+
     private func acceptanceHeights(
         _ presentation: CaptureAgendaPresentation
     ) -> [CaptureAgendaRowKey: Double] {
