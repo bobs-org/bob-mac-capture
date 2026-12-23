@@ -23,7 +23,9 @@ public struct SaseCompletionMenuPresentation: Equatable, Sendable {
     public var isOpen: Bool { sessionOpen }
 }
 
-/// Rank, filter, and map sase completion items in the payload's UTF-16 space.
+/// Order sase completion rows and map their edits in the payload's UTF-16 space.
+/// `shouldRequest`, `ranked`, `matches` and the item-based `presentation` serve the
+/// panel until it adopts `SaseCompletionRules` and `SaseCompletionReply`.
 public enum SaseCompletion {
     public static func query(in payload: SasePayload, at position: SasePayload.Position) -> String {
         guard payload.lines.indices.contains(position.line) else { return "" }
@@ -100,8 +102,45 @@ public enum SaseCompletion {
     }
 
     public static func isMultiline(_ item: SaseLspCompletionItem) -> Bool {
-        let text = item.textEdit?.newText ?? item.insertText ?? item.label
-        return text.contains(where: { $0 == "\n" || $0 == "\r" })
+        // `\r\n` is one Character, so compare bytes.
+        ([item.insertionTemplate] + item.additionalTextEdits.map(\.newText)).contains { text in
+            text.utf8.contains { $0 == UInt8(ascii: "\n") || $0 == UInt8(ascii: "\r") }
+        }
+    }
+
+    /// Rows a reply may offer at its own caret: whole edits that fit this
+    /// payload, in the server's order. Typed text never filters them.
+    public static func fresh(
+        _ items: [SaseLspCompletionItem], in payload: SasePayload,
+        at position: SasePayload.Position
+    ) -> [SaseLspCompletionItem] {
+        guard let caret = payload.draftUTF16(at: position) else { return [] }
+        return items.enumerated().filter { _, item in
+            if let range = item.textEdit?.range {
+                // LSP wants one line around the caret.
+                guard range.start.line == position.line, range.end.line == position.line,
+                    (range.start.character...range.end.character).contains(position.character)
+                else { return false }
+            }
+            return edits(of: item, in: payload, caretUTF16: caret) != nil
+        }
+        .map { (offset: $0, key: $1.sortText ?? $1.label, item: $1) }
+        .sorted { ($0.key, $0.offset) < ($1.key, $1.offset) }
+        .map(\.item)
+    }
+
+    /// The row to select after rows change. A choice the user made outlives an
+    /// exact match; a default one does not.
+    public static func selectedIndex(
+        in rows: [SaseCompletionRow], previous: SaseCompletionIdentity? = nil,
+        wasExplicit: Bool = false
+    ) -> Int? {
+        let survivor = previous.flatMap { choice in rows.firstIndex { $0.identity == choice } }
+        if wasExplicit, let survivor { return survivor }
+        return rows.firstIndex { SaseCompletionText.isExact($0.item, typed: $0.typed) }
+            ?? survivor
+            ?? rows.firstIndex { $0.item.preselect }
+            ?? (rows.isEmpty ? nil : 0)
     }
 
     /// Contiguous draft UTF-16 range. Same-line edits skip prefixes; a
@@ -117,46 +156,94 @@ public enum SaseCompletion {
         return NSRange(location: start, length: end - start)
     }
 
+    private struct MappedEdit {
+        let range: NSRange
+        let text: String
+        let isPrimary: Bool
+    }
+
+    /// Every edit of one row in draft order, or nil when any of them is
+    /// unsupported, out of bounds, overlapping or multiline in a tail.
+    private static func edits(
+        of item: SaseLspCompletionItem, in payload: SasePayload, caretUTF16: Int
+    ) -> [MappedEdit]? {
+        guard item.insertTextFormat == 1 || item.insertTextFormat == 2,
+            !payload.isTail || !isMultiline(item)
+        else { return nil }
+        var mapped: [MappedEdit] = []
+        if let textEdit = item.textEdit {
+            guard let range = draftRange(for: textEdit.range, in: payload) else { return nil }
+            mapped.append(.init(range: range, text: textEdit.newText, isPrimary: true))
+        } else {
+            let caret = NSRange(location: caretUTF16, length: 0)
+            guard payload.containsDraftRange(caret) else { return nil }
+            mapped.append(.init(range: caret, text: item.insertionTemplate, isPrimary: true))
+        }
+        if item.additionalTextEdits.isEmpty { return mapped }
+        for extra in item.additionalTextEdits {
+            guard let range = draftRange(for: extra.range, in: payload) else { return nil }
+            mapped.append(.init(range: range, text: extra.newText, isPrimary: false))
+        }
+        mapped.sort {
+            ($0.range.location, $0.range.length) < ($1.range.location, $1.range.length)
+        }
+        for (left, right) in zip(mapped, mapped.dropFirst()) {
+            // LSP counts two edits at one insert position as overlapping.
+            guard NSMaxRange(left.range) <= right.range.location, left.range != right.range else {
+                return nil
+            }
+        }
+        return mapped
+    }
+
+    /// One splice that covers all of the row's edits, so they land and undo
+    /// together. Draft text between the edits is kept byte for byte.
     public static func edit(
         item: SaseLspCompletionItem,
         payload: SasePayload,
         caretUTF16: Int,
         draft: String
     ) -> SaseCompletionEdit? {
-        let range: NSRange
-        let template: String
-        if let textEdit = item.textEdit {
-            guard let mapped = draftRange(for: textEdit.range, in: payload) else { return nil }
-            range = mapped
-            template = textEdit.newText
-        } else {
-            range = NSRange(location: caretUTF16, length: 0)
-            template = item.insertText ?? item.label
-        }
         let nsDraft = draft as NSString
-        guard range.location >= 0, NSMaxRange(range) <= nsDraft.length else { return nil }
+        guard let edits = edits(of: item, in: payload, caretUTF16: caretUTF16),
+            let first = edits.first, let last = edits.last,
+            payload.lines.allSatisfy({ line in
+                NSMaxRange(line.draftRange) <= nsDraft.length
+                    && nsDraft.substring(with: line.draftRange).utf8.elementsEqual(line.text.utf8)
+            })
+        else { return nil }
 
-        let prefix =
-            payload.lines.first(where: { line in
-                let span = line.draftRange
-                return range.location >= span.location && range.location <= NSMaxRange(span)
-            })?.source.structuralPrefix ?? ""
-
-        let replacement: String
-        let stops: [SnipstopPlannedStop]
-        let exit: Int
-        if item.insertTextFormat == 2 {
-            let plan = SaseLspSnippet.parse(template, structuralPrefix: prefix)
-            replacement = plan.text
-            stops = plan.stops
-            exit = plan.exit
-        } else {
-            replacement = SaseLspSnippet.reindent(template, structuralPrefix: prefix)
-            stops = []
-            exit = (replacement as NSString).length
+        var replacement = ""
+        var stops: [SnipstopPlannedStop] = []
+        var exit = 0
+        var copied = first.range.location
+        for edit in edits {
+            replacement += nsDraft.substring(
+                with: NSRange(location: copied, length: edit.range.location - copied))
+            copied = NSMaxRange(edit.range)
+            let prefix =
+                payload.lines.first(where: { line in
+                    let span = line.draftRange
+                    return edit.range.location >= span.location
+                        && edit.range.location <= NSMaxRange(span)
+                })?.source.structuralPrefix ?? ""
+            let offset = replacement.utf16.count
+            if edit.isPrimary, item.insertTextFormat == 2 {
+                let plan = SaseLspSnippet.parse(edit.text, structuralPrefix: prefix)
+                replacement += plan.text
+                stops = plan.stops.map {
+                    .init(index: $0.index, location: $0.location + offset, length: $0.length)
+                }
+                exit = plan.exit + offset
+            } else {
+                replacement += SaseLspSnippet.reindent(edit.text, structuralPrefix: prefix)
+                if edit.isPrimary { exit = replacement.utf16.count }
+            }
         }
 
-        let resulting = nsDraft.replacingCharacters(in: range, with: replacement)
+        let range = NSRange(
+            location: first.range.location,
+            length: NSMaxRange(last.range) - first.range.location)
         let selection: NSRange
         if let first = stops.first {
             selection = NSRange(
@@ -171,7 +258,7 @@ public enum SaseCompletion {
             stopsUTF16: stops,
             exitUTF16: exit,
             command: item.command,
-            resultingDraft: resulting
+            resultingDraft: nsDraft.replacingCharacters(in: range, with: replacement)
         )
     }
 
@@ -216,6 +303,19 @@ public enum SaseCompletion {
             selectedIndex: index,
             documentation: selectedDocs,
             sessionOpen: sessionOpen
+        )
+    }
+
+    /// Only selectable rows open the menu, so an empty list owns no keys.
+    public static func presentation(
+        rows: [SaseCompletionRow], selectedIndex: Int, documentation: String? = nil
+    ) -> SaseCompletionMenuPresentation? {
+        guard rows.indices.contains(selectedIndex) else { return nil }
+        return SaseCompletionMenuPresentation(
+            rows: rows.map(\.content),
+            selectedIndex: selectedIndex,
+            documentation: documentation ?? rows[selectedIndex].item.documentation,
+            sessionOpen: true
         )
     }
 }

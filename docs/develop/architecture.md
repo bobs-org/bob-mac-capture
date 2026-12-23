@@ -28,8 +28,17 @@ uses them to find the tail or fence. Only older Bobs fall back to matching
 machine name, where Bob completes, or in the recipe, where `sase lsp` does.
 Machine names, colors and defaults always come from Bob’s reply.
 
+`CaptureCore` holds the completion contract Capture shares with the Obsidian
+plugin. `SaseCompletionRules` decides when to ask, what Return and Tab do, and
+when a waiting accept may land. `SaseCompletionReply` keeps the text a reply
+answered: its rows can narrow inside the same token, but only a row from the
+current reply can edit the draft. `SaseCompletion.edit` turns all of a row’s
+edits into one splice or refuses the row. Both repositories test the same
+`sase-completion-contract.json`. `SaseLspStore` does not use these rules yet.
+
 Document sync, token requests and completion run independently of Bob’s
-keystroke lanes. Text changes use full sync. Stale results cannot repaint
+keystroke lanes. A newer document version or completion ends the completion
+in flight, so a slow list never delays typing. Text changes use full sync. Stale results cannot repaint
 a newer generation. Clearing or submitting closes the documents. A saved
 block shown in the preview uses a separate document only when the server is
 ready.

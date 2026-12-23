@@ -16,6 +16,14 @@ just bundle
 
 On a host without Xcode, only CaptureCore, RefsCore, and refs-rank build; `just portable-check` lints every Swift file and builds and tests those targets, but cannot type-check the `BobMacCapture*` targets.
 
+One portable test also talks to an installed `sase lsp`. It is skipped unless you ask for it:
+
+```bash
+CAPTURE_TEST_SASE_LSP=1 swift test --filter testRealSaseWhenEnabled
+```
+
+`SASE_BIN` picks another executable. `CAPTURE_TEST_SASE_FIXED=1` also expects macro rows after a directive value and no automatic rows in recipe prose. `CAPTURE_TEST_SASE_DEMO=1` adds the case that needs a registered `demo` project.
+
 `just typecheck-tests` type-checks all test targets on a Mac with only Command Line Tools.
 
 `just bundle` creates `.build/bundle/Bob Mac Capture.app` and signs it with the ad-hoc identity `-`, which is the right default for agent scratch builds. `just install` instead resolves its identity: an explicit `--identity` or `CODESIGN_IDENTITY` wins (including `-`), otherwise it signs with the stable "Bob Mac Capture Local" identity when the login keychain holds it, and falls back to ad-hoc with a loud warning:

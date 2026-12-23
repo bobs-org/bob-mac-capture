@@ -10,6 +10,8 @@ public enum SaseLspError: Error, Equatable {
     case disconnected
     case restartLimit
     case staleDocument
+    /// A newer document version or completion replaced this completion.
+    case superseded
 }
 
 /// LSP positions are zero-based UTF-16 code units in the dedented payload.
@@ -162,7 +164,9 @@ public struct SaseLspTextEdit: Equatable, Sendable {
     public let newText: String
 
     init?(_ object: SaseLspObject?) {
-        guard let range = SaseLspRange((object?["range"] ?? object?["replace"]) as? SaseLspObject),
+        // An annotated edit asks for a confirmation Capture cannot show.
+        guard object?["annotationId"] == nil,
+            let range = SaseLspRange((object?["range"] ?? object?["replace"]) as? SaseLspObject),
             let text = object?["newText"] as? String
         else { return nil }
         self.range = range
@@ -190,11 +194,15 @@ public struct SaseLspCompletionItem: @unchecked Sendable {
     public let kind: Int?
     public let detail: String?
     public let documentation: String?
+    /// The server's own word for the row, such as `model` or `project`.
+    public let labelDescription: String?
     public let textEdit: SaseLspTextEdit?
+    public let additionalTextEdits: [SaseLspTextEdit]
     public let insertText: String?
     public let insertTextFormat: Int
     public let filterText: String?
     public let sortText: String?
+    public let preselect: Bool
     public let command: SaseLspCommand?
     let original: SaseLspObject
 
@@ -206,13 +214,24 @@ public struct SaseLspCompletionItem: @unchecked Sendable {
         documentation = markupText(object["documentation"])
         textEdit = SaseLspTextEdit(object["textEdit"] as? SaseLspObject)
         if object["textEdit"] is SaseLspObject && textEdit == nil { return nil }
+        // Applying some of a row's edits would corrupt the recipe, so a row
+        // with one unreadable edit is no row at all.
+        let extras = object["additionalTextEdits"].flatMap { $0 is NSNull ? nil : $0 } ?? []
+        guard let extras = extras as? [Any] else { return nil }
+        additionalTextEdits = extras.compactMap { SaseLspTextEdit($0 as? SaseLspObject) }
+        guard additionalTextEdits.count == extras.count else { return nil }
+        labelDescription = (object["labelDetails"] as? SaseLspObject)?["description"] as? String
         insertText = object["insertText"] as? String
         insertTextFormat = object["insertTextFormat"] as? Int ?? 1
         filterText = object["filterText"] as? String
         sortText = object["sortText"] as? String
+        preselect = object["preselect"] as? Bool ?? false
         command = SaseLspCommand(object["command"] as? SaseLspObject)
         original = object
     }
+
+    /// The text or snippet the row inserts.
+    var insertionTemplate: String { textEdit?.newText ?? insertText ?? label }
 
     static func decode(_ result: Any) throws -> [Self] {
         if result is NSNull { return [] }

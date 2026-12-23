@@ -4,43 +4,14 @@ import XCTest
 @testable import CaptureCore
 
 final class SaseCompletionTests: XCTestCase {
-    private func tail(_ text: String, prefix: String = "") throws -> (SasePayload, String) {
-        let header = "Draft %sase: "
-        let draft = header + text
-        let span = CaptureSpan(
-            start: header.utf8.count, end: draft.utf8.count, kind: "sase_block_payload",
-            sasePayloadSource: .init(
-                lineStart: 0, structuralPrefix: prefix, lineEnding: ""))
-        let parse = CaptureParseResponse(
-            ok: true, schemaVersion: 1, grammar: 52, input: draft, body: "Draft",
-            mode: "task", route: "demo", spans: [span])
-        return (try XCTUnwrap(SasePayload.all(in: parse).first), draft)
-    }
-
-    private func fence(_ text: String, prefix: String = "\t") throws -> (SasePayload, String) {
-        let header = "```sase\n" + prefix
-        let draft = header + text + "\n```"
-        let span = CaptureSpan(
-            start: header.utf8.count, end: (header + text).utf8.count,
-            kind: "sase_block_payload",
-            sasePayloadSource: .init(
-                lineStart: "```sase\n".utf8.count, structuralPrefix: prefix, lineEnding: "\n"))
-        let parse = CaptureParseResponse(
-            ok: true, schemaVersion: 1, grammar: 52, input: draft, body: "",
-            mode: "task", route: "demo", spans: [span])
-        return (try XCTUnwrap(SasePayload.all(in: parse).first), draft)
-    }
-
-    private func item(_ object: [String: Any]) throws -> SaseLspCompletionItem {
-        try XCTUnwrap(SaseLspCompletionItem(object))
-    }
-
     func testQueryIsTheTrailingNonWhitespaceRunAndTriggerIsTheCharacterBefore() throws {
-        let (payload, _) = try tail("#plan")
-        let end = try XCTUnwrap(payload.position(atDraftUTF16: payload.lines[0].draftRange.upperBound))
+        let (payload, _) = try saseTail("#plan")
+        let end = try XCTUnwrap(
+            payload.position(atDraftUTF16: payload.lines[0].draftRange.upperBound))
         XCTAssertEqual(SaseCompletion.query(in: payload, at: end), "#plan")
         XCTAssertEqual(SaseCompletion.characterBefore(in: payload, at: end), "n")
-        let hash = try XCTUnwrap(payload.position(atDraftUTF16: payload.lines[0].draftRange.location + 1))
+        let hash = try XCTUnwrap(
+            payload.position(atDraftUTF16: payload.lines[0].draftRange.location + 1))
         XCTAssertEqual(SaseCompletion.query(in: payload, at: hash), "#")
         XCTAssertEqual(SaseCompletion.characterBefore(in: payload, at: hash), "#")
         XCTAssertNil(
@@ -82,13 +53,13 @@ final class SaseCompletionTests: XCTestCase {
 
     func testRankUsesSortTextAndKeepsHashQueryMatchingFilterTextPlan() throws {
         let items = try [
-            item([
+            saseItem([
                 "label": "zebra", "filterText": "z", "sortText": "02",
             ]),
-            item([
+            saseItem([
                 "label": "#plan", "filterText": "plan", "sortText": "01",
             ]),
-            item([
+            saseItem([
                 "label": "%m:@xlarge", "filterText": "xlarge", "sortText": "03",
             ]),
         ]
@@ -104,7 +75,7 @@ final class SaseCompletionTests: XCTestCase {
     }
 
     func testTailDropsMultilineItemsAndFenceKeepsThem() throws {
-        let fenceItem = try item([
+        let fenceItem = try saseItem([
             "label": "fence",
             "textEdit": [
                 "range": [
@@ -115,7 +86,7 @@ final class SaseCompletionTests: XCTestCase {
             ],
             "sortText": "03",
         ])
-        let single = try item(["label": "%m:@xlarge", "sortText": "02"])
+        let single = try saseItem(["label": "%m:@xlarge", "sortText": "02"])
         XCTAssertEqual(
             SaseCompletion.ranked([fenceItem, single], query: "", isTail: true).map(\.label),
             ["%m:@xlarge"])
@@ -125,8 +96,8 @@ final class SaseCompletionTests: XCTestCase {
     }
 
     func testSnippetAcceptMapsSameLineTextEditAndPlainFenceReindents() throws {
-        let (payload, draft) = try tail("#p")
-        let snippet = try item([
+        let (payload, draft) = try saseTail("#p")
+        let snippet = try saseItem([
             "label": "#plan",
             "insertTextFormat": 2,
             "textEdit": [
@@ -148,8 +119,8 @@ final class SaseCompletionTests: XCTestCase {
         XCTAssertEqual(
             edit.resultingSelection.location, edit.replacementRange.location + 6)
 
-        let (fencePayload, fenceDraft) = try fence("+demo")
-        let multiline = try item([
+        let (fencePayload, fenceDraft) = try saseFence("+demo")
+        let multiline = try saseItem([
             "label": "fence",
             "insertTextFormat": 1,
             "textEdit": [

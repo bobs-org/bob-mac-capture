@@ -289,6 +289,115 @@ final class SaseLspSessionTests: XCTestCase {
         }
     }
 
+    func testCompletionSaysWhyItAsked() async throws {
+        try await bounded {
+            let fake = FakePeer()
+            let session = fake.session(["--catalog"])
+            let triggers = try await session.start().triggerCharacters
+            XCTAssertEqual(triggers.count, 14)
+            let doc = try await session.sync(item: 1, text: "note:")
+            let caret = SaseLspPosition(line: 0, character: 5)
+            let automatic = try await session.completion(
+                for: doc, at: caret, reason: .automatic(":"))
+            XCTAssertTrue(automatic.isEmpty)
+            let explicit = try await session.completion(for: doc, at: caret, reason: .explicit)
+            XCTAssertEqual(explicit.map(\.label), ["~/demo/notes.md"])
+            _ = try await session.completion(for: doc, at: caret)
+            let contexts = fake.messages
+                .filter { $0["method"] as? String == "textDocument/completion" }
+                .map { ($0["params"] as? SaseLspObject)?["context"] as? NSDictionary }
+            XCTAssertEqual(
+                contexts, [["triggerKind": 2, "triggerCharacter": ":"], ["triggerKind": 1], nil])
+            await session.shutdown()
+        }
+    }
+
+    func testNewerTypingFreesASlowCompletionAtOnce() async throws {
+        try await bounded {
+            let fake = FakePeer()
+            let session = fake.session(["--catalog", "--slow-completions", "2"])
+            try await session.start()
+            func completions() -> Int {
+                fake.methods.filter { $0 == "textDocument/completion" }.count
+            }
+            func request(_ doc: SaseLspDocument, _ column: Int) -> Task<[String], Error> {
+                Task {
+                    try await session.completion(
+                        for: doc, at: .init(line: 0, character: column), reason: .automatic("#")
+                    ).map(\.label)
+                }
+            }
+            func expectSuperseded(_ task: Task<[String], Error>) async throws {
+                do {
+                    _ = try await task.value
+                    XCTFail("Expected a superseded request")
+                } catch SaseLspError.superseded {}
+            }
+
+            // The server holds both slow replies for three seconds.
+            let start = ContinuousClock.now
+            let first = try await session.sync(item: 1, text: "#pa")
+            let slow = request(first, 3)
+            try await eventually { completions() == 1 }
+            let caretOnly = request(first, 2)
+            try await expectSuperseded(slow)
+            try await eventually { completions() == 2 }
+            let second = try await session.sync(item: 1, text: "#pai")
+            try await expectSuperseded(caretOnly)
+            let labels = try await request(second, 4).value
+            XCTAssertEqual(labels, ["#paint"])
+            XCTAssertLessThan(start.duration(to: .now), .seconds(2.5))
+            XCTAssertEqual(fake.methods.filter { $0 == "$/cancelRequest" }.count, 2)
+
+            // A call for the old version neither runs nor disturbs the lane.
+            do {
+                _ = try await request(first, 3).value
+                XCTFail("Expected a stale document")
+            } catch SaseLspError.staleDocument {}
+            XCTAssertEqual(completions(), 3)
+            await session.shutdown()
+        }
+    }
+
+    func testCompletionCancellationStaysWithItsCaller() async throws {
+        try await bounded {
+            let fake = FakePeer()
+            let session = fake.session(["--catalog", "--slow-completions", "1"])
+            try await session.start()
+            let one = try await session.sync(item: 1, text: "#p")
+            let two = try await session.sync(item: 2, text: "%m:o")
+            let slow = Task {
+                try await session.completion(for: one, at: .init(line: 0, character: 2))
+            }
+            try await eventually { fake.methods.contains("textDocument/completion") }
+            // Another recipe has its own lane.
+            let models = try await session.completion(for: two, at: .init(line: 0, character: 4))
+            XCTAssertEqual(models.map(\.label), ["opal", "onyx"])
+            XCTAssertEqual(models.first?.labelDescription, "model")
+            slow.cancel()
+            do {
+                _ = try await slow.value
+                XCTFail("Expected cancellation")
+            } catch is CancellationError {}
+            await session.shutdown()
+        }
+    }
+
+    func testCatalogRowsRunThroughTheClientDecisions() async throws {
+        try await bounded {
+            let fake = FakePeer()
+            let session = fake.session(["--catalog"])
+            let recipe = SaseRecipeProbe(session: session)
+            try await recipe.start()
+            try await recipe.assertAcceptanceMatrix(fixedServer: true, knowsDemo: true)
+
+            let project = try await recipe.type("🙂 Paint +d")
+            let edit = try XCTUnwrap(project.edit(0))
+            XCTAssertTrue(edit.resultingDraft.hasSuffix("%sase: +demo 🙂 Paint "))
+            await session.shutdown()
+        }
+    }
+
     func testRealSaseWhenEnabled() async throws {
         let env = ProcessInfo.processInfo.environment
         guard env["CAPTURE_TEST_SASE_LSP"] == "1" else {
@@ -306,7 +415,109 @@ final class SaseLspSessionTests: XCTestCase {
             XCTAssertFalse(tokens.isEmpty)
             let rows = try await session.completion(for: doc, at: .init(line: 0, character: 7))
             XCTAssertFalse(rows.isEmpty)
+            let recipe = SaseRecipeProbe(session: session)
+            try await recipe.start()
+            // Set CAPTURE_TEST_SASE_FIXED=1 for a server that completes after a
+            // directive value and stays quiet in recipe prose, and
+            // CAPTURE_TEST_SASE_DEMO=1 when it registers a `demo` project.
+            try await recipe.assertAcceptanceMatrix(
+                fixedServer: env["CAPTURE_TEST_SASE_FIXED"] == "1",
+                knowsDemo: env["CAPTURE_TEST_SASE_DEMO"] == "1")
             await session.shutdown()
+        }
+    }
+}
+
+/// Types synthetic recipes the way the panel will: one decision per input, then
+/// the request it asks for and the rows it may show.
+private actor SaseRecipeProbe {
+    struct Result: Sendable {
+        let decision: SaseCompletionRules.Decision
+        let input: SaseMarkedInput
+        let reply: SaseCompletionReply?
+        /// Rows the client may present. Empty while a bare `#` waits.
+        let rows: [SaseCompletionRow]
+
+        var labels: [String] { rows.map(\.item.label) }
+        func edit(_ index: Int) -> SaseCompletionEdit? { input.edit(rows[index].item) }
+    }
+
+    private let session: SaseLspSession
+    private var triggers: [String] = []
+    private var revision: UInt64 = 0
+
+    init(session: SaseLspSession) { self.session = session }
+
+    func start() async throws { triggers = try await session.start().triggerCharacters }
+
+    func type(_ text: String, cause: SaseCompletionRules.Cause = .typed) async throws -> Result {
+        let input = try SaseMarkedInput(text + "|")
+        let decision = SaseCompletionRules.decide(
+            before: text, cause: cause, active: false, triggers: triggers)
+        guard let reason = decision.request else {
+            return Result(decision: decision, input: input, reply: nil, rows: [])
+        }
+        let document = try await session.sync(item: 1, text: text)
+        let items = try await session.completion(
+            for: document, at: input.position.lsp, reason: reason)
+        revision += 1
+        let reply = SaseCompletionReply(
+            snapshot: .init(
+                input: .init(session: 1, revision: revision, item: 1, position: input.position),
+                server: 1, document: document),
+            payload: input.payload, items: items)
+        return Result(
+            decision: decision, input: input, reply: reply,
+            rows: decision.shows ? input.rows(from: reply) : [])
+    }
+
+    func assertAcceptanceMatrix(fixedServer: Bool, knowsDemo: Bool = false) async throws {
+        let directives = try await type("%")
+        XCTAssertFalse(directives.rows.isEmpty)
+        XCTAssertTrue(directives.labels.allSatisfy { $0.hasPrefix("%") })
+
+        for argument in ["%m:", "%effort:"] {
+            let values = try await type(argument)
+            let first = try XCTUnwrap(values.labels.first { $0.first?.isLetter == true }, argument)
+            let narrowed = try await type(argument + first.prefix(1))
+            XCTAssertEqual(narrowed.rows.count, narrowed.reply?.items.count, "fresh rows stay")
+            XCTAssertTrue(narrowed.labels.contains(first), argument)
+            let held = narrowed.input.rows(from: try XCTUnwrap(values.reply))
+            XCTAssertTrue(held.contains { $0.item.label == first }, "held rows stay")
+            let row = try XCTUnwrap(narrowed.labels.firstIndex(of: first))
+            let edit = try XCTUnwrap(narrowed.edit(row))
+            XCTAssertTrue(edit.resultingDraft.hasSuffix(argument + first), argument)
+        }
+
+        let bare = try await type("#")
+        XCTAssertEqual(bare.decision, .init(request: .automatic("#"), shows: false))
+        XCTAssertTrue(bare.rows.isEmpty)
+        let macro = bare.reply?.items.first { $0.label.dropFirst().first?.isLetter == true }
+        guard let macro else { throw XCTSkip("This host has no macros to compare.") }
+        let prefix = String(macro.label.prefix(2))
+        let baseline = try await type(prefix)
+        XCTAssertFalse(baseline.rows.isEmpty)
+        XCTAssertFalse(baseline.input.rows(from: try XCTUnwrap(bare.reply)).isEmpty)
+        XCTAssertNotNil(SaseCompletion.selectedIndex(in: baseline.rows))
+        let space = try await type(prefix + " ")
+        XCTAssertEqual(space.decision, .quiet, "whitespace closes the menu")
+
+        let empty = try await type("", cause: .explicit)
+        XCTAssertEqual(empty.decision, .init(request: .explicit, shows: true))
+
+        guard fixedServer else { return }
+        // An unknown leading project has no macros, so `+demo` needs a server that
+        // registers it.
+        for lead in ["%m:@xlarge "] + (knowsDemo ? ["+demo %m:@xlarge "] : []) {
+            let after = try await type(lead + prefix)
+            XCTAssertEqual(after.labels, baseline.labels, lead)
+            let silent = try await type(lead + "#")
+            XCTAssertTrue(silent.rows.isEmpty, lead)
+        }
+        for prose in ["note:", "a,", "fix (a", "50%"] {
+            let quiet = try await type(prose)
+            XCTAssertNotNil(quiet.decision.request, "\(prose): the server decides")
+            XCTAssertTrue(quiet.rows.isEmpty, "\(prose): \(quiet.rows.count) rows")
         }
     }
 }

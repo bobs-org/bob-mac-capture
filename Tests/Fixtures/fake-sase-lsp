@@ -4,7 +4,9 @@
 import argparse
 import json
 import os
+import re
 import sys
+import threading
 import time
 import urllib.parse
 
@@ -19,8 +21,17 @@ parser.add_argument("--hold-first", action="store_true")
 parser.add_argument("--hold-completion", action="store_true")
 parser.add_argument("--project-snippet", action="store_true")
 parser.add_argument("--reject-on-completion", action="store_true")
+parser.add_argument("--catalog", action="store_true",
+                    help="Real triggers and rows that follow the text at the caret.")
+parser.add_argument("--slow-completions", type=int, default=0,
+                    help="Answer the first N completions late without blocking other requests.")
+parser.add_argument("--slow-seconds", type=float, default=3)
 parser.add_argument("command", nargs=argparse.REMAINDER)
 options = parser.parse_args()
+
+
+writing = threading.Lock()
+TRIGGERS = list("#!/%.@:(,+<={|") if options.catalog else ["#", "%"]
 
 
 def record(message):
@@ -30,8 +41,9 @@ def record(message):
 
 def send(**message):
     body = json.dumps({"jsonrpc": "2.0", **message}, ensure_ascii=False).encode()
-    sys.stdout.buffer.write(b"Content-Length: %d\r\n\r\n" % len(body) + body)
-    sys.stdout.buffer.flush()
+    with writing:
+        sys.stdout.buffer.write(b"Content-Length: %d\r\n\r\n" % len(body) + body)
+        sys.stdout.buffer.flush()
 
 
 def messages():
@@ -52,6 +64,53 @@ def diagnostics(document, code):
         "uri": document["uri"],
         "diagnostics": [{"code": code, "severity": 2, "range": span, "message": "Demo"}],
     })
+
+
+def units(text):
+    return len(text.encode("utf-16-le")) // 2
+
+
+def catalog(text, position, context):
+    """Synthetic rows with the shapes and UTF-16 ranges of the real server."""
+    line, column = position["line"], position["character"]
+    whole = text.split("\n")[line].encode("utf-16-le")
+    before = whole[:column * 2].decode("utf-16-le")
+    token = re.search(r"\S*$", before).group()
+
+    def row(typed, label, new_text, kind, description=None, **extra):
+        start = {"line": line, "character": column - units(typed)}
+        item = {"label": label, "kind": kind,
+                "textEdit": {"range": {"start": start, "end": position}, "newText": new_text}}
+        if description:
+            item["labelDetails"] = {"description": description}
+        return {**item, **extra}
+
+    argument = re.match(r"%(m|model|effort):(\S*)$", token)
+    if argument:
+        name, typed = argument.groups()
+        values = {"effort": [("high", "value"), ("low", "value")]}.get(
+            name, [("opal", "model"), ("onyx", "model"), ("@xlarge", "role")])
+        return [row(typed, value, value, 20 if description == "role" else 12, description,
+                    detail="Demo", filterText=value, sortText="%04d" % index)
+                for index, (value, description) in enumerate(values) if value.startswith(typed)]
+    if token.startswith("#"):
+        macros = [("#paint", "#paint $0", ""), ("#patch", "#patch($1)$0", "(target: word)"),
+                  ("#print", "#print(${1:name})$0", "(name: word)")]
+        return [row(token, label, snippet, 15, detail=detail, insertTextFormat=2,
+                    documentation={"kind": "markdown", "value": "Demo " + label})
+                for label, snippet, detail in macros if label.startswith(token)]
+    if token.startswith("%"):
+        return [row(token, "%" + name, "%" + name + ":", 14, filterText=name)
+                for name in ("model", "effort") if name.startswith(token[1:])]
+    if token.startswith("+") and "+demo".startswith(token):
+        leading = {"line": 0, "character": 0}
+        if position == {"line": 0, "character": units(token)}:
+            return [row(token, "+demo", "+demo ", 9, "project", filterText="+demo")]
+        return [row(token, "+demo", "", 9, "project", filterText="+demo", additionalTextEdits=[
+            {"range": {"start": leading, "end": leading}, "newText": "+demo "}])]
+    if (context or {}).get("triggerKind") == 2:
+        return []
+    return [row("", "~/demo/notes.md", "~/demo/notes.md", 1)]
 
 
 if options.command[:1] == ["bob"]:
@@ -86,7 +145,7 @@ for message in messages():
         send(id=request, result={
             "serverInfo": {"name": "demo", "version": "1.0"},
             "capabilities": {
-                "completionProvider": {"triggerCharacters": ["#", "%"], "resolveProvider": True},
+                "completionProvider": {"triggerCharacters": TRIGGERS, "resolveProvider": True},
                 "semanticTokensProvider": {"legend": {
                     "tokenTypes": ["macro", "saseProjectTag"],
                     "tokenModifiers": ["disabled", "accent17"],
@@ -166,7 +225,15 @@ for message in messages():
                 "textEdit": {"range": insert, "newText": "work #plan"},
                 "insertTextFormat": 1, "filterText": "project", "sortText": "04",
             })
-        send(id=request, result={"isIncomplete": False, "items": items})
+        if options.catalog:
+            items = catalog(documents[doc["uri"]]["text"], position, params.get("context"))
+        result = {"isIncomplete": False, "items": items}
+        if completion_requests <= options.slow_completions:
+            late = threading.Timer(options.slow_seconds, send, kwargs={"id": request, "result": result})
+            late.daemon = True
+            late.start()
+        else:
+            send(id=request, result=result)
     elif method == "completionItem/resolve":
         if "data" in params:
             assert params["data"]["opaque"] == 42

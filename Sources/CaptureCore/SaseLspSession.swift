@@ -35,6 +35,8 @@ public actor SaseLspSession {
     private var startup: Task<SaseLspCapabilities, Error>?
     private var failures = 0
     private var documents = SaseLspDocuments()
+    private var completions: [Int: (id: UInt64, task: Task<[SaseLspCompletionItem], Error>)] = [:]
+    private var completionID: UInt64 = 0
 
     public init(
         configuredOverride: String? = nil, arguments: [String] = ["lsp"],
@@ -169,11 +171,21 @@ public actor SaseLspSession {
     @discardableResult
     public func sync(item: Int, text: String, project: String? = nil) throws -> SaseLspDocument {
         guard let peer, capabilities != nil else { throw SaseLspError.disconnected }
-        return documents.sync(peer, item: item, text: text, project: project)
+        let previous = documents.open[item]?.version
+        let document = documents.sync(peer, item: item, text: text, project: project)
+        if document.version != previous { supersedeCompletion(item: item) }
+        return document
     }
 
     public func close(item: Int) {
+        supersedeCompletion(item: item)
         documents.close(peer, item: item)
+    }
+
+    /// Its reply could only be dropped as stale. Free the caller now instead
+    /// of making newer typing wait for a slow list or its timeout.
+    private func supersedeCompletion(item: Int) {
+        completions.removeValue(forKey: item)?.task.cancel()
     }
 
     private func receive(_ notice: SaseLspConnection.Notice, from connection: SaseLspConnection) {
@@ -195,6 +207,7 @@ public actor SaseLspSession {
             diagnostics.contains(where: { $0.code == "invalid_virtual_project" })
         {
             for updated in documents.reject(project, on: connection) {
+                supersedeCompletion(item: updated.item)
                 onEvent(.reopened(updated))
             }
         } else {
@@ -203,12 +216,14 @@ public actor SaseLspSession {
     }
 
     private func request(
-        _ method: String, document: SaseLspDocument, position: SaseLspPosition? = nil
+        _ method: String, document: SaseLspDocument, position: SaseLspPosition? = nil,
+        context: SaseLspObject? = nil
     ) async throws -> Any {
         guard let peer, capabilities != nil else { throw SaseLspError.disconnected }
         guard documents.open[document.item] == document else { throw SaseLspError.staleDocument }
         var params: SaseLspObject = ["textDocument": document.identifier]
         params["position"] = position?.json
+        params["context"] = context
         let result = try await peer.request(method, params, timeout: 5)
         guard self.peer === peer, documents.open[document.item] == document else {
             throw SaseLspError.staleDocument
@@ -222,12 +237,35 @@ public actor SaseLspSession {
         return try capabilities.tokens(from: result)
     }
 
+    /// At most one completion per document is in flight. A newer one, or a newer
+    /// document version, ends this call with `superseded`. Without `reason` the
+    /// server sees no context at all.
     public func completion(
-        for document: SaseLspDocument, at position: SaseLspPosition
+        for document: SaseLspDocument, at position: SaseLspPosition,
+        reason: SaseCompletionRequest? = nil
     ) async throws -> [SaseLspCompletionItem] {
-        let result = try await request(
-            "textDocument/completion", document: document, position: position)
-        return try SaseLspCompletionItem.decode(result)
+        guard documents.open[document.item] == document else { throw SaseLspError.staleDocument }
+        supersedeCompletion(item: document.item)
+        completionID &+= 1
+        let id = completionID
+        let task = Task {
+            let result = try await request(
+                "textDocument/completion", document: document, position: position,
+                context: reason?.context)
+            return try SaseLspCompletionItem.decode(result)
+        }
+        completions[document.item] = (id, task)
+        defer { if completions[document.item]?.id == id { completions[document.item] = nil } }
+        do {
+            return try await withTaskCancellationHandler {
+                try await task.value
+            } onCancel: {
+                task.cancel()
+            }
+        } catch is CancellationError {
+            if Task.isCancelled { throw CancellationError() }
+            throw SaseLspError.superseded
+        }
     }
 
     public func hover(

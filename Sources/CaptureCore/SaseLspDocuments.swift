@@ -9,6 +9,18 @@ public struct SaseLspDocument: Equatable, Sendable {
     public let version: Int
     fileprivate var requestedProject: String?
 
+    init(
+        item: Int, uri: String, project: String?, text: String, version: Int,
+        requestedProject: String? = nil
+    ) {
+        self.item = item
+        self.uri = uri
+        self.project = project
+        self.text = text
+        self.version = version
+        self.requestedProject = requestedProject
+    }
+
     public static func uri(item: Int, project: String?) -> String {
         let allowed = CharacterSet(
             charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
