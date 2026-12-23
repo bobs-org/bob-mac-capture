@@ -59,7 +59,7 @@ The line under the fields shows what the snippet expands to, or what to fix.
 | `Cout` is the capital form of `cout` | The same; Command-E edits `cout` |
 | Use letters, digits, and `_` | Remove the other characters |
 | `#{project}` works only in SASE recipes | Press Ctrl-S |
-| There is no snippet called `other` | Return still saves; check the name in `#[other]` |
+| There is no snippet called `other` | Return still saves, but Obsidian keeps its old snippets until `other` exists; check the name in `#[other]` |
 | Saves, but Tab works only in recipes and Obsidian | Nothing. Global snippets with several lines do not expand in a draft |
 | Saves, but Tab skips one-letter triggers here | Use a longer trigger, or insert it with the [picker](#start-from-the-picker) |
 | Update snipstop to save snippets | Install a newer `snipstop`; yours cannot save for the app |

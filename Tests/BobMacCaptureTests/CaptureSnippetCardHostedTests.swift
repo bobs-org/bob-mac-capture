@@ -195,7 +195,7 @@ final class CaptureSnippetCardHostedTests: XCTestCase {
             (36, "\r", .command), (36, "\r", .control), (46, "m", .command),
             (14, "E", [.command, .shift]), (14, "e", .command), (42, "\\", .command),
             (8, "\u{3}", .control), (17, "\u{14}", .control), (18, "1", .command),
-            (23, "5", .command), (3, "\u{6}", .control), (5, "\u{7}", .control),
+            (23, "5", .command), (3, "\u{6}", [.control, .shift]), (5, "\u{7}", .control),
         ]
         for (code, characters, modifiers) in shortcuts {
             XCTAssertFalse(try harness.press(code, characters, modifiers), "\(characters)")

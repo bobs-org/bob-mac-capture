@@ -262,7 +262,11 @@ public struct CaptureSnippetCardState: Sendable {
         if let missing = check?.warnings.first(where: {
             $0.code == SnipstopEntryCheck.Warning.missingTarget
         }) {
-            return attention("There is no snippet called \(missing.detail)", .save)
+            // Obsidian loads only a catalog without errors, so it keeps its old snippets.
+            let stopped = form.scope == .sase ? "Obsidian recipes stop" : "Obsidian stops"
+            return attention(
+                "There is no snippet called \(missing.detail). \(stopped) updating until there is",
+                .save)
         }
         if let capture = check?.capture, form.trigger.count == 1, !capture.directTab,
             capture.isEligible || capture.reason == "scoped"

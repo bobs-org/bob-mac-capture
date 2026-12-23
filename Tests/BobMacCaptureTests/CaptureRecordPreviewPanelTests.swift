@@ -274,6 +274,34 @@ final class CaptureRecordPreviewPanelTests: XCTestCase {
         XCTAssertNil(model.bareAlbumRewrite)
     }
 
+    func testTheBareAlbumFixNeverEditsTheDraftBehindTheSnippetCardOrPicker() async throws {
+        let draft = "Blaze @eat"
+        let covers: [(String, (CapturePanelModel) -> Void, (CapturePanelModel) -> Void)] = [
+            ("card", { $0.openSnippetCard() }, { $0.snippetCard.pressEscape() }),
+            ("picker", { $0.openSnippetPicker() }, { $0.dismissSnippetPicker() }),
+        ]
+        for (name, open, close) in covers {
+            let model = try makeModel(environment: ["FAKE_BOB_RECORD_ASSIST": "1"])
+            let snipstop = FakeSnipstop()
+            model.snippetCard.makeClient = { snipstop }
+            model.plainDraft = draft
+            model.editorTextDidChange(cursorUTF8Offset: draft.utf8.count)
+            await waitUntil { model.bareAlbumRewrite != nil && model.analysisSettledForTesting }
+            let rewrite = try XCTUnwrap(model.bareAlbumRewrite)
+
+            open(model)
+            XCTAssertTrue(model.snippetModalVisible, name)
+            XCTAssertFalse(model.applyDiagnosticRewrite(rewrite), name)
+            XCTAssertEqual(model.plainDraft, draft, name)
+
+            close(model)
+            XCTAssertFalse(model.snippetModalVisible, name)
+            await waitUntil { model.analysisSettledForTesting }
+            XCTAssertTrue(model.applyDiagnosticRewrite(rewrite), name)
+            XCTAssertEqual(model.plainDraft, "Blaze @eat/", name)
+        }
+    }
+
     func testMixedBatchPreviewKeepsTaskAndRecordOrder() async throws {
         let model = try makeModel(environment: [
             "FAKE_BOB_PARSE_FIXTURE": "record-parse-mixed.json",

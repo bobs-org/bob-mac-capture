@@ -430,6 +430,40 @@ final class SaseCompletionHostedTests: XCTestCase {
         await settle()
     }
 
+    // MARK: - The New snippet card over a recipe
+
+    func testTheSnippetCardClosesTheMenuAndEscapeGivesTheRecipeBack() async throws {
+        for usesPanelEditor in [false, true] {
+            try await open(Self.head + "|", settles: true, usesPanelEditor: usesPanelEditor)
+            let snipstop = FakeSnipstop()
+            hosted.model.snippetCard.makeClient = { snipstop }
+            hosted.type("#p")
+            await wait("rows") { self.labels.count == 3 && self.isSettled }
+            // The reply to this key lands under the card.
+            hosted.type("a")
+            hosted.press(.ctrlG)
+            hosted.press(.letterT)
+            XCTAssertTrue(hosted.model.snippetCardVisible)
+            XCTAssertNil(menu)
+            await settle()
+            XCTAssertNil(menu, "a late reply stays away")
+            XCTAssertFalse(store.hasCompletionSession)
+            XCTAssertTrue(hosted.model.snippetCardVisible)
+
+            hosted.press(.escape)
+            XCTAssertFalse(hosted.model.snippetCardVisible)
+            await settle()
+            XCTAssertEqual(hosted.shown, Self.head + "#pa|")
+            XCTAssertNil(menu, "closing the card asks nothing")
+            hosted.type("i")
+            await wait("typing asks again") { self.labels == ["#paint"] && self.isSettled }
+            hosted.press(.tab)
+            await wait("accepted") { self.hosted.model.plainDraft.hasPrefix(Self.head + "#paint") }
+            XCTAssertEqual(hosted.writes.count, 0)
+            await hosted.close()
+        }
+    }
+
     // MARK: - The panel's own editor
 
     func testBobsRepaintKeepsTheMenuOpenInTheRealEditor() async throws {
@@ -573,6 +607,8 @@ final class SaseCompletionHostedTests: XCTestCase {
         static let ctrlF = Key(name: "^f", code: 3, characters: "\u{6}", modifiers: .control)
         static let ctrlShiftF = Key(
             name: "^shift-f", code: 3, characters: "\u{6}", modifiers: [.control, .shift])
+        static let ctrlG = Key(name: "^g", code: 5, characters: "\u{7}", modifiers: .control)
+        static let letterT = Key(name: "t", code: 17, characters: "t")
         static let delete = Key(name: "delete", code: 51, characters: "\u{7F}")
         static let left = Key(name: "left", code: 123, characters: "\u{F702}")
         static let right = Key(name: "right", code: 124, characters: "\u{F703}")

@@ -273,7 +273,13 @@ final class CaptureSnippetCardStateTests: XCTestCase {
     func testNotesAboutSnippetsThatSave() throws {
         assertStatus(
             try checked("miss", "then #[nope]", "check-missing-target"),
-            .attention, "There is no snippet called nope", .save)
+            .attention,
+            "There is no snippet called nope. Obsidian stops updating until there is", .save)
+        assertStatus(
+            try checked("miss", "then #[nope]", "check-missing-target", isInRecipe: true),
+            .attention,
+            "There is no snippet called nope. Obsidian recipes stop updating until there is",
+            .save)
         assertStatus(
             try checked("z", "text", "check-one-letter"),
             .ready, "Saves, but Tab skips one-letter triggers here", .save)

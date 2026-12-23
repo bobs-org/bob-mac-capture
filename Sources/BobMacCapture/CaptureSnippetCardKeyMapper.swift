@@ -23,6 +23,7 @@ enum CaptureSnippetCardKeyMapper {
         static let a: UInt16 = 0
         static let s: UInt16 = 1
         static let d: UInt16 = 2
+        static let f: UInt16 = 3
         static let h: UInt16 = 4
         static let z: UInt16 = 6
         static let x: UInt16 = 7
@@ -48,9 +49,11 @@ enum CaptureSnippetCardKeyMapper {
         static let arrows: Set<UInt16> = [123, 124, 125, 126]
     }
 
-    /// Editing keys of every macOS text field that the capture panel gives no other meaning.
+    /// Editing keys of every macOS text field that the capture panel gives no other meaning
+    /// here. Control-F has another one only over an empty draft and in the Go To card.
     private static let controlEditing: Set<UInt16> = [
-        KeyCode.a, KeyCode.b, KeyCode.d, KeyCode.e, KeyCode.k, KeyCode.n, KeyCode.p, KeyCode.y,
+        KeyCode.a, KeyCode.b, KeyCode.d, KeyCode.e, KeyCode.f, KeyCode.k, KeyCode.n, KeyCode.p,
+        KeyCode.y,
     ]
     private static let commandEditing: Set<UInt16> = [
         KeyCode.a, KeyCode.c, KeyCode.v, KeyCode.x, KeyCode.z,

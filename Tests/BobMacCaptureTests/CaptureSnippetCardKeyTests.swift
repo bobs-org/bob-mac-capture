@@ -101,7 +101,7 @@ final class CaptureSnippetCardKeyTests: XCTestCase {
             Key(code: 8, characters: "\u{3}", modifiers: .control),
             Key(code: 17, characters: "\u{14}", modifiers: .control),
             Key(code: 5, characters: "\u{7}", modifiers: .control),
-            Key(code: 3, characters: "\u{6}", modifiers: .control),
+            Key(code: 3, characters: "\u{6}", modifiers: [.control, .shift]),
             Key(code: 38, characters: "\n", modifiers: .control),
             Key(code: 45, characters: "n", modifiers: .command),
             Key(code: 1, characters: "s", modifiers: .command),
@@ -124,6 +124,7 @@ final class CaptureSnippetCardKeyTests: XCTestCase {
             Key(code: 9, characters: "v", modifiers: .command),
             Key(code: 0, characters: "a", modifiers: .command),
             Key(code: 0, characters: "\u{1}", modifiers: .control),
+            Key(code: 3, characters: "\u{6}", modifiers: .control),
             Key(code: 40, characters: "\u{b}", modifiers: .control),
             // A dead key has no characters until the composition ends.
             Key(code: 32, characters: "", modifiers: .option),

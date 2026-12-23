@@ -31174,7 +31174,8 @@ final class CapturePanelModel: ObservableObject {
               lastAppliedParseDraft == plainDraft,
               lastAppliedParseGeneration == analysisGeneration,
               lastAppliedParseClientIdentity == processClient.identityToken,
-            gotoSession == nil,
+              gotoSession == nil,
+              !snippetModalVisible,
               parse.diagnostics.contains(where: { $0.rewrite == rewrite }),
               let edit = Self.nativeEditForOrdinaryInsertion(
                   insertion: rewrite.replacement,

@@ -82,6 +82,13 @@ final class CaptureSnippetCardDesignTests: XCTestCase {
             try await card(
                 "cb2", "one\ntwo\nthree\nfour", check: "check-multiline", scope: .sase),
             name: "multiline")
+        // The longest sentences. The status line has room for only one line.
+        for (name, scope) in [("missing", SnipstopSaveScope.global), ("missing-sase", .sase)] {
+            try render(
+                try await card(
+                    "miss", "then #[nope]", check: "check-missing-target", scope: scope),
+                name: name)
+        }
 
         let busy = FakeSnipstop()
         busy.held = [.save]
