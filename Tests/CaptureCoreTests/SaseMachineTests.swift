@@ -294,6 +294,93 @@ final class SaseMachineTests: XCTestCase {
         XCTAssertEqual(try state("routed-colon", "plain-agent"), .unknown)
     }
 
+    /// Notes beside a recipe edit (Bob grammar 59) never hide the recipe the
+    /// task already stores, wherever they sit and however many items there are.
+    func testNotesNeverHideTheTasksStoredRecipe() throws {
+        /// The recipe state at the end of `line`, the draft's last header.
+        func state(
+            _ line: String, notes: String = "", before: String = "",
+            spanKind: String = "sub_bullet_block_id", route: String = "work",
+            _ previewed: (route: String, state: String)?
+        ) throws -> SaseStoredRecipe {
+            let draft = before + line + notes
+            let idStart = try XCTUnwrap(draft.range(of: "routed")).lowerBound
+            let idUTF8 = draft[..<idStart].utf8.count
+            var item: [String: Any] = [
+                "body": line.hasPrefix("Note") ? "Note" : "", "mode": "incomplete",
+                "route": route, "block_id": "routed", "needs": ["sase_payload"],
+            ]
+            var root: [String: Any] = [
+                "ok": true, "schema_version": 1, "grammar": 59, "input": draft,
+                "spans": [
+                    ["start": idUTF8, "end": idUTF8 + 6, "kind": spanKind] as [String: Any]
+                ],
+                "diagnostics": [String](),
+            ]
+            if before.isEmpty {
+                root.merge(item) { $1 }
+            } else {
+                let first = before.trimmingCharacters(in: .newlines)
+                let plain: [String: Any] = ["body": first, "mode": "task", "needs": [String]()]
+                root.merge(plain) { $1 }
+                item.merge([
+                    "index": 2, "line_start": 3, "line_end": 3,
+                    "range": ["start": before.utf8.count, "end": draft.utf8.count],
+                ]) { $1 }
+                let firstItem = plain.merging([
+                    "index": 1, "line_start": 1, "line_end": 1,
+                    "range": ["start": 0, "end": first.utf8.count],
+                ]) { $1 }
+                root["items"] = [firstItem, item]
+            }
+            let parse = try JSONDecoder().decode(
+                CaptureParseResponse.self, from: JSONSerialization.data(withJSONObject: root))
+            let preview = try previewed.map { previewed -> CaptureCommandSuccess in
+                var object = try XCTUnwrap(
+                    JSONSerialization.jsonObject(with: fixture("preview-routed-agent"))
+                        as? [String: Any])
+                object["kind"] = "sub_bullet"
+                object["route"] = previewed.route
+                object["inferred_route"] = previewed.route
+                object["existing_sase_block"] =
+                    ["state": previewed.state, "diagnostics": [String]()] as [String: Any]
+                return try JSONDecoder().decode(
+                    CaptureCommandSuccess.self,
+                    from: JSONSerialization.data(withJSONObject: object))
+            }
+            return SaseStoredRecipe.atCaret(
+                (before + line).utf8.count, parse: parse, preview: preview)
+        }
+
+        for before in ["", "Buy milk 🥛\n\n"] {
+            for (line, notes) in [
+                ("Note @work+routed %sase:", ""),
+                ("@work+routed %sase:", "\n- one\n- two"),
+            ] {
+                let place = "\(before)\(line)"
+                XCTAssertEqual(
+                    try state(line, notes: notes, before: before, nil), .unknown, place)
+                XCTAssertEqual(
+                    try state(line, notes: notes, before: before, ("work", "present")),
+                    .present, place)
+                XCTAssertEqual(
+                    try state(line, notes: notes, before: before, ("work", "invalid")),
+                    .present, place)
+                XCTAssertEqual(
+                    try state(line, notes: notes, before: before, ("work", "absent")),
+                    .absent, place)
+                XCTAssertEqual(
+                    try state(line, notes: notes, before: before, ("home", "absent")),
+                    .unknown, "the same ID in another note: \(place)")
+            }
+            // `^routed` names the new task, so there is nothing to disturb.
+            XCTAssertEqual(
+                try state(
+                    "Note @work^routed %sase:", before: before, spanKind: "task_block_id", nil),
+                .absent)
+        }
+    }
+
     // MARK: - Recipe edits keep the machine
 
     func testPreloadBringsTheStoredMachineAlong() throws {

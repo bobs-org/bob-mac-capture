@@ -18,6 +18,22 @@ exactly one tag. The app paints, lists, and applies what Bob sends. See
   `hide`, uses muted secondary ink.
 - A caret on the sigil or the name asks Bob for the TAGS menu again.
 
+## Tag a task and add notes
+
+`@work+preview %o:agent` tags that existing task. From Bob grammar 59, notes for
+the task can share the draft:
+
+```text
+@work+preview %o:agent
+- See the epic bead for context.
+- Think hard about the best way to do this.
+```
+
+The tag goes on the task and both notes go under it, in one capture. The TAGS menu
+and one-letter expansion work on the header with the notes already below it. A
+[recipe](sase-recipes.md#save-or-replace-a-recipe) can join them. With an older Bob,
+capture the tag and the notes as two items.
+
 ## The TAGS menu
 
 - The `%` CAPTURE AS menu lists Bob's Tag row (`%o`). Accepting it types `%o:` and opens

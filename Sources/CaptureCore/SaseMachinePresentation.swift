@@ -10,9 +10,15 @@ public enum SaseStoredRecipe: Equatable, Sendable {
     /// An existing target whose preview has not reported its block yet.
     case unknown
 
-    /// Reads the item holding `caretUTF8`. Bob refuses extra text beside a
-    /// recipe edit on an existing task, so a block ID with no body is the
-    /// parse's own sign of an existing target.
+    /// Bob's spans over the block ID in `@route+id`, with and without notes.
+    private static let existingTaskSpanKinds: Set<String> = [
+        "sub_bullet_block_id", "task_toggle_block_id",
+    ]
+
+    /// Reads the item holding `caretUTF8`. Bob's span over the block ID says
+    /// whether the item names an existing task: notes can sit beside a recipe
+    /// edit, so the item's text cannot tell, and an unfinished `%sase:` reports
+    /// no mode of its own.
     public static func atCaret(
         _ caretUTF8: Int,
         parse: CaptureParseResponse,
@@ -20,19 +26,24 @@ public enum SaseStoredRecipe: Equatable, Sendable {
     ) -> Self {
         let blockID: String?
         let route: String?
-        let body: String?
+        let bytes: ClosedRange<Int>
         if parse.items.isEmpty {
-            (blockID, route, body) = (parse.blockID, parse.route, parse.body)
+            (blockID, route) = (parse.blockID, parse.route)
+            bytes = 0...parse.input.utf8.count
         } else {
             guard
                 let item = parse.items.first(where: {
                     $0.range.start <= caretUTF8 && caretUTF8 <= $0.range.end
                 })
             else { return .unknown }
-            (blockID, route, body) = (item.blockID, item.route, item.body)
+            (blockID, route) = (item.blockID, item.route)
+            bytes = item.range.start...item.range.end
         }
-        let text = (body ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let blockID, !blockID.isEmpty, text.isEmpty else { return .absent }
+        let namesExistingTask = parse.spans.contains {
+            existingTaskSpanKinds.contains($0.kind)
+                && bytes.contains($0.start) && bytes.contains($0.end)
+        }
+        guard namesExistingTask, let blockID, !blockID.isEmpty else { return .absent }
         let settled = preview?.normalizedCaptures.first {
             $0.blockID == blockID && $0.existingSaseBlock != nil
                 && (route == nil || route == $0.inferredRoute || route == $0.route)

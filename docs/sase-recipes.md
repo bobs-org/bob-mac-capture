@@ -49,6 +49,18 @@ recipe without moving the task. To request dispatch in the same edit, put
 @work+preview %o:agent %sase: +demo #plan
 ```
 
+From Bob grammar 59, notes for the task can share the edit. Bob writes the
+recipe and tag first, then files each note under the task:
+
+```text
+@work+preview %o:agent %sase: #plan
+- See the epic bead for context.
+- Think hard about the best way to do this.
+```
+
+The preview shows the task with everything applied. If Bob refuses any part, it
+writes nothing.
+
 The shortcut form is the same edit with an initially empty payload:
 
 ```text
@@ -99,7 +111,9 @@ On an existing task, Capture first waits for the dry run. It adds ` %sase:` only
 when Bob reports that the task has no recipe. If you type `%sase:` on a task
 that has a recipe, or before Bob has reported on it, the menu opens with
 nothing selected so Return cannot move the recipe by accident. **Tab** edits a
-reported recipe, and a letter moves it to that machine.
+reported recipe, and a letter moves it to that machine. Notes don't change
+this. When the note shares the header line, as in `Note @work+preview %o:a`,
+Bob adds no ` %sase:` for you, and Return never picks a machine there.
 
 The machine’s name wears Bob’s color in the draft. The preview adds a line such
 as `runs on ● apollo`, or `stays on ● apollo` when you replace a recipe without
