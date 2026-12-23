@@ -1,0 +1,8 @@
+{
+  "ok": false,
+  "error": {
+    "kind": "literal_variable",
+    "message": "#{project} is a snippet variable, and there is no way to write it literally",
+    "detail": "#{project}"
+  }
+}

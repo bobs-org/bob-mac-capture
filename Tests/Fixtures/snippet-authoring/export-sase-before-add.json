@@ -1,0 +1,119 @@
+{
+  "schema_version": 1,
+  "authoring": 1,
+  "profile": "sase",
+  "revision": "sha256:051a78588887c01df721a868407558d8f70d8f30b0ae829df46e9d2d66ff9847",
+  "tab_mode": "all",
+  "entries": [
+    {
+      "trigger": "Bar",
+      "canonical": "Bar",
+      "match": "word",
+      "text": "bar",
+      "stops_utf16": [],
+      "exit_utf16": 3,
+      "direct_tab": true,
+      "description": null
+    },
+    {
+      "trigger": "Bd",
+      "canonical": "bd",
+      "match": "word",
+      "text": "The #{project} bead",
+      "stops_utf16": [],
+      "exit_utf16": 19,
+      "direct_tab": true,
+      "description": null
+    },
+    {
+      "trigger": "Cb",
+      "canonical": "cb",
+      "match": "word",
+      "text": "One\ntwo",
+      "stops_utf16": [],
+      "exit_utf16": 7,
+      "direct_tab": true,
+      "description": null
+    },
+    {
+      "trigger": "Cout",
+      "canonical": "cout",
+      "match": "word",
+      "text": "The command output below",
+      "stops_utf16": [],
+      "exit_utf16": 24,
+      "direct_tab": true,
+      "description": null
+    },
+    {
+      "trigger": "Fu",
+      "canonical": "fu",
+      "match": "word",
+      "text": "Follow up",
+      "stops_utf16": [],
+      "exit_utf16": 9,
+      "direct_tab": true,
+      "description": null
+    },
+    {
+      "trigger": "Q",
+      "canonical": "q",
+      "match": "word",
+      "text": "%q:",
+      "stops_utf16": [],
+      "exit_utf16": 3,
+      "direct_tab": true,
+      "description": "Quote"
+    },
+    {
+      "trigger": "bd",
+      "canonical": "bd",
+      "match": "word",
+      "text": "the #{project} bead",
+      "stops_utf16": [],
+      "exit_utf16": 19,
+      "direct_tab": true,
+      "description": null
+    },
+    {
+      "trigger": "cb",
+      "canonical": "cb",
+      "match": "word",
+      "text": "one\ntwo",
+      "stops_utf16": [],
+      "exit_utf16": 7,
+      "direct_tab": true,
+      "description": null
+    },
+    {
+      "trigger": "cout",
+      "canonical": "cout",
+      "match": "word",
+      "text": "the command output below",
+      "stops_utf16": [],
+      "exit_utf16": 24,
+      "direct_tab": true,
+      "description": null
+    },
+    {
+      "trigger": "fu",
+      "canonical": "fu",
+      "match": "word",
+      "text": "follow up",
+      "stops_utf16": [],
+      "exit_utf16": 9,
+      "direct_tab": true,
+      "description": null
+    },
+    {
+      "trigger": "q",
+      "canonical": "q",
+      "match": "word",
+      "text": "%q:",
+      "stops_utf16": [],
+      "exit_utf16": 3,
+      "direct_tab": true,
+      "description": "Quote"
+    }
+  ]
+}

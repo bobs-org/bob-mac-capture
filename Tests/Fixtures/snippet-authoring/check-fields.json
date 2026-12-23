@@ -1,0 +1,47 @@
+{
+  "ok": true,
+  "command": "add",
+  "trigger": "ctx",
+  "scope": "global",
+  "dry_run": true,
+  "read_path": "/tmp/bob-mac-capture-snippet-authoring-fixture/home/.config/snipstop/snippets.yml",
+  "write_path": "/tmp/bob-mac-capture-snippet-authoring-fixture/home/.local/share/chezmoi/home/dot_config/snipstop/snippets.yml",
+  "via_chezmoi": true,
+  "before_digest": "051a78588887c01df721a868407558d8f70d8f30b0ae829df46e9d2d66ff9847",
+  "check": {
+    "body": "see $1 for ${2:context}",
+    "text": "see  for context",
+    "stops_utf16": [
+      {
+        "index": 1,
+        "location": 4,
+        "length": 0
+      },
+      {
+        "index": 2,
+        "location": 9,
+        "length": 7
+      }
+    ],
+    "exit_utf16": 16,
+    "field_count": 2,
+    "capture": {
+      "eligible": true,
+      "reason": null,
+      "direct_tab": true
+    },
+    "existing": [],
+    "warnings": []
+  },
+  "unchanged": false,
+  "state": {
+    "source_saved": false,
+    "chezmoi_applied": false,
+    "apply_target": "/tmp/bob-mac-capture-snippet-authoring-fixture/home/.config/snipstop/snippets.yml",
+    "apply_error": null
+  },
+  "after_digest": "3176e6441694adc260f815ffcc8ebe4090b91d45a6bf29fbcbaa312d7ae54dd3",
+  "diff": "--- a//tmp/bob-mac-capture-snippet-authoring-fixture/home/.local/share/chezmoi/home/dot_config/snipstop/snippets.yml\n+++ b//tmp/bob-mac-capture-snippet-authoring-fixture/home/.local/share/chezmoi/home/dot_config/snipstop/snippets.yml\n@@ -6,6 +6,7 @@\n   Bar: \"bar\"\n   cb: \"one\\ntwo\"\n   cout: \"the command output below\"\n+  ctx: \"see $1 for ${2:context}\"\n   fu: \"follow up\"\n   q: { body: \"%q:\", direct_tab: true, description: \"Quote\" }\n scopes:\n",
+  "rewritten_callers": [],
+  "inbound_callers": []
+}

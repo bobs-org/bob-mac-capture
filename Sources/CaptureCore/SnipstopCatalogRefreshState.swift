@@ -33,6 +33,11 @@ public struct SnipstopCatalogRefreshState: Sendable {
         self.lastRevision = lastRevision
     }
 
+    /// The first generation sure to read the catalog as it is now, or later. A refresh
+    /// already in flight may have read it before, so whoever just changed the catalog waits
+    /// for this one instead.
+    public var nextGeneration: UInt64 { generation &+ 1 }
+
     /// Starts a refresh. Returns the generation the completion must
     /// present to `complete`, or nil when a refresh is already in flight
     /// (exactly one follow-up is then queued). Queued triggers never bump

@@ -1,0 +1,7 @@
+{
+  "ok": false,
+  "error": {
+    "kind": "io",
+    "message": "invalid YAML 1.2 configuration: error: line 2 column 11: expected mapping start\n --> <input>:2:11\n  |\n1 | version: 1\n2 | snippets: [\n  |           ^ expected mapping start"
+  }
+}

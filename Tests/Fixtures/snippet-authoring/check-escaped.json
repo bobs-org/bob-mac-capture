@@ -1,0 +1,36 @@
+{
+  "ok": true,
+  "command": "add",
+  "trigger": "price",
+  "scope": "global",
+  "dry_run": true,
+  "read_path": "/tmp/bob-mac-capture-snippet-authoring-fixture/home/.config/snipstop/snippets.yml",
+  "write_path": "/tmp/bob-mac-capture-snippet-authoring-fixture/home/.local/share/chezmoi/home/dot_config/snipstop/snippets.yml",
+  "via_chezmoi": true,
+  "before_digest": "051a78588887c01df721a868407558d8f70d8f30b0ae829df46e9d2d66ff9847",
+  "check": {
+    "body": "pay \\$10",
+    "text": "pay $10",
+    "stops_utf16": [],
+    "exit_utf16": 7,
+    "field_count": 0,
+    "capture": {
+      "eligible": true,
+      "reason": null,
+      "direct_tab": true
+    },
+    "existing": [],
+    "warnings": []
+  },
+  "unchanged": false,
+  "state": {
+    "source_saved": false,
+    "chezmoi_applied": false,
+    "apply_target": "/tmp/bob-mac-capture-snippet-authoring-fixture/home/.config/snipstop/snippets.yml",
+    "apply_error": null
+  },
+  "after_digest": "39d2786b6e47debcaf42796167feeceecbf581beb5cd67f0fc66ae2a2f017466",
+  "diff": "--- a//tmp/bob-mac-capture-snippet-authoring-fixture/home/.local/share/chezmoi/home/dot_config/snipstop/snippets.yml\n+++ b//tmp/bob-mac-capture-snippet-authoring-fixture/home/.local/share/chezmoi/home/dot_config/snipstop/snippets.yml\n@@ -7,6 +7,7 @@\n   cb: \"one\\ntwo\"\n   cout: \"the command output below\"\n   fu: \"follow up\"\n+  price: \"pay \\\\$10\"\n   q: { body: \"%q:\", direct_tab: true, description: \"Quote\" }\n scopes:\n   sase:\n",
+  "rewritten_callers": [],
+  "inbound_callers": []
+}

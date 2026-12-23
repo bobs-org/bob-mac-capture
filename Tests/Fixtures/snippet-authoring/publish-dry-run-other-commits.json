@@ -1,0 +1,18 @@
+{
+  "ok": false,
+  "command": "publish",
+  "dry_run": true,
+  "status": "held",
+  "reason": "other_commits",
+  "detail": "1 other commit is waiting to be pushed",
+  "git_output": null,
+  "destination": "someone/dotfiles",
+  "repo_path": "/tmp/bob-mac-capture-snippet-authoring-fixture/home/.local/share/chezmoi",
+  "commit": "1dc4498259748e133b7ed07b1c6c246bdd074c09",
+  "pushed": false,
+  "triggers": [],
+  "other_triggers": [],
+  "waiting_commit_count": 2,
+  "other_commit_count": 1,
+  "apply_error": null
+}

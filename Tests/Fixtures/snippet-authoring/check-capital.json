@@ -1,0 +1,45 @@
+{
+  "ok": false,
+  "error": {
+    "kind": "alias_conflict",
+    "message": "\"Bar\", the capital form of \"bar\", already exists; pass force to save it anyway",
+    "detail": "Bar"
+  },
+  "command": "add",
+  "trigger": "bar",
+  "scope": "global",
+  "dry_run": true,
+  "read_path": "/tmp/bob-mac-capture-snippet-authoring-fixture/home/.config/snipstop/snippets.yml",
+  "write_path": "/tmp/bob-mac-capture-snippet-authoring-fixture/home/.local/share/chezmoi/home/dot_config/snipstop/snippets.yml",
+  "via_chezmoi": true,
+  "before_digest": "051a78588887c01df721a868407558d8f70d8f30b0ae829df46e9d2d66ff9847",
+  "check": {
+    "body": "text",
+    "text": "text",
+    "stops_utf16": [],
+    "exit_utf16": 4,
+    "field_count": 0,
+    "capture": {
+      "eligible": true,
+      "reason": null,
+      "direct_tab": true
+    },
+    "existing": [
+      {
+        "trigger": "Bar",
+        "canonical": "Bar",
+        "scope": "global",
+        "via": "capital",
+        "body": "bar",
+        "text": "bar"
+      }
+    ],
+    "warnings": []
+  },
+  "state": {
+    "source_saved": false,
+    "chezmoi_applied": false,
+    "apply_target": "/tmp/bob-mac-capture-snippet-authoring-fixture/home/.config/snipstop/snippets.yml",
+    "apply_error": null
+  }
+}

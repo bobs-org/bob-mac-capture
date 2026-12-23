@@ -41,8 +41,17 @@ final class SnipstopCatalogStore: ObservableObject {
     private var watcherStarted = false
     private var panelVisible = false
     private var watcherDirtyWhileHidden = false
+    private var liveWaiters: [LiveWaiter] = []
     private let environment: [String: String]
+    private let processEnvironment: [String: String]
     private let homeDirectory: URL
+
+    /// A caller of `refreshUntilLive`, and the first refresh that can answer it.
+    private struct LiveWaiter {
+        let generation: UInt64
+        let expectation: SnipstopLiveExpectation
+        let continuation: CheckedContinuation<Bool, Never>
+    }
 
     init(
         executableOverride: String = "",
@@ -53,6 +62,9 @@ final class SnipstopCatalogStore: ObservableObject {
     ) {
         self.executableOverride = executableOverride
         self.environment = environment
+        processEnvironment = SnipstopEnvironmentBuilder(
+            homeDirectory: homeDirectory.path, currentEnvironment: environment
+        ).build()
         self.homeDirectory = homeDirectory
         snapshot = initialSnapshot
         saseScopeSnapshot = initialSaseScopeSnapshot
@@ -81,6 +93,7 @@ final class SnipstopCatalogStore: ObservableObject {
         watcherStarted = false
         refreshState.invalidateInFlight()
         saseRefreshState.invalidateInFlight()
+        answerLiveWaiters(upTo: .max)
     }
 
     func updateExecutableOverride(_ value: String) {
@@ -99,6 +112,51 @@ final class SnipstopCatalogStore: ObservableObject {
         refresh(reason: "first sase payload")
     }
 
+    /// The warm catalogs as a New snippet card reads them.
+    var cardCatalog: CaptureSnippetCardCatalog {
+        CaptureSnippetCardCatalog(
+            capture: snapshot, sase: saseScopeSnapshot, isLoading: status == .loading)
+    }
+
+    /// A client that saves with the executable and environment the exports use, so both
+    /// always see the same catalog.
+    func makeAuthoringClient() throws -> SnipstopProcessClient {
+        SnipstopProcessClient(
+            executablePath: try resolveExecutable(), environment: processEnvironment)
+    }
+
+    /// Reads the catalog again and reports whether it now holds a snippet just saved.
+    ///
+    /// The answer always comes from an export that started after this call, even when
+    /// another one is running or the panel is hidden. When it is `false`, the last good
+    /// catalog is still in use.
+    func refreshUntilLive(_ expectation: SnipstopLiveExpectation) async -> Bool {
+        saseScopeRequested = true
+        return await withCheckedContinuation { continuation in
+            liveWaiters.append(
+                LiveWaiter(
+                    generation: refreshState.nextGeneration,
+                    expectation: expectation,
+                    continuation: continuation))
+            refresh(reason: "saved snippet")
+        }
+    }
+
+    private func answerLiveWaiters(upTo generation: UInt64) {
+        let answered = liveWaiters.filter { $0.generation <= generation }
+        liveWaiters.removeAll { $0.generation <= generation }
+        for waiter in answered {
+            waiter.continuation.resume(
+                returning: waiter.expectation.isMet(
+                    capture: snapshot, sase: saseScopeSnapshot))
+        }
+    }
+
+    private func resolveExecutable() throws -> String {
+        try SnipstopExecutableResolver(homeDirectory: homeDirectory)
+            .resolve(configuredOverride: executableOverride)
+    }
+
     func refresh(reason: String) {
         guard let generation = refreshState.begin() else { return }
         let saseGeneration = saseScopeRequested ? saseRefreshState.begin() : nil
@@ -112,9 +170,7 @@ final class SnipstopCatalogStore: ObservableObject {
 
         let executablePath: String
         do {
-            executablePath = try SnipstopExecutableResolver(
-                homeDirectory: homeDirectory
-            ).resolve(configuredOverride: executableOverride)
+            executablePath = try resolveExecutable()
             resolvedExecutablePath = executablePath
         } catch let error as SnipstopResolverError {
             resolvedExecutablePath = "Not resolved"
@@ -145,7 +201,7 @@ final class SnipstopCatalogStore: ObservableObject {
             return
         }
 
-        let environment = self.environment
+        let environment = processEnvironment
         refreshTask = Task { [weak self] in
             let token = CaptureSignpost.begin(CaptureSignpost.snippetCatalogRefresh)
             let result = await Task.detached(priority: .utility) {
@@ -237,8 +293,9 @@ final class SnipstopCatalogStore: ObservableObject {
             status = .stale(message)
         }
         refreshTask = nil
+        answerLiveWaiters(upTo: generation)
         if completion == .followUp {
-            if panelVisible {
+            if panelVisible || !liveWaiters.isEmpty {
                 watcherDirtyWhileHidden = false
                 refresh(reason: "queued change")
             } else if watcherDirtyWhileHidden {

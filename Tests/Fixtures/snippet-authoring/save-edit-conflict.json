@@ -1,0 +1,45 @@
+{
+  "ok": false,
+  "error": {
+    "kind": "conflict",
+    "message": "config file changed on disk before write (/tmp/bob-mac-capture-snippet-authoring-fixture/home/.local/share/chezmoi/home/dot_config/snipstop/snippets.yml); reload and retry (expected 0000, actual 71e5b432a3d52f77ff4a3b91069c08fa7565af31b1b7231d7330e2bda1fb109f)"
+  },
+  "command": "edit",
+  "trigger": "q",
+  "scope": "global",
+  "dry_run": false,
+  "read_path": "/tmp/bob-mac-capture-snippet-authoring-fixture/home/.config/snipstop/snippets.yml",
+  "write_path": "/tmp/bob-mac-capture-snippet-authoring-fixture/home/.local/share/chezmoi/home/dot_config/snipstop/snippets.yml",
+  "via_chezmoi": true,
+  "before_digest": "71e5b432a3d52f77ff4a3b91069c08fa7565af31b1b7231d7330e2bda1fb109f",
+  "check": {
+    "body": "%other",
+    "text": "%other",
+    "stops_utf16": [],
+    "exit_utf16": 6,
+    "field_count": 0,
+    "capture": {
+      "eligible": true,
+      "reason": null,
+      "direct_tab": true
+    },
+    "existing": [
+      {
+        "trigger": "q",
+        "canonical": "q",
+        "scope": "global",
+        "via": "trigger",
+        "body": "%quote",
+        "text": "%quote"
+      }
+    ],
+    "warnings": []
+  },
+  "unchanged": false,
+  "state": {
+    "source_saved": false,
+    "chezmoi_applied": false,
+    "apply_target": "/tmp/bob-mac-capture-snippet-authoring-fixture/home/.config/snipstop/snippets.yml",
+    "apply_error": null
+  }
+}

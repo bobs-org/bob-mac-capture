@@ -1,0 +1,6 @@
+{
+  "ok": true,
+  "command": "escape",
+  "body": "pay \\$10",
+  "text": "pay $10"
+}

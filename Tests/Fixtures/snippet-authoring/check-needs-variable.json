@@ -1,0 +1,36 @@
+{
+  "ok": false,
+  "error": {
+    "kind": "needs_variable",
+    "message": "global snippet \"plan\" needs a value for #{project}, which only a named scope can supply",
+    "detail": "project"
+  },
+  "command": "add",
+  "trigger": "plan",
+  "scope": "global",
+  "dry_run": true,
+  "read_path": "/tmp/bob-mac-capture-snippet-authoring-fixture/home/.config/snipstop/snippets.yml",
+  "write_path": "/tmp/bob-mac-capture-snippet-authoring-fixture/home/.local/share/chezmoi/home/dot_config/snipstop/snippets.yml",
+  "via_chezmoi": true,
+  "before_digest": "051a78588887c01df721a868407558d8f70d8f30b0ae829df46e9d2d66ff9847",
+  "check": {
+    "body": "the #{project} plan",
+    "text": "the #{project} plan",
+    "stops_utf16": [],
+    "exit_utf16": 19,
+    "field_count": 0,
+    "capture": {
+      "eligible": false,
+      "reason": "required_vars",
+      "direct_tab": false
+    },
+    "existing": [],
+    "warnings": []
+  },
+  "state": {
+    "source_saved": false,
+    "chezmoi_applied": false,
+    "apply_target": "/tmp/bob-mac-capture-snippet-authoring-fixture/home/.config/snipstop/snippets.yml",
+    "apply_error": null
+  }
+}

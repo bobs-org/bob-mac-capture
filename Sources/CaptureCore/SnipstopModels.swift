@@ -99,23 +99,29 @@ public struct SnipstopExportDocument: Codable, Sendable, Equatable {
     public let revision: String
     public let tabMode: SnipstopCaptureTabMode
     public let entries: [SnipstopExportEntry]
+    /// The version of the replies this snipstop gives when it saves a snippet. A snipstop
+    /// that cannot save one for the app leaves it out.
+    public let authoring: Int?
 
     public init(
         schemaVersion: Int,
         profile: String,
         revision: String,
         tabMode: SnipstopCaptureTabMode,
-        entries: [SnipstopExportEntry]
+        entries: [SnipstopExportEntry],
+        authoring: Int? = nil
     ) {
         self.schemaVersion = schemaVersion
         self.profile = profile
         self.revision = revision
         self.tabMode = tabMode
         self.entries = entries
+        self.authoring = authoring
     }
 
     private enum CodingKeys: String, CodingKey {
         case schemaVersion = "schema_version"
+        case authoring
         case profile
         case revision
         case tabMode = "tab_mode"
@@ -186,13 +192,17 @@ public struct SnipstopCatalogSnapshot: Sendable, Equatable {
     public let wordEntriesByTrigger: [String: SnipstopExportEntry]
     public let suffixEntries: [SnipstopExportEntry]
     public let maxTriggerUTF16Length: Int
+    /// `SnipstopExportDocument.authoring` of the export this came from.
+    public let authoring: Int?
 
     public init(
         entries: [SnipstopExportEntry],
         tabMode: SnipstopCaptureTabMode,
         revision: String,
-        source: SnipstopSnapshotSource
+        source: SnipstopSnapshotSource,
+        authoring: Int? = nil
     ) {
+        self.authoring = authoring
         self.entries = entries
         self.tabMode = tabMode
         self.revision = revision
@@ -276,7 +286,8 @@ enum SnipstopCatalogValidator {
             entries: document.entries,
             tabMode: document.tabMode,
             revision: document.revision,
-            source: source
+            source: source,
+            authoring: document.authoring
         )
     }
 

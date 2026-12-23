@@ -1,0 +1,20 @@
+{
+  "ok": false,
+  "command": "publish",
+  "dry_run": false,
+  "status": "held",
+  "reason": "unreachable",
+  "detail": "could not reach /tmp/bob-mac-capture-snippet-authoring-fixture/dotfiles",
+  "git_output": "fatal: '/tmp/bob-mac-capture-snippet-authoring-fixture/dotfiles.git' does not appear to be a git repository\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.",
+  "destination": "/tmp/bob-mac-capture-snippet-authoring-fixture/dotfiles",
+  "repo_path": "/tmp/bob-mac-capture-snippet-authoring-fixture/home/.local/share/chezmoi",
+  "commit": "9e3669e7bbd9f99cfea6d18c687d7b5d783db482",
+  "pushed": false,
+  "triggers": [
+    "far"
+  ],
+  "other_triggers": [],
+  "waiting_commit_count": 1,
+  "other_commit_count": 0,
+  "apply_error": null
+}

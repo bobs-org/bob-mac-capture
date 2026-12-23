@@ -1,0 +1,21 @@
+{
+  "ok": true,
+  "command": "publish",
+  "dry_run": false,
+  "status": "published",
+  "reason": null,
+  "detail": "snippets.yml is committed and pushed to /tmp/bob-mac-capture-snippet-authoring-fixture/dotfiles",
+  "git_output": null,
+  "destination": "/tmp/bob-mac-capture-snippet-authoring-fixture/dotfiles",
+  "repo_path": "/tmp/bob-mac-capture-snippet-authoring-fixture/home/.local/share/chezmoi",
+  "commit": "57917f946996d20972168a6a5d339ab567220e83",
+  "pushed": true,
+  "triggers": [
+    "cpan",
+    "q"
+  ],
+  "other_triggers": [],
+  "waiting_commit_count": 0,
+  "other_commit_count": 0,
+  "apply_error": null
+}

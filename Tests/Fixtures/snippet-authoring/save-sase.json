@@ -1,0 +1,38 @@
+{
+  "ok": true,
+  "command": "add",
+  "trigger": "plan",
+  "scope": "sase",
+  "dry_run": false,
+  "read_path": "/tmp/bob-mac-capture-snippet-authoring-fixture/home/.config/snipstop/snippets.yml",
+  "write_path": "/tmp/bob-mac-capture-snippet-authoring-fixture/home/.local/share/chezmoi/home/dot_config/snipstop/snippets.yml",
+  "via_chezmoi": true,
+  "before_digest": "71e5b432a3d52f77ff4a3b91069c08fa7565af31b1b7231d7330e2bda1fb109f",
+  "check": {
+    "body": "the #{project} plan",
+    "text": "the #{project} plan",
+    "stops_utf16": [],
+    "exit_utf16": 19,
+    "field_count": 0,
+    "capture": {
+      "eligible": false,
+      "reason": "scoped",
+      "direct_tab": false
+    },
+    "existing": [],
+    "warnings": []
+  },
+  "unchanged": false,
+  "state": {
+    "source_saved": true,
+    "chezmoi_applied": true,
+    "apply_target": "/tmp/bob-mac-capture-snippet-authoring-fixture/home/.config/snipstop/snippets.yml",
+    "apply_error": null
+  },
+  "after_digest": "f7ec92a326ecadf15904abe2a1c444322922486ade81806acc9d4492446c79a5",
+  "diff": "--- a//tmp/bob-mac-capture-snippet-authoring-fixture/home/.local/share/chezmoi/home/dot_config/snipstop/snippets.yml\n+++ b//tmp/bob-mac-capture-snippet-authoring-fixture/home/.local/share/chezmoi/home/dot_config/snipstop/snippets.yml\n@@ -15,3 +15,4 @@\n scopes:\n   sase:\n     bd: \"the #{project} bead\"\n+    plan: \"the #{project} plan\"\n",
+  "rewritten_callers": [],
+  "inbound_callers": [],
+  "written_digest": "f7ec92a326ecadf15904abe2a1c444322922486ade81806acc9d4492446c79a5",
+  "chezmoi_applied": true
+}

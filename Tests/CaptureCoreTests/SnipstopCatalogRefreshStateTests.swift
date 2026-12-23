@@ -160,4 +160,22 @@ final class SnipstopCatalogRefreshStateTests: XCTestCase {
                 snapshot: snapshot()),
             .followUp)
     }
+
+    func testARunningRefreshCannotAnswerForAChangeMadeAfterItStarted() {
+        var state = SnipstopCatalogRefreshState()
+        let idle = state.nextGeneration
+        XCTAssertEqual(state.begin(), idle)
+
+        let queued = state.nextGeneration
+        XCTAssertNil(state.begin())
+        XCTAssertGreaterThan(queued, idle)
+        XCTAssertEqual(
+            state.complete(generation: idle, revision: "sha256:demo", snapshot: snapshot()),
+            .followUp)
+        XCTAssertEqual(state.begin(), queued)
+
+        let afterReset = state.nextGeneration
+        state.reset()
+        XCTAssertGreaterThanOrEqual(state.begin() ?? 0, afterReset)
+    }
 }

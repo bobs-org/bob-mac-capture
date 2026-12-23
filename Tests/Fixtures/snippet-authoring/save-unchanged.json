@@ -1,0 +1,47 @@
+{
+  "ok": true,
+  "command": "add",
+  "trigger": "cpan",
+  "scope": "global",
+  "dry_run": false,
+  "read_path": "/tmp/bob-mac-capture-snippet-authoring-fixture/home/.config/snipstop/snippets.yml",
+  "write_path": "/tmp/bob-mac-capture-snippet-authoring-fixture/home/.local/share/chezmoi/home/dot_config/snipstop/snippets.yml",
+  "via_chezmoi": true,
+  "before_digest": "4b57e9393d9821d2d585f4061360ba74210bf5faee9935b5bacbef567e9a1a8b",
+  "check": {
+    "body": "the capture panel",
+    "text": "the capture panel",
+    "stops_utf16": [],
+    "exit_utf16": 17,
+    "field_count": 0,
+    "capture": {
+      "eligible": true,
+      "reason": null,
+      "direct_tab": true
+    },
+    "existing": [
+      {
+        "trigger": "cpan",
+        "canonical": "cpan",
+        "scope": "global",
+        "via": "trigger",
+        "body": "the capture panel",
+        "text": "the capture panel"
+      }
+    ],
+    "warnings": []
+  },
+  "unchanged": true,
+  "state": {
+    "source_saved": true,
+    "chezmoi_applied": true,
+    "apply_target": "/tmp/bob-mac-capture-snippet-authoring-fixture/home/.config/snipstop/snippets.yml",
+    "apply_error": null
+  },
+  "after_digest": "4b57e9393d9821d2d585f4061360ba74210bf5faee9935b5bacbef567e9a1a8b",
+  "diff": "",
+  "rewritten_callers": [],
+  "inbound_callers": [],
+  "written_digest": "4b57e9393d9821d2d585f4061360ba74210bf5faee9935b5bacbef567e9a1a8b",
+  "chezmoi_applied": true
+}

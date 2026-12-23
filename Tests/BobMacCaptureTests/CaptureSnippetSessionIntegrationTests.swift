@@ -238,7 +238,7 @@ final class CaptureSnippetSessionIntegrationTests: XCTestCase {
         let jsonURL = temporaryDirectory.appendingPathComponent("catalog.json")
         let executableURL = temporaryDirectory.appendingPathComponent("snipstop")
         try Data(
-            "#!/bin/sh\nif [ -f \"$SNIPSTOP_FAIL_FILE\" ]; then exit 1; fi\n/bin/cat \"$SNIPSTOP_JSON\"\n"
+            "#!/bin/sh\nif [ -f \"$HOME/fail-export\" ]; then exit 1; fi\n/bin/cat \"$HOME/catalog.json\"\n"
                 .utf8
         )
         .write(to: executableURL)
@@ -250,8 +250,6 @@ final class CaptureSnippetSessionIntegrationTests: XCTestCase {
             "HOME": temporaryDirectory.path,
             "PATH": "/usr/bin:/bin",
             "SNIPSTOP_CONFIG": configURL.path,
-            "SNIPSTOP_FAIL_FILE": failureURL.path,
-            "SNIPSTOP_JSON": jsonURL.path,
         ]
 
         let fallbackStore = SnipstopCatalogStore(

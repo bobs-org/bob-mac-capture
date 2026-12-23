@@ -1,0 +1,36 @@
+{
+  "ok": false,
+  "error": {
+    "kind": "apply_failed",
+    "message": "failed to run `chezmoi apply` for /tmp/bob-mac-capture-snippet-authoring-fixture/home/.config/snipstop/snippets.yml: chezmoi: open /tmp/bob-mac-capture-snippet-authoring-fixture/home/.config/snipstop/.snippets.yml0: permission denied; /tmp/bob-mac-capture-snippet-authoring-fixture/home/.local/share/chezmoi/home/dot_config/snipstop/snippets.yml is saved, so run the same command again to finish"
+  },
+  "command": "add",
+  "trigger": "late",
+  "scope": "global",
+  "dry_run": false,
+  "read_path": "/tmp/bob-mac-capture-snippet-authoring-fixture/home/.config/snipstop/snippets.yml",
+  "write_path": "/tmp/bob-mac-capture-snippet-authoring-fixture/home/.local/share/chezmoi/home/dot_config/snipstop/snippets.yml",
+  "via_chezmoi": true,
+  "before_digest": "534d3f5e2f38785cec39b35e9c060c86ab758c0206808754e88a1776df9fb171",
+  "check": {
+    "body": "text",
+    "text": "text",
+    "stops_utf16": [],
+    "exit_utf16": 4,
+    "field_count": 0,
+    "capture": {
+      "eligible": true,
+      "reason": null,
+      "direct_tab": true
+    },
+    "existing": [],
+    "warnings": []
+  },
+  "unchanged": false,
+  "state": {
+    "source_saved": true,
+    "chezmoi_applied": false,
+    "apply_target": "/tmp/bob-mac-capture-snippet-authoring-fixture/home/.config/snipstop/snippets.yml",
+    "apply_error": "failed to run `chezmoi apply` for /tmp/bob-mac-capture-snippet-authoring-fixture/home/.config/snipstop/snippets.yml: chezmoi: open /tmp/bob-mac-capture-snippet-authoring-fixture/home/.config/snipstop/.snippets.yml0: permission denied"
+  }
+}

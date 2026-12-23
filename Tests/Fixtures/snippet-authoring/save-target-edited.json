@@ -1,0 +1,37 @@
+{
+  "ok": false,
+  "error": {
+    "kind": "target_edited",
+    "message": "/tmp/bob-mac-capture-snippet-authoring-fixture/home/.config/snipstop/snippets.yml was edited by hand, so it no longer matches /tmp/bob-mac-capture-snippet-authoring-fixture/home/.local/share/chezmoi/home/dot_config/snipstop/snippets.yml; nothing was written. Copy the edit into /tmp/bob-mac-capture-snippet-authoring-fixture/home/.local/share/chezmoi/home/dot_config/snipstop/snippets.yml or undo it, then try again",
+    "detail": "/tmp/bob-mac-capture-snippet-authoring-fixture/home/.config/snipstop/snippets.yml"
+  },
+  "command": "add",
+  "trigger": "late",
+  "scope": "global",
+  "dry_run": false,
+  "read_path": "/tmp/bob-mac-capture-snippet-authoring-fixture/home/.config/snipstop/snippets.yml",
+  "write_path": "/tmp/bob-mac-capture-snippet-authoring-fixture/home/.local/share/chezmoi/home/dot_config/snipstop/snippets.yml",
+  "via_chezmoi": true,
+  "before_digest": "534d3f5e2f38785cec39b35e9c060c86ab758c0206808754e88a1776df9fb171",
+  "check": {
+    "body": "text",
+    "text": "text",
+    "stops_utf16": [],
+    "exit_utf16": 4,
+    "field_count": 0,
+    "capture": {
+      "eligible": true,
+      "reason": null,
+      "direct_tab": true
+    },
+    "existing": [],
+    "warnings": []
+  },
+  "unchanged": false,
+  "state": {
+    "source_saved": false,
+    "chezmoi_applied": false,
+    "apply_target": "/tmp/bob-mac-capture-snippet-authoring-fixture/home/.config/snipstop/snippets.yml",
+    "apply_error": null
+  }
+}

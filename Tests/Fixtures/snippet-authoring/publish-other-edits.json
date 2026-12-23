@@ -1,0 +1,23 @@
+{
+  "ok": false,
+  "command": "publish",
+  "dry_run": false,
+  "status": "held",
+  "reason": "other_edits",
+  "detail": "snippets.yml has other edits: q",
+  "git_output": null,
+  "destination": "/tmp/bob-mac-capture-snippet-authoring-fixture/dotfiles",
+  "repo_path": "/tmp/bob-mac-capture-snippet-authoring-fixture/home/.local/share/chezmoi",
+  "commit": null,
+  "pushed": false,
+  "triggers": [
+    "cpan",
+    "q"
+  ],
+  "other_triggers": [
+    "q"
+  ],
+  "waiting_commit_count": 0,
+  "other_commit_count": 0,
+  "apply_error": null
+}

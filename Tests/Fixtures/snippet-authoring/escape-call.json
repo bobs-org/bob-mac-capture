@@ -1,0 +1,8 @@
+{
+  "ok": false,
+  "error": {
+    "kind": "literal_call",
+    "message": "#[fu] would insert another snippet, and there is no way to write it literally",
+    "detail": "#[fu]"
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "ok": true,
+  "command": "add",
+  "trigger": "bd",
+  "scope": "global",
+  "dry_run": true,
+  "read_path": "/tmp/bob-mac-capture-snippet-authoring-fixture/home/.config/snipstop/snippets.yml",
+  "write_path": "/tmp/bob-mac-capture-snippet-authoring-fixture/home/.local/share/chezmoi/home/dot_config/snipstop/snippets.yml",
+  "via_chezmoi": true,
+  "before_digest": "051a78588887c01df721a868407558d8f70d8f30b0ae829df46e9d2d66ff9847",
+  "check": {
+    "body": "bead",
+    "text": "bead",
+    "stops_utf16": [],
+    "exit_utf16": 4,
+    "field_count": 0,
+    "capture": {
+      "eligible": true,
+      "reason": null,
+      "direct_tab": true
+    },
+    "existing": [
+      {
+        "trigger": "bd",
+        "canonical": "bd",
+        "scope": "sase",
+        "via": "trigger",
+        "body": "the #{project} bead",
+        "text": "the #{project} bead"
+      }
+    ],
+    "warnings": []
+  },
+  "unchanged": false,
+  "state": {
+    "source_saved": false,
+    "chezmoi_applied": false,
+    "apply_target": "/tmp/bob-mac-capture-snippet-authoring-fixture/home/.config/snipstop/snippets.yml",
+    "apply_error": null
+  },
+  "after_digest": "718eb7d72381f369bb377bfb5bd16fdf90e5658e640beec2a3bef814912caf30",
+  "diff": "--- a//tmp/bob-mac-capture-snippet-authoring-fixture/home/.local/share/chezmoi/home/dot_config/snipstop/snippets.yml\n+++ b//tmp/bob-mac-capture-snippet-authoring-fixture/home/.local/share/chezmoi/home/dot_config/snipstop/snippets.yml\n@@ -4,6 +4,7 @@\n   chezmoi: true\n snippets:\n   Bar: \"bar\"\n+  bd: \"bead\"\n   cb: \"one\\ntwo\"\n   cout: \"the command output below\"\n   fu: \"follow up\"\n",
+  "rewritten_callers": [],
+  "inbound_callers": []
+}

@@ -1,0 +1,45 @@
+{
+  "ok": false,
+  "error": {
+    "kind": "already_exists",
+    "message": "snippet \"cout\" already exists in global; pass force to overwrite",
+    "detail": "cout"
+  },
+  "command": "add",
+  "trigger": "cout",
+  "scope": "global",
+  "dry_run": false,
+  "read_path": "/tmp/bob-mac-capture-snippet-authoring-fixture/home/.config/snipstop/snippets.yml",
+  "write_path": "/tmp/bob-mac-capture-snippet-authoring-fixture/home/.local/share/chezmoi/home/dot_config/snipstop/snippets.yml",
+  "via_chezmoi": true,
+  "before_digest": "4b57e9393d9821d2d585f4061360ba74210bf5faee9935b5bacbef567e9a1a8b",
+  "check": {
+    "body": "text",
+    "text": "text",
+    "stops_utf16": [],
+    "exit_utf16": 4,
+    "field_count": 0,
+    "capture": {
+      "eligible": true,
+      "reason": null,
+      "direct_tab": true
+    },
+    "existing": [
+      {
+        "trigger": "cout",
+        "canonical": "cout",
+        "scope": "global",
+        "via": "trigger",
+        "body": "the command output below",
+        "text": "the command output below"
+      }
+    ],
+    "warnings": []
+  },
+  "state": {
+    "source_saved": false,
+    "chezmoi_applied": false,
+    "apply_target": "/tmp/bob-mac-capture-snippet-authoring-fixture/home/.config/snipstop/snippets.yml",
+    "apply_error": null
+  }
+}

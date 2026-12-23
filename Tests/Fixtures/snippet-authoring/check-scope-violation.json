@@ -1,0 +1,40 @@
+{
+  "ok": false,
+  "error": {
+    "kind": "validation",
+    "message": "candidate edit failed validation: global snippet \"beads\" reaches scoped snippet \"bd\"; global snippet \"beads\" requires variables: project"
+  },
+  "command": "add",
+  "trigger": "beads",
+  "scope": "global",
+  "dry_run": true,
+  "read_path": "/tmp/bob-mac-capture-snippet-authoring-fixture/home/.config/snipstop/snippets.yml",
+  "write_path": "/tmp/bob-mac-capture-snippet-authoring-fixture/home/.local/share/chezmoi/home/dot_config/snipstop/snippets.yml",
+  "via_chezmoi": true,
+  "before_digest": "051a78588887c01df721a868407558d8f70d8f30b0ae829df46e9d2d66ff9847",
+  "check": {
+    "body": "see #[bd]",
+    "text": "see #[bd]",
+    "stops_utf16": [],
+    "exit_utf16": 9,
+    "field_count": 0,
+    "capture": {
+      "eligible": true,
+      "reason": null,
+      "direct_tab": true
+    },
+    "existing": [],
+    "warnings": [
+      {
+        "code": "missing_target",
+        "detail": "bd"
+      }
+    ]
+  },
+  "state": {
+    "source_saved": false,
+    "chezmoi_applied": false,
+    "apply_target": "/tmp/bob-mac-capture-snippet-authoring-fixture/home/.config/snipstop/snippets.yml",
+    "apply_error": null
+  }
+}

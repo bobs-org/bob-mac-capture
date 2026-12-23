@@ -1,0 +1,7 @@
+{
+  "ok": false,
+  "error": {
+    "kind": "not_in_repo",
+    "message": "/tmp/bob-mac-capture-snippet-authoring-fixture/plain/snippets.yml is not in a Git repository, so there is nowhere to publish it"
+  }
+}
