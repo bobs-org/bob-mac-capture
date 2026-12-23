@@ -106,6 +106,34 @@ The run that failed on purpose had a failing test in shard 1 and a Swift file th
 not parse. Shard 2 still ran and passed, the lint failed, and `Compare shards`, `Bundle`,
 and every step after it were skipped.
 
+### Intel Macs: tried and not adopted
+
+On 2026-12-23, precommit checks were tried on `macos-26-intel`, in the hope of a shorter
+wait. Five fresh checks of the same files were planned, two at a time. To adopt it, all
+five had to pass, every wait had to stay under 5 minutes, and the median push to green had
+to be 50 minutes or less. **All three conditions failed, so every run stays on
+`macos-26`.**
+
+| Check | Pushed (UTC) | Wait for a Mac | `macos` run time | Push to end | Result |
+| --- | --- | --- | --- | --- | --- |
+| [1](https://github.com/bobs-org/bob-mac-capture/actions/runs/51277228740) | 07:34:13 | 11m14s | 55m45s | 66m59s | Passed, 7,161 tests |
+| [2](https://github.com/bobs-org/bob-mac-capture/actions/runs/51277243789) | 07:34:18 | 27m14s | 56m03s | 83m18s | Passed, 7,161 tests |
+| [3](https://github.com/bobs-org/bob-mac-capture/actions/runs/51289153597) | 08:41:22 | 0m11s | 77m04s | 77m15s | Failed: `testItemStartHashShowsBackslashTip` timed out waiting for the tip |
+| [4](https://github.com/bobs-org/bob-mac-capture/actions/runs/51292164084) | 08:57:44 | 6m10s | 65m43s | 71m53s | Failed: `testALongHeldListNarrowsWithinAFrame` took 59.6 ms, and its limit is 50 ms |
+| 5 | | | | | Not started, because check 3 had failed |
+
+The same files had passed on [Apple silicon](https://github.com/bobs-org/bob-mac-capture/actions/runs/51267252707)
+an hour earlier, also with 7,161 tests, in 34m17s of run time.
+
+- **Intel is slower.** Its two green runs took about 56 minutes. The 13 Apple silicon runs
+  that were pushed between 04:21 and 08:31 UTC that night and went green took a median of
+  34m44s.
+- **Intel has a queue too.** The account's limit of five macOS jobs does not explain it:
+  checks 1 and 4 waited while at most four were running.
+- **The total was about the same.** Push to green took a median of 75m08s for the two green
+  Intel checks and 79m48s for those 13 Apple silicon runs. No Intel job was a miss, while
+  Apple silicon had eight misses that night.
+
 ### Before: three macOS jobs
 
 Until 2026-12-23, each run used three Macs side by side: two for the test shards and one
