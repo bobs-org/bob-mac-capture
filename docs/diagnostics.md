@@ -53,7 +53,7 @@ Every `bob` invocation is bounded by a 20-second timeout (`BobProcessClient.defa
 
 The panel keeps Bob-authored empty-query pools for `+`, `:`, and Go To Tasks (`--goto tasks`), plus the empty `#` and `=` catalogs, in memory only. Entries are keyed by Bob executable, vault, completion context, and local day, with an 8 MiB estimated resident-size limit. The app refreshes on launch, when the panel is shown after the five-second freshness window, after a successful submit, and after relevant vault events. Every relevant event bumps an invalidation epoch even when the store is empty; a reply certifies clean only when its epoch is still current, so a stale in-flight refresh never clears a newer dirty mark. A hidden panel marks the pools dirty and refreshes them when shown; a visible burst coalesces into one follow-up. A partial or failed refresh stays dirty without retrying. Structural lane cost: no new hidden-event work, at most one coalesced visible follow-up, unchanged normal warm-open request count.
 
-Control-F waits for no parse or rewrite. It paints the warm pool and starts at most one open-pool process per scope and card in its own latest-wins `completion-goto` lane, plus one background Notes refresh in `completion-background`; Closed and Archive use the same Go To lane. Filtering and switching back spawn nothing.
+Opening Go To (Control-Shift-F, or Control-F in an empty draft) waits for no parse or rewrite. It paints the warm pool and starts at most one open-pool process per scope and card in its own latest-wins `completion-goto` lane, plus one background Notes refresh in `completion-background`; Closed and Archive use the same Go To lane. Filtering and switching back spawn nothing.
 
 ## Copy Diagnostic
 

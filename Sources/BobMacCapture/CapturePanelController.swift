@@ -718,9 +718,10 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         model.openSnippetPicker(anchorSelection: settleDraftEditor())
     }
 
-    /// Control-F. Opening adopts the live editor's text first, so a keystroke
-    /// SwiftUI has not delivered yet is part of the draft the card floats over
-    /// and Escape can restore the exact selection.
+    /// Control-Shift-F, or Control-F in the card and over an empty draft.
+    /// Opening adopts the live editor's text first, so a keystroke SwiftUI has
+    /// not delivered yet is part of the draft the card floats over and Escape
+    /// can restore the exact selection.
     private func openOrSwitchGoto() {
         guard !model.gotoCardIsOpen else {
             model.openOrSwitchGoto()
@@ -4468,6 +4469,15 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         if holdSubmitKeyForTypeExpansionIfNeeded(event) {
             return nil
         }
+        // Judged against the live editor for the same mirror-lag reason: just
+        // after the first letter is typed or the last one is deleted, the model
+        // still holds the old draft. Only Control-F asks, so no other key pays
+        // for finding the editor.
+        let draftIsEmpty =
+            !model.pickerVisible
+            && CaptureKeyCommandRouter.isControlF(
+                event: event, modifiers: deviceIndependentModifiers)
+            && (liveDraftEditor?.string ?? model.plainDraft).isEmpty
         guard let command = keyRouter.command(
             for: event,
             context: CaptureKeyRoutingContext(
@@ -4567,6 +4577,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 taskIDPromptCyclesSuggestions: model.taskIDPromptCyclesSuggestions,
                 closeTaskCommaArmed: model.closeTaskCommaArmed,
                 draftIsBlank: !model.hasDraft,
+                draftIsEmpty: draftIsEmpty,
                 hashAliasLiteralKey: hashAliasLiteralKey,
                 hashAliasReplyPendingKey: hashAliasReplyPendingKey,
                 hashItemStartRestoreArmed: hashItemStartRestoreArmed,

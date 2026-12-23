@@ -1,6 +1,6 @@
 import Foundation
 
-/// The two scopes of the Control-F Go To card. Raw values are Bob's
+/// The two scopes of the Go To card. Raw values are Bob's
 /// `capture-complete --goto` scopes and the `picker.scope_token` it echoes.
 ///
 /// Go To is an app gesture, not draft grammar: every request sends an empty
@@ -62,7 +62,7 @@ extension CapturePickerSource {
         }
     }
 
-    /// True for the read-only Control-F card, which floats over the draft and
+    /// True for the read-only Go To card, which floats over the draft and
     /// never edits it.
     public var isGoto: Bool { gotoScope != nil }
 }

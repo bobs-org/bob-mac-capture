@@ -215,7 +215,8 @@ final class CaptureClipExpansionHostedTests: XCTestCase {
             (
                 "go to",
                 {
-                    _ = $0.controller.routeKeyDown(Self.chord("f", .control, keyCode: 3))
+                    _ = $0.controller.routeKeyDown(
+                        Self.chord("f", [.control, .shift], keyCode: 3))
                     XCTAssertTrue($0.model.gotoCardIsOpen)
                 }
             ),

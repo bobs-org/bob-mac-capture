@@ -722,7 +722,7 @@ struct CapturePanelFocusRequest: Equatable {
     let target: CapturePanelFocusTarget
 }
 
-/// One Control-F Go To card over the untouched draft.
+/// One Go To card over the untouched draft.
 ///
 /// The session never edits, sends, or submits the draft: `draft` is only a
 /// staleness key, `anchor` is an empty range at the caret that keys the shared
@@ -1955,7 +1955,7 @@ final class CapturePanelModel: ObservableObject {
     /// Candidate provenance and request ordering for the active Go To Notes
     /// archive session. Sibling of `closedTaskScopeState`.
     private var gotoArchivedNotesState: CaptureNoteGotoScopeState?
-    /// The open Control-F Go To card, or nil. Set exactly while `picker` shows
+    /// The open Go To card, or nil. Set exactly while `picker` shows
     /// a Go To source.
     private var gotoSession: GotoSession?
     /// Warm `note_goto` rows. Rendered immediately when Go To switches to
@@ -11509,7 +11509,7 @@ final class CapturePanelModel: ObservableObject {
     }
 
     /// A caret Go To address (`@route^id`) is navigation, not capture text, so
-    /// closing never stashes it. The Control-F card holds no draft text at all:
+    /// closing never stashes it. The Go To card holds no draft text at all:
     /// whatever sits behind it is a real draft.
     private var draftIsReadOnlyGoto: Bool {
         caretGoto != nil
@@ -12318,14 +12318,14 @@ final class CapturePanelModel: ObservableObject {
         }
     }
 
-    // MARK: Go To (Control-F)
+    // MARK: Go To (Control-Shift-F)
 
-    /// True while the Control-F card floats over the draft.
+    /// True while the Go To card floats over the draft.
     var gotoCardIsOpen: Bool { gotoSession != nil }
 
-    /// Control-F: opens Go To Tasks over the untouched draft, or switches the
-    /// open card to its other scope. `anchorSelection` is the live editor
-    /// selection in UTF-16 units.
+    /// Opens Go To Tasks over the untouched draft, or switches the open card to
+    /// its other scope. The key router decides which key asks.
+    /// `anchorSelection` is the live editor selection in UTF-16 units.
     func openOrSwitchGoto(anchorSelection: NSRange? = nil) {
         guard !taskGotoDispatchInFlight, !todayPomodoroGotoInFlight else {
             return
@@ -12907,8 +12907,8 @@ final class CapturePanelModel: ObservableObject {
         return true
     }
 
-    /// SwiftUI can report the last keystroke after Control-F has already opened
-    /// the card. The card opened on that same text, so only the analysis waits.
+    /// SwiftUI can report the last keystroke after the Go To key has already
+    /// opened the card. The card opened on that same text, so only the analysis waits.
     private func setAsideDraftEchoForGoto() -> Bool {
         guard let session = gotoSession else {
             return false
@@ -13847,7 +13847,7 @@ final class CapturePanelModel: ObservableObject {
         )
     }
 
-    /// Go To preview hook: mounts the card Control-F presents for a decoded
+    /// Go To preview hook: mounts the card the Go To key presents for a decoded
     /// `task_goto` response over `draft`, so panel tests can dispatch without a
     /// subprocess round trip.
     func installTaskGotoPickerForPreviews(
@@ -16390,8 +16390,8 @@ final class CapturePanelModel: ObservableObject {
         preferredRowID: String? = nil,
         preparedStatusText: String? = nil
     ) {
-        // An analysis reply that was already past its own checks when Control-F
-        // arrived must not replace the Go To card.
+        // An analysis reply that was already past its own checks when the Go To
+        // key arrived must not replace the Go To card.
         if !source.isGoto, setAsideDraftAnalysisForGoto() {
             return
         }
@@ -17246,7 +17246,7 @@ final class CapturePanelModel: ObservableObject {
             // Bob's `task_link` replacement already includes the `:` sigil.
             return replacementRange
         case .taskGoto, .noteGoto:
-            // The Control-F card edits no token, so it paints none.
+            // The Go To card edits no token, so it paints none.
             return nil
         case .dependency, .blockedTask, .linksTo, .linkedFrom:
             // Bob's directional replacement includes `&`, `*`, `~`, or `~~`,

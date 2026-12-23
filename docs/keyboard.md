@@ -147,7 +147,8 @@ Other `Command`/`Control`/`Option` chords (`⌘Q`, `⌘H`, `⌘F`) dismiss and a
 | Tab | Type expansion: consume on an untouched lead, re-insert a removed one, or consume. Else, after modal surfaces, expand a prose-safe snippet or advance its field; then indent continuation bullets two spaces (max two deeper) or traverse focus. Bare `--` / `--3` stay ASCII. In recipes, advance fields, preload empty tails, then try snippets | Accept the selected Bob or SASE row, defaulting to the first | In link mode cycle suggestions; in the `@route+` prompt consume the key | Consume the key; do not expand, indent, or capture |
 | Ctrl-Space | Open the [recipe](sase-recipes.md#complete-text-and-expand-snippets) menu | Refresh SASE; ignore Bob's list | Native text-field behavior | Native text-field behavior |
 | Shift-Tab | When a snippet field is active, retreat and consume at field 1 without outdenting. Else outdent the current continuation bullet by two spaces from any even depth ≥ 2 | Same outdent, then close completion | In link mode cycle suggestions backward; in the `@route+` prompt consume the key | Consume the key; do not outdent or capture |
-| Ctrl-F | Open [Go To · Tasks](#go-to-picker) over the untouched draft, also from a focused similar row. During a capture, announce `Wait for the capture to finish` | Same, closing completion | Native text-field behavior | Native text-field behavior |
+| Ctrl-F | Move the caret forward. With no characters in the draft, open Go To · Tasks | Move the caret | Native text-field behavior | Native text-field behavior |
+| Ctrl-Shift-F | Open [Go To · Tasks](#go-to-picker) over any draft, also from a focused similar row. During a capture, announce `Wait for the capture to finish` | Same, closing completion | Native text-field behavior | Native text-field behavior |
 | Down / Ctrl-N | (normal focus traversal) | Select the next completion; with no selected row, select the first | Consume the key; do not move completion selection | Consume the key; do not move completion selection |
 | Up / Ctrl-P | (normal focus traversal) | Select the previous completion; with no selected row, select the last | Consume the key; do not move completion selection | Consume the key; do not move completion selection |
 | Ctrl-D | (no editor binding) | Hide or show the selected type in a `task_type` menu, or the selected history row in a `pomodoro_name`/`pomodoro_start_name` menu, via `bob themes hide`/`unhide`. Typed rows never write; the ghost row stays until the draft changes | Native text-field behavior | Native text-field behavior |
@@ -187,25 +188,21 @@ this capture's tasks. See [Pickers](pickers.md),
 
 ### Go To Picker
 
-Both scopes share these keys.
-
 | Key | Action |
 | --- | --- |
-| Control-F | Switch Tasks ⇄ Notes, keeping the filter; a key repeat is consumed |
+| Control-F / Control-Shift-F | Switch Tasks ⇄ Notes, keeping the filter; ignore repeats |
 | Return / Tab / click / Command-Return / Control-Return | Open the row in Obsidian, hide the panel, keep the draft |
 | Any submit key without a selected row; Control-Shift-, Shift-, or Option-Return | Consume; never capture the draft |
 | Escape / Ctrl-[ | Clear the filter, then close and restore the caret or selection |
 | Backspace on an empty filter | Close, like the second Escape |
-| Command-X | Toggle Open ⇄ Closed tasks, or Notes ⇄ Archive; a key repeat is consumed |
+| Command-X | Toggle Open ⇄ Closed tasks, or Notes ⇄ Archive; ignore repeats |
 | `/` or `\` | Type into the filter |
 | Control-C | Stash a nonempty draft, then clear and close |
 
-With older Bob the card says **Update bob to search tasks** (or **notes**). See
-[Go To Notes](go-to-notes.md).
+With older Bob the card asks for an update.
 
 Control-Shift-Return copies task text in capture pickers; Go To consumes
-it ([copy behavior](copy-task-text.md)). Command-Shift-Return is consumed
-everywhere and copies nothing.
+it ([copy behavior](copy-task-text.md)).
 
 ### Move choices
 
@@ -378,9 +375,9 @@ From another app, `Command-\` opens or focuses Capture; inside Capture it opens 
 
 Dispatches `obsidian://bob-goto-task` (`path`, `line`, optional `ref`), hiding the panel on success and retaining a nonempty draft. Failures report `Couldn't open Obsidian` (panel stays), `Couldn't read today's Pomodoros`, `Wait for the capture to finish`, or `Bob is not resolved`. Second presses in flight or late results after hide are ignored; overlays, pickers, and prompts consume `Command-\`.
 
-## Going to a task from any app (Command-\ then Control-F) {#going-to-a-task-from-any-app}
+## Going to a task from any app (Command-\ then Control-Shift-F) {#going-to-a-task-from-any-app}
 
-`Command-\` then `Control-F` searches tasks from any app; a second `Control-F` searches notes. A retained draft stays put, so there is nothing to stash or clear first. Empty-start `\` types `#` (`\\#fix` → `\#fix`); double-tapping an aliased `#`/`%` leaves one literal.
+`Command-\` then `Control-Shift-F` searches tasks from any app over any retained draft. `Control-F` works when none is retained, and switches to notes in the card. Empty-start `\` types `#` (`\\#fix` → `\#fix`); double-tapping an aliased `#`/`%` leaves one literal.
 
 ## Editing the draft
 

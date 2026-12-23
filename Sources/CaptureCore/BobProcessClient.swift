@@ -120,7 +120,7 @@ public final class BobProcessClient: @unchecked Sendable {
     /// `completionBackgroundLane` so the two never kill each other.
     public static let completionLane = "completion"
     public static let completionBackgroundLane = "completion-background"
-    /// Control-F Go To rows. Its own lane, so a slow draft completion neither
+    /// Go To rows. Its own lane, so a slow draft completion neither
     /// delays the card nor replaces its fetch, and the card never cancels
     /// draft work it will need again after Escape.
     public static let gotoLane = "completion-goto"

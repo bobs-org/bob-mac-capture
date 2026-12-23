@@ -5,11 +5,12 @@ description: "Browse and open notes from Bob Mac Capture without touching the dr
 
 ## Open the Notes picker
 
-Press Control-F to open Go To · Tasks over the draft, then Control-F again for
-Go To · Notes. Each further press switches scope and keeps the filter text,
-the card height, and each scope's Closed or Archive setting. Holding the keys
-does nothing extra, and an input method that is composing keeps the chord. `/`
-and `\` are ordinary filter text.
+Press Control-Shift-F to open Go To · Tasks over the draft, then Control-F for
+Go To · Notes. In an empty draft Control-F opens it too; over any other draft
+Control-F moves the caret. In the card, each further press of either key switches
+scope and keeps the filter text, the card height, and each scope's Closed or
+Archive setting. Holding the keys does nothing extra, and an input method that is
+composing keeps both chords. `/` and `\` are ordinary filter text.
 
 The card floats over whatever you were typing. It never edits, sends, or
 submits the draft. A `bob` without `capture-complete --goto` shows **Update bob

@@ -366,7 +366,11 @@ final class NoteGotoPickerPresentationTests: XCTestCase {
             CapturePickerSource.noteGoto.keyHintsAccessibilityLabel()
                 .contains("Control F to switch to tasks")
         )
-        XCTAssertEqual(CapturePickerNeed.noteGoto.statusText, "Press ⌃F to search notes")
+        XCTAssertEqual(CapturePickerNeed.noteGoto.statusText, "Press ⌃⇧F then ⌃F to search notes")
+        XCTAssertEqual(
+            CapturePickerSource.noteGoto.chipHelp,
+            "Search notes to open (Control-Shift-F then Control-F)."
+        )
         XCTAssertEqual(CaptureCompletionContext(rawContext: "note_goto"), .noteGoto)
 
         let destination = try XCTUnwrap(

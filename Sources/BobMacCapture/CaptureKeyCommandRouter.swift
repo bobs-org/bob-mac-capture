@@ -151,8 +151,9 @@ enum CaptureKeyCommand: Equatable {
     case completeBlockIDGotoRow
     case togglePickerClosedTasks
     case toggleGotoArchivedNotes
-    /// Control-F: open Go To Tasks over the draft, or switch the open Go To
-    /// card to its other scope.
+    /// Open Go To Tasks over the draft, or switch the open Go To card to its
+    /// other scope. Control-Shift-F always does this. Control-F does it in the
+    /// card and over an empty draft; anywhere else it moves the caret.
     case openOrSwitchGoto
     case nextPickerRow
     case previousPickerRow
@@ -306,6 +307,9 @@ struct CaptureKeyRoutingContext: Equatable {
     var taskIDPromptCyclesSuggestions = false
     var closeTaskCommaArmed = false
     var draftIsBlank = false
+    /// No characters at all, unlike `draftIsBlank`, which also accepts a draft
+    /// of only spaces and newlines. The caret can still move in one of those.
+    var draftIsEmpty = false
     var hashAliasLiteralKey: String? = nil
     var hashAliasReplyPendingKey: String? = nil
     var hashItemStartRestoreArmed = false
@@ -365,12 +369,22 @@ struct CaptureKeyCommandRouter {
     /// Retired Command-Shift-Return chord; it is swallowed everywhere.
     private static let retiredCopyReturnModifiers: NSEvent.ModifierFlags = [.command, .shift]
 
-    /// Exactly Control-F. Caps Lock is ignored; Control-Shift-F and other
-    /// combinations stay native.
-    private static func isGotoChord(
-        _ event: NSEvent, modifiers: NSEvent.ModifierFlags
-    ) -> Bool {
+    /// Exactly Control-F, AppKit's own key for moving the caret forward. Caps
+    /// Lock is ignored; any other added modifier makes it another chord.
+    static func isControlF(event: NSEvent, modifiers: NSEvent.ModifierFlags) -> Bool {
         event.keyCode == KeyCode.f && modifiers.subtracting(.capsLock) == .control
+    }
+
+    /// Exactly Control-Shift-F, or exactly Control-F where `controlFCounts`.
+    /// Caps Lock is ignored; every other combination stays native.
+    private static func isGotoChord(
+        _ event: NSEvent, modifiers: NSEvent.ModifierFlags, controlFCounts: Bool
+    ) -> Bool {
+        if isControlF(event: event, modifiers: modifiers) {
+            return controlFCounts
+        }
+        return event.keyCode == KeyCode.f
+            && modifiers.subtracting(.capsLock) == [.control, .shift]
     }
 
     private static func strippedReturnModifiers(
@@ -877,8 +891,9 @@ struct CaptureKeyCommandRouter {
         }
 
         // Before the similar-row branch, which would hand the chord back to
-        // the text view: Control-F opens Go To from a focused row too.
-        if Self.isGotoChord(event, modifiers: modifiers) {
+        // the text view: Control-Shift-F opens Go To from a focused row too.
+        // Control-F over a draft falls through to AppKit, which moves the caret.
+        if Self.isGotoChord(event, modifiers: modifiers, controlFCounts: context.draftIsEmpty) {
             return context.keyIsRepeat || event.isARepeat ? .consumeKey : .openOrSwitchGoto
         }
 
@@ -1888,7 +1903,7 @@ struct CaptureKeyCommandRouter {
             return command
         }
         let sourceIsGoto = context.pickerSourceIsTaskGoto || context.pickerSourceIsNoteGoto
-        if sourceIsGoto, Self.isGotoChord(event, modifiers: modifiers) {
+        if sourceIsGoto, Self.isGotoChord(event, modifiers: modifiers, controlFCounts: true) {
             if context.editorHasMarkedText {
                 return nil
             }

@@ -5,7 +5,7 @@ import XCTest
 
 @testable import BobMacCapture
 
-/// Go To Notes panel wiring: switching scopes with Control-F, reserved keys,
+/// Go To Notes panel wiring: the two Go To keys, switching scopes, reserved keys,
 /// read-only dispatch, and the untouched draft behind the card.
 @MainActor
 final class CaptureNoteGotoPanelTests: XCTestCase {
@@ -294,67 +294,139 @@ final class CaptureNoteGotoPanelTests: XCTestCase {
         }
     }
 
-    func testRouterMapsExactControlFInTheEditorAndTheGotoCard() {
-        let router = CaptureKeyCommandRouter()
-        let controlF = gotoKeyEvent(3, modifiers: .control, characters: "\u{6}")
-        let held = gotoKeyEvent(3, modifiers: .control, characters: "\u{6}", isRepeat: true)
-        let contexts: [(String, CaptureKeyRoutingContext)] = [
-            ("blank editor", CaptureKeyRoutingContext(draftIsBlank: true)),
-            ("editor", CaptureKeyRoutingContext()),
-            ("completion list", CaptureKeyRoutingContext(completionVisible: true)),
-            (
-                "similar row",
-                CaptureKeyRoutingContext(similarRowsVisible: true, similarRowFocused: true)
-            ),
-            (
-                "tasks card",
-                CaptureKeyRoutingContext(pickerVisible: true, pickerSourceIsTaskGoto: true)
-            ),
-            (
-                "notes card",
-                CaptureKeyRoutingContext(pickerVisible: true, pickerSourceIsNoteGoto: true)
-            ),
-        ]
-        for (name, context) in contexts {
-            XCTAssertEqual(router.command(for: controlF, context: context), .openOrSwitchGoto, name)
-            XCTAssertEqual(router.command(for: held, context: context), .consumeKey, name)
-            XCTAssertEqual(
-                router.command(
-                    for: gotoKeyEvent(3, modifiers: [.control, .capsLock]), context: context),
-                .openOrSwitchGoto,
-                name
-            )
-            var composing = context
-            composing.editorHasMarkedText = true
-            XCTAssertNil(router.command(for: controlF, context: composing), name)
-            for modifiers: NSEvent.ModifierFlags in [
-                [.control, .shift], [.control, .option], [.control, .command],
-            ] {
-                XCTAssertNotEqual(
-                    router.command(
-                        for: gotoKeyEvent(3, modifiers: modifiers), context: context),
-                    .openOrSwitchGoto,
-                    name
-                )
+    private static let controlFCharacters = "\u{6}"
+
+    /// Control-F and Control-Shift-F, the two keys that can reach Go To.
+    private static let gotoChords: [(name: String, modifiers: NSEvent.ModifierFlags)] = [
+        ("Control-F", .control), ("Control-Shift-F", [.control, .shift]),
+    ]
+
+    private static let emptyEditor = CaptureKeyRoutingContext(
+        draftIsBlank: true, draftIsEmpty: true)
+
+    /// Every editor state over a draft that holds at least one character.
+    private static let draftContexts: [(name: String, context: CaptureKeyRoutingContext)] = [
+        ("editor", CaptureKeyRoutingContext()),
+        ("only spaces", CaptureKeyRoutingContext(draftIsBlank: true)),
+        ("completion list", CaptureKeyRoutingContext(completionVisible: true)),
+        (
+            "similar row",
+            CaptureKeyRoutingContext(similarRowsVisible: true, similarRowFocused: true)
+        ),
+    ]
+
+    private static let cardContexts: [(name: String, context: CaptureKeyRoutingContext)] = [
+        (
+            "tasks card",
+            CaptureKeyRoutingContext(pickerVisible: true, pickerSourceIsTaskGoto: true)
+        ),
+        (
+            "notes card",
+            CaptureKeyRoutingContext(pickerVisible: true, pickerSourceIsNoteGoto: true)
+        ),
+    ]
+
+    private func route(
+        _ modifiers: NSEvent.ModifierFlags,
+        isRepeat: Bool = false,
+        in context: CaptureKeyRoutingContext
+    ) -> CaptureKeyCommand? {
+        CaptureKeyCommandRouter().command(
+            for: gotoKeyEvent(
+                3, modifiers: modifiers, characters: Self.controlFCharacters, isRepeat: isRepeat),
+            context: context
+        )
+    }
+
+    func testRouterLeavesControlFToTheCaretOverADraft() {
+        for (name, context) in Self.draftContexts {
+            for modifiers: NSEvent.ModifierFlags in [.control, [.control, .capsLock]] {
+                XCTAssertNil(route(modifiers, in: context), name)
+                XCTAssertNil(route(modifiers, isRepeat: true, in: context), name)
             }
         }
     }
 
-    func testRouterLeavesControlFNativeInOtherPickersCardsAndPrompts() {
-        let router = CaptureKeyCommandRouter()
-        let controlF = gotoKeyEvent(3, modifiers: .control, characters: "\u{6}")
+    func testRouterOpensAndSwitchesGotoWithEitherChord() {
+        let controlF = [("empty editor", Self.emptyEditor)] + Self.cardContexts
+        for (name, context) in controlF {
+            XCTAssertEqual(route(.control, in: context), .openOrSwitchGoto, name)
+        }
+        for (name, context) in controlF + Self.draftContexts {
+            XCTAssertEqual(route([.control, .shift], in: context), .openOrSwitchGoto, name)
+        }
+    }
+
+    func testRouterConsumesAGotoRepeatIgnoresCapsLockAndYieldsToComposition() {
+        for (chord, modifiers) in Self.gotoChords {
+            var contexts = [("empty editor", Self.emptyEditor)] + Self.cardContexts
+            if modifiers.contains(.shift) {
+                contexts += Self.draftContexts
+            }
+            for (name, context) in contexts {
+                let label = "\(chord), \(name)"
+                XCTAssertEqual(
+                    route(modifiers, isRepeat: true, in: context), .consumeKey, label)
+                XCTAssertEqual(
+                    route(modifiers.union(.capsLock), in: context), .openOrSwitchGoto, label)
+                var composing = context
+                composing.editorHasMarkedText = true
+                XCTAssertNil(route(modifiers, in: composing), label)
+            }
+        }
+    }
+
+    func testRouterMatchesNoOtherModifierOnF() {
+        let contexts =
+            [("empty editor", Self.emptyEditor)] + Self.draftContexts + Self.cardContexts
+        for (name, context) in contexts {
+            for modifiers: NSEvent.ModifierFlags in [
+                [], .shift, .command, .option,
+                [.control, .option], [.control, .command],
+                [.control, .shift, .option], [.control, .shift, .command],
+            ] {
+                XCTAssertNotEqual(
+                    route(modifiers, in: context), .openOrSwitchGoto,
+                    "\(name), modifiers \(modifiers.rawValue)")
+            }
+        }
+    }
+
+    func testRouterKeepsBothGotoChordsOutOfOtherPickersCardsAndPrompts() {
         let contexts: [(String, CaptureKeyRoutingContext)] = [
             ("capture picker", CaptureKeyRoutingContext(pickerVisible: true)),
+            ("stash picker", CaptureKeyRoutingContext(stashPickerVisible: true)),
+            ("template shelf", CaptureKeyRoutingContext(templateShelfVisible: true)),
             ("snippet picker", CaptureKeyRoutingContext(snippetPickerVisible: true)),
+            ("snippet card", CaptureKeyRoutingContext(snippetCardVisible: true)),
             ("block ID prompt", CaptureKeyRoutingContext(taskIDPromptVisible: true)),
             ("name prompt", CaptureKeyRoutingContext(pomodoroNamePromptVisible: true)),
             ("relation prompt", CaptureKeyRoutingContext(relationLabelPromptVisible: true)),
+            ("move card", CaptureKeyRoutingContext(moveChoiceVisible: true)),
+            ("took card", CaptureKeyRoutingContext(tookCardVisible: true)),
             ("email close card", CaptureKeyRoutingContext(mailCloseVisible: true)),
             ("agent TODO card", CaptureKeyRoutingContext(agentTodoVisible: true)),
+            ("pull-in card", CaptureKeyRoutingContext(pullInChoiceVisible: true)),
+            ("inbox route card", CaptureKeyRoutingContext(inboxRouteChoiceVisible: true)),
+            ("parent picker", CaptureKeyRoutingContext(refParentPickerVisible: true)),
+            ("event notes", CaptureKeyRoutingContext(gcalNoteModeVisible: true)),
+            ("meeting notes", CaptureKeyRoutingContext(meetingNotesModeVisible: true)),
         ]
         for (name, context) in contexts {
-            XCTAssertNotEqual(
-                router.command(for: controlF, context: context), .openOrSwitchGoto, name)
+            // Even with nothing typed behind it, the open surface wins.
+            var overEmptyDraft = context
+            overEmptyDraft.draftIsEmpty = true
+            for (chord, modifiers) in Self.gotoChords {
+                for candidate in [context, overEmptyDraft] {
+                    XCTAssertNotEqual(
+                        route(modifiers, in: candidate), .openOrSwitchGoto, "\(chord), \(name)")
+                }
+            }
+        }
+        // A capture picker's filter field keeps both as native text keys.
+        for (chord, modifiers) in Self.gotoChords {
+            XCTAssertNil(
+                route(modifiers, in: CaptureKeyRoutingContext(pickerVisible: true)), chord)
         }
     }
 }

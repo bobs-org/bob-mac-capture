@@ -393,7 +393,7 @@ final class SaseCompletionHostedTests: XCTestCase {
             await wait("rows") { self.labels.count == 3 && self.isSettled }
             // The reply to this key lands under the card.
             hosted.type("a")
-            hosted.press(.ctrlF)
+            hosted.press(.ctrlShiftF)
             XCTAssertTrue(hosted.model.gotoCardIsOpen)
             XCTAssertNil(menu)
             await settle()
@@ -571,6 +571,8 @@ final class SaseCompletionHostedTests: XCTestCase {
         static let ctrlN = Key(name: "^n", code: 45, characters: "n", modifiers: .control)
         static let ctrlP = Key(name: "^p", code: 35, characters: "p", modifiers: .control)
         static let ctrlF = Key(name: "^f", code: 3, characters: "\u{6}", modifiers: .control)
+        static let ctrlShiftF = Key(
+            name: "^shift-f", code: 3, characters: "\u{6}", modifiers: [.control, .shift])
         static let delete = Key(name: "delete", code: 51, characters: "\u{7F}")
         static let left = Key(name: "left", code: 123, characters: "\u{F702}")
         static let right = Key(name: "right", code: 124, characters: "\u{F703}")
@@ -727,12 +729,12 @@ final class SaseCompletionHostedTests: XCTestCase {
             for _ in 0..<times { send(key, mirrors: true) }
         }
 
-        /// Control-F before SwiftUI's text callback for the last key.
+        /// Control-Shift-F before SwiftUI's text callback for the last key.
         func typeThenGoTo(_ key: String) {
             send(Key(name: key, code: 11, characters: key), mirrors: false)
             model.attributedDraft = AttributedString(text)
             mirrorSelection()
-            press(.ctrlF)
+            press(.ctrlShiftF)
             model.editorTextDidChange(cursorUTF8Offset: caretUTF8)
         }
 

@@ -339,13 +339,13 @@ final class SaseMachineHostedTests: XCTestCase {
 
     // MARK: - Go To over the chain
 
-    func testControlFOverTheLeadLeavesItInTheDraft() async throws {
+    func testGoToOverTheLeadLeavesItInTheDraft() async throws {
         let hosted = try makeHosted("Fix it %o:")
         defer { hosted.panel.orderOut(nil) }
         typeKey("a", hosted)
         await waitUntil { hosted.menuIsOpen("Fix it %o:agent %sase:") }
 
-        pressControlF(hosted)
+        pressControlShiftF(hosted)
         XCTAssertNil(hosted.model.completionResponse)
         await waitUntil { hosted.model.picker?.candidates.isEmpty == false }
         // This Escape closes the card. It must not also take the lead back.
@@ -357,13 +357,13 @@ final class SaseMachineHostedTests: XCTestCase {
         XCTAssertTrue(hosted.writes.isEmpty, hosted.record)
     }
 
-    func testControlFCancelsAChainThatHasNotLanded() async throws {
+    func testGoToCancelsAChainThatHasNotLanded() async throws {
         let hosted = try makeHosted("@work+plain %o:", slowDraft: "@work+plain %o:agent")
         defer { hosted.panel.orderOut(nil) }
         typeKey("a", hosted)
         await waitUntil { hosted.text == "@work+plain %o:agent" }
 
-        pressControlF(hosted)
+        pressControlShiftF(hosted)
         await waitUntil { hosted.model.picker?.candidates.isEmpty == false }
         XCTAssertNil(hosted.controller.routeKeyDown(keyEvent("\u{1b}", keyCode: 53)))
         XCTAssertFalse(hosted.model.gotoCardIsOpen)
@@ -524,10 +524,10 @@ final class SaseMachineHostedTests: XCTestCase {
         XCTAssertNil(hosted.controller.routeKeyDown(keyEvent("\r", keyCode: 36)))
     }
 
-    private func pressControlF(_ hosted: Hosted) {
+    private func pressControlShiftF(_ hosted: Hosted) {
         XCTAssertNil(
             hosted.controller.routeKeyDown(
-                keyEvent("\u{6}", keyCode: 3, modifiers: .control)))
+                keyEvent("\u{6}", keyCode: 3, modifiers: [.control, .shift])))
         XCTAssertTrue(hosted.model.gotoCardIsOpen)
     }
 

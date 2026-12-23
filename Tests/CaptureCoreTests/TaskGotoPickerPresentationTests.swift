@@ -243,7 +243,9 @@ final class TaskGotoPickerPresentationTests: XCTestCase {
             CapturePickerSource.taskGoto.keyHintsAccessibilityLabel()
                 .contains("Control F to switch to notes")
         )
-        XCTAssertEqual(CapturePickerNeed.taskGoto.statusText, "Press ⌃F to search tasks")
+        XCTAssertEqual(CapturePickerNeed.taskGoto.statusText, "Press ⌃⇧F to search tasks")
+        XCTAssertEqual(
+            CapturePickerSource.taskGoto.chipHelp, "Search tasks to open (Control-Shift-F).")
         XCTAssertFalse(CapturePickerNeed.taskGoto.usesTokenStartPool)
         XCTAssertEqual(CaptureCompletionContext(rawContext: "task_goto"), .taskGoto)
 

@@ -63,20 +63,20 @@ struct GotoPanelFixture {
 
     // MARK: Driving the card
 
-    /// Presses Control-F over `draft` and waits for the task rows.
+    /// Opens Go To over `draft` and waits for the task rows.
     func openTasks(over draft: String = "Buy milk", selection: NSRange? = nil) async {
         model.plainDraft = draft
         model.openOrSwitchGoto(anchorSelection: selection)
         await waitForRows(.tasks)
     }
 
-    /// Presses Control-F twice over `draft` and waits for the note rows.
+    /// Opens Go To over `draft`, switches scope, and waits for the note rows.
     func openNotes(over draft: String = "Buy milk", selection: NSRange? = nil) async {
         await openTasks(over: draft, selection: selection)
         await switchScope(to: .notes)
     }
 
-    /// Presses Control-F on the open card and waits for the other scope's rows.
+    /// Switches the open card and waits for the other scope's rows.
     func switchScope(to scope: CaptureGotoScope) async {
         model.openOrSwitchGoto()
         await waitForRows(scope)

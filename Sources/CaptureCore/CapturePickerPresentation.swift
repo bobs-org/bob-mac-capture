@@ -87,7 +87,7 @@ public struct BlockIDPickerContext: Equatable, Sendable {
 }
 
 /// Which picker source a session belongs to. `^`, `:`, `&`, `*`, `~`, `~~`,
-/// the Block ID picker, and the two Control-F Go To scopes are sources
+/// the Block ID picker, and the two Go To scopes are sources
 /// feeding one state machine, routing, focus repair, filter field, sizing,
 /// and card.
 public enum CapturePickerSource: Equatable, Sendable {
@@ -207,7 +207,7 @@ public enum CapturePickerSource: Equatable, Sendable {
 
     /// Draft byte the picker opened on (`^` for active tasks, `:`, `&`, or `*`
     /// for the pickers, `:` or `^` for block IDs, `+` for parent tasks). Nil
-    /// for Go To, which opens on Control-F and holds no byte in the draft.
+    /// for Go To, which opens on its own keys and holds no byte in the draft.
     /// Backspace on an empty filter removes this byte together with any
     /// fragment it opened on, except parent-task which uses Bob's
     /// `trigger_removal_range` instead of hunting for the marker.
@@ -493,9 +493,9 @@ public enum CapturePickerSource: Equatable, Sendable {
         case .taskLink:
             return "Reopen the Task Link Picker for the : item (Tab)."
         case .taskGoto:
-            return "Search tasks to open (Control-F)."
+            return "Search tasks to open (Control-Shift-F)."
         case .noteGoto:
-            return "Search notes to open (Control-F)."
+            return "Search notes to open (Control-Shift-F then Control-F)."
         case .dependency:
             return "Reopen the dependency picker for the & item (Tab)."
         case .blockedTask:
@@ -1027,7 +1027,7 @@ public enum CapturePickerNeed: Equatable, Sendable {
     case activeTask
     case taskLink
     /// A Bob older than grammar 55 still parses a leading `/` or `//` as Go
-    /// To. The draft opens no picker for it; the status names Control-F.
+    /// To. The draft opens no picker for it; the status names the Go To keys.
     case taskGoto
     case noteGoto
     case taskParent
@@ -1082,9 +1082,9 @@ public enum CapturePickerNeed: Equatable, Sendable {
         case .taskLink:
             return "Pick any open task — press Tab to browse"
         case .taskGoto:
-            return "Press ⌃F to search tasks"
+            return "Press ⌃⇧F to search tasks"
         case .noteGoto:
-            return "Press ⌃F to search notes"
+            return "Press ⌃⇧F then ⌃F to search notes"
         case .taskParent:
             return "Choose a task to append to — press Tab to browse"
         case .mergeInSource:
@@ -1641,11 +1641,15 @@ public struct CapturePickerEmptyState: Equatable, Sendable {
 
     /// Bob could not list the scope. Kept distinct from "No matches" (a
     /// successful empty search) so a failure never reads as an empty vault.
+    /// Every new card starts in Tasks, so trying Notes again takes both keys.
     public static func gotoUnavailable(_ scope: CaptureGotoScope) -> Self {
-        Self(
+        let retry =
+            "Bob couldn't list \(scope.rawValue) — press Escape until Go To closes, "
+            + "then Control-Shift-F to try again."
+        return Self(
             title: "Couldn't load \(scope.rawValue)",
-            message:
-                "Bob couldn't list \(scope.rawValue) — press Escape, then Control-F to try again."
+            message: scope == .notes
+                ? retry + " Press Control-F to switch to notes." : retry
         )
     }
 
@@ -1653,7 +1657,7 @@ public struct CapturePickerEmptyState: Equatable, Sendable {
     public static func gotoUnsupported(_ scope: CaptureGotoScope) -> Self {
         Self(
             title: scope.unsupportedText,
-            message: "This bob is too old for Control-F search. Your draft is safe."
+            message: "This bob is too old for Go To search. Your draft is safe."
         )
     }
 

@@ -62,11 +62,11 @@ faded moot/excluded, slashed dropped, or carried arrow. Bob's annotations contro
 Canceling or completing the prompt restores editor focus. The editor starts at
 one line, grows to its screen budget, then scrolls.
 
-Control-F floats [Go To](keyboard.md#go-to-picker) over the draft and never
-changes it: closing the card restores the caret or selection, and an analysis
-reply that lands meanwhile waits for the close. Switching Tasks ⇄ Notes never
-unmounts the card; the old rows hold until the new ones replace them in place,
-with height unchanged.
+Control-Shift-F (or Control-F in an empty draft) floats
+[Go To](keyboard.md#go-to-picker) over the draft and never changes it: closing the
+card restores the caret or selection, and late analysis replies wait for the
+close. Switching Tasks ⇄ Notes never unmounts the card; the old rows hold until
+the new ones replace them in place, with height unchanged.
 
 ## Editor
 

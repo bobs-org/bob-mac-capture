@@ -90,12 +90,12 @@ suggestions.
 
 ## Go To Picker
 
-Control-F opens the Go To · Tasks picker over the draft from the editor, a
-completion list, or a focused similar row. The card is the same as `:` but its
-scope capsule reads `⌃F`, and it is not capture grammar: the app asks Bob for
-`capture-complete --goto tasks` with an empty query and never edits, sends, or
-submits the draft. While a capture is in flight, Control-F announces "Wait for
-the capture to finish". Older Bob shows **Update bob to search tasks**.
+Control-Shift-F opens the Go To · Tasks picker over the draft from the editor, a
+completion list, or a focused similar row; Control-F does only in an empty draft.
+The card is the same as `:` but its scope capsule reads `⌃F`, and it is not
+capture grammar: the app asks Bob for `capture-complete --goto tasks` with an
+empty query and never edits, sends, or submits the draft. While a capture is in
+flight, the key announces "Wait for the capture to finish". Older Bob shows **Update bob to search tasks**.
 
 Bob lists the same open tasks as `:`, in the same order. Press Command-X to
 switch between open tasks and closed tasks only for this card.
@@ -131,7 +131,7 @@ selected text still cuts.
 
 ## Go To Notes Picker
 
-Press Control-F again in Go To · Tasks. Bob's `note_goto` results open
+Press Control-F in Go To · Tasks. Bob's `note_goto` results open
 read-only. See [Go To Notes](go-to-notes.md) for keys, switching, snapshot, and
 compatibility.
 

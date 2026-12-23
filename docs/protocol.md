@@ -325,7 +325,7 @@ Missing fields hide dependent UI.
 | [Pull-In](wikilink-completion.md#pull-in-reason-link-band) `--links-only --task-links` | `((` uses `-O`, Command-X requests `-C` | Unscoped retry without toggle | Upgrade `bob` |
 | `--archived-notes` in Go To Notes | Command-X switches to archived notes (`note_goto.archived`) | Older Bob keeps living notes and shows the update hint | Upgrade `bob` |
 | `task_link` / `task_parent` / `task_block_id` contexts | Picker rows with replacements and intents | No rows; calm browse hint instead of a dry-run error | Upgrade `bob` |
-| `--goto tasks` / `--goto notes`, `task_goto` / `note_goto` contexts and picker descriptors, and the `note_goto` object (`vault_root`, `listed`, `archived`) | Control-F opens Go To Tasks and Notes over the draft | The card says **Update bob to search tasks** (or **notes**); remembered per executable | Upgrade `bob` |
+| `--goto tasks` / `--goto notes`, `task_goto` / `note_goto` contexts and picker descriptors, and the `note_goto` object (`vault_root`, `listed`, `archived`) | Control-Shift-F opens Go To Tasks over the draft; Control-F switches to Notes | The card says **Update bob to search tasks** (or **notes**); remembered per executable | Upgrade `bob` |
 | `picker` descriptor, `parent_replacement`, Parent Task continuation metadata | Vault-wide `+` picks, ID-less splice, comma alias, and accept-and-continue | Inline list only; comma filters and Shift-Return stays consumed | Upgrade `bob` |
 | `pomodoro_name` completion | `#` completion after resolved markers | No rows | Upgrade `bob` |
 | `creates_pomodoro` | Explicit Create row | Captures without it | Upgrade `bob` |

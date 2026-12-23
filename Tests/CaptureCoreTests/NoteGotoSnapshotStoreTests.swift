@@ -198,6 +198,17 @@ final class NoteGotoSnapshotStoreTests: XCTestCase {
             CapturePickerEmptyState.gotoUnsupported(.tasks).title, "Update bob to search tasks")
         XCTAssertEqual(
             CapturePickerEmptyState.gotoUnsupported(.notes).title, "Update bob to search notes")
+        // Every new card starts in Tasks, so trying Notes again takes both keys.
+        XCTAssertEqual(
+            CapturePickerEmptyState.gotoUnavailable(.tasks).message,
+            "Bob couldn't list tasks — press Escape until Go To closes, "
+                + "then Control-Shift-F to try again."
+        )
+        XCTAssertEqual(
+            CapturePickerEmptyState.gotoUnavailable(.notes).message,
+            "Bob couldn't list notes — press Escape until Go To closes, "
+                + "then Control-Shift-F to try again. Press Control-F to switch to notes."
+        )
         for scope in CaptureGotoScope.allCases {
             let messages = [
                 CapturePickerEmptyState.loadingGoto(scope).message,

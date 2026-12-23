@@ -70,7 +70,7 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
     // MARK: Dispatch
 
     func testNeedStatusAndSourceStrings() {
-        XCTAssertEqual(CapturePickerNeed.taskGoto.statusText, "Press ⌃F to search tasks")
+        XCTAssertEqual(CapturePickerNeed.taskGoto.statusText, "Press ⌃⇧F to search tasks")
         XCTAssertEqual(CapturePickerSource.taskGoto.scopeCaption, "Go To · Tasks")
         XCTAssertNil(CapturePickerSource.taskGoto.triggerByte)
     }
@@ -174,7 +174,7 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
         XCTAssertTrue(model.taskGotoDispatchInFlight)
         model.acceptPickerRow(id: "sase.md|6:41d049f2", submitAfterInsert: true)
         XCTAssertEqual(recorder.opened.count, 1)
-        // Control-F waits for the open too.
+        // The Go To key waits for the open too.
         model.openOrSwitchGoto()
         XCTAssertTrue(model.pickerSourceIsTaskGoto)
 
@@ -257,6 +257,7 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
             gotoKeyEvent(36),
             gotoKeyEvent(8, modifiers: .control),
             gotoKeyEvent(3, modifiers: .control),
+            gotoKeyEvent(3, modifiers: [.control, .shift]),
             gotoKeyEvent(0, characters: "a"),
         ] {
             XCTAssertEqual(router.command(for: event, context: inFlight), .consumeKey)
@@ -265,7 +266,7 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
 
     // MARK: Opening
 
-    func testControlFOpensTasksOverTheDraftAndWarmsNotes() async throws {
+    func testOpeningShowsTasksOverTheDraftAndWarmsNotes() async throws {
         let fixture = try GotoPanelFixture()
         let model = fixture.model
         await fixture.openTasks()
