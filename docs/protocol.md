@@ -205,7 +205,7 @@ segment start/end, `~~` head. Bob returns spans, candidates, resolved segment/pi
 and cuts. Segment-ending `-` rewrites to `~`; stale-window guards refresh previews.
 
 Settings overrides must be absolute; the app resolves `bob` without a login shell
-(see [Install](install.md#requirements)).
+([Install](install.md#requirements)).
 
 ## Move-choice submission
 
@@ -214,7 +214,7 @@ Settings overrides must be absolute; the app resolves `bob` without a login shel
 ## Mail-close submission
 
 `mail_close` enables `Y` → `--mail-close`.
-[`agent_todo`](agent-todos.md#protocol) is similar.
+Also: [`agent_todo`](agent-todos.md#protocol), [questions](question-answers.md#protocol).
 
 ## Successor verdict and jump submission
 
@@ -300,7 +300,7 @@ Missing fields hide dependent UI.
 - `walks` counts (s=`walk`/`commitments`, w=`excess`, b=`waiting`, a=`agent_walk.counts.tasks`), tiers, labels, reasons
 - `keep.indicator` from `gkeep status`
 - `inbox_route` (candidates, destinations, `repaired_files`, `renamed_block_ids`, `needs_reconcile`) and `refused` detail on `inbox_route_refused`
-- `mail_close` and `agent_todo` on success
+- `mail_close`, `agent_todo` on success
 - `notebook` summary (`route`, `title`, `breadcrumb`, `section`, `section_action`, `block_id`, `parent_block_id`); target/completion notebook display metadata
 - `place_menu` chrome; notebook section candidates (`group`, `detail`, `refused`, `consequence`, `creates`, `cursor_after`); span `notebook` / `section_action` / `title`
 - `relation_grammar`, relation-label `relation` metadata and `owner`, `relation_updates`, `linked_from_line_updates`, `minted_relation_block_ids`, `mirror_skipped`, relation-label `count` / `typed`

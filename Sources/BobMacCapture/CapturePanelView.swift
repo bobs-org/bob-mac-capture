@@ -5343,6 +5343,10 @@ struct PreviewPane: View {
         if let agentTodo = success.agentTodo, agentTodo.isUsable {
             CaptureAgentTodoBanner(title: agentTodo.title)
         }
+        if let question = success.questionClose {
+            CaptureQuestionCloseBanner(
+                question: CaptureQuestionClosePresentation(report: question))
+        }
 
         // A sole transfer hosts the TODAY badge inside its card. Other
         // previews keep the shared batch-level meter above the item stack.
@@ -5480,6 +5484,12 @@ struct PreviewPane: View {
                     )
                 }
             }
+        }
+
+        if let filed = success.questionFiled,
+            let record = CaptureQuestionRecordPresentation(filed: filed)
+        {
+            CaptureQuestionRecordCard(record: record)
         }
 
         // Transfer landing cards keep Bob's task-block order. A section

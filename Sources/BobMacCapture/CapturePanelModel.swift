@@ -790,6 +790,8 @@ private struct CapturePullInPreviewSnapshot {
     /// or an older Bob omitted it.
     var clipSHA256: String? = nil
     var clipAuthorized = false
+    /// Bob would refuse this draft until a question's answer is filed.
+    var questionClose: CaptureQuestionCloseReport? = nil
 }
 
 private struct CaptureInboxRouteSubmitContext {
@@ -2030,6 +2032,7 @@ final class CapturePanelModel: ObservableObject {
     // SwiftUI can deliver the text-change callback after a programmatic binding update.
     // Remember the accepted value so that callback cannot start completion analysis again.
     private var suppressedCompletionAcceptanceDraft: String?
+    private var questionFilledDraft: String?
     /// The draft an accepted `@<digit>` scoped row left behind when Bob
     /// authored a continuation (an album's `dir/`, a prose `stem#`). That
     /// follow-up request goes to Bob at Bob's cursor; the warm route cache
@@ -4841,6 +4844,9 @@ final class CapturePanelModel: ObservableObject {
         }
         guard previewAuthorizesActions else {
             return "Capture"
+        }
+        if let title = questionClosePresentation?.primaryActionTitle {
+            return title
         }
         if !previewResults.isEmpty, previewResults.allSatisfy({ $0.kind == "note_pull" }) {
             return "Pull In"
@@ -8244,6 +8250,10 @@ final class CapturePanelModel: ObservableObject {
             relationCapabilityAcknowledgedDraft = nil
         }
         let preview = currentPullInPreview(for: draft, processClient: processClient)
+        // First, because the edit retires every other answer about the draft.
+        if let report = preview?.questionClose, applyQuestionDraftEdit(report, draft: draft) {
+            return
+        }
         if preview?.moveChoice?.supported != true,
             CaptureMoveChoicePresentation.hasWholeLineMarker(draft)
         {
@@ -8272,6 +8282,68 @@ final class CapturePanelModel: ObservableObject {
             copyTaskText: copyTaskText,
             preview: preview
         )
+    }
+
+    /// What a question on screen still needs before Bob finishes it. Bound to
+    /// the exact draft, client, and analysis that Return would submit.
+    var questionClosePresentation: CaptureQuestionClosePresentation? {
+        processClient
+            .flatMap { currentPullInPreview(for: plainDraft, processClient: $0)?.questionClose }
+            .map(CaptureQuestionClosePresentation.init(report:))
+    }
+
+    /// The draft is exactly what Return just filled in, so a held Return must
+    /// not go on to file it unread.
+    var draftIsJustFilledIn: Bool {
+        questionFilledDraft == plainDraft
+    }
+
+    /// Adds the bullets Bob says a question still needs, as one undo step, and
+    /// moves the caret to the first one. False when Bob sent no edit or it does
+    /// not fit the draft: Return then submits, and Bob gives its reason.
+    private func applyQuestionDraftEdit(
+        _ report: CaptureQuestionCloseReport, draft: String
+    ) -> Bool {
+        guard plainDraft == draft,
+            let edit = report.draftEdit,
+            let text = edit.applied(to: draft),
+            let replaced = utf16Range(in: draft, byteRange: edit.replacementRange),
+            let caret = utf16Range(in: text, start: edit.cursorAfter, end: edit.cursorAfter)
+        else {
+            return false
+        }
+        let cursor = edit.cursorAfter
+        dismissCompletion()
+        if text != draft {
+            suppressedCompletionAcceptanceDraft = text
+            let nativeEdit = CaptureNativeRewriteEdit(
+                replacementRange: replaced,
+                replacementText: edit.replacement,
+                resultingSelection: caret,
+                expectedDraft: draft,
+                resultingDraft: text,
+                restoresCaretOnUndo: true
+            )
+            if applyNativeRewriteEdit?(nativeEdit) == true {
+                adoptEditorPlainTextIfChanged(text)
+                restoreSelection(cursorUTF8Offset: cursor, suppressEditorCallbacks: true)
+            } else {
+                suppressedCompletionAcceptanceDraft = nil
+                setPlainDraft(text, cursorUTF8Offset: cursor, suppressSelectionCallbacks: true)
+            }
+        } else if collapsedSelectionUTF8Offset() != cursor {
+            // The field is there but empty, so only the caret moves.
+            restoreSelection(cursorUTF8Offset: cursor, suppressEditorCallbacks: true)
+        }
+        questionFilledDraft = text
+        scheduleAnalysis(
+            cursorUTF8Offset: cursor,
+            requestCompletion: report.opensTopicMenu,
+            trigger: .edit
+        )
+        requestFocus(.editor)
+        announceStatus(CaptureQuestionClosePresentation(report: report).nextStep)
+        return true
     }
 
     private var hasFreshAppliedParse: Bool {
@@ -25636,6 +25708,16 @@ final class CapturePanelModel: ObservableObject {
                 statusText = report.title
                 return
             }
+            // Return arrived before a preview could say what is missing.
+            if failure.code == CaptureQuestionCloseReport.requiredCode,
+                processClient?.identityToken == processClientIdentity,
+                let report = failure.questionClose,
+                applyQuestionDraftEdit(report, draft: draft)
+            {
+                errorMessage = nil
+                errorCode = nil
+                return
+            }
             if failure.code == CaptureAgentTodoReport.requiredCode
                 || failure.code == CaptureAgentTodoReport.mismatchCode
             {
@@ -26213,7 +26295,8 @@ final class CapturePanelModel: ObservableObject {
             vaultDirectoryIdentity: processClient?.vaultDirectoryIdentity ?? "",
             moveChoice: success.moveChoice,
             clipSHA256: success.clipSHA256,
-            clipAuthorized: clipAuthorized
+            clipAuthorized: clipAuthorized,
+            questionClose: success.questionClose
         )
     }
 
@@ -29370,7 +29453,10 @@ final class CapturePanelModel: ObservableObject {
                             processClientIdentity: processClientIdentity,
                             generation: generation
                         )
-                        if let presentation = Self.soleTogglePresentation(for: captures) {
+                        if let question = success.questionClose {
+                            self?.statusText =
+                                CaptureQuestionClosePresentation(report: question).title
+                        } else if let presentation = Self.soleTogglePresentation(for: captures) {
                             self?.statusText = presentation.statusText
                         } else if let link = Self.soleLinkPresentation(for: captures) {
                             self?.statusText = link.statusText
@@ -30855,6 +30941,11 @@ final class CapturePanelModel: ObservableObject {
             cursor: snapshot.cursor
         ) {
             return presentation.record.recordType == snapshot.recordType
+        }
+        // A close draft's `topic` menu fills in a record that is not an item
+        // of the draft, so only the reply's `record` names its type.
+        if let record = response.record, record.recordType == snapshot.recordType {
+            return true
         }
         return response.candidates.contains { candidate in
             candidate.recordType == snapshot.recordType

@@ -67,9 +67,9 @@ struct CaptureNativeRewriteEdit: Equatable {
     /// between a type-lead marker and its lead; closing after the last edit
     /// of an event leaves an empty group that eats the next undo.
     var closeUndoGroupAfter: Bool = false
-    /// ⌘Z also puts the caret back where it was. AppKit alone keeps the
-    /// caret's distance from the undone text, which is one off when the edit
-    /// left the caret past text it did not insert.
+    /// ⌘Z also puts the caret or selection back where it was. AppKit alone
+    /// keeps the caret's distance from the undone text, which is off when the
+    /// edit is not at the caret or left it past text it did not insert.
     var restoresCaretOnUndo: Bool = false
 }
 
@@ -1869,7 +1869,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             return false
         }
         let selection = textView.selectedRange()
-        guard selection.length == 0 else {
+        guard selection.length == 0 || edit.restoresCaretOnUndo else {
             return false
         }
         if let expectedSelection = edit.expectedSelection,
@@ -4519,6 +4519,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                         )?.holdsFirstResponder ?? false),
                     mailCloseVisible: model.mailCloseVisible,
                     agentTodoVisible: model.agentTodoVisible,
+                    draftIsJustFilledIn: model.draftIsJustFilledIn,
                     pullInChoiceVisible: model.pullInChoiceVisible,
                     pullInFilterFocused: model.pullInChoiceVisible
                         && (Self.findPickerFilterField(

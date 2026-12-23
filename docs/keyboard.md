@@ -3,7 +3,7 @@ title: "Mac Capture keyboard"
 description: "Every Bob Mac Capture key binding: editor, completion, prompts, snippets, stash, shelf, and today's Pomodoro."
 ---
 
-Successor cards: [Capture previews](capture-previews.md); stash: [Capture panel](capture-panel.md); templates: [Saved templates](saved-templates.md). For chord conflicts, see [Resolve a Mac Capture hotkey conflict](https://bobs-org.github.io/guides/resolve-mac-capture-hotkey-conflict/).
+Successor cards: [Capture previews](capture-previews.md); stash: [Capture panel](capture-panel.md); templates: [Saved templates](saved-templates.md). Chord conflicts: [Resolve a Mac Capture hotkey conflict](https://bobs-org.github.io/guides/resolve-mac-capture-hotkey-conflict/).
 
 ## Switching panels
 
@@ -111,7 +111,7 @@ Other `Command`/`Control`/`Option` chords (`⌘Q`, `⌘H`, `⌘F`) dismiss and a
 
 | Key | In the editor | While completion is visible | While Add block ID is open | While Name Pomodoro is open |
 | --- | --- | --- | --- | --- |
-| Return | After a type expansion, consume while its lead is untouched (any pace, held Return too) or ~350 ms after a lead-free one. Else capture/close; caret Go To re-resolves and opens | Accept the selection; with no selection or a finished [recipe row](sase-recipes.md#complete-text-and-expand-snippets), capture as typed | Add the ID and select the task | Name the Pomodoro and select it |
+| Return | After a type expansion, consume while its lead is untouched (any pace, even held) or ~350 ms after a lead-free one. Else capture/close or [fill in](question-answers.md); caret Go To re-resolves and opens | Accept the selection; with no selection or a finished [recipe row](sase-recipes.md#complete-text-and-expand-snippets), capture as typed | Add the ID and select the task | Name the Pomodoro and select it |
 | Control-Return | Same type-expansion rule as Return. Else capture/open notes; caret Go To re-resolves and opens | Accept, then capture and open if no picker or prompt follows; no row, capture and open as typed. Relation picker: open the card | Same as Return; keep an open intent from a picker | Same as Return; keep an open intent from a picker |
 | Command-Return | Same as Control-Return | Same as Control-Return | Consume the key; do not capture | Consume the key; do not capture |
 | Control-Shift-Return | Capture and copy task text; a type expansion still consumes its lead/grace | Accept a selected row, then capture and copy | Consume | Consume |

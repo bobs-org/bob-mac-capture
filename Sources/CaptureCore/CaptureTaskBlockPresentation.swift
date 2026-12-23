@@ -236,6 +236,7 @@ public struct CaptureTaskBlockPresentation: Equatable, Sendable {
                     line.clip, after: index > 0 ? visibleLines[index - 1].clip : nil),
                 req: line.req,
                 drawer: line.drawer,
+                answer: line.answer,
                 saseEdited: saseEdited
             )
         }
@@ -258,14 +259,14 @@ public struct CaptureTaskBlockPresentation: Equatable, Sendable {
                 }
                 return "added \(row.spokenContent)"
             case .removed:
-                return "removed \(row.content)"
+                return "removed \(row.displayText)"
             case .changed:
                 if let before = row.beforeContent, !before.isEmpty {
-                    return "changed from \(before) to \(row.content)"
+                    return "changed from \(before) to \(row.displayText)"
                 }
-                return "changed \(row.content)"
+                return "changed \(row.displayText)"
             case .unchanged:
-                return row.content
+                return row.displayText
             }
         }
         if !spokenRows.isEmpty {
@@ -610,14 +611,14 @@ public struct CaptureSectionBlockPresentation: Equatable, Sendable {
             case .added:
                 return "added \(row.spokenContent)"
             case .removed:
-                return "removed \(row.content)"
+                return "removed \(row.displayText)"
             case .changed:
                 if let before = row.beforeContent, !before.isEmpty {
-                    return "changed from \(before) to \(row.content)"
+                    return "changed from \(before) to \(row.displayText)"
                 }
-                return "changed \(row.content)"
+                return "changed \(row.displayText)"
             case .unchanged:
-                return row.content
+                return row.displayText
             }
         }
         if !spokenRows.isEmpty {

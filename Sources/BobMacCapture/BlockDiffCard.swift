@@ -284,6 +284,8 @@ struct BlockDiffCard: View {
     private func rowContent(_ row: CaptureBlockDiffRow) -> some View {
         if let req = row.req, let checkboxIndex = row.requirementCheckboxIndex {
             requirementRow(row, req: req, checkboxIndex: checkboxIndex)
+        } else if row.answer != nil {
+            answerRow(row)
         } else if row.isRelationSuccessor {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 diffText(row)
@@ -402,6 +404,23 @@ struct BlockDiffCard: View {
         .help(req.accessibilityLabel)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(req.accessibilityLabel), \(row.change.rawValue), \(row.content)")
+    }
+
+    /// The answer Bob files with the task: the A mark stands for the row's
+    /// bullet and emoji, and the rest of the row follows.
+    private func answerRow(_ row: CaptureBlockDiffRow) -> some View {
+        let removed = row.change == .removed
+        return HStack(alignment: .firstTextBaseline, spacing: 6) {
+            AnswerMark()
+                .foregroundStyle(removed ? .secondary : .primary)
+                .accessibilityHidden(true)
+            diffText(row, tokens: row.answerTokens)
+                .strikethrough(removed)
+        }
+        .opacity(removed ? 0.55 : 1)
+        .help("Answer")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Answer, \(row.change.rawValue), \(row.displayText)")
     }
 
     private func diffText(

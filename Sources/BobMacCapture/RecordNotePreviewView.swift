@@ -222,7 +222,7 @@ struct RecordNotePreviewView: View {
 /// One property row: human label, display value (wikilinks as chips),
 /// and a visible `default` badge with provenance for accessibility.
 @available(macOS 26.0, *)
-private struct RecordNotePropertyRow: View {
+struct RecordNotePropertyRow: View {
     let property: CaptureNoteFileProperty
 
     var body: some View {

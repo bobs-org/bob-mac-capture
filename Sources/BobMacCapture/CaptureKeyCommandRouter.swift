@@ -268,6 +268,8 @@ struct CaptureKeyRoutingContext: Equatable {
     var tookRawFieldFocused = false
     var mailCloseVisible = false
     var agentTodoVisible = false
+    /// Return just filled in the draft, so a held Return stops there.
+    var draftIsJustFilledIn = false
     var pullInChoiceVisible = false
     var pullInFilterFocused = false
     var pullInFilterIsEmpty = true
@@ -986,6 +988,9 @@ struct CaptureKeyCommandRouter {
         case KeyCode.return, KeyCode.keypadEnter:
             let keys = Self.strippedReturnModifiers(modifiers)
             if keys == Self.retiredCopyReturnModifiers {
+                return .consumeKey
+            }
+            if context.draftIsJustFilledIn, context.keyIsRepeat {
                 return .consumeKey
             }
             let expansionModifierEligible = !keys.contains(.shift)

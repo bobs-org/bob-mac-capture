@@ -39,6 +39,11 @@ public struct CaptureBlockDiffRow: Equatable, Sendable {
     public let clipRunStart: Bool
     public let req: CaptureRequirementAnnotation?
     public let drawer: CaptureDrawerAnnotation?
+    /// Bob's answer annotation: the card draws the A mark and this row's
+    /// text in place of the list marker, the emoji, and the verbatim line.
+    public let answer: CaptureAnswerAnnotation?
+    /// `answer`'s text, tokenized like every other task row. Empty elsewhere.
+    public let answerTokens: [CapturePomodoroLineToken]
     /// True for a row inside a block Bob marked `sase_block_edited`: the
     /// card renders exact Zone 3 before and after text in monospace.
     public let saseEdited: Bool
@@ -47,10 +52,16 @@ public struct CaptureBlockDiffRow: Equatable, Sendable {
     /// Clip-card band.
     public var isClip: Bool { clip != nil }
 
+    /// The row as the card shows it: an answer drops the list marker and the
+    /// emoji its mark replaces.
+    public var displayText: String {
+        answer?.text ?? content
+    }
+
     /// Row content as VoiceOver reads it: clip rows gain the same
     /// "clipboard:" prefix as the preview stack.
     public var spokenContent: String {
-        isClip ? "clipboard: \(content)" : content
+        isClip ? "clipboard: \(displayText)" : displayText
     }
 
     /// True on the first row of each contiguous run of rows from one clip
@@ -105,6 +116,7 @@ public struct CaptureBlockDiffRow: Equatable, Sendable {
         clipRunStart: Bool = false,
         req: CaptureRequirementAnnotation? = nil,
         drawer: CaptureDrawerAnnotation? = nil,
+        answer: CaptureAnswerAnnotation? = nil,
         saseEdited: Bool = false
     ) {
         self.content = content
@@ -122,6 +134,10 @@ public struct CaptureBlockDiffRow: Equatable, Sendable {
         self.clipRunStart = clip != nil && clipRunStart
         self.req = req
         self.drawer = drawer
+        self.answer = answer
+        answerTokens =
+            answer.map { CapturePomodoroLineTokens.tokenizeTaskRow($0.text, isHeadline: false) }
+            ?? []
         self.saseEdited = saseEdited
     }
 }

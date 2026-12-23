@@ -29,7 +29,7 @@ A `=` restart or swap previews on the same start card with an orange banner
 
 `mail_close` leads with a banner; Return tints orange.
   Guarded submits keep the draft; `Y` resubmits. Older Bob omits it.
-  Also: [Tasks with TODOs](agent-todos.md).
+  Also: [Tasks with TODOs](agent-todos.md), [Question answers](question-answers.md).
 
 ## Calendar-aware start previews
 
