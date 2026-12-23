@@ -21,7 +21,14 @@ public struct CaptureSnippetCardState: Sendable {
     /// What closing the card restores.
     public enum Origin: Sendable, Equatable {
         case editor(selection: NSRange)
-        case picker(query: String, row: Int)
+        case picker(selection: NSRange, query: String, row: Int)
+
+        /// The draft's selection under the card or the picker.
+        public var selection: NSRange {
+            switch self {
+            case .editor(let selection), .picker(let selection, _, _): selection
+            }
+        }
     }
 
     /// What the owner must do after a key or a reply.

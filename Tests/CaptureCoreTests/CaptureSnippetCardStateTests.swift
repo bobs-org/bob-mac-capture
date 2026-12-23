@@ -410,12 +410,13 @@ final class CaptureSnippetCardStateTests: XCTestCase {
     }
 
     func testOpeningFromThePickerStartsInText() throws {
+        let selection = NSRange(location: 3, length: 0)
         let state = State(
-            origin: .picker(query: "cpan", row: 0), trigger: "cpan",
+            origin: .picker(selection: selection, query: "cpan", row: 0), trigger: "cpan",
             catalog: try Fixtures.catalog())
         XCTAssertEqual(state.focus, .text)
         XCTAssertEqual(state.trigger, "cpan")
-        XCTAssertEqual(state.origin, .picker(query: "cpan", row: 0))
+        XCTAssertEqual(state.origin.selection, selection)
         XCTAssertEqual(try card().focus, .trigger)
     }
 

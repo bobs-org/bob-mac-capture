@@ -1,26 +1,34 @@
 {
   "images/capture-agenda.png": {
-    "source": "Synthetic CI render fixture; CaptureAgendaDesignTests / Tests/Fixtures/agenda-headline.json; artifact render-fixtures/agenda-agenda-headline-760-light.png; run 44334788283 https://github.com/bobs-org/bob-mac-capture/actions/runs/44334788283; commit 504531ef86222ae41433c9e35c83d6b52fffa573; created 2026-11-18T15:21:59Z",
-    "date": "2026-11-18"
+    "source": "Synthetic CI render fixture; CaptureAgendaDesignTests / Tests/Fixtures/agenda-headline.json; artifact render-fixtures/agenda-agenda-headline-760-light.png; run 51351188376 https://github.com/bobs-org/bob-mac-capture/actions/runs/51351188376; commit 3373c733d9f30c1eb081ce301362923820740f51; created 2026-12-23T14:04:35Z",
+    "date": "2026-12-23"
   },
   "images/capture-agenda-dark.png": {
-    "source": "Synthetic CI render fixture; CaptureAgendaDesignTests / Tests/Fixtures/agenda-headline.json; artifact render-fixtures/agenda-agenda-headline-760-dark.png; run 44334788283 https://github.com/bobs-org/bob-mac-capture/actions/runs/44334788283; commit 504531ef86222ae41433c9e35c83d6b52fffa573; created 2026-11-18T15:21:59Z",
-    "date": "2026-11-18"
+    "source": "Synthetic CI render fixture; CaptureAgendaDesignTests / Tests/Fixtures/agenda-headline.json; artifact render-fixtures/agenda-agenda-headline-760-dark.png; run 51351188376 https://github.com/bobs-org/bob-mac-capture/actions/runs/51351188376; commit 3373c733d9f30c1eb081ce301362923820740f51; created 2026-12-23T14:04:35Z",
+    "date": "2026-12-23"
   },
   "images/task-completion.png": {
-    "source": "Synthetic CI render fixture; TaskCompleteDesignTests / Tests/Fixtures/task-complete-strike.json; artifact render-fixtures/task-complete-task-complete-strike-760-light.png; run 44334788283 https://github.com/bobs-org/bob-mac-capture/actions/runs/44334788283; commit 504531ef86222ae41433c9e35c83d6b52fffa573; created 2026-11-18T15:21:59Z",
-    "date": "2026-11-18"
+    "source": "Synthetic CI render fixture; TaskCompleteDesignTests / Tests/Fixtures/task-complete-strike.json; artifact render-fixtures/task-complete-task-complete-strike-760-light.png; run 51351188376 https://github.com/bobs-org/bob-mac-capture/actions/runs/51351188376; commit 3373c733d9f30c1eb081ce301362923820740f51; created 2026-12-23T14:04:35Z",
+    "date": "2026-12-23"
   },
   "images/task-completion-dark.png": {
-    "source": "Synthetic CI render fixture; TaskCompleteDesignTests / Tests/Fixtures/task-complete-strike.json; artifact render-fixtures/task-complete-task-complete-strike-760-dark.png; run 44334788283 https://github.com/bobs-org/bob-mac-capture/actions/runs/44334788283; commit 504531ef86222ae41433c9e35c83d6b52fffa573; created 2026-11-18T15:21:59Z",
-    "date": "2026-11-18"
+    "source": "Synthetic CI render fixture; TaskCompleteDesignTests / Tests/Fixtures/task-complete-strike.json; artifact render-fixtures/task-complete-task-complete-strike-760-dark.png; run 51351188376 https://github.com/bobs-org/bob-mac-capture/actions/runs/51351188376; commit 3373c733d9f30c1eb081ce301362923820740f51; created 2026-12-23T14:04:35Z",
+    "date": "2026-12-23"
   },
   "images/refs-browse.png": {
-    "source": "Synthetic CI render fixture; RefsPanelDesignTests / makeFixture(now:) / renderBrowse; artifact render-fixtures/refs-browse-880-light.png; run 44334788283 https://github.com/bobs-org/bob-mac-capture/actions/runs/44334788283; commit 504531ef86222ae41433c9e35c83d6b52fffa573; created 2026-11-18T15:21:59Z",
-    "date": "2026-11-18"
+    "source": "Synthetic CI render fixture; RefsPanelDesignTests / makeFixture(now:) / renderBrowse; artifact render-fixtures/refs-browse-880-light.png; run 51351188376 https://github.com/bobs-org/bob-mac-capture/actions/runs/51351188376; commit 3373c733d9f30c1eb081ce301362923820740f51; created 2026-12-23T14:04:35Z",
+    "date": "2026-12-23"
   },
   "images/refs-browse-dark.png": {
-    "source": "Synthetic CI render fixture; RefsPanelDesignTests / makeFixture(now:) / renderBrowse; artifact render-fixtures/refs-browse-880-dark.png; run 44334788283 https://github.com/bobs-org/bob-mac-capture/actions/runs/44334788283; commit 504531ef86222ae41433c9e35c83d6b52fffa573; created 2026-11-18T15:21:59Z",
-    "date": "2026-11-18"
+    "source": "Synthetic CI render fixture; RefsPanelDesignTests / makeFixture(now:) / renderBrowse; artifact render-fixtures/refs-browse-880-dark.png; run 51351188376 https://github.com/bobs-org/bob-mac-capture/actions/runs/51351188376; commit 3373c733d9f30c1eb081ce301362923820740f51; created 2026-12-23T14:04:35Z",
+    "date": "2026-12-23"
+  },
+  "images/new-snippet-card.png": {
+    "source": "Synthetic CI render fixture; CaptureSnippetCardDesignTests / Tests/Fixtures/snippet-authoring; artifact render-fixtures/capture-snippet-card-ready-light.png; run 51351188376 https://github.com/bobs-org/bob-mac-capture/actions/runs/51351188376; commit 3373c733d9f30c1eb081ce301362923820740f51; created 2026-12-23T14:04:35Z",
+    "date": "2026-12-23"
+  },
+  "images/new-snippet-card-dark.png": {
+    "source": "Synthetic CI render fixture; CaptureSnippetCardDesignTests / Tests/Fixtures/snippet-authoring; artifact render-fixtures/capture-snippet-card-ready-dark.png; run 51351188376 https://github.com/bobs-org/bob-mac-capture/actions/runs/51351188376; commit 3373c733d9f30c1eb081ce301362923820740f51; created 2026-12-23T14:04:35Z",
+    "date": "2026-12-23"
   }
 }

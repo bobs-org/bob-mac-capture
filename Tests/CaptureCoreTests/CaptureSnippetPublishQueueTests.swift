@@ -294,6 +294,31 @@ final class CaptureSnippetPublishQueueTests: XCTestCase {
         }
     }
 
+    // MARK: - The last result
+
+    func testTheLastResultOutlivesTheReceiptAndKeepsItsButton() throws {
+        var queue = Queue()
+        _ = queue.saved("cpan", isLive: true)
+        XCTAssertNil(queue.lastResult, "Nothing has ended yet")
+        _ = queue.finish(try reply("publish-other-commits", fourWaiting))
+        let held = try XCTUnwrap(queue.receipt)
+        XCTAssertEqual(queue.lastResult, held)
+
+        queue.dismissReceipt()
+        XCTAssertNil(queue.receipt)
+        XCTAssertEqual(queue.lastResult, held)
+        XCTAssertEqual(
+            queue.pressAction(), Request(expectedTriggers: ["cpan"], isDryRun: true))
+        XCTAssertEqual(queue.lastResult, held, "A run changes it only when it ends")
+        XCTAssertEqual(
+            queue.finish(try reply("publish-dry-run-other-commits", fourWaiting)),
+            Request(expectedTriggers: ["cpan"], includesEverything: true),
+            "The button still stands for the report that it was written for")
+        _ = queue.finish(try reply("publish-all"))
+        XCTAssertEqual(queue.lastResult?.sentence, "cpan saved, committed, and pushed")
+        XCTAssertNil(queue.pressAction(), "Nothing is left to do")
+    }
+
     // MARK: - No report
 
     func testACatalogOutsideGitHasNothingToRetry() throws {

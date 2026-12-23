@@ -19,12 +19,15 @@ public struct CaptureSnippetPublishQueue: Sendable {
     /// The snippets saved in this session that are not known to be published, oldest first.
     public private(set) var unpublished: [String] = []
     public private(set) var receipt: CaptureSnippetReceipt?
+    /// How the last publish ended, for Settings. Unlike the receipt, it stays after it was
+    /// dismissed, and so does its button.
+    public private(set) var lastResult: CaptureSnippetReceipt?
     private var step: Step?
     /// The snippets the running step named.
     private var named: [String] = []
     /// A snippet was saved while a step was running, so its reply is already out of date.
     private var hasNewSave = false
-    /// The report behind the receipt's button.
+    /// The report behind the button of `lastResult`.
     private var held: SnipstopPublishReport?
     /// Saved snippets that the app's own catalog did not show.
     private var notLive: Set<String> = []
@@ -42,7 +45,7 @@ public struct CaptureSnippetPublishQueue: Sendable {
         } else {
             notLive.insert(trigger)
         }
-        show(.saved(trigger, isLive: isLive))
+        receipt = .saved(trigger, isLive: isLive)
         guard !isRunning else {
             hasNewSave = true
             return nil
@@ -50,14 +53,13 @@ public struct CaptureSnippetPublishQueue: Sendable {
         return publishNamed()
     }
 
-    /// The receipt's button.
+    /// The button of the last result, in the receipt or in Settings.
     public mutating func pressAction() -> SnipstopPublishRequest? {
-        guard !isRunning, let action = receipt?.action else { return nil }
-        let report = held
-        show(.running(action))
-        guard action != .retry, let report else { return publishNamed() }
+        guard !isRunning, let action = lastResult?.action else { return nil }
+        receipt = .running(action)
+        guard action != .retry, let held else { return publishNamed() }
         named = unpublished
-        step = .confirming(action, report)
+        step = .confirming(action, held)
         return SnipstopPublishRequest(expectedTriggers: named, isDryRun: true)
     }
 
@@ -124,16 +126,12 @@ public struct CaptureSnippetPublishQueue: Sendable {
     }
 
     private mutating func stop(
-        _ receipt: CaptureSnippetReceipt, held report: SnipstopPublishReport? = nil
+        _ result: CaptureSnippetReceipt, held report: SnipstopPublishReport? = nil
     ) -> SnipstopPublishRequest? {
-        show(receipt)
+        receipt = result
+        lastResult = result
         held = report
         return nil
-    }
-
-    private mutating func show(_ receipt: CaptureSnippetReceipt) {
-        self.receipt = receipt
-        held = nil
     }
 }
 

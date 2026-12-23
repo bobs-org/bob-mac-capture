@@ -141,7 +141,8 @@ struct CaptureSnippetPickerView: View {
     @ObservedObject var model: CapturePanelModel
     @Environment(\.displayScale) private var displayScale
 
-    static let footerHintText = "↩/⇥ insert · ↑↓ move · esc cancel"
+    static let footerHintText = "↩/⇥ insert · ↑↓ move · ⌘N new · esc cancel"
+    static let newSnippetFooterHintText = "↩ new snippet · esc cancel"
 
     private var rows: [CaptureSnippetPickerRankedRow] {
         model.snippetPickerRows
@@ -167,7 +168,9 @@ struct CaptureSnippetPickerView: View {
                         alignment: .leading,
                         spacing: CapturePanelLayout.snippetPickerRowSpacing
                     ) {
-                        if rows.isEmpty {
+                        if let trigger = model.snippetPickerNewTrigger {
+                            newSnippetRow(trigger)
+                        } else if rows.isEmpty {
                             emptyState
                         } else {
                             ForEach(Array(rows.enumerated()), id: \.element.entry.canonical) {
@@ -230,7 +233,7 @@ struct CaptureSnippetPickerView: View {
         .accessibilityLabel(listAccessibilityLabel)
         .accessibilityHint(
             "Filter snippets, use arrows or Control-N and Control-P to choose, "
-                + "Return or Tab to insert, Escape to cancel."
+                + "Return or Tab to insert, Command-N to write a new one, Escape to cancel."
         )
     }
 
@@ -246,7 +249,8 @@ struct CaptureSnippetPickerView: View {
                 focusRequest: model.focusRequest,
                 onTextChange: { model.updateSnippetPickerQuery($0) },
                 fieldIdentifier: snippetPickerFilterFieldAccessibilityIdentifier,
-                focusTarget: .snippetPickerFilter
+                focusTarget: .snippetPickerFilter,
+                makeField: { CaptureSnippetNSTextField() }
             )
             .frame(maxWidth: .infinity)
             Text(countLabel)
@@ -255,6 +259,35 @@ struct CaptureSnippetPickerView: View {
                 .fixedSize()
         }
         .padding(.horizontal, 10)
+    }
+
+    /// Takes the place of no match, and only that: it never sits beside a real one.
+    private func newSnippetRow(_ trigger: String) -> some View {
+        CaptureSnippetPickerRowButton(
+            selected: true,
+            accessibilityLabel: "New snippet \(trigger). No snippet matches",
+            accessibilityHint: "Press Return to write its text.",
+            onAccept: openSnippetCard
+        ) {
+            Text("＋ New snippet \"\(Text(verbatim: trigger).monospaced())\"")
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+            Text("No matching snippets")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func openSnippetCard() {
+        model.openSnippetCard()
+    }
+
+    private var keyHint: String {
+        model.snippetPickerNewTrigger == nil
+            ? Self.footerHintText : Self.newSnippetFooterHintText
     }
 
     private var emptyState: some View {
@@ -271,7 +304,7 @@ struct CaptureSnippetPickerView: View {
 
     private var footerHint: some View {
         HStack(spacing: 8) {
-            Text(model.snippetPickerNotice ?? Self.footerHintText)
+            Text(model.snippetPickerNotice ?? keyHint)
                 .font(.caption)
                 .foregroundStyle(
                     model.snippetPickerNotice == nil ? Color.secondary : Color.orange)
@@ -307,48 +340,69 @@ private struct CaptureSnippetPickerRowView: View {
     let presentation: CaptureSnippetPickerRowPresentation
     let selected: Bool
     let onAccept: () -> Void
+
+    var body: some View {
+        CaptureSnippetPickerRowButton(
+            selected: selected,
+            accessibilityLabel: presentation.accessibilityLabel,
+            accessibilityHint: "Press Return or Tab to insert this snippet.",
+            onAccept: onAccept
+        ) {
+            HStack(spacing: 6) {
+                Text(presentation.trigger)
+                    .font(.system(.callout, design: .monospaced).weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                if let badge = presentation.capitalizedBadge {
+                    Text(badge)
+                        .font(.caption2.monospaced())
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(.secondary.opacity(0.12), in: Capsule())
+                }
+                if let description = presentation.descriptionText {
+                    Text(description)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+                Spacer(minLength: 6)
+                if let fieldBadge = presentation.fieldBadgeText {
+                    Text(fieldBadge)
+                        .font(.caption2.monospaced())
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 1)
+                        .background(.secondary.opacity(0.12), in: Capsule())
+                }
+            }
+            Text(presentation.previewText)
+                .font(.system(.caption, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// The two-line row every entry of the picker shares.
+@available(macOS 26.0, *)
+private struct CaptureSnippetPickerRowButton<Content: View>: View {
+    let selected: Bool
+    let accessibilityLabel: String
+    let accessibilityHint: String
+    let onAccept: () -> Void
+    @ViewBuilder let content: Content
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @State private var isHovered = false
 
     var body: some View {
         Button(action: onAccept) {
             VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(presentation.trigger)
-                        .font(.system(.callout, design: .monospaced).weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    if let badge = presentation.capitalizedBadge {
-                        Text(badge)
-                            .font(.caption2.monospaced())
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1)
-                            .background(.secondary.opacity(0.12), in: Capsule())
-                    }
-                    if let description = presentation.descriptionText {
-                        Text(description)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                    }
-                    Spacer(minLength: 6)
-                    if let fieldBadge = presentation.fieldBadgeText {
-                        Text(fieldBadge)
-                            .font(.caption2.monospaced())
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 1)
-                            .background(.secondary.opacity(0.12), in: Capsule())
-                    }
-                }
-                Text(presentation.previewText)
-                    .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                content
             }
             .frame(
                 minHeight: CapturePanelLayout.snippetPickerRowContentMinimumHeight,
@@ -363,8 +417,8 @@ private struct CaptureSnippetPickerRowView: View {
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(presentation.accessibilityLabel)
-        .accessibilityHint("Press Return or Tab to insert this snippet.")
+        .accessibilityLabel(accessibilityLabel)
+        .accessibilityHint(accessibilityHint)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction {
             onAccept()

@@ -64,8 +64,12 @@ enum CaptureSignpost {
         )
     }
 
+    /// Each interval has an ID of its own: an async one can end on another thread, beside
+    /// others of the same name.
     static func begin(_ name: StaticString) -> IntervalToken {
-        IntervalToken(name: name, state: signposter.beginInterval(name))
+        IntervalToken(
+            name: name,
+            state: signposter.beginInterval(name, id: signposter.makeSignpostID()))
     }
 
     static func end(_ token: IntervalToken) {

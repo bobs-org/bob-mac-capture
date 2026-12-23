@@ -52,12 +52,14 @@ final class CaptureSnippetCardPresentationState: ObservableObject {
     // MARK: - Opening and closing
 
     func open(
-        origin: CaptureSnippetCardState.Origin, selection: String, isInRecipe: Bool
+        origin: CaptureSnippetCardState.Origin, selection: String, trigger: String = "",
+        isInRecipe: Bool
     ) {
         endSession()
         store?.requestSaseScope()
         card = CaptureSnippetCardState(
-            origin: origin, selection: selection, isInRecipe: isInRecipe, catalog: catalog)
+            origin: origin, selection: selection, trigger: trigger, isInRecipe: isInRecipe,
+            catalog: catalog)
         // The store publishes each value before it changes. One turn later both catalogs
         // are the new ones.
         catalogCancellable = store?.objectWillChange

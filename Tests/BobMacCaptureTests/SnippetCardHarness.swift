@@ -123,19 +123,25 @@ final class SnippetCardHarness {
     var card: CaptureSnippetCardState? { model.snippetCard.card }
     var receipt: String? { model.snippetPublisher.receipt?.sentence }
 
-    init(draft: String = "", selection: NSRange = NSRange()) async throws {
-        model = CapturePanelModel(snipstopCatalogStore: try RecordedSnipstop.store())
+    /// With a `store`, the card waits for that store's own exports to show a save.
+    init(
+        draft: String = "", selection: NSRange = NSRange(), store: SnipstopCatalogStore? = nil
+    ) async throws {
+        model = CapturePanelModel(
+            snipstopCatalogStore: try store ?? RecordedSnipstop.store())
         controller = CapturePanelController(model: model)
         panel = controller.makePanelIfNeeded()
         let snipstop = snipstop
         model.snippetCard.makeClient = { snipstop }
         model.snippetCard.checkSettleNanoseconds = 1_000_000
         model.snippetPublisher.makeClient = { snipstop }
-        model.snippetCard.refreshUntilLive = { [weak self] _ in
-            while self?.holdsLive == true {
-                try? await Task.sleep(nanoseconds: 2_000_000)
+        if store == nil {
+            model.snippetCard.refreshUntilLive = { [weak self] _ in
+                while self?.holdsLive == true {
+                    try? await Task.sleep(nanoseconds: 2_000_000)
+                }
+                return self?.isLive ?? false
             }
-            return self?.isLive ?? false
         }
         model.snippetPublisher.announce = { [weak self] in self?.announcements.append($0) }
         controller.show()
@@ -223,6 +229,30 @@ final class SnippetCardHarness {
         try press(53, "\u{1b}", isRepeat: isRepeat)
     }
 
+    // MARK: - The picker
+
+    /// Control-G S.
+    func openPicker(typing query: String = "") async throws {
+        try press(5, "\u{7}", .control)
+        try press(1, "s")
+        try await wait("the filter has the keyboard") { filterField != nil }
+        try type(query)
+        try await wait("the picker is filtered") { model.snippetPickerQuery == query }
+    }
+
+    func pressCommandN(isRepeat: Bool = false) throws {
+        XCTAssertFalse(try press(45, "n", .command, isRepeat: isRepeat))
+    }
+
+    /// The picker's filter field, while it has the keyboard.
+    var filterField: CapturePickerFilterNSTextField? {
+        CapturePanelController.findPickerFilterField(
+            in: panel.contentView,
+            identifier: snippetPickerFilterFieldAccessibilityIdentifier,
+            firstResponder: panel.firstResponder
+        ).flatMap { $0.holdsFirstResponder ? $0 : nil }
+    }
+
     // MARK: - The card
 
     /// Control-G T, without waiting for the card to be on screen.
@@ -244,6 +274,10 @@ final class SnippetCardHarness {
         try await wait("Text has the keyboard") { focus == .text }
         try type(text)
         try await waitForCheck()
+    }
+
+    func pressEdit() throws {
+        XCTAssertFalse(try press(14, "e", .command))
     }
 
     func waitForCheck(line: UInt = #line) async throws {

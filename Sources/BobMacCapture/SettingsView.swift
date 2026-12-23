@@ -16,6 +16,7 @@ struct SettingsView: View {
     var onResetTypingTips: (() -> Void)? = nil
     var onClearNoteGotoHistory: (() -> Void)? = nil
     var onRecheckSnippets: (() -> Void)? = nil
+    var snippetPublisher: SnippetPublisher? = nil
     @State private var launchStatus = LaunchAtLoginController().state()
     @State private var testNotificationStatus = ""
     @State private var isConfirmingStashClear = false
@@ -44,6 +45,9 @@ struct SettingsView: View {
                     LabeledContent("Catalog status", value: settings.snipstopDiagnostic)
                     Button("Recheck Snippets") { onRecheckSnippets?() }
                         .disabled(onRecheckSnippets == nil)
+                    if let snippetPublisher {
+                        SettingsSnippetPublishRow(publisher: snippetPublisher)
+                    }
                     Text(
                         "Loads snippet metadata in the background. Leave the override blank to use the first available snipstop executable."
                     )

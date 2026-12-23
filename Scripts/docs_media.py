@@ -21,6 +21,8 @@ CURATED = (
      "TaskCompleteDesignTests / Tests/Fixtures/task-complete-strike.json"),
     ("refs-browse-880", "refs-browse",
      "RefsPanelDesignTests / makeFixture(now:) / renderBrowse"),
+    ("capture-snippet-card-ready", "new-snippet-card",
+     "CaptureSnippetCardDesignTests / Tests/Fixtures/snippet-authoring"),
 )
 APPEARANCES = ("light", "dark")
 

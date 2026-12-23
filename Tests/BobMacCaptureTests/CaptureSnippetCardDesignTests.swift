@@ -124,6 +124,42 @@ final class CaptureSnippetCardDesignTests: XCTestCase {
         try render(
             CapturePanelView(model: harness.model), name: "capture-snippet-card-panel-picker",
             size: size, contrast: false)
+        harness.model.updateSnippetPickerQuery("cpan")
+        XCTAssertEqual(harness.model.snippetPickerNewTrigger, "cpan")
+        try render(
+            CapturePanelView(model: harness.model),
+            name: "capture-snippet-card-panel-picker-new", size: size, contrast: false)
+    }
+
+    /// Settings › Snippets keeps what the receipt said.
+    func testRenderTheLastPublishInSettings() async throws {
+        let results: [(String, String?)] = [
+            ("none", nil), ("pushed", "publish-pushed"), ("held", "publish-other-commits"),
+            ("unreachable", "publish-unreachable"),
+        ]
+        for (name, fixture) in results {
+            let snipstop = FakeSnipstop()
+            let publisher = SnippetPublisher(makeClient: { snipstop })
+            publisher.announce = { _ in }
+            if let fixture {
+                snipstop.onPublish = { _ in
+                    try RecordedSnipstop.reply(fixture, ["destination": "someone/dotfiles"])
+                }
+                publisher.saved("cpan", isLive: true)
+                try await wait("the publish ends") { !publisher.queue.isRunning }
+                publisher.dismissReceipt()
+            }
+            let form = Form {
+                Section("Snippets") {
+                    LabeledContent("Catalog status", value: "231 snippets · 1a2b3c4d")
+                    SettingsSnippetPublishRow(publisher: publisher)
+                }
+            }
+            try render(
+                form.formStyle(.columns).padding(20).frame(width: 620),
+                name: "settings-snippet-publish-\(name)",
+                size: CGSize(width: 620, height: 170), contrast: false)
+        }
     }
 
     func testRenderEveryReceipt() async throws {

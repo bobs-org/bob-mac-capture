@@ -16,7 +16,7 @@ Caret Go To decodes `task_goto`, `goto`, and `block_id.goto`; unknowns stay neut
   `marker_end`). Needs include `sase_payload` and
   `sase_block_close`. Dry runs supply `inferred_route`, `existing_sase_block`
   and `sase_block_edited` diffs.
-- For Go To, `capture-complete --goto tasks|notes` always receives an empty
+- For Go To, `capture-complete --goto tasks|notes` receives an empty
   query and cursor 0, never the draft. The response context, `picker.kind`
   (`task_goto` or `note_goto`), and `picker.scope_token` must match the
   requested scope. Notes add catalog metadata (`vault_root`,
@@ -39,7 +39,7 @@ Caret Go To decodes `task_goto`, `goto`, and `block_id.goto`; unknowns stay neut
   `drawer` completion for `@route+block-id#`, `pomodoro_name` completion, the
   `task_block_id` completion context, `block_id` object, `creates_pomodoro` action,
   `task_toggle` capture JSON, `dropped_dependencies` rows and `link_guard` object on link captures, the
-  `task_toggle_*` parse spans, and the current task-toggle spellings:
+  `task_toggle_*` parse spans, and task-toggle spellings:
   plain `@route+block-id` for Ensure Next relocation to the implicit
   current/next Pomodoro, `@route+block-id#pomodoro` for named Ensure Next
   relocation or named-future creation, and suffixed `@route+block-id!` for
@@ -194,7 +194,7 @@ Caret Go To decodes `task_goto`, `goto`, and `block_id.goto`; unknowns stay neut
 ## Copy task text
 
 `capture --copy-text` requires same-executable `copy_text.supported` proof; see
-[Copy task text](copy-task-text.md) for details.
+[Copy task text](copy-task-text.md).
 
 Grammar 12 adds past-work `x=` recording (`pomodoro_past` mode, spans,
   summaries, windows, trims, warnings), decoded tolerantly with no synthesized
@@ -270,6 +270,7 @@ Missing commands hide or disable features.
 - `capture-related --format json -- DRAFT` (settled matches and draft anchors, schema 1)
 - `gcal note` JSON: list/show/preview/save/clear; [Event notes](event-notes.md)
 - [Gap Notes](gap-notes.md)
+- `snipstop`: [New snippets](new-snippets.md#commands)
 - `walks --format json` (s/w/a/b title-row attention, schema 1)
 - `gkeep status -f json`
 - `conflicts -f json`

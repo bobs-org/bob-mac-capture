@@ -355,13 +355,12 @@ pickers, prompts, and successor choices it is consumed and edits nothing.
 
 ## Snippet picker keys
 
-Ctrl-G, S and **Edit → Insert Snippet…** open a 5-row searchable card (exact
-trigger, then prefix, then body or description; synthetic examples `demo`,
-`greet`, `a__b`, `emoji`, `--`). Return, Tab, or click inserts at the saved
-caret without submitting. Down / Ctrl-N / Ctrl-J and Up / Ctrl-P / Ctrl-K move
-the row. Escape / Ctrl-[ close the card and keep an active session. Control-C
-stashes. Control-S, Control-T, Command-\, and Shift-Tab consume. Typing
-filters.
+Ctrl-G, S and **Edit → Insert Snippet…** open a searchable card: exact trigger,
+then prefix, then body or description. Return, Tab, or click inserts at the saved caret.
+Down / Ctrl-N / Ctrl-J and Up / Ctrl-P / Ctrl-K move the row. Command-N, or Return when
+nothing matches, opens the [New snippet card](new-snippets.md#keys). Escape / Ctrl-[ close
+the picker and keep an active session. Control-C stashes. Control-S, Control-T, Command-\,
+and Shift-Tab do nothing.
 
 ## Opening today's Pomodoro (Command-\)
 

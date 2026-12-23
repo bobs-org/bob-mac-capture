@@ -2278,6 +2278,8 @@ struct CaptureKeyCommandRouter {
         case KeyCode.arrowUp:
             return modifiers.intersection([.command, .control, .option, .shift]).isEmpty
                 ? .previousSnippetPickerRow : nil
+        case KeyCode.n where modifiers.subtracting(.capsLock) == .command:
+            return isRepeat ? .consumeKey : .openSnippetCard
         case KeyCode.n, KeyCode.j:
             return modifiers == .control ? .nextSnippetPickerRow : nil
         case KeyCode.p, KeyCode.k:

@@ -79,8 +79,11 @@ Instruments' Points of Interest / os_signpost templates. Snippet work adds
 intervals `snippet-tab` (warm Tab lookup, expansion, and stop navigation),
 `snippet-paint` (post-expansion selection and `⇥ 1/N` pill),
 `snippet-picker-open` (Ctrl-G, S / **Edit → Insert Snippet…** through the
-initial ranked rows), and `snippet-catalog-refresh` (background
-`snipstop export`). None carry trigger names, snippet bodies, or captured text.
+initial ranked rows), `snippet-catalog-refresh` (background
+`snipstop export`), and four for the [New snippet card](new-snippets.md):
+`snippet-card-open` (key to card), `snippet-card-check` (one `snipstop` check),
+`snippet-card-save` (Return until the snippet is usable), and `snippet-publish`
+(commit and push). None carry trigger names, snippet bodies, or captured text.
 Settings › Snippets shows the same metadata-only catalog status as Recheck
 Snippets (count and short revision, fallback, or a bounded stale reason).
 
@@ -128,7 +131,7 @@ log show --signpost --predicate 'subsystem == "org.bobs.bob-mac-capture"'
 ```
 
 `Scripts/capture-perf-report` turns that output into count, p50, p95, and max
-per span, as a table and as JSON. It pairs interval begin/end rows, splits
+per span, as a table and as JSON. It pairs interval begin/end rows by signpost ID, splits
 `completion`/`completion-refetch` by their `completion-context` tag, and joins
 each generation's `keystroke` event to its first `keystroke-painted` event
 (`keystroke-to-paint`, broken out by paint kind) and its `preview-settled`
@@ -139,6 +142,7 @@ Scripts/capture-perf-report --last 4h
 Scripts/capture-perf-report --last 1h --format json --sase apply-parse-ui preview-settled snippet-tab snippet-paint
 Scripts/capture-perf-report --last 24h --format json 'keystroke-to-paint' 'preview-settled'
 Scripts/capture-perf-report --last 1h --format json snippet-tab snippet-paint snippet-picker-open snippet-catalog-refresh keystroke-to-paint
+Scripts/capture-perf-report --last 4h snippet-card-open snippet-card-check snippet-card-save snippet-publish
 # Crunch a capture pasted from the Mac without invoking `log`:
 /usr/bin/log show --last 24h --signpost --info \
   --predicate 'subsystem == "org.bobs.bob-mac-capture"' > /tmp/capture.log

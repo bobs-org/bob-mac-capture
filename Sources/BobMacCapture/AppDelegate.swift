@@ -97,7 +97,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // SwiftUI Settings scene: activation requests from the status menu
         // are declined on macOS 26, and the panel takes focus on its own.
         let saseLspStore = saseLspStore
-        let settingsWindowController = SettingsWindowController {
+        let settingsWindowController = SettingsWindowController { [weak self] in
             SettingsView(
                 settings: settings,
                 bobVersionStore: bobVersionStore,
@@ -116,7 +116,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 onClearNoteGotoHistory: { [weak self] in self?.panelModel?.clearNoteGotoHistory() },
                 onRecheckSnippets: { [weak self] in
                     self?.snipstopCatalogStore?.refresh(reason: "Settings Recheck Snippets")
-                }
+                },
+                // Settings is built when it is first shown, after the panel model exists.
+                snippetPublisher: self?.panelModel?.snippetPublisher
             )
         }
         self.settingsWindowController = settingsWindowController

@@ -31,6 +31,21 @@ final class CaptureSnippetPickerTests: XCTestCase {
         )
 
         XCTAssertEqual(
+            router.command(
+                for: keyEvent(keyCode: 45, modifiers: .command, characters: "n"),
+                context: context
+            ),
+            .openSnippetCard
+        )
+        XCTAssertNil(
+            router.command(
+                for: keyEvent(keyCode: 45, modifiers: .command, characters: "n"),
+                context: CaptureKeyRoutingContext()
+            ),
+            "Command-N means nothing in the editor"
+        )
+
+        XCTAssertEqual(
             router.command(for: keyEvent(keyCode: 126, characters: ""), context: context),
             .previousSnippetPickerRow
         )

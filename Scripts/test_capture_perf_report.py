@@ -29,10 +29,10 @@ def stamp(seconds):
     return (BASE + timedelta(seconds=seconds)).strftime("%Y-%m-%d %H:%M:%S.%f%z")
 
 
-def row(offset, name, kind, meta="", thread="0xabc", pid="22012"):
+def row(offset, name, kind, meta="", thread="0xabc", pid="22012", spid="excl"):
     """One synthetic `log show --signpost` line."""
     text = (f"{stamp(offset)} {thread}  Signpost    0x0                  "
-            f"{pid}  0    [spid excl, process, {kind}] BobMacCapture: "
+            f"{pid}  0    [spid {spid}, process, {kind}] BobMacCapture: "
             f"[org.bobs.bob-mac-capture:capture] {name}")
     return text + (f": {meta}" if meta else "")
 
@@ -70,6 +70,17 @@ class ReportTests(unittest.TestCase):
         interval(lines, "parse", 0.010, 0.020, thread="0xdef")
         spans, _ = REPORT.analyze(lines)
         self.assertEqual(sorted(round(v, 3) for v in spans["parse"]), [20.0, 100.0])
+
+    def test_an_async_interval_can_end_on_another_thread(self):
+        lines = [
+            row(0.0, "snippet-publish", "begin", thread="0xabc", spid="0x1"),
+            row(1.0, "snippet-publish", "begin", thread="0xdef", spid="0x2"),
+            row(1.5, "snippet-publish", "end", thread="0xabc", spid="0x2"),
+            row(2.0, "snippet-publish", "end", thread="0x123", spid="0x1"),
+        ]
+        spans, extra = REPORT.analyze(lines)
+        self.assertEqual([round(v) for v in spans["snippet-publish"]], [500, 2000])
+        self.assertEqual((extra["unpaired_begins"], extra["orphan_ends"]), (0, 0))
 
     def test_malformed_lines_ignored(self):
         lines = ["not a log line", "", row(0.0, "parse", "begin")]

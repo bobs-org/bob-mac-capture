@@ -32,6 +32,7 @@ Candidate locations when the override is empty are in [Install](install.md#requi
 | Resolved path | `Not resolved` | Read-only. Recheck Snippets, Recheck Bob, and override changes refresh it. |
 | Catalog status | `Loading Snipstop catalog…` | Read-only, metadata only: count and a short revision (`12 snippets · a1b2c3d4`), `Built-in fallback · -- → —` when `snipstop` or `snippets.yml` is absent, or a bounded stale reason. Never trigger names or bodies. |
 | Recheck Snippets | — | Reloads the catalog in the background. |
+| Last publish | `No snippet saved since launch` | What happened to the last [saved snippet](new-snippets.md#publishing), with the same button as its receipt: Commit all edits, Push all, or Retry. Kept until the app quits. |
 
 The capture catalog loads in the background. The first
 [SASE recipe](sase-recipes.md) also loads `snipstop export --scope sase`.

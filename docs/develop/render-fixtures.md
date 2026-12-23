@@ -6,7 +6,7 @@ description: Refresh the synthetic CI panel images, inspect their provenance, an
 # Render fixtures
 
 The documentation images are real SwiftUI renders from synthetic test inputs. They
-show the agenda, a task-completion card, and the Refs browse panel. They do not read
+show the agenda, a task-completion card, the Refs browse panel, and the New snippet card. They do not read
 an installed app's state or a personal vault. The [CI workflow](ci.md) uploads
 `render-fixtures` with 14-day retention once both test shards pass. After a failed test,
 look in that run's `test-shard-1` and `test-shard-2` artifacts instead.
@@ -24,6 +24,7 @@ panel width; Refs uses 880 points. The renderers produce PNGs at scale 2.
 | `agenda-agenda-current-760` | `CaptureAgendaDesignTests`, `Tests/Fixtures/agenda-current.json` | `capture-agenda` |
 | `task-complete-task-complete-strike-760` | `TaskCompleteDesignTests`, `Tests/Fixtures/task-complete-strike.json` | `task-completion` |
 | `refs-browse-880` | `RefsPanelDesignTests.makeFixture(now:)`, `renderBrowse` | `refs-browse` |
+| `capture-snippet-card-ready` | `CaptureSnippetCardDesignTests`, `Tests/Fixtures/snippet-authoring` | `new-snippet-card` |
 
 `SimilarTasksBandDesignTests` also writes `similar-tasks-{none,one,two-plus,same-title,closed,project,reading,bulk,folded,linked}-{760,620}` light/dark PNGs through `RenderFixtureWriter`. Those review fixtures are not yet in the curated documentation import.
 

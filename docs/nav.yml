@@ -46,6 +46,8 @@
   path: took.md
 - title: Saved templates
   path: saved-templates.md
+- title: New snippets
+  path: new-snippets.md
 - title: Wikilink completion
   path: wikilink-completion.md
 - title: Idle agenda

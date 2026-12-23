@@ -97,7 +97,14 @@ enum RenderFixtureWriter {
         defer { window.close() }
         host.layoutSubtreeIfNeeded()
         window.displayIfNeeded()
-        let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        // At scale 2, like `write`, whatever the display's own scale is.
+        let rep = try XCTUnwrap(
+            NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2),
+                pixelsHigh: Int(size.height * 2), bitsPerSample: 8, samplesPerPixel: 4,
+                hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0,
+                bitsPerPixel: 0))
+        rep.size = size
         host.cacheDisplay(in: host.bounds, to: rep)
         let png = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
         let directory = URL(fileURLWithPath: renderDir, isDirectory: true)

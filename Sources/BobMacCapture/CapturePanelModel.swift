@@ -2951,8 +2951,9 @@ final class CapturePanelModel: ObservableObject {
         snippetCard.didClose = { [weak self] origin in
             self?.snippetCardDidClose(origin)
         }
-        snippetCard.didSave = { [weak snippetPublisher] trigger, isLive in
+        snippetCard.didSave = { [weak self, weak snippetPublisher] trigger, isLive in
             snippetPublisher?.saved(trigger, isLive: isLive)
+            self?.selectSavedSnippet(trigger, isLive: isLive)
         }
         snippetPublisher.didFinishRun = { [weak snippetCard] in
             snippetCard?.refreshDestination()
@@ -3147,6 +3148,9 @@ final class CapturePanelModel: ObservableObject {
 
     /// Opens the New snippet card over the untouched draft. `anchorSelection` is the live
     /// editor selection in UTF-16 units; the text it covers fills the card's Text field.
+    ///
+    /// Over the picker, the card takes its place, its selection, and its query as the
+    /// trigger. Closing the card brings the picker back.
     func openSnippetCard(anchorSelection: NSRange? = nil) {
         if snippetCardVisible {
             snippetCard.refocus()
@@ -3156,7 +3160,7 @@ final class CapturePanelModel: ObservableObject {
             announceStatus("Wait for the capture to finish")
             return
         }
-        guard canOpenSnippetPicker else { return }
+        guard isSnippetPickerPresented || canOpenSnippetPicker else { return }
 
         // Settle every typing assist first: a late reply must not change the
         // draft behind the card.
@@ -3176,43 +3180,89 @@ final class CapturePanelModel: ObservableObject {
         let token = CaptureSignpost.begin(CaptureSignpost.snippetCardOpen)
         let draft = plainDraft
         let selection = clampedUTF16Selection(
-            anchorSelection ?? currentEditorUTF16Selection(in: draft), in: draft)
+            snippetPickerAnchorSelection ?? anchorSelection
+                ?? currentEditorUTF16Selection(in: draft),
+            in: draft)
         // Where the selection starts decides, because it can cover several recipe lines.
         let start = NSRange(location: selection.location, length: 0)
         let isInRecipe = latestParse.map { parse in
             parse.input.utf8.elementsEqual(draft.utf8)
                 && SasePayload.containing(draftRange: start, in: parse) != nil
         }
+        let query = snippetPickerQuery
         snippetCard.open(
-            origin: .editor(selection: selection),
+            origin: isSnippetPickerPresented
+                ? .picker(selection: selection, query: query, row: selectedSnippetPickerIndex)
+                : .editor(selection: selection),
             selection: (draft as NSString).substring(with: selection),
+            trigger: CaptureSnippetCardCatalog.isLegalTrigger(query) ? query : "",
             isInRecipe: isInRecipe ?? false
         )
         snippetCardShellVisible = true
+        clearSnippetPicker()
         requestFocus(.snippetCard)
         CaptureSignpost.end(token)
     }
 
     /// Puts the keyboard back exactly where it was before the card opened.
     private func snippetCardDidClose(_ origin: CaptureSnippetCardState.Origin) {
-        snippetCardShellVisible = false
-        guard case .editor(let selection) = origin else {
-            requestFocus(.snippetPickerFilter)
-            return
-        }
         let draft = plainDraft
-        let restored = clampedUTF16Selection(selection, in: draft)
-        _ = restoreDraftEditorFocus?(restored)
-        restoreSelection(utf16Range: restored, in: draft, suppressEditorCallbacks: true)
-        requestFocus(.editor)
+        let restored = clampedUTF16Selection(origin.selection, in: draft)
+        // A hidden panel resets its picker, so a save that ends there goes to the draft.
+        if case .picker(_, let query, let row) = origin, panelVisible {
+            openSnippetPicker(anchorSelection: restored)
+            updateSnippetPickerQuery(query)
+            selectedSnippetPickerIndex = CapturePickerHelpers.clampedSelectionIndex(
+                row, entryCount: snippetPickerRows.count)
+        }
+        snippetCardShellVisible = false
+        if !isSnippetPickerPresented {
+            _ = restoreDraftEditorFocus?(restored)
+            restoreSelection(utf16Range: restored, in: draft, suppressEditorCallbacks: true)
+            requestFocus(.editor)
+        }
         if snippetCardSetAsideAnalysis, hasDraft, processClient != nil {
             scheduleAnalysis(
                 cursorUTF8Offset: utf8Offset(in: draft, utf16Offset: restored.location),
-                requestCompletion: restored.length == 0,
+                requestCompletion: restored.length == 0 && !isSnippetPickerPresented,
                 trigger: .selection
             )
         }
         snippetCardSetAsideAnalysis = false
+    }
+
+    /// Selects a snippet that was just saved from the picker, so that Return inserts it. The
+    /// query changes only when it would hide the snippet, because Return must not insert
+    /// another one instead.
+    private func selectSavedSnippet(_ trigger: String, isLive: Bool) {
+        guard isSnippetPickerPresented else { return }
+        func select() -> Bool {
+            guard let row = snippetPickerRows.firstIndex(where: { $0.entry.canonical == trigger })
+            else { return false }
+            selectedSnippetPickerIndex = row
+            return true
+        }
+        guard !select() else { return }
+        let query = snippetPickerQuery
+        let row = selectedSnippetPickerIndex
+        updateSnippetPickerQuery(trigger)
+        guard !select() else { return }
+        updateSnippetPickerQuery(query)
+        selectedSnippetPickerIndex = row
+        // When it is not live, the receipt says why it is missing.
+        if isLive {
+            snippetPickerNotice = "\(trigger) is saved, but cannot be inserted here"
+        }
+    }
+
+    /// The trigger the picker offers to create, once nothing matches it.
+    var snippetPickerNewTrigger: String? {
+        guard snippetPickerRows.isEmpty,
+            CaptureSnippetCardCatalog.isLegalTrigger(snippetPickerQuery)
+        else {
+            return nil
+        }
+        return snippetPickerQuery
     }
 
     var selectedSnippetPickerRow: CaptureSnippetPickerRankedRow? {
@@ -3291,7 +3341,13 @@ final class CapturePanelModel: ObservableObject {
     }
 
     func acceptSnippetPickerRow() {
-        guard isSnippetPickerPresented, let row = selectedSnippetPickerRow else {
+        guard isSnippetPickerPresented else {
+            return
+        }
+        guard let row = selectedSnippetPickerRow else {
+            if snippetPickerNewTrigger != nil {
+                openSnippetCard()
+            }
             return
         }
         acceptSnippetPickerEntry(row.displayEntry(for: snippetPickerQuery))
@@ -3319,13 +3375,7 @@ final class CapturePanelModel: ObservableObject {
         let savedAnchor = snippetPickerAnchorSelection.map {
             clampedUTF16Selection($0, in: plainDraft)
         }
-        isSnippetPickerPresented = false
-        snippetPickerQuery = ""
-        snippetPickerRows = []
-        snippetPickerNotice = nil
-        selectedSnippetPickerIndex = 0
-        snippetPickerAnchorSelection = nil
-        snippetPickerSasePayload = nil
+        clearSnippetPicker()
         if let savedAnchor {
             _ = restoreDraftEditorFocus?(savedAnchor)
             restoreSelection(
@@ -3335,6 +3385,16 @@ final class CapturePanelModel: ObservableObject {
             )
         }
         requestFocus(.editor)
+    }
+
+    private func clearSnippetPicker() {
+        isSnippetPickerPresented = false
+        snippetPickerQuery = ""
+        snippetPickerRows = []
+        snippetPickerNotice = nil
+        selectedSnippetPickerIndex = 0
+        snippetPickerAnchorSelection = nil
+        snippetPickerSasePayload = nil
     }
 
     private func acceptSnippetPickerEntry(_ entry: SnipstopExportEntry) {
@@ -3389,13 +3449,7 @@ final class CapturePanelModel: ObservableObject {
         )
         CaptureSignpost.end(paintToken)
 
-        isSnippetPickerPresented = false
-        snippetPickerQuery = ""
-        snippetPickerRows = []
-        snippetPickerNotice = nil
-        selectedSnippetPickerIndex = 0
-        snippetPickerAnchorSelection = nil
-        snippetPickerSasePayload = nil
+        clearSnippetPicker()
         requestFocus(.editor)
 
         let caretUTF8 =

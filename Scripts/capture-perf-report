@@ -3,8 +3,8 @@
 
 Reads the `org.bobs.bob-mac-capture` signpost stream (interval begin/end rows
 plus metadata-only events) and prints one row per span with count, p50, p95,
-and max, as a table followed by JSON. Interval rows pair by (pid, thread,
-name); the `completion-context` event splits the `completion` and
+and max, as a table followed by JSON. Interval rows pair by (pid, signpost ID,
+name), or by thread when an older app wrote no ID; the `completion-context` event splits the `completion` and
 `completion-refetch` intervals by bob context and lane; the `keystroke`,
 `keystroke-painted`, and `preview-settled` events join by analysis generation
 into `keystroke-to-paint` and `preview-settled` durations. See
@@ -45,6 +45,7 @@ LINE_RE = re.compile(
     r"\s+\[(?P<flags>[^\]]*)\]"
     r"\s+BobMacCapture: \[[^\]]*\] (?P<name>[^\s:]+)(?:: (?P<meta>.*))?$"
 )
+SPID_RE = re.compile(r"spid (?P<id>0x[0-9a-f]+)")
 CONTEXT_RE = re.compile(r"context=(?P<ctx>\S*) origin=(?P<org>\S+)")
 GENERATION_RE = re.compile(r"generation=(?P<gen>\d+)")
 PAINTED_RE = re.compile(r"generation=(?P<gen>\d+) kind=(?P<kind>\S+)")
@@ -81,7 +82,7 @@ def analyze(lines):
     samples and extra holds keystroke/pairing diagnostics.
     """
     spans = defaultdict(list)
-    pending = defaultdict(deque)  # (pid, thread, name) -> [begin epoch]
+    pending = defaultdict(deque)  # (pid, signpost ID or thread, name) -> [begin epoch]
     last_end = {}  # (pid, thread) -> (epoch, completion span name)
     keystroke_at = {}
     painted_first = {}
@@ -97,7 +98,9 @@ def analyze(lines):
         flags = match.group("flags")
         name = match.group("name")
         meta = match.group("meta") or ""
-        key = (match.group("pid"), match.group("thread"), name)
+        where = (match.group("pid"), match.group("thread"))
+        spid = SPID_RE.match(flags)
+        key = (where[0], spid.group("id") if spid else where[1], name)
 
         if "begin" in flags.split():
             pending[key].append(ts)
@@ -105,13 +108,13 @@ def analyze(lines):
             if pending[key]:
                 spans[name].append((ts - pending[key].popleft()) * 1000.0)
                 if name in COMPLETION_SPANS:
-                    last_end[key[:2]] = (ts, name)
+                    last_end[where] = (ts, name)
             else:
                 orphan_ends += 1
         elif "event" in flags.split():
             if name == "completion-context":
                 ctx = CONTEXT_RE.search(meta)
-                prev = last_end.get(key[:2])
+                prev = last_end.get(where)
                 if ctx and prev and ts - prev[0] <= CONTEXT_WINDOW_S:
                     row = (f"{prev[1]}[context={ctx.group('ctx') or '-'} "
                            f"origin={ctx.group('org')}]")

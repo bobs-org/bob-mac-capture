@@ -21,10 +21,21 @@ private final class CaptureSnippetFieldUndoManager: UndoManager {
     }
 }
 
-/// The shared single-line field, with an undo history of its own: Command-Z in the card must
-/// never reach the draft's.
+/// The shared single-line field for a text that was there first: the caret goes after it.
 @available(macOS 26.0, *)
-final class CaptureSnippetTriggerNSTextField: CapturePickerFilterNSTextField {
+class CaptureSnippetNSTextField: CapturePickerFilterNSTextField {
+    override func claimFirstResponderIfPending() {
+        super.claimFirstResponderIfPending()
+        // AppKit selects the whole text, and the next key would replace it.
+        guard holdsFirstResponder, let editor = currentEditor() else { return }
+        editor.selectedRange = NSRange(location: (stringValue as NSString).length, length: 0)
+    }
+}
+
+/// The Trigger field, with an undo history of its own: Command-Z in the card must never reach
+/// the draft's.
+@available(macOS 26.0, *)
+final class CaptureSnippetTriggerNSTextField: CaptureSnippetNSTextField {
     var onFocus: (() -> Void)?
     private lazy var fieldUndoManager: CaptureSnippetFieldUndoManager = {
         let manager = CaptureSnippetFieldUndoManager()
@@ -53,14 +64,6 @@ final class CaptureSnippetTriggerNSTextField: CapturePickerFilterNSTextField {
         // Asking again would move the caret.
         guard !holdsFirstResponder else { return }
         super.requestFirstResponder()
-    }
-
-    override func claimFirstResponderIfPending() {
-        super.claimFirstResponderIfPending()
-        // AppKit selects the whole text, and the next key would replace what was typed before
-        // the field was ready.
-        guard holdsFirstResponder, let editor = currentEditor() else { return }
-        editor.selectedRange = NSRange(location: (stringValue as NSString).length, length: 0)
     }
 
     /// Shows text that was not typed here, with the caret after it.

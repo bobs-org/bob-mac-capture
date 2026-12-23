@@ -69,7 +69,7 @@ public struct CaptureSnippetCardCatalog: Sendable {
         }
     }
 
-    static func isLegalTrigger(_ trigger: String) -> Bool {
+    public static func isLegalTrigger(_ trigger: String) -> Bool {
         !trigger.isEmpty
             && trigger.unicodeScalars.allSatisfy { scalar in
                 scalar == "_"

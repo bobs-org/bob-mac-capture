@@ -6,7 +6,7 @@ import XCTest
 
 /// A catalog store in a throwaway home, with a stand-in snipstop that serves recorded exports.
 @MainActor
-private struct Harness {
+struct SnipstopStoreHarness {
     let home: URL
     let store: SnipstopCatalogStore
 
@@ -100,7 +100,7 @@ private struct Harness {
 @MainActor
 final class SnipstopCatalogStoreTests: XCTestCase {
     func testASavedSnippetIsLiveOnceBothCatalogsHoldIt() async throws {
-        let harness = try Harness()
+        let harness = try SnipstopStoreHarness()
         defer { harness.close() }
         let store = harness.store
         try await harness.loadFirstExport()
@@ -118,7 +118,7 @@ final class SnipstopCatalogStoreTests: XCTestCase {
     /// The running export read the old catalog, and the panel is hidden, which normally
     /// puts a queued refresh off.
     func testARefreshAlreadyRunningCannotAnswerForTheSave() async throws {
-        let harness = try Harness()
+        let harness = try SnipstopStoreHarness()
         defer { harness.close() }
         harness.store.panelVisibilityDidChange(false)
         try Data().write(to: harness.file("slow"))
@@ -133,7 +133,7 @@ final class SnipstopCatalogStoreTests: XCTestCase {
     }
 
     func testAFailedRefreshKeepsTheLastGoodCatalog() async throws {
-        let harness = try Harness()
+        let harness = try SnipstopStoreHarness()
         defer { harness.close() }
         try await harness.loadFirstExport()
         let lastGood = harness.store.snapshot
@@ -144,7 +144,7 @@ final class SnipstopCatalogStoreTests: XCTestCase {
     }
 
     func testAnotherRevisionIsNotProof() async throws {
-        let harness = try Harness()
+        let harness = try SnipstopStoreHarness()
         defer { harness.close() }
         let answer = try await harness.isLive()
         XCTAssertEqual(answer, false)
@@ -152,7 +152,7 @@ final class SnipstopCatalogStoreTests: XCTestCase {
     }
 
     func testStoppingAnswersWhoeverIsWaiting() async throws {
-        let harness = try Harness()
+        let harness = try SnipstopStoreHarness()
         defer { harness.close() }
         try Data().write(to: harness.file("slow"))
         let answer = try await harness.isLive { harness.store.stop() }
@@ -160,7 +160,7 @@ final class SnipstopCatalogStoreTests: XCTestCase {
     }
 
     func testSavesAndExportsRunInTheSameEnvironment() async throws {
-        let harness = try Harness()
+        let harness = try SnipstopStoreHarness()
         defer { harness.close() }
         try await harness.loadFirstExport()
         let client = try harness.store.makeAuthoringClient()

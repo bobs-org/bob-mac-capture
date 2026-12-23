@@ -157,10 +157,9 @@ Nested triggers work inside fields to depth 8. `⇥ k/N` marks numbered fields
 (VoiceOver: `Field k of N`). Escape/Ctrl-[ keep sessions; Discard, Control-C, submit,
 and stash/template restore clear them.
 
-Ctrl-G, S and **Edit → Insert Snippet…** open a 5-row searchable card in the
-auxiliary slot. Return or Tab inserts at the saved caret without submitting.
-Keys: [Keyboard](keyboard.md#snippet-picker-keys). Settings:
-[Settings](settings.md#snippets).
+Ctrl-G, S opens a searchable card; Return or Tab inserts at the saved caret
+([keys](keyboard.md#snippet-picker-keys), [settings](settings.md#snippets)).
+Ctrl-G, T [saves a new snippet](new-snippets.md).
 
 Inside [SASE recipes](sase-recipes.md), Tab and the picker use a separate
 Snipstop snapshot. Only fences allow multiline expansion.
