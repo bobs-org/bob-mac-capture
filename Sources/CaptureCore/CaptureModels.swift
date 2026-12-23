@@ -6057,6 +6057,9 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
     /// Additive batch-level `mail_close` report on dry-run JSON. Older Bob
     /// omits it; malformed data degrades to nil so it cannot fail capture.
     public let mailClose: CaptureMailCloseReport?
+    /// Additive batch-level `agent_todo` report on dry-run JSON. Older Bob
+    /// omits it; malformed data degrades to nil so it cannot fail capture.
+    public let agentTodo: CaptureAgentTodoReport?
     // Additive batch-level `pomodoro_blocks`: every Pomodoro the capture
     // touches, creates, or reports, in its final after-state. Older Bob
     // omits it entirely, and a malformed value decodes as empty so it can
@@ -6221,6 +6224,7 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         inboxRoute: CaptureInboxRoute? = nil,
         moveChoice: CaptureMoveChoice? = nil,
         mailClose: CaptureMailCloseReport? = nil,
+        agentTodo: CaptureAgentTodoReport? = nil,
         captures: [CaptureCommandSuccess] = [],
         globalDestination: CaptureGlobalDestination? = nil,
         warnings: [CaptureWarning] = [],
@@ -6336,6 +6340,7 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         self.inboxRoute = inboxRoute
         self.moveChoice = moveChoice
         self.mailClose = mailClose
+        self.agentTodo = agentTodo
         self.pomodoroBlocks = pomodoroBlocks
         self.taskBlocks = taskBlocks
         self.sectionBlocks = sectionBlocks
@@ -6591,6 +6596,8 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
             (try? container.decodeIfPresent(CaptureMoveChoice.self, forKey: .moveChoice)) ?? nil
         mailClose =
             (try? container.decodeIfPresent(CaptureMailCloseReport.self, forKey: .mailClose)) ?? nil
+        agentTodo =
+            (try? container.decodeIfPresent(CaptureAgentTodoReport.self, forKey: .agentTodo)) ?? nil
         pomodoroBlocks =
             (try? container.decodeIfPresent(
                 [CapturePomodoroBlock].self,
@@ -6773,6 +6780,7 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         case inboxRoute = "inbox_route"
         case moveChoice = "move_choice"
         case mailClose = "mail_close"
+        case agentTodo = "agent_todo"
         case pomodoroBlocks = "pomodoro_blocks"
         case taskBlocks = "task_blocks"
         case sectionBlocks = "section_blocks"
@@ -9413,6 +9421,9 @@ public struct CaptureCommandFailure: Codable, Equatable {
     /// and `mail_close_confirmation_mismatch`. Older Bob omits it;
     /// malformed data degrades to nil so it can never fail the failure decode.
     public let mailClose: CaptureMailCloseReport?
+    /// Additive `agent_todo` payload on `agent_todo_confirmation_required`
+    /// and `agent_todo_confirmation_mismatch`, decoded the same way.
+    public let agentTodo: CaptureAgentTodoReport?
     /// Refused offer-close row, when this failure's code is
     /// `offer_close_refused`.
     public var offerCloseRefused: CaptureOfferCloseRefused? {
@@ -9455,7 +9466,8 @@ public struct CaptureCommandFailure: Codable, Equatable {
         recordDraft: String? = nil,
         recordMissing: [String] = [],
         recordInvalid: [CaptureRecordInvalidField] = [],
-        mailClose: CaptureMailCloseReport? = nil
+        mailClose: CaptureMailCloseReport? = nil,
+        agentTodo: CaptureAgentTodoReport? = nil
     ) {
         self.ok = ok
         self.error = error
@@ -9474,6 +9486,7 @@ public struct CaptureCommandFailure: Codable, Equatable {
         self.recordMissing = recordMissing
         self.recordInvalid = recordInvalid
         self.mailClose = mailClose
+        self.agentTodo = agentTodo
     }
 
     public init(from decoder: Decoder) throws {
@@ -9515,6 +9528,8 @@ public struct CaptureCommandFailure: Codable, Equatable {
             ))?.values ?? []
         mailClose =
             (try? container.decodeIfPresent(CaptureMailCloseReport.self, forKey: .mailClose)) ?? nil
+        agentTodo =
+            (try? container.decodeIfPresent(CaptureAgentTodoReport.self, forKey: .agentTodo)) ?? nil
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -9535,6 +9550,7 @@ public struct CaptureCommandFailure: Codable, Equatable {
         case recordMissing = "missing"
         case recordInvalid = "invalid"
         case mailClose = "mail_close"
+        case agentTodo = "agent_todo"
     }
 }
 

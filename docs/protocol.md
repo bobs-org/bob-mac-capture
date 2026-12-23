@@ -211,7 +211,8 @@ Settings overrides must be absolute; the app resolves `bob` without a login shel
 
 ## Mail-close submission
 
-Dry-run `mail_close` enables `Y` → `--mail-close`; older Bob omits it.
+`mail_close` enables `Y` → `--mail-close`.
+[`agent_todo`](agent-todos.md#protocol) is similar.
 
 ## Successor verdict and jump submission
 
@@ -296,7 +297,7 @@ Missing fields hide dependent UI.
 - `walks` counts (s=`walk`/`commitments`, w=`excess`, b=`waiting`, a=`agent_walk.counts.tasks`), tiers, labels, reasons
 - `keep.indicator` from `gkeep status`
 - `inbox_route` (candidates, destinations, `repaired_files`, `renamed_block_ids`, `needs_reconcile`) and `refused` detail on `inbox_route_refused`
-- `mail_close` on success
+- `mail_close` and `agent_todo` on success
 - `notebook` summary (`route`, `title`, `breadcrumb`, `section`, `section_action`, `block_id`, `parent_block_id`); target/completion notebook display metadata
 - `place_menu` chrome; notebook section candidates (`group`, `detail`, `refused`, `consequence`, `creates`, `cursor_after`); span `notebook` / `section_action` / `title`
 - `relation_grammar`, relation-label `relation` metadata and `owner`, `relation_updates`, `linked_from_line_updates`, `minted_relation_block_ids`, `mirror_skipped`, relation-label `count` / `typed`
@@ -390,7 +391,7 @@ Missing fields hide dependent UI.
 | `pull_in.copy` `{title,capsule,glyph}`, group `copy` `{title,why,tag,fold,glyph}`, `after`, `label`, `event`, and `folded.already_started` / `waits_for` | Bob supplies chooser title, capsule, reason, tag, fold, glyph, relation target identity, and folded-reason line | Missing copy uses legacy per-group Swift wording/order; missing group metadata or fold counts adds no copy | Upgrade `bob` for Bob-authored Pull-In copy |
 | Block-diff `reason: relation`, task-block role `relation_successor` | A `link` badge with “Offered by your relation link” help, and relation-successor task styling | Unknown reasons and roles keep their existing neutral fallback | Upgrade `bob` for relation block cues |
 | Inbox routing | Route card before submit | Captures without asking | Upgrade `bob` |
-| `mail_close` | Banner and card | No card | Upgrade `bob` |
+| `mail_close`, `agent_todo` | Banner and card | No card | Upgrade `bob` |
 | `sub_bullet_depths`, route-only `global_destination`, `items` | Exact children; batch route declaration and per-item route overrides | Depth 1; per-item targets | Upgrade `bob` for global declarations |
 | `homes` | Derived names and home chips | Previous naming | Upgrade `bob` for names |
 | `task_link_count`, `max_task_link_count` | Auto-inserted `,` in `x`/link lists and `x=` lists | Older bob can assist `x`/link lists from the plain count; `x=` stays unassisted | Upgrade `bob` for `x=` assist |

@@ -2222,6 +2222,7 @@ public final class BobProcessClient: @unchecked Sendable {
         tookCapabilityProof: CaptureTookCapabilityProof? = nil,
         expectClipSHA256: String? = nil,
         mailCloseDigest: String? = nil,
+        agentTodoDigest: String? = nil,
         copyTaskText: Bool = false
     ) async throws -> CaptureCommandResponse {
         let requestIdentity = identityToken
@@ -2443,6 +2444,9 @@ public final class BobProcessClient: @unchecked Sendable {
         }
         if let mailCloseDigest, !mailCloseDigest.isEmpty {
             arguments += ["--mail-close", mailCloseDigest]
+        }
+        if let agentTodoDigest, !agentTodoDigest.isEmpty {
+            arguments += ["--agent-todos", agentTodoDigest]
         }
         let currentIdentity = requestIdentity
         let maySendTemplateOrigin = stateQueue.sync {

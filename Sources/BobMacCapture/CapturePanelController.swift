@@ -3353,6 +3353,15 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         case .openMailCloseGmail:
             model.openMailCloseInGmail()
             return true
+        case .confirmAgentTodo:
+            model.confirmAgentTodo()
+            return true
+        case .cancelAgentTodo:
+            model.cancelAgentTodo()
+            return true
+        case .hintAgentTodo:
+            model.hintAgentTodo()
+            return true
         case .nextMoveChoice:
             model.moveMoveChoiceHighlight(by: 1)
             return true
@@ -4354,6 +4363,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                             firstResponder: panel?.firstResponder
                         )?.holdsFirstResponder ?? false),
                     mailCloseVisible: model.mailCloseVisible,
+                    agentTodoVisible: model.agentTodoVisible,
                     pullInChoiceVisible: model.pullInChoiceVisible,
                     pullInFilterFocused: model.pullInChoiceVisible
                         && (Self.findPickerFilterField(

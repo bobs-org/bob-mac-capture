@@ -32,6 +32,8 @@
   path: typing-tips.md
 - title: Task tags
   path: task-tags.md
+- title: Tasks with TODOs
+  path: agent-todos.md
 - title: Event notes
   path: event-notes.md
 - title: Meeting notes

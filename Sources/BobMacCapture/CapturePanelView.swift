@@ -995,7 +995,7 @@ struct CapturePanelView: View {
     private var footerRegion: some View {
         if model.moveChoiceVisible || model.tookCardVisible {
             EmptyView()
-        } else if model.mailCloseVisible {
+        } else if model.mailCloseVisible || model.agentTodoVisible {
             EmptyView()
         } else if model.inboxRouteChoiceVisible {
             CaptureInboxRouteChoiceFooter(model: model)
@@ -1101,6 +1101,18 @@ struct CapturePanelView: View {
                 onConfirm: { model.confirmMailClose() },
                 onOpenGmail: { model.openMailCloseInGmail() },
                 onCancel: { model.cancelMailClose() }
+            )
+            .onGeometryChange(for: CGFloat.self) {
+                $0.size.height
+            } action: { height in
+                updateMeasuredAuxiliaryContentHeight(height)
+            }
+        } else if let report = model.agentTodoReport {
+            CaptureAgentTodoCard(
+                report: report,
+                message: model.agentTodoMessage,
+                onConfirm: { model.confirmAgentTodo() },
+                onCancel: { model.cancelAgentTodo() }
             )
             .onGeometryChange(for: CGFloat.self) {
                 $0.size.height
@@ -5194,6 +5206,9 @@ struct PreviewPane: View {
         }
         if let mailClose = success.mailClose {
             CaptureMailCloseBanner(report: mailClose)
+        }
+        if let agentTodo = success.agentTodo, agentTodo.isUsable {
+            CaptureAgentTodoBanner(title: agentTodo.title)
         }
 
         // A sole transfer hosts the TODAY badge inside its card. Other

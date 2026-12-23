@@ -767,7 +767,7 @@ private struct CaptureInboxRouteSubmitContext {
     var openAfterCapture: Bool
     var copyTaskText: Bool = false
     let seed: String
-    let generation: UInt64
+    var generation: UInt64
     let requestID: UUID?
     let pullInSelection: CapturePullInSelection?
     let pullInChoiceForBack: CapturePullInChoiceState?
@@ -787,7 +787,14 @@ private struct CaptureInboxRouteSubmitContext {
     /// Revalidated at confirmation and dispatch; stale answers return to
     /// review instead of falling through to a plain write.
     var took: CaptureTookSubmitContext? = nil
+    /// Digests the user approved on a confirm card for this submission. Both
+    /// live only here, so an edit or a cancel drops them with the submission.
     var mailCloseDigest: String? = nil
+    var agentTodoDigest: String? = nil
+    /// Stale-preview guards as last sent. A confirm card repeats them, so an
+    /// approval never covers a clipboard or window the user did not submit.
+    var clipSHA256: String? = nil
+    var pastWindows: String? = nil
 }
 
 private struct PendingRefParentOffer: Equatable {
@@ -815,16 +822,6 @@ private struct CaptureTookContinuation {
     let moveInSelection: String?
     let jumpOffer: String?
     let jumpCapabilityAdvertised: Bool
-}
-
-private struct CaptureMailCloseSubmitContext {
-    let report: CaptureMailCloseReport
-    let draft: String
-    let clientIdentity: String
-    var openAfterCapture: Bool
-    var copyTaskText: Bool = false
-    let seed: String
-    var submission: CaptureInboxRouteSubmitContext? = nil
 }
 
 private struct PendingExplicitSubmitIntent: Equatable {
@@ -1458,7 +1455,12 @@ final class CapturePanelModel: ObservableObject {
         didSet { completionVisibilityDidChange() }
     }
     @Published var mailCloseMessage: String?
-    private var mailCloseContext: CaptureMailCloseSubmitContext?
+    private var mailCloseSubmission: CaptureInboxRouteSubmitContext?
+    @Published var agentTodoReport: CaptureAgentTodoReport? {
+        didSet { completionVisibilityDidChange() }
+    }
+    @Published var agentTodoMessage: String?
+    private var agentTodoSubmission: CaptureInboxRouteSubmitContext?
     @Published var pullInChoice: CapturePullInChoiceState? {
         didSet { completionVisibilityDidChange() }
     }
@@ -1670,6 +1672,7 @@ final class CapturePanelModel: ObservableObject {
             cancelTook()
             resetMoveChoice()
             resetMailClose()
+            resetAgentTodo()
             inboxRouteChoice = nil
             inboxRouteChoiceContext = nil
             activeInboxRouteSubmitContext = nil
@@ -3648,7 +3651,7 @@ final class CapturePanelModel: ObservableObject {
         taskIDPrompt != nil || pomodoroNamePrompt != nil || relationLabelPrompt != nil
             || moveChoice != nil || pullInChoice != nil || inboxRouteChoice != nil
             || refParentPicker != nil || tookCardVisible
-            || mailCloseReport != nil
+            || mailCloseReport != nil || agentTodoReport != nil
     }
 
     var moveChoiceVisible: Bool { moveChoice != nil }
@@ -3668,6 +3671,8 @@ final class CapturePanelModel: ObservableObject {
     }
 
     var mailCloseVisible: Bool { mailCloseReport != nil }
+
+    var agentTodoVisible: Bool { agentTodoReport != nil }
 
     /// Live-preview `mail_close` report, if the current preview guards an email-task close.
     var mailClosePreview: CaptureMailCloseReport? {
@@ -7072,6 +7077,7 @@ final class CapturePanelModel: ObservableObject {
 
         invalidateMoveChoiceForEdit(draft)
         invalidateMailCloseForEdit(draft)
+        invalidateAgentTodoForEdit(draft)
         if let hiddenThemeDraftSnapshot, hiddenThemeDraftSnapshot != draft {
             temporarilyHiddenThemeKey = nil
             self.hiddenThemeDraftSnapshot = nil
@@ -8341,8 +8347,8 @@ final class CapturePanelModel: ObservableObject {
         requirementCapabilityProof: CaptureRequirementCapabilityProof? = nil,
         jumpOffer: String? = nil,
         jumpCapabilityAdvertised: Bool = false,
-        mailCloseDigest: String? = nil,
-        took: CaptureTookSubmitContext? = nil
+        took: CaptureTookSubmitContext? = nil,
+        repeatsGuards: Bool = false
     ) {
         cancelSimilarTasks(clear: true)
         guard let processClient else {
@@ -8401,7 +8407,6 @@ final class CapturePanelModel: ObservableObject {
             moveInCapabilityAdvertised: moveInCapabilityAdvertised,
             took: took
         )
-        submitContext.mailCloseDigest = mailCloseDigest ?? submitContext.mailCloseDigest
         // If both questions were in the preview, collect both answers before
         // issuing a write. Bob may still report new routes on a refusal.
         if took != nil, routeContext == nil, pullInChoiceForBack != nil,
@@ -8410,19 +8415,23 @@ final class CapturePanelModel: ObservableObject {
         {
             return
         }
-        activeInboxRouteSubmitContext = submitContext
-        retireAliasTipDisplayEligibility()
-        invalidateRewrite()
         // A guarded Took close sends the ordered past-plus-Took guard bound
         // to the accepted answer; anything else keeps the plain past guard.
         let expectPastWindows =
             took != nil
             ? tookWindows.expectPastWindows
-            : expectedPastWindows(for: draft, processClient: processClient)
+            : (repeatsGuards ? submitContext.pastWindows : nil)
+                ?? expectedPastWindows(for: draft, processClient: processClient)
         // The digest of the clipboard the user previewed, for this exact
         // draft from this executable. Bob refuses `clip_changed` before
         // writing anything when the clipboard moved since.
-        let expectClipSHA256 = matchingPreview?.clipSHA256
+        let expectClipSHA256 =
+            (repeatsGuards ? submitContext.clipSHA256 : nil) ?? matchingPreview?.clipSHA256
+        submitContext.pastWindows = expectPastWindows
+        submitContext.clipSHA256 = expectClipSHA256
+        activeInboxRouteSubmitContext = submitContext
+        retireAliasTipDisplayEligibility()
+        invalidateRewrite()
         let origin = currentDraftHasTemplate ? templateOrigin : nil
         clipChangedNotice = nil
         let requestID = UUID()
@@ -8477,6 +8486,7 @@ final class CapturePanelModel: ObservableObject {
                         tookCapabilityProof: tookProof,
                         expectClipSHA256: expectClipSHA256,
                         mailCloseDigest: submitContext.mailCloseDigest,
+                        agentTodoDigest: submitContext.agentTodoDigest,
                         copyTaskText: shouldCopyTaskText
                     )
                 }
@@ -8825,24 +8835,35 @@ final class CapturePanelModel: ObservableObject {
         moveChoiceCapabilityWarning = nil
     }
 
+    /// Repeats a refused submission with every choice and guard it first
+    /// carried, plus the approvals the user has given since.
+    private func resubmit(_ refused: CaptureInboxRouteSubmitContext) {
+        var submission = refused
+        // The card may have outlived a preview refresh of the same draft.
+        submission.generation = analysisGeneration
+        let answers = submission.choice.answersForSubmit
+        dispatchCapture(
+            draft: submission.draft,
+            openAfterCapture: submission.openAfterCapture,
+            copyTaskText: submission.copyTaskText,
+            selection: submission.pullInSelection,
+            capabilityAdvertised: submission.pullInCapabilityAdvertised,
+            seed: submission.seed,
+            inboxRouteAnswers: answers.isEmpty ? nil : answers,
+            inboxRouteCapabilityAdvertised: submission.inboxRouteCapabilityAdvertised,
+            routeContext: submission,
+            took: submission.took,
+            repeatsGuards: true
+        )
+    }
+
     private func openMailClose(
         report: CaptureMailCloseReport,
-        draft: String,
-        processClientIdentity: String,
-        openAfterCapture: Bool,
-        copyTaskText: Bool = false,
-        seed: String,
-        submission: CaptureInboxRouteSubmitContext?
+        submission: CaptureInboxRouteSubmitContext
     ) {
         mailCloseReport = report
         mailCloseMessage = nil
-        mailCloseContext = CaptureMailCloseSubmitContext(
-            report: report, draft: draft, clientIdentity: processClientIdentity,
-            openAfterCapture: openAfterCapture && !copyTaskText,
-            copyTaskText: copyTaskText,
-            seed: seed,
-            submission: submission
-        )
+        mailCloseSubmission = submission
         editorInputLocked = true
         requestFocus(.editor)
         announceStatus(report.title)
@@ -8852,42 +8873,24 @@ final class CapturePanelModel: ObservableObject {
         openAfterCapture: Bool = false,
         copyTaskText: Bool = false
     ) {
-        guard let context = mailCloseContext, let report = mailCloseReport,
+        guard var submission = mailCloseSubmission, let report = mailCloseReport,
             let processClient, !isSubmitting, !isPreviewing,
-            context.draft == plainDraft,
-            context.clientIdentity == processClient.identityToken
+            submission.draft == plainDraft,
+            submission.clientIdentity == processClient.identityToken
         else { return }
-        let shouldCopyTaskText = context.copyTaskText || copyTaskText
-        guard !shouldCopyTaskText || requireCopyTextCapability() else { return }
-        let shouldOpen = !shouldCopyTaskText
-            && (context.openAfterCapture || openAfterCapture)
-        let digest = report.digest
-        mailCloseReport = nil
-        mailCloseMessage = nil
-        mailCloseContext = nil
+        submission.copyTaskText = submission.copyTaskText || copyTaskText
+        guard !submission.copyTaskText || requireCopyTextCapability() else { return }
+        submission.openAfterCapture =
+            !submission.copyTaskText && (submission.openAfterCapture || openAfterCapture)
+        submission.mailCloseDigest = report.digest
+        resetMailClose()
         clearEditorInputLockIfFree()
-        let submission = context.submission
-        let answers = submission?.choice.answersForSubmit
-        dispatchCapture(
-            draft: context.draft,
-            openAfterCapture: shouldOpen,
-            copyTaskText: shouldCopyTaskText,
-            selection: submission?.pullInSelection,
-            capabilityAdvertised: submission?.pullInCapabilityAdvertised == true,
-            seed: context.seed,
-            inboxRouteAnswers: answers?.isEmpty == false ? answers : nil,
-            inboxRouteCapabilityAdvertised: submission?.inboxRouteCapabilityAdvertised == true,
-            routeContext: submission,
-            mailCloseDigest: digest,
-            took: submission?.took
-        )
+        resubmit(submission)
     }
 
     func cancelMailClose() {
         cancelTook()
-        mailCloseReport = nil
-        mailCloseMessage = nil
-        mailCloseContext = nil
+        resetMailClose()
         clearEditorInputLockIfFree()
         requestFocus(.editor)
         announceStatus("Kept the email task open")
@@ -8911,14 +8914,90 @@ final class CapturePanelModel: ObservableObject {
     private func resetMailClose() {
         mailCloseReport = nil
         mailCloseMessage = nil
-        mailCloseContext = nil
+        mailCloseSubmission = nil
     }
 
     private func invalidateMailCloseForEdit(_ draft: String) {
-        if mailCloseContext?.draft != draft {
-            mailCloseReport = nil
-            mailCloseMessage = nil
-            mailCloseContext = nil
+        if mailCloseSubmission?.draft != draft {
+            resetMailClose()
+            clearEditorInputLockIfFree()
+        }
+    }
+
+    private func openAgentTodo(
+        report: CaptureAgentTodoReport,
+        submission: CaptureInboxRouteSubmitContext,
+        changed: Bool
+    ) {
+        agentTodoReport = report
+        agentTodoMessage = changed ? "This changed since you confirmed. Review it again" : nil
+        agentTodoSubmission = submission
+        editorInputLocked = true
+        requestFocus(.editor)
+        announceStatus(report.title)
+    }
+
+    /// `Y` or the affirmative button. Sends exactly one capture, with the
+    /// digest of the report on screen; a preview's digest is never consent.
+    func confirmAgentTodo() {
+        guard var submission = agentTodoSubmission, let report = agentTodoReport,
+            !isSubmitting, !isPreviewing
+        else { return }
+        guard let processClient, submission.draft == plainDraft,
+            submission.clientIdentity == processClient.identityToken,
+            submission.vaultDirectoryIdentity == processClient.vaultDirectoryIdentity
+        else {
+            closeAgentTodo(
+                status: "Bob changed since it asked. Press Return to check again",
+                refreshesPreview: true
+            )
+            return
+        }
+        submission.agentTodoDigest = report.digest
+        resetAgentTodo()
+        clearEditorInputLockIfFree()
+        resubmit(submission)
+    }
+
+    func cancelAgentTodo() {
+        guard let report = agentTodoReport else { return }
+        var previewDigest: String?
+        if case .ready(let preview) = previewState { previewDigest = preview.agentTodo?.digest }
+        closeAgentTodo(
+            status: "Kept the draft. Nothing was captured",
+            // The refusal can be newer than the preview under the card.
+            refreshesPreview: previewDigest != report.digest
+        )
+    }
+
+    private func closeAgentTodo(status: String, refreshesPreview: Bool) {
+        cancelTook()
+        resetAgentTodo()
+        clearEditorInputLockIfFree()
+        requestFocus(.editor)
+        if refreshesPreview {
+            scheduleAnalysis(cursorUTF8Offset: nil, requestCompletion: false, trigger: .selection)
+        }
+        announceStatus(status)
+    }
+
+    func hintAgentTodo() {
+        guard let report = agentTodoReport else { return }
+        let label = CaptureAgentTodoPresentation(report: report).confirmLabel.lowercased()
+        let message = "Press Y to \(label) · Esc keeps the draft"
+        agentTodoMessage = message
+        announceStatus(message)
+    }
+
+    private func resetAgentTodo() {
+        agentTodoReport = nil
+        agentTodoMessage = nil
+        agentTodoSubmission = nil
+    }
+
+    private func invalidateAgentTodoForEdit(_ draft: String) {
+        if agentTodoReport != nil, agentTodoSubmission?.draft != draft {
+            resetAgentTodo()
             clearEditorInputLockIfFree()
         }
     }
@@ -11839,6 +11918,7 @@ final class CapturePanelModel: ObservableObject {
         clearPomodoroNamePrompt()
         resetMoveChoice()
         resetMailClose()
+        resetAgentTodo()
         pullInChoice = nil
         inboxRouteChoice = nil
         inboxRouteChoiceContext = nil
@@ -11873,7 +11953,7 @@ final class CapturePanelModel: ObservableObject {
     private func clearEditorInputLockIfFree() {
         if taskIDPrompt == nil, pomodoroNamePrompt == nil, pullInChoice == nil,
             inboxRouteChoice == nil, refParentPicker == nil, moveChoice == nil,
-            !tookCardVisible, picker == nil
+            agentTodoReport == nil, !tookCardVisible, picker == nil
         {
             clearEditorInputLock()
         }
@@ -25017,7 +25097,8 @@ final class CapturePanelModel: ObservableObject {
                 || failure.code == "mail_close_confirmation_mismatch"
             {
                 guard plainDraft == draft,
-                    processClient?.identityToken == processClientIdentity
+                    processClient?.identityToken == processClientIdentity,
+                    var submission = routeContext
                 else { return }
                 guard let report = failure.mailClose else {
                     errorMessage = failure.error
@@ -25037,15 +25118,35 @@ final class CapturePanelModel: ObservableObject {
                         trigger: .selection
                     )
                 }
-                openMailClose(
-                    report: report, draft: draft,
-                    processClientIdentity: processClientIdentity,
-                    openAfterCapture: openAfterCapture,
-                    copyTaskText: copyTaskText,
-                    seed: choiceSeed,
-                    submission: routeContext?.took == nil ? nil : routeContext
-                )
+                submission.openAfterCapture = openAfterCapture && !copyTaskText
+                submission.copyTaskText = copyTaskText
+                openMailClose(report: report, submission: submission)
                 statusText = report.title
+                return
+            }
+            if failure.code == CaptureAgentTodoReport.requiredCode
+                || failure.code == CaptureAgentTodoReport.mismatchCode
+            {
+                guard plainDraft == draft,
+                    processClient?.identityToken == processClientIdentity,
+                    var submission = routeContext
+                else { return }
+                guard let report = failure.agentTodo, report.isUsable else {
+                    errorMessage = failure.error
+                    errorCode = failure.code
+                    announceStatus(failure.error)
+                    return
+                }
+                errorMessage = nil
+                errorCode = nil
+                // Nothing is scheduled here: a new analysis would retire the
+                // preview whose choices this submission carries.
+                submission.openAfterCapture = openAfterCapture && !copyTaskText
+                submission.copyTaskText = copyTaskText
+                openAgentTodo(
+                    report: report, submission: submission,
+                    changed: failure.code == CaptureAgentTodoReport.mismatchCode
+                )
                 return
             }
             if let code = failure.code, code.hasPrefix("move_choice_") {
@@ -25102,7 +25203,8 @@ final class CapturePanelModel: ObservableObject {
                 }
                 let reopenedTook = routeContext?.took
                 if let routeContext, reopenedTook != nil,
-                    routeContext.mailCloseDigest != nil || !routeContext.choice.answers.isEmpty
+                    routeContext.mailCloseDigest != nil || routeContext.agentTodoDigest != nil
+                        || !routeContext.choice.answers.isEmpty
                 {
                     // A new successor selection could invalidate later answers.
                     refuseStaleTook(failure.error, draft: draft)
@@ -26342,6 +26444,7 @@ final class CapturePanelModel: ObservableObject {
                 clearEditorInputLockIfFree()
                 requestFocus(.editor)
             }
+            invalidateAgentTodoForEdit(text)
             if let context = inboxRouteChoiceContext, context.draft != text {
                 discardInboxRouteChoiceForInvalidation()
             }

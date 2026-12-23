@@ -92,6 +92,13 @@ final class CapturePanelWellHairlineTests: XCTestCase {
                         report: CaptureMailCloseReport(title: "Close email task"),
                         message: nil, onConfirm: {}, onOpenGmail: {}, onCancel: {}))
             ),
+            (
+                "agent todo",
+                AnyView(
+                    CaptureAgentTodoCard(
+                        report: CaptureAgentTodoReport(title: "Arm #agent with 1 TODO?"),
+                        message: nil, onConfirm: {}, onCancel: {}))
+            ),
             ("snippets", AnyView(CaptureSnippetPickerView(model: CapturePanelModel()))),
         ]
     }

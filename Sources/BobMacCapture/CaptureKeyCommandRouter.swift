@@ -84,6 +84,9 @@ enum CaptureKeyCommand: Equatable {
     case cancelMailClose
     case hintMailClose
     case openMailCloseGmail
+    case confirmAgentTodo
+    case cancelAgentTodo
+    case hintAgentTodo
     case nextMoveChoice
     case previousMoveChoice
     case toggleMoveChoice
@@ -253,6 +256,7 @@ struct CaptureKeyRoutingContext: Equatable {
     var tookCardRawEditing = false
     var tookRawFieldFocused = false
     var mailCloseVisible = false
+    var agentTodoVisible = false
     var pullInChoiceVisible = false
     var pullInFilterFocused = false
     var pullInFilterIsEmpty = true
@@ -707,6 +711,9 @@ struct CaptureKeyCommandRouter {
 
         if context.mailCloseVisible {
             return mailCloseCommand(for: event, modifiers: modifiers, context: context)
+        }
+        if context.agentTodoVisible {
+            return agentTodoCommand(for: event, modifiers: modifiers, context: context)
         }
         if context.tookCardVisible {
             if let key = CaptureTookKeyMapper.key(
@@ -1192,6 +1199,33 @@ struct CaptureKeyCommandRouter {
             }
         }
         return .consumeKey
+    }
+
+    /// Only a fresh, unmodified `Y` approves. Return in any form answers with
+    /// the hint, and every other key is swallowed.
+    private func agentTodoCommand(
+        for event: NSEvent,
+        modifiers: NSEvent.ModifierFlags,
+        context: CaptureKeyRoutingContext
+    ) -> CaptureKeyCommand {
+        guard !context.keyIsRepeat, !event.isARepeat else { return .consumeKey }
+        let keys = modifiers.subtracting(.capsLock)
+        switch event.keyCode {
+        case KeyCode.return, KeyCode.keypadEnter:
+            return .hintAgentTodo
+        case KeyCode.escape:
+            return .cancelAgentTodo
+        case KeyCode.leftBracket where keys == .control:
+            return .cancelAgentTodo
+        default:
+            break
+        }
+        guard keys.subtracting(.shift).isEmpty else { return .consumeKey }
+        switch event.characters?.lowercased() {
+        case "y": return .confirmAgentTodo
+        case "q": return .cancelAgentTodo
+        default: return .consumeKey
+        }
     }
 
     /// Keep Cut and IME composition native in every task filter.

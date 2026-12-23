@@ -27,8 +27,9 @@ A `=` restart or swap previews on the same start card with an orange banner
 
 ## Email task closes
 
-With `mail_close`, the first row is a banner and Return tints orange.
+`mail_close` leads with a banner; Return tints orange.
   Guarded submits keep the draft; `Y` resubmits. Older Bob omits it.
+  Also: [Tasks with TODOs](agent-todos.md).
 
 ## Calendar-aware start previews
 
