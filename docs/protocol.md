@@ -253,7 +253,7 @@ Missing commands hide or disable features.
 
 - `capture-parse --format json` (spans, needs, replacements, ranges, `cursor_after`; records add `record`)
 - `capture-complete --all-tasks [--goto SCOPE] [--open-first] [--draft-candidates] [--closed-tasks] [--archived-notes] [--next-missing-field] [--record-field KEY] --cursor BYTE --format json` (candidates; records add `record` and `continuation`)
-- `capture-rewrite --cursor BYTE --format json` (marker and separator rewrites, relation-label attachment, sigil aliases including item-start `.`/`\` → `@`/`#`, spaced `.` → `@`/`&`, `;` → `:`/`*`, template start)
+- `capture-rewrite --cursor BYTE [--expand-clip] --format json` (marker and separator rewrites, [clips](clips.md#expand-a-clip-while-you-type), relation-label attachment, sigil aliases including item-start `.`/`\` → `@`/`#`, spaced `.` → `@`/`&`, `;` → `:`/`*`, template start)
 - `capture --dry-run [--no-clip] --format json` (live preview; `--no-clip` unless a clip is [live](clips.md)) and `capture --format json` (submit)
 - `capture-pomodoros --format json --tasks` (agenda, counts, landing, `max_task_link_count`); plain `capture-pomodoros` reports the bound on older Bob
 - `capture-task-id` / `capture-pomodoro-name` (Add block ID / Name Pomodoro prompts)
@@ -314,9 +314,10 @@ Missing fields hide dependent UI.
 
 | Feature or field | Expectation | When absent | Reader action |
 | --- | --- | --- | --- |
-| `@@route` declaration | Unmarked items route to the declaration; marked items keep overrides | Ordinary draft capture; bare markers report Bob's local error or an empty list | Upgrade `bob` for declarations |
+| `@@route` declaration | Unmarked items route to the declaration; marked items keep overrides | Ordinary draft capture; bare markers report Bob's local error or an empty list | Upgrade `bob` |
 | `capture-rewrite`, `switch_block_id_separator`, `attach_relation_label`, `expand_sigil_alias`, `toggle_relation_direction` | Rewrites markers, relations, `.` → `@`/`&` and `\` → `#`, `;` → `:`/`*`, Parent Task commas, and `x`/`s` outcomes | Older Bob leaves `.`/`,`/`\` literal; old apps lack fast escapes/restores | Upgrade `bob` |
 | `project_note` span modifier, `project_note_separator` and `project_note_offer_marker` spans, the `@` seal | Chip behind the sealed marker (brown name/seal; green `:`/`@` on offers) | Older Bob omits the modifier; an older app shows a yellow seal and neutral separator, without wash | Upgrade `bob` for the chip; upgrade the app to paint it |
+| `capture-rewrite --expand-clip` (grammar 57) | `%c*` expands | Star stays; update hint | Upgrade `bob` |
 | `capture-complete --all-tasks` | Full candidate lists | Empty list or local error | Upgrade `bob` |
 | `--open-first` on dependencies, relations, wikilinks | Open only | Unflagged retry, mixed results | Upgrade `bob` |
 | `--draft-candidates` (grammar 53; newer for `((`) | [In this capture](relationship-pickers.md#in-this-capture) rows | Omitted | Upgrade `bob` |
@@ -328,9 +329,9 @@ Missing fields hide dependent UI.
 | `picker` descriptor, `parent_replacement`, Parent Task continuation metadata | Vault-wide `+` picks, ID-less splice, comma alias, and accept-and-continue | Inline list only; comma filters and Shift-Return stays consumed | Upgrade `bob` |
 | `pomodoro_name` completion | `#` completion after resolved markers | No rows | Upgrade `bob` |
 | `creates_pomodoro` | Explicit Create row | Captures without it | Upgrade `bob` |
-| `pomodoro_start` / `pomodoro_adjust` / `pomodoro_shift` | Session, adjust, and shift rows | Omitted rows; malformed suffixes surface `bob`'s diagnostic | Upgrade `bob` for `=` / `+N` / `++N` |
+| `pomodoro_start` / `pomodoro_adjust` / `pomodoro_shift` | Session, adjust, and shift rows | Omitted rows; malformed suffixes surface `bob`'s diagnostic | Upgrade `bob` |
 | `pomodoro_close` with `log` entries | Close card with typed Work Log | Standard card; no close preview | Upgrade `bob` before `x` |
-| `pomodoro_close.closed_name`, `next_pomodoro.shed` | Close card names the narrowed session and its shed types | Older Bob omits these details | Upgrade `bob` for merged-session close names |
+| `pomodoro_close.closed_name`, `next_pomodoro.shed` | Close card names the narrowed session and its shed types | Older Bob omits these details | Upgrade `bob` |
 | `gkeep status` | Keep indicator | No Keep mark | Upgrade `bob` |
 | `conflicts` | [Conflict badge](diagnostics.md#sync-conflict-badge) | No badge | Upgrade `bob` |
 | `toggle_behavior` | Ensure Next vs Set Next / Open labels | Two-way labels; status and relocation still exact | Upgrade `bob` for exact labels |
@@ -356,7 +357,7 @@ Missing fields hide dependent UI.
 | `drawer` completion context, `target`, candidate `group` / `detail` / `entry_count` / `note_count` / `last_seen` / `creates` / `refused` / `consequence` | New drawer in This task/Recent groups; Bob's counts; refused rows dim, no-op on Return; selected-row consequence footer | Older Bob lacks the context (requires grammar 5); without `detail`, hide counts; without `consequence`, keep the key hint | Upgrade `bob` for the full menu |
 | `req: {depth, state}` on preview block lines and agenda `items[].lines[]` | One teal requirement mark from Bob's state; indentation carries depth | Missing or malformed objects render ordinarily; unknown states use pending | Upgrade `bob` for requirement marks |
 | `drawer` object and preview annotation | Capsule, summaries, and `tray` titles | Older Bob omits them | Upgrade `bob` for drawers |
-| Grammar 30 spans, `expand_drawer_marker` | Semibold titles, dim delimiters, true-case writes | Older Bob uses ALL-CAPS | Upgrade `bob` for true-case drawers |
+| Grammar 30 spans, `expand_drawer_marker` | Semibold titles, dim delimiters, true-case writes | Older Bob uses ALL-CAPS | Upgrade `bob` |
 | `directive` completion, `initial_selection: none`, additive `group`/`kind`/`continuation`, span `fresh`, `snooze` context | `%` menu with Bob's copy; Item/Task headers and kind tints; `%z` time rows | Older bob: no `%` menu, or a flat teal list | Upgrade `bob` |
 | `block_id.owner_line`, `block_id.splice` on `project_task_block_id` | Accepted nested-line IDs land on the owning task line; caret returns to the typing point; card names the owner | Uses the typing-line `replacement` range | Upgrade `bob` for nested-line prompts |
 | `list` object on `capture` results and `capture-parse` items | One capsule per list (`3 tasks → dev.md`) with the list's results stacked beneath it | Results stack with dividers and no capsule | Upgrade `bob` for list capsules |

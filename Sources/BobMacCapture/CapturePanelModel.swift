@@ -162,6 +162,26 @@ private struct SaseDirectiveExpansionIntent: Equatable {
     let expectedCaretUTF8: Int
 }
 
+/// A `*` typed after `%c`, before AppKit has inserted it.
+private struct ClipExpansionIntent: Equatable {
+    let expectedDraft: String
+    let expectedCaretUTF8: Int
+    let clipboardChangeCount: Int
+}
+
+/// The one `%c*` Bob is expanding. Its draft's analysis waits on `ended`, so
+/// nothing else reads the clipboard for that draft.
+private struct ClipExpansionRequest {
+    let generation: UInt64
+    let draft: String
+    let caretUTF8: Int
+    let clipboardChangeCount: Int
+    /// The status line that "Reading clipboard…" replaced.
+    var replacedStatus: (text: String, isRefusal: Bool)?
+    let progress: Task<Void, Never>
+    let ended: AsyncStream<Void>.Continuation
+}
+
 /// A recipe sigil typed straight after `%sase:`. Bob's rewrite resolver
 /// decides whether it starts a recipe; this intent only keeps paste and
 /// unrelated edits off that lane.
@@ -893,6 +913,7 @@ private struct PendingAnalysisRequest {
     let requestCompletion: Bool
     let trigger: CompletionTrigger
     let completionGate: Task<Void, Never>?
+    let parseGate: Task<Void, Never>?
     let writtenRange: CaptureRange?
     let recordField: String?
     let nextMissingRecordField: Bool
@@ -1668,6 +1689,7 @@ final class CapturePanelModel: ObservableObject {
             invalidateRecordInteraction(clearPresentation: true)
             cancelSaseDirectiveExpansion()
             pendingSaseDirectiveExpansionIntent = nil
+            pendingClipExpansionIntent = nil
             pendingSaseRecipeSpacingIntent = nil
             invalidateRewrite()
             invalidateAnalysis()
@@ -1766,9 +1788,11 @@ final class CapturePanelModel: ObservableObject {
     /// The controller holds later key-downs only while a meaning-changing
     /// rewrite is outstanding. A false start result means the current focus
     /// is not the main draft editor, so the rewrite keeps its legacy behavior.
-    var meaningChangingRewriteHoldDidStart: ((UInt64) -> Bool)?
+    /// The second value is how long the hold may last.
+    var meaningChangingRewriteHoldDidStart: ((UInt64, TimeInterval) -> Bool)?
     /// `didReceiveReply` distinguishes a Bob verdict from a cancelled or
-    /// failed request; only a verdict may replay a buffered submit.
+    /// failed request; only a verdict may replay a buffered submit. For a clip
+    /// expansion, only an applied edit counts as one.
     var meaningChangingRewriteHoldDidEnd: ((UInt64, Bool) -> Void)?
     /// Fired after an actual client replacement (`!==`), never a same-object
     /// Recheck. The controller uses this to retire a replay tail after the
@@ -1963,6 +1987,8 @@ final class CapturePanelModel: ObservableObject {
     private var pendingTaskTagColonInsertionIntent: TaskTagColonInsertionIntent?
     private var taskTagColonOvertypeArm: TaskTagColonOvertypeArm?
     private var pendingSaseDirectiveExpansionIntent: SaseDirectiveExpansionIntent?
+    private var pendingClipExpansionIntent: ClipExpansionIntent?
+    private var clipExpansion: ClipExpansionRequest?
     private var pendingSaseRecipeSpacingIntent: SaseRecipeSpacingIntent?
     private var saseDirectiveExpansion: SaseDirectiveExpansion?
     /// Replaces the one above when the editor shows the key or edit that
@@ -3426,6 +3452,7 @@ final class CapturePanelModel: ObservableObject {
         similarTasksTask?.cancel()
         gmailPeekTask?.cancel()
         rewriteTask?.cancel()
+        clipExpansion?.ended.finish()
         aliasTipTask?.cancel()
         todayPomodoroGotoTask?.cancel()
         pomodoroThemeSuggestionsTask?.cancel()
@@ -5506,6 +5533,50 @@ final class CapturePanelModel: ObservableObject {
         )
     }
 
+    /// Records only a physical `*` that finishes `%c*`, `%c3*`, or `%c3!*`.
+    /// Paste, IME, undo, redo, and restored drafts have no such key, so they
+    /// never read the clipboard.
+    func noteClipExpansionIntent(
+        typed: String,
+        text: String,
+        selectedRange: NSRange,
+        hasMarkedText: Bool
+    ) {
+        pendingClipExpansionIntent = nil
+        guard typed == "*", !hasMarkedText, selectedRange.length == 0,
+            let caretUTF8 = utf8Offset(in: text, utf16Offset: selectedRange.location),
+            CaptureClipExpansion.starFinishesToken(in: text, caretUTF8: caretUTF8)
+        else {
+            return
+        }
+        pendingClipExpansionIntent = ClipExpansionIntent(
+            expectedDraft: (text as NSString).replacingCharacters(in: selectedRange, with: typed),
+            expectedCaretUTF8: caretUTF8 + 1,
+            clipboardChangeCount: clipboardChangeCounter()
+        )
+    }
+
+    private func consumeClipExpansionIntent(
+        draft: String,
+        cursorUTF8Offset: Int?
+    ) -> ClipExpansionIntent? {
+        guard let intent = pendingClipExpansionIntent else {
+            return nil
+        }
+        pendingClipExpansionIntent = nil
+        guard draft == intent.expectedDraft else {
+            return nil
+        }
+        // SwiftUI can report the caret from before the key.
+        if let cursorUTF8Offset,
+            cursorUTF8Offset != intent.expectedCaretUTF8,
+            cursorUTF8Offset + 1 != intent.expectedCaretUTF8
+        {
+            return nil
+        }
+        return intent
+    }
+
     /// Records only a physical recipe sigil (`#`, `%`, `+`, `{`) typed right
     /// after `%sase:` on a Bob that has machines. Bob decides whether the
     /// Space belongs there. Returns true when the key is that sigil, so the
@@ -7185,6 +7256,7 @@ final class CapturePanelModel: ObservableObject {
             pendingDrawerMarkerExpansionIntent = nil
             pendingTaskTagColonInsertionIntent = nil
             pendingSaseDirectiveExpansionIntent = nil
+            pendingClipExpansionIntent = nil
             pendingSaseRecipeSpacingIntent = nil
             return
         }
@@ -7220,13 +7292,18 @@ final class CapturePanelModel: ObservableObject {
             draft: draft,
             cursorUTF8Offset: insertionOffset
         )
+        let clipExpansionIntent = consumeClipExpansionIntent(
+            draft: draft,
+            cursorUTF8Offset: insertionOffset
+        )
         var analysisCursor = insertionOffset
         // ⌘Z of a chained ` %sase:` lands back on the finished tag, which has
         // nothing left to choose.
         let restoredExpandedTag =
             typeExpansionArm?.context == "task_tag" && typeExpansionArm?.draft == draft
-        let requestCompletion = insertionOffset != nil && !restoredExpandedTag
+        var requestCompletion = insertionOffset != nil && !restoredExpandedTag
         var completionGate: Task<Void, Never>?
+        var parseGate: Task<Void, Never>?
         if let intent = requirementExpansionIntent {
             completionGate = startCaptureRewrite(
                 draft: draft,
@@ -7262,6 +7339,15 @@ final class CapturePanelModel: ObservableObject {
                 holdInputUntilRewrite: true
             )
             analysisCursor = intent.expectedCaretUTF8
+        } else if let intent = clipExpansionIntent {
+            dismissCompletion()
+            parseGate = startClipExpansion(
+                draft: draft,
+                cursorUTF8Offset: intent.expectedCaretUTF8,
+                clipboardChangeCount: intent.clipboardChangeCount
+            )
+            analysisCursor = intent.expectedCaretUTF8
+            requestCompletion = false
         } else if let intent = saseRecipeSpacingIntent {
             completionGate = startCaptureRewrite(
                 draft: draft,
@@ -7344,6 +7430,7 @@ final class CapturePanelModel: ObservableObject {
             requestCompletion: requestCompletion,
             trigger: .edit,
             completionGate: completionGate,
+            parseGate: parseGate,
             debounceNanoseconds: skipsDebounce ? 0 : nil
         )
         // `se` typed right behind Bob's `%sase:` finishes the word, so it
@@ -11087,7 +11174,9 @@ final class CapturePanelModel: ObservableObject {
     }
 
     func preview() {
-        guard !inlinePromptVisible, !isSubmitting, !isPreviewing, hasDraft else {
+        guard !inlinePromptVisible, !isSubmitting, !isPreviewing, hasDraft,
+            clipExpansion == nil
+        else {
             return
         }
         guard let processClient else {
@@ -11170,6 +11259,8 @@ final class CapturePanelModel: ObservableObject {
         panelVisible = false
         cancelSaseDirectiveExpansion()
         pendingSaseDirectiveExpansionIntent = nil
+        pendingClipExpansionIntent = nil
+        cancelClipExpansion()
         pendingSaseRecipeSpacingIntent = nil
         invalidateRecordInteraction(clearPresentation: true)
         cancelPendingExplicitSubmit()
@@ -19458,7 +19549,21 @@ final class CapturePanelModel: ObservableObject {
         else {
             return
         }
-        submitAfterCurrentAnalysis(openAfterCapture: true)
+        submitAcceptedCompletion(openAfterCapture: true)
+    }
+
+    /// An "Expand now" row submits only once its clip is in the draft.
+    private func submitAcceptedCompletion(openAfterCapture: Bool, copyTaskText: Bool = false) {
+        if let clipExpansion {
+            waitForRewriteBeforeSubmit(
+                inputDraft: clipExpansion.draft,
+                openAfterCapture: openAfterCapture,
+                copyTaskText: copyTaskText
+            )
+        } else {
+            submitAfterCurrentAnalysis(
+                openAfterCapture: openAfterCapture, copyTaskText: copyTaskText)
+        }
     }
 
     func acceptSelectedCompletionThenSubmitAndCopy() {
@@ -19471,7 +19576,7 @@ final class CapturePanelModel: ObservableObject {
         else {
             return
         }
-        submitAfterCurrentAnalysis(openAfterCapture: false, copyTaskText: true)
+        submitAcceptedCompletion(openAfterCapture: false, copyTaskText: true)
     }
 
     func setRecordMoreExpanded(_ expanded: Bool) {
@@ -19842,6 +19947,64 @@ final class CapturePanelModel: ObservableObject {
         replacementRange: CaptureRange? = nil,
         replacementText: String
     ) -> Bool {
+        applyCompletionEdit(
+            text: text, cursor: cursor,
+            replacementRange: replacementRange, replacementText: replacementText)
+        scheduleAnalysis(
+            cursorUTF8Offset: cursor,
+            requestCompletion: continuation != nil,
+            trigger: .edit,
+            nextMissingRecordField: continuation?.nextMissingField ?? false,
+            recordItemIndex: itemIndex
+        )
+        requestFocus(.editor)
+        return true
+    }
+
+    /// Bob's "Expand now" row: write `%c*` as one undo step, then expand it as
+    /// if the star had been typed.
+    private func acceptClipExpansion(
+        candidate: CaptureCompletionCandidate,
+        range: Range<String.Index>,
+        replacementRange: CaptureRange,
+        cursor: Int
+    ) -> Bool {
+        let clipboardChangeCount = clipboardChangeCounter()
+        var text = plainDraft
+        text.replaceSubrange(range, with: candidate.replacement)
+        guard stringRange(in: text, start: cursor, end: cursor) != nil else {
+            statusText = "Completion cursor is stale"
+            dismissCompletion()
+            return false
+        }
+        if text == plainDraft, collapsedSelectionUTF8Offset() == cursor {
+            // The star is already there, left by a failed try or an undo.
+            dismissCompletion()
+        } else {
+            applyCompletionEdit(
+                text: text, cursor: cursor,
+                replacementRange: replacementRange, replacementText: candidate.replacement)
+        }
+        requestFocus(.editor)
+        let expansion = startClipExpansion(
+            draft: text, cursorUTF8Offset: cursor, clipboardChangeCount: clipboardChangeCount)
+        scheduleAnalysis(
+            cursorUTF8Offset: cursor,
+            requestCompletion: false,
+            trigger: .edit,
+            parseGate: expansion
+        )
+        return true
+    }
+
+    /// Writes an accepted completion through the native editor, so ⌘Z takes it
+    /// back, or straight into the draft when no editor can take it.
+    private func applyCompletionEdit(
+        text: String,
+        cursor: Int,
+        replacementRange: CaptureRange?,
+        replacementText: String
+    ) {
         let nativeEdit: CaptureNativeRewriteEdit?
         if let replacementRange,
            let utf16Replacement = utf16Range(in: plainDraft, byteRange: replacementRange),
@@ -19869,15 +20032,6 @@ final class CapturePanelModel: ObservableObject {
             suppressedCompletionAcceptanceDraft = nil
             setPlainDraft(text, cursorUTF8Offset: cursor, suppressSelectionCallbacks: true)
         }
-        scheduleAnalysis(
-            cursorUTF8Offset: cursor,
-            requestCompletion: continuation != nil,
-            trigger: .edit,
-            nextMissingRecordField: continuation?.nextMissingField ?? false,
-            recordItemIndex: itemIndex
-        )
-        requestFocus(.editor)
-        return true
     }
 
     private func currentRecordPresentation() -> CaptureRecordPresentation? {
@@ -19958,6 +20112,15 @@ final class CapturePanelModel: ObservableObject {
 
         if Self.isRecordCompletion(completionResponse) {
             return acceptRecordCandidate(candidate)
+        }
+
+        if let continuation = candidate.recordContinuation, continuation.rewrite {
+            return acceptClipExpansion(
+                candidate: candidate,
+                range: range,
+                replacementRange: completionResponse.replacement,
+                cursor: continuation.cursor
+            )
         }
 
         if completionResponse.context == "task", candidate.requiresBlockID {
@@ -26581,6 +26744,7 @@ final class CapturePanelModel: ObservableObject {
     /// `completionGate` holds this analysis's completion request until that task
     /// settles. An accepted correction reschedules the analysis meanwhile, which
     /// supersedes this one; any other outcome completes as if ungated.
+    /// `parseGate` holds the whole analysis the same way.
     /// `writtenRange` overrides the baseline-to-draft edit window; sigil-alias
     /// rewrites pass Bob's input→text range so auto-open still sees the typed
     /// separator when a superseded parse already advanced the baseline.
@@ -26589,6 +26753,7 @@ final class CapturePanelModel: ObservableObject {
         requestCompletion: Bool,
         trigger: CompletionTrigger,
         completionGate: Task<Void, Never>? = nil,
+        parseGate: Task<Void, Never>? = nil,
         writtenRange rewriteWrittenRange: CaptureRange? = nil,
         recordField: String? = nil,
         nextMissingRecordField: Bool = false,
@@ -26674,6 +26839,7 @@ final class CapturePanelModel: ObservableObject {
             requestCompletion: requestCompletion,
             trigger: trigger,
             completionGate: completionGate,
+            parseGate: parseGate,
             writtenRange: writtenRange,
             recordField: recordField,
             nextMissingRecordField: nextMissingRecordField,
@@ -26747,6 +26913,8 @@ final class CapturePanelModel: ObservableObject {
                             }
                         }
                     }
+                    await request.parseGate?.value
+                    try Task.checkCancellation()
                     guard await self?.isCurrentAnalysis(generation) == true else {
                         continue
                     }
@@ -27086,6 +27254,7 @@ final class CapturePanelModel: ObservableObject {
         }
 
         finishMeaningChangingRewriteHold(didReceiveReply: false)
+        endClipExpansion()
         rewriteGeneration &+= 1
         let generation = rewriteGeneration
         cancelPendingRewriteSubmit()
@@ -27162,11 +27331,193 @@ final class CapturePanelModel: ObservableObject {
         rewriteTask = task
         if holdInputUntilRewrite {
             meaningChangingRewriteHoldGeneration = generation
-            if meaningChangingRewriteHoldDidStart?(generation) != true {
+            if meaningChangingRewriteHoldDidStart?(
+                generation, CaptureTypeAheadHoldDefaults.deadline) != true
+            {
                 meaningChangingRewriteHoldGeneration = nil
             }
         }
         return task
+    }
+
+    static let clipExpansionProgressText = "Reading clipboard\u{2026}"
+    private static let clipExpansionProgressDelayNanoseconds: UInt64 = 150_000_000
+
+    /// Asks Bob once to expand the `%c*` that ends at the caret, and holds later
+    /// keys until it answers. The returned task ends with the request, however
+    /// it ends, and gates the draft's own analysis.
+    private func startClipExpansion(
+        draft: String,
+        cursorUTF8Offset: Int,
+        clipboardChangeCount: Int
+    ) -> Task<Void, Never>? {
+        guard let processClient else {
+            return nil
+        }
+        cancelInFlightRewrite()
+        let generation = rewriteGeneration
+        deferredRewriteInputDraft = draft
+        rewriteExpectedCursorUTF8 = cursorUTF8Offset
+        rewriteSawMatchingSelection = collapsedSelectionUTF8Offset() == cursorUTF8Offset
+        let (endings, ended) = AsyncStream<Void>.makeStream()
+        clipExpansion = ClipExpansionRequest(
+            generation: generation,
+            draft: draft,
+            caretUTF8: cursorUTF8Offset,
+            clipboardChangeCount: clipboardChangeCount,
+            progress: Task { [weak self] in
+                try? await Task.sleep(nanoseconds: Self.clipExpansionProgressDelayNanoseconds)
+                guard !Task.isCancelled, let self, clipExpansion?.generation == generation else {
+                    return
+                }
+                clipExpansion?.replacedStatus = (statusText, statusIsRefusal)
+                statusText = Self.clipExpansionProgressText
+            },
+            ended: ended
+        )
+        rewriteTask = Task { [weak self, processClient] in
+            let reply: Result<CaptureRewriteResponse, Error>
+            do {
+                let response = try await CaptureSignpost.measure("clip-expand") {
+                    try await processClient.captureExpandClip(draft, cursor: cursorUTF8Offset)
+                }
+                reply = .success(response)
+            } catch {
+                reply = .failure(error)
+            }
+            self?.finishClipExpansion(reply, generation: generation)
+        }
+        meaningChangingRewriteHoldGeneration = generation
+        if meaningChangingRewriteHoldDidStart?(generation, CaptureClipExpansion.deadline) != true {
+            meaningChangingRewriteHoldGeneration = nil
+        }
+        return Task { for await _ in endings {} }
+    }
+
+    /// Everything that cancels a request also ends it, so a late reply stops at
+    /// the first check.
+    private func finishClipExpansion(
+        _ reply: Result<CaptureRewriteResponse, Error>, generation: UInt64
+    ) {
+        guard let request = clipExpansion, request.generation == generation else {
+            return
+        }
+        let applied: Bool
+        let problem: String?
+        switch reply {
+        case .success(let response) where !response.changed:
+            applied = false
+            problem = response.notices.isEmpty ? nil : response.notices.joined(separator: " ")
+        case .success where clipboardChangeCounter() != request.clipboardChangeCount:
+            applied = false
+            problem = "The clipboard changed while Bob read it. Retype the star to try again."
+        case .success(let response):
+            applied = applyClipExpansion(response, to: request)
+            problem = applied ? nil : Self.clipExpansionFailedText
+        case .failure(let error):
+            applied = false
+            problem = Self.clipExpansionProblem(error)
+        }
+        rewriteTask = nil
+        deferredRewriteInputDraft = nil
+        rewriteExpectedCursorUTF8 = nil
+        rewriteSawMatchingSelection = false
+        if applied {
+            completedDeferredRewriteDraft = plainDraft
+        } else {
+            cancelPendingRewriteSubmit()
+        }
+        endClipExpansion()
+        finishMeaningChangingRewriteHold(generation: generation, didReceiveReply: applied)
+        // Last, so it also outlasts the notice for a dropped Return.
+        if let problem {
+            announceStatus(problem)
+        }
+    }
+
+    /// Lands Bob's one edit only on the draft and caret that asked for it. ⌘Z
+    /// puts back the token and that caret.
+    private func applyClipExpansion(
+        _ response: CaptureRewriteResponse, to request: ClipExpansionRequest
+    ) -> Bool {
+        guard plainDraft == request.draft,
+            collapsedSelectionUTF8Offset().map({ $0 == request.caretUTF8 }) ?? true,
+            let expansion = CaptureClipExpansion(
+                response: response, draft: request.draft, caretUTF8: request.caretUTF8),
+            let range = utf16Range(in: request.draft, byteRange: expansion.edit.range),
+            let caret = utf16Range(
+                in: request.draft, start: request.caretUTF8, end: request.caretUTF8),
+            let resultingCaret = utf16Range(
+                in: response.text, start: expansion.cursorUTF8, end: expansion.cursorUTF8)
+        else {
+            return false
+        }
+        // The editor echoes this edit back; that must not cancel a waiting submit.
+        deferredRewriteEchoDraft = response.text
+        deferredRewriteEchoCursorUTF8 = expansion.cursorUTF8
+        return applyNativeRewrite(
+            CaptureNativeRewriteEdit(
+                replacementRange: range,
+                replacementText: expansion.edit.replacement,
+                resultingSelection: resultingCaret,
+                expectedDraft: request.draft,
+                resultingDraft: response.text,
+                expectedSelection: caret,
+                restoresCaretOnUndo: true
+            ),
+            response: response,
+            cursorUTF8Offset: expansion.cursorUTF8,
+            triggeredCharacter: "*",
+            triggerPositionUTF8: request.caretUTF8 - 1,
+            triggerTimestamp: 0,
+            armRelationEqualsOpener: false
+        )
+    }
+
+    private static let clipExpansionFailedText =
+        "Bob could not expand the clip. Retype the star to try again."
+    private static let clipExpansionTimedOutText =
+        "Bob took too long to read the clipboard. Retype the star to try again."
+
+    private static func clipExpansionProblem(_ error: Error) -> String {
+        switch error {
+        case BobClientError.unsupportedOption:
+            "This bob cannot expand clips in the draft \u{00B7} update bob"
+        case BobClientError.timedOut:
+            clipExpansionTimedOutText
+        default:
+            clipExpansionFailedText
+        }
+    }
+
+    /// Whether `generation` is a clip expansion that Bob has not answered.
+    func isExpandingClip(generation: UInt64) -> Bool {
+        clipExpansion?.generation == generation
+    }
+
+    func announceClipExpansionTimedOut() {
+        announceStatus(Self.clipExpansionTimedOutText)
+    }
+
+    /// Leaves the star as typed and drops Bob's reply if it still comes. The
+    /// draft's own analysis then runs, and Bob says what to do about the star.
+    func cancelClipExpansion() {
+        if clipExpansion != nil {
+            cancelInFlightRewrite()
+        }
+    }
+
+    private func endClipExpansion() {
+        guard let request = clipExpansion else {
+            return
+        }
+        clipExpansion = nil
+        request.progress.cancel()
+        request.ended.finish()
+        if statusText == Self.clipExpansionProgressText {
+            statusText = request.replacedStatus?.text ?? ""
+            statusIsRefusal = request.replacedStatus?.isRefusal ?? false
+        }
     }
 
     private static func isMeaningChangingAlias(
@@ -27232,6 +27583,7 @@ final class CapturePanelModel: ObservableObject {
             return nil
         }
 
+        endClipExpansion()
         rewriteGeneration &+= 1
         let generation = rewriteGeneration
         deferredRewriteInputDraft = nil
@@ -27403,6 +27755,7 @@ final class CapturePanelModel: ObservableObject {
             return nil
         }
 
+        endClipExpansion()
         rewriteGeneration &+= 1
         let generation = rewriteGeneration
         deferredRewriteInputDraft = nil
@@ -27649,6 +28002,10 @@ final class CapturePanelModel: ObservableObject {
                 return
             }
         }
+        // Only `startClipExpansion` asks for this one.
+        if response.rule == CaptureClipExpansion.rule {
+            return
+        }
         if response.rule == "space_sase_recipe",
             !Self.isValidSaseRecipeSpacing(
                 response,
@@ -27802,6 +28159,8 @@ final class CapturePanelModel: ObservableObject {
         )
     }
 
+    /// Returns false when the editor no longer shows what Bob rewrote.
+    @discardableResult
     private func applyNativeRewrite(
         _ nativeEdit: CaptureNativeRewriteEdit,
         response: CaptureRewriteResponse,
@@ -27810,7 +28169,7 @@ final class CapturePanelModel: ObservableObject {
         triggerPositionUTF8: Int,
         triggerTimestamp: TimeInterval,
         armRelationEqualsOpener: Bool
-    ) {
+    ) -> Bool {
         hashItemStartRestoreArm = nil
         relationFlipAliasOpen = nil
         suppressedCompletionAcceptanceDraft = response.text
@@ -27819,7 +28178,7 @@ final class CapturePanelModel: ObservableObject {
             hashAliasLiteralArm = nil
             equalsGestureArm = nil
             relationFlipAliasOpen = nil
-            return
+            return false
         }
         recordAliasTipHit(
             from: response,
@@ -28068,6 +28427,7 @@ final class CapturePanelModel: ObservableObject {
         }
         rewriteExpectedCursorUTF8 = nil
         rewriteSawMatchingSelection = false
+        return true
     }
 
     /// Second alias key right after an alias: replaces Bob's sigil with the
@@ -30069,6 +30429,7 @@ final class CapturePanelModel: ObservableObject {
         rewriteGeneration &+= 1
         rewriteExpectedCursorUTF8 = nil
         rewriteSawMatchingSelection = false
+        endClipExpansion()
         finishMeaningChangingRewriteHold(didReceiveReply: false)
     }
 

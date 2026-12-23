@@ -7,6 +7,7 @@
 #   clip-pin-parse-*.json    bob capture-parse spans with `clip: {source, file, count?}`
 #   clip-pin-capture-*.json  bob capture --dry-run with saved clips, and refusals
 #   clip-file-capture-*.json bob capture --dry-run with `snippet_preview`
+#   clip-expand-*.json       bob capture-rewrite --expand-clip, and the `%c` menu
 #   clip-fixtures-README.md  the draft and clipboard behind each fixture
 #
 # Inputs (scratch only):
@@ -94,6 +95,7 @@ set_clip() {
 
 describe() {
   local text="$1"
+  text="${text//$'\r'/\\r}"
   text="${text//$'\n'/\\n}"
   text="${text//|/\\|}"
   printf '%s' "$text"
@@ -153,6 +155,22 @@ if reply.get("rule") != "expand_clip" or token is None:
     sys.exit(f"no saved clip in {reply}")
 print(token.group())
 PY
+}
+
+# Expand the star that ends the text before `|`. $1 is the fixture.
+expand() {
+  local before="${2%%|*}" after="${2#*|}"
+  bob capture-rewrite --cursor "$(printf '%s' "$before" | wc -c | tr -d ' ')" --expand-clip \
+    --format json -- "$before$after" > "$scratch_root/raw.json"
+  persist "$1"
+  record "$1" "capture-rewrite --expand-clip" "$2" "$clip_desc"
+}
+
+complete() {
+  bob capture-complete --all-tasks --cursor "${#2}" --format json -- "$2" \
+    > "$scratch_root/raw.json"
+  persist "$1"
+  record "$1" "capture-complete" "$2" "-"
 }
 
 digest_of() {
@@ -220,6 +238,29 @@ capture clip-file-capture-long.json 0 -- 'Fix issue %c!'
 set_clip "$trace_desc, then $table_desc" "$trace" "$(python3 -c 'import json, sys; print(json.dumps([sys.argv[1], sys.argv[2]]))' \
   "$trace" "$table")"
 capture clip-file-capture-history.json 0 -- 'Fix issue %c2!'
+
+# --- the clip put in the draft as the star is typed (`|` marks the cursor) ---
+two_lines=$'assertion failed: left == right\nat tests/cli/capture/clip.rs:88'
+set_clip "two plain lines" "$two_lines"
+expand clip-expand-bullets.json 'Fix issue %c*|'
+expand clip-expand-children.json $'Fix issue %c*|\n- check CI\n  - twice'
+expand clip-expand-unicode.json $'Fix é🧪 %c*|\n- détail'
+expand clip-expand-crlf.json $'Fix issue %c*|\r\n- check CI'
+expand clip-expand-slot.json $'Fix issue\n- %c*|\n- after'
+expand clip-expand-file.json 'Fix issue %c!*|'
+expand clip-expand-literal.json 'Fix a %c*| more words'
+expand clip-expand-refused.json 'Fix %c %c*|'
+set_clip "the path of \`shot.png\`" "$clip_dir/shot.png"
+expand clip-expand-image.json 'Fix shot %c*|'
+set_clip "three texts" 'newest' '["newest","ask bob @work","oldest"]'
+expand clip-expand-history.json 'Fix issue %c3*|'
+set_clip "nothing" ''
+expand clip-expand-empty.json 'Fix nothing %c*|'
+complete clip-expand-menu.json 'Fix issue %c'
+complete clip-expand-menu-star.json 'Fix issue %c*'
+bob capture-parse --format json -- "Fix issue"$'\n'"- ${two_lines/$'\n'/$'\n'- }" > "$scratch_root/raw.json"
+persist clip-expand-parse-bullets.json
+record clip-expand-parse-bullets.json "capture-parse" "Fix issue"$'\n'"- ${two_lines/$'\n'/$'\n'- }" "-"
 
 commit="${BOB_COMMIT:-$(git -C "${BOB_CLI_DIR:-$repo_root}" rev-parse HEAD)}"
 if [[ -z "${BOB_COMMIT:-}" && -z "${BOB_CLI_DIR:-}" ]]; then

@@ -608,8 +608,8 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             textView.scrollRangeToVisible(clamped)
             return true
         }
-        model.meaningChangingRewriteHoldDidStart = { [weak self] generation in
-            self?.beginTypeAheadHold(generation: generation) ?? false
+        model.meaningChangingRewriteHoldDidStart = { [weak self] generation, deadline in
+            self?.beginTypeAheadHold(generation: generation, deadline: deadline) ?? false
         }
         model.meaningChangingRewriteHoldDidEnd = { [weak self] generation, didReceiveReply in
             self?.endTypeAheadHold(
@@ -3666,13 +3666,14 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         flushTypeAheadHoldBeforeFocusOrDismissal()
     }
 
-    private func beginTypeAheadHold(generation: UInt64) -> Bool {
+    private func beginTypeAheadHold(generation: UInt64, deadline: TimeInterval) -> Bool {
         guard !isFlushingTypeAhead,
             isDraftEditorResponder(panel?.firstResponder),
             let textView = Self.editableTextView(panel?.firstResponder),
             !textView.hasMarkedText(),
             !isModalCaptureFieldActive,
-            typeAheadHold.begin(generation: generation, at: typeAheadNow())
+            typeAheadHold.begin(
+                generation: generation, at: typeAheadNow(), deadline: deadline)
         else {
             return false
         }
@@ -3745,7 +3746,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         case .buffered:
             return true
         case .expired(let snapshot), .overflow(let snapshot):
-            finishFlushedTypeAheadHold(snapshot, cancelRewrite: true)
+            finishFlushedTypeAheadHold(snapshot, cancelRewrite: true, ranOut: true)
             return true
         }
     }
@@ -3807,7 +3808,8 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         }
         finishFlushedTypeAheadHold(
             snapshot,
-            cancelRewrite: !snapshot.keys.isEmpty
+            cancelRewrite: !snapshot.keys.isEmpty,
+            ranOut: true
         )
     }
 
@@ -3833,6 +3835,8 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 cancelRewrite: !snapshot.keys.isEmpty
             )
         }
+        // A clip expansion can also be running without a hold.
+        model.cancelClipExpansion()
         drainTypeAheadReplayQueue()
         clearTypeAheadOriginalEditorIfIdle()
     }
@@ -3843,17 +3847,25 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         typeAheadReplayTask = nil
     }
 
+    /// A clip expansion ends with its hold even when no key waited: its edit is
+    /// large, and must not land on someone who has moved on. `ranOut` means Bob
+    /// was too slow, rather than the user leaving.
     private func finishFlushedTypeAheadHold(
         _ snapshot: CaptureTypeAheadHold<NSEvent>.Snapshot,
-        cancelRewrite: Bool
+        cancelRewrite: Bool,
+        ranOut: Bool = false
     ) {
         typeAheadDeadlineTask?.cancel()
         typeAheadDeadlineTask = nil
         recordTypeAheadHold(snapshot)
-        if cancelRewrite {
+        let wasExpandingClip = model.isExpandingClip(generation: snapshot.generation)
+        if cancelRewrite || wasExpandingClip {
             model.cancelMeaningChangingRewrite(generation: snapshot.generation)
         }
         replayTypeAheadKeys(snapshot.keys, dropSubmitKeys: true)
+        if wasExpandingClip, ranOut {
+            model.announceClipExpansionTimedOut()
+        }
     }
 
     private func recordTypeAheadHold(_ snapshot: CaptureTypeAheadHold<NSEvent>.Snapshot) {
@@ -4506,6 +4518,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 noteDrawerMarkerExpansionIntentFromEvent(event)
                 noteTaskTagColonInsertionIntentFromEvent(event)
                 noteSaseDirectiveExpansionIntentFromEvent(event)
+                noteClipExpansionIntentFromEvent(event)
                 noteSeparatorToggleIntentFromEvent(event)
                 noteTypedSigilIntentFromEvent(event)
                 noteTypedCharacterIntentFromEvent(event)
@@ -5245,6 +5258,23 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             text: textView.string,
             selectedRange: textView.selectedRange(),
             hasMarkedText: textView.hasMarkedText()
+        )
+    }
+
+    /// Records only a live `*` that finishes a `%c*`. Shift is allowed, since a
+    /// US keyboard needs it for the star.
+    private func noteClipExpansionIntentFromEvent(_ event: NSEvent) {
+        let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let textView = Self.editableTextView(panel?.firstResponder)
+        let eligible =
+            event.characters == "*" && !event.isARepeat
+            && modifiers.isDisjoint(with: [.command, .control, .option])
+            && isDraftEditorResponder(textView)
+        model.noteClipExpansionIntent(
+            typed: eligible ? "*" : "",
+            text: textView?.string ?? "",
+            selectedRange: textView?.selectedRange() ?? NSRange(location: 0, length: 0),
+            hasMarkedText: textView?.hasMarkedText() ?? false
         )
     }
 

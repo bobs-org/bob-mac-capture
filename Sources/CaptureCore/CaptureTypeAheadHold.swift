@@ -28,6 +28,7 @@ public struct CaptureTypeAheadHold<Key> {
     public private(set) var generation: UInt64?
     public private(set) var keyCount = 0
     private var startedAt: TimeInterval?
+    private var activeDeadline: TimeInterval
     private var keys: [Key] = []
 
     public init(
@@ -35,6 +36,7 @@ public struct CaptureTypeAheadHold<Key> {
         capacity: Int = CaptureTypeAheadHoldDefaults.capacity
     ) {
         self.deadline = max(0, deadline)
+        activeDeadline = self.deadline
         self.capacity = max(0, capacity)
     }
 
@@ -46,15 +48,19 @@ public struct CaptureTypeAheadHold<Key> {
         guard let startedAt, isActive else {
             return nil
         }
-        return max(0, startedAt + deadline - time)
+        return max(0, startedAt + activeDeadline - time)
     }
 
+    /// `deadline` replaces the usual one for this hold only.
     @discardableResult
-    public mutating func begin(generation: UInt64, at time: TimeInterval) -> Bool {
+    public mutating func begin(
+        generation: UInt64, at time: TimeInterval, deadline: TimeInterval? = nil
+    ) -> Bool {
         guard !isActive else {
             return false
         }
         self.generation = generation
+        activeDeadline = max(0, deadline ?? self.deadline)
         startedAt = time
         keyCount = 0
         keys = []
@@ -105,7 +111,7 @@ public struct CaptureTypeAheadHold<Key> {
         guard let startedAt else {
             return false
         }
-        return time >= startedAt + deadline
+        return time >= startedAt + activeDeadline
     }
 
     private mutating func takeSnapshot(at time: TimeInterval) -> Snapshot {

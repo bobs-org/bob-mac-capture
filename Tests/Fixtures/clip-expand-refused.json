@@ -1,0 +1,1 @@
+{"ok":true,"schema_version":1,"input":"Fix %c %c*","text":"Fix %c %c*","changed":false,"cursor":10,"edits":[],"notices":["`%c` may appear once per line"],"notice_code":"duplicate_capture_marker","sigil_alias_tip":null}

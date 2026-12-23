@@ -1,0 +1,1 @@
+{"ok":true,"schema_version":1,"input":"Fix issue %c*","text":"Fix issue\n- assertion failed: left == right\n- at tests/cli/capture/clip.rs:88","changed":true,"cursor":77,"rule":"expand_clip","edits":[{"range":{"start":9,"end":13},"replacement":"\n- assertion failed: left == right\n- at tests/cli/capture/clip.rs:88"}],"summary":"Added 2 bullets from the clipboard"}

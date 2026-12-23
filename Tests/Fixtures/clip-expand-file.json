@@ -1,0 +1,1 @@
+{"ok":true,"schema_version":1,"input":"Fix issue %c!*","text":"Fix issue %c:text-c8d5b01379bb1844!","changed":true,"cursor":35,"rule":"expand_clip","edits":[{"range":{"start":10,"end":14},"replacement":"%c:text-c8d5b01379bb1844!"}],"summary":"Saved the clip as `%c:text-c8d5b01379bb1844!`"}

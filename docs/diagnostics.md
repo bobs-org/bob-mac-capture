@@ -65,7 +65,8 @@ In Bob Refs, Copy Diagnostic on the load-failed card copies the refresh failure'
 
 The app emits `os_signpost` intervals/events (subsystem `org.bobs.bob-mac-capture`,
 category `capture`) around hotkey receipt, panel ordering, editor focus, parse,
-completion, preview, submit, the settled `capture-related` lane, block-ID focus claims, plain-text paste
+completion, preview, submit, clip expansion (`clip-expand`, Bob's whole `%c*` reply),
+the settled `capture-related` lane, block-ID focus claims, plain-text paste
 (`paste-plain-text`), notification scheduling, install-restart notification
 requests (`install-restart-notification-requested`), the idle agenda
 (intervals `agenda-refresh`, `agenda-measure`, `agenda-plan`; events

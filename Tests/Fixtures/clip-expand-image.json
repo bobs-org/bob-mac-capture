@@ -1,0 +1,1 @@
+{"ok":true,"schema_version":1,"input":"Fix shot %c*","text":"Fix shot %c:image-04de5360f61f4f82","changed":true,"cursor":34,"rule":"expand_clip","edits":[{"range":{"start":9,"end":12},"replacement":"%c:image-04de5360f61f4f82"}],"summary":"Saved the clip as `%c:image-04de5360f61f4f82`"}

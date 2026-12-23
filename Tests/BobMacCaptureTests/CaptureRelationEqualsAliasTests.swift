@@ -493,7 +493,7 @@ final class CaptureRelationEqualsAliasTests: XCTestCase {
         defer { panel.orderOut(nil) }
         model.processClient = try processClient(recordURL: recordURL)
         var holdStarted = false
-        model.meaningChangingRewriteHoldDidStart = { _ in
+        model.meaningChangingRewriteHoldDidStart = { _, _ in
             holdStarted = true
             return true
         }

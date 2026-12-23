@@ -1,0 +1,1 @@
+{"ok":true,"schema_version":1,"grammar":57,"input":"Fix issue\n- assertion failed: left == right\n- at tests/cli/capture/clip.rs:88","body":"Fix issue","mode":"task","route":null,"section":null,"block_id":null,"needs":[],"spans":[],"diagnostics":[],"sub_bullets":["assertion failed: left == right","at tests/cli/capture/clip.rs:88"],"sub_bullet_depths":[1,1]}

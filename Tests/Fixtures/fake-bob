@@ -157,6 +157,31 @@ sase_shortcut_fixture() {
   [[ -f "$file" ]] && cat "$file"
 }
 
+# `%c*` replies recorded by Scripts/generate-clip-fixtures.sh.
+# FAKE_BOB_CLIP_EXPAND=1 replays them, and `old` rejects the flag as Bob did
+# before grammar 57. The star always ends at the cursor.
+clip_expand_fixture() {
+  [[ "${FAKE_BOB_CLIP_EXPAND:-}" == "1" ]] || return 1
+  local stem
+  case "$1 ${3:-} $2" in
+    "rewrite 13 Fix issue %c*") stem=expand-bullets ;;
+    "rewrite 13 "$'Fix issue %c*\n- check CI\n  - twice') stem=expand-children ;;
+    "rewrite 14 Fix issue %c3*") stem=expand-history ;;
+    "rewrite 12 Fix shot %c*") stem=expand-image ;;
+    "rewrite 15 Fix nothing %c*") stem=expand-empty ;;
+    "rewrite 9 Fix a %c* more words") stem=expand-literal ;;
+    "complete 12 Fix issue %c") stem=expand-menu ;;
+    "complete 13 Fix issue %c*") stem=expand-menu-star ;;
+    "parse  "$'Fix issue\n- assertion failed: left == right\n- at tests/cli/capture/clip.rs:88')
+      stem=expand-parse-bullets
+      ;;
+    "parse  Fix issue %c") stem=pin-parse-live ;;
+    "parse  Fix issue %c*") stem=pin-parse-pending ;;
+    *) return 1 ;;
+  esac
+  cat "${fixtures_dir}/clip-${stem}.json"
+}
+
 # `%o:<tag>` (grammar 53) drafts recorded from a real Bob by
 # Scripts/generate-task-tag-fixtures.sh, keyed by the fixture stem.
 task_tag_fixture_stem() {
@@ -771,7 +796,8 @@ PY
     ;;
   capture-parse)
     draft="${*: -1}"
-    if sase_shortcut_fixture parse "$draft" || sase_machine_fixture parse "$draft" \
+    if clip_expand_fixture parse "$draft" \
+      || sase_shortcut_fixture parse "$draft" || sase_machine_fixture parse "$draft" \
       || sase_block_fixture parse "$draft"; then
       exit 0
     fi
@@ -2742,6 +2768,15 @@ print(json.dumps(reply))
       fi
       exit 1
     fi
+    if [[ " $* " == *" --expand-clip "* ]]; then
+      if [[ "${FAKE_BOB_CLIP_EXPAND:-}" == "old" ]]; then
+        printf "error: unexpected argument '--expand-clip' found\n\n" >&2
+        printf 'Usage: bob capture-rewrite [OPTIONS] [TEXT]...\n' >&2
+        exit 2
+      fi
+      clip_expand_fixture rewrite "${draft}" "${cursor}"
+      exit
+    fi
     if sase_shortcut_fixture rewrite "${draft}" "${cursor}" \
       || sase_machine_fixture rewrite "${draft}" || sase_block_fixture rewrite "${draft}"; then
       exit 0
@@ -3525,7 +3560,8 @@ JSON
     if [[ -n "${FAKE_BOB_CAPTURE_COMPLETE_DELAY_SECONDS:-}" ]]; then
       sleep "${FAKE_BOB_CAPTURE_COMPLETE_DELAY_SECONDS}"
     fi
-    if sase_shortcut_fixture complete "${draft}" "${cursor}" \
+    if clip_expand_fixture complete "${draft}" "${cursor}" \
+      || sase_shortcut_fixture complete "${draft}" "${cursor}" \
       || sase_machine_fixture complete "${draft}" || sase_block_fixture complete "${draft}"; then
       exit 0
     fi

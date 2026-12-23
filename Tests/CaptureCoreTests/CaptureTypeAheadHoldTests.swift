@@ -60,6 +60,18 @@ final class CaptureTypeAheadHoldTests: XCTestCase {
         XCTAssertFalse(hold.isActive)
     }
 
+    func testALongerDeadlineLastsForOneHoldOnly() throws {
+        var hold = CaptureTypeAheadHold<String>(deadline: 0.2, capacity: 32)
+        XCTAssertTrue(hold.begin(generation: 1, at: 0, deadline: 2))
+        XCTAssertEqual(hold.timeRemaining(at: 0.5), 1.5)
+        assertBuffered(hold.append("a", at: 1.9))
+        XCTAssertNil(hold.expire(generation: 1, at: 1.99))
+        XCTAssertEqual(hold.expire(generation: 1, at: 2)?.keys, ["a"])
+
+        XCTAssertTrue(hold.begin(generation: 2, at: 3))
+        XCTAssertNotNil(hold.expire(generation: 2, at: 3.2))
+    }
+
     private func assertBuffered(
         _ result: CaptureTypeAheadHold<String>.AppendResult,
         file: StaticString = #filePath,

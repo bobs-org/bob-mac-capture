@@ -1704,6 +1704,32 @@ public final class BobProcessClient: @unchecked Sendable {
         return response
     }
 
+    /// Asks Bob to expand the `%c*` that ends at `cursor`. Unlike every other
+    /// rewrite this reads the clipboard and can save a clip, so send it once per
+    /// typed star or menu pick. It shares the rewrite lane, so the editor's next
+    /// rewrite stops it.
+    public func captureExpandClip(
+        _ draft: String, cursor: Int
+    ) async throws -> CaptureRewriteResponse {
+        do {
+            return try await decode(
+                arguments: [
+                    "capture-rewrite", "--cursor", String(cursor), Self.expandClipOption,
+                    "--format", "json", "--", draft,
+                ],
+                expectedSchema: 1,
+                lane: "rewrite",
+                timeout: CaptureClipExpansion.deadline
+            )
+        } catch BobClientError.processFailed(_, _, let stderr)
+            where Self.isUnsupportedOptionFailure(stderr: stderr, option: Self.expandClipOption)
+        {
+            throw BobClientError.unsupportedOption(Self.expandClipOption)
+        }
+    }
+
+    private static let expandClipOption = "--expand-clip"
+
     /// Pull-In shares one prose request for notes and tasks. Only a Bob
     /// that supports both task partitions gets scope controls. A rejected
     /// flag downgrades this executable only, never an ordinary empty reply.

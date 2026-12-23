@@ -582,10 +582,14 @@ public struct CaptureRecord: Codable, Equatable, Sendable {
 public struct CaptureRecordContinuation: Codable, Equatable, Sendable {
     public let cursor: Int
     public let nextMissingField: Bool
+    /// The "Expand now" row (`%c*`): once it is inserted, ask Bob to expand the
+    /// clip that ends at `cursor`.
+    public let rewrite: Bool
 
-    public init(cursor: Int = 0, nextMissingField: Bool = false) {
+    public init(cursor: Int = 0, nextMissingField: Bool = false, rewrite: Bool = false) {
         self.cursor = cursor
         self.nextMissingField = nextMissingField
+        self.rewrite = rewrite
     }
 
     public init(from decoder: Decoder) throws {
@@ -593,11 +597,13 @@ public struct CaptureRecordContinuation: Codable, Equatable, Sendable {
         cursor = (try? container.decodeIfPresent(Int.self, forKey: .cursor)) ?? 0
         nextMissingField =
             (try? container.decodeIfPresent(Bool.self, forKey: .nextMissingField)) ?? false
+        rewrite = (try? container.decodeIfPresent(Bool.self, forKey: .rewrite)) ?? false
     }
 
     private enum CodingKeys: String, CodingKey {
         case cursor
         case nextMissingField = "next_missing_field"
+        case rewrite
     }
 }
 

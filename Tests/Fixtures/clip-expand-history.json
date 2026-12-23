@@ -1,0 +1,1 @@
+{"ok":true,"schema_version":1,"input":"Fix issue %c3*","text":"Fix issue %c:clips-6b81c3b34393bc3a","changed":true,"cursor":35,"rule":"expand_clip","edits":[{"range":{"start":10,"end":14},"replacement":"%c:clips-6b81c3b34393bc3a"}],"summary":"Saved the clip as `%c:clips-6b81c3b34393bc3a`"}

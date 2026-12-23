@@ -284,6 +284,9 @@ Snipstop snapshot. Only fences allow multiline expansion.
   close-slot `x`/`s` aliases hold later edits and Return until Bob replies,
   then replay them. On timeout, the key stays literal, edits replay, and Return drops with
   “Bob did not answer; press Return again”. Old bob stays literal with update hint.
+  These holds last 200 ms. The `*` that finishes `%c*` holds for up to two seconds while
+  Bob reads the clipboard; see
+  [Expand a clip while you type](clips.md#expand-a-clip-while-you-type).
   After bare `~`/`~~`, `=` flips direction and opens the picker. Glued `~`/`=` flips
   a complete relation token; after a label, only `~` flips (`=` is text).
   After `@route`, `.`/`;` keep their `^`/`:` Block ID aliases; sealed
@@ -545,7 +548,8 @@ after ~120 ms it dims with a header glyph. A spinner shows only before the
 first card, and caret moves never blank it. It omits `--no-clip` only when that
 draft's accepted, compatible parse reports a clip that reads the live clipboard;
 opening the `%` menu never reads it, and neither does a
-[saved clip](clips.md#saved-clips).
+[saved clip](clips.md#saved-clips). While `%c*` expands, no preview runs, so Bob
+reads the clipboard once.
 Each `%c` item shows Bob's exact clipboard content
 (see [Clip card](capture-previews.md#clip-card)). Bob treats `%l` as a
 companion-audio request on an eligible URL-only reference, so
