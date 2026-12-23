@@ -4,21 +4,19 @@
       "path": ".github/workflows/ci.yml",
       "jobs": [
         {
-          "name": "test (1/2)",
-          "steps": ["Show toolchain", "Build", "Test"]
+          "name": "scripts",
+          "steps": ["Check scripts"]
         },
         {
-          "name": "test (2/2)",
-          "steps": ["Show toolchain", "Build", "Test"]
-        },
-        {
-          "name": "check",
-          "steps": ["Compare shards", "Combine render fixtures", "Upload render fixtures"]
-        },
-        {
-          "name": "package",
+          "name": "macos",
           "steps": [
-            "Check scripts",
+            "Show toolchain",
+            "Build",
+            "Test (1/2)",
+            "Test (2/2)",
+            "Compare shards",
+            "Combine render fixtures",
+            "Upload render fixtures",
             "Lint Swift formatting",
             "Bundle",
             "Verify plist and signature",

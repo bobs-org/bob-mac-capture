@@ -9,17 +9,27 @@ CI facts for the Mac app. Local recipes are in [Build](build.md). Launch and ins
 
 GitHub Actions runs for pushes to `master`, pushes to `ci/**`, and pull requests. The
 `ci/**` trigger exists so `Scripts/macos-ci-check` can run the workflow from a throwaway
-branch without opening a pull request. Three `macos-26` jobs run side by side, so a
-failure in one does not hide the others. `check` starts once both test shards pass.
+branch without opening a pull request. The two jobs start together.
 
 | Job | Runner | Work |
 | --- | --- | --- |
-| `test (1/2)`, `test (2/2)` | `macos-26` | `swift build --build-tests`, then one shard of the tests |
-| `package` | `macos-26` | Offline script tests, Swift format lint, bundle, plist and signature, launch, install and reinstall |
-| `check` | `ubuntu-latest` | Prove that the shards ran every test once, and combine their render fixtures |
+| `scripts` | `ubuntu-latest` | Offline Python script tests; they never invoke the live gate |
+| `macos` | `macos-26` | One build, both test shards, shard comparison, render fixtures, Swift format lint, bundle, plist and signature, launch, install and reinstall |
 
-One run needs up to three of the account's five macOS slots, and overlapping runs share
-those slots.
+Everything that needs a Mac runs in one job, because GitHub is short of Apple silicon
+runners and every extra macOS job is another wait for one. The job may take 90 minutes.
+
+One failure in `macos` does not hide an unrelated one:
+
+| Step | Runs when |
+| --- | --- |
+| `Test (1/2)` | The build passed |
+| `Test (2/2)` | The build passed, even if shard 1 failed |
+| `Compare shards` and the render fixtures | Both shards passed |
+| `Lint Swift formatting` | The toolchain check passed, even if the build or tests failed |
+| `Bundle` and each step after it | The step before it in this chain passed, starting with the lint |
+
+Nothing new starts after a cancellation, so a cancelled run gives its Mac back.
 
 ### Test shards
 
@@ -27,36 +37,39 @@ those slots.
 
 - `.github/test-shard-1.txt` lists the test classes of shard 1. Every other class,
   including a new one, runs in shard 2.
-- Each shard lists all tests after building, then runs its own classes through one exact
+- The shards run one after the other on the same build. They cannot run side by side on
+  one Mac, because the watchdog of a hung shard kills every `xctest` process.
+- Each shard lists all tests, then runs its own classes through one exact
   `--filter` pattern. SwiftPM passes the selected test IDs to `xctest` as one argument,
   so a shard with more than 700 KB of IDs runs in several batches.
-- A 20-minute watchdog covers all of a shard's batches. When it fires, it samples
+- Each shard has its own 20-minute watchdog for all of its batches. When it fires, it samples
   `xctest`, prints the stack, and uploads it as `test-hang-samples-1` or
   `test-hang-samples-2`. Compiling has its own step and does not count.
-- Each shard uploads the IDs it discovered and finished. `check` fails if the two
-  discovery lists differ, a shard is empty, or any test is missing, repeated, or in the
-  wrong shard. Tests that XCTest skips count as run and are listed separately.
+- Each shard uploads the IDs it discovered and finished. `Compare shards` fails if the
+  two discovery lists differ, a shard is empty, or any test is missing, repeated, or in
+  the wrong shard. Tests that XCTest skips count as run and are listed separately.
 
 The shard report reads XCTest results only, so a Swift Testing test fails the job
 instead of going uncounted.
 
-`check` prints each shard's test time. If they drift apart by more than about two
-minutes, move classes between the shards by editing the list. `report.json` in the
+`Compare shards` prints each shard's test time. Keep both well below the 20-minute
+watchdog by moving classes between the shards in the list. `report.json` in the
 `test-shard-1` and `test-shard-2` artifacts has the time of every test.
 
 `swift build --build-tests` compiles every product, including `refs-rank` and
 `capture-sase-lsp-bench`, so there is no separate `swift build`.
 
-### Package job
+### Package checks
 
-`package` first runs the offline Python script tests with the runner's Python; they never
-invoke the live gate. Checkout uses `fetch-depth: 0` so the bundle stamp can include the
-commit count. The job then checks Swift formatting, bundle assembly, `plutil -lint`,
-signature verification, the bundle identifier, and the stamped `BobDisplayVersion` /
-`BobGitCommit` / `CFBundleVersion` (a `.dirty` stamp fails the job; do not strip the
-marker). A red format lint skips the rest of this job but not the test shards.
+Checkout uses `fetch-depth: 0` so the bundle stamp can include the commit count. After the
+tests, `macos` checks Swift formatting, bundle assembly, `plutil -lint`, signature
+verification, the bundle identifier, and the stamped `BobDisplayVersion` / `BobGitCommit`
+/ `CFBundleVersion` (a `.dirty` stamp fails the job; do not strip the marker).
 
-It also launches the bundled app and requires the `launch-complete` signpost to appear in
+The format lint fails only on a file that `swift-format` cannot parse. It prints style
+findings as warnings and still passes.
+
+The job also launches the bundled app and requires the `launch-complete` signpost to appear in
 the unified log before quitting it, so a broken entry point (no delegate assigned, no
 menu bar item, no hotkey) fails CI instead of shipping silently. The installer gate then
 installs into a temporary `HOME` while stopped (must not auto-launch), relaunches that
@@ -67,9 +80,40 @@ the install-restart notification signpost.
 
 ## Measured times
 
+### Now: one macOS job
+
+These numbers come from only three runs, pushed on 2026-12-22 between 18:44 and 21:16
+UTC: a green precommit check, a run made to fail on purpose, and a run that never got a
+Mac. A miss is a job that GitHub cancelled because it found no runner.
+
+| | Green check | Failure on purpose |
+| --- | --- | --- |
+| `macos` run time | 32m04s | 25m44s, without the steps after the lint |
+| Wait for the Mac it got | 11m45s | 68m47s |
+| Misses before that | 2 | none |
+| Push to green | 167m42s | |
+| `scripts` run time | 1m29s | 1m29s |
+
+A green run now uses 32m04s of macOS time, down from 42m53s with three jobs. The slowest
+steps were `Test (2/2)` at 9m37s, `Test (1/2)` at 8m11s, `Bundle` at 6m29s, and `Build`
+at 5m44s.
+
+**Waiting is still most of the time.** The third run also had two misses, and the four
+misses took 41 to 131 minutes each. One job means one wait instead of three, but it does
+not make that wait shorter.
+
+The run that failed on purpose had a failing test in shard 1 and a Swift file that does
+not parse. Shard 2 still ran and passed, the lint failed, and `Compare shards`, `Bundle`,
+and every step after it were skipped.
+
+### Before: three macOS jobs
+
+Until 2026-12-23, each run used three Macs side by side: two for the test shards and one
+for `package`, which held the lint, bundle, launch, and install checks. A Linux job,
+`check`, then compared the shards. These numbers are why that layout was dropped.
+
 Measured on 2026-12-22 from 06:00 to 17:20 UTC. Times are medians with the range in
-parentheses. The wait counts only jobs that got a runner. A miss is a job that GitHub
-cancelled because it found no runner.
+parentheses. The wait counts only jobs that got a runner.
 
 | Job | Run time | Wait for a runner | Misses |
 | --- | --- | --- | --- |
@@ -77,10 +121,10 @@ cancelled because it found no runner.
 | `test (2/2)` | 17m22s (15m45s to 18m39s) | 44m13s (8m52s to 88m08s) | 14 of 27 |
 | `package` | 11m55s (9m55s to 13m01s) | 31m56s (1m16s to 62m01s) | 19 of 28 |
 | `check` | 0m19s (0m13s to 0m22s) | 0m07s (0m06s to 0m21s) | none |
-| The single job before the split | 35m16s (28m07s to 38m58s) | 24m28s (0m03s to 55m43s) | 13 of 31 |
+| The single job before that layout | 35m16s (28m07s to 38m58s) | 24m28s (0m03s to 55m43s) | 13 of 31 |
 
 Older branches still ran the single job that day, so both layouts met the runner shortage.
-The comparison is rough: the new layout has only four green runs, and most of its runs
+The comparison is rough: the three-job layout has only four green runs, and most of its runs
 started after 12:00 UTC, when more jobs were waiting.
 
 | Push to green | Single job | Three jobs |
@@ -94,14 +138,14 @@ job plus `check` took a median of 17m45s in the four green runs. The rest was wa
 Three jobs need three runners, so a shortage delays a run more often than it did with one
 job. A green run also uses more macOS time in total, 42m53s instead of 35m16s.
 
-Of the 13 runs that finished on the new layout, 4 passed, 5 ended with a job that got no
+Of the 13 runs that finished on the three-job layout, 4 passed, 5 ended with a job that got no
 runner, and 4 were cancelled while a job was still waiting. A missed job waited a median
 of 58 minutes before GitHub cancelled it.
 
 The account's limit of five macOS jobs was not the cause. This repository and bob-cli
 averaged 2.7 running macOS jobs and reached five in 2% of minutes.
 
-The slowest step left is the test step of shard 2, at 10m30s, followed by its build, at
+The slowest step was the test step of shard 2, at 10m30s, followed by its build, at
 6m21s.
 
 All three green precommit checks took longer than 90 minutes, which was the gate's limit
@@ -168,17 +212,16 @@ as the workflow. Today that is `ci.yml` with these jobs:
 
 | Job | Required steps |
 | --- | --- |
-| `test (1/2)`, `test (2/2)` | `Show toolchain`, `Build`, `Test` |
-| `check` | `Compare shards`, `Combine render fixtures`, `Upload render fixtures` |
-| `package` | `Check scripts`, `Lint Swift formatting`, `Bundle`, `Verify plist and signature`, `Launch smoke test`, `Install and reinstall` |
+| `scripts` | `Check scripts` |
+| `macos` | `Show toolchain`, `Build`, `Test (1/2)`, `Test (2/2)`, `Compare shards`, `Combine render fixtures`, `Upload render fixtures`, `Lint Swift formatting`, `Bundle`, `Verify plist and signature`, `Launch smoke test`, `Install and reinstall` |
 
 Each named workflow must succeed as a whole, including jobs the file does not name.
 Every named job and step must succeed; other steps may be skipped. A missing or
 malformed file, or a green run without the named coverage, exits `2`.
 
-A job that depends on others, such as `check`, should not run under `always()`. If one of
-them gets no runner, that job would fail, and the gate would report a real failure
-instead of retrying.
+A job that depends on another through `needs` should not run under `always()`. If the
+other gets no runner, that job would fail, and the gate would report a real failure
+instead of retrying. No job depends on another today.
 
 ### Runner misses
 
@@ -241,4 +284,4 @@ assigned bead. Wait for `sase monitor start` itself to exit.
 
 ## Render fixtures
 
-The Test step sets `BOB_MAC_CAPTURE_RENDER_DIR`, and each shard uploads its PNGs in `test-shard-1` or `test-shard-2`, even when the job fails. When both shards pass, `check` combines them into the `render-fixtures` artifact. All three are kept for 14 days. Two shards must not render different images under one name; `check` fails if they do. Tests that opt in write PNGs there (menu-bar glyph, close/adjust/link-move/created-start cards, Pomodoro-block and task-block designs, Refs panel). Architecture names those families; [Build](build.md#menu-bar-glyph-fixtures) has the glyph filter. [Render fixtures](render-fixtures.md) explains the curated documentation images, provenance, refresh commands, and appearance checks.
+Each test step sets `BOB_MAC_CAPTURE_RENDER_DIR`, and each shard uploads its PNGs in `test-shard-1` or `test-shard-2`, even when its tests fail. When both shards pass, `macos` combines them into the `render-fixtures` artifact. All three are kept for 14 days. Two shards must not render different images under one name; `Combine render fixtures` fails if they do. Tests that opt in write PNGs there (menu-bar glyph, close/adjust/link-move/created-start cards, Pomodoro-block and task-block designs, Refs panel). Architecture names those families; [Build](build.md#menu-bar-glyph-fixtures) has the glyph filter. [Render fixtures](render-fixtures.md) explains the curated documentation images, provenance, refresh commands, and appearance checks.

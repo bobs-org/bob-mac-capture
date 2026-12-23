@@ -1,5 +1,5 @@
-# Test classes that run in "test (1/2)". Every other class, including a new one, runs
-# in "test (2/2)". Chosen so both shards take about the same time; see docs/develop/ci.md.
+# Test classes that run in "Test (1/2)". Every other class, including a new one, runs
+# in "Test (2/2)". Chosen so both shards take about the same time; see docs/develop/ci.md.
 BobMacCaptureTests.CaptureAgendaDesignTests
 BobMacCaptureTests.CaptureAliasTipPanelTests
 BobMacCaptureTests.CaptureClipPreviewHostedTests

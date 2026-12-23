@@ -34,11 +34,11 @@ the wait early: always run `--landed`, even after a clean rebase.
 `.swift-format` pins the house style (4-space indentation, 100-column lines). Format
 only the lines you change; never re-indent whole files.
 
-CI runs two test shards and `package` as separate jobs, so read every red job. A red
-**Lint Swift formatting** step skips the rest of `package` (bundle, launch, and install
-checks), but the test shards still run.
+CI runs everything that needs a Mac in one `macos` job, and the script tests in `scripts`
+on Linux. One red step does not stop unrelated ones, so read every red step. A red **Lint
+Swift formatting** step skips only the bundle, launch, and install checks after it.
 
-Each shard has its own 20-minute test watchdog. A Test step that dies there is a hang. The
-sampled xctest stack in that shard's log, or in its `test-hang-samples-1` or
-`test-hang-samples-2` artifact, names the stuck test. Async tests must never await an
-untimed continuation or gate.
+`Test (1/2)` and `Test (2/2)` each have their own 20-minute watchdog. A test step that
+dies there is a hang. The sampled xctest stack in that step's log, or in the
+`test-hang-samples-1` or `test-hang-samples-2` artifact, names the stuck test. Async
+tests must never await an untimed continuation or gate.
