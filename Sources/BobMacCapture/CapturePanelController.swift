@@ -2261,10 +2261,12 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
     private nonisolated static let asterisk: unichar = 0x2A
     private nonisolated static let plus: unichar = 0x2B
 
-    /// Ctrl-A / Ctrl-E target for a collapsed caret. Returns the new caret location, or
-    /// `nil` when the key should fall through to AppKit: a non-collapsed selection, an
-    /// out-of-bounds selection, or a caret already on the requested edge of the first
-    /// (`.beginning`) or last (`.end`) physical line, where there is no line to step to.
+    /// Ctrl-A / Ctrl-E target for a collapsed caret. A caret already on the requested edge
+    /// steps to the adjacent line, and wraps around the draft: `.beginning` from the first
+    /// physical line to the last, `.end` from the last to the first. Returns the new caret
+    /// location, or `nil` when the key should fall through to AppKit: a non-collapsed
+    /// selection, an out-of-bounds selection, or a caret already on the requested edge of
+    /// a draft with a single line, where there is no other line to go to.
     ///
     /// "Line" means a physical line as `NSString.getLineStart(_:end:contentsEnd:for:)`
     /// defines it, matching Ctrl-U, Ctrl-J, and Tab bullet indentation. Working from
@@ -2297,9 +2299,18 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             if selectedRange.location > lineStart {
                 return lineStart
             }
-            // A previous line exists exactly when this one does not start the draft.
+            // A previous line exists exactly when this one does not start the draft. The
+            // first line wraps to the last. `text.length` is always on the last line, even
+            // when a trailing newline leaves that line empty.
             guard lineStart > 0 else {
-                return nil
+                var lastLineStart = 0
+                text.getLineStart(
+                    &lastLineStart,
+                    end: nil,
+                    contentsEnd: nil,
+                    for: NSRange(location: text.length, length: 0)
+                )
+                return lastLineStart > 0 ? lastLineStart : nil
             }
             var previousLineStart = 0
             text.getLineStart(
@@ -2314,9 +2325,20 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 return contentsEnd
             }
             // A next line exists exactly when this one carries a terminator; the draft's
-            // final line has `contentsEnd == lineEnd`.
+            // final line has `contentsEnd == lineEnd`. That last line wraps to the first,
+            // unless it is the only line.
             guard contentsEnd < lineEnd else {
-                return nil
+                guard lineStart > 0 else {
+                    return nil
+                }
+                var firstContentsEnd = 0
+                text.getLineStart(
+                    nil,
+                    end: nil,
+                    contentsEnd: &firstContentsEnd,
+                    for: NSRange(location: 0, length: 0)
+                )
+                return firstContentsEnd
             }
             let nextLineStart = lineEnd
             // A draft ending in a newline has an empty final line whose start, contents
@@ -2504,11 +2526,12 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
     }
 
     /// Ctrl-A / Ctrl-E: move the caret to a physical-line edge, stepping to the adjacent
-    /// line when it is already there. Returns `false` without changing state whenever
-    /// `lineEdgeCyclingLocation` declines, so the key event falls through to AppKit's
-    /// native paragraph movement. This never dismisses completion: a caret move is not an
-    /// edit, and `editorSelectionDidChange` re-anchors the completion list at the new
-    /// caret on its own.
+    /// line when it is already there and wrapping between the draft's first and last lines.
+    /// Returns `false` without changing state whenever `lineEdgeCyclingLocation` declines
+    /// -- at an edge, only when the draft has a single line -- so the key event falls
+    /// through to AppKit's native paragraph movement. This never dismisses completion: a
+    /// caret move is not an edit, and `editorSelectionDidChange` re-anchors the completion
+    /// list at the new caret on its own.
     static func moveLineEdge(
         _ edge: CaptureLineEdge,
         firstResponder: NSResponder?

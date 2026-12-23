@@ -125,8 +125,8 @@ Other `Command`/`Control`/`Option` chords (`⌘Q`, `⌘H`, `⌘F`) dismiss and a
 | Ctrl-U | Delete to the current physical line's start; there, delete the previous line instead, stopping on the first line | Same deletion, closing completion | Native text-field behavior | Native text-field behavior |
 | Ctrl-G, U | Toggle the current physical line to uppercase (lowercase when already all uppercase). A multi-line selection uses one direction; Command-Z restores the line | Same toggle, closing completion | Native text-field behavior | Native text-field behavior |
 | Ctrl-G, S | Open the Insert Snippet card at the caret or selection without submitting | Same, closing completion | Consume; finish or cancel the prompt first | Consume; finish or cancel the prompt first |
-| Ctrl-A | Move to physical-line start; there, move to the previous line. Stop at the first | Same move; completion stays open and reanchors | Native text-field behavior | Native text-field behavior |
-| Ctrl-E | Move to physical-line end; there, move to the next line. Stop at the last | Same move; completion stays open and reanchors | Native text-field behavior | Native text-field behavior |
+| Ctrl-A | Move to physical-line start; there, move to the previous line. From the first, wrap to the last | Same move; completion stays open and reanchors | Native text-field behavior | Native text-field behavior |
+| Ctrl-E | Move to physical-line end; there, move to the next line. From the last, wrap to the first | Same move; completion stays open and reanchors | Native text-field behavior | Native text-field behavior |
 | Ctrl-Shift-J | Move down one line, keeping column where possible; clamp at short-line end. Stop at the last | Same move; completion stays open and reanchors | Native text-field behavior | Native text-field behavior |
 | Ctrl-Shift-K | Move up one line, keeping column where possible; clamp at short-line end. Stop at the first | Same move; completion stays open and reanchors | Native text-field behavior | Native text-field behavior |
 | Ctrl-L | Move by WORD (vim `W`): a nonblank run or empty line; from the last WORD, move to draft end | Same move; completion stays open and reanchors | Native text-field behavior | Native text-field behavior |
@@ -411,13 +411,12 @@ Control-G stays armed; click or hide drops it.
 
 Ctrl-Shift-J/K move one physical line down/up, preserving column; after a clamp,
 the next press restores it on the first long-enough line. They stop at the last/first
-line. Exact Ctrl-K remains AppKit's delete-to-end-of-paragraph binding.
+line; Ctrl-A/E loop. Exact Ctrl-K remains AppKit's delete-to-end-of-paragraph binding.
 
 Word motions stop on empty lines, not whitespace-only ones. A selection first collapses to
-its end for forward motion or its start for backward motion; only the caret moves, leaving
-text, undo history, and IME composition untouched. In the editor, Ctrl-H moves instead of
-deleting; Backspace and Ctrl-U still delete. Prompts and pickers keep Ctrl-H for the
-relation card's Hidden-section toggle.
+its end (forward) or start (backward); text, undo history, and IME composition stay
+untouched. In the editor, Ctrl-H moves instead of deleting; Backspace and Ctrl-U still
+delete. Prompts and pickers keep Ctrl-H for the relation card's Hidden-section toggle.
 
 Command-V pastes plain text only, avoiding slow synchronous WebKit HTML/RTF imports. At
 an empty `- `, `* `, or `+ ` row, a clipboard Markdown list with a body keeps that row's

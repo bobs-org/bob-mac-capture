@@ -2354,16 +2354,25 @@ final class BobMacCaptureTests: XCTestCase {
         XCTAssertEqual(textView.selectedRange(), NSRange(location: 4, length: 0))
         XCTAssertTrue(CapturePanelController.moveLineEdge(.beginning, firstResponder: textView))
         XCTAssertEqual(textView.selectedRange(), NSRange(location: 0, length: 0))
-        XCTAssertFalse(CapturePanelController.moveLineEdge(.beginning, firstResponder: textView))
-        XCTAssertEqual(textView.selectedRange(), NSRange(location: 0, length: 0))
+        XCTAssertTrue(CapturePanelController.moveLineEdge(.beginning, firstResponder: textView))
+        XCTAssertEqual(textView.selectedRange(), NSRange(location: 8, length: 0))
 
         textView.setSelectedRange(NSRange(location: 5, length: 0))
         XCTAssertTrue(CapturePanelController.moveLineEdge(.end, firstResponder: textView))
         XCTAssertEqual(textView.selectedRange(), NSRange(location: 7, length: 0))
         XCTAssertTrue(CapturePanelController.moveLineEdge(.end, firstResponder: textView))
         XCTAssertEqual(textView.selectedRange(), NSRange(location: 13, length: 0))
-        XCTAssertFalse(CapturePanelController.moveLineEdge(.end, firstResponder: textView))
-        XCTAssertEqual(textView.selectedRange(), NSRange(location: 13, length: 0))
+        XCTAssertTrue(CapturePanelController.moveLineEdge(.end, firstResponder: textView))
+        XCTAssertEqual(textView.selectedRange(), NSRange(location: 3, length: 0))
+
+        let oneLine = NSTextView(frame: .zero)
+        oneLine.string = "one"
+        oneLine.setSelectedRange(NSRange(location: 0, length: 0))
+        XCTAssertFalse(CapturePanelController.moveLineEdge(.beginning, firstResponder: oneLine))
+        XCTAssertEqual(oneLine.selectedRange(), NSRange(location: 0, length: 0))
+        oneLine.setSelectedRange(NSRange(location: 3, length: 0))
+        XCTAssertFalse(CapturePanelController.moveLineEdge(.end, firstResponder: oneLine))
+        XCTAssertEqual(oneLine.selectedRange(), NSRange(location: 3, length: 0))
 
         XCTAssertFalse(CapturePanelController.moveLineEdge(.beginning, firstResponder: nil))
     }
@@ -3838,11 +3847,11 @@ final class BobMacCaptureTests: XCTestCase {
             (6, .beginning, 4),
             (4, .beginning, 0),
             (8, .beginning, 4),
-            (0, .beginning, nil),
+            (0, .beginning, 8),
             (5, .end, 7),
             (7, .end, 13),
             (3, .end, 7),
-            (13, .end, nil),
+            (13, .end, 3),
         ]
 
         for testCase in cases {
@@ -3884,12 +3893,13 @@ final class BobMacCaptureTests: XCTestCase {
             ),
             2
         )
-        XCTAssertNil(
+        XCTAssertEqual(
             CapturePanelController.lineEdgeCyclingLocation(
                 .end,
                 in: trailingNewline,
                 selectedRange: NSRange(location: 2, length: 0)
-            )
+            ),
+            1
         )
         XCTAssertEqual(
             CapturePanelController.lineEdgeCyclingLocation(
@@ -3898,6 +3908,14 @@ final class BobMacCaptureTests: XCTestCase {
                 selectedRange: NSRange(location: 2, length: 0)
             ),
             0
+        )
+        XCTAssertEqual(
+            CapturePanelController.lineEdgeCyclingLocation(
+                .beginning,
+                in: trailingNewline,
+                selectedRange: NSRange(location: 0, length: 0)
+            ),
+            2
         )
 
         let blankMiddle = "a\n\nb" as NSString
@@ -3942,6 +3960,48 @@ final class BobMacCaptureTests: XCTestCase {
                 selectedRange: NSRange(location: 3, length: 0)
             ),
             0
+        )
+        XCTAssertEqual(
+            CapturePanelController.lineEdgeCyclingLocation(
+                .beginning,
+                in: crlf,
+                selectedRange: NSRange(location: 0, length: 0)
+            ),
+            3
+        )
+        XCTAssertEqual(
+            CapturePanelController.lineEdgeCyclingLocation(
+                .end,
+                in: crlf,
+                selectedRange: NSRange(location: 4, length: 0)
+            ),
+            1
+        )
+
+        let blankFirst = "\nb" as NSString
+        XCTAssertEqual(
+            CapturePanelController.lineEdgeCyclingLocation(
+                .end,
+                in: blankFirst,
+                selectedRange: NSRange(location: 2, length: 0)
+            ),
+            0
+        )
+
+        let oneLine = "abc" as NSString
+        XCTAssertNil(
+            CapturePanelController.lineEdgeCyclingLocation(
+                .beginning,
+                in: oneLine,
+                selectedRange: NSRange(location: 0, length: 0)
+            )
+        )
+        XCTAssertNil(
+            CapturePanelController.lineEdgeCyclingLocation(
+                .end,
+                in: oneLine,
+                selectedRange: NSRange(location: 3, length: 0)
+            )
         )
 
         let indentedBullet = "- a\n  - b" as NSString
