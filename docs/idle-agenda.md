@@ -11,8 +11,7 @@ description: "Today's Pomodoro agenda in an empty Bob Mac Capture draft: caching
 Synthetic CI render. Open the image for full-size text.
 
 With an empty draft, the panel shows today's Pomodoro agenda below the editor, in
-the same pane as the live preview: thin material on the opaque panel, regular on the
-[frost](capture-panel.md#panel). It lists the running Pomodoro (Now)
+the same thin-material pane as the live preview. It lists the running Pomodoro (Now)
 and every future one (Next, then Later), each with its linked tasks at the most
 detail that fits below the fixed eye line without scrolling. Unnamed entries show
 the derived `homes.label` from `bob capture-pomodoros --tasks` (secondary style)

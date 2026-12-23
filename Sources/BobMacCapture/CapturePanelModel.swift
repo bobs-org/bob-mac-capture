@@ -941,10 +941,6 @@ final class CapturePanelModel: ObservableObject {
             statusIsRefusal = false
         }
     }
-    /// The panel shell mirrors these system accessibility settings so its backdrop and
-    /// well outlines can update while the panel remains visible.
-    @Published var capturePanelTranslucencyEffective = false
-    @Published var capturePanelIncreaseContrast = false
     @Published private(set) var snippetCatalogSnapshot = SnipstopCatalogSnapshot.fallback
     @Published private(set) var saseSnippetCatalogSnapshot = SnipstopCatalogSnapshot.emptySaseScope
     @Published private(set) var snippetFieldIndicator: CaptureSnippetFieldIndicator?

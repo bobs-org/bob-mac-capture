@@ -72,9 +72,7 @@ One Carbon handler (`HotKeyRegistry`, signature `'BOBC'`) owns capture (id 1), R
 
 | Control | Default | Notes |
 | --- | --- | --- |
-| Translucent background | on | Applies live. Off makes the Capture panel opaque. macOS Reduce Transparency also keeps it opaque; Increase Contrast strengthens the 0.5 pt outlines around its material wells. |
-| Hold Option to peek | on | Applies live. Holding Option alone fades the Capture panel so you can read the page behind it ([keys](keyboard.md#peeking-behind-the-panel-hold-option)). Works with a translucent or opaque background. |
-| `capturePanelBackdrop` | `popover` | Hidden comparison key: `popover`, `hudWindow`, or `glass`. Set with `defaults write org.bobs.bob-mac-capture capturePanelBackdrop glass`; relaunch Capture to apply it. |
+| Hold Option to peek | on | Applies live. Holding Option alone fades the Capture panel so you can read the page behind it ([keys](keyboard.md#peeking-behind-the-panel-hold-option)). |
 
 ## References
 

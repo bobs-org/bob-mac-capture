@@ -631,8 +631,6 @@ struct CapturePanelView: View {
     @ObservedObject var eventNotes: GcalNotePanelModel
     @ObservedObject var meetingNotes: MeetingNotesPanelModel
     var onContentMetricsChange: (CapturePanelContentMetrics) -> Void = { _ in }
-    var backdropStyleRawValue = CapturePanelBackdropStyle.popover.rawValue
-    var previewMode = false
     @FocusState private var focusedControl: CapturePanelFocusTarget?
     @AccessibilityFocusState private var errorIsFocused: Bool
     @Environment(\.displayScale) private var displayScale
@@ -649,15 +647,11 @@ struct CapturePanelView: View {
         model: CapturePanelModel,
         eventNotes: GcalNotePanelModel? = nil,
         meetingNotes: MeetingNotesPanelModel? = nil,
-        backdropStyleRawValue: String = CapturePanelBackdropStyle.popover.rawValue,
-        previewMode: Bool = false,
         onContentMetricsChange: @escaping (CapturePanelContentMetrics) -> Void = { _ in }
     ) {
         self.model = model
         self.eventNotes = eventNotes ?? GcalNotePanelModel()
         self.meetingNotes = meetingNotes ?? MeetingNotesPanelModel()
-        self.backdropStyleRawValue = backdropStyleRawValue
-        self.previewMode = previewMode
         self.onContentMetricsChange = onContentMetricsChange
     }
 
@@ -740,24 +734,8 @@ struct CapturePanelView: View {
             && !model.placeMenuVisibleForShell
     }
 
-    private var showsFrostedBackdrop: Bool {
-        model.capturePanelTranslucencyEffective && !previewMode
-    }
-
     var body: some View {
         eventNoteObservedContent
-            .environment(\.capturePanelIncreaseContrast, model.capturePanelIncreaseContrast)
-            .environment(\.capturePanelFrosted, showsFrostedBackdrop)
-            .background {
-                if showsFrostedBackdrop {
-                    CapturePanelBackdrop(
-                        style: CapturePanelBackdropStyle.resolve(backdropStyleRawValue),
-                        previewMode: previewMode
-                    )
-                    .ignoresSafeArea()
-                    .accessibilityHidden(true)
-                }
-            }
     }
 
     private var eventNoteObservedContent: some View {
@@ -2398,7 +2376,7 @@ private struct AutosizingCaptureEditor: View {
                     .frame(height: max(heightPolicy.lineHeight, editorHeight - textInset * 2))
                     .padding(textInset)
                     .frame(maxWidth: .infinity, alignment: .topLeading)
-                    .capturePanelWellBackground(.editor)
+                    .background(.regularMaterial)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                     .capturePanelWellHairline(cornerRadius: 8)
                     .disabled(model.isSubmitting || model.editorInputLocked)
@@ -5126,7 +5104,7 @@ struct PreviewPane: View {
             }
         }
         .padding(10)
-        .capturePanelWellBackground(.preview)
+        .background(.thinMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .capturePanelWellHairline(cornerRadius: 8)
         .layoutPriority(1)

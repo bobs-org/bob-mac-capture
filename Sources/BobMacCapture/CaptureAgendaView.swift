@@ -88,7 +88,7 @@ struct CaptureAgendaPaneView: View {
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .padding(CGFloat(CaptureAgendaLayoutMetrics.panePadding))
-        .capturePanelWellBackground(.agenda)
+        .background(.thinMaterial)
         .clipShape(
             RoundedRectangle(
                 cornerRadius: CGFloat(CaptureAgendaLayoutMetrics.cornerRadius)

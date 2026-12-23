@@ -17,6 +17,15 @@ final class CapturePanelPeekTests: XCTestCase {
         XCTAssertFalse(AppSettings(defaults: defaults).capturePeekEnabled)
     }
 
+    func testThePanelIsSolidUntilItPeeks() {
+        let panel = CapturePanelController(model: CapturePanelModel()).makePanelIfNeeded()
+        defer { panel.orderOut(nil) }
+
+        XCTAssertTrue(panel.isOpaque)
+        XCTAssertEqual(panel.backgroundColor, .windowBackgroundColor)
+        XCTAssertEqual(panel.alphaValue, 1)
+    }
+
     func testEveryExitRestoresThePanel() throws {
         let exits: [(name: String, run: (Harness) throws -> Void)] = [
             ("option up", { try $0.sendFlags([]) }),

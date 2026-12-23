@@ -285,29 +285,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             model: model,
             eventNotes: eventNotePanelModel,
             meetingNotes: meetingNotesPanelModel,
-            reduceTransparency: { [weak self] in
-                self?.probeDisplayOverrides.transparency()
-                    ?? NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
-            },
-            increaseContrast: { [weak self] in
-                self?.probeDisplayOverrides.contrast()
-                    ?? NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
-            },
             reduceMotion: { [weak self] in
                 self?.probeDisplayOverrides.motion()
                     ?? NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-            },
-            backdropStyleRawValue: { [settings] in settings.capturePanelBackdrop }
-        )
-        capturePanelController.setTranslucentBackgroundEnabled(settings.capturePanelTranslucent)
-        panelController = capturePanelController
-        settings.$capturePanelTranslucent
-            .dropFirst()
-            .removeDuplicates()
-            .sink { [weak capturePanelController] enabled in
-                capturePanelController?.setTranslucentBackgroundEnabled(enabled)
             }
-            .store(in: &agendaCancellables)
+        )
+        panelController = capturePanelController
         capturePanelController.setPeekEnabled(settings.capturePeekEnabled)
         settings.$capturePeekEnabled
             .dropFirst()
