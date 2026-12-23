@@ -56,8 +56,10 @@ struct SettingsView: View {
                     LabeledContent("Language server", value: saseLspStore.status)
                     Button("Restart server") { saseLspStore.restart() }
                         .disabled(!settings.saseRecipeAssist)
-                    Text("Starts with the first recipe. Leave the path blank for automatic lookup.")
-                        .settingsCaption()
+                    Text(
+                        "Starts shortly after launch, or with the first recipe. Leave the path blank for automatic lookup."
+                    )
+                    .settingsCaption()
                 }
 
                 Section("Hotkey") {

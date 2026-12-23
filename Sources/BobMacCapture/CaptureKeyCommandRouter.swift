@@ -335,7 +335,15 @@ struct CaptureKeyRoutingContext: Equatable {
     /// consumed until the user edits or moves the caret.
     var typeExpansionLeadApplied = false
     var saseCompletionVisible = false
+    /// The selected recipe row is already typed out. Return and its chords
+    /// submit instead of accepting it. Tab, movement and clicks still do.
+    var saseSelectionIsFinished = false
     var sasePayloadCaret = false
+
+    /// Whether Return and its chords accept the selected row first.
+    var returnAcceptsCompletion: Bool {
+        completionVisible && completionHasSelection && !saseSelectionIsFinished
+    }
 }
 
 struct CaptureKeyCommandRouter {
@@ -997,7 +1005,7 @@ struct CaptureKeyCommandRouter {
                 if expansionLeadReturn || expansionGraceReturn {
                     return .typeExpansionTab
                 }
-                if context.completionVisible, context.completionHasSelection {
+                if context.returnAcceptsCompletion {
                     return .acceptCompletionThenSubmitAndCopy
                 }
                 return .submitAndCopy
@@ -1006,7 +1014,7 @@ struct CaptureKeyCommandRouter {
                 if expansionLeadReturn || expansionGraceReturn {
                     return .typeExpansionTab
                 }
-                if context.completionVisible, context.completionHasSelection {
+                if context.returnAcceptsCompletion {
                     return .acceptCompletionThenSubmitAndOpen
                 }
                 return .submitAndOpen
@@ -1015,7 +1023,7 @@ struct CaptureKeyCommandRouter {
                 if expansionLeadReturn || expansionGraceReturn {
                     return .typeExpansionTab
                 }
-                if context.completionVisible, context.completionHasSelection {
+                if context.returnAcceptsCompletion {
                     return .acceptCompletionThenSubmitAndOpen
                 }
                 return .submitAndOpen
@@ -1026,7 +1034,7 @@ struct CaptureKeyCommandRouter {
             if expansionLeadReturn || expansionGraceReturn {
                 return .typeExpansionTab
             }
-            if context.completionVisible, context.completionHasSelection {
+            if context.returnAcceptsCompletion {
                 return .acceptCompletion
             }
             return .submit

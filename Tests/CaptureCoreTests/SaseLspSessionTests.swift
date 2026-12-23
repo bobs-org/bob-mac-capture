@@ -165,6 +165,34 @@ final class SaseLspSessionTests: XCTestCase {
         }
     }
 
+    func testALateSyncNeverReplacesANewerDocument() async throws {
+        try await bounded {
+            let fake = FakePeer()
+            let session = fake.session()
+            _ = try await session.start()
+            let first = try await session.sync(item: 1, text: "%", project: "demo")
+            let second = try await session.sync("%m", project: "demo", replacing: first)
+            XCTAssertEqual(second.text, "%m")
+            XCTAssertEqual(second.uri, first.uri)
+            XCTAssertGreaterThan(second.version, first.version)
+            do {
+                _ = try await session.sync("%x", project: "demo", replacing: first)
+                XCTFail("replaced a newer document")
+            } catch SaseLspError.staleDocument {}
+            let cancelled = Task {
+                try? await Task.sleep(for: .seconds(5))
+                return try await session.sync("%x", project: "demo", replacing: second)
+            }
+            cancelled.cancel()
+            do {
+                _ = try await cancelled.value
+                XCTFail("ran after its cancellation")
+            } catch is CancellationError {}
+            _ = try await session.completion(for: second, at: .init(line: 0, character: 2))
+            await session.shutdown()
+        }
+    }
+
     func testRPCDeadlinesCancellationLateRepliesAndServerError() async throws {
         try await bounded {
             let fake = FakePeer()

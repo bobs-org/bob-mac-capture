@@ -177,6 +177,16 @@ public actor SaseLspSession {
         return document
     }
 
+    /// The same, for text read off the main thread. A late or cancelled call
+    /// never replaces a document newer than `previous`.
+    public func sync(
+        _ text: String, project: String?, replacing previous: SaseLspDocument
+    ) throws -> SaseLspDocument {
+        try Task.checkCancellation()
+        guard documents.open[previous.item] == previous else { throw SaseLspError.staleDocument }
+        return try sync(item: previous.item, text: text, project: project)
+    }
+
     public func close(item: Int) {
         supersedeCompletion(item: item)
         documents.close(peer, item: item)
@@ -217,14 +227,14 @@ public actor SaseLspSession {
 
     private func request(
         _ method: String, document: SaseLspDocument, position: SaseLspPosition? = nil,
-        context: SaseLspObject? = nil
+        context: SaseLspObject? = nil, timeout: TimeInterval = 5
     ) async throws -> Any {
         guard let peer, capabilities != nil else { throw SaseLspError.disconnected }
         guard documents.open[document.item] == document else { throw SaseLspError.staleDocument }
         var params: SaseLspObject = ["textDocument": document.identifier]
         params["position"] = position?.json
         params["context"] = context
-        let result = try await peer.request(method, params, timeout: 5)
+        let result = try await peer.request(method, params, timeout: timeout)
         guard self.peer === peer, documents.open[document.item] == document else {
             throw SaseLspError.staleDocument
         }
@@ -251,7 +261,7 @@ public actor SaseLspSession {
         let task = Task {
             let result = try await request(
                 "textDocument/completion", document: document, position: position,
-                context: reason?.context)
+                context: reason?.context, timeout: 10)
             return try SaseLspCompletionItem.decode(result)
         }
         completions[document.item] = (id, task)

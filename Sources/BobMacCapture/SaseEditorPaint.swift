@@ -3,9 +3,29 @@ import CaptureCore
 import SwiftUI
 
 extension CaptureEditorPalette {
+    /// The ink the editor gives this text once it is in the recipe.
+    static func saseRowColor(for label: String) -> Color {
+        let type: String
+        switch label.first {
+        case "#": type = "function"
+        case "%": type = "macro"
+        case "+": type = "saseProjectTag"
+        default: type = "string"
+        }
+        return saseColor(forType: type, accent: nil, palette: [])
+    }
+
     static func saseColor(for token: SaseLspToken, palette: [String]) -> Color {
+        let color = saseColor(forType: token.type, accent: token.accentIndex, palette: palette)
+        let dim = token.modifiers.contains { ["disabled", "unknown", "deprecated"].contains($0) }
+        return dim ? color.opacity(0.5) : color
+    }
+
+    private static func saseColor(
+        forType type: String, accent: Int?, palette: [String]
+    ) -> Color {
         let color: Color
-        switch token.type {
+        switch type {
         case "namespace": color = .indigo
         case "string": color = .green
         case "number": color = .orange
@@ -16,7 +36,7 @@ extension CaptureEditorPalette {
         case "operator": color = .secondary
         case "keyword": color = .pink
         case "saseProjectTag":
-            if let index = token.accentIndex, (0..<18).contains(index),
+            if let index = accent, (0..<18).contains(index),
                 palette.indices.contains(index), let accent = Color(pomodoroHomeHex: palette[index])
             {
                 color = accent
@@ -25,8 +45,7 @@ extension CaptureEditorPalette {
             }
         default: color = Self.color(for: .saseBlockPayload)
         }
-        let dim = token.modifiers.contains { ["disabled", "unknown", "deprecated"].contains($0) }
-        return dim ? color.opacity(0.5) : color
+        return color
     }
 }
 

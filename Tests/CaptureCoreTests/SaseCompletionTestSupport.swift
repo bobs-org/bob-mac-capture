@@ -5,16 +5,26 @@ import XCTest
 
 /// A `%sase:` tail and its draft. Everything here is synthetic.
 func saseTail(_ text: String, prefix: String = "") throws -> (SasePayload, String) {
+    let parse = saseTailParse(text, prefix: prefix)
+    return (try XCTUnwrap(SasePayload.all(in: parse).first), parse.input)
+}
+
+func saseTailParse(_ text: String, prefix: String = "") -> CaptureParseResponse {
     let header = "Draft %sase: "
     let draft = header + text
     let span = CaptureSpan(
         start: header.utf8.count, end: draft.utf8.count, kind: "sase_block_payload",
         sasePayloadSource: .init(lineStart: 0, structuralPrefix: prefix, lineEnding: ""))
-    return (try sasePayload(in: draft, spans: [span]), draft)
+    return saseParse(draft, spans: [span])
 }
 
 /// A recipe fence whose every body line starts with the structural prefix.
 func saseFence(_ text: String, prefix: String = "\t") throws -> (SasePayload, String) {
+    let parse = saseFenceParse(text, prefix: prefix)
+    return (try XCTUnwrap(SasePayload.all(in: parse).first), parse.input)
+}
+
+func saseFenceParse(_ text: String, prefix: String = "\t") -> CaptureParseResponse {
     var draft = "```sase\n"
     var spans: [CaptureSpan] = []
     for line in text.components(separatedBy: "\n") {
@@ -30,14 +40,13 @@ func saseFence(_ text: String, prefix: String = "\t") throws -> (SasePayload, St
         draft += "\n"
     }
     draft += "```"
-    return (try sasePayload(in: draft, spans: spans), draft)
+    return saseParse(draft, spans: spans)
 }
 
-private func sasePayload(in draft: String, spans: [CaptureSpan]) throws -> SasePayload {
-    let parse = CaptureParseResponse(
+func saseParse(_ draft: String, spans: [CaptureSpan] = []) -> CaptureParseResponse {
+    CaptureParseResponse(
         ok: true, schemaVersion: 1, grammar: 52, input: draft, body: "Draft",
         mode: "task", route: "demo", spans: spans)
-    return try XCTUnwrap(SasePayload.all(in: parse).first)
 }
 
 func saseItem(_ object: [String: Any]) throws -> SaseLspCompletionItem {

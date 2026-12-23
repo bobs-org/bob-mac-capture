@@ -15,8 +15,10 @@ Subprocess work stays off the hotkey path, which uses a pre-warmed non-activatin
 
 ### SASE recipe assist
 
-`SaseLspStore` starts one resident `sase lsp` process lazily on the first
-grammar-52 recipe. A plain draft starts no server and requests no tokens.
+`SaseLspStore` keeps one resident `sase lsp` process. It starts five seconds
+after launch, or with the first grammar-52 recipe if that comes sooner. If no
+`sase` is installed, the launch timer stays quiet and only a recipe reports it.
+A plain draft requests no tokens.
 Each item has a virtual document containing only Bob’s payload lines joined
 with newlines. `SasePayload` maps UTF-8 spans to UTF-16 editor positions and
 restores structural prefixes on insertion. Tokens paint over the recipe tint
@@ -34,7 +36,21 @@ when a waiting accept may land. `SaseCompletionReply` keeps the text a reply
 answered: its rows can narrow inside the same token, but only a row from the
 current reply can edit the draft. `SaseCompletion.edit` turns all of a row’s
 edits into one splice or refuses the row. Both repositories test the same
-`sase-completion-contract.json`. `SaseLspStore` does not use these rules yet.
+`sase-completion-contract.json`.
+
+`SaseCompletionMachine` runs those rules for one draft, without timers,
+requests or views. The panel tells it what the user did, and `SaseLspStore`
+carries its requests and replies. `SaseCompletionKeystrokes` explains each
+text change by the key that made it. An edit that no key explains, such as a
+paste, undo or Bob’s own rewrite, never opens the menu. The view reads its rows
+from the machine, so a held row can stay on screen while only a row from the
+current reply can edit the draft.
+
+On a key inside a recipe, Bob’s parse starts before SwiftUI draws the key.
+`SaseCompletionPrefetch` syncs the document and asks for rows right behind that
+parse, off the main thread. The store uses the result only if it would have
+sent the same request itself. Bob still parses one draft at a time, and the
+spans always arrive before a request goes out.
 
 Document sync, token requests and completion run independently of Bob’s
 keystroke lanes. A newer document version or completion ends the completion

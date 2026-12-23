@@ -13,6 +13,7 @@ import urllib.parse
 parser = argparse.ArgumentParser()
 parser.add_argument("--trace", required=True)
 parser.add_argument("--delay", type=float, default=0)
+parser.add_argument("--slow-start", type=float, default=0)
 parser.add_argument("--crash-initialize", type=int, default=0)
 parser.add_argument("--crash-tokens-once", action="store_true")
 parser.add_argument("--hang-exit", action="store_true")
@@ -25,6 +26,8 @@ parser.add_argument("--catalog", action="store_true",
                     help="Real triggers and rows that follow the text at the caret.")
 parser.add_argument("--slow-completions", type=int, default=0,
                     help="Answer the first N completions late without blocking other requests.")
+parser.add_argument("--slow-from", type=int, default=0,
+                    help="Answer completion N and every later one late.")
 parser.add_argument("--slow-seconds", type=float, default=3)
 parser.add_argument("command", nargs=argparse.REMAINDER)
 options = parser.parse_args()
@@ -142,6 +145,7 @@ for message in messages():
         assert client["semanticTokens"]["requests"]["full"]
         sys.stderr.buffer.write(b"log\n" * 65536)
         sys.stderr.buffer.flush()
+        time.sleep(options.slow_start)
         send(id=request, result={
             "serverInfo": {"name": "demo", "version": "1.0"},
             "capabilities": {
@@ -228,7 +232,8 @@ for message in messages():
         if options.catalog:
             items = catalog(documents[doc["uri"]]["text"], position, params.get("context"))
         result = {"isIncomplete": False, "items": items}
-        if completion_requests <= options.slow_completions:
+        if (completion_requests <= options.slow_completions
+                or 0 < options.slow_from <= completion_requests):
             late = threading.Timer(options.slow_seconds, send, kwargs={"id": request, "result": result})
             late.daemon = True
             late.start()

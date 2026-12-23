@@ -57,6 +57,18 @@ enum CapturePanelLayout {
         let rows = min(max(rowCount, 1), taskTypeVisibleRows)
         return 12 + taskTypeHeaderHeight + CGFloat(rows) * taskTypeRowHeight + taskTypeFooterHeight
     }
+    static let saseVisibleRows = 8
+    static let saseRowHeight: CGFloat = 28
+    static let saseFooterHeight: CGFloat = 24
+    static let saseDocumentationLines = 6
+    /// The rows scroll here. Documentation and the footer stay below them.
+    static func saseRowsViewportHeight(rowCount: Int) -> CGFloat {
+        CGFloat(min(max(rowCount, 1), saseVisibleRows)) * saseRowHeight + 8
+    }
+    /// Room for the tallest menu: eight rows, six lines of documentation, footer.
+    static let saseViewportHeight =
+        saseRowsViewportHeight(rowCount: saseVisibleRows)
+        + CGFloat(saseDocumentationLines) * 16 + 14 + saseFooterHeight + 2
     /// `%o:` TAGS menu metrics: Bob-portable policy in
     /// `CaptureTaskTagMenuLayout` (pinned header and footer, a row viewport
     /// that scrolls past six compact rows).
@@ -660,7 +672,9 @@ struct CapturePanelView: View {
             model.completionAliasTipForShell
             && model.completionListHostsAliasTip
         let base: CGFloat
-        if model.completionContextForShell == "task_type" {
+        if model.saseMenuVisibleForShell {
+            base = CapturePanelLayout.saseViewportHeight
+        } else if model.completionContextForShell == "task_type" {
             base = CapturePanelLayout.taskTypeViewportHeight(
                 rowCount: model.completionCountForShell
             )
@@ -1560,13 +1574,20 @@ struct CapturePanelView: View {
             return
         }
 
+        // The shared scroll region reports its height in the same pass it
+        // appears in. Sizing the window for zero first lays it all out twice.
+        let auxiliary = currentAuxiliaryHeight
+        guard auxiliary?.idealHeight != 0 else {
+            return
+        }
+
         let policy = CapturePanelContentHeightPolicy(
             safeAreaTopInset: model.titlebarSafeAreaInset,
             displayScale: displayScale
         )
         let metrics = policy.metrics(
             editorHeight: measuredEditorHeight,
-            auxiliary: currentAuxiliaryHeight,
+            auxiliary: auxiliary,
             footerHeight: measuredFooterHeight
         )
         guard metrics.isValid else {
@@ -2127,7 +2148,7 @@ private struct CapturePanelFooter: View {
             return CapturePanelModel.editorLeaderStatusHint
         }
         if !model.statusIsRefusal, model.statusText.isEmpty || model.statusText == "Ready",
-           let message = model.saseDiagnosticHint
+           let message = model.saseIsStarting ? "Starting SASE…" : model.saseDiagnosticHint
         {
             return message
         }
@@ -2184,81 +2205,122 @@ private struct CapturePanelFooter: View {
                 )
             }
             Spacer(minLength: 12)
-            ViewThatFits(in: .horizontal) {
-                actionRow(includeOpenChip: true)
-                actionRow(includeOpenChip: false)
-            }
+            CaptureFooterActions(values: .init(model), model: model)
+                .equatable()
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Capture actions")
     }
+}
 
-    private func actionRow(includeOpenChip: Bool) -> some View {
+/// The footer buttons, redrawn only when one of `values` changes.
+/// `ViewThatFits` builds and measures every button twice, which is too slow
+/// to repeat for every key.
+private struct CaptureFooterActions: View, Equatable {
+    struct Values: Equatable {
+        /// Nil hides the button.
+        let templateCount: Int?
+        let templateIsInDraft: Bool
+        let stashCount: Int
+        let shelvesDisabled: Bool
+        let discardDisabled: Bool
+        let previewDisabled: Bool?
+        let openHint: CaptureOpenHintPresentation?
+        let openHintRevealed: Bool
+        let primaryTitle: String
+        let primaryIsOverride: Bool
+        let primaryEnabled: Bool
+
+        @MainActor
+        init(_ model: CapturePanelModel) {
+            let isBusy =
+                model.isSubmitting || model.inlinePromptVisible || model.pickerShellVisible
+            templateCount = model.savedTemplatesFooterVisible ? model.templateShelfCount : nil
+            templateIsInDraft = model.templateOrigin != nil
+            stashCount = model.stashCount
+            shelvesDisabled = isBusy
+            discardDisabled =
+                !model.hasDraft
+                || model.isSubmitting
+                || model.taskIDPrompt?.isSaving == true
+                || model.pomodoroNamePrompt?.isSaving == true
+                || model.pickerShellVisible
+            previewDisabled =
+                model.caretGoto == nil ? !model.hasDraft || model.isPreviewing || isBusy : nil
+            openHint = model.openHintChipVisible ? model.openHintPresentation : nil
+            openHintRevealed = model.openHintRevealed
+            primaryTitle = model.primaryActionTitle
+            primaryIsOverride = model.primaryActionIsOverride
+            primaryEnabled = model.primaryActionEnabled
+        }
+    }
+
+    let values: Values
+    /// For the buttons' actions. Everything shown comes from `values`.
+    let model: CapturePanelModel
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.values == rhs.values && lhs.model === rhs.model
+    }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            row(openHint: values.openHint)
+            if values.openHint != nil {
+                row(openHint: nil)
+            }
+        }
+    }
+
+    private func row(openHint: CaptureOpenHintPresentation?) -> some View {
         HStack(alignment: .center, spacing: 8) {
-            if model.savedTemplatesFooterVisible {
+            if let count = values.templateCount {
                 Button {
                     model.toggleTemplateShelf()
                 } label: {
-                    Label("Templates \(model.templateShelfCount)", systemImage: "square.stack.3d.down.right")
+                    Label("Templates \(count)", systemImage: "square.stack.3d.down.right")
                 }
                 .help(
-                    model.templateOrigin == nil
-                        ? "Reuse a saved %t draft (Control-T). Add %t to the first item to start a new one."
-                        : "1 template is in this draft; it returns when you capture or discard"
+                    values.templateIsInDraft
+                        ? "1 template is in this draft; it returns when you capture or discard"
+                        : "Reuse a saved %t draft (Control-T). Add %t to the first item to start a new one."
                 )
-                .disabled(model.isSubmitting || model.inlinePromptVisible || model.pickerShellVisible)
+                .disabled(values.shelvesDisabled)
             }
             Button {
                 model.toggleStashPicker()
             } label: {
-                Label("Stash \(model.stashCount)", systemImage: "tray")
+                Label("Stash \(values.stashCount)", systemImage: "tray")
             }
             .help("Restore a draft canceled with Control-C or left unsent at quit (Control-S).")
-            .disabled(model.isSubmitting || model.inlinePromptVisible || model.pickerShellVisible)
+            .disabled(values.shelvesDisabled)
             Button("Discard") {
                 model.discardDraftAndClose()
             }
             .help("Permanently discards the draft and closes the panel.")
-            .disabled(
-                !model.hasDraft
-                    || model.isSubmitting
-                    || model.taskIDPrompt?.isSaving == true
-                    || model.pomodoroNamePrompt?.isSaving == true
-                    || model.pickerShellVisible
-            )
-            if model.caretGoto == nil {
+            .disabled(values.discardDisabled)
+            if let isDisabled = values.previewDisabled {
                 Button("Preview") {
                     model.preview()
                 }
-                .help("Resolves the current clipboard/history and shows the exact destination without writing anything.")
-                .disabled(
-                    !model.hasDraft || model.isSubmitting || model.isPreviewing || model.inlinePromptVisible
-                        || model.pickerShellVisible
+                .help(
+                    "Resolves the current clipboard/history and shows the exact destination without writing anything."
                 )
+                .disabled(isDisabled)
             }
-            if includeOpenChip, model.openHintChipVisible {
-                CaptureOpenHintChip(model: model, preview: preview)
+            if let openHint {
+                openChip(openHint)
             }
-            Button(model.primaryActionTitle) {
+            Button(values.primaryTitle) {
                 model.submit(openAfterCapture: false)
             }
             .keyboardShortcut(.defaultAction)
-            .tint(model.primaryActionIsOverride ? .orange : nil)
-            .disabled(!model.primaryActionEnabled)
+            .tint(values.primaryIsOverride ? .orange : nil)
+            .disabled(!values.primaryEnabled)
         }
     }
-}
 
-@available(macOS 26.0, *)
-private struct CaptureOpenHintChip: View {
-    @ObservedObject var model: CapturePanelModel
-    @ObservedObject var preview: CapturePreviewPresentationState
-
-    private var presentation: CaptureOpenHintPresentation {
-        model.openHintPresentation
-    }
-
-    var body: some View {
+    private func openChip(_ presentation: CaptureOpenHintPresentation) -> some View {
         Button {
             model.submit(openAfterCapture: true)
         } label: {
@@ -2281,12 +2343,12 @@ private struct CaptureOpenHintChip: View {
                 Image(systemName: "arrow.up.forward")
                     .font(.caption.weight(.semibold))
             }
-            .foregroundStyle(model.openHintRevealed ? Color.accentColor : Color.secondary)
+            .foregroundStyle(values.openHintRevealed ? Color.accentColor : Color.secondary)
         }
         .buttonStyle(.plain)
         .help(presentation.helpText)
         .accessibilityLabel(presentation.accessibilityLabel)
-        .disabled(!model.primaryActionEnabled)
+        .disabled(!values.primaryEnabled)
     }
 }
 
@@ -4345,8 +4407,11 @@ struct CompletionList: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if let menu = completion.saseMenu, menu.sessionOpen {
-                saseScroll(menu)
+            if let menu = completion.saseMenu {
+                SaseCompletionMenuView(menu: menu) { index in
+                    model.selectedCompletionIndex = index
+                    model.acceptSelectedCompletion()
+                }
             } else if let tags = model.taskTagMenuPresentation() {
                 // The TAGS menu owns its bounded row viewport and pins its
                 // header and footer, so it never nests in the shared scroll.
@@ -4504,37 +4569,6 @@ struct CompletionList: View {
         }
     }
 
-    @ViewBuilder
-    private func saseScroll(_ menu: SaseCompletionMenuPresentation) -> some View {
-        ScrollViewReader { proxy in
-            ScrollView(.vertical) {
-                LazyVStack(alignment: .leading, spacing: 2) {
-                    ForEach(Array(menu.rows.enumerated()), id: \.offset) { index, row in
-                        CompletionRow(content: row, selected: index == menu.selectedIndex)
-                            .id(index)
-                            .onTapGesture {
-                                model.selectedCompletionIndex = index
-                                model.acceptSelectedCompletion()
-                            }
-                    }
-                }
-                .padding(6)
-                if let docs = menu.documentation, !docs.isEmpty {
-                    Text(docs)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 8)
-                        .padding(.bottom, 6)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityLabel(docs)
-                }
-            }
-            .onChange(of: menu.selectedIndex) { _, index in
-                proxy.scrollTo(index, anchor: .center)
-            }
-        }
-    }
-
     private func updateDirectiveContentHeight(_ height: CGFloat) {
         guard height.isFinite, height >= 0 else {
             return
@@ -4568,7 +4602,7 @@ struct CompletionList: View {
 
     private var listAccessibilityLabel: String {
         let base: String
-        if let menu = completion.saseMenu, menu.sessionOpen {
+        if let menu = completion.saseMenu {
             let count = menu.rows.count
             base = "SASE suggestions, \(count) result\(count == 1 ? "" : "s")"
         } else if let presentation = model.taskTagMenuPresentation() {
@@ -4725,7 +4759,70 @@ struct CompletionRow: View {
         return CaptureEditorPalette.color(for: content.category)
     }
 
+    @ViewBuilder
     var body: some View {
+        if content.category == .saseBlockPayload {
+            recipeRow
+        } else {
+            standardRow
+        }
+    }
+
+    /// One line in the recipe's own ink. The signature gives way first.
+    private var recipeRow: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: content.symbolName)
+                .font(.caption)
+                .foregroundStyle(recipeInk)
+                .frame(width: 16)
+                .accessibilityHidden(true)
+            emphasizedPrimaryText
+                .font(.system(.callout, design: .monospaced))
+                .foregroundStyle(recipeInk)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .layoutPriority(2)
+            if let signature = content.secondaryText {
+                Text(signature)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            Spacer(minLength: 4)
+            if !content.contextLabel.isEmpty {
+                Text(content.contextLabel)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .layoutPriority(1)
+            }
+        }
+        .padding(.horizontal, 8)
+        .frame(height: CapturePanelLayout.saseRowHeight)
+        .background(selected ? recipeSelectionFill : .clear)
+        .overlay(alignment: .leading) {
+            if selected {
+                Capsule().fill(Color.accentColor).frame(width: 3).padding(.vertical, 4)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(content.accessibilityLabel)
+        .accessibilityHint(content.accessibilityHint)
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+    }
+
+    private var recipeInk: Color {
+        CaptureEditorPalette.saseRowColor(for: content.primaryText)
+    }
+
+    private var recipeSelectionFill: Color {
+        Color.accentColor.opacity(colorSchemeContrast == .increased ? 0.32 : 0.18)
+    }
+
+    private var standardRow: some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: content.symbolName)
                 .foregroundStyle(tint)

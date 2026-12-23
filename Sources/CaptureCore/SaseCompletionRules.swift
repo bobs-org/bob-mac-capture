@@ -143,7 +143,7 @@ public struct SaseCompletionSnapshot: Equatable, Sendable {
 }
 
 /// What the user chose, without offsets that move while the reply is out.
-public struct SaseCompletionIdentity: Equatable, Sendable {
+public struct SaseCompletionIdentity: Hashable, Sendable {
     public let label: String
     public let kind: Int?
     public let detail: String?
@@ -174,10 +174,13 @@ public struct SasePendingAccept: Sendable {
     private let input: SaseCompletionInput
     private let server: UInt64
     private let uri: String
+    private let limit: Duration
 
     public init(
-        row: SaseCompletionIdentity, input: SaseCompletionInput, server: UInt64, uri: String
+        row: SaseCompletionIdentity, input: SaseCompletionInput, server: UInt64, uri: String,
+        limit: Duration = Self.limit
     ) {
+        self.limit = limit
         self.row = row
         self.input = input
         self.server = server
@@ -189,7 +192,7 @@ public struct SasePendingAccept: Sendable {
     public func survives(
         input: SaseCompletionInput, server: UInt64, uri: String, elapsed: Duration
     ) -> Bool {
-        elapsed <= Self.limit && input == self.input && server == self.server && uri == self.uri
+        elapsed <= limit && input == self.input && server == self.server && uri == self.uri
     }
 
     public func outcome(

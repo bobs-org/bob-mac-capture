@@ -562,6 +562,20 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 model: self.model
             )
         }
+        model.readSaseEditor = { [weak self] in
+            guard let self,
+                let textView = Self.draftEditorTextView(
+                    panel: self.panel,
+                    cachedEditor: self.cachedEditor.textView,
+                    expectedText: self.model.plainDraft
+                )
+            else {
+                return nil
+            }
+            return .init(
+                text: textView.string, selection: textView.selectedRange(),
+                hasMarkedText: textView.hasMarkedText())
+        }
         model.applySnippetPickerInsert = { [weak self] edit in
             guard let self,
                 let textView = Self.draftEditorTextView(
@@ -3064,6 +3078,8 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 model.unfocusSimilarRow()
             } else if model.removeExpansionLead() {
                 return true
+            } else if model.saseCompletionVisible {
+                model.dismissSaseCompletion()
             } else if model.completionVisible {
                 model.dismissCompletion()
             } else if model.pickerChipVisible {
@@ -4109,6 +4125,54 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
     }
 
     func routeKeyDown(_ event: NSEvent) -> NSEvent? {
+        guard model.saseLspStore != nil, isDraftEditorResponder(panel?.firstResponder) else {
+            return routeCaptureKeyDown(event)
+        }
+        // Read what the last key did before deciding what this one means.
+        model.syncSaseInput()
+        if isEscapeKey(event) { model.cancelHiddenSaseCompletion() }
+        guard let routed = routeCaptureKeyDown(event) else {
+            return nil
+        }
+        noteSaseKeystroke(routed)
+        return routed
+    }
+
+    private func isEscapeKey(_ event: NSEvent) -> Bool {
+        let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            .subtracting(.capsLock)
+        return event.keyCode == 53 || (event.keyCode == 33 && modifiers == .control)
+    }
+
+    /// Records a key AppKit is about to handle in the draft editor. Only its
+    /// exact edit counts as typing or deleting in a recipe.
+    private func noteSaseKeystroke(_ event: NSEvent) {
+        guard isDraftEditorResponder(panel?.firstResponder) else {
+            return
+        }
+        model.releaseSaseAccept()
+        let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            .subtracting(.capsLock)
+        // Delete, Forward Delete, and AppKit's Control-H and Control-D.
+        if event.keyCode == 51 || event.keyCode == 117
+            || (modifiers == .control && (event.keyCode == 4 || event.keyCode == 2))
+        {
+            model.noteSaseKeystroke(typed: nil)
+            return
+        }
+        guard modifiers.isDisjoint(with: [.command, .control]),
+            let typed = event.characters, !typed.isEmpty,
+            typed.unicodeScalars.allSatisfy({
+                // AppKit names arrows and function keys in this private range.
+                $0.properties.generalCategory != .control && !(0xF700...0xF8FF).contains($0.value)
+            })
+        else {
+            return
+        }
+        model.noteSaseKeystroke(typed: typed)
+    }
+
+    private func routeCaptureKeyDown(_ event: NSEvent) -> NSEvent? {
         invalidateHashItemStartRestoreArmBeforeRouting(event)
         #if DEBUG
             if isRoutingReplayedKeyForTesting {
@@ -4496,6 +4560,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 typeExpansionReturnGraceActive: model.typeExpansionReturnGraceActive,
                 typeExpansionLeadApplied: model.typeExpansionLeadAppliedForKeys,
                 saseCompletionVisible: model.saseCompletionVisible,
+                saseSelectionIsFinished: model.saseSelectionIsFinished,
                 sasePayloadCaret: model.sasePayloadCaret
                     || isSasePayloadInputContextOfCurrentEditor
             )
@@ -5422,6 +5487,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             undoManager?.enableUndoRegistration()
             return true
         case .insertPayload:
+            model.noteSaseKeystroke(typed: event.characters ?? "")
             textView.insertText(event.characters ?? "", replacementRange: selection)
             model.adoptInsertedSasePayload(
                 textView.string,

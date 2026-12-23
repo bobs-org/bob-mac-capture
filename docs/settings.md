@@ -43,7 +43,7 @@ and [expansion rules](capture-panel.md#snippets).
 
 | Control | Default | Notes |
 | --- | --- | --- |
-| SASE recipe assist | On | Starts a local language server when Bob reports the first recipe in the editor. Turn it off to keep only Bob’s recipe tint. |
+| SASE recipe assist | On | Starts a local language server a few seconds after launch, or with the first recipe if that comes sooner. Turn it off to keep only Bob’s recipe tint. |
 | sase executable override | Empty | Enter an absolute executable path. Blank checks `~/.local/bin/sase`, `~/.cargo/bin/sase`, `/opt/homebrew/bin/sase`, then `/usr/local/bin/sase`. |
 | Language server | Not running | Shows startup, readiness with the server version when available, crash retries, or the reason the server is unavailable. |
 | Restart server | — | Clears the retry limit and cached project lookups. With no recipe open, the next recipe starts the server. |

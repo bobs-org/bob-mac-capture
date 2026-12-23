@@ -186,22 +186,6 @@ final class SaseCompletionRowsTests: XCTestCase {
         XCTAssertNil(path.primaryMatchRange, "a fuzzy server match has no prefix to mark")
     }
 
-    func testOnlySelectableRowsMakeAMenu() throws {
-        let input = try SaseMarkedInput("#p|")
-        let rows = input.rows(
-            from: input.reply([
-                try saseItem([
-                    "label": "#paint", "documentation": "Pick a palette.",
-                    "textEdit": saseEdit(0, 0, 2, "#paint"),
-                ])
-            ]))
-        let menu = try XCTUnwrap(SaseCompletion.presentation(rows: rows, selectedIndex: 0))
-        XCTAssertTrue(menu.isOpen)
-        XCTAssertEqual(menu.documentation, "Pick a palette.")
-        XCTAssertNil(SaseCompletion.presentation(rows: [], selectedIndex: 0))
-        XCTAssertNil(SaseCompletion.presentation(rows: rows, selectedIndex: 1))
-    }
-
     func testTokenPlaceStaysPutInsideOneToken() throws {
         func place(_ marked: String) throws -> SaseCompletionTokenPlace? {
             let input = try SaseMarkedInput(marked)
@@ -224,10 +208,9 @@ final class SaseCompletionRowsTests: XCTestCase {
         let live = try SaseMarkedInput("%w:a|")
         let start = ContinuousClock.now
         let rows = live.rows(from: reply)
-        let menu = SaseCompletion.presentation(
-            rows: rows, selectedIndex: SaseCompletion.selectedIndex(in: rows) ?? 0)
+        let shown = rows.map(\.content)
         let elapsed = start.duration(to: .now)
-        XCTAssertEqual(menu?.rows.count, 1_700)
+        XCTAssertEqual(shown.count, 1_700)
         XCTAssertLessThanOrEqual(elapsed, .milliseconds(50))
         print("held list of \(rows.count) rows: \(elapsed)")
     }

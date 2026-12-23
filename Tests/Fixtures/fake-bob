@@ -57,6 +57,50 @@ sase_block_fixture() {
   [[ -f "$file" ]] && cat "$file"
 }
 
+# FAKE_BOB_SASE_RECIPES=1 reads any `%sase: ` tail or closed ```sase fence in a
+# one-item draft, with a real Bob's spans, so a test can type a recipe key by
+# key. Replies wait while `<record>.hold` exists.
+sase_recipe_parse() {
+  local waited=0
+  while [[ -e "${FAKE_BOB_RECORD_PATH:-/nonexistent}.hold" && "$waited" -lt 400 ]]; do
+    sleep 0.01
+    waited=$((waited + 1))
+  done
+  python3 -I - "$1" <<'RECIPE_PY'
+import json, re, sys
+draft = sys.argv[1]
+size = lambda text: len(text.encode())
+spans = []
+def payload(line_start, start, end, prefix, ending, marker):
+    source = dict(line_start=line_start, structural_prefix=prefix, line_ending=ending,
+                  marker_start=marker[0], marker_end=marker[1])
+    spans.append(dict(start=start, end=end, kind="sase_block_payload", sase_payload_source=source))
+tail = re.search(r"%sase:", draft)
+fence = re.search(r"(?m)^([ \t]*)```sase\n((?:.*\n)*?)\1```$", draft)
+needs = []
+if fence:
+    prefix = fence.group(1)
+    marker = (size(draft[:fence.start(0)]), size(draft[:fence.start(2)]) - 1)
+    at = size(draft[:fence.start(2)])
+    for line in fence.group(2).splitlines(keepends=True):
+        body = line[:-1]
+        inner = size(prefix) if body.startswith(prefix) else size(body)
+        payload(at, at + inner, at + size(body), prefix, "\n", marker)
+        at += size(line)
+elif tail:
+    marker = (size(draft[:tail.start()]), size(draft[:tail.end()]))
+    spans.append(dict(start=marker[0], end=marker[1], kind="directive"))
+    text = re.match(r" ?([^\n]*)(\n?)", draft[tail.end():])
+    start = marker[1] + size(text.group(0)[:text.start(1)])
+    payload(0, start, start + size(text.group(1)), "", text.group(2), marker)
+    needs = [] if text.group(1).strip() else ["sase_payload"]
+print(json.dumps(dict(
+    ok=True, schema_version=1, grammar=54, input=draft, body="Draft",
+    mode="incomplete" if needs else "task", route=None, section=None, block_id=None,
+    needs=needs, spans=spans, diagnostics=[])))
+RECIPE_PY
+}
+
 # Grammar-54 machine drafts recorded from a real two-machine Bob by
 # Scripts/generate-sase-machine-fixtures.sh, keyed by the fixture stem.
 sase_machine_fixture_stem() {
@@ -799,6 +843,10 @@ PY
     if clip_expand_fixture parse "$draft" \
       || sase_shortcut_fixture parse "$draft" || sase_machine_fixture parse "$draft" \
       || sase_block_fixture parse "$draft"; then
+      exit 0
+    fi
+    if [[ -n "${FAKE_BOB_SASE_RECIPES:-}" ]]; then
+      sase_recipe_parse "$draft"
       exit 0
     fi
     if [[ -n "${FAKE_BOB_TASK_TAGS:-}" ]]; then

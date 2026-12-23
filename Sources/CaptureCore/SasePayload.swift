@@ -249,6 +249,82 @@ public struct SasePayload: Equatable, Sendable {
     }
 }
 
+extension SasePayload {
+    private init(_ old: Self, lines: [Line], shift: Int = 0) {
+        func moved(_ range: NSRange) -> NSRange {
+            NSRange(location: range.location + shift, length: range.length)
+        }
+        itemIndex = old.itemIndex
+        self.lines = lines
+        text = lines.map(\.text).joined(separator: "\n")
+        tailMarkerRange = old.tailMarkerRange.map(moved)
+        machine = old.machine.map {
+            Machine(name: $0.name, hue: $0.hue, draftRange: moved($0.draftRange))
+        }
+    }
+
+    /// Bob's payloads carried across one edit that ends at the caret, until Bob
+    /// has read it. Nil unless the edit stays inside one payload line, since
+    /// anything else may change what is a recipe at all.
+    public static func projected(
+        _ payloads: [Self], from old: String, to new: String, caretUTF16 caret: Int
+    ) -> [Self]? {
+        let before = Array(old.utf16)
+        let after = Array(new.utf16)
+        let end = before.count - (after.count - caret)
+        guard (0...after.count).contains(caret), end >= 0,
+            before[end...].elementsEqual(after[caret...])
+        else { return nil }
+        var start = zip(before[..<end], after[..<caret]).prefix { $0 == $1 }.count
+        // Never cut a surrogate pair that two different scalars share half of.
+        if start > 0, UTF16.isLeadSurrogate(after[start - 1]) { start -= 1 }
+
+        let breaks: [UTF16.CodeUnit] = [0x0A, 0x0D]
+        guard !before[start..<end].contains(where: breaks.contains),
+            !after[start..<caret].contains(where: breaks.contains),
+            let target = payloads.firstIndex(where: {
+                $0.containsDraftRange(NSRange(location: start, length: end - start))
+            }),
+            let edited = payloads[target].lines.firstIndex(where: {
+                $0.draftRange.location <= start && end <= NSMaxRange($0.draftRange)
+            })
+        else { return nil }
+        let shift = after.count - before.count
+        let byteShift = new.utf8.count - old.utf8.count
+
+        func moved(_ line: Line, marker: Bool) -> Line {
+            let source = line.source
+            return Line(
+                text: line.text,
+                source: SasePayloadSource(
+                    lineStart: source.lineStart + byteShift,
+                    structuralPrefix: source.structuralPrefix, lineEnding: source.lineEnding,
+                    markerStart: source.markerStart.map { marker ? $0 + byteShift : $0 },
+                    markerEnd: source.markerEnd.map { marker ? $0 + byteShift : $0 }),
+                draftRange: NSRange(
+                    location: line.draftRange.location + shift, length: line.draftRange.length))
+        }
+        return payloads.enumerated().map { index, payload in
+            if index < target { return payload }
+            if index > target {
+                return Self(
+                    payload, lines: payload.lines.map { moved($0, marker: true) }, shift: shift)
+            }
+            let lines = payload.lines.enumerated().map { number, line in
+                if number < edited { return line }
+                if number > edited { return moved(line, marker: false) }
+                let range = NSRange(
+                    location: line.draftRange.location, length: line.draftRange.length + shift)
+                let units = after[range.location..<NSMaxRange(range)]
+                return Line(
+                    text: String(decoding: units, as: UTF16.self), source: line.source,
+                    draftRange: range)
+            }
+            return Self(payload, lines: lines)
+        }
+    }
+}
+
 /// The place right after `%sase:` where a machine name goes, read from Bob's
 /// spans. A caret here belongs to the MACHINE menu, not to the recipe, even
 /// though an empty recipe can start at the same offset.

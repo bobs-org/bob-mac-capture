@@ -33,7 +33,7 @@ final class SaseLspStoreTests: XCTestCase {
         let bob = BobProcessClient(
             executablePath: fixtures.appendingPathComponent("fake-bob").path,
             environment: [
-                "HOME": directory.path, "PATH": "/usr/bin:/bin",
+                "HOME": directory.path, "PATH": "/usr/bin:/bin", "FAKE_BOB_SASE_RECIPES": "1",
                 "FAKE_BOB_RECORD_PATH": directory.appendingPathComponent("bob.record").path,
             ])
         let model = CapturePanelModel(processClient: bob, saseLspStore: store)
@@ -90,16 +90,27 @@ final class SaseLspStoreTests: XCTestCase {
     ) {
         let cursor = cursorUTF8 ?? parse.input.utf8.count
         model.plainDraft = parse.input
-        if cursor == parse.input.utf8.count {
-            model.editorSelection = AttributedTextSelection(
-                insertionPoint: model.attributedDraft.endIndex)
+        if let index = attributedStringIndex(in: model.attributedDraft, utf8Offset: cursor) {
+            model.editorSelection = AttributedTextSelection(insertionPoint: index)
         }
+        model.saseLspStore?.caretMoved(
+            to: utf16Range(in: parse.input, start: cursor, end: cursor)?.location)
         model.applyParseForTests(parse, draft: parse.input, cursorUTF8: cursor)
     }
 
+    /// One key ends `parse`, then Bob reads the result. `load` alone types
+    /// nothing. `SaseCompletionHostedTests` routes real keys.
+    private func enter(
+        _ parse: CaptureParseResponse, on model: CapturePanelModel, _ store: SaseLspStore
+    ) {
+        load(tail(String(SasePayload.all(in: parse)[0].text.dropLast())), on: model)
+        store.edited(to: parse.input, caretUTF16: parse.input.utf16.count, cause: .typed)
+        load(parse, on: model)
+    }
+
     private func waitForMenu(_ model: CapturePanelModel, rows: Int? = nil) async throws {
-        try await waitFor("sase menu") {
-            guard let menu = model.completion.saseMenu, menu.sessionOpen else { return false }
+        try await waitFor("sase menu", onTimeout: { "\(self.labels(in: model))" }) {
+            guard let menu = model.completion.saseMenu else { return false }
             if let rows { return menu.rows.count == rows }
             return !menu.rows.isEmpty
         }
@@ -148,7 +159,7 @@ final class SaseLspStoreTests: XCTestCase {
                 self.type(draft, in: model)
                 try await self.waitFor("ordinary parse") { model.latestParse?.input == draft }
             }
-            store.apply(self.tail("#plan", grammar: 51), generation: 3)
+            store.apply(self.tail("#plan", grammar: 51), generation: 3, caretUTF16: nil)
             XCTAssertTrue(store.recipes.isEmpty)
             XCTAssertNil(store.session)
             XCTAssertEqual(self.count("spawn"), 0)
@@ -203,12 +214,12 @@ final class SaseLspStoreTests: XCTestCase {
         try await withPanel(["--hold-first"]) { _, store in
             let parse = self.tail("#plan")
             let method = "textDocument/semanticTokens/full"
-            store.apply(parse, generation: 1)
+            store.apply(parse, generation: 1, caretUTF16: nil)
             try await self.waitFor("first request") { self.count(method) == 1 }
             let original = try XCTUnwrap(store.recipes[1]?.document)
             for generation in 2...6 {
                 store.invalidateAnalysis()
-                store.apply(parse, generation: UInt64(generation))
+                store.apply(parse, generation: UInt64(generation), caretUTF16: nil)
             }
             try Data().write(to: self.trace.appendingPathExtension("release"))
             try await self.waitFor("current result") { store.recipes[1]?.overlay != nil }
@@ -313,7 +324,7 @@ final class SaseLspStoreTests: XCTestCase {
                 exitUTF16: 16,
                 directTab: true
             )
-            store.considerCompletion(caretUTF16: caret, explicit: true)
+            store.requestCompletion()
             try await self.waitFor(
                 "matching project substitution", timeout: .seconds(15),
                 onTimeout: {
@@ -330,7 +341,7 @@ final class SaseLspStoreTests: XCTestCase {
                     draft: parse.input
                 ) == "work"
             }
-            XCTAssertEqual(self.labels(in: model), ["project"])
+            XCTAssertEqual(self.labels(in: model), ["%m:@xlarge", "project"])
             XCTAssertEqual(
                 store.boundProject(
                     for: entry,
@@ -343,12 +354,11 @@ final class SaseLspStoreTests: XCTestCase {
         }
     }
 
-    func testTriggerCharacterOpensRankedMenuAndResolvesDocs() async throws {
-        try await withPanel { model, _ in
-            self.load(self.tail("#"), on: model)
+    func testTypedMacroShowsRowsAndResolvesMissingDocsOnce() async throws {
+        try await withPanel { model, store in
+            self.enter(self.tail("#p"), on: model, store)
             try await self.waitForMenu(model)
-            XCTAssertEqual(self.labels(in: model), ["#plan"])
-            XCTAssertTrue(model.saseCompletionVisible)
+            XCTAssertEqual(self.labels(in: model), ["#plan", "%m:@xlarge"])
             XCTAssertTrue(model.completionVisible)
             try await self.waitFor("resolved docs") {
                 model.completion.saseMenu?.documentation == "**Demo**"
@@ -358,16 +368,29 @@ final class SaseLspStoreTests: XCTestCase {
         }
     }
 
-    func testContinuedTypingAfterATriggerOpensAndBareWordsStayQuiet() async throws {
+    func testABareHashFetchesItsRowsWithoutShowingThem() async throws {
         try await withPanel { model, store in
-            self.load(self.tail("plan"), on: model)
-            try await self.waitFor("document") { store.recipes[1]?.document != nil }
-            XCTAssertFalse(model.saseCompletionVisible)
-            XCTAssertEqual(self.count("textDocument/completion"), 0)
-            self.load(self.tail("#p"), on: model)
+            self.enter(self.tail("#"), on: model, store)
+            try await self.waitFor("prefetch") { self.count("textDocument/completion") == 1 }
+            XCTAssertNil(model.completion.saseMenu)
+            XCTAssertFalse(model.completionVisible)
+            self.enter(self.tail("#p"), on: model, store)
             try await self.waitForMenu(model)
-            XCTAssertEqual(self.labels(in: model), ["#plan"])
-            XCTAssertEqual(self.count("textDocument/completion"), 1)
+            XCTAssertEqual(self.labels(in: model), ["#plan", "%m:@xlarge"])
+        }
+    }
+
+    func testLoadingARecipeNeverAsks() async throws {
+        try await withPanel { model, store in
+            for text in ["plan", "#", "#p", "%"] {
+                let parse = self.tail(text)
+                self.load(parse, on: model)
+                try await self.waitFor("document") {
+                    store.recipes[1]?.document?.text == text && store.recipes[1]?.overlay != nil
+                }
+                XCTAssertFalse(model.saseCompletionVisible, text)
+            }
+            XCTAssertEqual(self.count("textDocument/completion"), 0)
         }
     }
 
@@ -378,17 +401,18 @@ final class SaseLspStoreTests: XCTestCase {
             try await self.waitFor("document") { store.recipes[1]?.document != nil }
             XCTAssertTrue(model.sasePayloadCaret)
             model.openSaseCompletion()
-            try await self.waitForMenu(model, rows: 2)
-            XCTAssertEqual(self.labels(in: model), ["#plan", "%m:@xlarge"])
+            // The fake's `#plan` wants two typed characters and `fence` a second line.
+            try await self.waitForMenu(model, rows: 1)
+            XCTAssertEqual(self.labels(in: model), ["%m:@xlarge"])
         }
     }
 
     func testLatestCompletionWinsWhileTheFirstRequestIsHeld() async throws {
         try await withPanel(["--hold-completion"]) { model, store in
-            self.load(self.tail("#"), on: model)
+            self.enter(self.tail("#"), on: model, store)
             try await self.waitFor("first request") { self.count("textDocument/completion") == 1 }
-            self.load(self.tail("#p"), on: model)
-            XCTAssertTrue(store.sessionOpen)
+            self.enter(self.tail("#p"), on: model, store)
+            XCTAssertTrue(store.hasCompletionSession)
             try Data().write(to: self.trace.appendingPathExtension("release"))
             try await self.waitForMenu(model)
             XCTAssertEqual(self.count("textDocument/completion"), 2)
@@ -397,8 +421,8 @@ final class SaseLspStoreTests: XCTestCase {
     }
 
     func testAcceptAppliesSnippetTabstopsAndRunsTheServerCommand() async throws {
-        try await withPanel { model, _ in
-            self.load(self.tail("#p"), on: model)
+        try await withPanel { model, store in
+            self.enter(self.tail("#p"), on: model, store)
             try await self.waitForMenu(model)
             XCTAssertTrue(model.acceptSelectedCompletion())
             XCTAssertTrue(model.plainDraft.hasSuffix("#plan()"))
@@ -414,8 +438,7 @@ final class SaseLspStoreTests: XCTestCase {
             self.load(parse, on: model)
             try await self.waitFor("document") { store.recipes[1]?.document != nil }
             model.openSaseCompletion()
-            try await self.waitForMenu(model, rows: 2)
-            model.selectedCompletionIndex = 1
+            try await self.waitForMenu(model, rows: 1)
             XCTAssertTrue(model.acceptSelectedCompletion())
             XCTAssertTrue(model.plainDraft.hasSuffix("%m:@xlarge"))
             XCTAssertFalse(model.isSnippetSessionActive)
@@ -431,7 +454,7 @@ final class SaseLspStoreTests: XCTestCase {
             try await self.waitFor("document") { store.recipes[1]?.document != nil }
             let caret = try XCTUnwrap(
                 utf16Range(in: parse.input, start: span.start, end: span.start)?.location)
-            store.considerCompletion(caretUTF16: caret, explicit: true)
+            store.requestCompletion()
             try await self.waitForMenu(model, rows: 3)
             XCTAssertEqual(self.labels(in: model), ["#plan", "%m:@xlarge", "fence"])
             model.selectedCompletionIndex = 2
@@ -448,21 +471,10 @@ final class SaseLspStoreTests: XCTestCase {
             try await self.waitFor("document") { store.recipes[1]?.document != nil }
             let caret = try XCTUnwrap(
                 utf16Range(in: parse.input, start: span.start, end: span.start)?.location)
-            store.considerCompletion(caretUTF16: caret, explicit: true)
+            store.requestCompletion()
             try await self.waitForMenu(model, rows: 3)
             XCTAssertNil(store.recipes[1]?.document?.project)
             XCTAssertEqual(self.count("textDocument/completion"), 2)
-        }
-    }
-
-    func testEscapeDismissesTheSaseMenu() async throws {
-        try await withPanel { model, _ in
-            self.load(self.tail("#"), on: model)
-            try await self.waitForMenu(model)
-            model.dismissCompletion()
-            XCTAssertFalse(model.saseCompletionVisible)
-            XCTAssertFalse(model.completionVisible)
-            XCTAssertNil(model.completion.saseMenu)
         }
     }
 
@@ -482,5 +494,63 @@ final class SaseLspStoreTests: XCTestCase {
             XCTAssertTrue(model.saseCompletionVisible)
             XCTAssertFalse(self.bobRecord().contains("capture-complete"))
         }
+    }
+
+    // MARK: - Startup
+
+    func testTheIdleTimerAndTheFirstRecipeShareOneServer() async throws {
+        try await withPanel { model, store in
+            self.type("@work+preview", in: model)
+            try await self.waitFor("parse") { model.latestParse?.input == "@work+preview" }
+            XCTAssertNil(store.session, "a plain draft starts nothing by itself")
+            store.warmUp(after: .milliseconds(1))
+            self.type("@work+preview %o:agent %sase: #plan", in: model)
+            store.warmUp(after: .milliseconds(1))
+            try await self.waitFor("ready") { store.recipes[1]?.document != nil }
+            store.warmUp(after: .milliseconds(1))
+            try await Task.sleep(for: .milliseconds(100))
+            XCTAssertEqual(self.count("spawn"), 1)
+        }
+    }
+
+    func testTheIdleTimerWarmsAnEmptyPanelAndReportsNothing() async throws {
+        try await withPanel { model, store in
+            store.warmUp(after: .milliseconds(1))
+            try await self.waitFor("ready") { store.status == "Ready · sase 1.0" }
+            XCTAssertEqual(self.count("spawn"), 1)
+            XCTAssertEqual(self.count("textDocument/didOpen"), 0)
+            XCTAssertFalse(model.saseIsStarting)
+        }
+    }
+
+    func testDisableAndShutdownCancelTheIdleTimer() async throws {
+        try await withPanel { _, store in
+            store.warmUp(after: .milliseconds(50))
+            store.configure(enabled: false, executableOverride: "")
+            store.warmUp(after: .milliseconds(1))
+            try await Task.sleep(for: .milliseconds(150))
+            XCTAssertNil(store.session)
+        }
+        try await withPanel { _, store in
+            store.warmUp(after: .milliseconds(50))
+            await store.shutdown()
+            try await Task.sleep(for: .milliseconds(150))
+            XCTAssertNil(store.session)
+            XCTAssertEqual(self.count("spawn"), 0)
+        }
+    }
+
+    func testAMissingServerStaysQuietUntilARecipeNeedsIt() async throws {
+        let store = SaseLspStore(executableOverride: "/nonexistent/sase")
+        store.warmUp(after: .milliseconds(1))
+        try await Task.sleep(for: .milliseconds(150))
+        XCTAssertEqual(store.state, .stopped)
+        XCTAssertNil(store.session)
+        store.apply(tail("#plan"), generation: 1, caretUTF16: nil)
+        try await waitFor("unavailable") {
+            if case .unavailable = store.state { return true }
+            return false
+        }
+        await store.shutdown()
     }
 }

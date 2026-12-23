@@ -34,7 +34,10 @@ final class SaseLspStore: ObservableObject {
     private(set) var session: SaseLspSession?
     private(set) var palette: [String] = []
     private(set) var generation: UInt64?
-    private(set) var sessionOpen = false
+    /// A recipe is waiting for a server that is slow to start.
+    private(set) var showsStartNotice = false {
+        didSet { if showsStartNotice != oldValue { onMenu?() } }
+    }
     var onPaint: (() -> Void)?
     var onMenu: (() -> Void)?
     var onContextChange: (() -> Void)?
@@ -49,36 +52,30 @@ final class SaseLspStore: ObservableObject {
     private var syncing = false
     private var needsSync = false
     private var tokens: Task<Void, Never>?
-    private var completionTask: Task<Void, Never>?
+    private var warmUpTask: Task<Void, Never>?
+    private var completion = SaseCompletionMachine()
+    /// The identifier keeps a cancelled worker from releasing its successor.
+    private var completionTask:
+        (id: UInt64, snapshot: SaseCompletionSnapshot, task: Task<Void, Never>)?
+    private var completionID: UInt64 = 0
     private var resolveTask: Task<Void, Never>?
+    private var resolvingFor: SaseCompletionIdentity?
+    private var prefetch: SaseCompletionPrefetch?
+    /// Items whose document a prefetch may have replaced since the last parse.
+    private var prefetchedItems: Set<Int> = []
+    /// Diagnostics that arrived before the store knew their document.
+    private var earlyDiagnostics: [Int: (document: SaseLspDocument, values: [SaseLspDiagnostic])] =
+        [:]
+    private var acceptTimer: Task<Void, Never>?
+    private var acceptHandler: ((SaseCompletionEdit) -> Void)?
+    private var acceptedCommands: [SaseLspCommand] = []
+    private var noticeTimer: Task<Void, Never>?
     private var backfill: Task<Void, Never>?
     private var bobEnvironment: [String: String] = [:]
     private var projects: [SaseProjectPreview: String] = [:]
-    private var lastItems: [SaseLspCompletionItem] = []
-    private var visibleItems: [SaseLspCompletionItem] = []
-    private var resolved: [String: String] = [:]
     private var cachedSnippetItems: [SaseLspCompletionItem] = []
     private var cachedSnippetItem: Int?
     private var cachedSnippetDocument: SaseLspDocument?
-    private var selectedIndex = 0
-    private var query = ""
-    private var caretUTF16: Int?
-    private var lastItemIndex: Int?
-    private var waitingForDocument = false
-    private var completionSequence: UInt64 = 0
-    private var pendingCompletion: CompletionRequest?
-    private var pendingResolve: SaseLspCompletionItem?
-    private var resolveSequence: UInt64 = 0
-
-    private struct CompletionRequest {
-        let item: Int
-        let document: SaseLspDocument
-        let position: SaseLspPosition
-        let query: String
-        let generation: UInt64
-        let sequence: UInt64
-        let isTail: Bool
-    }
 
     /// Reserved virtual-document item for the settled existing-block
     /// preview. Payload recipes use their 1-based item ordinals, so this
@@ -145,15 +142,11 @@ final class SaseLspStore: ObservableObject {
         events = nil
         tokens?.cancel()
         tokens = nil
-        completionTask?.cancel()
-        completionTask = nil
-        resolveTask?.cancel()
-        resolveTask = nil
-        pendingCompletion = nil
-        pendingResolve = nil
+        warmUpTask?.cancel()
+        warmUpTask = nil
+        acceptedCommands = []
         backfill?.cancel()
         backfill = nil
-        dismissCompletion()
         previewTask?.cancel()
         previewTask = nil
         previewDocument = nil
@@ -169,6 +162,10 @@ final class SaseLspStore: ObservableObject {
         syncing = false
         needsSync = false
         opened.removeAll()
+        prefetch?.cancel()
+        prefetch = nil
+        prefetchedItems = []
+        earlyDiagnostics = [:]
         cachedSnippetItems = []
         cachedSnippetItem = nil
         cachedSnippetDocument = nil
@@ -176,8 +173,32 @@ final class SaseLspStore: ObservableObject {
         onContextChange?()
     }
 
+    /// Starts the server once launch has settled, so the first recipe rarely
+    /// waits for it. A missing `sase` stays quiet until a recipe needs it.
+    func warmUp(after delay: Duration = .seconds(5)) {
+        guard enabled, session == nil, warmUpTask == nil else { return }
+        warmUpTask = Task(priority: .utility) { [weak self, executableOverride] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled else { return }
+            let isInstalled = await Task.detached(priority: .utility) {
+                (try? SaseExecutableResolver().resolve(
+                    configuredOverride: executableOverride)) != nil
+            }.value
+            guard isInstalled, !Task.isCancelled else { return }
+            self?.start()
+        }
+    }
+
     private func startIfNeeded() {
-        guard enabled, !recipes.isEmpty, session == nil else { return }
+        guard !recipes.isEmpty else { return }
+        start()
+    }
+
+    /// The first recipe and the idle timer share this one guarded path.
+    private func start() {
+        guard enabled, session == nil else { return }
+        warmUpTask?.cancel()
+        warmUpTask = nil
         let (stream, sink) = AsyncStream<SaseLspEvent>.makeStream()
         let peer = SaseLspSession(configuredOverride: executableOverride, arguments: arguments) {
             sink.yield($0)
@@ -208,10 +229,8 @@ final class SaseLspStore: ObservableObject {
             startInterval = CaptureSignpost.begin(CaptureSignpost.saseLspStart)
         case .ready(let capabilities):
             palette = capabilities.projectTagPalette
+            completion.serverReady(triggers: capabilities.triggerCharacters)
             scheduleSync()
-            if let caretUTF16 {
-                considerCompletion(caretUTF16: caretUTF16)
-            }
             syncPreviewIfNeeded()
         case .backingOff, .stopped, .unavailable:
             let hold: Bool
@@ -222,7 +241,7 @@ final class SaseLspStore: ObservableObject {
                 recipes[item]?.publication = nil
                 if !hold { recipes[item]?.overlay = nil }
             }
-            if !hold { dismissCompletion() }
+            completion.serverLost(isRestarting: hold)
             if !recipes.isEmpty { onPaint?() }
             // Hold the last-good preview spans, but the document handle
             // dies with the peer; a ready peer re-syncs the stored text.
@@ -230,6 +249,7 @@ final class SaseLspStore: ObservableObject {
             previewTask = nil
             previewDocument = nil
         }
+        completionDidChange()
     }
 
     private func receive(_ event: SaseLspEvent) {
@@ -250,9 +270,7 @@ final class SaseLspStore: ObservableObject {
             // Reconcile against the newest parse even if that changed meanwhile.
             if let old = recipes[document.item]?.document, old.version < document.version {
                 recipes[document.item]?.invalidateDocument()
-                // The session drops a reply for the old version, so an open
-                // menu asks again once the new one is in place.
-                if sessionOpen, lastItemIndex == document.item { waitingForDocument = true }
+                bindDocuments()
                 onPaint?()
             }
             scheduleSync()
@@ -260,7 +278,10 @@ final class SaseLspStore: ObservableObject {
             guard generation != nil, let recipe = recipes[document.item],
                 recipe.document == nil || recipe.document == document,
                 recipe.payload.text.utf8.elementsEqual(document.text.utf8)
-            else { return }
+            else {
+                earlyDiagnostics[document.item] = (document, diagnostics)
+                return
+            }
             recipes[document.item]?.publication = (document.version, diagnostics)
             if recipe.document == document, recipe.diagnostics != diagnostics { onPaint?() }
         case .showMessage:
@@ -275,7 +296,13 @@ final class SaseLspStore: ObservableObject {
     }
 
     func clear() {
-        dismissCompletion()
+        completion.edited(to: "", caretUTF16: nil, cause: .other)
+        completionDidChange()
+        clearRecipes()
+    }
+
+    private func clearRecipes() {
+        acceptedCommands = []
         cachedSnippetItems = []
         cachedSnippetItem = nil
         cachedSnippetDocument = nil
@@ -358,10 +385,17 @@ final class SaseLspStore: ObservableObject {
         return project.isEmpty ? nil : project
     }
 
-    func apply(_ parse: CaptureParseResponse, generation: UInt64) {
+    /// `caretUTF16` is the editor's caret. When the editor is already ahead of
+    /// this parse, the menu waits for the next one.
+    func apply(
+        _ parse: CaptureParseResponse, generation: UInt64, caretUTF16: Int?,
+        isEditorAhead: Bool = false
+    ) {
+        if !isEditorAhead { completion.parsed(parse, caretUTF16: caretUTF16) }
+        defer { bindDocuments() }
         let payloads = SasePayload.all(in: parse)
         guard !payloads.isEmpty else {
-            clear()
+            clearRecipes()
             return
         }
         self.generation = generation
@@ -383,6 +417,7 @@ final class SaseLspStore: ObservableObject {
             }
         }
         recipes = next
+        adoptPrefetchedDocument()
         startIfNeeded()
         scheduleSync()
     }
@@ -396,6 +431,7 @@ final class SaseLspStore: ObservableObject {
             else { continue }
             recipes[item]?.preview = preview
             recipes[item]?.invalidateDocument()
+            bindDocuments()
             if !recipe.diagnostics.isEmpty { onPaint?() }
             scheduleSync()
         }
@@ -419,6 +455,7 @@ final class SaseLspStore: ObservableObject {
             if let project, project != preview.route {
                 for (item, recipe) in self.recipes where recipe.preview == preview {
                     self.recipes[item]?.invalidateDocument()
+                    self.bindDocuments()
                     if !recipe.diagnostics.isEmpty { self.onPaint?() }
                 }
                 self.scheduleSync()
@@ -444,9 +481,7 @@ final class SaseLspStore: ObservableObject {
             self.syncing = false
             self.requestTokens()
             self.scheduleBackfill()
-            if self.waitingForDocument, let caret = self.caretUTF16 {
-                self.considerCompletion(caretUTF16: caret)
-            }
+            self.runAcceptedCommands()
         }
     }
 
@@ -461,19 +496,30 @@ final class SaseLspStore: ObservableObject {
             guard session === peer, self.generation == generation, !needsSync,
                 let recipe = recipes[item], recipe.document == nil
             else { continue }
-            var project = recipe.blockID == nil ? recipe.route : nil
-            if let preview = recipe.preview {
-                project = projects[preview] ?? preview.route
-            }
             opened.insert(item)
             guard
                 let document = try? await peer.sync(
-                    item: item, text: recipe.payload.text, project: project),
+                    item: item, text: recipe.payload.text, project: projectLabel(for: recipe)),
                 session === peer, self.generation == generation, !needsSync
             else { continue }
-            recipes[item]?.document = document
+            hold(document)
+            bindDocuments()
             onContextChange?()
             if recipes[item]?.diagnostics.isEmpty == false { onPaint?() }
+        }
+    }
+
+    private func projectLabel(for recipe: Recipe) -> String? {
+        if let preview = recipe.preview { return projects[preview] ?? preview.route }
+        return recipe.blockID == nil ? recipe.route : nil
+    }
+
+    private func hold(_ document: SaseLspDocument) {
+        recipes[document.item]?.document = document
+        if let early = earlyDiagnostics.removeValue(forKey: document.item),
+            early.document == document
+        {
+            recipes[document.item]?.publication = (document.version, early.values)
         }
     }
 
@@ -505,215 +551,255 @@ final class SaseLspStore: ObservableObject {
         }
     }
 
-    func considerCompletion(caretUTF16: Int, explicit: Bool = false) {
-        self.caretUTF16 = caretUTF16
-        guard let recipe = recipes.values.first(where: {
-            $0.payload.position(atDraftUTF16: caretUTF16) != nil
-        }), let position = recipe.payload.position(atDraftUTF16: caretUTF16)
-        else {
-            dismissCompletion()
-            return
-        }
+    // MARK: Completion
 
-        query = SaseCompletion.query(in: recipe.payload, at: position)
-        let triggers: [String]
-        if case .ready(let capabilities) = state {
-            triggers = capabilities.triggerCharacters
-        } else {
-            triggers = []
-        }
-        let typed = SaseCompletion.characterBefore(in: recipe.payload, at: position)
-        guard
-            SaseCompletion.shouldRequest(
-                query: query,
-                characterBefore: typed,
-                triggerCharacters: triggers,
-                sessionOpen: sessionOpen,
-                explicit: explicit)
-        else { return }
+    /// The exact text the menu belongs to.
+    var completionDraft: String { completion.draft }
+    var hasCompletionSession: Bool { completion.hasSession }
+    var isCaretInRecipe: Bool { completion.isCaretInRecipe }
+    var completionCaretUTF16: Int? { completion.caretUTF16 }
+    var isCompletionSettledForTesting: Bool { completionTask == nil && !syncing && !needsSync }
+    func setAcceptLimitForTesting(_ limit: Duration) { completion.acceptLimit = limit }
 
-        sessionOpen = true
-        lastItemIndex = recipe.payload.itemIndex
-        if !lastItems.isEmpty {
-            visibleItems = SaseCompletion.ranked(
-                lastItems, query: query, isTail: recipe.payload.isTail)
-            if selectedIndex >= visibleItems.count {
-                selectedIndex = 0
-            }
-        }
-        publishMenu()
-
-        guard case .ready = state, let document = recipe.document, let generation else {
-            waitingForDocument = true
-            return
-        }
-        waitingForDocument = false
-        completionSequence &+= 1
-        pendingCompletion = CompletionRequest(
-            item: recipe.payload.itemIndex,
-            document: document,
-            position: SaseLspPosition(line: position.line, character: position.character),
-            query: query,
-            generation: generation,
-            sequence: completionSequence,
-            isTail: recipe.payload.isTail
-        )
-        runCompletion()
+    /// The live text changed, before Bob has read it.
+    func edited(to draft: String, caretUTF16: Int?, cause: SaseCompletionRules.Cause) {
+        completion.edited(to: draft, caretUTF16: caretUTF16, cause: cause)
+        completionDidChange()
     }
 
+    func caretMoved(to caretUTF16: Int?) {
+        completion.moved(to: caretUTF16)
+        completionDidChange()
+    }
+
+    /// Ctrl+Space.
+    func requestCompletion() {
+        completion.requestExplicitly()
+        completionDidChange()
+    }
+
+    /// Escape on visible rows keeps this token quiet.
     func dismissCompletion() {
-        sessionOpen = false
-        waitingForDocument = false
-        pendingCompletion = nil
-        pendingResolve = nil
-        completionTask?.cancel()
-        completionTask = nil
-        resolveTask?.cancel()
-        resolveTask = nil
-        lastItems = []
-        visibleItems = []
-        resolved = [:]
-        selectedIndex = 0
-        query = ""
-        lastItemIndex = nil
-        if menu != nil {
-            menu = nil
-            onMenu?()
+        completion.dismiss()
+        completionDidChange()
+    }
+
+    /// Submit, blur, hide, or a panel surface that takes over.
+    func endCompletion() {
+        completion.end()
+        completionDidChange()
+    }
+
+    func select(_ index: Int) {
+        completion.select(index)
+        completionDidChange()
+    }
+
+    func moveSelection(by step: Int) {
+        completion.moveSelection(by: step)
+        completionDidChange()
+    }
+
+    /// Whether the selected row owns this key right now.
+    func completionAction(
+        for key: SaseCompletionRules.Key
+    ) -> SaseCompletionRules.KeyAction {
+        completion.action(for: key)
+    }
+
+    /// Hands the row's edit to `apply`, now or when the reply to this exact
+    /// input lands within `acceptLimit`. Until then further accepts do
+    /// nothing, and a key or click never becomes anything else.
+    func acceptCompletion(_ apply: @escaping (SaseCompletionEdit) -> Void) {
+        guard !completion.isAcceptWaiting else { return }
+        switch completion.accept() {
+        case .none:
+            break
+        case .edit(let edit):
+            apply(edit)
+        case .waiting:
+            acceptHandler = apply
+            acceptTimer = Task { [weak self, limit = completion.acceptLimit] in
+                try? await Task.sleep(for: limit)
+                guard !Task.isCancelled else { return }
+                self?.releaseAccept()
+            }
         }
+        completionDidChange()
     }
 
-    func select(_ index: Int?) {
-        guard sessionOpen, !visibleItems.isEmpty else { return }
-        if let index, visibleItems.indices.contains(index) {
-            selectedIndex = index
-        }
-        publishMenu()
-        requestResolve()
+    /// Any key that reaches the editor ends a waiting accept.
+    func releaseAccept() {
+        guard completion.isAcceptWaiting else { return }
+        completion.releaseAccept()
+        completionDidChange()
     }
 
-    func selectNext() {
-        guard sessionOpen, !visibleItems.isEmpty else { return }
-        selectedIndex = (selectedIndex + 1) % visibleItems.count
-        publishMenu()
-        requestResolve()
+    /// The editor took this edit. Its command runs once the server has the
+    /// resulting recipe.
+    func didAccept(_ edit: SaseCompletionEdit, caretUTF16: Int?) {
+        // Only a parse of the new text may sync from here.
+        generation = nil
+        if let command = edit.command { acceptedCommands.append(command) }
+        edited(to: edit.resultingDraft, caretUTF16: caretUTF16, cause: .other)
     }
 
-    func selectPrevious() {
-        guard sessionOpen, !visibleItems.isEmpty else { return }
-        selectedIndex = (selectedIndex + visibleItems.count - 1) % visibleItems.count
-        publishMenu()
-        requestResolve()
-    }
-
-    func acceptSelected(draft: String) -> SaseCompletionEdit? {
-        guard sessionOpen, visibleItems.indices.contains(selectedIndex),
-            let itemIndex = lastItemIndex, let recipe = recipes[itemIndex],
-            let caretUTF16,
-            let edit = SaseCompletion.edit(
-                item: visibleItems[selectedIndex],
-                payload: recipe.payload,
-                caretUTF16: caretUTF16,
-                draft: draft
-            )
+    /// Work to start as soon as Bob has read the current draft, or nil when it
+    /// will not ask for rows. Never waits for the main thread.
+    func prefetchCompletion() -> SaseCompletionPrefetch? {
+        guard let session, let expected = completion.expectedRequest,
+            let recipe = recipes[expected.document.item], recipe.document == expected.document
         else { return nil }
-        let command = edit.command
-        dismissCompletion()
-        if let command { execute(command) }
-        return edit
+        prefetchedItems.insert(expected.document.item)
+        prefetch = SaseCompletionPrefetch(
+            draft: completion.draft, session: session, base: expected.document,
+            project: projectLabel(for: recipe), caretUTF16: expected.caretUTF16,
+            reason: expected.reason)
+        return prefetch
     }
 
-    private func execute(_ command: SaseLspCommand) {
-        guard let session else { return }
-        Task { try? await session.execute(command) }
-    }
-
-    private func runCompletion() {
-        guard completionTask == nil, let pending = pendingCompletion, let session else { return }
-        pendingCompletion = nil
-        completionTask = Task { [weak self] in
-            let interval = CaptureSignpost.begin(CaptureSignpost.saseLspCompletion)
-            let result = try? await session.completion(
-                for: pending.document, at: pending.position)
-            CaptureSignpost.end(interval)
-            guard let self, self.session === session else { return }
-            self.completionTask = nil
-            if !Task.isCancelled, self.sessionOpen, self.generation == pending.generation,
-                self.completionSequence == pending.sequence,
-                self.recipes[pending.item]?.document == pending.document
-            {
-                if let result {
-                    if result.isEmpty {
-                        self.dismissCompletion()
-                    } else {
-                        self.lastItems = result
-                        self.cachedSnippetItems = result
-                        self.cachedSnippetItem = pending.item
-                        self.cachedSnippetDocument = pending.document
-                        self.lastItemIndex = pending.item
-                        self.visibleItems = SaseCompletion.ranked(
-                            result, query: pending.query, isTail: pending.isTail)
-                        if self.selectedIndex >= self.visibleItems.count {
-                            self.selectedIndex = 0
-                        }
-                        self.publishMenu()
-                        self.requestResolve()
-                    }
-                }
-            }
-            self.runCompletion()
+    /// Takes the document a prefetch synced for this same parse. Any other
+    /// prefetch may have moved the server on, so the store syncs again.
+    private func adoptPrefetchedDocument() {
+        let touched = prefetchedItems
+        prefetchedItems = []
+        for item in touched {
+            guard let recipe = recipes[item] else { continue }
+            recipes[item]?.invalidateDocument()
+            guard let prefetch, prefetch.session === session, let document = prefetch.document,
+                document.item == item, projectLabel(for: recipe) == prefetch.project,
+                recipe.payload.text.utf8.elementsEqual(document.text.utf8)
+            else { continue }
+            hold(document)
         }
     }
 
-    private func requestResolve() {
-        guard sessionOpen, case .ready(let capabilities) = state, capabilities.resolveProvider,
-            visibleItems.indices.contains(selectedIndex)
+    private func runAcceptedCommands() {
+        guard !acceptedCommands.isEmpty, generation != nil, let session, !recipes.isEmpty,
+            recipes.values.allSatisfy({ $0.document != nil })
         else { return }
-        let item = visibleItems[selectedIndex]
-        if resolved[item.label] != nil {
-            publishMenu()
-            return
-        }
-        resolveSequence &+= 1
-        pendingResolve = item
-        runResolve()
+        let commands = acceptedCommands
+        acceptedCommands = []
+        Task { for command in commands { try? await session.execute(command) } }
     }
 
-    private func runResolve() {
-        guard resolveTask == nil, let item = pendingResolve, let session else { return }
-        pendingResolve = nil
-        let sequence = resolveSequence
-        resolveTask = Task { [weak self] in
-            let resolvedItem = try? await session.resolve(item)
-            guard let self, self.session === session else { return }
-            self.resolveTask = nil
-            if !Task.isCancelled, self.sessionOpen, self.resolveSequence == sequence,
-                let resolvedItem, let documentation = resolvedItem.documentation
-            {
-                self.resolved[item.label] = documentation
-                self.publishMenu()
-            }
-            self.runResolve()
-        }
+    private func bindDocuments() {
+        completion.bound(recipes.compactMapValues(\.document))
+        completionDidChange()
     }
 
-    private func publishMenu() {
-        guard sessionOpen else {
-            if menu != nil {
-                menu = nil
-                onMenu?()
-            }
-            return
+    /// Everything that follows from the machine's state, after any change.
+    private func completionDidChange() {
+        if !completion.isAcceptWaiting {
+            acceptTimer?.cancel()
+            acceptTimer = nil
+            acceptHandler = nil
         }
-        let next = SaseCompletion.presentation(
-            items: visibleItems,
-            selectedIndex: selectedIndex,
-            query: query,
-            documentation: resolved,
-            sessionOpen: true
-        )
+        if let prefetch,
+            !completion.hasSession || !prefetch.draft.utf8.elementsEqual(completion.draft.utf8)
+        {
+            prefetch.cancel()
+            self.prefetch = nil
+        }
+        if let current = completionTask, !completion.isLive(current.snapshot) {
+            current.task.cancel()
+            completionTask = nil
+        }
+        let next = completion.menu
         if menu != next {
             menu = next
             onMenu?()
+        }
+        updateStartNotice()
+        requestRows()
+        requestDocumentation()
+    }
+
+    private func requestRows() {
+        guard let session, let request = completion.nextRequest() else { return }
+        completionTask?.task.cancel()
+        completionID &+= 1
+        let id = completionID
+        let snapshot = request.snapshot
+        let early = prefetch?.answer(to: request)
+        if let items = early?.items {
+            completionTask = nil
+            return received(items, for: snapshot)
+        }
+        let task = Task { [weak self] in
+            var items: [SaseLspCompletionItem]?
+            var isSuperseded = false
+            do {
+                if let task = early?.task {
+                    items = try await task.value
+                } else {
+                    let interval = CaptureSignpost.begin(CaptureSignpost.saseLspCompletion)
+                    defer { CaptureSignpost.end(interval) }
+                    let position = snapshot.input.position
+                    items = try await session.completion(
+                        for: snapshot.document,
+                        at: .init(line: position.line, character: position.character),
+                        reason: request.reason)
+                }
+            } catch SaseLspError.superseded, SaseLspError.staleDocument {
+                // A newer document is on its way, and with it another request.
+                isSuperseded = true
+            } catch {}
+            guard let self, self.completionTask?.id == id else { return }
+            self.completionTask = nil
+            guard !isSuperseded else { return }
+            self.received(items, for: snapshot)
+        }
+        completionTask = (id, snapshot, task)
+    }
+
+    private func received(_ items: [SaseLspCompletionItem]?, for snapshot: SaseCompletionSnapshot) {
+        if let items {
+            cachedSnippetItems = items
+            cachedSnippetItem = snapshot.document.item
+            cachedSnippetDocument = snapshot.document
+        }
+        let apply = acceptHandler
+        let edit = completion.received(items, for: snapshot)
+        completionDidChange()
+        if let edit { apply?(edit) }
+    }
+
+    private func requestDocumentation() {
+        guard let resolve = completion.nextResolve(), case .ready(let capabilities) = state,
+            capabilities.resolveProvider, let session
+        else {
+            resolveTask?.cancel()
+            resolveTask = nil
+            resolvingFor = nil
+            return
+        }
+        let identity = SaseCompletionIdentity(resolve.item)
+        guard resolvingFor != identity else { return }
+        resolveTask?.cancel()
+        resolvingFor = identity
+        resolveTask = Task { [weak self] in
+            let item = try? await session.resolve(resolve.item)
+            guard let self, !Task.isCancelled else { return }
+            self.resolveTask = nil
+            self.resolvingFor = nil
+            self.completion.resolved(resolve, documentation: item?.documentation ?? "")
+            self.completionDidChange()
+        }
+    }
+
+    private func updateStartNotice() {
+        guard state == .starting, completion.awaitsStart else {
+            noticeTimer?.cancel()
+            noticeTimer = nil
+            showsStartNotice = false
+            return
+        }
+        guard noticeTimer == nil else { return }
+        noticeTimer = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            self?.showsStartNotice = true
         }
     }
 

@@ -398,6 +398,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         configureSnoozeWakeNotice()
         refreshTargetsWhenPossible(reason: .launch)
         CaptureSignpost.event("launch-complete")
+        saseLspStore.warmUp()
         if BobMacCaptureLaunchContext.requestsInstallRestartNotification(
             ProcessInfo.processInfo.arguments
         ) {

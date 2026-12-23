@@ -642,6 +642,26 @@ final class BobMacCaptureTests: XCTestCase {
         )
     }
 
+    func testReturnSubmitsPastAFinishedRecipeRow() {
+        let router = CaptureKeyCommandRouter()
+        let context = CaptureKeyRoutingContext(
+            completionVisible: true, saseCompletionVisible: true, saseSelectionIsFinished: true)
+        for (modifiers, expected): (NSEvent.ModifierFlags, CaptureKeyCommand) in [
+            ([], .submit),
+            ([.control], .submitAndOpen),
+            ([.command], .submitAndOpen),
+            ([.control, .shift], .submitAndCopy),
+        ] {
+            let event = keyEvent(keyCode: 36, modifiers: modifiers)
+            XCTAssertEqual(router.command(for: event, context: context), expected)
+        }
+        // Every other key still works on the row.
+        let tab = keyEvent(keyCode: 48)
+        XCTAssertEqual(router.command(for: tab, context: context), .acceptCompletion)
+        let down = keyEvent(keyCode: 125)
+        XCTAssertEqual(router.command(for: down, context: context), .nextCompletion)
+    }
+
     func testControlShiftReturnRoutesCopyByCaptureSurface() {
         let router = CaptureKeyCommandRouter()
         let controlShiftReturn = keyEvent(keyCode: 36, modifiers: [.control, .shift])

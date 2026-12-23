@@ -132,10 +132,25 @@ lines in the preview. **Clearing leaves any request tag in place.**
 
 ## Complete text and expand snippets
 
-Inside the recipe, type a trigger such as `#` or press **Ctrl-Space**. Move
-with the arrow keys or **Ctrl-N** and **Ctrl-P**. The footer shows help for
-the selected row. Accept with **Tab** or **Return**. **Escape** or `Ctrl-[`
-dismisses the menu and leaves the draft open.
+Inside the recipe, type `%` or the start of a macro name such as `#p`, and a
+menu of matching rows opens. It follows your typing and narrows with every
+letter. A bare `#` opens nothing until the next letter. Press **Ctrl-Space** to
+open the menu yourself, even after a bare `#` or on an empty line. Pasting,
+undoing, and moving the caret never open it.
+
+| Key | While the menu is open |
+| --- | --- |
+| **Down** or **Ctrl-N**, **Up** or **Ctrl-P** | Move through the rows. Help for the selected row stays below the list |
+| **Tab**, or a click | Insert the selected row |
+| **Return** | Insert the selected row. If you already typed it in full, capture the draft |
+| **Escape** or `Ctrl-[` | Close the menu for this word and keep the draft open. **Ctrl-Space** opens it again |
+| Space | Close the menu |
+
+Return acts on what you see when you press it. With no menu on screen it
+captures the draft, even if rows are on their way. If you accept a row while
+the list is catching up with your typing, Capture waits up to a quarter of a
+second for the new list. If the row is no longer there, the draft stays as you
+typed it and nothing is captured.
 
 **Tab** uses the first available action in this order. It accepts a completion,
 advances a snippet field, loads a saved recipe at an empty tail, or expands
@@ -155,10 +170,12 @@ cannot expand because the server has no project to supply.
 ## Check recipe assist
 
 [Settings › SASE](settings.md#sase) shows the language server’s status.
-With **SASE recipe assist** on, the first recipe starts `sase lsp`. While it
-starts, or if assist is off or unavailable, Bob’s tint still marks the recipe
-and you can keep editing. If startup fails, check the executable override and
-use **Restart server**. A plain draft starts no server.
+With **SASE recipe assist** on, `sase lsp` starts a few seconds after Capture
+launches, or with your first recipe if that comes sooner. If you type a trigger
+before it is ready, the footer shows “Starting SASE…” and the menu opens once
+the server answers. While it starts, or if assist is off or unavailable, Bob’s
+tint still marks the recipe and you can keep editing. If startup fails, check
+the executable override and use **Restart server**.
 
 From Bob grammar 52, Capture tints recipe text. Assist adds semantic colors
 and advisory underlines; unchanged token colors persist through edits and

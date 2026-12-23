@@ -988,6 +988,13 @@ final class CapturePanelModel: ObservableObject {
     private var saseSnippetCatalogCancellable: AnyCancellable?
     let snipstopCatalogStore: SnipstopCatalogStore?
     let saseLspStore: SaseLspStore?
+    private var saseKeystrokes = SaseCompletionKeystrokes()
+    /// The last text `editorTextDidChange` or a programmatic write covered.
+    private var saseHandledDraft = ""
+    /// Bob's rewrite of a recipe sigil the user just typed. Still their key.
+    private var saseTypedRewrite: String?
+    /// Quiet footer note while the first recipe waits for the server.
+    @Published private(set) var saseIsStarting = false
 
     var saseDiagnosticHint: String? {
         guard let store = saseLspStore, !store.recipes.isEmpty,
@@ -1209,13 +1216,12 @@ final class CapturePanelModel: ObservableObject {
     }
     var selectedCompletionIndex: Int? {
         get {
-            if let menu = completion.saseMenu, menu.sessionOpen { return menu.selectedIndex }
+            if let menu = completion.saseMenu { return menu.selectedIndex }
             return completion.selectedCompletionIndex
         }
         set {
-            if completion.saseMenu?.sessionOpen == true {
-                saseLspStore?.select(newValue)
-                publishSaseMenu()
+            if saseCompletionVisible {
+                if let newValue { saseLspStore?.select(newValue) }
                 return
             }
             guard completion.selectedCompletionIndex != newValue else {
@@ -1606,6 +1612,7 @@ final class CapturePanelModel: ObservableObject {
     @Published private(set) var placeMenuShowsEmptyHintForShell = false
     @Published private(set) var placeMenuVisibleForShell = false
     @Published private(set) var taskTagMenuVisibleForShell = false
+    @Published private(set) var saseMenuVisibleForShell = false
     @Published private(set) var recordPreviewChangeLineCountForShell = 0
     @Published private(set) var focusRequest = CapturePanelFocusRequest(sequence: 0, target: .editor)
     @Published private(set) var editorInputLocked = false {
@@ -3377,10 +3384,14 @@ final class CapturePanelModel: ObservableObject {
             completionContextForShell = contextNow
         }
         let countNow: Int
-        if let menu = completion.saseMenu, menu.sessionOpen {
+        if let menu = completion.saseMenu {
             countNow = menu.rows.count
         } else {
             countNow = completion.completionResponse?.candidates.count ?? 0
+        }
+        let saseNow = completion.saseMenu != nil
+        if saseMenuVisibleForShell != saseNow {
+            saseMenuVisibleForShell = saseNow
         }
         if completionCountForShell != countNow {
             completionCountForShell = countNow
@@ -3533,7 +3544,7 @@ final class CapturePanelModel: ObservableObject {
             && !isSnippetPickerPresented
             && !inlinePromptVisible
             && (
-                completion.saseMenu?.sessionOpen == true
+                saseCompletionVisible
                 || (
                     completionResponse.map { response in
                         !response.candidates.isEmpty || Self.hasVisiblePlaceMenuHint(response)
@@ -3545,7 +3556,14 @@ final class CapturePanelModel: ObservableObject {
             )
     }
 
-    var saseCompletionVisible: Bool { completion.saseMenu?.sessionOpen == true }
+    /// Only selectable recipe rows own keys. A request, a held empty list or
+    /// a failed reply never does.
+    var saseCompletionVisible: Bool { completion.saseMenu != nil }
+
+    /// The selected row would add at most a trailing space, so Return submits.
+    var saseSelectionIsFinished: Bool {
+        saseCompletionVisible && saseLspStore?.completionAction(for: .returnKey) == .host
+    }
 
     var sasePayloadCaret: Bool {
         guard let parse = latestParse, parse.input.utf8.elementsEqual(plainDraft.utf8),
@@ -7114,11 +7132,15 @@ final class CapturePanelModel: ObservableObject {
             return
         }
         if setAsideDraftEchoForGoto() {
+            // This was the key's text callback, so no recipe waits for another.
+            saseHandledDraft = plainDraft
             return
         }
         copyTextSequence.cancel()
 
         let draft = plainDraft
+        syncSaseInput(caretUTF8: cursorUTF8Offset ?? collapsedSelectionUTF8Offset())
+        saseHandledDraft = draft
         if !isApplyingSnippetEdit {
             reconcileSnippetSession(with: draft)
         }
@@ -7183,7 +7205,12 @@ final class CapturePanelModel: ObservableObject {
             && (pendingRewriteSubmitIntent != nil
                 || pendingExplicitSubmitIntent?.draft == draft
                 || isSubmitting)
-        if !acceptedDeferredRewriteEcho {
+        // SwiftUI reports an accepted row as text the user changed. The submit
+        // that waits for that same row must survive it.
+        let acceptedCompletionEcho =
+            suppressedCompletionAcceptanceDraft == draft
+            && pendingExplicitSubmitIntent?.draft == draft
+        if !acceptedDeferredRewriteEcho, !acceptedCompletionEcho {
             cancelPendingExplicitSubmit()
         }
 
@@ -7579,13 +7606,11 @@ final class CapturePanelModel: ObservableObject {
                 }
             }
         }
+        // Bob's own repaint republishes the same caret here.
         guard !isApplyingProgrammaticDraft, hasDraft else {
-            if saseLspStore?.sessionOpen == true {
-                saseLspStore?.dismissCompletion()
-                publishSaseMenu()
-            }
             return
         }
+        let awaitsTextCallback = syncSaseInput(caretUTF8: insertionOffset)
         // A click or caret move clears the equals record, unless the caret
         // still sits where the gesture left it (the arming echo).
         if let arm = equalsGestureArm,
@@ -7605,8 +7630,9 @@ final class CapturePanelModel: ObservableObject {
         // change schedules also never writes the editor while a non-empty
         // range is live (see applyHighlighting).
 
-        if saseLspStore?.sessionOpen == true {
-            considerSaseCompletion(cursorUTF8: insertionOffset)
+        // The text callback of this same key follows and analyzes it once.
+        if awaitsTextCallback {
+            return
         }
 
         // A caret-only move never auto-opens the picker; at most it shows the
@@ -7835,6 +7861,7 @@ final class CapturePanelModel: ObservableObject {
     /// start a fresh parse and preview, so keep the explicit submit attached
     /// to that final draft until its analysis completes.
     func submitAfterTypeAheadReplay(openAfterCapture: Bool, copyTaskText: Bool = false) {
+        saseLspStore?.endCompletion()
         if analysisTask != nil || pendingAnalysis != nil {
             submitAfterCurrentAnalysis(
                 openAfterCapture: openAfterCapture,
@@ -7979,6 +8006,8 @@ final class CapturePanelModel: ObservableObject {
         guard !copyTaskText || requireCopyTextCapability() else {
             return
         }
+        // Return has committed, so no late row may touch this draft.
+        saseLspStore?.endCompletion()
         if caretGoto != nil, !copyTaskText {
             acceptCaretGoto()
             return
@@ -11912,6 +11941,7 @@ final class CapturePanelModel: ObservableObject {
         }
         clipChangedNotice = nil
         cancelTook()
+        saseLspStore?.endCompletion()
         disarmTypeLeadPeel()
         clearTypeExpansionState()
         invalidateRecordInteraction(clearPresentation: true)
@@ -13365,8 +13395,8 @@ final class CapturePanelModel: ObservableObject {
         // paths clear the record after splicing (see
         // `applySelectedCompletionReplacement`).
         if !preserveSase {
-            saseLspStore?.dismissCompletion()
-            completion.saseMenu = nil
+            saseLspStore?.endCompletion()
+            publishSaseMenu()
         }
         hashItemStartRestoreArm = nil
         completionResponse = nil
@@ -13394,42 +13424,151 @@ final class CapturePanelModel: ObservableObject {
         if completion.saseMenu != next {
             completion.saseMenu = next
         }
+        let isStarting = saseLspStore?.showsStartNotice ?? false
+        if saseIsStarting != isStarting {
+            saseIsStarting = isStarting
+        }
     }
 
-    private func considerSaseCompletion(cursorUTF8: Int?, draft: String? = nil) {
-        let text = draft ?? plainDraft
-        let caretUTF16: Int?
-        if let cursorUTF8 {
-            caretUTF16 = utf16Range(in: text, start: cursorUTF8, end: cursorUTF8)?.location
-        } else {
-            caretUTF16 = collapsedSelectionUTF16Offset()
+    // MARK: Recipe completion input
+
+    /// The live draft editor. SwiftUI's mirror can lag behind it by a key, or
+    /// echo a caret the user never moved.
+    struct SaseEditorSnapshot {
+        let text: String
+        let selection: NSRange
+        let hasMarkedText: Bool
+
+        var caretUTF16: Int? {
+            selection.length == 0 && !hasMarkedText ? selection.location : nil
         }
-        guard let caretUTF16 else {
-            saseLspStore?.dismissCompletion()
-            publishSaseMenu()
+    }
+
+    var readSaseEditor: (() -> SaseEditorSnapshot?)?
+
+    /// One key on its way to the draft editor. `typed` is nil for a deletion.
+    /// Snippet types never see this, so a recipe still cannot arm them.
+    func noteSaseKeystroke(typed: String?) {
+        guard saseLspStore != nil, let editor = readSaseEditor?(), !editor.hasMarkedText else {
             return
         }
-        saseLspStore?.considerCompletion(caretUTF16: caretUTF16)
-        publishSaseMenu()
+        saseKeystrokes.note(typed: typed, text: editor.text, selection: editor.selection)
     }
 
-    func openSaseCompletion() {
-        guard sasePayloadCaret, let caret = collapsedSelectionUTF16Offset() else {
-            return
-        }
-        if !saseCompletionVisible {
-            dismissCompletion()
-        }
-        saseLspStore?.considerCompletion(caretUTF16: caret, explicit: true)
-        publishSaseMenu()
+    /// Any key that reaches the editor ends a waiting accept.
+    func releaseSaseAccept() {
+        saseLspStore?.releaseAccept()
     }
 
+    /// Reports what the editor holds now. Runs before each key is routed and
+    /// from both SwiftUI callbacks, so whichever comes first explains the edit
+    /// and the others change nothing. True inside a recipe while SwiftUI still
+    /// owes `editorTextDidChange` for this text.
     @discardableResult
-    private func acceptSaseCompletion() -> Bool {
-        guard let store = saseLspStore, let edit = store.acceptSelected(draft: plainDraft) else {
-            return false
+    func syncSaseInput(caretUTF8: Int? = nil) -> Bool {
+        guard let store = saseLspStore else { return false }
+        let live = readSaseEditor?()
+        defer { publishSaseMenu() }
+        let text = live?.text ?? plainDraft
+        let caret =
+            live.map(\.caretUTF16) ?? caretUTF8.flatMap { saseUTF16Offset($0, in: text) }
+        if text.utf8.elementsEqual(store.completionDraft.utf8) {
+            store.caretMoved(to: caret)
+        } else if let saseTypedRewrite, saseTypedRewrite.utf8.elementsEqual(text.utf8) {
+            store.edited(to: text, caretUTF16: caret, cause: .typed)
+        } else {
+            if live?.hasMarkedText == true { saseKeystrokes.forget() }
+            for step in saseKeystrokes.steps(
+                from: store.completionDraft, to: text, caretUTF16: caret)
+            {
+                store.edited(to: step.text, caretUTF16: step.caretUTF16, cause: step.cause)
+            }
         }
+        return store.isCaretInRecipe && !text.utf8.elementsEqual(saseHandledDraft.utf8)
+    }
+
+    /// Paste, restore, rewrites and accepted rows never start a session. A
+    /// native edit the live editor already holds may still explain itself.
+    private func noteProgrammaticSaseDraft(_ text: String, caretUTF8: Int?) {
+        guard let store = saseLspStore else { return }
+        saseHandledDraft = text
+        if readSaseEditor?()?.text.utf8.elementsEqual(text.utf8) == true { syncSaseInput() }
+        guard !text.utf8.elementsEqual(store.completionDraft.utf8) else { return }
+        store.edited(
+            to: text, caretUTF16: caretUTF8.flatMap { saseUTF16Offset($0, in: text) },
+            cause: .other)
+    }
+
+    private func saseUTF16Offset(_ caretUTF8: Int, in text: String) -> Int? {
+        utf16Range(in: text, start: caretUTF8, end: caretUTF8)?.location
+    }
+
+    private func applySaseParse(_ parse: CaptureParseResponse, draft: String, generation: UInt64) {
+        guard let store = saseLspStore, generation == analysisGeneration else { return }
+        guard parse.input.utf8.elementsEqual(draft.utf8), plainDraft.utf8.elementsEqual(draft.utf8)
+        else {
+            store.clear()
+            return
+        }
+        if CaptureGrammarGate.supportsSaseBlocks(parse.grammar),
+            parse.spans.contains(where: { $0.kind == "sase_block_payload" })
+        {
+            snipstopCatalogStore?.requestSaseScope()
+        }
+        var caret = collapsedSelectionUTF16Offset()
+        var isEditorAhead = false
+        if let live = readSaseEditor?() {
+            if live.text.utf8.elementsEqual(draft.utf8) {
+                caret = live.caretUTF16
+            } else {
+                isEditorAhead = live.text.utf8.elementsEqual(store.completionDraft.utf8)
+            }
+        }
+        store.apply(
+            parse, generation: generation, caretUTF16: caret, isEditorAhead: isEditorAhead)
         publishSaseMenu()
+    }
+
+    /// Ctrl+Space inside a recipe.
+    func openSaseCompletion() {
+        syncSaseInput(caretUTF8: collapsedSelectionUTF8Offset())
+        guard let store = saseLspStore, readSaseEditor?()?.hasMarkedText != true else { return }
+        if !saseCompletionVisible {
+            dismissCompletion(preserveSase: true)
+        }
+        store.requestCompletion()
+    }
+
+    /// Escape and Ctrl+[ close the rows and keep this token quiet.
+    func dismissSaseCompletion() {
+        saseLspStore?.dismissCompletion()
+    }
+
+    /// Without rows, Escape stops a request but still belongs to the panel.
+    func cancelHiddenSaseCompletion() {
+        guard !saseCompletionVisible else { return }
+        saseLspStore?.endCompletion()
+    }
+
+    /// Tab, Return and a click share one accept. It edits now, or once the
+    /// reply to this exact input lands. `then` runs only after that edit.
+    private func acceptSaseCompletion(then finish: @escaping () -> Void = {}) {
+        syncSaseInput(caretUTF8: collapsedSelectionUTF8Offset())
+        saseLspStore?.acceptCompletion { [weak self] edit in
+            guard let self, self.applySaseCompletion(edit) else { return }
+            finish()
+        }
+    }
+
+    private func applySaseCompletion(_ edit: SaseCompletionEdit) -> Bool {
+        guard let store = saseLspStore, !isSubmitting, !editorInputLocked,
+            plainDraft.utf8.elementsEqual(store.completionDraft.utf8)
+        else { return false }
+        if let live = readSaseEditor?() {
+            guard live.text.utf8.elementsEqual(plainDraft.utf8),
+                live.caretUTF16 != nil, live.caretUTF16 == store.completionCaretUTF16
+            else { return false }
+        }
         let previousDraft = plainDraft
         let snippetEdit = CaptureSnippetEdit(
             replacementRange: edit.replacementRange,
@@ -13443,6 +13582,11 @@ final class CapturePanelModel: ObservableObject {
         clearTypeExpansionState()
         beginProgrammaticSnippetEdit()
         let appliedInTextView = applySnippetPickerInsert?(snippetEdit) ?? false
+        guard appliedInTextView || readSaseEditor?() == nil else {
+            // The editor said no, so the model must not say yes.
+            isApplyingSnippetEdit = false
+            return false
+        }
         if !appliedInTextView {
             adoptEditorPlainTextIfChanged(edit.resultingDraft)
         }
@@ -13464,6 +13608,9 @@ final class CapturePanelModel: ObservableObject {
         let caretUTF8 =
             utf8Offset(in: expandedDraft, utf16Offset: NSMaxRange(clampedSelection))
             ?? expandedDraft.utf8.count
+        suppressedCompletionAcceptanceDraft = expandedDraft
+        store.didAccept(
+            edit, caretUTF16: clampedSelection.length == 0 ? clampedSelection.location : nil)
         scheduleAnalysis(
             cursorUTF8Offset: caretUTF8,
             requestCompletion: false,
@@ -19504,8 +19651,7 @@ final class CapturePanelModel: ObservableObject {
 
     func selectNextCompletion() {
         if saseCompletionVisible {
-            saseLspStore?.selectNext()
-            publishSaseMenu()
+            saseLspStore?.moveSelection(by: 1)
             return
         }
         guard let count = completionResponse?.candidates.count, count > 0 else {
@@ -19523,8 +19669,7 @@ final class CapturePanelModel: ObservableObject {
 
     func selectPreviousCompletion() {
         if saseCompletionVisible {
-            saseLspStore?.selectPrevious()
-            publishSaseMenu()
+            saseLspStore?.moveSelection(by: -1)
             return
         }
         guard let count = completionResponse?.candidates.count, count > 0 else {
@@ -19540,7 +19685,23 @@ final class CapturePanelModel: ObservableObject {
         }
     }
 
+    /// The chord's submit waits for the accepted recipe edit, and is dropped
+    /// with it.
+    private func submitAfterAcceptedSaseCompletion(openAfterCapture: Bool, copyTaskText: Bool) {
+        acceptSaseCompletion { [weak self] in
+            guard let self, !self.completionVisible, !self.pickerVisible,
+                !self.inlinePromptVisible, self.hasDraft
+            else { return }
+            self.submitAfterCurrentAnalysis(
+                openAfterCapture: openAfterCapture, copyTaskText: copyTaskText)
+        }
+    }
+
     func acceptSelectedCompletionThenSubmitAndOpen() {
+        if saseCompletionVisible {
+            submitAfterAcceptedSaseCompletion(openAfterCapture: true, copyTaskText: false)
+            return
+        }
         guard acceptSelectedCompletion(includeLead: false),
               !completionVisible,
               !pickerVisible,
@@ -19567,8 +19728,14 @@ final class CapturePanelModel: ObservableObject {
     }
 
     func acceptSelectedCompletionThenSubmitAndCopy() {
-        guard requireCopyTextCapability(),
-              acceptSelectedCompletion(includeLead: false),
+        guard requireCopyTextCapability() else {
+            return
+        }
+        if saseCompletionVisible {
+            submitAfterAcceptedSaseCompletion(openAfterCapture: false, copyTaskText: true)
+            return
+        }
+        guard acceptSelectedCompletion(includeLead: false),
               !completionVisible,
               !pickerVisible,
               !inlinePromptVisible,
@@ -20070,7 +20237,8 @@ final class CapturePanelModel: ObservableObject {
     @discardableResult
     func acceptSelectedCompletion(includeLead: Bool = true) -> Bool {
         if saseCompletionVisible {
-            return acceptSaseCompletion()
+            acceptSaseCompletion()
+            return true
         }
         disarmTypeLeadPeel()
         disarmTypeExpansion()
@@ -26660,6 +26828,7 @@ final class CapturePanelModel: ObservableObject {
         suppressSelectionCallbacks: Bool = false
     ) {
         let previousDraft = plainDraft
+        noteProgrammaticSaseDraft(text, caretUTF8: cursorUTF8Offset ?? text.utf8.count)
         clearSnippetSession()
         if previousDraft != text { invalidateMoveChoiceForEdit(text) }
         if text.isEmpty {
@@ -26711,6 +26880,7 @@ final class CapturePanelModel: ObservableObject {
         guard editor.plainDraft != text else {
             return
         }
+        noteProgrammaticSaseDraft(text, caretUTF8: nil)
         isApplyingProgrammaticDraft = true
         editor.replacePlainText(text)
         isApplyingProgrammaticDraft = false
@@ -26859,6 +27029,8 @@ final class CapturePanelModel: ObservableObject {
         }
         analysisWorkerToken &+= 1
         let workerToken = analysisWorkerToken
+        // This task first runs after SwiftUI has drawn the key.
+        var recipeParse = pendingAnalysis.flatMap(beginRecipeParse)
         analysisTask = Task { [weak self] in
             var skipDebounce = false
             while !Task.isCancelled {
@@ -26919,8 +27091,19 @@ final class CapturePanelModel: ObservableObject {
                         continue
                     }
 
+                    if recipeParse?.generation != generation {
+                        // One parse at a time, and never a killed one.
+                        _ = await recipeParse?.task.result
+                        recipeParse = self?.beginRecipeParse(for: request)
+                    }
                     let parse: CaptureParseResponse
-                    if wrapPostSubmitFirstParse {
+                    if let task = recipeParse?.task {
+                        parse = try await withTaskCancellationHandler {
+                            try await task.value
+                        } onCancel: {
+                            task.cancel()
+                        }
+                    } else if wrapPostSubmitFirstParse {
                         parse = try await CaptureSignpost.measure(
                             CaptureSignpost.postSubmitFirstParse
                         ) {
@@ -27225,6 +27408,26 @@ final class CapturePanelModel: ObservableObject {
                 }
             }
         }
+    }
+
+    /// Starts a recipe key's parse now, with its rows right behind it, instead
+    /// of after the main thread has drawn the key.
+    private func beginRecipeParse(
+        for request: PendingAnalysisRequest
+    ) -> (generation: UInt64, task: Task<CaptureParseResponse, Error>)? {
+        guard let store = saseLspStore, store.isCaretInRecipe, request.debounceNanoseconds == 0,
+            !request.wrapPostSubmitFirstParse,
+            request.draft.utf8.elementsEqual(store.completionDraft.utf8)
+        else { return nil }
+        let prefetch = store.prefetchCompletion()
+        let task = Task.detached(priority: .userInitiated) {
+            let parse = try await CaptureSignpost.measure("parse") {
+                try await request.processClient.captureParse(request.draft)
+            }
+            prefetch?.start(after: parse)
+            return parse
+        }
+        return (request.generation, task)
     }
 
     private func takePendingAnalysis() -> PendingAnalysisRequest? {
@@ -28173,6 +28376,9 @@ final class CapturePanelModel: ObservableObject {
         hashItemStartRestoreArm = nil
         relationFlipAliasOpen = nil
         suppressedCompletionAcceptanceDraft = response.text
+        // Bob's Space goes in front of the sigil the user just typed.
+        saseTypedRewrite = response.rule == "space_sase_recipe" ? response.text : nil
+        defer { saseTypedRewrite = nil }
         guard applyNativeRewriteEdit?(nativeEdit) == true else {
             suppressedCompletionAcceptanceDraft = nil
             hashAliasLiteralArm = nil
@@ -29526,6 +29732,7 @@ final class CapturePanelModel: ObservableObject {
             }
         } else {
             stopClipboardPolling()
+            saseLspStore?.endCompletion()
         }
     }
 
@@ -30670,19 +30877,7 @@ final class CapturePanelModel: ObservableObject {
             )
         }
         updateClipboardPolling(parse: parse, draft: draft)
-        if let store = saseLspStore, generation == analysisGeneration {
-            if CaptureGrammarGate.supportsSaseBlocks(parse.grammar),
-               parse.spans.contains(where: { $0.kind == "sase_block_payload" }),
-               parse.input.utf8.elementsEqual(draft.utf8), plainDraft.utf8.elementsEqual(draft.utf8)
-            {
-                snipstopCatalogStore?.requestSaseScope()
-                store.apply(parse, generation: generation)
-                considerSaseCompletion(cursorUTF8: cursorUTF8, draft: draft)
-            } else {
-                store.clear()
-                publishSaseMenu()
-            }
-        }
+        applySaseParse(parse, draft: draft, generation: generation)
         applyHighlighting(parse: parse, draft: draft, cursorUTF8: cursorUTF8)
         scheduleGmailPeek(parse: parse, draft: draft)
 
