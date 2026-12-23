@@ -540,14 +540,15 @@ The live preview calls `bob capture --dry-run [--no-clip] --format json` after
 debounced edits. The last good card stays until the current answer lands;
 after ~120 ms it dims with a header glyph. A spinner shows only before the
 first card, and caret moves never blank it. It omits `--no-clip` only when that
-draft's accepted, compatible parse reports `%c`; opening the `%` menu never
-reads the clipboard.
+draft's accepted, compatible parse reports a clip that reads the live clipboard;
+opening the `%` menu never reads it, and neither does a
+[saved clip](clips.md#saved-clips).
 Each `%c` item shows Bob's exact clipboard content
 (see [Clip card](capture-previews.md#clip-card)). Bob treats `%l` as a
 companion-audio request on an eligible URL-only reference, so
 `https://arxiv.org/pdf/2609.12039 %l` stays a reference while you type.
 **Preview** and **Capture** resolve Bob's clipboard provider.
-While key with a compatible clip directive, it watches the pasteboard change
+While key with such a live clip, it watches the pasteboard change
 counter at most once per second and refreshes when it changes, reading no
 content. A `%s<N>` schedule is rolled once per draft and reused.
 

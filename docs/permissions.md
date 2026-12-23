@@ -51,6 +51,17 @@ What is stored on disk, what stays in memory, and what diagnostic logs omit:
   to `canceled-draft-stash.corrupt.json`, which can also hold captured text. They are
   never written to `UserDefaults`, notifications, signposts, logs, or Diagnostics.
   Settings' **Clear Stash...** action and capacity 0 delete both files.
+- The app reads clipboard content through `bob`, and only for a draft with a clip that
+  uses the live clipboard, such as `%c`. While the panel has focus it checks once a second
+  whether that clipboard changed, using only macOS's change counter. A draft whose clips
+  are all saved (`%c:<name>`) previews without reading or watching the clipboard.
+- Saved clips are Bob's files, not the app's. They hold the copied text, or the path, size,
+  and SHA-256 of a copied file, in
+  `${XDG_STATE_HOME:-~/.local/state}/bob-cli/capture/clips/` (directory mode 0700, file
+  mode 0600). Bob keeps each one for at least 30 days after it was last saved. The draft and
+  the stash hold only the clip's name, which doesn't reveal what you copied. **Clear
+  Stash...** and uninstalling leave these files alone; see
+  [Saved clips](https://bobs-org.github.io/capture/#saved-clips) to delete them.
 - Diagnostics and Recent Activity in Settings are metadata only — status strings like
   "Ready," "Hotkey conflict," or "Target cache stale," never note content.
 - Signposts carry event names and durations for Instruments, not payloads. See

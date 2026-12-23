@@ -29,7 +29,7 @@ final class CaptureClipPresentationTests: XCTestCase {
         XCTAssertEqual(inline.topLevelChildLines, inline.childLines)
         XCTAssertFalse(inline.isHistory)
         XCTAssertFalse(inline.showsPlaceholder)
-        XCTAssertNil(inline.snippetDestination)
+        XCTAssertTrue(inline.snippets.isEmpty)
         XCTAssertTrue(inline.attachmentRows.isEmpty)
         XCTAssertTrue(inline.historyEntries.isEmpty)
         XCTAssertEqual(inline.accessibilitySummary, "Clipboard · 1 line, under “jot idea”")
@@ -209,7 +209,8 @@ final class CaptureClipPresentationTests: XCTestCase {
         // The header names where the link lands; the card's own row names
         // the snippet note.
         XCTAssertEqual(heading.headerText, "Snippet · 1 line → under “jot idea”")
-        XCTAssertEqual(heading.snippetDestination, "file/clip-20261030-091500-heading.md")
+        XCTAssertEqual(
+            heading.snippets, [.init(destination: "file/clip-20261030-091500-heading.md")])
         XCTAssertEqual(heading.childLines, ["\t- [[file/clip-20261030-091500-heading]]"])
         XCTAssertEqual(heading.topLevelChildLines, heading.childLines)
         XCTAssertFalse(heading.showsPlaceholder)

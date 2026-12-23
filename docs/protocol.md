@@ -251,7 +251,7 @@ Missing commands hide or disable features.
 - `capture-parse --format json` (spans, needs, replacements, ranges, `cursor_after`; records add `record`)
 - `capture-complete --all-tasks [--open-first] [--draft-candidates] [--closed-tasks] [--next-missing-field] [--record-field KEY] --cursor BYTE --format json` (candidates; records add `record` and `continuation`)
 - `capture-rewrite --cursor BYTE --format json` (marker and separator rewrites, relation-label attachment, sigil aliases including item-start `.`/`\` → `@`/`#`, spaced `.` → `@`/`&`, `;` → `:`/`*`, template start)
-- `capture --dry-run [--no-clip] --format json` (live preview; `--no-clip` omitted unless the accepted parse has a `%c` span) and `capture --format json` (submit)
+- `capture --dry-run [--no-clip] --format json` (live preview; `--no-clip` unless a clip is [live](clips.md)) and `capture --format json` (submit)
 - `capture-pomodoros --format json --tasks` (agenda, counts, landing, `max_task_link_count`); plain `capture-pomodoros` reports the bound on older Bob
 - `capture-task-id` / `capture-pomodoro-name` (Add block ID / Name Pomodoro prompts)
 - `capture-targets` (route list), `capture-templates list` / `save` (template shelf)
@@ -280,6 +280,7 @@ Missing commands hide or disable features.
 Missing fields hide dependent UI.
 
 - `creates_pomodoro`, `pomodoro_start`, `pomodoro_adjust`, `pomodoro_shift`, `pomodoro_close` (plus `log`, `details`, `typed_work_log`, `typed_work_log_details`)
+- Clip fields: [Clips](clips.md#fields-from-bob)
 - `pomodoro_start.override`, `toggle_behavior`, `toggle_direction` with `status_changed`
 - `plan_budget`, `today_walk`, destination `role`, `code`, `added_theme_refs`
 - span `themes` (`pomodoro_name`, `task_toggle_pomodoro_name`, `task_type`), agenda entry `themes`, Refs Today row `themes`

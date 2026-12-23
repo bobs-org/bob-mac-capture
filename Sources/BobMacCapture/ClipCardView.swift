@@ -8,9 +8,10 @@ import SwiftUI
 /// itself renders only Bob's `clip` and `clips[]` objects — a kind/count
 /// header naming Bob's target, one destination row per site when several
 /// lines carry `%c`, Bob's exact child lines unless the preview or block rows
-/// already show them in place, snippet destination, attachment summaries
-/// deduped by saved path, and entry dividers for `%c<N>` history. `not_read`
-/// shows a quiet placeholder. Swift never reads the pasteboard here: image
+/// already show them in place, how each snippet note opens, attachment
+/// summaries deduped by saved path, and entry dividers for `%c<N>` history. A
+/// saved clip swaps the clipboard glyph for a pin. `not_read` shows a quiet
+/// placeholder. Swift never reads the pasteboard here: image
 /// thumbnails and video posters decode from the `source` paths Bob already
 /// saved, using Bob's `kind` (never the extension). A missing or unreadable
 /// source keeps its summary row.
@@ -26,7 +27,7 @@ struct ClipCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Image(systemName: "clipboard")
+                Image(systemName: clip.isPinned ? "pin" : "clipboard")
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
                 Text(clip.headerText)
@@ -53,11 +54,8 @@ struct ClipCardView: View {
                         .font(.system(.callout, design: .monospaced))
                         .textSelection(.enabled)
                 }
-                if let destination = clip.snippetDestination {
-                    Text("→ \(destination)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
+                ForEach(Array(clip.snippets.enumerated()), id: \.offset) { _, snippet in
+                    ClipSnippetView(snippet: snippet)
                 }
                 ForEach(Array(clip.attachmentRows.enumerated()), id: \.offset) { _, row in
                     ClipAttachmentRow(row: row)
@@ -261,8 +259,47 @@ final class VideoPosterMemoryCache: @unchecked Sendable {
     }
 }
 
+/// A snippet note's path and, when Bob reports them, the opening lines of its
+/// text. Each line stays on one row, cut at the card's edge, because wrapping
+/// would break the columns of a table or an indented trace.
+struct ClipSnippetView: View {
+    let snippet: CaptureClipPresentation.Snippet
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("→ \(snippet.destination)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .textSelection(.enabled)
+            if let preview = snippet.preview {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(preview.lines.enumerated()), id: \.offset) { _, line in
+                        // An empty `Text` has no height; a space keeps the blank row.
+                        Text(verbatim: line.isEmpty ? " " : line)
+                            .font(.system(.callout, design: .monospaced))
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .textSelection(.enabled)
+                    }
+                    if let remaining = preview.remainingText {
+                        Text(remaining)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .padding(.top, 2)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 6)
+                .padding(.horizontal, 8)
+                .background(.quinary)
+                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+            }
+        }
+    }
+}
+
 /// One `%c<N>` history entry beneath its divider: the entry's mode, exact
-/// lines, snippet destination, and attachments.
+/// lines, snippet note, and attachments.
 private struct ClipHistoryEntryView: View {
     let entry: CaptureClipPresentation.HistoryEntry
 
@@ -277,11 +314,8 @@ private struct ClipHistoryEntryView: View {
                     .font(.system(.callout, design: .monospaced))
                     .textSelection(.enabled)
             }
-            if let destination = entry.snippetDestination {
-                Text("→ \(destination)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
+            if let snippet = entry.snippet {
+                ClipSnippetView(snippet: snippet)
             }
             ForEach(Array(entry.attachmentRows.enumerated()), id: \.offset) { _, row in
                 ClipAttachmentRow(row: row)

@@ -1865,7 +1865,7 @@ final class CapturePanelModel: ObservableObject {
     private var recordInteractionPending = false
     private var recordReturnTask: Task<Void, Never>?
     /// Pasteboard-counter poll refreshes `%c` previews while the panel is
-    /// key and the current compatible parse reports a clip directive. The
+    /// key and the current compatible parse reports a live `%c`. The
     /// counter reads no content; a change re-runs the debounced preview.
     /// Nil unless polling is armed. Stopped on hide, focus loss, draft
     /// removal, evidence lapse, and analysis reset.
@@ -26652,12 +26652,13 @@ final class CapturePanelModel: ObservableObject {
                         && !caretGotoIsPresent
                     {
                         // A live clipboard read needs this same draft's accepted
-                        // parse: a `%c` directive span on a compatible grammar. A
-                        // bare `%`, escaped or literal `%c`, an older draft's
-                        // span, or a missing/lower grammar keeps `--no-clip`.
+                        // parse: a live `%c` span on a compatible grammar. A bare
+                        // `%`, escaped or literal `%c`, a draft with only saved
+                        // clips, an older draft's span, or a missing/lower
+                        // grammar keeps `--no-clip`.
                         let clipAuthorized =
                             CaptureGrammarGate.isCompatible(parse.grammar)
-                            && parse.reportsClipDirective
+                            && parse.readsLiveClipboard
                         previewTask = await self?.startLivePreview(
                             draft: draft,
                             previewDraft: closePending?.trimmed ?? draft,
@@ -28689,7 +28690,7 @@ final class CapturePanelModel: ObservableObject {
             return true
         }
         return CaptureGrammarGate.isCompatible(lastAppliedParseGrammar)
-            && parse.reportsClipDirective
+            && parse.readsLiveClipboard
     }
 
     private func cancelLivePreviewRequest() {
@@ -28827,7 +28828,8 @@ final class CapturePanelModel: ObservableObject {
     /// Arms or disarms the pasteboard-counter poll from the accepted parse.
     /// Polling needs the panel visible and key, the parse's own draft still
     /// current, this client's identity on the parse, a compatible grammar,
-    /// and a `%c` directive span. Anything else stops the ticker; the next
+    /// and a live `%c` span. Anything else stops the ticker, including a draft
+    /// with only saved clips, which later copies never change; the next
     /// accepted parse re-arms it.
     private func updateClipboardPolling(parse: CaptureParseResponse, draft: String) {
         guard panelVisible, panelIsKey,
@@ -28837,7 +28839,7 @@ final class CapturePanelModel: ObservableObject {
               let processClient,
               lastAppliedParseClientIdentity == processClient.identityToken,
               CaptureGrammarGate.isCompatible(lastAppliedParseGrammar),
-              parse.reportsClipDirective
+              parse.readsLiveClipboard
         else {
             stopClipboardPolling()
             return
@@ -28927,7 +28929,7 @@ final class CapturePanelModel: ObservableObject {
         let draft = plainDraft
         let closePending = Self.closePendingTrim(in: parse, draft: draft)
         let clipAuthorized = CaptureGrammarGate.isCompatible(parse.grammar)
-            && parse.reportsClipDirective
+            && parse.readsLiveClipboard
         startLivePreview(
             draft: draft,
             previewDraft: closePending?.trimmed ?? draft,
@@ -29004,7 +29006,7 @@ final class CapturePanelModel: ObservableObject {
               lastAppliedParseGeneration == analysisGeneration,
               lastAppliedParseClientIdentity == processClient.identityToken,
               CaptureGrammarGate.isCompatible(lastAppliedParseGrammar),
-              parse.reportsClipDirective,
+              parse.readsLiveClipboard,
               Self.pickerNeed(in: parse) == nil
         else {
             stopClipboardPolling()

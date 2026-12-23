@@ -20,6 +20,8 @@
   path: relationship-pickers.md
 - title: Capture previews
   path: capture-previews.md
+- title: Clips
+  path: clips.md
 - title: Task transfers
   path: capture-transfers.md
 - title: Capture lists

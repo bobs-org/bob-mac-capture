@@ -45,20 +45,20 @@ Templates: [Saved templates](saved-templates.md).
 ## Live preview
 
 Live preview calls `bob capture --dry-run [--no-clip] --format json -- <draft>`,
-  omitting `--no-clip` only when `capture-parse` reported a clip `directive`
-  span on a compatible grammar; a bare `%`, escaped `%c`, a stale span, or an
-  incompatible grammar keeps `--no-clip` (counter behavior in
+  omitting `--no-clip` only when a compatible `capture-parse` reported a
+  [live clip](clips.md#when-the-clipboard-is-read); a bare `%`, escaped `%c`,
+  saved clip, or stale span keeps `--no-clip` (counter behavior in
   [panel](capture-panel.md#live-preview-and-clipboard-semantics)). Templates show
   a `Template · N rows` capsule. On `template_row`, the panel shows Bob's
   `template_missing_rows` message. Non-info diagnostics underline the typed text.
 
-Showing the panel refreshes previews. With a clip parse, pasteboard changes
+Showing the panel refreshes previews. With a live clip, pasteboard changes
   trigger debounced previews. Polling stops on hide, focus loss, draft removal,
   or lapsed evidence. Past previews refresh every five minutes. Refreshes never
   write; failures show refusals.
 
 Submit passes the preview's `clip_sha256` as hidden `--expect-clip-sha256`,
-  so the capture files exactly the previewed clipboard. Without `clip_sha256`
+  so the capture files exactly the previewed clips. Without `clip_sha256`
   it submits without it. On a clipboard change, Bob refuses `clip_changed`
   and writes nothing: the panel stays open, refreshes, and shows
   "Clipboard changed since the preview — review and capture again" until
@@ -67,8 +67,9 @@ Submit passes the preview's `clip_sha256` as hidden `--expect-clip-sha256`,
 ## Clip card
 
 Each `%c` item renders its own Clip card from that item's `clip` and `clips[]`:
-  a kind header, Bob's exact child lines, the snippet destination, one row per
-  attachment, and entry dividers for `%c<N>` history. With `clips[]`, the header
+  a kind header, Bob's exact child lines, [snippets](clips.md#snippet-text), one
+  row per attachment, and entry dividers for `%c<N>` history. [Saved
+  clips](clips.md#saved-clips) show a pin. With `clips[]`, the header
   names the destination with Bob's `target` verbatim
   (`Clipboard · 1 image → under “Fix issue”`); the Mac never derives one.
   Several `%c` lines share one grouped card (`Clipboard · 2 places`) listing
@@ -88,7 +89,7 @@ Each `%c` item renders its own Clip card from that item's `clip` and `clips[]`:
   Clip lines never enter a task block; dedup matches them through
   `previewBlockLines` (`preview_rows` when present, else the stitched stack).
 
-A coded refusal (a preview or submit failure with Bob's `code`) shows
+A coded refusal (a failure with Bob's `code`) shows
   once in the preview pane, with Copy Diagnostic and no Retry; codeless
   failures keep the red block with Retry.
 

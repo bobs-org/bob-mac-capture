@@ -453,10 +453,22 @@ public struct CaptureParseResponse: Codable, Equatable {
 
     /// True when Bob reported a `%c` directive span for this draft. A bare
     /// `%` carries no directive value and escaped or literal `%c` text has no
-    /// directive span at all, so neither authorizes a clipboard read. Bob
-    /// stays authoritative: Swift never infers `%c` from the draft text.
+    /// directive span at all. Bob stays authoritative: Swift never infers `%c`
+    /// from the draft text.
     public var reportsClipDirective: Bool {
         spans.contains { $0.kind == "directive" && $0.directive == "clip" }
+    }
+
+    /// True when capturing this draft reads the clipboard, which is the only
+    /// evidence that authorizes a preview read or pasteboard polling. A saved
+    /// clip (`%c:<name>`), a star nobody expanded (`%c*`), and a malformed
+    /// token never read it. An older Bob names no source, so there every `%c`
+    /// span counts.
+    public var readsLiveClipboard: Bool {
+        guard CaptureGrammarGate.reportsClipSources(grammar) else {
+            return reportsClipDirective
+        }
+        return spans.contains { $0.clip?.source == CaptureClipSpan.liveSource }
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -1522,6 +1534,9 @@ public struct CaptureSpan: Codable, Equatable, Sendable {
     /// History count for `%c<N>` when N is at least 2, on a `directive` span. Bob omits it
     /// for `%c`, `%c1`, and every other span.
     public let count: Int?
+    /// Where a `%c` span's text comes from (grammar 56). Bob omits it on a
+    /// malformed token and on every other span, and older Bob omits it entirely.
+    public let clip: CaptureClipSpan?
     /// Decoded Gmail thread hex on a `gmail_url` span. Present when Bob
     /// decoded or already knew the thread; omitted for unresolvable or
     /// refused URLs and by older Bob.
@@ -1567,6 +1582,7 @@ public struct CaptureSpan: Codable, Equatable, Sendable {
         notebook: Bool? = nil,
         sectionAction: String? = nil,
         count: Int? = nil,
+        clip: CaptureClipSpan? = nil,
         key: String? = nil,
         title: String? = nil,
         gmail: CaptureGmailSpanMetadata? = nil,
@@ -1591,6 +1607,7 @@ public struct CaptureSpan: Codable, Equatable, Sendable {
         self.notebook = notebook
         self.sectionAction = sectionAction
         self.count = count
+        self.clip = clip
         self.key = key
         self.title = title
         self.gmail = gmail
@@ -1622,6 +1639,7 @@ public struct CaptureSpan: Codable, Equatable, Sendable {
         notebook = (try? container.decodeIfPresent(Bool.self, forKey: .notebook)) ?? nil
         sectionAction = (try? container.decodeIfPresent(String.self, forKey: .sectionAction)) ?? nil
         count = (try? container.decodeIfPresent(Int.self, forKey: .count)) ?? nil
+        clip = (try? container.decodeIfPresent(CaptureClipSpan.self, forKey: .clip)) ?? nil
         key = (try? container.decodeIfPresent(String.self, forKey: .key)) ?? nil
         title = (try? container.decodeIfPresent(String.self, forKey: .title)) ?? nil
         gmail =
@@ -1651,6 +1669,7 @@ public struct CaptureSpan: Codable, Equatable, Sendable {
         case notebook
         case sectionAction = "section_action"
         case count
+        case clip
         case key
         case title
         case gmail
@@ -1659,6 +1678,22 @@ public struct CaptureSpan: Codable, Equatable, Sendable {
         case hue
         case tag
         case sasePayloadSource = "sase_payload_source"
+    }
+}
+
+/// What Bob reports about one valid `%c` span. The other keys Bob sends (`file`
+/// for a `!`, and `count`) are not decoded, because the preview's `clip` object
+/// already says what the site holds.
+public struct CaptureClipSpan: Codable, Equatable, Sendable {
+    /// `%c`, `%c<N>`, and their `!` forms: read from the clipboard at capture.
+    public static let liveSource = "live"
+
+    /// `live`, `pinned` (a saved clip), or `pending` (a star nobody expanded).
+    /// A value this client does not know still decodes and never counts as live.
+    public let source: String
+
+    public init(source: String) {
+        self.source = source
     }
 }
 
@@ -6782,7 +6817,7 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
     /// them verbatim rather than re-deriving nesting.
     ///
     /// Continuous live preview passes `--no-clip` unless the draft's accepted
-    /// parse reported a `%c` directive span, in which case Bob reads the
+    /// parse reported a live `%c` span, in which case Bob reads the
     /// clipboard through the same path the capture will use and `clip` is
     /// present here. The explicit Preview and Capture paths always resolve
     /// the clipboard and therefore mirror the full block.
@@ -9888,6 +9923,12 @@ public struct CaptureClipOutput: Codable, Equatable, Sendable {
     /// older bob that omits `history`, and for a malformed value, which never
     /// breaks clip decoding.
     public let history: CaptureClipHistory?
+    /// The opening lines of the text a snippet note holds, since `lines` has only
+    /// the link to it. Older Bob omits it.
+    public let snippetPreview: CaptureSnippetPreview?
+    /// The saved clip (`%c:<name>`) this text came from. Nil for a live clip,
+    /// for one entry of a counted clip, and from an older Bob.
+    public let pinned: CapturePinnedClip?
 
     public static let readStatus = "read"
     public static let notReadStatus = "not_read"
@@ -9902,7 +9943,9 @@ public struct CaptureClipOutput: Codable, Equatable, Sendable {
         attachments: [CaptureAttachmentOutput] = [],
         snippet: String? = nil,
         entries: [CaptureClipOutput] = [],
-        history: CaptureClipHistory? = nil
+        history: CaptureClipHistory? = nil,
+        snippetPreview: CaptureSnippetPreview? = nil,
+        pinned: CapturePinnedClip? = nil
     ) {
         self.status = status
         self.count = count
@@ -9912,6 +9955,8 @@ public struct CaptureClipOutput: Codable, Equatable, Sendable {
         self.snippet = snippet
         self.entries = entries
         self.history = history
+        self.snippetPreview = snippetPreview
+        self.pinned = pinned
     }
 
     public init(from decoder: Decoder) throws {
@@ -9929,6 +9974,9 @@ public struct CaptureClipOutput: Codable, Equatable, Sendable {
         snippet = try container.decodeIfPresent(String.self, forKey: .snippet)
         entries = try container.decodeIfPresent([CaptureClipOutput].self, forKey: .entries) ?? []
         history = try? container.decodeIfPresent(CaptureClipHistory.self, forKey: .history)
+        snippetPreview = try? container.decodeIfPresent(
+            CaptureSnippetPreview.self, forKey: .snippetPreview)
+        pinned = try? container.decodeIfPresent(CapturePinnedClip.self, forKey: .pinned)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -9940,6 +9988,39 @@ public struct CaptureClipOutput: Codable, Equatable, Sendable {
         case snippet
         case entries
         case history
+        case snippetPreview = "snippet_preview"
+        case pinned
+    }
+}
+
+/// Up to four opening lines of the text a snippet note holds, before any code
+/// fence. Bob ends a line it cut with `…`.
+public struct CaptureSnippetPreview: Codable, Equatable, Sendable {
+    public let lines: [String]
+    /// Lines in the whole text.
+    public let totalLines: Int
+
+    public init(lines: [String], totalLines: Int) {
+        self.lines = lines
+        self.totalLines = totalLines
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case lines
+        case totalLines = "total_lines"
+    }
+}
+
+/// Which saved clip a site used.
+public struct CapturePinnedClip: Codable, Equatable, Sendable {
+    /// The name typed after `%c:`.
+    public let name: String
+    /// When the clip was last saved, as an RFC 3339 UTC time.
+    public let at: String
+
+    public init(name: String, at: String) {
+        self.name = name
+        self.at = at
     }
 }
 

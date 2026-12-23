@@ -155,7 +155,8 @@ final class CaptureClipDestinationTests: XCTestCase {
             CaptureClipPresentation(
                 capture: decodeFixture("clip-snippet-heading.json"), textShownInPlace: true))
         XCTAssertTrue(snippet.childLines.isEmpty)
-        XCTAssertEqual(snippet.snippetDestination, "file/clip-20261030-091500-heading.md")
+        XCTAssertEqual(
+            snippet.snippets, [.init(destination: "file/clip-20261030-091500-heading.md")])
     }
 
     func testHistoryInPlaceKeepsDividersAndDropsEntryText() throws {

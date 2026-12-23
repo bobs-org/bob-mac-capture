@@ -2153,11 +2153,12 @@ public final class BobProcessClient: @unchecked Sendable {
     }
 
     /// Debounced continuous preview. `readClipboard` must be true only when
-    /// the same draft's accepted `capture-parse` reported a `directive` span
-    /// with `directive == "clip"`: the panel threads that evidence in, and
-    /// the precondition below refuses a read without it. Every other draft
-    /// keeps `--no-clip`, so the preview never touches the pasteboard it was
-    /// not asked to read. `--dry-run` and JSON stay unconditional.
+    /// the same draft's accepted `capture-parse` has `readsLiveClipboard`: the
+    /// panel threads that evidence in, and the precondition below refuses a
+    /// read without it. Every other draft keeps `--no-clip`, so the preview
+    /// never touches the pasteboard it was not asked to read. Bob still files
+    /// a draft's saved clips (`%c:<name>`) under `--no-clip`. `--dry-run` and
+    /// JSON stay unconditional.
     public func captureLivePreview(
         _ draft: String,
         priorityRollSeed: String,

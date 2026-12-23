@@ -83,4 +83,17 @@ public enum CaptureGrammarGate: Sendable {
         }
         return grammar >= saseMachineRevision
     }
+
+    /// Grammar 56 adds saved clips (`%c:<name>`) and says where every valid
+    /// `%c` span gets its text (`clip.source`).
+    public static let clipSourceRevision = 56
+
+    /// True when Bob's reported revision names each clip span's source. From an
+    /// older Bob, every `%c` span is a live clipboard read.
+    public static func reportsClipSources(_ grammar: Int?) -> Bool {
+        guard let grammar else {
+            return false
+        }
+        return grammar >= clipSourceRevision
+    }
 }

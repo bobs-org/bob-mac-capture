@@ -10,8 +10,10 @@ import Foundation
 /// `attachments`, `snippet`, or `history`), and the rendered child `lines`,
 /// `attachments`, optional `snippet` destination, and history `entries` (each
 /// entry is itself a read clip object). A `%c` Bob was told not to read has
-/// only `status` and `count`, and renders as a quiet placeholder. Nil when
-/// the capture carries no `clip` object at all (a draft without `%c`).
+/// only `status` and `count`, and renders as a quiet placeholder. A saved clip
+/// (`%c:<name>`) is always read and adds `pinned`, which the card names in place
+/// of the clipboard. Nil when the capture carries no `clip` object at all (a
+/// draft without `%c`).
 public struct CaptureClipPresentation: Equatable, Sendable {
     /// One clipboard file Bob saved: its `saved` vault path, `kind`
     /// (`image`, `video`, or `file`), the pasteboard `source` it was read
@@ -82,37 +84,109 @@ public struct CaptureClipPresentation: Equatable, Sendable {
         }
     }
 
+    /// The note Bob saves text in when a clip is filed as a link: its vault path
+    /// and, from a Bob that reports it, how the text opens.
+    public struct Snippet: Equatable, Sendable {
+        public let destination: String
+        public let preview: SnippetPreview?
+
+        public init(destination: String, preview: SnippetPreview? = nil) {
+            self.destination = destination
+            self.preview = preview
+        }
+
+        init?(_ clip: CaptureClipOutput) {
+            guard let destination = clip.snippet else {
+                return nil
+            }
+            self.init(
+                destination: destination, preview: clip.snippetPreview.map(SnippetPreview.init))
+        }
+    }
+
+    /// The opening lines of a snippet note's text, ready for a monospaced font.
+    public struct SnippetPreview: Equatable, Sendable {
+        /// Bob's lines with tabs expanded to eight-column stops, so columns
+        /// line up as they do in a terminal.
+        public let lines: [String]
+        /// `"38 more lines"`; nil when `lines` is the whole text.
+        public let remainingText: String?
+        /// `"42 lines"`.
+        public let countText: String
+        /// `"42 lines: NAME READY; worker-1 1/1; 38 more lines"`. Runs of
+        /// spaces and blank lines, which only align columns, are left out.
+        public let spokenText: String
+
+        init(_ preview: CaptureSnippetPreview) {
+            let total = max(preview.totalLines, preview.lines.count)
+            let remaining = total - preview.lines.count
+            lines = preview.lines.map(Self.expandingTabs)
+            remainingText =
+                remaining > 0 ? "\(remaining) more \(remaining == 1 ? "line" : "lines")" : nil
+            countText = pluralCount(total, unit: "line")
+            let spoken = preview.lines.map { line in
+                line.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            }
+            spokenText =
+                "\(countText): "
+                + (spoken.filter { !$0.isEmpty } + [remainingText].compactMap { $0 })
+                .joined(separator: "; ")
+        }
+
+        private static func expandingTabs(_ line: String) -> String {
+            guard line.contains("\t") else {
+                return line
+            }
+            var expanded = ""
+            var column = 0
+            for character in line {
+                if character == "\t" {
+                    let width = 8 - column % 8
+                    expanded += String(repeating: " ", count: width)
+                    column += width
+                } else {
+                    expanded.append(character)
+                    column += 1
+                }
+            }
+            return expanded
+        }
+    }
+
     /// One `%c<N>` history entry: its divider plus the entry's own mode,
-    /// exact child lines, snippet destination, and attachments. Entry lines
+    /// exact child lines, snippet note, and attachments. Entry lines
     /// are Bob's exact bytes, the same lines flattened onto the top-level
     /// `lines` for the written block.
     public struct HistoryEntry: Equatable, Sendable {
         /// `"Entry 1 of 3"`.
         public let dividerText: String
-        /// The entry's own mode (`inline`, `attachments`, …).
+        /// The entry's own mode (`inline`, `attachments`, …), with the length of
+        /// a snippet's text when Bob reports it (`snippet · 42 lines`).
         public let modeText: String
         public let lines: [String]
-        public let snippetDestination: String?
+        public let snippet: Snippet?
         public let attachmentRows: [AttachmentRow]
 
         public init(
             dividerText: String,
             modeText: String,
             lines: [String],
-            snippetDestination: String?,
+            snippet: Snippet?,
             attachmentRows: [AttachmentRow]
         ) {
             self.dividerText = dividerText
             self.modeText = modeText
             self.lines = lines
-            self.snippetDestination = snippetDestination
+            self.snippet = snippet
             self.attachmentRows = attachmentRows
         }
     }
 
     /// One clip site's destination row on a grouped card: Bob's verbatim
     /// `target` label plus what the site holds
-    /// (`"2 lines → under “Fix issue”"`).
+    /// (`"2 lines → under “Fix issue”"`). When any site on the card is a saved
+    /// clip, every row also says which kind it is
+    /// (`"Pinned 2:02 PM · 1 image → …"`, `"Live · 2 lines → …"`).
     public struct Destination: Equatable, Sendable {
         /// Bob's site ordinal (`clips[].site`).
         public let site: Int
@@ -122,17 +196,24 @@ public struct CaptureClipPresentation: Equatable, Sendable {
         /// What the site holds: `"2 lines"`, `"1 image"`, `"Snippet · 3 lines"`,
         /// `"Last 3 clips"`, or `"3 clips"` while unread.
         public let summaryText: String
+        /// `"Pinned 2:02 PM"` or `"Live"`; nil when every site is live.
+        public let sourceText: String?
         /// `"2 lines → under “Fix issue”"`, or the summary alone without a target.
         public let text: String
         /// VoiceOver wording without the arrow (`"2 lines, under “Fix issue”"`).
         public let spokenText: String
 
-        public init(site: Int, target: String, summaryText: String) {
+        public init(site: Int, target: String, summaryText: String, sourceText: String? = nil) {
             self.site = site
             self.target = target
             self.summaryText = summaryText
-            text = target.isEmpty ? summaryText : "\(summaryText) → \(target)"
-            spokenText = target.isEmpty ? summaryText : "\(summaryText), \(target)"
+            self.sourceText = sourceText
+            text =
+                (sourceText.map { "\($0) · " } ?? "") + summaryText
+                + (target.isEmpty ? "" : " → \(target)")
+            spokenText =
+                (sourceText.map { "\($0), " } ?? "") + summaryText
+                + (target.isEmpty ? "" : ", \(target)")
         }
     }
 
@@ -141,8 +222,12 @@ public struct CaptureClipPresentation: Equatable, Sendable {
     /// `"Clipboard"` beside the quiet placeholder when unread. When Bob names
     /// the site's destination (`clips[].target`) the header names it too
     /// (`"Clipboard · 1 image → under “Fix issue”"`), and several sites share
-    /// one grouped header (`"Clipboard · 2 places"`).
+    /// one grouped header (`"Clipboard · 2 places"`). A saved clip leads with
+    /// when it was saved (`"Pinned 2:02 PM · 1 image → under “Fix issue”"`).
     public let headerText: String
+    /// True when every site on the card is a saved clip, so no part of it comes
+    /// from the live clipboard. The header then shows a pin glyph.
+    public let isPinned: Bool
     /// Bob's exact child lines, as they will be written. The item's verbatim
     /// `previewBlockLines` stack (Bob's `preview_rows` when present, else the
     /// stitched stack) carries the same bytes as the write block; the
@@ -150,8 +235,9 @@ public struct CaptureClipPresentation: Equatable, Sendable {
     /// lines into a task block. Empty when Bob's preview or block rows
     /// already show the text in place.
     public let childLines: [String]
-    /// Snippet-mode note destination (`snippet`), nil otherwise.
-    public let snippetDestination: String?
+    /// The notes this card's clips save text in, each once. History entries
+    /// carry their own on a single site's card.
+    public let snippets: [Snippet]
     /// One summary row per saved clipboard file, deduped by Bob's saved vault
     /// path so a file several sites share shows one thumbnail or poster.
     public let attachmentRows: [AttachmentRow]
@@ -183,19 +269,28 @@ public struct CaptureClipPresentation: Equatable, Sendable {
     /// `preview_rows` or block rows already show this item's clip text where
     /// it lands (see `textShownInPlace(capture:itemIndex:previewStackShown:blockClipItems:)`):
     /// the card then keeps the provenance and media but drops the repeated
-    /// text list.
-    public init?(capture: CaptureCommandSuccess, textShownInPlace: Bool) {
+    /// text list. A snippet's text stays, because those rows show only its link.
+    /// `now` and `calendar` place a saved clip's time.
+    public init?(
+        capture: CaptureCommandSuccess,
+        textShownInPlace: Bool,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) {
         if capture.clips.count > 1 {
             self.init(
                 sites: capture.clips, aggregate: capture.clip,
-                textShownInPlace: textShownInPlace)
+                textShownInPlace: textShownInPlace,
+                pinnedText: { Self.pinnedText($0, now: now, calendar: calendar) })
             return
         }
         let site = capture.clips.first
         guard let clip = capture.clip ?? site?.clip else {
             return nil
         }
-        self.init(clip: clip, target: site?.target, textShownInPlace: textShownInPlace)
+        self.init(
+            clip: clip, target: site?.target, textShownInPlace: textShownInPlace,
+            pinnedText: clip.pinned.map { Self.pinnedText($0, now: now, calendar: calendar) })
     }
 
     /// True when Bob's exact rows already show this item's clip text where it
@@ -235,16 +330,21 @@ public struct CaptureClipPresentation: Equatable, Sendable {
     }
 
     /// One clip object: the legacy card, or a single `%c` site whose header
-    /// names Bob's target.
-    private init(clip: CaptureClipOutput, target: String?, textShownInPlace: Bool) {
+    /// names Bob's target. `pinnedText` leads the header of a saved clip.
+    private init(
+        clip: CaptureClipOutput, target: String?, textShownInPlace: Bool, pinnedText: String?
+    ) {
+        let source = pinnedText ?? "Clipboard"
+        let isPinned = pinnedText != nil
         let arrow = target.flatMap { $0.isEmpty ? nil : " → \($0)" } ?? ""
         let spokenTarget = target.flatMap { $0.isEmpty ? nil : ", \($0)" } ?? ""
         let targeted = !arrow.isEmpty
         guard clip.wasRead else {
             self.init(
                 headerText: "Clipboard" + arrow,
+                isPinned: false,
                 childLines: [],
-                snippetDestination: nil,
+                snippets: [],
                 attachmentRows: [],
                 historyEntries: [],
                 isHistory: false,
@@ -268,97 +368,101 @@ public struct CaptureClipPresentation: Equatable, Sendable {
             let total = clip.entries.count
             let history = clip.history
             let entries = clip.entries.enumerated().map { index, entry in
-                HistoryEntry(
+                let snippet = Snippet(entry)
+                let mode = entry.mode ?? "clip"
+                return HistoryEntry(
                     dividerText: Self.historyDividerText(
                         index: index, total: total, history: history),
-                    modeText: entry.mode ?? "clip",
+                    modeText: snippet?.preview.map { "\(mode) · \($0.countText)" } ?? mode,
                     lines: textShownInPlace ? [] : entry.lines,
-                    snippetDestination: entry.snippet,
+                    snippet: snippet,
                     attachmentRows: Self.dedupedRows(entry.attachments, seen: &seenSaved)
                 )
             }
-            let count = total == 1 ? "Last 1 clip" : "Last \(total) clips"
+            let count = Self.historyCountText(clip)
             let provenance = Self.historyProvenanceText(history)
-            let header = count + arrow + provenance
+            let header = (pinnedText.map { "\($0) · " } ?? "") + count + arrow + provenance
+            let spokenCount = (pinnedText.map { "\($0), " } ?? "") + count
             self.init(
                 headerText: header,
+                isPinned: isPinned,
                 childLines: childLines,
-                snippetDestination: nil,
+                snippets: [],
                 attachmentRows: [],
                 historyEntries: entries,
                 isHistory: true,
                 showsPlaceholder: false,
                 destinations: [],
                 placeholderText: nil,
-                accessibilitySummary: targeted
-                    ? "\(count)\(spokenTarget)\(provenance): \(pluralCount(clip.lines.count, unit: "line"))"
-                    : "\(header): \(pluralCount(clip.lines.count, unit: "line"))"
+                accessibilitySummary: (targeted
+                    ? "\(spokenCount)\(spokenTarget)\(provenance)" : header)
+                    + ": \(pluralCount(clip.lines.count, unit: "line"))"
+                    + Self.spokenSnippets(entries.compactMap(\.snippet))
             )
         case "attachments":
             let parts = Self.attachmentKindText(clip.attachments)
             let header: String
-            if targeted {
-                header = "Clipboard · " + (parts ?? "attachments") + arrow
+            if targeted || isPinned {
+                header = "\(source) · " + (parts ?? "attachments") + arrow
             } else {
                 header = parts ?? "Clipboard · attachments"
             }
             self.init(
                 headerText: header,
+                isPinned: isPinned,
                 childLines: childLines,
-                snippetDestination: nil,
+                snippets: [],
                 attachmentRows: attachmentRows,
                 historyEntries: [],
                 isHistory: false,
                 showsPlaceholder: false,
                 destinations: [],
                 placeholderText: nil,
-                accessibilitySummary: targeted
-                    ? "Clipboard, \(parts ?? "attachments")\(spokenTarget)"
+                accessibilitySummary: targeted || isPinned
+                    ? "\(source), \(parts ?? "attachments")\(spokenTarget)"
                     : "Clipboard, \(header)"
             )
         case "snippet":
-            let count = pluralCount(clip.lines.count, unit: "line")
-            let header: String
-            if targeted {
-                header = "Snippet · \(count)" + arrow
-            } else if let destination = clip.snippet {
-                header = "Snippet · \(count) → \(destination)"
-            } else {
-                header = "Snippet · \(count)"
-            }
+            let snippet = Snippet(clip)
+            let destination = targeted ? arrow : (snippet.map { " → \($0.destination)" } ?? "")
             self.init(
-                headerText: header,
+                headerText: (pinnedText.map { "\($0) · " } ?? "")
+                    + Self.snippetCountText(clip) + destination,
+                isPinned: isPinned,
                 childLines: childLines,
-                snippetDestination: clip.snippet,
+                snippets: [snippet].compactMap { $0 },
                 attachmentRows: attachmentRows,
                 historyEntries: [],
                 isHistory: false,
                 showsPlaceholder: false,
                 destinations: [],
                 placeholderText: nil,
-                accessibilitySummary: "Clipboard snippet\(clip.snippet.map { " to \($0)" } ?? "")"
-                    + spokenTarget
+                accessibilitySummary: (pinnedText.map { "\($0), snippet" } ?? "Clipboard snippet")
+                    + (snippet.map { " to \($0.destination)" } ?? "") + spokenTarget
+                    + (snippet?.preview.map { ". \($0.spokenText)" } ?? "")
             )
         case "inline", "lines":
-            let kind = "Clipboard · \(pluralCount(clip.lines.count, unit: "line"))"
+            let count = pluralCount(clip.lines.count, unit: "line")
             self.init(
-                headerText: kind + arrow,
+                headerText: "\(source) · \(count)" + arrow,
+                isPinned: isPinned,
                 childLines: childLines,
-                snippetDestination: nil,
+                snippets: [],
                 attachmentRows: attachmentRows,
                 historyEntries: [],
                 isHistory: false,
                 showsPlaceholder: false,
                 destinations: [],
                 placeholderText: nil,
-                accessibilitySummary: kind + spokenTarget
+                accessibilitySummary: "\(source) · \(count)" + spokenTarget
             )
         default:
-            let kind = "Clipboard · \(mode)"
+            let kind = "\(source) · \(mode)"
             self.init(
                 headerText: kind + arrow,
+                isPinned: isPinned,
                 childLines: childLines,
-                snippetDestination: clip.snippet,
+                snippets: [Snippet(clip)].compactMap { $0 },
                 attachmentRows: attachmentRows,
                 historyEntries: [],
                 isHistory: false,
@@ -372,24 +476,31 @@ public struct CaptureClipPresentation: Equatable, Sendable {
 
     /// Several `%c` sites on one item: one grouped card listing each target
     /// with its count, the text once in draft order (Bob's aggregate), and
-    /// every saved file once.
+    /// every saved file and snippet note once.
     private init(
-        sites: [CaptureClipSite], aggregate: CaptureClipOutput?, textShownInPlace: Bool
+        sites: [CaptureClipSite], aggregate: CaptureClipOutput?, textShownInPlace: Bool,
+        pinnedText: (CapturePinnedClip) -> String
     ) {
+        let anyPinned = sites.contains { $0.clip.pinned != nil }
+        let isPinned = sites.allSatisfy { $0.clip.pinned != nil }
         let destinations = sites.map { site in
-            Destination(
+            // Beside a saved clip, an unread live site has no placeholder.
+            let unread = anyPinned && !site.clip.wasRead ? " not read" : ""
+            return Destination(
                 site: site.site, target: site.target,
-                summaryText: Self.siteSummaryText(site.clip))
+                summaryText: Self.siteSummaryText(site.clip) + unread,
+                sourceText: site.clip.pinned.map(pinnedText) ?? (anyPinned ? "Live" : nil))
         }
         let provenance = Self.historyProvenanceText(
             sites.lazy.compactMap(\.clip.history).first)
-        let header = "Clipboard · \(sites.count) places" + provenance
+        let header = "\(isPinned ? "Pinned" : "Clipboard") · \(sites.count) places" + provenance
         let spoken = "\(header): " + destinations.map(\.spokenText).joined(separator: "; ")
         guard sites.contains(where: \.clip.wasRead) else {
             self.init(
                 headerText: header,
+                isPinned: false,
                 childLines: [],
-                snippetDestination: nil,
+                snippets: [],
                 attachmentRows: [],
                 historyEntries: [],
                 isHistory: false,
@@ -402,31 +513,34 @@ public struct CaptureClipPresentation: Equatable, Sendable {
         }
         var seenSaved = Set<String>()
         var attachmentRows: [AttachmentRow] = []
-        for site in sites {
-            attachmentRows += Self.dedupedRows(site.clip.attachments, seen: &seenSaved)
-            for entry in site.clip.entries {
-                attachmentRows += Self.dedupedRows(entry.attachments, seen: &seenSaved)
+        var snippets: [Snippet] = []
+        for clip in sites.flatMap({ [$0.clip] + $0.clip.entries }) {
+            attachmentRows += Self.dedupedRows(clip.attachments, seen: &seenSaved)
+            if let snippet = Snippet(clip), seenSaved.insert(snippet.destination).inserted {
+                snippets.append(snippet)
             }
         }
         let lines = aggregate?.lines ?? sites.flatMap(\.clip.lines)
         self.init(
             headerText: header,
+            isPinned: isPinned,
             childLines: textShownInPlace ? [] : lines,
-            snippetDestination: nil,
+            snippets: snippets,
             attachmentRows: attachmentRows,
             historyEntries: [],
             isHistory: false,
             showsPlaceholder: false,
             destinations: destinations,
             placeholderText: nil,
-            accessibilitySummary: spoken
+            accessibilitySummary: spoken + Self.spokenSnippets(snippets)
         )
     }
 
     private init(
         headerText: String,
+        isPinned: Bool,
         childLines: [String],
-        snippetDestination: String?,
+        snippets: [Snippet],
         attachmentRows: [AttachmentRow],
         historyEntries: [HistoryEntry],
         isHistory: Bool,
@@ -436,8 +550,9 @@ public struct CaptureClipPresentation: Equatable, Sendable {
         accessibilitySummary: String
     ) {
         self.headerText = headerText
+        self.isPinned = isPinned
         self.childLines = childLines
-        self.snippetDestination = snippetDestination
+        self.snippets = snippets
         self.attachmentRows = attachmentRows
         self.historyEntries = historyEntries
         self.isHistory = isHistory
@@ -454,16 +569,63 @@ public struct CaptureClipPresentation: Equatable, Sendable {
         }
         switch clip.mode ?? "clip" {
         case "history":
-            return clip.entries.count == 1 ? "Last 1 clip" : "Last \(clip.entries.count) clips"
+            return historyCountText(clip)
         case "attachments":
             return attachmentKindText(clip.attachments) ?? "attachments"
         case "snippet":
-            return "Snippet · \(pluralCount(clip.lines.count, unit: "line"))"
+            return snippetCountText(clip)
         case "inline", "lines":
             return pluralCount(clip.lines.count, unit: "line")
         case let mode:
             return mode
         }
+    }
+
+    /// `"Last 3 clips"`, or `"3 clips"` for a saved clip, whose values stop
+    /// being the latest once something else is copied.
+    private static func historyCountText(_ clip: CaptureClipOutput) -> String {
+        let count = pluralCount(clip.entries.count, unit: "clip")
+        return clip.pinned == nil ? "Last \(count)" : count
+    }
+
+    /// `"Snippet · 42 lines"`: the text's length, or the link count from an
+    /// older Bob that does not report it.
+    private static func snippetCountText(_ clip: CaptureClipOutput) -> String {
+        let count =
+            Snippet(clip)?.preview?.countText ?? pluralCount(clip.lines.count, unit: "line")
+        return "Snippet · \(count)"
+    }
+
+    /// VoiceOver text for the notes a card with several clips saves text in:
+    /// `". Snippet to file/clip-a.md, 2 lines: first; second"` each.
+    private static func spokenSnippets(_ snippets: [Snippet]) -> String {
+        snippets.compactMap { snippet in
+            snippet.preview.map { ". Snippet to \(snippet.destination), \($0.spokenText)" }
+        }.joined()
+    }
+
+    /// `"Pinned 2:02 PM"` in the user's own clock style, with the date once the
+    /// clip is from another day (`"Pinned Dec 20, 2:02 PM"`). A time this client
+    /// can't read leaves `"Pinned"`.
+    private static func pinnedText(
+        _ pinned: CapturePinnedClip, now: Date, calendar: Calendar
+    ) -> String {
+        guard let date = ISO8601DateFormatter().date(from: pinned.at) else {
+            return "Pinned"
+        }
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.locale = calendar.locale ?? .current
+        formatter.setLocalizedDateFormatFromTemplate("jmm")
+        // Some systems put a narrow no-break space before AM and PM.
+        let time = formatter.string(from: date).replacingOccurrences(of: "\u{202F}", with: " ")
+        if calendar.isDate(date, inSameDayAs: now) {
+            return "Pinned \(time)"
+        }
+        let sameYear = calendar.isDate(date, equalTo: now, toGranularity: .year)
+        formatter.setLocalizedDateFormatFromTemplate(sameYear ? "MMMd" : "yMMMd")
+        return "Pinned \(formatter.string(from: date)), \(time)"
     }
 
     /// `"1 file · 1 image"`, `"2 videos"`; nil when Bob listed no file.

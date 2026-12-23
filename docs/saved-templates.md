@@ -23,6 +23,19 @@ metadata and reports "Canceled draft stashed · template kept"; restoring that d
 does not check out the template again. Quitting or crashing loses the draft and its
 in-memory checkout, while the shelf remains unchanged.
 
+### Clips in templates and stashed drafts
+
+Bob refuses to capture a `%t` draft with a clip in the template or its rows, because the
+clip would repeat once per row. That covers `%c`, a saved clip (`%c:<name>`), and `%c*`.
+Command-S also refuses to put a template with a saved clip or `%c*` on the shelf.
+
+A stashed draft can contain a saved clip. The stash holds only the clip's name, so the
+draft's text always comes back, even after a restart, and the clip works for as long as
+Bob keeps it (at least 30 days). If it is gone, the preview shows Bob's remedy; see
+[If a saved clip can't be used](clips.md#if-a-saved-clip-cant-be-used).
+
+### Storage and refresh
+
 The shelf stores the template block, never the capture rows. It lives at
 `${XDG_STATE_HOME:-~/.local/state}/bob-cli/capture/templates.json` with mode `0600`;
 `BOB_CAPTURE_TEMPLATES_FILE` can override the file path. The default capacity is 36,

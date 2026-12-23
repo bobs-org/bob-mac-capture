@@ -5064,11 +5064,13 @@ struct PreviewPane: View {
                     CaptureNotePullEmptyCard(presentation: emptyPull)
                 } else if model.errorCode != nil {
                     // A deterministic Bob refusal shows once, here in the
-                    // preview pane, with Copy Diagnostic and no Retry.
+                    // preview pane, with Copy Diagnostic and no Retry. Bob
+                    // ends the sentence with the remedy, which a long file
+                    // path can push past three lines.
                     VStack(alignment: .leading, spacing: 6) {
                         Text(message)
                             .foregroundStyle(.red)
-                            .lineLimit(3)
+                            .lineLimit(6)
                             .textSelection(.enabled)
                             .accessibilityLabel("Capture error: \(message)")
                         Button("Copy Diagnostic") {

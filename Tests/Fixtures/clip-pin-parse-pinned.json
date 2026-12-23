@@ -1,0 +1,1 @@
+{"ok":true,"schema_version":1,"grammar":57,"input":"Fix issue %c:image-04de5360f61f4f82","body":"Fix issue","mode":"task","route":null,"section":null,"block_id":null,"needs":[],"spans":[{"start":10,"end":35,"kind":"directive","directive":"clip","clip":{"source":"pinned","file":false},"anchor":{"line":1,"kind":"task","text":"Fix issue"}}],"diagnostics":[]}
