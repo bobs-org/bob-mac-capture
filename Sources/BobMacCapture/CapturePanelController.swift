@@ -257,6 +257,20 @@ enum CaptureBulletNewlineEditResolver {
             )
         }
 
+        // A blank line ends a capture item, so a `- ` row started there would be
+        // read as a separate item instead of a bullet of the item above.
+        if selectedRange.length == 0,
+            lineContent.allSatisfy(\.isWhitespace)
+        {
+            let replacementText = preferredCaptureLineTerminator(in: text)
+            let finalLocation = selectedRange.location + (replacementText as NSString).length
+            return CaptureBulletNewlineEdit(
+                replacementRange: selectedRange,
+                replacementText: replacementText,
+                selectedRange: NSRange(location: finalLocation, length: 0)
+            )
+        }
+
         let indent = supportedAuthoredIndent(in: lineContent)
         let replacementText = "\(preferredCaptureLineTerminator(in: text))\(indent)- "
         let finalLocation = selectedRange.location + (replacementText as NSString).length
@@ -313,7 +327,8 @@ enum CaptureBulletNewlineEditResolver {
     }
 
     /// Even ASCII-space prefix of an authored `-`/`*`/`+` row. Odd spaces, tabs, and
-    /// non-bullet lines return `""` so Ctrl-J still inserts a column-zero `- `.
+    /// non-bullet lines with text return `""` so Ctrl-J still inserts a column-zero `- `.
+    /// A collapsed caret on a blank line never gets here: it takes a plain newline.
     private static func supportedAuthoredIndent(in line: String) -> String {
         let leadingSpaces = line.prefix(while: { $0 == " " }).count
         guard leadingSpaces % 2 == 0 else {

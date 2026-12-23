@@ -3307,6 +3307,110 @@ final class BobMacCaptureTests: XCTestCase {
         XCTAssertEqual(multilineSelection.selection, NSRange(location: "Parent\n \n  - ".utf16.count, length: 0))
     }
 
+    func testBulletNewlineResolverInsertsPlainNewlineOnBlankLineBetweenCaptures() throws {
+        let resolved = try applyBulletEdit(
+            text: "First\n- child\n\n\nSecond @bob:tasks",
+            selectedRange: NSRange(location: "First\n- child\n".utf16.count, length: 0)
+        )
+
+        XCTAssertEqual(resolved.text, "First\n- child\n\n\n\nSecond @bob:tasks")
+        XCTAssertEqual(
+            resolved.selection,
+            NSRange(location: "First\n- child\n\n".utf16.count, length: 0)
+        )
+    }
+
+    func testBulletNewlineResolverInsertsPlainNewlineInEmptyDraftAndOnEmptyLastLine() throws {
+        let emptyDraft = try applyBulletEdit(
+            text: "",
+            selectedRange: NSRange(location: 0, length: 0)
+        )
+        XCTAssertEqual(emptyDraft.text, "\n")
+        XCTAssertEqual(emptyDraft.selection, NSRange(location: 1, length: 0))
+
+        let text = "Parent\n- child\n"
+        let emptyLastLine = try applyBulletEdit(
+            text: text,
+            selectedRange: NSRange(location: text.utf16.count, length: 0)
+        )
+        XCTAssertEqual(emptyLastLine.text, "Parent\n- child\n\n")
+        XCTAssertEqual(
+            emptyLastLine.selection,
+            NSRange(location: "Parent\n- child\n\n".utf16.count, length: 0)
+        )
+    }
+
+    func testBulletNewlineResolverInsertsPlainNewlineAtEveryCaretOnWhitespaceOnlyLine() throws {
+        for blank in ["    ", " \t "] {
+            let lineStart = "Parent\n".utf16.count
+            let blankLength = blank.utf16.count
+
+            for caretOffset in 0...blankLength {
+                let before = String(blank.prefix(caretOffset))
+                let after = String(blank.dropFirst(caretOffset))
+                let context = "blank=\(blank.debugDescription), offset=\(caretOffset)"
+
+                let resolved = try applyBulletEdit(
+                    text: "Parent\n\(blank)\nChild",
+                    selectedRange: NSRange(location: lineStart + caretOffset, length: 0)
+                )
+
+                XCTAssertEqual(resolved.text, "Parent\n\(before)\n\(after)\nChild", context)
+                XCTAssertEqual(
+                    resolved.selection,
+                    NSRange(location: lineStart + caretOffset + 1, length: 0),
+                    context
+                )
+            }
+        }
+    }
+
+    func testBulletNewlineResolverKeepsLineTerminatorOnBlankLine() throws {
+        for terminator in ["\r\n", "\r"] {
+            let head = "Parent\(terminator)- child\(terminator)"
+
+            let resolved = try applyBulletEdit(
+                text: "\(head)\(terminator)Next",
+                selectedRange: NSRange(location: head.utf16.count, length: 0)
+            )
+
+            XCTAssertEqual(
+                resolved.text,
+                "\(head)\(terminator)\(terminator)Next",
+                "terminator=\(terminator.debugDescription)"
+            )
+            XCTAssertEqual(
+                resolved.selection,
+                NSRange(location: "\(head)\(terminator)".utf16.count, length: 0),
+                "terminator=\(terminator.debugDescription)"
+            )
+        }
+    }
+
+    func testBulletNewlineResolverTwiceFromPlaceholderLeavesOnlyBlankLines() throws {
+        let separator = try applyBulletEdit(
+            text: "Parent\n- ",
+            selectedRange: NSRange(location: "Parent\n- ".utf16.count, length: 0)
+        )
+        let second = try applyBulletEdit(
+            text: separator.text,
+            selectedRange: separator.selection
+        )
+
+        XCTAssertEqual(second.text, "Parent\n\n\n")
+        XCTAssertEqual(second.selection, NSRange(location: "Parent\n\n\n".utf16.count, length: 0))
+    }
+
+    func testBulletNewlineResolverKeepsBulletForSelectionStartingOnBlankLine() throws {
+        let resolved = try applyBulletEdit(
+            text: "Parent\n\nChild",
+            selectedRange: NSRange(location: "Parent\n".utf16.count, length: "\nChild".utf16.count)
+        )
+
+        XCTAssertEqual(resolved.text, "Parent\n\n- ")
+        XCTAssertEqual(resolved.selection, NSRange(location: "Parent\n\n- ".utf16.count, length: 0))
+    }
+
     func testTemplatePlainNewlineInsertsOnlyNewline() throws {
         func applyPlain(
             text: String,
@@ -3416,6 +3520,30 @@ final class BobMacCaptureTests: XCTestCase {
         )
         XCTAssertEqual(textView.string, "+2\n\nfoo bar baz")
         XCTAssertEqual(textView.selectedRange(), NSRange(location: "+2\n\n".utf16.count, length: 0))
+        XCTAssertNil(model.completionResponse)
+    }
+
+    @MainActor
+    func testInsertBulletNewlineOnBlankLineInsertsPlainNewlineAndDismissesCompletion() {
+        let model = CapturePanelModel()
+        model.completionResponse = sampleCompletionResponse()
+
+        let textView = NSTextView()
+        textView.isEditable = true
+        textView.string = "First\n- child\n\n\nSecond"
+        textView.setSelectedRange(NSRange(location: "First\n- child\n".utf16.count, length: 0))
+
+        XCTAssertTrue(
+            CapturePanelController.insertBulletNewlineInEditableTextView(
+                firstResponder: textView,
+                model: model
+            )
+        )
+        XCTAssertEqual(textView.string, "First\n- child\n\n\n\nSecond")
+        XCTAssertEqual(
+            textView.selectedRange(),
+            NSRange(location: "First\n- child\n\n".utf16.count, length: 0)
+        )
         XCTAssertNil(model.completionResponse)
     }
 

@@ -120,7 +120,7 @@ Other `Command`/`Control`/`Option` chords (`⌘Q`, `⌘H`, `⌘F`) dismiss and a
 | Control-Shift-Return | Capture and copy task text; a type expansion still consumes its lead/grace | Accept a selected row, then capture and copy | Consume | Consume |
 | Command-Shift-Return | Consume | Consume | Consume | Consume |
 | Shift-Return / Option-Return | Newline; after a lone parsed `@file` or `@file#section` header needing a bullet, start `\n- `; after a Bob-reported drawer title, nest a note after `**`; in [recipes](sase-recipes.md), promote nonempty tails to fences or add a newline inside fences | Same edit | Add the ID and select the task | Name the Pomodoro and select it |
-| Ctrl-J | Insert an indented `- ` row; split a populated bullet before its body; use a plain newline in Bob-parsed templates; after a Bob-reported drawer title, nest a note after `**`; at the end of a close line with one inline Work Log entry, move it onto its own `- ` row | Same edit, and close completion | Native text-field behavior | Native text-field behavior |
+| Ctrl-J | Insert an indented `- ` row; split a populated bullet before its body; use a plain newline on blank lines and in Bob-parsed templates; after a Bob-reported drawer title, nest a note after `**`; at the end of a close line, move one inline Work Log entry onto its own `- ` row | Same edit, closing completion | Native text-field behavior | Native text-field behavior |
 | Ctrl-Shift-O | Insert a blank physical line immediately above the current line and move the caret onto it | Same edit, and close completion | Native text-field behavior | Native text-field behavior |
 | Ctrl-U | Delete to the current physical line's start; there, delete the previous line instead, stopping on the first line | Same deletion, closing completion | Native text-field behavior | Native text-field behavior |
 | Ctrl-G, U | Toggle the current physical line to uppercase (lowercase when already all uppercase). A multi-line selection uses one direction; Command-Z restores the line | Same toggle, closing completion | Native text-field behavior | Native text-field behavior |
@@ -387,13 +387,13 @@ Dispatches `obsidian://bob-goto-task` (`path`, `line`, optional `ref`), hiding t
 
 ## Editing the draft
 
-Ctrl-J starts a `- ` row from anywhere, using the current row's even ASCII-space
-indent. In a populated `- ` row, a caret from line start through the first body
-character replaces the prefix with one line terminator and keeps the body; inside
-or after the body it starts a new row. On a whitespace-only marker line, Ctrl-J
-replaces it with a blank separator. At a close-line end, a fresh parse may move
-one inline Work Log entry onto its own bullet (`x=build3 2 athena agent` →
-`x=build3` / `- 2 athena agent` / `- `). A stale parse keeps the usual insertion.
+On lines with text, Ctrl-J starts a `- ` row at the line's even ASCII-space indent.
+With no selection on an empty or whitespace-only line, it inserts a plain newline. In
+a populated `- ` row, a caret at or before the first body character turns the prefix
+into a line terminator; later carets start a new row. Marker-only lines become blank
+separators. At a close-line end, a fresh parse may move one inline Work Log entry
+onto its own bullet (`x=build3 2 athena agent` → `x=build3` / `- 2 athena agent` /
+`- `); a stale parse inserts as usual.
 
 The editor disables smart dashes (`--3` and `-2` remain ASCII hyphens) but keeps smart
 quotes. Tab expands a prose-safe snippet (`wait--` → `wait—`; `demo`); bare `--` /
