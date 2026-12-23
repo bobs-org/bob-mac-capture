@@ -12,6 +12,7 @@ public enum WalkAttentionTone {
     public static func lightHex(for tier: String) -> String? {
         switch tier {
         case "pre": return "#00bfbc"
+        case "gmail": return WorkBadgeTone.red.lightHex
         case "new": return WorkBadgeTone.red.lightHex
         case "projects": return "#7852ee"
         case "pending": return WorkBadgeTone.yellow.lightHex
@@ -33,6 +34,7 @@ public enum WalkAttentionTone {
     public static func darkHex(for tier: String) -> String? {
         switch tier {
         case "pre": return "#53dfdd"
+        case "gmail": return WorkBadgeTone.red.darkHex
         case "new": return WorkBadgeTone.red.darkHex
         case "projects": return "#a882ff"
         case "pending": return WorkBadgeTone.yellow.darkHex

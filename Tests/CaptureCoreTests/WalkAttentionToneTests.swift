@@ -6,6 +6,7 @@ final class WalkAttentionToneTests: XCTestCase {
     func testEveryTierMatchesTheContractTable() {
         let expected: [String: (light: String, dark: String)] = [
             "pre": ("#00bfbc", "#53dfdd"),
+            "gmail": ("#e93147", "#fb464c"),
             "new": ("#e93147", "#fb464c"),
             "projects": ("#7852ee", "#a882ff"),
             "pending": ("#e0ac00", "#e0de71"),
@@ -36,6 +37,14 @@ final class WalkAttentionToneTests: XCTestCase {
         )
         XCTAssertEqual(WalkAttentionTone.lightHex(for: "new"), WorkBadgeTone.red.lightHex)
         XCTAssertEqual(WalkAttentionTone.darkHex(for: "new"), WorkBadgeTone.red.darkHex)
+        XCTAssertEqual(
+            WalkAttentionTone.lightHex(for: "gmail"),
+            WalkAttentionTone.lightHex(for: "new")
+        )
+        XCTAssertEqual(
+            WalkAttentionTone.darkHex(for: "gmail"),
+            WalkAttentionTone.darkHex(for: "new")
+        )
         XCTAssertEqual(WalkAttentionTone.lightHex(for: "over"), WorkBadgeTone.red.lightHex)
         XCTAssertEqual(WalkAttentionTone.darkHex(for: "over"), WorkBadgeTone.red.darkHex)
         XCTAssertEqual(

@@ -31,7 +31,9 @@ final class WalkAttentionPresentationTests: XCTestCase {
     private func reviewWalksFixture(
         date: String,
         tier: String,
-        label: String
+        label: String,
+        walk: Int = 1,
+        commitments: Int = 0
     ) throws -> WalkAttentionSnapshot {
         let json = """
         {
@@ -43,7 +45,7 @@ final class WalkAttentionPresentationTests: XCTestCase {
             "attention": true,
             "tier": "\(tier)",
             "label": "\(label)",
-            "counts": {"walk": 1, "commitments": 0}
+            "counts": {"walk": \(walk), "commitments": \(commitments)}
           }]
         }
         """
@@ -90,6 +92,30 @@ final class WalkAttentionPresentationTests: XCTestCase {
             tier: "rotten",
             label: "Review: 1 due · commitments done — ROTTEN first"
         )
+    }
+
+    func testGmailFirstReportKeepsBobsGroupLabelAndCountInRed() throws {
+        let date = "2026-08-28"
+        let label = "Review: 3 due · 2 commitments — GMAIL first"
+        let presentation = CaptureAgendaPresentation(
+            snapshot: try agendaFixture("agenda-empty.json"),
+            today: date,
+            locale: locale,
+            walks: try reviewWalksFixture(
+                date: date, tier: "gmail", label: label, walk: 3, commitments: 2)
+        )
+        XCTAssertEqual(
+            presentation.titleRow.walkMarks,
+            [CaptureAgendaWalkMark(family: "s", tier: "gmail", label: label, count: 3)]
+        )
+        XCTAssertTrue(
+            presentation.titleRow.accessibilityLabel?.contains(
+                "Walks needing attention: \(label)"
+            ) == true
+        )
+        let mark = try XCTUnwrap(presentation.titleRow.walkMarks.first)
+        XCTAssertEqual(WalkAttentionTone.lightHex(for: mark.tier), WorkBadgeTone.red.lightHex)
+        XCTAssertEqual(WalkAttentionTone.darkHex(for: mark.tier), WorkBadgeTone.red.darkHex)
     }
 
     func testPostOnlyMarkCoexistsWithFixtureDailyHeadline() throws {

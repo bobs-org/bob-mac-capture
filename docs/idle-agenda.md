@@ -44,13 +44,13 @@ need attention for today. The dots use the same default tier hues as the Obsidia
 walker selector.
 The `s` mark appears whenever today's available review walk has a row `]s` can land on,
 including ROTTEN upkeep and the POST closeout. Its dot uses the first due tier's hue:
-PRE and POST are cyan, and ROTTEN is orange. It shows Bob's walk count (falling back to
-the commitment count from older Bob versions); `b` shows its waiting-row count. `w`
-shows how many lane tasks sit over their caps: Bob's `counts.excess`, the fewest task
-changes that silence `w`. For example, WIP 11/10 and NEXT 22/20 show `w 3`. Older Bob
-versions without that count show a bare `w`. Calm or unavailable families leave no
-placeholder. Marks can appear with any idle title row; `s`, `w`, `a`, and `b` can
-show while today's agenda is loading.
+PRE and POST are cyan, GMAIL and NEW are red, and ROTTEN is orange. It shows Bob's walk
+count (falling back to the commitment count from older Bob versions); `b` shows its
+waiting-row count. `w` shows how many lane tasks sit over their caps: Bob's
+`counts.excess`, the fewest task changes that silence `w`. For example, WIP 11/10 and
+NEXT 22/20 show `w 3`. Older Bob versions without that count show a bare `w`. Calm or
+unavailable families leave no placeholder. Marks can appear with any idle title row;
+`s`, `w`, `a`, and `b` can show while today's agenda is loading.
 
 The `t` mark appears when the TODAY badge is red, in the same red as `w`. Its count
 is Bob's `counts.excess`: how many counted links to take off today's plan to reach
