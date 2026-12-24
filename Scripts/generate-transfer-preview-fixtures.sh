@@ -287,6 +287,199 @@ run_failure "$refusal_vault" '@inbox+bench > @db+upgrade' \
 run_failure "$pending_vault" '@inbox+bench > @db extra' \
   "$scratch_root/refusal-extra-text.json" transfer_extra_text
 
+# Notes that hold no tasks: a record in an album, a notebook, and a prose note,
+# beside a task, a reading, and an ordinary area section.
+write_notes_vault() {
+  local vault="$1"
+  make_vault "$vault"
+  mkdir -p "$vault/question" "$vault/ref"
+  cat > "$vault/dev.md" <<'EOF'
+---
+type: "[[area]]"
+---
+# Dev
+
+## Tasks
+
+- [ ] #task Try the noodle place ^noodle
+  - Ask Sam
+  - [ ] book a table
+- [ ] #task #ref Read [[ref/athena|How long until athena's root disk fails?]] ^ref-athena
+  - Skim it first
+EOF
+  cat > "$vault/work.md" <<'EOF'
+---
+type: "[[area]]"
+---
+# Work
+
+## Tasks
+
+- [ ] #task Dump production ^pgdump
+
+## Ideas
+
+- One
+EOF
+  cat > "$vault/question.md" <<'EOF'
+---
+type: [[album]]
+emoji: ❓
+parent: "[[dev]]"
+summary: Questions.
+record:
+  noun: question
+  label: Question
+  dated_notes: true
+  fields: {}
+---
+
+# Questions
+EOF
+  cat > "$vault/question/disk_life.md" <<'EOF'
+---
+parent: "[[question]]"
+type: "[[record]]"
+title: "How much longer will the disk last?"
+created: 2026-10-08T12:41:07-0400
+---
+
+## Notes
+
+- An old note
+
+## Evidence
+
+- A fact
+EOF
+  cat > "$vault/lab.md" <<'EOF'
+---
+type: "[[notebook]]"
+parent: "[[dev]]"
+summary: Lab.
+---
+
+# Lab
+
+- Cloning [created::2026-10-01] ^cloning
+
+## Ideas
+
+- An idea [created::2026-10-01]
+EOF
+  cat > "$vault/essay.md" <<'EOF'
+---
+type: "[[prose]]"
+summary: Essay.
+---
+
+# Essay
+
+## Drafts
+
+- An outline
+EOF
+  cat > "$vault/ref/athena.md" <<'EOF'
+---
+type: "[[ref]]"
+parent: "[[dev]]"
+title: How long until athena's root disk fails?
+---
+# How long
+EOF
+  printf 'No type here.\n' > "$vault/loose.md"
+  cat > "$vault/day.md" <<'EOF'
+## Pomodoros
+
+- [ ] Current (0900-0930)
+EOF
+}
+
+# Everything here only reads the vault, so one copy serves every draft. The
+# names on the left are the fixture names without `.json`.
+notes_vault="$scratch_root/notes"
+write_notes_vault "$notes_vault"
+mkdir -p "$scratch_root/notes-out"
+notes_out="$scratch_root/notes-out"
+while IFS='|' read -r name draft; do
+  run_dry "$notes_vault" "$draft" "$notes_out/$name.json"
+done <<'EOF'
+capture-transfer-note-record|@dev+noodle > @question/disk_life
+capture-transfer-note-notebook|@dev+noodle > @lab
+capture-transfer-note-notebook-section|@dev+noodle > @lab#ideas
+capture-transfer-note-bullet|@dev+noodle > @lab+cloning
+capture-transfer-note-prose|@dev+noodle > @essay#drafts
+capture-transfer-note-mixed|@dev+noodle @dev+ref-athena > @lab#ideas
+capture-transfer-link-record|@dev+ref-athena > @question/disk_life
+capture-transfer-link-area-section|@dev+ref-athena > @work#ideas
+EOF
+run_dry "$notes_vault" \
+  $'@dev+ref-athena > @question/disk_life\n\n@dev+noodle > @lab#ideas' \
+  "$notes_out/capture-transfer-note-batch.json"
+run_dry "$notes_vault" \
+  $'@work+pgdump > @lab\n\n@dev+noodle > @lab#ideas' \
+  "$notes_out/capture-transfer-note-batch-one-notebook.json"
+# The second item adds lines above the bullet that the first one landed under.
+bullets_vault="$scratch_root/bullets"
+write_notes_vault "$bullets_vault"
+sed -i.orig 's/^- Cloning .*/&\
+- Later note [created::2026-10-01] ^later/' "$bullets_vault/lab.md"
+rm -- "$bullets_vault/lab.md.orig"
+run_dry "$bullets_vault" \
+  $'@work+pgdump > @lab+later\n\n@dev+noodle > @lab+cloning' \
+  "$notes_out/capture-transfer-note-batch-bullets.json"
+while IFS='|' read -r name code draft; do
+  run_failure "$notes_vault" "$draft" "$notes_out/$name.json" "$code"
+done <<'EOF'
+capture-transfer-pending-record|incomplete_transfer_record|@dev+noodle > @question/
+capture-transfer-refusal-album|transfer_destination_album|@dev+noodle > @question
+capture-transfer-refusal-reference|transfer_destination_record|@dev+noodle > @ref/athena
+capture-transfer-refusal-prose|transfer_destination_prose|@dev+noodle > @essay
+capture-transfer-refusal-missing-record|record_not_found|@dev+noodle > @question/nope
+capture-transfer-refusal-untyped|merge_note_unsupported|@dev+noodle > @loose
+EOF
+# One draft per state of the address being typed, as the panel asks for it.
+while IFS='|' read -r name draft; do
+  bob "$notes_vault" capture-parse --format json -- "$draft" \
+    > "$notes_out/capture-parse-transfer-$name.json"
+  bob "$notes_vault" capture-complete --cursor "$(printf '%s' "$draft" | wc -c)" \
+    --format json -- "$draft" > "$notes_out/capture-complete-transfer-$name.json"
+done <<'EOF'
+note-any|@dev+noodle > @
+note-route|@dev+noodle > @q
+note-album|@dev+noodle > @question/
+note-record-partial|@dev+noodle > @question/dis
+note-record|@dev+noodle > @question/disk_life
+note-record-sections|@dev+noodle > @question/disk_life#
+note-near-section|@dev+noodle > @lab#id
+note-new-section|@dev+noodle > @work#new-place
+note-bullet|@dev+noodle > @lab+cloning
+EOF
+
+linked_vault="$scratch_root/linked"
+write_notes_vault "$linked_vault"
+link_draft='@dev+ref-athena > @question/disk_life'
+bob "$linked_vault" capture --format json -- "$link_draft" \
+  > "$notes_out/capture-transfer-link-committed.json"
+run_dry "$linked_vault" "$link_draft" "$notes_out/capture-transfer-link-unchanged.json"
+
+# No Bob that lacks `transfer_copy` accepts a record, so the older response is
+# this build's own with the additive fields taken out.
+python3 - "$notes_out" <<'PY'
+import json
+import pathlib
+import sys
+
+root = pathlib.Path(sys.argv[1])
+for name in ("note-record", "link-record"):
+    response = json.loads((root / f"capture-transfer-{name}.json").read_text())
+    del response["transfer_copy"]
+    for merge in response["merges"]:
+        del merge["target"]["note_kind"]
+    text = json.dumps(response, ensure_ascii=False, indent=2) + "\n"
+    (root / f"capture-transfer-{name}-older-bob.json").write_text(text)
+PY
+
 python3 - "$scratch_root" <<'PY'
 import json
 import pathlib
@@ -357,9 +550,11 @@ assert section_blocks[0].get("created") is True, section_blocks
 assert section_blocks[0].get("roles") == ["merge_target"], section_blocks
 assert section_blocks[0].get("lines", [])[0].get("text") == "## Future Work", section_blocks
 assert tombstone.get("kind") == "task_merge", tombstone
+# The cancelled source keeps the notes that were copied out of it.
+assert tombstone["merges"][0]["moved_notes"] == 3, tombstone
 assert any(
     "merge_source" in block.get("roles", [])
-    and any(line.get("change") == "removed" for line in block.get("lines", []))
+    and sum(line.get("change") == "unchanged" for line in block.get("lines", [])) == 3
     for block in tombstone.get("task_blocks", [])
 ), tombstone
 
@@ -394,7 +589,7 @@ for response, need in [
     pending = response.get("transfer_pending")
     assert pending and pending.get("need") == need, response
     assert len(pending.get("sources", [])) == 1, response
-    assert len(pending.get("forms", [])) == 4, response
+    assert len(pending.get("forms", [])) == 6, response
 assert not any(row.get("active") for row in pending_destination["transfer_pending"]["forms"]), pending_destination
 assert next(row for row in pending_block_id["transfer_pending"]["forms"] if row["form"] == "@note+task")["active"], pending_block_id
 assert next(row for row in pending_section["transfer_pending"]["forms"] if row["form"] == "@note#section")["active"], pending_section
@@ -402,6 +597,63 @@ assert next(row for row in pending_drawer["transfer_pending"]["forms"] if row["f
 assert pending_typo["transfer_pending"]["sources"][0]["error"]["code"] == "missing_task", pending_typo
 assert refusal_open_subtasks.get("code") == "merge_source_open_subtasks", refusal_open_subtasks
 assert refusal_extra_text.get("code") == "transfer_extra_text", refusal_extra_text
+
+def note(name):
+    return load(f"notes-out/capture-{name}.json")
+
+for name, action, place, kind, note_kind in [
+    ("note-record", "Merge", "❓ How much longer will the disk last? › Notes", "section", "record"),
+    ("note-notebook", "Merge", "📓 Lab", "notebook", "notebook"),
+    ("note-notebook-section", "Merge", "📓 Lab › Ideas", "section", "notebook"),
+    ("note-bullet", "Merge", "📓 Lab › ^cloning", "note_bullet", "notebook"),
+    ("note-prose", "Merge", "Essay › Drafts", "section", "prose"),
+    ("note-mixed", "Merge", "📓 Lab › Ideas", "section", "notebook"),
+    ("link-record", "Link", "❓ How much longer will the disk last? › Notes", "section", "record"),
+    ("link-area-section", "Link", "work › Ideas", "section", None),
+]:
+    response = note(f"transfer-{name}")
+    copy = response["transfer_copy"]
+    assert copy["action"] == action and copy["preview"].endswith(place), (name, copy)
+    target = response["merges"][0]["target"]
+    assert (target["kind"], target.get("note_kind")) == (kind, note_kind), (name, target)
+    assert len(response["section_blocks"]) == 1, (name, response)
+link = note("transfer-link-record")
+assert [row["outcome"] for row in link["merges"]] == ["linked"], link
+assert link["merges"][0]["status_name"] == "Ready" and not link.get("task_blocks"), link
+assert [row["outcome"] for row in note("transfer-note-mixed")["merges"]] == ["merged", "linked"]
+batch = note("transfer-note-batch")
+assert len(batch["captures"]) == 2 and len(batch["section_blocks"]) == 2, batch
+one_notebook = note("transfer-note-batch-one-notebook")
+assert [row["heading"] for row in one_notebook["section_blocks"]] == ["📓 Lab", "Ideas"]
+bullets = note("transfer-note-batch-bullets")
+moved = bullets["captures"][0]["merges"][0]["target"]["line"]
+assert bullets["section_blocks"][0]["line"] > moved, "the first bullet no longer moves"
+assert note("transfer-link-committed")["transfer_copy"]["committed"].startswith("Linked 1 reading in")
+unchanged_link = note("transfer-link-unchanged")
+assert [row["outcome"] for row in unchanged_link["merges"]] == ["unchanged"], unchanged_link
+assert unchanged_link["transfer_copy"]["unchanged"].startswith("Already linked in"), unchanged_link
+forms = note("transfer-pending-record")["transfer_pending"]["forms"]
+assert [row["form"] for row in forms if row["active"]] == ["@album/record"], forms
+
+assert note("parse-transfer-note-album")["needs"] == ["record"]
+for name, kind, block_id in [
+    ("note-route", "note", None),
+    ("note-record-partial", "section", None),
+    ("note-near-section", "section", None),
+    ("note-bullet", "note_bullet", "cloning"),
+]:
+    destination = note(f"parse-transfer-{name}")["transfer"]["destination"]
+    assert (destination["kind"], destination.get("block_id")) == (kind, block_id), destination
+album = next(
+    row for row in note("complete-transfer-note-any")["candidates"] if row["kind"] == "record")
+assert album["replacement"] == "question/" and album["consequence"] == "pick a record ›", album
+assert album["continuation"]["next_missing_field"] is False, album
+record = note("complete-transfer-note-album")
+assert record["context"] == "record_target", record
+assert record["candidates"][0]["replacement"] == "@question/disk_life", record
+assert "continuation" not in record["candidates"][0], record
+assert note("complete-transfer-note-near-section")["warnings"], "near miss lost its hint"
+assert note("complete-transfer-note-new-section")["candidates"][0]["creates"] is True
 for parsed in (parse_move, parse_merge):
     kinds = {span["kind"] for span in parsed.get("spans", [])}
     assert {"transfer_source", "transfer_arrow", "transfer_destination"} <= kinds, parsed
@@ -427,4 +679,10 @@ persist "$scratch_root/pending-drawer.json" capture-transfer-pending-drawer.json
 persist "$scratch_root/pending-typo-source.json" capture-transfer-pending-typo-source.json
 persist "$scratch_root/refusal-open-subtasks.json" capture-transfer-refusal-open-subtasks.json
 persist "$scratch_root/refusal-extra-text.json" capture-transfer-refusal-extra-text.json
+# The panel never completes these two states, so only their parses are kept.
+rm -- "$notes_out/capture-complete-transfer-note-route.json" \
+  "$notes_out/capture-complete-transfer-note-bullet.json"
+for output in "$notes_out"/*.json; do
+  persist "$output" "$(basename "$output")"
+done
 echo "wrote capture transfer fixtures to $fixtures"

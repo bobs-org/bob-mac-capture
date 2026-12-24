@@ -26,6 +26,14 @@ final class CaptureTransferCardDesignTests: XCTestCase {
             "capture-transfer-tombstone-merge.json",
             "capture-transfer-move.json",
             "capture-transfer-unchanged-merge.json",
+            "capture-transfer-note-record.json",
+            "capture-transfer-note-notebook.json",
+            "capture-transfer-note-bullet.json",
+            "capture-transfer-note-prose.json",
+            "capture-transfer-note-mixed.json",
+            "capture-transfer-link-record.json",
+            "capture-transfer-link-unchanged.json",
+            "capture-transfer-link-record-older-bob.json",
         ]
         for fixture in fixtures {
             let success = try transferFixture(fixture)
@@ -76,8 +84,10 @@ final class CaptureTransferCardDesignTests: XCTestCase {
             "capture-transfer-pending-drawer.json",
             "capture-transfer-pending-section.json",
             "capture-transfer-pending-typo-source.json",
+            "capture-transfer-pending-record.json",
             "capture-transfer-refusal-open-subtasks.json",
             "capture-transfer-refusal-extra-text.json",
+            "capture-transfer-refusal-album.json",
         ]
         for fixture in fixtures {
             let data = try Data(contentsOf: fixtureURL(fixture))

@@ -54,8 +54,8 @@ final class DrawerHeaderDesignTests: XCTestCase {
             "capture-transfer-drawer-merge.json")
         let destination = try XCTUnwrap(
             CaptureTransferPresentation(capture: transfer)?.destination)
-        // The merge target's drawer is FUTURE WORK (merges[0].target.drawer).
-        XCTAssertEqual(destination.containerLabel, "› FUTURE WORK")
+        // The merge target's drawer is Future Work (merges[0].target.drawer).
+        XCTAssertEqual(destination.containerLabel, "› Future Work")
     }
 
     @MainActor

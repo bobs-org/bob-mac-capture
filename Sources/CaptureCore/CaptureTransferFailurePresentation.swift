@@ -152,6 +152,7 @@ public struct CaptureTransferPendingForm: Codable, Equatable, Sendable {
 public struct CaptureTransferPendingPresentation: Equatable, Sendable {
     public enum FormPart: Equatable, Sendable {
         case route
+        case record
         case blockID
         case section
         case plain
@@ -263,7 +264,8 @@ public struct CaptureTransferPendingPresentation: Equatable, Sendable {
     }
 
     /// The form is a Bob-provided destination example, not user draft syntax.
-    /// Split only its visible route, block-ID, and container parts for coloring.
+    /// Split only its visible route, record, block-ID, and container parts for
+    /// coloring.
     private static func formSegments(_ form: String) -> [FormSegment] {
         let characters = Array(form)
         guard !characters.isEmpty else {
@@ -273,10 +275,21 @@ public struct CaptureTransferPendingPresentation: Equatable, Sendable {
         let hash = characters.firstIndex(of: "#")
         var segments: [FormSegment] = []
 
-        if let plus {
-            if plus > 0 {
-                segments.append(FormSegment(range: 0..<plus, part: .route))
+        /// `@album/record` names a note inside an album, so its two halves
+        /// take different colors.
+        func appendNote(upTo end: Int) {
+            guard end > 0 else { return }
+            let slash = characters[..<end].firstIndex(of: "/") ?? end
+            if slash > 0 {
+                segments.append(FormSegment(range: 0..<slash, part: .route))
             }
+            if slash < end {
+                segments.append(FormSegment(range: slash..<end, part: .record))
+            }
+        }
+
+        if let plus {
+            appendNote(upTo: plus)
             let end = hash ?? characters.count
             if plus < end {
                 segments.append(FormSegment(range: plus..<end, part: .blockID))
@@ -285,14 +298,12 @@ public struct CaptureTransferPendingPresentation: Equatable, Sendable {
                 segments.append(FormSegment(range: hash..<characters.count, part: .section))
             }
         } else if let hash {
-            if hash > 0 {
-                segments.append(FormSegment(range: 0..<hash, part: .route))
-            }
+            appendNote(upTo: hash)
             if hash < characters.count {
                 segments.append(FormSegment(range: hash..<characters.count, part: .section))
             }
         } else {
-            segments.append(FormSegment(range: 0..<characters.count, part: .route))
+            appendNote(upTo: characters.count)
         }
         return segments
     }
@@ -341,9 +352,13 @@ public struct CaptureTransferRefusalPresentation: Equatable, Sendable {
     }
 
     private static func verb(code: String?, parseMode: String?) -> Verb? {
+        // Bob refuses a note as a merge destination before it settles the
+        // draft's mode, so these codes decide the verb on their own.
+        if let code, code.hasPrefix("merge_") || code.hasPrefix("transfer_destination_") {
+            return .merge
+        }
         if parseMode == "task_move" { return .move }
         if parseMode == "task_merge" { return .merge }
-        if code?.hasPrefix("merge_") == true { return .merge }
         if code?.hasPrefix("transfer_") == true { return .transfer }
         return nil
     }

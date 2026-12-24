@@ -136,7 +136,7 @@ struct CaptureTransferPendingCardView: View {
         switch part {
         case .route:
             CaptureEditorPalette.color(for: .route)
-        case .blockID:
+        case .record, .blockID:
             CaptureEditorPalette.color(for: .blockID)
         case .section:
             CaptureEditorPalette.color(for: .section)

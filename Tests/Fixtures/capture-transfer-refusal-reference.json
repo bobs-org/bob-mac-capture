@@ -1,0 +1,1 @@
+{"code":"transfer_destination_record","error":"capture item 1 starting on line 1: ref/ holds reference notes, so a merge cannot add to it; name a task, a record, a notebook, or a section of an area, project, or prose note","item":1,"ok":false,"span":{"end":25,"start":14}}

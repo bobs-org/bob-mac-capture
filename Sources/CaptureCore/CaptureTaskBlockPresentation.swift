@@ -577,7 +577,9 @@ public struct CaptureSectionBlockPresentation: Equatable, Sendable {
     public let accessibilitySummary: String
 
     public init(block: CaptureSectionBlock, dryRun: Bool) {
-        captionText = "§ \(block.heading) · \(block.relativeTarget) · line \(block.line)"
+        let place = "\(block.relativeTarget) · line \(block.line)"
+        let isSection = Self.startsAtItsHeading(block)
+        captionText = "\(isSection ? "§ " : "")\(block.heading) · \(place)"
         badgeText = block.created ? (dryRun ? "New" : "Created") : nil
         identity = Identity(
             relativeTarget: block.relativeTarget,
@@ -605,7 +607,8 @@ public struct CaptureSectionBlockPresentation: Equatable, Sendable {
                 saseEdited: block.roles.contains("sase_block_edited")
             )
         }
-        var summary = "Section \(block.heading), \(block.relativeTarget) line \(block.line)"
+        var summary = isSection ? "Section " : ""
+        summary += "\(block.heading), \(block.relativeTarget) line \(block.line)"
         if let badgeText {
             summary += ", \(badgeText)"
         }
@@ -630,6 +633,15 @@ public struct CaptureSectionBlockPresentation: Equatable, Sendable {
         accessibilitySummary = summary
     }
 
+    /// Bob also sends the top of a notebook, or one bullet in a note, as a
+    /// section block. `§` marks only a block that opens with its own heading.
+    private static func startsAtItsHeading(_ block: CaptureSectionBlock) -> Bool {
+        guard let first = block.lines.first?.text else { return true }
+        let marks = first.prefix { $0 == "#" }
+        guard !marks.isEmpty, first.dropFirst(marks.count).first == " " else { return false }
+        return first.dropFirst(marks.count).trimmingCharacters(in: .whitespaces) == block.heading
+    }
+
     public func items(expandedFolds: Set<Int>) -> [CaptureTaskBlockPresentation.Item] {
         CaptureTaskBlockPresentation.items(for: rows, expandedFolds: expandedFolds)
     }
@@ -646,9 +658,7 @@ public enum CaptureLandingBlockOrdering {
         var insertions = Array(repeating: [CaptureSectionBlock](), count: taskBlocks.count + 1)
         for section in sections {
             let sourceKeys = merges.compactMap { merge -> (String, String)? in
-                guard merge.target.kind == "section",
-                    merge.target.path == section.relativeTarget,
-                    merge.target.section == section.heading,
+                guard Self.lands(merge.target, in: section),
                     !merge.source.path.isEmpty,
                     let blockID = merge.source.blockID
                 else {
@@ -665,5 +675,23 @@ public enum CaptureLandingBlockOrdering {
             insertions[firstSource ?? 0].append(section)
         }
         return insertions
+    }
+
+    /// Whether Bob's section block shows this merge target. The top of a
+    /// notebook is headed by the note's title, and a bullet opens with itself.
+    /// A target's line cannot tell: later items in the batch may have moved it.
+    private static func lands(
+        _ target: CaptureTransferTaskDescriptor,
+        in section: CaptureSectionBlock
+    ) -> Bool {
+        guard target.path == section.relativeTarget else { return false }
+        switch target.kind {
+        case "section": return target.section == section.heading
+        case "notebook": return target.title == nil || target.title == section.heading
+        case "note_bullet":
+            guard let blockID = target.blockID else { return target.line == section.line }
+            return section.lines.first?.text.hasSuffix(" ^\(blockID)") == true
+        default: return false
+        }
     }
 }

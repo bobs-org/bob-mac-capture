@@ -10,7 +10,7 @@ struct CaptureTransferCardView: View {
     let offerContent: AnyView?
 
     private var tint: Color {
-        presentation.verb == .merge ? .purple : .accentColor
+        presentation.verb == .move ? .accentColor : .purple
     }
 
     var body: some View {
@@ -22,7 +22,7 @@ struct CaptureTransferCardView: View {
             VStack(alignment: .leading, spacing: 7) {
                 header
                 if presentation.state == .alreadyMerged {
-                    Text("Nothing to write")
+                    Text(CaptureTransferPresentation.nothingToWriteText)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
@@ -87,10 +87,7 @@ struct CaptureTransferCardView: View {
                 .frame(width: 26, height: 26)
                 .background(tint.opacity(0.12), in: Circle())
                 .accessibilityHidden(true)
-            Text(presentation.state == .alreadyMerged
-                ? (presentation.alreadyMergedText ?? "Already merged")
-                : "\(presentation.verb.actionText) \(presentation.sourceRows.count) "
-                    + "task\(presentation.sourceRows.count == 1 ? "" : "s")")
+            Text(presentation.headline)
                 .font(.callout.weight(.semibold))
             Spacer(minLength: 0)
         }
@@ -115,6 +112,10 @@ struct CaptureTransferCardView: View {
                     to: row.targetStatus,
                     toName: row.targetStatusName
                 )
+                if let staysText = row.staysText, let status = row.status {
+                    statusChip(staysText, status: status)
+                        .layoutPriority(2)
+                }
                 Spacer(minLength: 0)
                 if !row.locator.isEmpty {
                     Text(row.locator)
@@ -140,7 +141,7 @@ struct CaptureTransferCardView: View {
                 .fill(tint.opacity(0.25))
                 .frame(width: 1, height: 12)
                 .padding(.leading, 9)
-            Text("↓ into")
+            Text("↓ \(presentation.verb.preposition)")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(tint)
         }
@@ -149,7 +150,7 @@ struct CaptureTransferCardView: View {
 
     private var destinationRow: some View {
         HStack(spacing: 6) {
-            statusGlyph(presentation.destination.status)
+            destinationGlyph
             Text(CapturePickerRichText.displayText(
                 presentation.destination.title.text,
                 segments: presentation.destination.title.segments,
@@ -195,6 +196,25 @@ struct CaptureTransferCardView: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
+        }
+    }
+
+    /// A note that holds no tasks has no status, so it shows its own emoji, or
+    /// its kind's glyph, where a task shows its checkbox.
+    @ViewBuilder
+    private var destinationGlyph: some View {
+        if let emoji = presentation.destination.emoji {
+            Text(emoji)
+                .font(.callout)
+                .fixedSize()
+                .accessibilityHidden(true)
+        } else if let symbolName = presentation.destination.noteSymbolName {
+            Image(systemName: symbolName)
+                .foregroundStyle(.secondary)
+                .frame(width: 14)
+                .accessibilityHidden(true)
+        } else {
+            statusGlyph(presentation.destination.status)
         }
     }
 

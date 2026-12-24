@@ -1,0 +1,1 @@
+{"ok":true,"schema_version":1,"grammar":62,"cursor":29,"replacement":{"start":20,"end":29},"context":"section","candidates":[{"replacement":"new-place","title":"New Place","level":2,"consequence":"⤵ becomes a note · creates ## New Place","creates":true}]}

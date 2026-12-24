@@ -478,6 +478,9 @@ public struct CompletionRowContent: Equatable, Sendable {
     public let primaryTruncatesMiddle: Bool
     /// Most lines `detailText` may take; nil lets it wrap.
     public let detailLineLimit: Int?
+    /// Bob's word for what choosing this row does to the draft's task, such as
+    /// `↪ move` or `⤵ becomes a note`. Bob sends it only after a `>`.
+    public let outcomeText: String?
 
     public init(
         category: CaptureSemanticCategory,
@@ -498,7 +501,8 @@ public struct CompletionRowContent: Equatable, Sendable {
         isDisabled: Bool = false,
         roleBadge: String? = nil,
         primaryTruncatesMiddle: Bool = false,
-        detailLineLimit: Int? = nil
+        detailLineLimit: Int? = nil,
+        outcomeText: String? = nil
     ) {
         self.category = category
         self.symbolName = symbolName
@@ -519,6 +523,7 @@ public struct CompletionRowContent: Equatable, Sendable {
         self.roleBadge = roleBadge
         self.primaryTruncatesMiddle = primaryTruncatesMiddle
         self.detailLineLimit = detailLineLimit
+        self.outcomeText = outcomeText
     }
 }
 
@@ -1438,7 +1443,9 @@ public func completionRowContent(
         if let route = candidate.route, !route.isEmpty, route != primaryText {
             badges = [route]
         }
-        accessibilityHint = "Updates this existing record."
+        accessibilityHint =
+            candidate.consequence == nil
+            ? "Updates this existing record." : "Finishes the destination with this record."
 
     case .recordRef:
         category = .recordRef
@@ -1621,6 +1628,18 @@ public func completionRowContent(
             accessibilityParts.append(suggestedLabel)
         }
     }
+    // Bob writes these rows' `consequence` only after a `>`. Place menus and
+    // the pickers show their own on the selected row instead.
+    var outcomeText: String?
+    if context == .route || context == .section || context == .recordTarget,
+        let consequence = candidate.consequence, !consequence.isEmpty
+    {
+        outcomeText = consequence
+        // The leading glyph is for the eye; the words after it say it all.
+        accessibilityParts.append(
+            String(consequence.drop { !$0.isLetter && !$0.isNumber })
+                .trimmingCharacters(in: CharacterSet(charactersIn: " ›")))
+    }
     let accessibilityLabel = accessibilityParts.joined(separator: ", ")
 
     return CompletionRowContent(
@@ -1649,7 +1668,8 @@ public func completionRowContent(
         isDisabled: CaptureCompletionMenu.isDisabled(candidate),
         roleBadge: roleBadge,
         primaryTruncatesMiddle: primaryTruncatesMiddle,
-        detailLineLimit: detailLineLimit
+        detailLineLimit: detailLineLimit,
+        outcomeText: outcomeText
     )
 }
 

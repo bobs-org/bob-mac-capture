@@ -174,6 +174,30 @@ final class CaptureTransferPendingTests: XCTestCase {
             model.transferVerbAnnouncement, "Now merging into db.md § Future Work")
     }
 
+    func testMergeToLinkAnnouncesTheReadingsOwnWords() async throws {
+        let model = makeSequenceModel(
+            record: temporaryURL(),
+            parseFixture: "capture-parse-transfer-merge.json",
+            firstFixture: "capture-transfer-note-record.json",
+            nextFixture: "capture-transfer-link-record.json"
+        )
+
+        model.plainDraft = "@dev+noodle > @question/disk_life"
+        model.preview()
+        try await waitUntil { model.previewResults.first?.kind == "task_merge" }
+        XCTAssertEqual(model.transferVerbAnnouncementTick, 0)
+
+        model.plainDraft = "@dev+ref-athena > @question/disk_life"
+        model.preview()
+        try await waitUntil { model.transferVerbAnnouncementTick == 1 }
+        XCTAssertEqual(
+            model.transferVerbAnnouncement,
+            "Now linking in ❓ How much longer will the disk last? › Notes")
+        XCTAssertEqual(
+            model.statusText,
+            "Link 1 reading in ❓ How much longer will the disk last? › Notes")
+    }
+
     func testPendingFooterClearsOnValidMergePreview() async throws {
         let record = temporaryURL()
         let model = makeSequenceModel(

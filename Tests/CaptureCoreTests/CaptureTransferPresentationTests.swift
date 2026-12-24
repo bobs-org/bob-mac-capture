@@ -200,7 +200,7 @@ final class CaptureTransferPresentationTests: XCTestCase {
         let drawer = try XCTUnwrap(
             CaptureTransferPresentation(capture: success("capture-transfer-drawer-merge.json"))
         )
-        XCTAssertEqual(drawer.destination.containerLabel, "› FUTURE WORK")
+        XCTAssertEqual(drawer.destination.containerLabel, "› Future Work")
         XCTAssertTrue(drawer.destination.isNew)
 
         let section = try XCTUnwrap(
@@ -241,7 +241,7 @@ final class CaptureTransferPresentationTests: XCTestCase {
         XCTAssertTrue(drawer.destination.hasTitle)
         XCTAssertEqual(
             drawer.statusLineText,
-            "Would merge 1 task into “Upgrade Postgres to 17” · db.md › FUTURE WORK"
+            "Would merge 1 task into “Upgrade Postgres to 17” · db.md › Future Work"
         )
         XCTAssertEqual(
             drawer.notificationTitle,
@@ -412,7 +412,7 @@ final class CaptureTransferPresentationTests: XCTestCase {
             let pending = try XCTUnwrap(failure.transferPending)
             XCTAssertEqual(pending.need, need, fixture)
             XCTAssertEqual(pending.sources.count, 1, fixture)
-            XCTAssertEqual(pending.forms.count, 4, fixture)
+            XCTAssertEqual(pending.forms.count, 6, fixture)
             XCTAssertEqual(
                 pending.forms.filter(\.active).map(\.form), activeForm.map { [$0] } ?? [], fixture)
             let presentation = try XCTUnwrap(
@@ -421,7 +421,7 @@ final class CaptureTransferPresentationTests: XCTestCase {
                 presentation.sourceRows.first?.title?.text, "Benchmark logical replication", fixture
             )
             XCTAssertTrue(presentation.title.contains("1 task ready"), fixture)
-            XCTAssertEqual(presentation.forms.count, 4, fixture)
+            XCTAssertEqual(presentation.forms.count, 6, fixture)
         }
 
         let typo = try XCTUnwrap(

@@ -269,6 +269,9 @@ public struct CaptureParseResponse: Codable, Equatable {
     /// Additive first-item `<` merge-in clause, when the first item carries
     /// one. Older Bob omits the key; missing or malformed decodes as nil.
     public let mergeIn: CaptureMergeIn?
+    /// Additive `>` transfer for a one-item draft. Older Bob omits the key;
+    /// missing or malformed decodes as nil.
+    public let transfer: CaptureParseTransfer?
     /// Additive record creation metadata. Present on record drafts and
     /// absent otherwise; older Bob omits it entirely.
     public let record: CaptureRecord?
@@ -313,6 +316,7 @@ public struct CaptureParseResponse: Codable, Equatable {
         dependencyTarget: DependencyOwner? = nil,
         template: CaptureParseTemplate? = nil,
         mergeIn: CaptureMergeIn? = nil,
+        transfer: CaptureParseTransfer? = nil,
         record: CaptureRecord? = nil,
         goto: CaptureCaretGoto? = nil,
         newlineEdits: [CaptureNewlineEdit] = [],
@@ -351,6 +355,7 @@ public struct CaptureParseResponse: Codable, Equatable {
         self.dependencyTarget = dependencyTarget
         self.template = template
         self.mergeIn = mergeIn
+        self.transfer = transfer
         self.record = record
         self.goto = goto
         self.newlineEdits = newlineEdits
@@ -428,6 +433,8 @@ public struct CaptureParseResponse: Codable, Equatable {
         )
         template = (try? container.decodeIfPresent(CaptureParseTemplate.self, forKey: .template)) ?? nil
         mergeIn = (try? container.decodeIfPresent(CaptureMergeIn.self, forKey: .mergeIn)) ?? nil
+        transfer =
+            (try? container.decodeIfPresent(CaptureParseTransfer.self, forKey: .transfer)) ?? nil
         record = (try? container.decodeIfPresent(CaptureRecord.self, forKey: .record)) ?? nil
         goto = (try? container.decodeIfPresent(CaptureCaretGoto.self, forKey: .goto)) ?? nil
         if let decoded = try? container.decode(
@@ -508,6 +515,7 @@ public struct CaptureParseResponse: Codable, Equatable {
         case dependencyTarget = "dependency_target"
         case template
         case mergeIn = "merge_in"
+        case transfer
         case record
         case goto
         case newlineEdits = "newline_edits"
@@ -762,6 +770,9 @@ public struct CaptureParseItem: Codable, Equatable {
     /// Additive `<` merge-in clause for this item, when claimed. Older Bob
     /// omits the key; missing or malformed decodes as nil.
     public let mergeIn: CaptureMergeIn?
+    /// Additive `>` transfer for this item. Older Bob omits the key; missing
+    /// or malformed decodes as nil.
+    public let transfer: CaptureParseTransfer?
     /// Additive record creation metadata for this item, when claimed.
     /// Older Bob omits the key; missing or malformed decodes as nil.
     public let record: CaptureRecord?
@@ -792,6 +803,7 @@ public struct CaptureParseItem: Codable, Equatable {
         dependencyTarget: DependencyOwner? = nil,
         templateRow: CaptureTemplateRow? = nil,
         mergeIn: CaptureMergeIn? = nil,
+        transfer: CaptureParseTransfer? = nil,
         record: CaptureRecord? = nil
     ) {
         self.index = index
@@ -819,6 +831,7 @@ public struct CaptureParseItem: Codable, Equatable {
         self.dependencyTarget = dependencyTarget
         self.templateRow = templateRow
         self.mergeIn = mergeIn
+        self.transfer = transfer
         self.record = record
     }
 
@@ -879,6 +892,8 @@ public struct CaptureParseItem: Codable, Equatable {
             (try? container.decodeIfPresent(CaptureTemplateRow.self, forKey: .templateRow)) ?? nil
         mergeIn =
             (try? container.decodeIfPresent(CaptureMergeIn.self, forKey: .mergeIn)) ?? nil
+        transfer =
+            (try? container.decodeIfPresent(CaptureParseTransfer.self, forKey: .transfer)) ?? nil
         record = (try? container.decodeIfPresent(CaptureRecord.self, forKey: .record)) ?? nil
     }
 
@@ -908,6 +923,7 @@ public struct CaptureParseItem: Codable, Equatable {
         case dependencyTarget = "dependency_target"
         case templateRow = "template_row"
         case mergeIn = "merge_in"
+        case transfer
         case record
     }
 }
@@ -6115,6 +6131,9 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
     /// Additive merge records for a capture `>` transfer into a task,
     /// drawer, or section. Older Bob binaries omit them; malformed rows are ignored.
     public let merges: [CaptureTransferMerge]
+    /// Bob's words for a transfer into a note that holds no tasks, or of a
+    /// reading. Nil for every other transfer and for older Bob binaries.
+    public let transferCopy: CaptureTransferCopy?
     /// Additive merge hand-off offers for a capture `>` transfer. Older Bob
     /// binaries omit them; malformed rows are dropped independently.
     public let mergeOffers: [TaskCompleteUnblocked]
@@ -6326,6 +6345,7 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         projectNote: CaptureProjectNoteSummary? = nil,
         moves: [CaptureTransferMove] = [],
         merges: [CaptureTransferMerge] = [],
+        transferCopy: CaptureTransferCopy? = nil,
         mergeOffers: [TaskCompleteUnblocked] = [],
         repairedFiles: [CaptureTransferRepairedFile] = [],
         notePull: CaptureNotePull? = nil,
@@ -6446,6 +6466,7 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         self.projectNote = projectNote
         self.moves = moves
         self.merges = merges
+        self.transferCopy = transferCopy
         self.mergeOffers = mergeOffers
         self.repairedFiles = repairedFiles
         self.notePull = notePull
@@ -6678,6 +6699,9 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         merges =
             (try? container.decode(CaptureLossyArray<CaptureTransferMerge>.self, forKey: .merges))?
             .values ?? []
+        transferCopy =
+            (try? container.decodeIfPresent(CaptureTransferCopy.self, forKey: .transferCopy))
+            ?? nil
         mergeOffers =
             (try? container.decode(CaptureLossyArray<TaskCompleteUnblocked>.self, forKey: .mergeOffers))?
             .values ?? []
@@ -6896,6 +6920,7 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         case projectNote = "project_note"
         case moves
         case merges
+        case transferCopy = "transfer_copy"
         case mergeOffers = "merge_offers"
         case repairedFiles = "repaired_files"
         case notePull = "note_pull"

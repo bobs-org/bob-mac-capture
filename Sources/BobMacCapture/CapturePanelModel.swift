@@ -5118,7 +5118,8 @@ final class CapturePanelModel: ObservableObject {
                 let destination = CaptureTransferPresentation.announcementDestinationText(
                     destination: nextTransfer.destination
                 )
-                transferVerbAnnouncement = "Now \(nextTransfer.verb.gerund) into \(destination)"
+                let verb = nextTransfer.verb
+                transferVerbAnnouncement = "Now \(verb.gerund) \(verb.preposition) \(destination)"
                 transferVerbAnnouncementTick += 1
             }
             lastPreviewTransferVerb = nextTransfer.verb
@@ -14499,6 +14500,13 @@ final class CapturePanelModel: ObservableObject {
             handleMissingCompletion(trigger: trigger)
             return
         }
+        if parse.transferDestinationContains(cursorUTF8: cursor),
+            let typed = stringRange(in: draft, byteRange: completion.replacement),
+            completion.finishesTransferDestination(typed: String(draft[typed]))
+        {
+            handleMissingCompletion(trigger: trigger)
+            return
+        }
         CaptureSignpost.completionContext(completion.context, origin: "analysis")
         latestCompletionContext = completion.context
         latestCompletionResponse = completion
@@ -14978,7 +14986,7 @@ final class CapturePanelModel: ObservableObject {
             placeMenuSelectionWasExplicit = false
             self.completion.clearPreparedCompletion()
             fileUnderActive = false
-            applyCompletionWarnings(completion.warnings)
+            applyCompletionWarnings(completion.warnings, draft: draft)
             consumePendingAliasTipOnListUpdate(draft: draft)
             if !completionVisible {
                 presentedAliasTip = nil
@@ -15027,7 +15035,7 @@ final class CapturePanelModel: ObservableObject {
         {
             statusText = pomodoroStartPickerStatus(override: completion.overrideInfo)
         }
-        applyCompletionWarnings(completion.warnings)
+        applyCompletionWarnings(completion.warnings, draft: draft)
         consumePendingAliasTipOnListUpdate(draft: draft)
         if !completionVisible {
             presentedAliasTip = nil
@@ -32193,6 +32201,8 @@ final class CapturePanelModel: ObservableObject {
             "relation_target", "relation_to", "relation_from", "relation_label",
             "dependency_target", "task_complete", "wikilink_task", "block_id", "project_task_move",
             "transfer_destination", "task_type",
+            // `> @album/` opens that album's records.
+            "record",
             "directive", "record_field", "record_value", "record_create",
             // Bare `%o` / `%o:` (grammar 50) open the TAGS menu.
             "task_tag",
@@ -32297,6 +32307,11 @@ final class CapturePanelModel: ObservableObject {
         if parse.spans.contains(where: { span in
             completionSpanKinds.contains(span.kind) && cursor >= span.start && cursor <= span.end
         }) {
+            return true
+        }
+        // `transfer_destination` is not in the list above either: only a
+        // record or a section after `>` has a menu that follows typing.
+        if parse.transferDestinationNarrowsMenu(cursorUTF8: cursor) {
             return true
         }
         // `draft_ref` is not in the list above: `&-` and a resolved `&^id`
@@ -32922,11 +32937,18 @@ final class CapturePanelModel: ObservableObject {
         editorSelection = AttributedTextSelection(range: startIndex..<endIndex)
     }
 
-    private func applyCompletionWarnings(_ warnings: [String]) {
+    private func applyCompletionWarnings(_ warnings: [String], draft: String) {
         guard let warning = warnings.first else {
             return
         }
-        statusText = "Link completion warning: \(warning)"
+        // After `>` Bob's hint is about the destination, not about a link.
+        let cursor = collapsedSelectionUTF8Offset()
+        let isTransfer =
+            latestParse.map { parse in
+                parse.input == draft
+                    && cursor.map(parse.transferDestinationContains(cursorUTF8:)) == true
+            } ?? false
+        statusText = isTransfer ? warning : "Link completion warning: \(warning)"
     }
 
     private func captureSummary(

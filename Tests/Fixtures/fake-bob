@@ -19,6 +19,21 @@ print()
 '
 }
 
+# Exact drafts from Scripts/generate-transfer-preview-fixtures.sh: the states of
+# an address after `>` that names a record, a notebook, or a section.
+transfer_note_stem() {
+  case "$1" in
+    "@dev+noodle > @") printf 'note-any' ;;
+    "@dev+noodle > @q") printf 'note-route' ;;
+    "@dev+noodle > @question/") printf 'note-album' ;;
+    "@dev+noodle > @question/dis") printf 'note-record-partial' ;;
+    "@dev+noodle > @question/disk_life") printf 'note-record' ;;
+    "@dev+noodle > @lab#id") printf 'note-near-section' ;;
+    "@dev+noodle > @work#new-place") printf 'note-new-section' ;;
+    "@dev+noodle > @lab+cloning") printf 'note-bullet' ;;
+  esac
+}
+
 # Exact drafts from Scripts/generate-sase-block-fixtures.sh. Only replay the
 # preview on a dry run, since commit output omits the existing recipe.
 sase_block_fixture() {
@@ -910,6 +925,13 @@ PY
       draft_link="$(draft_link_stem "${draft}")"
       if [[ -n "${draft_link}" ]]; then
         cat "${fixtures_dir}/draft-link-parse-${draft_link}.json"
+        exit 0
+      fi
+    fi
+    if [[ -n "${FAKE_BOB_TRANSFER_NOTES:-}" ]]; then
+      transfer_note="$(transfer_note_stem "${draft}")"
+      if [[ -n "${transfer_note}" ]]; then
+        cat "${fixtures_dir}/capture-parse-transfer-${transfer_note}.json"
         exit 0
       fi
     fi
@@ -3746,6 +3768,14 @@ JSON
           sleep "${FAKE_BOB_TASK_TAG_SLOW_SECONDS:-0.8}"
         fi
         cat "${fixtures_dir}/${task_tag_complete}"
+        exit 0
+      fi
+    fi
+    if [[ -n "${FAKE_BOB_TRANSFER_NOTES:-}" ]]; then
+      transfer_note="$(transfer_note_stem "${draft}")"
+      if [[ -n "${transfer_note}" ]]; then
+        # A state without a recorded reply fails here: the panel must not ask.
+        cat "${fixtures_dir}/capture-complete-transfer-${transfer_note}.json"
         exit 0
       fi
     fi

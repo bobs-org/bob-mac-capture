@@ -5141,6 +5141,15 @@ struct CompletionRow: View {
             }
 
             Spacer(minLength: 8)
+
+            if let outcome = content.outcomeText {
+                Text(outcome)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .layoutPriority(1)
+            }
         }
         .opacity(content.isHiddenThemeGhost || content.isDisabled ? 0.58 : 1)
         .padding(.horizontal, 8)
@@ -5599,7 +5608,8 @@ struct PreviewPane: View {
         let sectionInsertions = CaptureLandingBlockOrdering.sectionInsertions(
             sections: success.sectionBlocks,
             taskBlocks: orderedTaskBlocks,
-            merges: success.merges
+            // A batch lists its merges on the captures, not at the top level.
+            merges: captures.flatMap(\.merges)
         )
         let suppressRelationshipLines = captures.contains {
             !$0.dependencyUpdates.isEmpty || !$0.relationUpdates.isEmpty

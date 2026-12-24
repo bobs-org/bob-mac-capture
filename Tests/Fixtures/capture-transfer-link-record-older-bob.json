@@ -1,0 +1,139 @@
+{
+  "album_files": [
+    {
+      "after": "---\ntype: [[album]]\nemoji: ❓\nparent: \"[[dev]]\"\nsummary: Questions.\nrecord:\n  noun: question\n  label: Question\n  dated_notes: true\n  fields: {}\n---\n\n# Questions\n\n## Records\n\n> [!records] 1 question\n>\n> - [[question/disk_life|How much longer will the disk last?]]\n",
+      "before": "---\ntype: [[album]]\nemoji: ❓\nparent: \"[[dev]]\"\nsummary: Questions.\nrecord:\n  noun: question\n  label: Question\n  dated_notes: true\n  fields: {}\n---\n\n# Questions\n",
+      "path": "question.md",
+      "state": "missing"
+    }
+  ],
+  "copy_text": {
+    "supported": true
+  },
+  "created": "2026-11-03",
+  "drawer": null,
+  "dry_run": true,
+  "inbox_route": {
+    "candidate_count": 0,
+    "candidates": [],
+    "kept_count": 0,
+    "routed_count": 0,
+    "supported": true
+  },
+  "kind": "task_merge",
+  "merges": [
+    {
+      "absorbed_plain_links": [],
+      "consequences": [
+        {
+          "kind": "notes_kept",
+          "text": "1 note stays with “How long until athena's root disk fails?”",
+          "tone": "info"
+        }
+      ],
+      "dependents_repointed": [],
+      "label": "merged into",
+      "links_pruned": 0,
+      "message": "🔗 How long until athena's root disk fails?  dev.md:11 · stays Ready",
+      "moved_lines": 0,
+      "moved_notes": 0,
+      "offers": [],
+      "outcome": "linked",
+      "prerequisites_left": [],
+      "previous_status": " ",
+      "previous_status_name": "Ready",
+      "source": {
+        "block_id": "ref-athena",
+        "line": 11,
+        "path": "dev.md",
+        "title": "How long until athena's root disk fails?"
+      },
+      "status_name": "Ready",
+      "status_symbol": " ",
+      "successors_orphaned": [],
+      "target": {
+        "created": false,
+        "kind": "section",
+        "line": 8,
+        "path": "question/disk_life.md",
+        "section": "Notes",
+        "title": "❓ How much longer will the disk last?"
+      }
+    }
+  ],
+  "move_choice": {
+    "supported": true
+  },
+  "ok": true,
+  "open_notes": [
+    {
+      "label": "question/disk_life.md",
+      "line": 11,
+      "path": "/tmp/bob-mac-capture-transfer-fixture/notes/question/disk_life.md",
+      "ref": "11:6c4e6c3e",
+      "relative_path": "question/disk_life.md",
+      "role": "note"
+    }
+  ],
+  "placement": "updated",
+  "pull_in": {
+    "choice": null,
+    "close": {
+      "cancelled_count": 0,
+      "done_count": 0,
+      "supported": true
+    },
+    "jump": {
+      "supported": true
+    },
+    "offer_count": 0,
+    "picked_count": 0,
+    "reqs": {
+      "pending": 0,
+      "supported": true
+    },
+    "supported": true
+  },
+  "relative_target": "question/disk_life.md",
+  "route": "question/disk_life",
+  "route_label": "question/disk_life.md",
+  "routed": true,
+  "scheduled": null,
+  "section_blocks": [
+    {
+      "created": false,
+      "heading": "Notes",
+      "line": 8,
+      "lines": [
+        {
+          "change": "unchanged",
+          "depth": 0,
+          "text": "## Notes"
+        },
+        {
+          "change": "unchanged",
+          "depth": 0,
+          "text": ""
+        },
+        {
+          "change": "unchanged",
+          "depth": 0,
+          "text": "- An old note"
+        },
+        {
+          "change": "added",
+          "depth": 0,
+          "text": "- *2026-11-03 09:30* — [[ref/athena|How long until athena's root disk fails?]]"
+        }
+      ],
+      "relative_target": "question/disk_life.md",
+      "roles": [
+        "merge_target"
+      ],
+      "route": "question/disk_life"
+    }
+  ],
+  "target": "/tmp/bob-mac-capture-transfer-fixture/notes/question/disk_life.md",
+  "task_line": "",
+  "text": ""
+}
