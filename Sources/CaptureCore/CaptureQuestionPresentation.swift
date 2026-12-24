@@ -22,10 +22,11 @@ public struct CaptureQuestionClosePresentation: Equatable, Sendable {
         }
         if let edit = report.draftEdit {
             let taken = missing.contains(.title) ? report.form?.record?.takenBy : nil
+            let rootProblem = missing.contains(.root) ? report.form?.rootProblem : nil
             let action =
                 edit.replacement.isEmpty
                 ? "Return moves to the empty field" : "Return adds it to the draft"
-            detail = [taken.map { "\($0) has its filename" }, action]
+            detail = [rootProblem, taken.map { "\($0) has its filename" }, action]
                 .compactMap { $0 }.joined(separator: " · ")
             primaryActionTitle = "Fill In"
         } else {
@@ -37,9 +38,7 @@ public struct CaptureQuestionClosePresentation: Equatable, Sendable {
         nextStep =
             switch missing.first {
             case .answer: "Write the answer, then press Return"
-            case .topic where report.opensTopicMenu: "Choose a topic, then press Return"
-            case .topic: "Check the topic, then press Return"
-            case .topicDescription: "Describe the new topic, then press Return"
+            case .root: "Choose a root, then press Return"
             case .title: "Write another title, then press Return"
             case nil: title
             }
@@ -52,8 +51,7 @@ public struct CaptureQuestionClosePresentation: Equatable, Sendable {
     private static func name(_ missing: CaptureQuestionForm.Missing) -> String {
         switch missing {
         case .answer: "an answer"
-        case .topic: "a topic"
-        case .topicDescription: "a sentence about its new topic"
+        case .root: "a root"
         case .title: "another title"
         }
     }
@@ -69,6 +67,9 @@ public struct CaptureQuestionClosePresentation: Equatable, Sendable {
 
 /// The record a draft files for a question it finishes, ready to draw.
 public struct CaptureQuestionRecordPresentation: Equatable, Sendable {
+    /// The status when Return stops at an answer the draft did not write.
+    public static let readFirstStatus = "Read the answer, then press Return"
+
     public let heading: String
     public let title: String
     public let path: String
@@ -92,10 +93,8 @@ public struct CaptureQuestionRecordPresentation: Equatable, Sendable {
             }
         title = record.title
         self.path = path
-        let topic = form.topic.map { $0.isNew ? "\($0.label) · new topic" : $0.label }
         properties = [
-            ("topic", "Topic", topic),
-            ("area", "Area", form.topic?.area?.title),
+            ("root", "Root", form.root?.title),
             ("answer", "Answer", form.answer?.text),
         ].compactMap { key, label, display in
             display.map { CaptureNoteFileProperty(key: key, label: label, display: $0) }

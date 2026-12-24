@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Record Bob's answers to a draft that finishes a question: what is missing and
-# the edit that adds it, the refusal, the filed answer, and the topic menu.
+# the edit that adds it, the refusal, the filed answer, and the root menu.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -49,12 +49,14 @@ type: "[[root]]"
 MD
 cat > "$vault/home.md" <<'MD'
 ---
+parent: "[[root]]"
 type: "[[area]]"
 ---
 # Home
 MD
 cat > "$vault/dev.md" <<'MD'
 ---
+parent: "[[root]]"
 type: "[[area]]"
 ---
 # Dev
@@ -65,6 +67,34 @@ type: "[[area]]"
 - [/] #task How do I pair? [type:: QUESTION] [created:: 2026-12-19] ^pair
 	- 🅰️ **ANSWER:** *2026-12-21 08:00* — Run `bob pair`.
 		- Pairing is per device.
+MD
+cat > "$vault/gateway.md" <<'MD'
+---
+parent: "[[dev]]"
+type: "[[project]]"
+root: true
+---
+# Gateway
+MD
+cat > "$vault/inbox.md" <<'MD'
+---
+parent: "[[root]]"
+type: "[[area]]"
+---
+# Inbox
+MD
+cat > "$vault/mac_inbox.md" <<'MD'
+---
+parent: "[[inbox]]"
+type: "[[area]]"
+---
+# Mac Inbox
+
+## Tasks
+
+- [ ] #task Is the disk full? [type:: QUESTION] [created:: 2026-12-18] ^disk
+	- 🅰️ **ANSWER:** *2026-12-21 08:00* — No, half is free.
+- [ ] #task Who has the key? [type:: QUESTION] [created:: 2026-12-18] ^key
 MD
 cat > "$vault/question.md" <<'MD'
 ---
@@ -77,33 +107,16 @@ record:
   label: Question
   dated_notes: true
   fields:
-    topic:
-      label: Topic
-      always_sets: [area]
-      values:
-        house:
-          label: 🏠 House
-          description: Questions about the house.
-          rules:
-            set:
-              area: "[[home]]"
-        gateway:
-          label: 📎 Gateway
-          description: How devices reach Bob.
-          rules:
-            set:
-              area: "[[dev]]"
-      required: true
-    area:
-      label: Area
-      values: area
+    root:
+      label: Root
+      description: The area or root project this question belongs to.
+      values: root
       required: true
     ask:
       label: Ask
       required: true
     answer:
       label: Answer
-walk_by: topic
 index_facets:
   - answer
 ---
@@ -151,17 +164,22 @@ PY
 }
 
 capture=(capture --format json --no-clip)
-filled=$'!dev:port\n- answer:: Port 8080.\n- Only on the tailnet.\n- topic:: gateway'
-menu=$'!dev:pair\n- topic:: '
+filled=$'!dev:port\n- answer:: Port 8080.\n- Only on the tailnet.'
+menu=$'!mac_inbox:disk\n- root:: '
 
 record question-missing 0 "${capture[@]}" --dry-run -- '!dev:port'
-record question-blank 0 "${capture[@]}" --dry-run -- $'!dev:port\n- answer:: \n- topic:: gateway'
-record question-topic-missing 0 "${capture[@]}" --dry-run -- '!dev:pair'
+record question-blank 0 "${capture[@]}" --dry-run -- $'!dev:port\n- answer:: '
+record question-root-missing 0 "${capture[@]}" --dry-run -- '!mac_inbox:disk'
+record question-both-missing 0 "${capture[@]}" --dry-run -- '!mac_inbox:key'
 record question-batch 0 "${capture[@]}" --dry-run -- $'!dev:port\n\n!dev:pair'
-record question-topic-parse 0 capture-parse --format json -- "$menu"
-record question-topic-menu 0 capture-complete --format json --cursor "${#menu}" -- "$menu"
+record question-root-parse 0 capture-parse --format json -- "$menu"
+record question-root-menu 0 capture-complete --format json --cursor "${#menu}" -- "$menu"
 record question-required 1 "${capture[@]}" -- '!dev:port'
 record question-ready 0 "${capture[@]}" --dry-run -- "$filled"
+# The task already holds this answer, so the draft files it without writing it.
+record question-unread 0 "${capture[@]}" --dry-run -- '!dev:pair'
+record question-unread-parse 0 capture-parse --format json -- '!dev:pair'
+record question-ready-parse 0 capture-parse --format json -- "$filled"
 record question-written 0 "${capture[@]}" -- "$filled"
 grep -q '^answer: "Port 8080."$' "$vault/question/which_port.md"
 

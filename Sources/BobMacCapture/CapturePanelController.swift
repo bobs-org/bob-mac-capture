@@ -2912,27 +2912,28 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
 
     /// Applies a routed key command. Returns `true` when the key event is consumed.
     @discardableResult
-    func perform(_ command: CaptureKeyCommand) -> Bool {
+    func perform(_ command: CaptureKeyCommand, pressedAt: TimeInterval? = nil) -> Bool {
         switch command {
         case .submit:
             if isDispatchingReplayedKey {
                 model.submitAfterTypeAheadReplay(openAfterCapture: false)
             } else {
-                model.submit(openAfterCapture: false)
+                model.submit(openAfterCapture: false, pressedAt: pressedAt)
             }
             return true
         case .submitAndOpen:
             if isDispatchingReplayedKey {
                 model.submitAfterTypeAheadReplay(openAfterCapture: true)
             } else {
-                model.submit(openAfterCapture: true)
+                model.submit(openAfterCapture: true, pressedAt: pressedAt)
             }
             return true
         case .submitAndCopy:
             if isDispatchingReplayedKey {
                 model.submitAfterTypeAheadReplay(openAfterCapture: false, copyTaskText: true)
             } else {
-                model.submit(openAfterCapture: false, copyTaskText: true)
+                model.submit(
+                    openAfterCapture: false, copyTaskText: true, pressedAt: pressedAt)
             }
             return true
         case .recordReturn(let openAfterCapture):
@@ -4547,7 +4548,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                         )?.holdsFirstResponder ?? false),
                     mailCloseVisible: model.mailCloseVisible,
                     agentTodoVisible: model.agentTodoVisible,
-                    draftIsJustFilledIn: model.draftIsJustFilledIn,
+                    heldReturnStops: model.heldReturnStops,
                     pullInChoiceVisible: model.pullInChoiceVisible,
                     pullInFilterFocused: model.pullInChoiceVisible
                         && (Self.findPickerFilterField(
@@ -4731,7 +4732,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             )
             return event
         }
-        return perform(command) ? nil : event
+        // A key another app synthesized can have no time.
+        let pressedAt = event.timestamp > 0 ? event.timestamp : nil
+        return perform(command, pressedAt: pressedAt) ? nil : event
     }
 
     private func routeTookKeyDown(_ event: NSEvent) -> NSEvent? {

@@ -823,6 +823,11 @@ private struct CapturePullInPreviewSnapshot {
     var clipAuthorized = false
     /// Bob would refuse this draft until a question's answer is filed.
     var questionClose: CaptureQuestionCloseReport? = nil
+    /// The answer this draft files with the question it finishes.
+    var questionFiled: CaptureQuestionFiled? = nil
+    /// When this preview reached the panel, on the clock of
+    /// `NSEvent.timestamp`.
+    let appliedAt = ProcessInfo.processInfo.systemUptime
 }
 
 private struct CaptureInboxRouteSubmitContext {
@@ -7111,7 +7116,7 @@ final class CapturePanelModel: ObservableObject {
             if typeExpansionLeadAppliedForKeys || typeExpansionReturnGraceActive {
                 applyTypeExpansionTab()
             } else {
-                submit(openAfterCapture: held.openAfterCapture)
+                submit(openAfterCapture: held.openAfterCapture, returnWaited: true)
             }
             return
         }
@@ -8113,7 +8118,9 @@ final class CapturePanelModel: ObservableObject {
                 copyTaskText: copyTaskText
             )
         } else {
-            submit(openAfterCapture: openAfterCapture, copyTaskText: copyTaskText)
+            submit(
+                openAfterCapture: openAfterCapture, copyTaskText: copyTaskText,
+                returnWaited: true)
         }
     }
 
@@ -8160,13 +8167,15 @@ final class CapturePanelModel: ObservableObject {
         completedDeferredRewriteDraft = nil
         submit(
             openAfterCapture: intent.openAfterCapture,
-            copyTaskText: intent.copyTaskText
+            copyTaskText: intent.copyTaskText,
+            returnWaited: true
         )
     }
 
     private func continueSubmitAfterDeferredRewrite(
         openAfterCapture: Bool,
-        copyTaskText: Bool = false
+        copyTaskText: Bool = false,
+        returnWaited: Bool
     ) {
         if analysisTask != nil || pendingAnalysis != nil {
             submitAfterCurrentAnalysis(
@@ -8174,7 +8183,9 @@ final class CapturePanelModel: ObservableObject {
                 copyTaskText: copyTaskText
             )
         } else {
-            submit(openAfterCapture: openAfterCapture, copyTaskText: copyTaskText)
+            submit(
+                openAfterCapture: openAfterCapture, copyTaskText: copyTaskText,
+                returnWaited: returnWaited)
         }
     }
 
@@ -8217,7 +8228,8 @@ final class CapturePanelModel: ObservableObject {
         }
         submit(
             openAfterCapture: intent.openAfterCapture,
-            copyTaskText: intent.copyTaskText
+            copyTaskText: intent.copyTaskText,
+            returnWaited: true
         )
     }
 
@@ -8229,7 +8241,13 @@ final class CapturePanelModel: ObservableObject {
         pendingLivePreviewSubmitTask = nil
     }
 
-    func submit(openAfterCapture: Bool, copyTaskText: Bool = false) {
+    /// `returnWaited` marks a Return that was pressed before the draft's parse,
+    /// rewrite, or preview was ready. `pressedAt` is the key's own
+    /// `NSEvent.timestamp`, when the caller has it.
+    func submit(
+        openAfterCapture: Bool, copyTaskText: Bool = false,
+        returnWaited: Bool = false, pressedAt: TimeInterval? = nil
+    ) {
         let shouldOpenAfterCapture = openAfterCapture && !copyTaskText
         disarmTypeLeadPeel()
         disarmTypeExpansion()
@@ -8320,7 +8338,8 @@ final class CapturePanelModel: ObservableObject {
             completedDeferredRewriteDraft = nil
             continueSubmitAfterDeferredRewrite(
                 openAfterCapture: shouldOpenAfterCapture,
-                copyTaskText: copyTaskText
+                copyTaskText: copyTaskText,
+                returnWaited: returnWaited
             )
             return
         }
@@ -8387,6 +8406,13 @@ final class CapturePanelModel: ObservableObject {
         if let report = preview?.questionClose, applyQuestionDraftEdit(report, draft: draft) {
             return
         }
+        // The answer reached the panel after this Return, so nobody has read it.
+        if let preview, preview.questionFiled?.answerIsFromElsewhere == true,
+            returnWaited || pressedAt.map({ $0 < preview.appliedAt }) == true
+        {
+            announceStatus(CaptureQuestionRecordPresentation.readFirstStatus)
+            return
+        }
         if asksWhatRelationLabelMeansBeforeSubmit(draft: draft) {
             return
         }
@@ -8428,10 +8454,18 @@ final class CapturePanelModel: ObservableObject {
             .map(CaptureQuestionClosePresentation.init(report:))
     }
 
-    /// The draft is exactly what Return just filled in, so a held Return must
-    /// not go on to file it unread.
+    /// The draft is exactly what Return just filled in.
     var draftIsJustFilledIn: Bool {
         questionFilledDraft == plainDraft
+    }
+
+    /// A held Return would file an answer nobody has read: Return just filled
+    /// in the draft, or the preview shows an answer the draft did not write.
+    var heldReturnStops: Bool {
+        if draftIsJustFilledIn { return true }
+        guard let processClient else { return false }
+        return currentPullInPreview(for: plainDraft, processClient: processClient)?
+            .questionFiled?.answerIsFromElsewhere == true
     }
 
     /// Adds the bullets Bob says a question still needs, as one undo step, and
@@ -8474,7 +8508,7 @@ final class CapturePanelModel: ObservableObject {
         questionFilledDraft = text
         scheduleAnalysis(
             cursorUTF8Offset: cursor,
-            requestCompletion: report.opensTopicMenu,
+            requestCompletion: report.opensRootMenu,
             trigger: .edit
         )
         requestFocus(.editor)
@@ -26871,7 +26905,8 @@ final class CapturePanelModel: ObservableObject {
             moveChoice: success.moveChoice,
             clipSHA256: success.clipSHA256,
             clipAuthorized: clipAuthorized,
-            questionClose: success.questionClose
+            questionClose: success.questionClose,
+            questionFiled: success.questionFiled
         )
     }
 
@@ -31598,7 +31633,7 @@ final class CapturePanelModel: ObservableObject {
         ) {
             return presentation.record.recordType == snapshot.recordType
         }
-        // A close draft's `topic` menu fills in a record that is not an item
+        // A close draft's `root` menu fills in a record that is not an item
         // of the draft, so only the reply's `record` names its type.
         if let record = response.record, record.recordType == snapshot.recordType {
             return true
@@ -32924,7 +32959,8 @@ final class CapturePanelModel: ObservableObject {
             }
             self.submit(
                 openAfterCapture: openAfterCapture,
-                copyTaskText: copyTaskText
+                copyTaskText: copyTaskText,
+                returnWaited: true
             )
         }
     }

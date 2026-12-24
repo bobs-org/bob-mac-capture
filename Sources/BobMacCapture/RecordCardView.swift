@@ -312,7 +312,7 @@ struct RecordCardView: View {
             let row = presentation.rows.first(where: {
                 $0.key == presentation.activeFieldKey
             }),
-            row.kind == "choices" || row.kind == "area",
+            row.picksFromList,
             (response.record?.field ?? presentation.activeFieldKey) == row.key
         else {
             return []
@@ -564,7 +564,7 @@ struct RecordCardView: View {
 
     private func choiceCandidates(for row: CaptureRecordRow) -> [CaptureCompletionCandidate] {
         let live = previewMode || model.recordCompletionListVisible
-        guard live, row.kind == "choices" || row.kind == "area",
+        guard live, row.picksFromList,
             let response = completion.completionResponse,
             response.context == "record_value",
             (response.record?.field ?? presentation.activeFieldKey) == row.key
@@ -886,7 +886,7 @@ private struct RecordCardRowView: View {
             hasDiagnostic: diagnostic != nil
         ) {
         case .candidates:
-            if row.kind == "choices" || row.kind == "area" {
+            if row.picksFromList {
                 if choiceWellVisible {
                     displayValue
                 } else {
@@ -1187,7 +1187,7 @@ private struct RecordCardChoiceWell: View {
                         RecordCardChoiceCandidateRow(
                             candidate: candidate,
                             isSelected: index == selectedIndex,
-                            showsBreadcrumb: showsBreadcrumbs || candidate.kind == "area",
+                            showsBreadcrumb: showsBreadcrumbs || candidate.isHome,
                             showsDescription: hasDescriptions,
                             increaseContrast: increaseContrast,
                             rowHeight: rowHeight,
@@ -1218,6 +1218,11 @@ private struct RecordCardChoiceWell: View {
             }
         }
     }
+}
+
+extension CaptureCompletionCandidate {
+    /// An area or root project offered as a field's value.
+    fileprivate var isHome: Bool { kind == "area" || kind == "root" }
 }
 
 @available(macOS 26.0, *)
@@ -1253,7 +1258,7 @@ private struct RecordCardChoiceCandidateRow: View {
         Button(action: onAccept) {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    if candidate.kind == "area", let hue = candidate.hue {
+                    if candidate.isHome, let hue = candidate.hue {
                         Circle()
                             .fill(PomodoroHomeColor.color(for: hue, scheme: colorScheme))
                             .frame(width: 8, height: 8)

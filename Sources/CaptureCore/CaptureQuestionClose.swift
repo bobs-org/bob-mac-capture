@@ -50,11 +50,10 @@ public struct CaptureQuestionCloseReport: Codable, Equatable, Sendable {
         case draftEdit = "draft_edit"
     }
 
-    /// True when the caret lands on a topic with nothing filled in, so the
-    /// album's topics are worth listing at once.
-    public var opensTopicMenu: Bool {
-        guard let form, form.missing.first == .topic else { return false }
-        return !form.topics.contains(where: \.isDefault)
+    /// True when the caret lands on an empty root, so the roots are worth
+    /// listing at once.
+    public var opensRootMenu: Bool {
+        form?.missing.first == .root
     }
 }
 
@@ -131,23 +130,34 @@ public struct CaptureQuestionForm: Codable, Equatable, Sendable {
     /// What a filing can miss, in the order of the draft's bullets.
     public enum Missing: String, Codable, Sendable {
         case answer
-        case topic
-        case topicDescription = "topic_description"
+        case root
         case title
+    }
+
+    /// Where the text of the answer came from.
+    public enum AnswerSource: String, Codable, Sendable {
+        /// The draft wrote it.
+        case input
+        case task
+        case record
     }
 
     public struct Answer: Codable, Equatable, Sendable {
         public let text: String
+        /// Nil when Bob names a source this app does not know.
+        public let source: AnswerSource?
         public let details: [Detail]
 
-        public init(text: String, details: [Detail] = []) {
+        public init(text: String, source: AnswerSource? = nil, details: [Detail] = []) {
             self.text = text
+            self.source = source
             self.details = details
         }
 
         public init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             text = try container.decode(String.self, forKey: .text)
+            source = try? container.decodeIfPresent(AnswerSource.self, forKey: .source)
             details =
                 (try? container.decode(CaptureLossyArray<Detail>.self, forKey: .details))?
                 .values ?? []
@@ -155,6 +165,7 @@ public struct CaptureQuestionForm: Codable, Equatable, Sendable {
 
         private enum CodingKeys: String, CodingKey {
             case text
+            case source
             case details
         }
     }
@@ -170,49 +181,63 @@ public struct CaptureQuestionForm: Codable, Equatable, Sendable {
         }
     }
 
-    public struct Area: Codable, Equatable, Sendable {
-        public let title: String
-
-        public init(title: String) {
-            self.title = title
+    /// The area or root project the answer is filed under.
+    public struct Root: Codable, Equatable, Sendable {
+        /// Where Bob took the root from.
+        public enum Source: String, Codable, Sendable {
+            case input
+            case record
+            case task
         }
-    }
 
-    public struct Topic: Codable, Equatable, Sendable {
-        public let key: String
-        public let label: String
-        public let area: Area?
-        /// This filing creates the topic.
-        public let isNew: Bool
-        /// Bob filled this one in for a question of its area.
-        public let isDefault: Bool
+        public let link: String
+        public let note: String
+        public let title: String
+        public let source: Source?
 
-        public init(
-            key: String, label: String, area: Area? = nil,
-            isNew: Bool = false, isDefault: Bool = false
-        ) {
-            self.key = key
-            self.label = label
-            self.area = area
-            self.isNew = isNew
-            self.isDefault = isDefault
+        public init(link: String, note: String, title: String, source: Source? = nil) {
+            self.link = link
+            self.note = note
+            self.title = title
+            self.source = source
         }
 
         public init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
-            key = try container.decode(String.self, forKey: .key)
-            label = (try? container.decodeIfPresent(String.self, forKey: .label)) ?? key
-            area = try? container.decodeIfPresent(Area.self, forKey: .area)
-            isNew = (try? container.decodeIfPresent(Bool.self, forKey: .isNew)) ?? false
-            isDefault = (try? container.decodeIfPresent(Bool.self, forKey: .isDefault)) ?? false
+            link = try container.decode(String.self, forKey: .link)
+            note = (try? container.decodeIfPresent(String.self, forKey: .note)) ?? ""
+            title = (try? container.decodeIfPresent(String.self, forKey: .title)) ?? link
+            source = try? container.decodeIfPresent(Source.self, forKey: .source)
         }
 
         private enum CodingKeys: String, CodingKey {
-            case key
-            case label
-            case area
-            case isNew = "new"
-            case isDefault = "default"
+            case link
+            case note
+            case title
+            case source
+        }
+    }
+
+    /// One root a filing can name.
+    public struct OfferedRoot: Codable, Equatable, Sendable {
+        public let link: String
+        public let title: String
+        /// `area` or `project`.
+        public let kind: String
+        /// The title of the nearest area. Nil when none is above it.
+        public let area: String?
+        /// How many records it already has.
+        public let records: Int
+
+        public init(
+            link: String, title: String, kind: String = "area", area: String? = nil,
+            records: Int = 0
+        ) {
+            self.link = link
+            self.title = title
+            self.kind = kind
+            self.area = area
+            self.records = records
         }
     }
 
@@ -243,20 +268,23 @@ public struct CaptureQuestionForm: Codable, Equatable, Sendable {
 
     public let missing: [Missing]
     public let answer: Answer?
-    /// The topic this filing uses.
-    public let topic: Topic?
-    /// Every topic the album has.
-    public let topics: [Topic]
+    /// The root this filing uses. Nil when one has to be named.
+    public let root: Root?
+    /// Why the task's own root cannot be used, in Bob's words.
+    public let rootProblem: String?
+    /// Every open root, in Bob's order.
+    public let roots: [OfferedRoot]
     public let record: Record?
 
     public init(
-        missing: [Missing] = [], answer: Answer? = nil, topic: Topic? = nil,
-        topics: [Topic] = [], record: Record? = nil
+        missing: [Missing] = [], answer: Answer? = nil, root: Root? = nil,
+        rootProblem: String? = nil, roots: [OfferedRoot] = [], record: Record? = nil
     ) {
         self.missing = missing
         self.answer = answer
-        self.topic = topic
-        self.topics = topics
+        self.root = root
+        self.rootProblem = rootProblem
+        self.roots = roots
         self.record = record
     }
 
@@ -266,9 +294,10 @@ public struct CaptureQuestionForm: Codable, Equatable, Sendable {
             (try? container.decode(CaptureLossyArray<Missing>.self, forKey: .missing))?
             .values ?? []
         answer = try? container.decodeIfPresent(Answer.self, forKey: .answer)
-        topic = try? container.decodeIfPresent(Topic.self, forKey: .topic)
-        topics =
-            (try? container.decode(CaptureLossyArray<Topic>.self, forKey: .topics))?
+        root = try? container.decodeIfPresent(Root.self, forKey: .root)
+        rootProblem = try? container.decodeIfPresent(String.self, forKey: .rootProblem)
+        roots =
+            (try? container.decode(CaptureLossyArray<OfferedRoot>.self, forKey: .roots))?
             .values ?? []
         record = try? container.decodeIfPresent(Record.self, forKey: .record)
     }
@@ -276,8 +305,9 @@ public struct CaptureQuestionForm: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case missing
         case answer
-        case topic
-        case topics
+        case root
+        case rootProblem = "root_problem"
+        case roots
         case record
     }
 }
@@ -292,6 +322,12 @@ public struct CaptureQuestionFiled: Codable, Equatable, Sendable {
     public init(action: String, form: CaptureQuestionForm) {
         self.action = action
         self.form = form
+    }
+
+    /// The draft did not write this answer, so someone has to see it before it
+    /// is filed. An answer without a known source counts too.
+    public var answerIsFromElsewhere: Bool {
+        form.answer?.source != .input
     }
 }
 

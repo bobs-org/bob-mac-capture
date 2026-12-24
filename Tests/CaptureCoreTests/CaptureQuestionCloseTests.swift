@@ -8,26 +8,26 @@ final class CaptureQuestionCloseTests: XCTestCase {
         let report = try XCTUnwrap(success("question-missing").questionClose)
         XCTAssertEqual(
             report.questions, [CaptureUnfiledQuestion(title: "Which port?", note: "dev.md")])
-        XCTAssertEqual(report.form?.missing, [.answer, .topic])
+        XCTAssertEqual(report.form?.missing, [.answer])
         XCTAssertNil(report.formError)
         let edit = try XCTUnwrap(report.draftEdit)
-        XCTAssertEqual(edit.applied(to: "!dev:port"), "!dev:port\n- answer:: \n- topic:: gateway")
+        XCTAssertEqual(edit.applied(to: "!dev:port"), "!dev:port\n- answer:: ")
         XCTAssertEqual(edit.cursorAfter, "!dev:port\n- answer:: ".utf8.count)
-        XCTAssertFalse(report.opensTopicMenu)
+        XCTAssertFalse(report.opensRootMenu)
 
         let refusal = try failure("question-required")
         XCTAssertEqual(refusal.code, CaptureQuestionCloseReport.requiredCode)
         XCTAssertEqual(refusal.questionClose, report)
 
         let banner = CaptureQuestionClosePresentation(report: report)
-        XCTAssertEqual(banner.title, "This question needs an answer and a topic")
+        XCTAssertEqual(banner.title, "This question needs an answer")
         XCTAssertEqual(banner.detail, "Return adds it to the draft")
         XCTAssertEqual(banner.primaryActionTitle, "Fill In")
         XCTAssertEqual(banner.nextStep, "Write the answer, then press Return")
     }
 
     func testBlankFieldOnlyMovesTheCaret() throws {
-        let draft = "!dev:port\n- answer:: \n- topic:: gateway"
+        let draft = "!dev:port\n- answer:: "
         let report = try XCTUnwrap(success("question-blank").questionClose)
         let edit = try XCTUnwrap(report.draftEdit)
         XCTAssertEqual(edit.applied(to: draft), draft)
@@ -37,22 +37,62 @@ final class CaptureQuestionCloseTests: XCTestCase {
         XCTAssertEqual(banner.detail, "Return moves to the empty field")
     }
 
-    func testAnAnsweredQuestionNeedsOnlyItsTopic() throws {
-        let report = try XCTUnwrap(success("question-topic-missing").questionClose)
-        XCTAssertEqual(report.form?.missing, [.topic])
-        XCTAssertEqual(report.form?.answer?.text, "Run `bob pair`.")
-        XCTAssertEqual(report.draftEdit?.applied(to: "!dev:pair"), "!dev:pair\n- topic:: gateway")
+    func testAnAnsweredQuestionInAnInboxNeedsARoot() throws {
+        let report = try XCTUnwrap(success("question-root-missing").questionClose)
+        let form = try XCTUnwrap(report.form)
+        XCTAssertEqual(form.missing, [.root])
+        XCTAssertEqual(form.answer?.text, "No, half is free.")
+        XCTAssertNil(form.root)
         XCTAssertEqual(
-            CaptureQuestionClosePresentation(report: report).nextStep,
-            "Check the topic, then press Return")
+            form.roots,
+            [
+                .init(link: "[[dev]]", title: "Dev", area: "Dev"),
+                .init(link: "[[gateway]]", title: "Gateway", kind: "project", area: "Dev"),
+                .init(link: "[[home]]", title: "Home", area: "Home"),
+            ])
+        XCTAssertEqual(
+            report.draftEdit?.applied(to: "!mac_inbox:disk"), "!mac_inbox:disk\n- root:: ")
+        XCTAssertTrue(report.opensRootMenu)
 
-        let noDefault = CaptureQuestionCloseReport(
-            form: CaptureQuestionForm(
-                missing: [.topic], topics: [.init(key: "house", label: "House")]))
-        XCTAssertTrue(noDefault.opensTopicMenu)
+        let reason = "mac_inbox is an inbox note — pick an area or a root project"
+        XCTAssertEqual(form.rootProblem, reason)
+        let banner = CaptureQuestionClosePresentation(report: report)
+        XCTAssertEqual(banner.title, "This question needs a root")
+        XCTAssertEqual(banner.detail, "\(reason) · Return adds it to the draft")
+        XCTAssertEqual(banner.nextStep, "Choose a root, then press Return")
+
+        let both = try XCTUnwrap(success("question-both-missing").questionClose)
+        XCTAssertFalse(both.opensRootMenu, "the caret is on the answer")
+        let bothBanner = CaptureQuestionClosePresentation(report: both)
+        XCTAssertEqual(bothBanner.title, "This question needs an answer and a root")
+        XCTAssertEqual(bothBanner.detail, banner.detail)
+        XCTAssertEqual(bothBanner.nextStep, "Write the answer, then press Return")
+    }
+
+    func testOnlyAnAnswerTheDraftWroteNeedsNoReading() throws {
+        let typed = try XCTUnwrap(success("question-ready").questionFiled)
+        XCTAssertEqual(typed.form.answer?.source, .input)
+        XCTAssertFalse(typed.answerIsFromElsewhere)
+
+        let unread = try XCTUnwrap(success("question-unread").questionFiled)
+        XCTAssertEqual(unread.form.answer?.source, .task)
+        XCTAssertTrue(unread.answerIsFromElsewhere)
         XCTAssertEqual(
-            CaptureQuestionClosePresentation(report: noDefault).nextStep,
-            "Choose a topic, then press Return")
+            unread.form.root,
+            .init(link: "[[dev]]", note: "dev.md", title: "Dev", source: .task))
+        let record = try XCTUnwrap(CaptureQuestionRecordPresentation(filed: unread))
+        XCTAssertEqual(record.properties.map(\.resolvedDisplay), ["Dev", "Run `bob pair`."])
+        XCTAssertEqual(record.details.map(\.text), ["Pairing is per device."])
+
+        for json in [
+            #"{"text":"Yes.","source":"record"}"#, #"{"text":"Yes.","source":"later"}"#,
+            #"{"text":"Yes."}"#, "null",
+        ] {
+            let filed = try JSONDecoder().decode(
+                CaptureQuestionFiled.self,
+                from: Data(#"{"action":"filed","form":{"answer":\#(json)}}"#.utf8))
+            XCTAssertTrue(filed.answerIsFromElsewhere, json)
+        }
     }
 
     func testTwoQuestionsHaveNoEdit() throws {
@@ -85,15 +125,15 @@ final class CaptureQuestionCloseTests: XCTestCase {
                             cursorAfter: 1) : nil))
         }
         XCTAssertEqual(
-            banner([.answer, .topicDescription, .title]).title,
-            "This question needs an answer, a sentence about its new topic, and another title")
+            banner([.answer, .root, .title]).title,
+            "This question needs an answer, a root, and another title")
         XCTAssertEqual(
             banner([.title], takenBy: "question/which_port.md").detail,
             "question/which_port.md has its filename · Return adds it to the draft")
         let refused = banner(
-            [], error: CaptureQuestionFormError(message: "no topics yet"), edit: false)
+            [], error: CaptureQuestionFormError(message: "the album has no root yet"), edit: false)
         XCTAssertEqual(refused.title, "This question needs its answer filed first")
-        XCTAssertEqual(refused.detail, "Which port? — no topics yet")
+        XCTAssertEqual(refused.detail, "Which port? — the album has no root yet")
         XCTAssertEqual(refused.nextStep, refused.title)
     }
 
@@ -119,9 +159,9 @@ final class CaptureQuestionCloseTests: XCTestCase {
         XCTAssertEqual(record.heading, "New question record")
         XCTAssertEqual(record.title, "Which port?")
         XCTAssertEqual(record.path, "question/which_port.md")
-        XCTAssertEqual(record.properties.map(\.label), ["Topic", "Area", "Answer"])
+        XCTAssertEqual(record.properties.map(\.label), ["Root", "Answer"])
         XCTAssertEqual(
-            record.properties.map(\.resolvedDisplay), ["📎 Gateway", "Dev", "Port 8080."])
+            record.properties.map(\.resolvedDisplay), ["Dev", "Port 8080."])
         XCTAssertEqual(record.details.map(\.text), ["Only on the tailnet."])
         XCTAssertTrue(record.markdown.contains("answer: \"Port 8080.\""), record.markdown)
         XCTAssertEqual(
@@ -137,12 +177,12 @@ final class CaptureQuestionCloseTests: XCTestCase {
                 filed: CaptureQuestionFiled(
                     action: action,
                     form: CaptureQuestionForm(
-                        topic: .init(key: "pets", label: "Pets", isNew: true),
+                        root: .init(link: "[[pets]]", note: "pets.md", title: "Pets"),
                         record: .init(title: "A?", path: path))))
         }
         XCTAssertEqual(record("updated")?.heading, "Updated question record")
         XCTAssertEqual(record("unchanged")?.heading, "Question record, already filed")
-        XCTAssertEqual(record("filed")?.properties.map(\.display), ["Pets · new topic"])
+        XCTAssertEqual(record("filed")?.properties.map(\.display), ["Pets"])
         XCTAssertNil(record("filed", path: nil))
     }
 
@@ -167,6 +207,23 @@ final class CaptureQuestionCloseTests: XCTestCase {
         XCTAssertEqual(partial.questions.map(\.title), ["A?"])
         XCTAssertEqual(partial.form?.missing, [.answer])
         XCTAssertNil(partial.draftEdit, "an edit Bob did not finish is no edit")
+
+        // A Bob from before roots names a topic. Its edit still applies.
+        let topics = try JSONDecoder().decode(
+            CaptureQuestionCloseReport.self,
+            from: Data(
+                #"""
+                {"questions":[{"title":"A?"}],
+                 "form":{"missing":["topic"],"topic":null,"topics":[{"key":"a","label":"A"}]},
+                 "draft_edit":{"replacement_range":{"start":2,"end":2},"replacement":"!",
+                  "cursor_after":3}}
+                """#.utf8))
+        XCTAssertEqual(topics.form?.missing, [])
+        XCTAssertNil(topics.form?.root)
+        XCTAssertEqual(topics.draftEdit?.applied(to: "ab"), "ab!")
+        XCTAssertEqual(
+            CaptureQuestionClosePresentation(report: topics).title,
+            "This question needs its answer filed first")
     }
 
     func testAnswerRowDropsTheMarkerItsMarkReplaces() throws {
@@ -184,13 +241,18 @@ final class CaptureQuestionCloseTests: XCTestCase {
         XCTAssertEqual(rows.last?.displayText, rows.last?.content)
     }
 
-    func testTopicMenuNamesItsRecordType() throws {
+    func testRootMenuNamesItsRecordType() throws {
         let menu = try JSONDecoder().decode(
-            CaptureCompletionResponse.self, from: Data(text("question-topic-menu").utf8))
+            CaptureCompletionResponse.self, from: Data(text("question-root-menu").utf8))
         XCTAssertEqual(menu.context, "record_value")
         XCTAssertEqual(menu.record?.recordType, "question")
-        XCTAssertEqual(menu.record?.field, "topic")
-        XCTAssertEqual(menu.candidates.map(\.replacement), ["gateway", "house"])
+        XCTAssertEqual(menu.record?.field, "root")
+        XCTAssertEqual(menu.candidates.map(\.replacement), ["dev", "gateway", "home"])
+        let rows = menu.candidates.map {
+            completionRowContent(for: $0, context: menu.context, query: "")
+        }
+        XCTAssertEqual(rows.map(\.primaryText), ["Dev", "Gateway", "Home"])
+        XCTAssertEqual(rows.map(\.secondaryText), [nil, "Dev › Gateway", nil])
         XCTAssertTrue(menu.candidates.allSatisfy { $0.recordType == nil })
     }
 

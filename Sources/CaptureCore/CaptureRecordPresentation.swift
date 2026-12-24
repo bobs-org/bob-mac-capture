@@ -728,6 +728,11 @@ public struct CaptureRecordRow: Equatable, Sendable {
     public let ruleBy: CaptureRuleOrigin?
     public let choices: [CaptureRecordChoice]
 
+    /// Bob lists every value this field takes, so the card shows the list.
+    public var picksFromList: Bool {
+        kind == "choices" || kind == "area" || kind == "root"
+    }
+
     public init(field: CaptureRecordField) {
         key = field.key
         label = field.label

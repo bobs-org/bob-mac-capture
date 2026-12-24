@@ -1173,6 +1173,13 @@ final class CaptureRecordTests: XCTestCase {
         XCTAssertTrue(diagnosticOverInfo.isRefusal)
     }
 
+    func testARootFieldShowsItsListAsAnAreaFieldDoes() {
+        for kind in ["choices", "area", "root"] {
+            XCTAssertTrue(CaptureRecordRow(key: "k", label: "K", kind: kind).picksFromList, kind)
+        }
+        XCTAssertFalse(CaptureRecordRow(key: "k", label: "K", kind: "text").picksFromList)
+    }
+
     func testValueModePrefersDisplayOverChoiceCapsules() throws {
         let liked = try decodeParse("record-parse-status-liked.json")
         let likedStatus = try XCTUnwrap(
