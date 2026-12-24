@@ -143,7 +143,7 @@ Other `Command`/`Control`/`Option` chords (`⌘Q`, `⌘H`, `⌘F`) dismiss and a
 | - | Literal after a space; in past `x=` segments, `-`/`.` map to `~` | The same past-segment rewrite | Native text-field behavior | Native text-field behavior |
 | x / s | In close slots, `x`/`s` become `!`/`*` (sized too: `2xx`→`2x!`, `12xs`→`12x*`); `Plan 2xx`, `x made 2xx`, and `2Xx` stay literal prose. Time goes before `x`, numbers after it; see [Closing at a size](https://bobs-org.github.io/capture/#closing-at-a-size) | Same | Native text-field behavior | Native text-field behavior |
 | = | After space/tab, `=` → `~` opens Links To; after bare `~`/`~~` or a relation token, flips direction. Fast `==` (350 ms) types one `=` | In a relation picker, flips Links To ↔ Linked From; fast `==` undoes into the filter | Native text-field behavior | Native text-field behavior |
-| \\ or / | `/` → `#` where Bob opens it. `\` → `#` at item start before space/tab; `\` → `%` at directives. For records, first-level `- #` or `- /` opens H2; `#hide` hides nested bullets. `/` stays literal after album routes, in `=/`, wikilinks, or Pomodoro names; `#` opens sections. | Same rewrite. Empty type menu restores `\` (Space, Escape, Ctrl+[) | Native text-field behavior | Native text-field behavior |
+| \\ or / | `/` → `#` and `\` → `%` wherever Bob opens that menu, including an empty item start. For records, first-level `- #` or `- /` opens H2; `#hide` hides nested bullets. `/` stays literal after album routes, in `=/`, wikilinks, or Pomodoro names; `#` opens sections. | Same rewrite. Item-start type menu restores `/` (Space, Escape, Ctrl+[) | Native text-field behavior | Native text-field behavior |
 | Tab | Type expansion: consume on an untouched lead, re-insert a removed one, or consume. Else, after modal surfaces, expand a prose-safe snippet or advance its field; then indent continuation bullets two spaces (max two deeper) or traverse focus. Bare `--` / `--3` stay ASCII. In recipes, advance fields, preload empty tails, then try snippets | Accept the selected Bob or SASE row, defaulting to the first | In link mode cycle suggestions; in the `@route+` prompt consume the key | Consume the key; do not expand, indent, or capture |
 | Ctrl-Space | Open the [recipe](sase-recipes.md#complete-text-and-expand-snippets) menu | Refresh SASE; ignore Bob's list | Native text-field behavior | Native text-field behavior |
 | Shift-Tab | When a snippet field is active, retreat and consume at field 1 without outdenting. Else outdent the current continuation bullet by two spaces from any even depth ≥ 2 | Same outdent, then close completion | In link mode cycle suggestions backward; in the `@route+` prompt consume the key | Consume the key; do not outdent or capture |
@@ -376,7 +376,7 @@ Dispatches `obsidian://bob-goto-task` (`path`, `line`, optional `ref`), hiding t
 
 ## Going to a task from any app (Command-\ then Control-Shift-F) {#going-to-a-task-from-any-app}
 
-`Command-\` then `Control-Shift-F` searches tasks from any app over any retained draft. `Control-F` works when none is retained, and switches to notes in the card. Empty-start `\` types `#` (`\\#fix` → `\#fix`); double-tapping an aliased `#`/`%` leaves one literal.
+`Command-\` then `Control-Shift-F` searches tasks from any app over any retained draft. `Control-F` works when none is retained, and switches to notes in the card. Double-tapping `/` or `\` types one literal key (`\\#fix` → `\#fix`).
 
 ## Editing the draft
 

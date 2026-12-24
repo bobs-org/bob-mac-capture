@@ -360,7 +360,7 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
     }
 
     func testDraftSlashesFromAnOlderBobOpenNothing() async throws {
-        let fixture = try GotoPanelFixture()
+        let fixture = try GotoPanelFixture(environment: ["FAKE_BOB_GRAMMAR_59": "1"])
         let model = fixture.model
         for draft in ["/", "//"] {
             model.plainDraft = draft

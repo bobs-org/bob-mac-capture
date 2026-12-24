@@ -543,9 +543,11 @@ run_goto_markers() {
   fi
 }
 
-# Bob before grammar 55 parses a leading `/` or `//` as Go To. The app must
-# treat both as ordinary draft text, so these replay that older Bob.
+# FAKE_BOB_GRAMMAR_59=1 replays a Bob before grammar 60: a leading `/` or `//`
+# parses and completes as Go To, which the app must treat as ordinary draft
+# text, and an item-start `\` types `#` while `/` stays literal there.
 old_bob_goto_parse_fixture() {
+  [[ "${FAKE_BOB_GRAMMAR_59:-}" == "1" ]] || return 1
   case "$1" in
     "/") echo task-goto-parse-slash.json ;;
     "//") echo note-goto-old-bob-parse-notes.json ;;
@@ -990,6 +992,14 @@ PY
     old_goto_fixture="$(old_bob_goto_parse_fixture "$draft" || true)"
     if [[ -n "$old_goto_fixture" ]]; then
       cat "${fixtures_dir}/${old_goto_fixture}" | inject_parse_grammar
+      exit 0
+    fi
+    if [[ "${draft}" == "%" ]]; then
+      cat "${fixtures_dir}/capture-parse-directive-item-start.json" | inject_parse_grammar
+      exit 0
+    fi
+    if [[ "${draft}" == $'☕ Buy milk\n\n%' ]]; then
+      cat "${fixtures_dir}/capture-parse-directive-item-start-later.json" | inject_parse_grammar
       exit 0
     fi
     if [[ "${FAKE_BOB_NOTEBOOK_PLACE_MENU:-}" == "1" ]]; then
@@ -3043,9 +3053,11 @@ print(json.dumps(reply))
     elif [[ "${draft}" == "Buy milk ." ]]; then
       cat "${fixtures_dir}/capture-rewrite-sigil-alias-route.json"
     # Default answers like current bob: item-start `.` types `@`
-    # (route_item_start) and item-start `\` types `#` (hash_item_start keyed
-    # on `\`). FAKE_BOB_GRAMMAR_43_ITEM_START=1 answers like grammar 43
-    # before the restore: `.` types `#` and `\` stays literal.
+    # (route_item_start), `/` types `#` (hash_item_start keyed on `/`), and
+    # `\` types `%` (directive_menu). FAKE_BOB_GRAMMAR_59=1 answers like bob
+    # before grammar 60: `\` types `#` and `/` stays literal.
+    # FAKE_BOB_GRAMMAR_43_ITEM_START=1 answers like grammar 43 before the
+    # restore: `.` types `#` and both slashes stay literal.
     elif [[ "${draft}" == "." && "${FAKE_BOB_GRAMMAR_43_ITEM_START:-}" == "1" ]]; then
       cat "${fixtures_dir}/capture-rewrite-dot-alias-item-start.json"
     elif [[ "${draft}" == $'☕ Buy milk\n\n.' && "${FAKE_BOB_GRAMMAR_43_ITEM_START:-}" == "1" ]]; then
@@ -3083,7 +3095,9 @@ print(json.dumps(reply))
     elif [[ "${draft}" == '#' && "${FAKE_BOB_GRAMMAR_43_ITEM_START:-}" == "1" ]]; then
       cat "${fixtures_dir}/capture-rewrite-alias-tip-hash-item-start.json"
     elif [[ "${draft}" == '#' ]]; then
-      cat "${fixtures_dir}/capture-rewrite-alias-tip-hash-item-start-backslash.json"
+      cat "${fixtures_dir}/capture-rewrite-alias-tip-hash-item-start-slash.json"
+    elif [[ "${draft}" == '%' ]]; then
+      cat "${fixtures_dir}/capture-rewrite-alias-tip-directive-item-start.json"
     elif [[ "${draft}" == "jot idea #" ]]; then
       cat "${fixtures_dir}/capture-rewrite-alias-tip-hash.json"
     elif [[ "${draft}" == "Buy milk %" ]]; then
@@ -3109,6 +3123,15 @@ print(json.dumps(reply))
       printf '%s\n' '{"ok":true,"schema_version":1,"input":"\\","text":"\\","changed":false,"cursor":1,"edits":[],"sigil_alias_tip":null}'
     elif [[ "${draft}" == $'☕ Buy milk\n\n\\' && "${FAKE_BOB_GRAMMAR_43_ITEM_START:-}" == "1" ]]; then
       printf '%s\n' '{"ok":true,"schema_version":1,"input":"☕ Buy milk\n\n\\","text":"☕ Buy milk\n\n\\","changed":false,"cursor":15,"edits":[],"sigil_alias_tip":null}'
+    elif [[ "${draft}" == '\' && "${FAKE_BOB_GRAMMAR_59:-}" == "1" ]]; then
+      cat "${fixtures_dir}/capture-rewrite-backslash-alias-item-start-old-bob.json"
+    elif [[ "${draft}" == '/' && "${FAKE_BOB_GRAMMAR_59:-}" != "1" \
+       && "${FAKE_BOB_GRAMMAR_43_ITEM_START:-}" != "1" ]]; then
+      cat "${fixtures_dir}/capture-rewrite-slash-alias-item-start.json"
+    elif [[ "${draft}" == $'☕ Buy milk\n\n/' ]]; then
+      cat "${fixtures_dir}/capture-rewrite-slash-alias-item-start-later.json"
+    elif [[ "${draft}" == '/ stranded' ]]; then
+      cat "${fixtures_dir}/capture-rewrite-slash-alias-item-start-separated-suffix.json"
     elif [[ "${draft}" == $'☕ Buy milk\n\n\\' ]]; then
       cat "${fixtures_dir}/capture-rewrite-backslash-alias-item-start-later.json"
     elif [[ "${draft}" == '\ stranded' ]]; then
@@ -3136,7 +3159,7 @@ print(json.dumps(reply))
     elif [[ "${draft}" == '=/' ]]; then
       cat "${fixtures_dir}/capture-rewrite-slash-alias-split-unchanged.json"
     elif [[ "${draft}" == $'jot idea\n\\' ]]; then
-      cat "${fixtures_dir}/capture-rewrite-hash-alias-unchanged.json"
+      cat "${fixtures_dir}/capture-rewrite-backslash-alias-continuation.json"
     elif [[ "${draft}" == "@file." ]]; then
       cat "${fixtures_dir}/capture-rewrite-sigil-alias-task-block-id.json"
     elif [[ "${draft}" == "@file;" ]]; then
@@ -3889,11 +3912,11 @@ PY
       exit 0
     fi
     # An older Bob still completes `/` and `//` text as Go To.
-    if [[ "${draft}" == "/" ]]; then
+    if [[ "${draft}" == "/" && "${FAKE_BOB_GRAMMAR_59:-}" == "1" ]]; then
       cat "${fixtures_dir}/note-goto-old-bob-task-complete.json"
       exit 0
     fi
-    if [[ "${draft}" == "//" ]]; then
+    if [[ "${draft}" == "//" && "${FAKE_BOB_GRAMMAR_59:-}" == "1" ]]; then
       cat "${fixtures_dir}/note-goto-old-bob-note-complete.json"
       exit 0
     fi
@@ -4211,8 +4234,14 @@ JSON
     elif [[ "${draft}" == "Fix sink %z" ]]; then
       cat "${fixtures_dir}/directive-complete-snooze.json"
       exit 0
-    elif [[ "${draft}" == "jot idea %" || "${draft}" == "Buy milk %" || "${draft}" == "%" ]]; then
+    elif [[ "${draft}" == "jot idea %" || "${draft}" == "Buy milk %" ]]; then
       cat "${fixtures_dir}/directive-complete-bare.json"
+      exit 0
+    elif [[ "${draft}" == "%" ]]; then
+      cat "${fixtures_dir}/capture-complete-directive-item-start.json"
+      exit 0
+    elif [[ "${draft}" == $'☕ Buy milk\n\n%' ]]; then
+      cat "${fixtures_dir}/capture-complete-directive-item-start-later.json"
       exit 0
     elif [[ "${FAKE_BOB_RELATION_LABEL_CHOOSER:-}" == "1" && "${draft}" == *'|"' ]]; then
       # FAKE_BOB_RELATION_LABEL_EXTRA appends one raw candidate row, so a

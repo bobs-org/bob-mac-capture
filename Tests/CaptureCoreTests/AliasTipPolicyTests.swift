@@ -239,21 +239,21 @@ final class AliasTipPolicyTests: XCTestCase {
 
     func testRepeatedObservationOfTheSameKeyDoesNotResetAgain() {
         var ledger = AliasTipLedger.empty
-        ledger.observeProvenKey(id: CaptureAliasLesson.hashItemStart, key: "\\")
+        ledger.observeProvenKey(id: CaptureAliasLesson.hashItemStart, key: "/")
         _ = ledger.recordHit(id: CaptureAliasLesson.hashItemStart, date: date)
-        ledger.observeProvenKey(id: CaptureAliasLesson.hashItemStart, key: "\\")
+        ledger.observeProvenKey(id: CaptureAliasLesson.hashItemStart, key: "/")
         XCTAssertEqual(ledger.lessons[CaptureAliasLesson.hashItemStart]?.recent, [.hit])
-        XCTAssertEqual(ledger.lessons[CaptureAliasLesson.hashItemStart]?.key, "\\")
+        XCTAssertEqual(ledger.lessons[CaptureAliasLesson.hashItemStart]?.key, "/")
     }
 
     func testProvenKeyChangeResetsOnlyThatLesson() {
         var ledger = AliasTipLedger.empty
         _ = ledger.recordHit(id: CaptureAliasLesson.hashItemStart, date: date)
         _ = ledger.recordHit(id: id, date: date)
-        ledger.observeProvenKey(id: CaptureAliasLesson.hashItemStart, key: ".")
         ledger.observeProvenKey(id: CaptureAliasLesson.hashItemStart, key: "\\")
+        ledger.observeProvenKey(id: CaptureAliasLesson.hashItemStart, key: "/")
         XCTAssertEqual(ledger.lessons[CaptureAliasLesson.hashItemStart]?.recent, [])
-        XCTAssertEqual(ledger.lessons[CaptureAliasLesson.hashItemStart]?.key, "\\")
+        XCTAssertEqual(ledger.lessons[CaptureAliasLesson.hashItemStart]?.key, "/")
         XCTAssertEqual(ledger.lessons[id]?.recent, [.hit])
     }
 }

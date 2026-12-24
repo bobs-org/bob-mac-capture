@@ -2088,11 +2088,15 @@ final class CaptureSeparatorToggleTests: XCTestCase {
         XCTAssertNil(model.hashAliasLiteralArm)
     }
 
-    func testBlankDraftSlashRecordsNoRewriteAndOpensNoPicker() async throws {
+    /// A bob before grammar 60 leaves this `/` alone and parses it as Go To.
+    func testBlankDraftSlashAsksOldBobAndStaysLiteralWithoutAPicker() async throws {
         let recordURL = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)
         let model = CapturePanelModel(debounceNanoseconds: 0)
-        model.processClient = try processClient(recordURL: recordURL)
+        model.processClient = try processClient(
+            recordURL: recordURL,
+            extra: ["FAKE_BOB_GRAMMAR_59": "1"]
+        )
         let textView = makeTextView("")
         wireNativeApply(model, textView: textView)
 
@@ -2101,9 +2105,11 @@ final class CaptureSeparatorToggleTests: XCTestCase {
         try await Task.sleep(nanoseconds: 200_000_000)
 
         XCTAssertFalse(model.pickerVisible)
+        XCTAssertEqual(textView.string, "/")
         XCTAssertEqual(model.plainDraft, "/")
+        XCTAssertNil(model.hashAliasLiteralArm)
         let record = try String(contentsOf: recordURL)
-        XCTAssertFalse(!nonCloseAliasRewriteCalls(in: record).isEmpty)
+        XCTAssertEqual(nonCloseAliasRewriteCalls(in: record).count, 1)
     }
 
     // MARK: - Close-outcome x/s aliases

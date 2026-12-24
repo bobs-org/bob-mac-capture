@@ -298,13 +298,12 @@ Snipstop snapshot. Only fences allow multiline expansion.
   to `@` only where `&` cannot open; `;` falls from `:` to `*` where Bob opens
   Blocks. Bob decides; the app
   applies the edit and requests completion; Undo restores the key. At an empty
-  item start, `.` aliases `@`. `/` aliases `#` wherever Bob opens
-  its menu, except after album routes (`@eat/`) and in `=/`, `[[folder/`,
-  sections, or Pomodoro names. `\` aliases `#` at an empty item start and `%` at
-  the directive menu (`Buy milk \` → `Buy milk %`); before title text,
-  on continuations, or after another `\`, it stays literal. Same-key
-  double-tap or Undo restores the key. Type menu restores `\`; route list
-  restores `.`. Before Bob replies,
+  item start, `.` aliases `@`. `/` aliases `#` and `\` aliases `%` wherever Bob
+  opens that menu, including an empty item start (`Buy milk \` → `Buy milk %`).
+  `/` stays literal after album routes (`@eat/`), on continuation lines, and in
+  `=/`, `[[folder/`, sections, or Pomodoro names; both stay literal glued to a
+  word. Same-key double-tap or Undo restores the key. The item-start type menu
+  restores `/`; route list restores `.`. Before Bob replies,
   it re-asks the first key; it holds a second only when that rewrite is `#` or `%`.
   A fast `==` (350 ms) restores literal `=` in the
   editor, picker, or label card; other keys, caret moves, paste, Undo, or

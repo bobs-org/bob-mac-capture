@@ -77,15 +77,15 @@ final class AliasTipLedgerStoreTests: XCTestCase {
         seedFluentMovedLessonLedger(routeKey: nil, hashKey: nil)
         assertMovedLessonsResetThroughStore(
             newRouteKey: ".",
-            newHashKey: "\\"
+            newHashKey: "/"
         )
     }
 
     func testPersistedMovedLessonsRecordedOldKeyResetThroughStoreAndStayReset() {
-        seedFluentMovedLessonLedger(routeKey: "\\", hashKey: ".")
+        seedFluentMovedLessonLedger(routeKey: "\\", hashKey: "\\")
         assertMovedLessonsResetThroughStore(
             newRouteKey: ".",
-            newHashKey: "\\"
+            newHashKey: "/"
         )
     }
 

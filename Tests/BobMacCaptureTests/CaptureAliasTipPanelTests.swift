@@ -680,8 +680,8 @@ final class CaptureAliasTipPanelTests: XCTestCase {
         XCTAssertEqual(model.presentedAliasTip?.id, CaptureAliasLesson.hashMenu)
     }
 
-    func testItemStartHashShowsBackslashTip() async throws {
-        // Current bob teaches `\`; grammar-43 bob before the restore teaches `.`.
+    func testItemStartHashShowsSlashTip() async throws {
+        // Current bob teaches `/`; grammar-43 bob before the restore teaches `.`.
         // Let the alias-tip rewrite settle before capture-complete opens the list.
         let cases: [([String: String], [String])] = [
             (
@@ -689,7 +689,7 @@ final class CaptureAliasTipPanelTests: XCTestCase {
                     "FAKE_BOB_TASK_TYPE_CHOOSER": "1",
                     "FAKE_BOB_CAPTURE_COMPLETE_DELAY_SECONDS": "0.15",
                 ],
-                ["\\"]
+                ["/"]
             ),
             (
                 [
@@ -722,6 +722,22 @@ final class CaptureAliasTipPanelTests: XCTestCase {
                 )
             )
         }
+    }
+
+    func testItemStartPercentTipNamesTheItemStart() async throws {
+        let (model, textView) = try makeModel(
+            recordURL: makeRecordURL(),
+            extra: ["FAKE_BOB_CAPTURE_COMPLETE_DELAY_SECONDS": "0.15"],
+            debounceNanoseconds: 200_000_000,
+            text: ""
+        )
+        typeSigil("%", into: textView, model: model, modifiers: .shift)
+        await waitUntil {
+            model.completionVisible
+                && model.presentedAliasTip?.id == CaptureAliasLesson.directiveMenu
+        }
+        XCTAssertEqual(model.presentedAliasTip?.keys, ["\\"])
+        XCTAssertEqual(model.presentedAliasTip?.positionPhrase, "at an item start")
     }
 
     func testTypedSigilTriggersIncludeThePickerLessons() {

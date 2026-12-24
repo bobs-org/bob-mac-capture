@@ -1026,7 +1026,7 @@ public enum CapturePickerSource: Equatable, Sendable {
 public enum CapturePickerNeed: Equatable, Sendable {
     case activeTask
     case taskLink
-    /// A Bob older than grammar 55 still parses a leading `/` or `//` as Go
+    /// A Bob older than grammar 60 still parses a leading `/` or `//` as Go
     /// To. The draft opens no picker for it; the status names the Go To keys.
     case taskGoto
     case noteGoto

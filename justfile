@@ -65,7 +65,7 @@ docs-check:
 # Offline importer and preview-wrapper behavior tests.
 docs-test:
     bash -n Scripts/build-version Scripts/docs-media.sh Scripts/docs-check.sh Scripts/snooze-accept.sh \
-      Scripts/generate-task-type-fixtures.sh \
+      Scripts/generate-task-type-fixtures.sh Scripts/generate-item-start-alias-fixtures.sh \
       Scripts/generate-clip-fixtures.sh \
       Scripts/generate-directive-fixtures.sh Scripts/generate-drawer-fixtures.sh \
       Scripts/generate-list-fixtures.sh Scripts/generate-newline-edit-fixture.sh \

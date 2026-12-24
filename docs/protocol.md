@@ -253,7 +253,7 @@ Missing commands hide or disable features.
 
 - `capture-parse --format json` (spans, needs, replacements, ranges, `cursor_after`; records add `record`)
 - `capture-complete --all-tasks [--goto SCOPE] [--open-first] [--draft-candidates] [--closed-tasks] [--archived-notes] [--next-missing-field] [--record-field KEY] --cursor BYTE --format json` (candidates; records add `record` and `continuation`)
-- `capture-rewrite --cursor BYTE [--expand-clip] --format json` (marker and separator rewrites, [clips](clips.md#expand-a-clip-while-you-type), relation-label attachment, sigil aliases including item-start `.`/`\` → `@`/`#`, spaced `.` → `@`/`&`, `;` → `:`/`*`, template start)
+- `capture-rewrite --cursor BYTE [--expand-clip] --format json` (marker/separator rewrites, [clips](clips.md#expand-a-clip-while-you-type), relation-label attachment, sigil aliases: item-start `.`/`/`/`\` → `@`/`#`/`%`, spaced `.` → `@`/`&`, `;` → `:`/`*`, template start)
 - `capture --dry-run [--no-clip] --format json` (live preview; `--no-clip` unless a clip is [live](clips.md)) and `capture --format json` (submit)
 - `capture-pomodoros --format json --tasks` (agenda, counts, landing, `max_task_link_count`); plain `capture-pomodoros` reports the bound on older Bob
 - `capture-task-id` / `capture-pomodoro-name` (Add block ID / Name Pomodoro prompts)
@@ -316,7 +316,7 @@ Missing fields hide dependent UI.
 | Feature or field | Expectation | When absent | Reader action |
 | --- | --- | --- | --- |
 | `@@route` declaration | Unmarked items route to the declaration; marked items keep overrides | Ordinary draft capture; bare markers report Bob's local error or an empty list | Upgrade `bob` |
-| `capture-rewrite`, `switch_block_id_separator`, `attach_relation_label`, `expand_sigil_alias`, `toggle_relation_direction` | Rewrites markers, relations, `.` → `@`/`&` and `\` → `#`, `;` → `:`/`*`, Parent Task commas, and `x`/`s` outcomes | Older Bob leaves `.`/`,`/`\` literal; old apps lack fast escapes/restores | Upgrade `bob` |
+| `capture-rewrite`, `switch_block_id_separator`, `attach_relation_label`, `expand_sigil_alias`, `toggle_relation_direction` | Rewrites markers, relations, `.` → `@`/`&`, `/` → `#`, `\` → `%`, `;` → `:`/`*`, Parent Task commas, `x`/`s` outcomes | Older Bob leaves these literal; old apps lack fast escapes | Upgrade `bob` |
 | `project_note` span modifier, `project_note_separator` and `project_note_offer_marker` spans, the `@` seal | Chip behind the sealed marker (brown name/seal; green `:`/`@` on offers) | Older Bob omits the modifier; an older app shows a yellow seal and neutral separator, without wash | Upgrade `bob` for the chip; upgrade the app to paint it |
 | `capture-rewrite --expand-clip` (grammar 57) | `%c*` expands | Star stays; update hint | Upgrade `bob` |
 | `capture-complete --all-tasks` | Full candidate lists | Empty list or local error | Upgrade `bob` |

@@ -701,7 +701,7 @@ final class BobProcessClientTests: XCTestCase {
     func testDraftSlashCompletionNeverMatchesAGotoScope() async throws {
         let client = BobProcessClient(
             executablePath: try fakeBobPath(),
-            environment: ["HOME": "/tmp", "PATH": "/usr/bin:/bin"]
+            environment: ["HOME": "/tmp", "PATH": "/usr/bin:/bin", "FAKE_BOB_GRAMMAR_59": "1"]
         )
 
         let tasks = try await client.captureComplete("/", cursor: 1)

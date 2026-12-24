@@ -198,16 +198,6 @@ parse() {
   assert_json "$out"
 }
 
-rewrite_at() {
-  local draft="$1"
-  local cursor="$2"
-  local out="$3"
-  "$bob_bin" capture-rewrite -c "$cursor" --format json -- "$draft" \
-    > "$scratch_root/raw.json"
-  persist "$scratch_root/raw.json" "$out"
-  assert_json "$out"
-}
-
 capture_dry() {
   local out="$1"
   shift
@@ -238,7 +228,6 @@ capture_commit() {
 
 # Parse: edges, child, literals, refused, prose, routed,
 # incomplete task type, wikilink coexistence, retired `t:` (prose).
-rewrite_at '\ stranded' 1 capture-rewrite-backslash-alias-item-start-separated-suffix.json
 parse '#' task-type-parse-empty.json
 parse '#fix Fix it' task-type-parse-leading.json
 parse 'Fix it #fix' task-type-parse-trailing.json

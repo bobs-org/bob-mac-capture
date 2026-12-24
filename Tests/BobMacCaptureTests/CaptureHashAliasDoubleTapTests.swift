@@ -5,7 +5,7 @@ import XCTest
 
 @testable import BobMacCapture
 
-/// Slow and fast `\` `\` double-tap after a sigil alias, driven through the
+/// Slow and fast `\` `\` and `/` `/` double-tap after a sigil alias, driven through the
 /// real `routeKeyDown` with a hosted panel and the live editor as the
 /// first responder.
 @MainActor
@@ -66,8 +66,7 @@ final class CaptureHashAliasDoubleTapTests: XCTestCase {
         textView.string = text
         textView.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
         // Mirror the initial text into the model, as the SwiftUI binding
-        // would: without it the model sees a blank draft and the first key
-        // routes to Go To instead of the rewrite lane.
+        // would: without it the first key's rewrite would see a blank draft.
         model.plainDraft = text
         panel.contentView = textView
         XCTAssertTrue(panel.makeFirstResponder(textView))
@@ -394,6 +393,64 @@ final class CaptureHashAliasDoubleTapTests: XCTestCase {
         XCTAssertFalse(textView.string.contains("#"))
         XCTAssertNil(model.hashAliasProbe)
         XCTAssertNil(model.hashAliasLiteralArm)
+    }
+
+    // MARK: - Item-start double-tap
+
+    private var itemStartKeys: [(event: NSEvent, key: String, sigil: String)] {
+        [(slashEvent(), "/", "#"), (backslashEvent(), "\\", "%")]
+    }
+
+    func testSlowDoubleTapAtAnItemStartLeavesOneLiteralKey() async throws {
+        for (event, key, sigil) in itemStartKeys {
+            for prefix in ["", "☕ Buy milk\n\n"] {
+                let (model, controller, textView, panel) = makeHostedEditor(text: prefix)
+                defer { panel.orderOut(nil) }
+                model.processClient = try processClient(
+                    extra: ["FAKE_BOB_TASK_TYPE_CHOOSER": "1"]
+                )
+                XCTAssertNotNil(
+                    typeKey(event, into: textView, model: model, controller: controller))
+                await waitUntil { textView.string == prefix + sigil && model.completionVisible }
+                XCTAssertEqual(model.hashAliasLiteralArm?.key, key)
+                XCTAssertEqual(model.hashAliasLiteralArm?.sigil, sigil)
+
+                XCTAssertNil(typeKey(event, into: textView, model: model, controller: controller))
+                XCTAssertEqual(textView.string, prefix + key)
+                XCTAssertFalse(model.completionVisible)
+                XCTAssertNil(model.hashItemStartRestoreArm)
+            }
+        }
+    }
+
+    func testFastDoubleTapAtAnItemStartLeavesOneLiteralKey() async throws {
+        for (event, key, sigil) in itemStartKeys {
+            for prefix in ["", "☕ Buy milk\n\n"] {
+                let (model, controller, textView, panel) = makeHostedEditor(text: prefix)
+                defer { panel.orderOut(nil) }
+                model.processClient = try processClient(
+                    extra: [
+                        "FAKE_BOB_REWRITE_DELAY_SECONDS": "0.3",
+                        "FAKE_BOB_TASK_TYPE_CHOOSER": "1",
+                    ]
+                )
+                XCTAssertNotNil(
+                    typeKey(event, into: textView, model: model, controller: controller))
+                XCTAssertNotNil(
+                    typeKey(event, into: textView, model: model, controller: controller))
+                XCTAssertEqual(textView.string, prefix + key + key)
+
+                var sawSigil = false
+                await waitUntil {
+                    sawSigil = sawSigil || textView.string.contains(sigil)
+                    return textView.string == prefix + key && model.hashAliasProbe == nil
+                }
+                XCTAssertFalse(sawSigil, "\(sigil) must never appear during a fast double-tap")
+                XCTAssertFalse(model.completionVisible)
+                XCTAssertFalse(model.pickerVisible)
+                XCTAssertNil(model.hashAliasLiteralArm)
+            }
+        }
     }
 
     // MARK: - Slow slash double-tap

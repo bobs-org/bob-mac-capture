@@ -34,8 +34,8 @@ on the surface Bob's rewrite opens for that sigil.
 | `route_after_text` | `.` | `@` | after a word | Completion list |
 | `route_item_start` | `.` | `@` | at an item start | Completion list |
 | `hash_menu` | `/` | `#` | after a word, right after a non-album route, or in a notebook section bullet (`/` after an album route stays `@eat/`) | Completion list |
-| `hash_item_start` | `\` (`.` from grammar-43 bob before the restore) | `#` | at an item start | Completion list |
-| `directive_menu` | `\` | `%` | after a word | Completion list |
+| `hash_item_start` | `/` (`\` before grammar 60) | `#` | at an item start | Completion list |
+| `directive_menu` | `\` | `%` | after a word, or at an item start | Completion list |
 | `block_id_after_route` | `.` | `^` | right after a route | Picker |
 | `link_after_route` | `;` | `:` | right after a route | Picker |
 | `task_link_item` | `;` | `:` | at an item start | Picker |
@@ -56,12 +56,12 @@ sigils in that text unchanged.
 ## Fading
 
 Each physically typed sigil that Bob would have aliased is a miss. Each surviving
-forward alias (`. ` → `@`, `/` → `#`, item-start `.` → `@`, item-start `\` → `#`, `\` → `%`, and the rest) is a hit. Hits count even with tips
+forward alias (`. ` → `@`, `/` → `#`, item-start `.` → `@`, `\` → `%`, and the rest) is a hit. Hits count even with tips
 off. Escaping an alias — Undo of the rewrite, a fast second alias key (`.`, `;`, or
 `=`), Space, Escape, or Ctrl+[ on the empty surface it opened, or a second same-key `/` or `\`
 that puts the literal back — withdraws that hit and silences the lesson for the rest of the panel
-session. On an item-start hash menu, Space restores `\ `; Escape/Ctrl+[ restores `\` and withdraws the hit
-(grammar-43 bob's item-start `.` restores `.` the same way). On an item-start route list, Space restores `. `; Escape/Ctrl+[ restores `.`.
+session. On an item-start hash menu, Space restores `/ `; Escape/Ctrl+[ restores `/` and withdraws the hit
+(an older bob's `\` or `.` is restored the same way). On an item-start route list, Space restores `. `; Escape/Ctrl+[ restores `.`.
 
 At most one tip shows per panel session. After three learning tips, further tips wait
 for a growing gap of misses (2, then 4, then 8). Four recent chances at a 75% hit rate
@@ -104,15 +104,15 @@ the ledger; a corrupt or unknown-version blob resets to empty.
 
 ## Compatibility
 
-Grammar revision does not decide today's item-start mapping. Current bob is still
-grammar 43 and sends `.` → `@` and `\` → `#`. The rows below are behavioral eras and
-client capability.
+The app follows the key and sigil bob echoes; it never reads the grammar revision to
+pick a mapping. The rows below are behavioral eras and client capability.
 
 | bob | Mac | Behavior |
 | --- | --- | --- |
-| ≤41 and current bob | this release | Tips are shown. Go To is Control-Shift-F, or Control-F in an empty draft, and `/` and `//` never open it. An item-start `.` types `@` with its route-list escapes; an item-start `\` types `#` and restores `\` through the key Bob echoes. The `#` tip teaches `\`. |
+| current bob (grammar 60 or later) | this release | Tips are shown. Go To is Control-Shift-F, or Control-F in an empty draft, and `/` and `//` never open it. An item-start `.` types `@` with its route-list escapes, `/` types `#` and restores `/`, and `\` types `%`. The `#` tip teaches `/`. |
+| before grammar 60, except as below | this release | An item-start `\` types `#` and restores `\` through the key bob echoes; a blank `/` stays literal. The `#` tip teaches `\`. |
 | grammar 43 before `76cb3515` | this release | An item-start `.` types `#` with all escapes (the `.` opener is kept); `\` stays literal. The `#` tip teaches `.`. |
 | `76cb3515` only | any | An item-start `.` types `#` and `\` types `@` with no `\\` escape. Upgrade bob. |
 | grammar 43 before `76cb3515` | older | A blank `/` opens Go To. An item-start `.` types `#` and opens the type menu, but a fast `..` leaves `#.` and Space/Escape do not restore the `.`. |
-| current bob | older | An item-start `.` types `@` and `\` types `#`. Space/Escape restore the echoed key when this Mac already had those restore arms; Ctrl+[ on the item-start `.` route opener needs this release. |
+| current bob | older | An item-start `.` types `@`, and `\` types `%`. An app from before Control-F claims a blank `/` for Go To, which current bob reads as text; update the app. |
 | without `--goto` | this release | The Go To card says **Update bob to search tasks**. Upgrade `bob`. |

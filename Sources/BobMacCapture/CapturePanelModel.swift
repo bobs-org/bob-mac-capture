@@ -28801,7 +28801,8 @@ final class CapturePanelModel: ObservableObject {
         {
             let trigger = String(response.input[inputRange])
             // Bob's item-start `#` alias restores the key Bob echoes back
-            // (`\` today, `.` from grammar-43 bob), never a hardcoded one.
+            // (`/` today, `\` before grammar 60, `.` from grammar-43 bob),
+            // never a hardcoded one.
             if response.alias?.id == CaptureAliasLesson.hashItemStart,
                let aliasKey = response.alias?.key,
                aliasKey == triggeredCharacter,

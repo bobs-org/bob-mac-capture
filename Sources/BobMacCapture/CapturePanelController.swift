@@ -1787,12 +1787,6 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             ) else {
                 return
             }
-            // A blank-draft `/` is the Go To trigger: Bob would answer
-            // changed: false, and recording it would gate Go To's completion
-            // behind a capture-rewrite call.
-            if textView.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                return
-            }
         } else if characters == "x" || characters == "s" {
             guard !event.isARepeat,
                   event.modifierFlags.intersection([.command, .control, .option]).isEmpty
