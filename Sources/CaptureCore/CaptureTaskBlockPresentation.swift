@@ -237,7 +237,10 @@ public struct CaptureTaskBlockPresentation: Equatable, Sendable {
                 req: line.req,
                 drawer: line.drawer,
                 answer: line.answer,
-                saseEdited: saseEdited
+                saseEdited: saseEdited,
+                todoMarks: CaptureTodoMark.marks(
+                    line.todoMarks, of: line.text, onTail: content),
+                todo: line.todo
             )
         }
 
@@ -255,18 +258,18 @@ public struct CaptureTaskBlockPresentation: Equatable, Sendable {
             switch row.change {
             case .added:
                 if row.isKeepMoving {
-                    return "added \(row.content), keep-moving offer"
+                    return row.spoken("added \(row.content), keep-moving offer")
                 }
-                return "added \(row.spokenContent)"
+                return row.spoken("added \(row.spokenContent)")
             case .removed:
                 return "removed \(row.displayText)"
             case .changed:
                 if let before = row.beforeContent, !before.isEmpty {
-                    return "changed from \(before) to \(row.displayText)"
+                    return row.spoken("changed from \(before) to \(row.displayText)")
                 }
-                return "changed \(row.displayText)"
+                return row.spoken("changed \(row.displayText)")
             case .unchanged:
-                return row.displayText
+                return row.spoken(row.displayText)
             }
         }
         if !spokenRows.isEmpty {

@@ -1,0 +1,46 @@
+{
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 62,
+  "input": "Write the release notes %sase: TODO: say which release #plan",
+  "body": "Write the release notes",
+  "mode": "task",
+  "route": null,
+  "section": null,
+  "block_id": null,
+  "needs": [],
+  "spans": [
+    {
+      "start": 24,
+      "end": 30,
+      "kind": "directive"
+    },
+    {
+      "start": 31,
+      "end": 60,
+      "kind": "sase_block_payload",
+      "sase_payload_source": {
+        "line_start": 0,
+        "marker_start": 24,
+        "marker_end": 30,
+        "structural_prefix": "",
+        "line_ending": ""
+      }
+    }
+  ],
+  "todo_marks": [
+    {
+      "header_range": [
+        31,
+        36
+      ],
+      "body_ranges": [
+        [
+          37,
+          60
+        ]
+      ]
+    }
+  ],
+  "diagnostics": []
+}

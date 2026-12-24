@@ -1,0 +1,263 @@
+{
+  "block_id": "backups",
+  "copy_text": {
+    "supported": true
+  },
+  "created": "2026-12-24",
+  "drawer": null,
+  "dry_run": true,
+  "existing_sase_block": {
+    "diagnostics": [],
+    "line": null,
+    "revision": null,
+    "state": "absent",
+    "text": null
+  },
+  "inbox_route": {
+    "candidate_count": 0,
+    "candidates": [],
+    "kept_count": 0,
+    "routed_count": 0,
+    "supported": true
+  },
+  "inferred_route": "fleet",
+  "kind": "sub_bullet",
+  "move_choice": {
+    "supported": true
+  },
+  "ok": true,
+  "open_notes": [
+    {
+      "label": "fleet.md",
+      "line": 39,
+      "path": "/tmp/bob-mac-capture-live-todo-fixture/vault/fleet.md",
+      "ref": "39:049c403a",
+      "relative_path": "fleet.md",
+      "role": "note"
+    }
+  ],
+  "parent_line": 13,
+  "parent_status_name": "Next",
+  "parent_status_symbol": "*",
+  "parent_text": "Move every backup job off the old disk before it fills up again, then TODO: decide who watches the nightly runs while the new disk settles in #agent",
+  "placement": "inserted",
+  "pull_in": {
+    "choice": null,
+    "close": {
+      "cancelled_count": 0,
+      "done_count": 0,
+      "supported": true
+    },
+    "jump": {
+      "supported": true
+    },
+    "offer_count": 0,
+    "picked_count": 0,
+    "reqs": {
+      "pending": 0,
+      "supported": true
+    },
+    "supported": true
+  },
+  "relative_target": "fleet.md",
+  "route": "fleet",
+  "route_label": "fleet.md",
+  "routed": true,
+  "scheduled": null,
+  "target": "/tmp/bob-mac-capture-live-todo-fixture/vault/fleet.md",
+  "task_blocks": [
+    {
+      "block_id": "backups",
+      "created": false,
+      "line": 13,
+      "lines": [
+        {
+          "change": "unchanged",
+          "depth": 0,
+          "text": "- [*] #task Move every backup job off the old disk before it fills up again, then TODO: decide who watches the nightly runs while the new disk settles in #agent ^backups",
+          "todo": {
+            "armed": true,
+            "count": 3
+          },
+          "todo_marks": [
+            {
+              "body_ranges": [
+                [
+                  88,
+                  160
+                ]
+              ],
+              "header_range": [
+                82,
+                87
+              ]
+            }
+          ]
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "text": "  - Disk 1 is still in use"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "text": "  - Disk 2 is still in use"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "text": "  - Disk 3 is still in use"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "text": "  - Disk 4 is still in use"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "text": "  - Disk 5 is still in use"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "text": "  - Disk 6 is still in use"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "text": "  - Disk 7 is still in use"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "text": "  - Disk 8 is still in use"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "text": "  - Disk 9 is still in use"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "text": "  - Disk 10 is still in use"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "text": "  - Disk 11 is still in use"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "text": "  - Disk 12 is still in use"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "text": "  - Disk 13 is still in use"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "text": "  - Disk 14 is still in use"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "text": "  - Disk 15 is still in use"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "text": "  - Disk 16 is still in use"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "text": "  - Disk 17 is still in use"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "text": "  - Disk 18 is still in use"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "text": "  - Disk 19 is still in use"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "text": "  - Disk 20 is still in use"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "text": "  - Disk 21 is still in use"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "text": "  - Disk 22 is still in use"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "text": "  - Disk 23 is still in use"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "text": "  - Disk 24 is still in use"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "text": "  - TODO",
+          "todo_marks": [
+            {
+              "body_ranges": [],
+              "header_range": [
+                4,
+                8
+              ]
+            }
+          ]
+        },
+        {
+          "change": "added",
+          "depth": 1,
+          "text": "  - *2026-12-24 09:30* — Label the drive, TODO: ask **zoë** first",
+          "todo_marks": [
+            {
+              "body_ranges": [
+                [
+                  50,
+                  68
+                ]
+              ],
+              "header_range": [
+                44,
+                49
+              ]
+            }
+          ]
+        }
+      ],
+      "relative_target": "fleet.md",
+      "roles": [
+        "sub_bullet"
+      ],
+      "route": "fleet",
+      "status_name": "Next",
+      "status_symbol": "*",
+      "text": "Move every backup job off the old disk before it fills up again, then TODO: decide who watches the nightly runs while the new disk settles in #agent"
+    }
+  ],
+  "task_line": "- *2026-12-24 09:30* — Label the drive, TODO: ask **zoë** first",
+  "text": "Label the drive, TODO: ask **zoë** first"
+}

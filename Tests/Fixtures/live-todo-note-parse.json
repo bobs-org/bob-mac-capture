@@ -1,0 +1,39 @@
+{
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 62,
+  "input": "@fleet+machines TODO: label the _new_ ports",
+  "body": "TODO: label the _new_ ports",
+  "mode": "sub_bullet",
+  "route": "fleet",
+  "section": null,
+  "block_id": "machines",
+  "needs": [],
+  "spans": [
+    {
+      "start": 0,
+      "end": 6,
+      "kind": "sub_bullet_route"
+    },
+    {
+      "start": 7,
+      "end": 15,
+      "kind": "sub_bullet_block_id"
+    }
+  ],
+  "todo_marks": [
+    {
+      "header_range": [
+        16,
+        21
+      ],
+      "body_ranges": [
+        [
+          22,
+          43
+        ]
+      ]
+    }
+  ],
+  "diagnostics": []
+}

@@ -400,6 +400,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
     let meetingNotes: MeetingNotesPanelModel
     let peek: CapturePanelPeek
     private var submitPeekCancellable: AnyCancellable?
+    private var deferredPaintCancellable: AnyCancellable?
     private let keyRouter = CaptureKeyCommandRouter()
     private var panel: NSPanel?
     private var localMonitor: Any?
@@ -478,6 +479,22 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         submitPeekCancellable = model.$isSubmitting
             .filter { $0 }
             .sink { [weak self] _ in self?.peek.send(.submit) }
+        // A paint that waited for a composition or a selection catches up here.
+        // SwiftUI reports neither the end of a composition that kept its text nor
+        // a selection it has not mirrored. The hop leaves the editor's own change
+        // first, because a paint inside one echoes back into it.
+        let notifications = NotificationCenter.default
+        deferredPaintCancellable = notifications.publisher(for: NSText.didChangeNotification)
+            .merge(
+                with: notifications.publisher(
+                    for: NSTextView.didChangeSelectionNotification)
+            )
+            .filter { [weak self] change in
+                guard let self, self.model.hasDeferredHighlighting else { return false }
+                return (change.object as? NSTextView)?.window === self.panel
+            }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.model.paintDeferredHighlighting() }
         eventNotes.onPresentationChange = { [weak self] isPresented in
             guard let self else { return }
             if isPresented {

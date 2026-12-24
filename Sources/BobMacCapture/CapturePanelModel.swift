@@ -2194,6 +2194,11 @@ final class CapturePanelModel: ObservableObject {
     /// The validated spans of the latest highlight paint, so closing a picker
     /// can restore semantic chips after the picker's accent wash comes off.
     private var paintedSpanRanges: (draft: String, ranges: [ValidatedCaptureSpan])?
+    /// The TODO headers now on screen, for the same restore. They are display
+    /// only, so they stay out of the syntax spans above.
+    private var paintedTodoHeaders: (draft: String, headers: [CaptureTodoRange])?
+    /// A paint is waiting for a composition or a range selection to end.
+    private(set) var hasDeferredHighlighting = false
 
     /// Numbered Task Link count of the running Pomodoro, derived from
     /// the agenda store's snapshot (or its plain-lane fallback on an old
@@ -13681,6 +13686,9 @@ final class CapturePanelModel: ObservableObject {
         var caretUTF16: Int? {
             selection.length == 0 && !hasMarkedText ? selection.location : nil
         }
+
+        /// Writing attributes now would end a composition or collapse the range.
+        var holdsPaint: Bool { hasMarkedText || selection.length > 0 }
     }
 
     var readSaseEditor: (() -> SaseEditorSnapshot?)?
@@ -17543,6 +17551,10 @@ final class CapturePanelModel: ObservableObject {
         let chipRanges = paintedSpanRanges.flatMap { painted in
             painted.draft == draftSnapshot ? painted.ranges : nil
         }
+        let todoHeaders =
+            paintedTodoHeaders.flatMap { painted in
+                painted.draft.utf8.elementsEqual(plainDraft.utf8) ? painted.headers : nil
+            } ?? []
         isApplyingProgrammaticDraft = true
         editor.transformAttributes { text in
             guard let lower = AttributedString.Index(stringRange.lowerBound, within: text),
@@ -17558,6 +17570,7 @@ final class CapturePanelModel: ObservableObject {
                     &text, draft: draftSnapshot, ranges: chipRanges, within: stringRange
                 )
             }
+            Self.paintTodos(&text, todoHeaders.filter { $0.range.overlaps(stringRange) })
         }
         isApplyingProgrammaticDraft = false
     }
@@ -31211,13 +31224,13 @@ final class CapturePanelModel: ObservableObject {
         return true
     }
 
-    /// Paints Bob's spans into the draft editor. While a non-empty range
-    /// selection is live the paint is deferred: writing the attributed value
-    /// makes SwiftUI TextEditor collapse the range to its lower bound, so the
-    /// analysis-triggered repaint must not touch the editor. Every way out of
-    /// a range (collapse to a caret, typing over or cutting it, or a wholesale
-    /// programmatic rewrite) schedules a new analysis that repaints, so the
-    /// deferred paint is never lost.
+    /// Paints Bob's spans and TODO marks into the draft editor. While a
+    /// non-empty range selection is live the paint is deferred: writing the
+    /// attributed value makes SwiftUI TextEditor collapse the range to its lower
+    /// bound, so the analysis-triggered repaint must not touch the editor. Text
+    /// an input method still composes waits too, because the write would end the
+    /// composition. `paintDeferredHighlighting` catches up when either ends, and
+    /// so does the analysis that most ways out of a range schedule.
     private func applyHighlighting(
         parse: CaptureParseResponse,
         draft: String,
@@ -31235,9 +31248,13 @@ final class CapturePanelModel: ObservableObject {
         } else {
             paintedSpanRanges = nil
         }
-        if editorSelectionIsNonEmptyRange {
+        let live = readSaseEditor?()
+        if editorSelectionIsNonEmptyRange || live?.holdsPaint == true {
+            hasDeferredHighlighting = true
             return
         }
+        hasDeferredHighlighting = false
+        let todos = todosToPaint(parse: parse, draft: draft, live: live?.text)
         let resolvedCursor = cursorUTF8 ?? collapsedSelectionUTF8Offset()
         var ignoredMalformedSpan = false
         isApplyingProgrammaticDraft = true
@@ -31250,19 +31267,84 @@ final class CapturePanelModel: ObservableObject {
                 cursorUTF8: resolvedCursor,
                 concealRouteStartGlyphs: showsRecordRouteEmoji
             )
+            if let ranges, !ignoredMalformedSpan {
+                Self.paintTodos(&text, todos.outsideSyntax(ranges))
+            }
             if !ignoredMalformedSpan, saseLspStore?.generation == analysisGeneration,
                CaptureGrammarGate.supportsSaseBlocks(parse.grammar)
             {
                 saseLspStore?.paint(&text, draft: draft)
+                // The language server may color a header as a word of the
+                // recipe. In the text after it, those colors win.
+                Self.paintTodos(&text, todos.headers)
             }
         }
         isApplyingProgrammaticDraft = false
+        paintedTodoHeaders =
+            todos.isEmpty || ignoredMalformedSpan ? nil : (draft: draft, headers: todos.headers)
         if ignoredMalformedSpan {
             assignIfChanged(\.statusText, "Ignored malformed parse spans")
         }
         // Repainting clears every editor-owned background, so restore the
         // marker wash in the same parse application while the picker is open.
         applyPickerMarkerHighlight()
+    }
+
+    /// Repaints the current parse once nothing holds the paint back. The panel
+    /// calls it after the draft editor's text or selection changed, never from
+    /// inside such a change, and it schedules no analysis.
+    func paintDeferredHighlighting() {
+        guard hasDeferredHighlighting, !editorSelectionIsNonEmptyRange,
+            readSaseEditor?()?.holdsPaint != true
+        else {
+            return
+        }
+        hasDeferredHighlighting = false
+        guard let parse = latestParse, parse.input.utf8.elementsEqual(plainDraft.utf8) else {
+            return
+        }
+        applyHighlighting(parse: parse, draft: plainDraft)
+    }
+
+    /// Bob's TODOs for the draft on screen. None when the parse came from
+    /// another client, was retired, or read other bytes: Swift calls composed and
+    /// decomposed accents equal, but their offsets differ.
+    private func todosToPaint(
+        parse: CaptureParseResponse, draft: String, live: String?
+    ) -> [CaptureTodoRange] {
+        guard !parse.todoMarks.isEmpty, lastAppliedParseGeneration != nil,
+            lastAppliedParseClientIdentity == processClient?.identityToken,
+            [parse.input, plainDraft, live ?? draft].allSatisfy({
+                $0.utf8.elementsEqual(draft.utf8)
+            })
+        else {
+            return []
+        }
+        return validatedTodoRanges(in: draft, marks: parse.todoMarks)
+    }
+
+    /// The agenda's TODO look in the draft's own font: attributes only, so the
+    /// text, the caret, the line height, and undo stay as they are.
+    private static func paintTodos(
+        _ text: inout AttributedString, _ todos: [CaptureTodoRange]
+    ) {
+        for todo in todos {
+            guard let lower = AttributedString.Index(todo.range.lowerBound, within: text),
+                let upper = AttributedString.Index(todo.range.upperBound, within: text),
+                lower < upper
+            else {
+                continue
+            }
+            text[lower..<upper].foregroundColor = TodoMarkPalette.foreground(for: todo.part)
+            let base = Font.system(.body, design: .monospaced)
+            switch todo.part {
+            case .header(let faded):
+                text[lower..<upper].backgroundColor = TodoMarkPalette.background(for: todo.part)
+                text[lower..<upper].font = faded ? base : base.bold()
+            case .body:
+                text[lower..<upper].font = base.italic()
+            }
+        }
     }
 
     /// Paints validated spans, or clears inherited highlight attributes when

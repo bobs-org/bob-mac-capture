@@ -1,0 +1,155 @@
+{
+  "clip": {
+    "attachments": [],
+    "entries": [],
+    "lines": [
+      "\t\t- TODO: read this first",
+      "\t\t- then this"
+    ],
+    "mode": "lines",
+    "status": "read"
+  },
+  "clip_sha256": "ba31dcdf4c7be9c5b6d7ebd405dd57ff7ecdc3fe612113196a09b77f8757f2d1",
+  "clips": [
+    {
+      "anchor": {
+        "kind": "requirement",
+        "line": 2,
+        "text": "[ ] TODO: sort it"
+      },
+      "clip": {
+        "attachments": [],
+        "entries": [],
+        "lines": [
+          "\t\t- TODO: read this first",
+          "\t\t- then this"
+        ],
+        "mode": "lines",
+        "status": "read"
+      },
+      "site": 1,
+      "target": "under “TODO: sort it” · requirement"
+    }
+  ],
+  "copy_text": {
+    "supported": true
+  },
+  "created": "2026-12-24",
+  "drawer": null,
+  "dry_run": true,
+  "inbox_route": {
+    "candidate_count": 0,
+    "candidates": [],
+    "kept_count": 0,
+    "routed_count": 0,
+    "supported": true
+  },
+  "kind": "task",
+  "move_choice": {
+    "supported": true
+  },
+  "ok": true,
+  "open_notes": [
+    {
+      "label": "mac_inbox",
+      "line": 1,
+      "path": "/tmp/bob-mac-capture-live-todo-fixture/vault/mac_inbox.md",
+      "ref": "1:93415706",
+      "relative_path": "mac_inbox.md",
+      "role": "note"
+    }
+  ],
+  "placement": "created",
+  "preview_rows": [
+    {
+      "depth": 0,
+      "role": "parent",
+      "text": "- [ ] #task Read the paste [created_at:: 2026-12-24T09:30] [created::2026-12-24]",
+      "todo": {
+        "armed": false,
+        "count": 2
+      }
+    },
+    {
+      "depth": 1,
+      "role": "authored",
+      "text": "\t- [ ] TODO: sort it",
+      "todo_marks": [
+        {
+          "body_ranges": [
+            [
+              13,
+              20
+            ]
+          ],
+          "header_range": [
+            7,
+            12
+          ]
+        }
+      ]
+    },
+    {
+      "depth": 2,
+      "role": "clip",
+      "text": "\t\t- TODO: read this first",
+      "todo_marks": [
+        {
+          "body_ranges": [
+            [
+              10,
+              25
+            ]
+          ],
+          "header_range": [
+            4,
+            9
+          ]
+        }
+      ]
+    },
+    {
+      "depth": 2,
+      "role": "clip",
+      "text": "\t\t- then this"
+    }
+  ],
+  "pull_in": {
+    "choice": null,
+    "close": {
+      "cancelled_count": 0,
+      "done_count": 0,
+      "supported": true
+    },
+    "jump": {
+      "supported": true
+    },
+    "offer_count": 0,
+    "picked_count": 0,
+    "reqs": {
+      "pending": 0,
+      "supported": true
+    },
+    "supported": true
+  },
+  "relative_target": "mac_inbox.md",
+  "requirements": [
+    {
+      "added": 1,
+      "notes_created": false,
+      "notes_filed": 0,
+      "owner": "Read the paste",
+      "summary": "◇ adds 1 requirement to “Read the paste”"
+    }
+  ],
+  "route": null,
+  "route_label": "",
+  "routed": false,
+  "scheduled": null,
+  "sub_bullets": [
+    "\t- [ ] TODO: sort it"
+  ],
+  "target": "/tmp/bob-mac-capture-live-todo-fixture/vault/mac_inbox.md",
+  "task_line": "- [ ] #task Read the paste [created_at:: 2026-12-24T09:30] [created::2026-12-24]",
+  "text": "Read the paste"
+}

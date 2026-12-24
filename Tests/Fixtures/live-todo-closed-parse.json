@@ -1,0 +1,39 @@
+{
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 62,
+  "input": "@fleet+router Cables too, TODO: find the adapter",
+  "body": "Cables too, TODO: find the adapter",
+  "mode": "sub_bullet",
+  "route": "fleet",
+  "section": null,
+  "block_id": "router",
+  "needs": [],
+  "spans": [
+    {
+      "start": 0,
+      "end": 6,
+      "kind": "sub_bullet_route"
+    },
+    {
+      "start": 7,
+      "end": 13,
+      "kind": "sub_bullet_block_id"
+    }
+  ],
+  "todo_marks": [
+    {
+      "header_range": [
+        26,
+        31
+      ],
+      "body_ranges": [
+        [
+          32,
+          48
+        ]
+      ]
+    }
+  ],
+  "diagnostics": []
+}

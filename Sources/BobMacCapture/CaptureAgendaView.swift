@@ -2382,11 +2382,11 @@ enum CaptureAgendaRowInlineText {
         segment: CaptureAgendaInlineSegment
     ) -> Text {
         switch (segment.todo, segment.kind) {
-        case (.header(let faded), _):
-            return Text(AttributedString(slice, attributes: todoHeaderAttributes(faded: faded)))
-        case (.body(let faded), .plain), (.body(let faded), .emphasis),
-            (.body(let faded), .strong):
-            return todoBody(slice, strong: segment.kind == .strong, faded: faded)
+        case (.header(let faded)?, _):
+            return todoText(slice, .header(faded: faded))
+        case (.body(let faded)?, .plain), (.body(let faded)?, .emphasis),
+            (.body(let faded)?, .strong):
+            return todoText(slice, .body(faded: faded), strong: segment.kind == .strong)
         case (_, .plain):
             return Text(slice)
         case (_, .code):
@@ -2403,26 +2403,12 @@ enum CaptureAgendaRowInlineText {
         }
     }
 
-    private static func todoHeaderAttributes(faded: Bool) -> AttributeContainer {
-        var container = AttributeContainer()
-        guard !faded else {
-            container.swiftUI.foregroundColor = .secondary
-            container.swiftUI.backgroundColor = TodoMarkPalette.background.opacity(
-                TodoMarkTone.fadedBackgroundOpacity)
-            return container
-        }
-        container.inlinePresentationIntent = .stronglyEmphasized
-        container.swiftUI.foregroundColor = TodoMarkPalette.ink
-        container.swiftUI.backgroundColor = TodoMarkPalette.background
-        return container
-    }
-
-    private static func todoBody(_ slice: String, strong: Bool, faded: Bool) -> Text {
-        var container = AttributeContainer()
-        container.inlinePresentationIntent =
-            strong ? [.emphasized, .stronglyEmphasized] : .emphasized
-        container.swiftUI.foregroundColor = faded ? .secondary : TodoMarkPalette.body
-        return Text(AttributedString(slice, attributes: container))
+    private static func todoText(
+        _ slice: String, _ part: CaptureTodoPart, strong: Bool = false
+    ) -> Text {
+        Text(
+            AttributedString(
+                slice, attributes: TodoMarkPalette.attributes(for: part, strong: strong)))
     }
 
     private static var inlineCodeAttributes: AttributeContainer {

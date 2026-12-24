@@ -1,0 +1,211 @@
+{
+  "block_id": "machines",
+  "copy_text": {
+    "supported": true
+  },
+  "created": "2026-12-24",
+  "drawer": {
+    "created": true,
+    "key": "NOTES",
+    "marker": "bold",
+    "title": "Notes"
+  },
+  "dry_run": true,
+  "existing_sase_block": {
+    "diagnostics": [],
+    "line": null,
+    "revision": null,
+    "state": "absent",
+    "text": null
+  },
+  "inbox_route": {
+    "candidate_count": 0,
+    "candidates": [],
+    "kept_count": 0,
+    "routed_count": 0,
+    "supported": true
+  },
+  "inferred_route": "fleet",
+  "kind": "sub_bullet",
+  "move_choice": {
+    "supported": true
+  },
+  "ok": true,
+  "open_notes": [
+    {
+      "label": "fleet.md",
+      "line": 13,
+      "path": "/tmp/bob-mac-capture-live-todo-fixture/vault/fleet.md",
+      "ref": "13:4a87f227",
+      "relative_path": "fleet.md",
+      "role": "note"
+    }
+  ],
+  "parent_line": 7,
+  "parent_status_name": "In Progress",
+  "parent_status_symbol": "/",
+  "parent_text": "Set up the new machines",
+  "placement": "inserted",
+  "pull_in": {
+    "choice": null,
+    "close": {
+      "cancelled_count": 0,
+      "done_count": 0,
+      "supported": true
+    },
+    "jump": {
+      "supported": true
+    },
+    "offer_count": 0,
+    "picked_count": 0,
+    "reqs": {
+      "pending": 0,
+      "supported": true
+    },
+    "supported": true
+  },
+  "relative_target": "fleet.md",
+  "route": "fleet",
+  "route_label": "fleet.md",
+  "routed": true,
+  "scheduled": null,
+  "target": "/tmp/bob-mac-capture-live-todo-fixture/vault/fleet.md",
+  "task_blocks": [
+    {
+      "block_id": "machines",
+      "created": false,
+      "line": 7,
+      "lines": [
+        {
+          "change": "unchanged",
+          "depth": 0,
+          "text": "- [/] #task Set up the new machines ^machines",
+          "todo": {
+            "armed": false,
+            "count": 3
+          }
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "req": {
+            "depth": 1,
+            "state": "pending"
+          },
+          "text": "  - [ ] TODO(bryan): pick a host name",
+          "todo_marks": [
+            {
+              "body_ranges": [
+                [
+                  21,
+                  37
+                ]
+              ],
+              "header_range": [
+                8,
+                20
+              ]
+            }
+          ]
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "req": {
+            "depth": 1,
+            "state": "pending"
+          },
+          "text": "  - [ ] Copy the keys over"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "text": "  - Ask `ssh` about it, TODO: check [[apollo|the apollo notes]] for #infra",
+          "todo_marks": [
+            {
+              "body_ranges": [
+                [
+                  30,
+                  35
+                ],
+                [
+                  64,
+                  74
+                ]
+              ],
+              "header_range": [
+                24,
+                29
+              ]
+            }
+          ]
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "text": "  - [x] #task Order the cables"
+        },
+        {
+          "change": "unchanged",
+          "depth": 2,
+          "text": "    - TODO: compare prices",
+          "todo_marks": [
+            {
+              "body_ranges": [
+                [
+                  12,
+                  26
+                ]
+              ],
+              "faded": true,
+              "header_range": [
+                6,
+                11
+              ]
+            }
+          ]
+        },
+        {
+          "change": "added",
+          "depth": 1,
+          "drawer": {
+            "empty": false,
+            "key": "NOTES",
+            "marker": "bold",
+            "title": "Notes"
+          },
+          "text": "  - **Notes**"
+        },
+        {
+          "change": "added",
+          "depth": 2,
+          "text": "    - *2026-12-24 09:30* — TODO: label the _new_ ports",
+          "todo_marks": [
+            {
+              "body_ranges": [
+                [
+                  35,
+                  56
+                ]
+              ],
+              "header_range": [
+                29,
+                34
+              ]
+            }
+          ]
+        }
+      ],
+      "relative_target": "fleet.md",
+      "roles": [
+        "sub_bullet"
+      ],
+      "route": "fleet",
+      "status_name": "In Progress",
+      "status_symbol": "/",
+      "text": "Set up the new machines"
+    }
+  ],
+  "task_line": "- *2026-12-24 09:30* — TODO: label the _new_ ports",
+  "text": "TODO: label the _new_ ports"
+}

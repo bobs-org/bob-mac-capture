@@ -2,7 +2,9 @@ import AppKit
 import CaptureCore
 import SwiftUI
 
-/// SwiftUI colors for `TodoMarkTone`.
+/// How a TODO that Bob marked is painted, shared by the agenda, the live
+/// preview, and the draft: `TodoMarkTone`'s colors, and the text styles that go
+/// with them.
 @available(macOS 26.0, *)
 enum TodoMarkPalette {
     static let background = Color(pomodoroHomeHex: TodoMarkTone.backgroundHex) ?? .yellow
@@ -14,6 +16,53 @@ enum TodoMarkPalette {
             let hex = dark ? TodoMarkTone.darkBodyHex : TodoMarkTone.lightBodyHex
             return NSColor(pomodoroHomeHex: hex) ?? .labelColor
         })
+
+    static func foreground(for part: CaptureTodoPart) -> Color {
+        switch part {
+        case .header(faded: true), .body(faded: true): .secondary
+        case .header(faded: false): ink
+        case .body(faded: false): body
+        }
+    }
+
+    /// The gold behind a header. Text after it has none.
+    static func background(for part: CaptureTodoPart) -> Color? {
+        switch part {
+        case .header(let faded):
+            faded ? background.opacity(TodoMarkTone.fadedBackgroundOpacity) : background
+        case .body: nil
+        }
+    }
+
+    /// A header is bold navy on gold and the text after it warm italic. Both
+    /// fade in a closed task. `strong` keeps text bold that already was.
+    static func attributes(
+        for part: CaptureTodoPart, strong: Bool = false
+    ) -> AttributeContainer {
+        var container = AttributeContainer()
+        var intent: InlinePresentationIntent = strong ? .stronglyEmphasized : []
+        switch part {
+        case .header(let faded): if !faded { intent.insert(.stronglyEmphasized) }
+        case .body: intent.insert(.emphasized)
+        }
+        if !intent.isEmpty {
+            container.inlinePresentationIntent = intent
+        }
+        container.swiftUI.foregroundColor = foreground(for: part)
+        container.swiftUI.backgroundColor = background(for: part)
+        return container
+    }
+
+    /// One staged line with its TODOs painted and the rest left to the caller.
+    static func text(_ tokens: [CapturePomodoroLineToken]) -> Text {
+        Text(
+            tokens.reduce(into: AttributedString()) { line, token in
+                line += AttributedString(
+                    token.text,
+                    attributes: token.paintedTodo.map { attributes(for: $0) }
+                        ?? AttributeContainer())
+            })
+    }
 }
 
 /// Obsidian's count pill behind a task's title: `TODO 2`, or `⚠ TODO 2` with

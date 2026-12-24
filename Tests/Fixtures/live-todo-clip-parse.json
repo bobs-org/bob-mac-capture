@@ -1,0 +1,57 @@
+{
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 62,
+  "input": "Read the paste\n- [ ] TODO: sort it %c",
+  "body": "Read the paste",
+  "mode": "task",
+  "route": null,
+  "section": null,
+  "block_id": null,
+  "needs": [],
+  "spans": [
+    {
+      "start": 17,
+      "end": 21,
+      "kind": "req_marker",
+      "depth": 1
+    },
+    {
+      "start": 35,
+      "end": 37,
+      "kind": "directive",
+      "directive": "clip",
+      "clip": {
+        "source": "live",
+        "file": false,
+        "count": 1
+      },
+      "anchor": {
+        "line": 2,
+        "kind": "requirement",
+        "text": "[ ] TODO: sort it"
+      }
+    }
+  ],
+  "todo_marks": [
+    {
+      "header_range": [
+        21,
+        26
+      ],
+      "body_ranges": [
+        [
+          27,
+          34
+        ]
+      ]
+    }
+  ],
+  "diagnostics": [],
+  "sub_bullets": [
+    "[ ] TODO: sort it"
+  ],
+  "sub_bullet_depths": [
+    1
+  ]
+}

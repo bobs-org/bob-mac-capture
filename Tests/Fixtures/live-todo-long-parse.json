@@ -1,0 +1,39 @@
+{
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 62,
+  "input": "@fleet+backups Label the drive, TODO: ask **zoë** first",
+  "body": "Label the drive, TODO: ask **zoë** first",
+  "mode": "sub_bullet",
+  "route": "fleet",
+  "section": null,
+  "block_id": "backups",
+  "needs": [],
+  "spans": [
+    {
+      "start": 0,
+      "end": 6,
+      "kind": "sub_bullet_route"
+    },
+    {
+      "start": 7,
+      "end": 14,
+      "kind": "sub_bullet_block_id"
+    }
+  ],
+  "todo_marks": [
+    {
+      "header_range": [
+        32,
+        37
+      ],
+      "body_ranges": [
+        [
+          38,
+          56
+        ]
+      ]
+    }
+  ],
+  "diagnostics": []
+}

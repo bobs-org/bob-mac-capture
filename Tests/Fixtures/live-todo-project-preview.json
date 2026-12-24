@@ -1,0 +1,93 @@
+{
+  "block_id": "prj",
+  "copy_text": {
+    "supported": true
+  },
+  "created": "2026-12-24",
+  "drawer": null,
+  "dry_run": true,
+  "inbox_route": {
+    "candidate_count": 0,
+    "candidates": [],
+    "kept_count": 0,
+    "routed_count": 0,
+    "supported": true
+  },
+  "kind": "project_note",
+  "move_choice": {
+    "supported": true
+  },
+  "ok": true,
+  "open_notes": [
+    {
+      "block_id": "prj",
+      "label": "fleet_garage.md",
+      "line": 9,
+      "path": "/tmp/bob-mac-capture-live-todo-fixture/vault/fleet_garage.md",
+      "ref": "9:cfed1288",
+      "relative_path": "fleet_garage.md",
+      "role": "note"
+    }
+  ],
+  "placement": "created",
+  "project_note": {
+    "basename": "fleet_garage.md",
+    "move_hint": {
+      "open_count": 2,
+      "parent": "fleet.md"
+    },
+    "parent_catalog": {
+      "action": "written",
+      "path": "fleet.md"
+    },
+    "parent_link": "[[fleet]]",
+    "parent_route": "fleet",
+    "sections": [],
+    "task_links": [],
+    "tasks": 1
+  },
+  "pull_in": {
+    "choice": null,
+    "close": {
+      "cancelled_count": 0,
+      "done_count": 0,
+      "supported": true
+    },
+    "jump": {
+      "supported": true
+    },
+    "offer_count": 0,
+    "picked_count": 0,
+    "reqs": {
+      "pending": 0,
+      "supported": true
+    },
+    "supported": true
+  },
+  "relative_target": "fleet_garage.md",
+  "route": "fleet",
+  "route_label": "fleet_garage.md",
+  "routed": true,
+  "scheduled": null,
+  "target": "/tmp/bob-mac-capture-live-todo-fixture/vault/fleet_garage.md",
+  "task_line": "- [ ] #task #prj Clear the garage, TODO: book a van #hide ^prj",
+  "task_line_todo_marks": [
+    {
+      "body_ranges": [
+        [
+          41,
+          57
+        ]
+      ],
+      "header_range": [
+        35,
+        40
+      ]
+    }
+  ],
+  "text": "Clear the garage, TODO: book a van",
+  "todo": {
+    "armed": false,
+    "count": 1
+  }
+}

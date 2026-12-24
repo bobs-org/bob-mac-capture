@@ -15,11 +15,7 @@ public struct CaptureAgendaInlineSegment: Equatable, Sendable {
         case tag
     }
 
-    /// What a segment is to a TODO that Bob marked.
-    public enum Todo: Equatable, Sendable {
-        case header(faded: Bool)
-        case body(faded: Bool)
-    }
+    public typealias Todo = CaptureTodoPart
 
     public let kind: Kind
     public let range: Range<Int>

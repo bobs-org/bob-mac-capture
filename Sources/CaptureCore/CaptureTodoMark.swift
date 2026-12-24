@@ -3,7 +3,7 @@ import Foundation
 /// One unfinished TODO in a shown text, from `todo_marks`. Bob finds the TODOs
 /// and says where they sit; the app only paints them. Ranges are half-open
 /// UTF-8 byte offsets into the text the mark came with.
-public struct CaptureTodoMark: Hashable, Equatable, Sendable, Decodable {
+public struct CaptureTodoMark: Hashable, Equatable, Sendable, Codable {
     /// The marker: `TODO:`, `TODO(bryan):`, or a row that says only `TODO`.
     public let header: Range<Int>
     /// The parts of the text after it that turn warm.
@@ -23,6 +23,16 @@ public struct CaptureTodoMark: Hashable, Equatable, Sendable, Decodable {
         bodies = try (container.decodeIfPresent([[Int]].self, forKey: .bodies) ?? [])
             .map(Self.range)
         faded = try container.decodeIfPresent(Bool.self, forKey: .faded) ?? false
+    }
+
+    /// Writes the byte pairs Bob sends, and `faded` only when it is set.
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode([header.lowerBound, header.upperBound], forKey: .header)
+        try container.encode(bodies.map { [$0.lowerBound, $0.upperBound] }, forKey: .bodies)
+        if faded {
+            try container.encode(true, forKey: .faded)
+        }
     }
 
     private static func range(_ pair: [Int]) throws -> Range<Int> {
@@ -70,7 +80,7 @@ public struct CaptureTodoMark: Hashable, Equatable, Sendable, Decodable {
 
 /// The pill after a task's title, from `todo`: how many TODOs the whole task
 /// still has, and whether it is an open `#agent` task.
-public struct CaptureTodoPill: Hashable, Equatable, Sendable, Decodable {
+public struct CaptureTodoPill: Hashable, Equatable, Sendable, Codable {
     public let count: Int
     public let armed: Bool
 
@@ -100,14 +110,103 @@ public struct CaptureTodoPill: Hashable, Equatable, Sendable, Decodable {
         return armed ? "#agent task with \(todos)" : todos
     }
 
+    /// `label` with `pill` spelled out, so nothing depends on its color.
+    public static func spoken(_ label: String, _ pill: CaptureTodoPill?) -> String {
+        guard let pill else {
+            return label
+        }
+        return "\(label), \(pill.accessibilityLabel)"
+    }
+
     private enum CodingKeys: String, CodingKey {
         case count, armed
     }
 }
 
+/// What a piece of text is to a TODO that Bob marked.
+public enum CaptureTodoPart: Hashable, Sendable {
+    case header(faded: Bool)
+    case body(faded: Bool)
+}
+
+/// One part of a mark, placed in the text it belongs to.
+public struct CaptureTodoRange: Equatable, Sendable {
+    public let part: CaptureTodoPart
+    public let range: Range<String.Index>
+
+    public init(part: CaptureTodoPart, range: Range<String.Index>) {
+        self.part = part
+        self.range = range
+    }
+}
+
+/// The parts of `marks` in text order, checked against the exact `text`. A mark
+/// is dropped when its header is out of bounds, splits a character, or starts
+/// before the last part ended, and so is such a part of a body. Bad marks cost
+/// paint and nothing else.
+public func validatedTodoRanges(
+    in text: String, marks: [CaptureTodoMark]
+) -> [CaptureTodoRange] {
+    var ranges: [CaptureTodoRange] = []
+    var end = 0
+    func add(_ bytes: Range<Int>, _ part: CaptureTodoPart) -> Bool {
+        guard bytes.lowerBound >= end, !bytes.isEmpty,
+            let range = stringRange(in: text, start: bytes.lowerBound, end: bytes.upperBound)
+        else {
+            return false
+        }
+        ranges.append(CaptureTodoRange(part: part, range: range))
+        end = bytes.upperBound
+        return true
+    }
+    for mark in marks where add(mark.header, .header(faded: mark.faded)) {
+        for body in mark.bodies {
+            _ = add(body, .body(faded: mark.faded))
+        }
+    }
+    return ranges
+}
+
+extension Array where Element == CaptureTodoRange {
+    public var headers: [CaptureTodoRange] {
+        filter { todo in
+            if case .header = todo.part { return true }
+            return false
+        }
+    }
+
+    /// These parts for the draft editor, where the text after a header keeps
+    /// off every piece of capture syntax: a link, tag, or placeholder there has
+    /// its own color. A recipe's payload span covers prose and syntax alike, so
+    /// it takes nothing away. `spans` are in text order, as
+    /// `validatedSpanRanges` returns them.
+    public func outsideSyntax(_ spans: [ValidatedCaptureSpan]) -> [CaptureTodoRange] {
+        let syntax = spans.filter { $0.span.kind != "sase_block_payload" && !$0.range.isEmpty }
+        return flatMap { todo -> [CaptureTodoRange] in
+            guard case .body = todo.part else {
+                return [todo]
+            }
+            var kept: [CaptureTodoRange] = []
+            var start = todo.range.lowerBound
+            for item in syntax where item.range.overlaps(todo.range) {
+                if start < item.range.lowerBound {
+                    kept.append(
+                        CaptureTodoRange(part: todo.part, range: start..<item.range.lowerBound))
+                }
+                start = Swift.max(start, item.range.upperBound)
+            }
+            if start < todo.range.upperBound {
+                kept.append(
+                    CaptureTodoRange(part: todo.part, range: start..<todo.range.upperBound))
+            }
+            return kept
+        }
+    }
+}
+
 extension KeyedDecodingContainer {
     /// Bob's marks for one text. An older bob or a malformed value means no
-    /// marks, never a lost agenda.
+    /// marks, never a lost row or reply.
     func todoMarks(forKey key: Key) -> [CaptureTodoMark] {
         (try? decodeIfPresent([CaptureTodoMark].self, forKey: key)) ?? []
     }

@@ -1,0 +1,134 @@
+{
+  "agent_todo": {
+    "armed_count": 1,
+    "confirm": "bob capture --agent-todos '499267d1375a' --bob-dir '/tmp/bob-mac-capture-live-todo-fixture/vault' -- 'Ship 🚀 TODO: pick [[host]] %o:agent\n- [ ] TODO'",
+    "consequence": "Arming keeps the TODOs in the task.",
+    "digest": "499267d1375a",
+    "subtitle": "mac_inbox.md · Ship 🚀 TODO: pick [[host]]",
+    "tasks": [
+      {
+        "block_id": null,
+        "count": 2,
+        "excerpts": [
+          "TODO: pick host #agent",
+          "TODO"
+        ],
+        "line": 1,
+        "path": "mac_inbox.md",
+        "title": "Ship 🚀 TODO: pick [[host]]"
+      }
+    ],
+    "title": "Arm #agent with 2 TODOs?",
+    "total": 2
+  },
+  "copy_text": {
+    "supported": true
+  },
+  "created": "2026-12-24",
+  "drawer": null,
+  "dry_run": true,
+  "inbox_route": {
+    "candidate_count": 0,
+    "candidates": [],
+    "kept_count": 0,
+    "routed_count": 0,
+    "supported": true
+  },
+  "kind": "task",
+  "move_choice": {
+    "supported": true
+  },
+  "ok": true,
+  "open_notes": [
+    {
+      "label": "mac_inbox",
+      "line": 1,
+      "path": "/tmp/bob-mac-capture-live-todo-fixture/vault/mac_inbox.md",
+      "ref": "1:b53c18d6",
+      "relative_path": "mac_inbox.md",
+      "role": "note"
+    }
+  ],
+  "placement": "created",
+  "preview_rows": [
+    {
+      "depth": 0,
+      "role": "parent",
+      "text": "- [ ] #task Ship 🚀 TODO: pick [[host]] [created_at:: 2026-12-24T09:30] #agent [created::2026-12-24]",
+      "todo": {
+        "armed": true,
+        "count": 2
+      },
+      "todo_marks": [
+        {
+          "body_ranges": [
+            [
+              28,
+              32
+            ],
+            [
+              74,
+              80
+            ]
+          ],
+          "header_range": [
+            22,
+            27
+          ]
+        }
+      ]
+    },
+    {
+      "depth": 1,
+      "role": "authored",
+      "text": "\t- [ ] TODO",
+      "todo_marks": [
+        {
+          "body_ranges": [],
+          "header_range": [
+            7,
+            11
+          ]
+        }
+      ]
+    }
+  ],
+  "pull_in": {
+    "choice": null,
+    "close": {
+      "cancelled_count": 0,
+      "done_count": 0,
+      "supported": true
+    },
+    "jump": {
+      "supported": true
+    },
+    "offer_count": 0,
+    "picked_count": 0,
+    "reqs": {
+      "pending": 0,
+      "supported": true
+    },
+    "supported": true
+  },
+  "relative_target": "mac_inbox.md",
+  "requirements": [
+    {
+      "added": 1,
+      "notes_created": false,
+      "notes_filed": 0,
+      "owner": "Ship 🚀 TODO: pick [[host]] #agent",
+      "summary": "◇ adds 1 requirement to “Ship 🚀 TODO: pick [[host]] #agent”"
+    }
+  ],
+  "route": null,
+  "route_label": "",
+  "routed": false,
+  "scheduled": null,
+  "sub_bullets": [
+    "\t- [ ] TODO"
+  ],
+  "target": "/tmp/bob-mac-capture-live-todo-fixture/vault/mac_inbox.md",
+  "task_line": "- [ ] #task Ship 🚀 TODO: pick [[host]] [created_at:: 2026-12-24T09:30] #agent [created::2026-12-24]",
+  "text": "Ship 🚀 TODO: pick [[host]] #agent"
+}

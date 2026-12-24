@@ -1,0 +1,127 @@
+{
+  "block_id": "router",
+  "copy_text": {
+    "supported": true
+  },
+  "created": "2026-12-24",
+  "drawer": null,
+  "dry_run": true,
+  "existing_sase_block": {
+    "diagnostics": [],
+    "line": null,
+    "revision": null,
+    "state": "absent",
+    "text": null
+  },
+  "inbox_route": {
+    "candidate_count": 0,
+    "candidates": [],
+    "kept_count": 0,
+    "routed_count": 0,
+    "supported": true
+  },
+  "inferred_route": "fleet",
+  "kind": "sub_bullet",
+  "move_choice": {
+    "supported": true
+  },
+  "ok": true,
+  "open_notes": [
+    {
+      "label": "fleet.md",
+      "line": 40,
+      "path": "/tmp/bob-mac-capture-live-todo-fixture/vault/fleet.md",
+      "ref": "40:595880ea",
+      "relative_path": "fleet.md",
+      "role": "note"
+    }
+  ],
+  "parent_line": 39,
+  "parent_status_name": "Done",
+  "parent_status_symbol": "x",
+  "parent_text": "Retire the old router, TODO: recycle it",
+  "placement": "appended",
+  "pull_in": {
+    "choice": null,
+    "close": {
+      "cancelled_count": 0,
+      "done_count": 0,
+      "supported": true
+    },
+    "jump": {
+      "supported": true
+    },
+    "offer_count": 0,
+    "picked_count": 0,
+    "reqs": {
+      "pending": 0,
+      "supported": true
+    },
+    "supported": true
+  },
+  "relative_target": "fleet.md",
+  "route": "fleet",
+  "route_label": "fleet.md",
+  "routed": true,
+  "scheduled": null,
+  "target": "/tmp/bob-mac-capture-live-todo-fixture/vault/fleet.md",
+  "task_blocks": [
+    {
+      "block_id": "router",
+      "created": false,
+      "line": 39,
+      "lines": [
+        {
+          "change": "unchanged",
+          "depth": 0,
+          "text": "- [x] #task Retire the old router, TODO: recycle it ^router",
+          "todo_marks": [
+            {
+              "body_ranges": [
+                [
+                  41,
+                  51
+                ]
+              ],
+              "faded": true,
+              "header_range": [
+                35,
+                40
+              ]
+            }
+          ]
+        },
+        {
+          "change": "added",
+          "depth": 1,
+          "text": "  - *2026-12-24 09:30* — Cables too, TODO: find the adapter",
+          "todo_marks": [
+            {
+              "body_ranges": [
+                [
+                  45,
+                  61
+                ]
+              ],
+              "faded": true,
+              "header_range": [
+                39,
+                44
+              ]
+            }
+          ]
+        }
+      ],
+      "relative_target": "fleet.md",
+      "roles": [
+        "sub_bullet"
+      ],
+      "route": "fleet",
+      "status_name": "Done",
+      "status_symbol": "x",
+      "text": "Retire the old router, TODO: recycle it"
+    }
+  ],
+  "task_line": "- *2026-12-24 09:30* — Cables too, TODO: find the adapter",
+  "text": "Cables too, TODO: find the adapter"
+}

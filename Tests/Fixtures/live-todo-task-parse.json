@@ -1,0 +1,75 @@
+{
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 62,
+  "input": "Ship 🚀 TODO: pick [[host]] %o:agent\n- [ ] TODO",
+  "body": "Ship 🚀 TODO: pick [[host]]",
+  "mode": "task",
+  "route": null,
+  "section": null,
+  "block_id": null,
+  "needs": [],
+  "spans": [
+    {
+      "start": 21,
+      "end": 23,
+      "kind": "wikilink_delimiter"
+    },
+    {
+      "start": 23,
+      "end": 27,
+      "kind": "wikilink_target"
+    },
+    {
+      "start": 27,
+      "end": 29,
+      "kind": "wikilink_delimiter"
+    },
+    {
+      "start": 30,
+      "end": 33,
+      "kind": "task_tag_sigil"
+    },
+    {
+      "start": 33,
+      "end": 38,
+      "kind": "task_tag",
+      "hue": "violet",
+      "tag": "#agent"
+    },
+    {
+      "start": 41,
+      "end": 45,
+      "kind": "req_marker",
+      "depth": 1
+    }
+  ],
+  "todo_marks": [
+    {
+      "header_range": [
+        10,
+        15
+      ],
+      "body_ranges": [
+        [
+          16,
+          20
+        ]
+      ]
+    },
+    {
+      "header_range": [
+        45,
+        49
+      ],
+      "body_ranges": []
+    }
+  ],
+  "diagnostics": [],
+  "sub_bullets": [
+    "[ ] TODO"
+  ],
+  "sub_bullet_depths": [
+    1
+  ]
+}

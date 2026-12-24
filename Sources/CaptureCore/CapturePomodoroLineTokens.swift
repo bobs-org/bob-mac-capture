@@ -8,11 +8,36 @@ public struct CapturePomodoroLineToken: Equatable, Sendable {
     public let text: String
     public let role: CapturePomodoroLineTokenRole
     public let struck: Bool
+    /// What this text is to a TODO Bob marked, or nil outside of one.
+    public let todo: CaptureTodoPart?
 
-    public init(text: String, role: CapturePomodoroLineTokenRole, struck: Bool = false) {
+    public init(
+        text: String,
+        role: CapturePomodoroLineTokenRole,
+        struck: Bool = false,
+        todo: CaptureTodoPart? = nil
+    ) {
         self.text = text
         self.role = role
         self.struck = struck
+        self.todo = todo
+    }
+
+    /// The part to paint. A header always shows. The text after it turns warm
+    /// only where it is plain prose, so links, tags, code, IDs, and struck text
+    /// keep their own look.
+    public var paintedTodo: CaptureTodoPart? {
+        switch (todo, role) {
+        case (.header, _), (.body, .text), (.body, .name):
+            return struck && !isTodoHeader ? nil : todo
+        default:
+            return nil
+        }
+    }
+
+    private var isTodoHeader: Bool {
+        if case .header = todo { return true }
+        return false
     }
 }
 
@@ -105,6 +130,73 @@ public enum CapturePomodoroLineTokens {
             tokens.append(contentsOf: scanner.tokens)
         }
         return splitTaskSuffixes(tokens)
+    }
+
+    /// `tokens` of `text`, cut where a part of a TODO begins or ends, so each
+    /// token lies in one part or in none. The joined text stays the same bytes,
+    /// and tokens without marks come back untouched.
+    public static func marking(
+        _ tokens: [CapturePomodoroLineToken],
+        of text: String,
+        with marks: [CaptureTodoMark]
+    ) -> [CapturePomodoroLineToken] {
+        let parts = validatedTodoRanges(in: text, marks: marks).map { todo in
+            (
+                part: todo.part,
+                start: text.utf8.distance(from: text.startIndex, to: todo.range.lowerBound),
+                end: text.utf8.distance(from: text.startIndex, to: todo.range.upperBound)
+            )
+        }
+        guard !parts.isEmpty else {
+            return tokens
+        }
+        var result: [CapturePomodoroLineToken] = []
+        var next = 0
+        var tokenStart = 0
+        for token in tokens {
+            let bytes = Array(token.text.utf8)
+            let tokenEnd = tokenStart + bytes.count
+            var cursor = tokenStart
+            while cursor < tokenEnd {
+                while next < parts.count, parts[next].end <= cursor {
+                    next += 1
+                }
+                let inside = next < parts.count && parts[next].start <= cursor
+                let edge =
+                    next == parts.count ? tokenEnd : inside ? parts[next].end : parts[next].start
+                let end = min(edge, tokenEnd)
+                result.append(
+                    CapturePomodoroLineToken(
+                        text: String(
+                            decoding: bytes[(cursor - tokenStart)..<(end - tokenStart)],
+                            as: UTF8.self),
+                        role: token.role,
+                        struck: token.struck,
+                        todo: inside ? parts[next].part : nil
+                    ))
+                cursor = end
+            }
+            tokenStart = tokenEnd
+        }
+        return result
+    }
+
+    /// The tokens of one staged line that carries TODOs, with its indentation
+    /// as a token of its own. Empty when Bob marked nothing in it, so such a
+    /// line keeps its plain rendering.
+    public static func todoLine(
+        _ text: String, marks: [CaptureTodoMark]
+    ) -> [CapturePomodoroLineToken] {
+        guard !validatedTodoRanges(in: text, marks: marks).isEmpty else {
+            return []
+        }
+        let indentation = text.prefix(while: { $0 == " " || $0 == "\t" })
+        var tokens = tokenizeTaskRow(
+            String(text.dropFirst(indentation.count)), isHeadline: false)
+        if !indentation.isEmpty {
+            tokens.insert(CapturePomodoroLineToken(text: String(indentation), role: .text), at: 0)
+        }
+        return marking(tokens, of: text, with: marks)
     }
 }
 

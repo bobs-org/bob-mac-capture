@@ -14,6 +14,7 @@ public struct CaptureBlockDiffRow: Equatable, Sendable {
     public let beforeContent: String?
     /// True for a non-empty depth-0 row.
     public let isHeadline: Bool
+    /// The row's text, already cut at the edges of its TODOs.
     public let tokens: [CapturePomodoroLineToken]
     /// True for an added line Bob marked `reason == "unblocked"`: a
     /// surviving successor link. Renders a trailing badge.
@@ -47,6 +48,8 @@ public struct CaptureBlockDiffRow: Equatable, Sendable {
     /// True for a row inside a block Bob marked `sase_block_edited`: the
     /// card renders exact Zone 3 before and after text in monospace.
     public let saseEdited: Bool
+    /// How many TODOs the task whose own line this is still has.
+    public let todo: CaptureTodoPill?
 
     /// True for a row a `%c` site wrote: the card paints it with the
     /// Clip-card band.
@@ -62,6 +65,11 @@ public struct CaptureBlockDiffRow: Equatable, Sendable {
     /// "clipboard:" prefix as the preview stack.
     public var spokenContent: String {
         isClip ? "clipboard: \(displayText)" : displayText
+    }
+
+    /// `label` followed by this row's TODO count, when its task has one.
+    public func spoken(_ label: String) -> String {
+        CaptureTodoPill.spoken(label, todo)
     }
 
     /// True on the first row of each contiguous run of rows from one clip
@@ -117,14 +125,16 @@ public struct CaptureBlockDiffRow: Equatable, Sendable {
         req: CaptureRequirementAnnotation? = nil,
         drawer: CaptureDrawerAnnotation? = nil,
         answer: CaptureAnswerAnnotation? = nil,
-        saseEdited: Bool = false
+        saseEdited: Bool = false,
+        todoMarks: [CaptureTodoMark] = [],
+        todo: CaptureTodoPill? = nil
     ) {
         self.content = content
         self.depth = depth
         self.change = change
         self.beforeContent = beforeContent
         self.isHeadline = isHeadline
-        self.tokens = tokens
+        self.tokens = CapturePomodoroLineTokens.marking(tokens, of: content, with: todoMarks)
         self.isUnblocked = isUnblocked
         self.isKeepMoving = isKeepMoving
         self.isRelationSuccessor = isRelationSuccessor
@@ -136,8 +146,13 @@ public struct CaptureBlockDiffRow: Equatable, Sendable {
         self.drawer = drawer
         self.answer = answer
         answerTokens =
-            answer.map { CapturePomodoroLineTokens.tokenizeTaskRow($0.text, isHeadline: false) }
-            ?? []
+            answer.map {
+                CapturePomodoroLineTokens.marking(
+                    CapturePomodoroLineTokens.tokenizeTaskRow($0.text, isHeadline: false),
+                    of: $0.text,
+                    with: CaptureTodoMark.marks(todoMarks, of: content, onTail: $0.text))
+            } ?? []
         self.saseEdited = saseEdited
+        self.todo = todo
     }
 }

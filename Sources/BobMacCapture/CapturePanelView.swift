@@ -5030,8 +5030,10 @@ struct CompletionRow: View {
 /// stack for an older Bob without rows. `clip` rows carry the Clip-card tint
 /// as a soft band with a clipboard glyph on the first row of each contiguous
 /// clip run, reusing the block diff card's gutter pattern; `log` rows read
-/// secondary; `managed` drawer headers render as headers. VoiceOver names
-/// each clip row with a "clipboard:" prefix.
+/// secondary; `managed` drawer headers render as headers. TODOs that Bob marked
+/// read as they do in the agenda, with the count after a task's own line.
+/// VoiceOver names each clip row with a "clipboard:" prefix and spells out the
+/// count.
 struct PreviewBlockStackView: View {
     /// Fixed gutter carrying the clipboard glyph, mirroring the block diff
     /// card so clip marks align down one column.
@@ -5047,10 +5049,15 @@ struct PreviewBlockStackView: View {
                 ForEach(
                     Array(success.previewBlockLines.enumerated()),
                     id: \.offset
-                ) { _, line in
-                    Text(line)
-                        .font(.system(.callout, design: .monospaced))
-                        .textSelection(.enabled)
+                ) { index, line in
+                    // Without rows, Bob's marks and count belong to the task's
+                    // own line, which comes first.
+                    counted(index == 0 ? success.todo : nil) {
+                        lineText(
+                            line,
+                            todoTokens: CapturePomodoroLineTokens.todoLine(
+                                line, marks: index == 0 ? success.taskLineTodoMarks : []))
+                    }
                 }
             } else {
                 let presented = CapturePreviewRowPresentation.present(
@@ -5082,7 +5089,7 @@ struct PreviewBlockStackView: View {
                 Text("")
                     .frame(width: Self.gutterWidth, alignment: .center)
             }
-            rowText(row)
+            counted(row.todo) { rowText(row) }
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -5105,11 +5112,32 @@ struct PreviewBlockStackView: View {
         ClipCardView.rowWash(contrast: contrast)
     }
 
+    /// The TODO count sits after the text, which wraps before the pill would.
     @ViewBuilder
-    private func rowText(_ row: CapturePreviewRowPresentation) -> some View {
-        let text = Text(row.text)
+    private func counted(
+        _ pill: CaptureTodoPill?, @ViewBuilder _ text: () -> some View
+    ) -> some View {
+        if let pill {
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
+                text()
+                CaptureTodoPillView(pill: pill)
+            }
+        } else {
+            text()
+        }
+    }
+
+    private func lineText(
+        _ line: String, todoTokens: [CapturePomodoroLineToken]
+    ) -> some View {
+        (todoTokens.isEmpty ? Text(line) : TodoMarkPalette.text(todoTokens))
             .font(.system(.callout, design: .monospaced))
             .textSelection(.enabled)
+    }
+
+    @ViewBuilder
+    private func rowText(_ row: CapturePreviewRowPresentation) -> some View {
+        let text = lineText(row.text, todoTokens: row.todoTokens)
         switch row.style {
         case .log:
             text.foregroundStyle(.secondary)

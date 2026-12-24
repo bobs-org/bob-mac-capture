@@ -225,7 +225,7 @@ Preview shows every block Bob will write, in Bob's own order, from the additive
   or the stitched `task_line`, children, `clip.lines`, and `schedule_log.lines`
   stack on older Bob. Clip rows carry the Clip-card tint with a clipboard glyph
   opening each run; `log` rows read secondary; `managed` drawer headers render
-  as headers. VoiceOver says "clipboard:" before clip rows. Task-toggle items instead show the route/block destination, the
+  as headers. [TODOs are marked](agent-todos.md#preview). VoiceOver says "clipboard:" before clip rows. Task-toggle items instead show the route/block destination, the
   status transition, the daily-note destination, and the `+` or `−` Pomodoro-link line
   Bob planned. Pomodoro-link items show the route/block destination, the status
   transition (`[ ] → [*]`, `[*] already Next`, `[/] stays In Progress`), the daily-note

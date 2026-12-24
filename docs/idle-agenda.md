@@ -49,7 +49,8 @@ VoiceOver adds `2 TODOs`, or `#agent task with 2 TODOs`.
 
 Bob finds every TODO, so the agenda marks exactly what Obsidian marks: `TODO` without
 its colon stays plain, and so does a note under a Pomodoro, which belongs to no task.
-An older bob draws plain text. The live preview and the draft do not mark TODOs yet.
+An older bob draws plain text. The [draft](agent-todos.md#draft) and its
+[live preview](agent-todos.md#preview) look the same.
 
 ## Sync conflicts
 

@@ -278,6 +278,9 @@ public struct CaptureParseResponse: Codable, Equatable {
     /// and malformed individual edits are ignored so the rest of the parse
     /// remains usable.
     public let newlineEdits: [CaptureNewlineEdit]
+    /// The draft's unfinished TODOs, as byte ranges of the whole `input`. They
+    /// are a layer of their own and can overlap `spans`. An older Bob omits them.
+    public let todoMarks: [CaptureTodoMark]
 
     public init(
         ok: Bool,
@@ -312,7 +315,8 @@ public struct CaptureParseResponse: Codable, Equatable {
         mergeIn: CaptureMergeIn? = nil,
         record: CaptureRecord? = nil,
         goto: CaptureCaretGoto? = nil,
-        newlineEdits: [CaptureNewlineEdit] = []
+        newlineEdits: [CaptureNewlineEdit] = [],
+        todoMarks: [CaptureTodoMark] = []
     ) {
         self.ok = ok
         self.schemaVersion = schemaVersion
@@ -350,6 +354,7 @@ public struct CaptureParseResponse: Codable, Equatable {
         self.record = record
         self.goto = goto
         self.newlineEdits = newlineEdits
+        self.todoMarks = todoMarks
     }
 
     public init(from decoder: Decoder) throws {
@@ -433,6 +438,7 @@ public struct CaptureParseResponse: Codable, Equatable {
         } else {
             newlineEdits = []
         }
+        todoMarks = container.todoMarks(forKey: .todoMarks)
     }
 
     private static func normalizedSubBulletDepths(
@@ -505,6 +511,7 @@ public struct CaptureParseResponse: Codable, Equatable {
         case record
         case goto
         case newlineEdits = "newline_edits"
+        case todoMarks = "todo_marks"
     }
 }
 
@@ -2867,6 +2874,11 @@ public struct CapturePomodoroBlockLine: Codable, Equatable, Sendable {
     public let drawer: CaptureDrawerAnnotation?
     /// Additive answer row of a question. Older Bob omits it.
     public let answer: CaptureAnswerAnnotation?
+    /// Additive marks for the unfinished TODOs in `text`. Bob sends them only on
+    /// `task_blocks` rows that stay in the note; an older Bob omits them.
+    public let todoMarks: [CaptureTodoMark]
+    /// Additive TODO count of the task whose own line this is.
+    public let todo: CaptureTodoPill?
 
     public init(
         text: String,
@@ -2878,7 +2890,9 @@ public struct CapturePomodoroBlockLine: Codable, Equatable, Sendable {
         clip: CaptureBlockLineClip? = nil,
         req: CaptureRequirementAnnotation? = nil,
         drawer: CaptureDrawerAnnotation? = nil,
-        answer: CaptureAnswerAnnotation? = nil
+        answer: CaptureAnswerAnnotation? = nil,
+        todoMarks: [CaptureTodoMark] = [],
+        todo: CaptureTodoPill? = nil
     ) {
         self.text = text
         self.depth = depth
@@ -2890,6 +2904,8 @@ public struct CapturePomodoroBlockLine: Codable, Equatable, Sendable {
         self.req = req
         self.drawer = drawer
         self.answer = answer
+        self.todoMarks = todoMarks
+        self.todo = todo
     }
 
     public init(from decoder: Decoder) throws {
@@ -2908,6 +2924,8 @@ public struct CapturePomodoroBlockLine: Codable, Equatable, Sendable {
         req = try? container.decodeIfPresent(CaptureRequirementAnnotation.self, forKey: .req)
         drawer = try? container.decodeIfPresent(CaptureDrawerAnnotation.self, forKey: .drawer)
         answer = try? container.decodeIfPresent(CaptureAnswerAnnotation.self, forKey: .answer)
+        todoMarks = container.todoMarks(forKey: .todoMarks)
+        todo = container.todoPill(forKey: .todo)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -2921,6 +2939,8 @@ public struct CapturePomodoroBlockLine: Codable, Equatable, Sendable {
         case req
         case drawer
         case answer
+        case todoMarks = "todo_marks"
+        case todo
     }
 }
 
@@ -5834,15 +5854,32 @@ public struct CapturePreviewRow: Codable, Equatable, Sendable {
     public let text: String
     public let depth: Int
     public let role: String
+    /// Additive marks for the unfinished TODOs in `text`. Older Bob omits them.
+    public let todoMarks: [CaptureTodoMark]
+    /// Additive TODO count, on a task's own row only.
+    public let todo: CaptureTodoPill?
 
     public var isClip: Bool { role == "clip" }
     public var isLog: Bool { role == "log" }
     public var isManaged: Bool { role == "managed" }
 
-    public init(text: String, depth: Int = 0, role: String = "authored") {
+    /// The row as VoiceOver reads it.
+    public var spokenText: String {
+        CaptureTodoPill.spoken(isClip ? "clipboard: \(text)" : text, todo)
+    }
+
+    public init(
+        text: String,
+        depth: Int = 0,
+        role: String = "authored",
+        todoMarks: [CaptureTodoMark] = [],
+        todo: CaptureTodoPill? = nil
+    ) {
         self.text = text
         self.depth = depth
         self.role = role
+        self.todoMarks = todoMarks
+        self.todo = todo
     }
 
     public init(from decoder: Decoder) throws {
@@ -5850,12 +5887,16 @@ public struct CapturePreviewRow: Codable, Equatable, Sendable {
         text = try container.decodeIfPresent(String.self, forKey: .text) ?? ""
         depth = try container.decodeIfPresent(Int.self, forKey: .depth) ?? 0
         role = try container.decodeIfPresent(String.self, forKey: .role) ?? "authored"
+        todoMarks = container.todoMarks(forKey: .todoMarks)
+        todo = container.todoPill(forKey: .todo)
     }
 
     private enum CodingKeys: String, CodingKey {
         case text
         case depth
         case role
+        case todoMarks = "todo_marks"
+        case todo
     }
 }
 
@@ -5891,6 +5932,11 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
     /// write order. Older Bob omits the key; malformed rows are dropped
     /// independently so the rest of capture still shows.
     public let previewRows: [CapturePreviewRow]
+    /// Additive TODO marks on `taskLine`, and the count beside it. Bob sends them
+    /// only for a new task it reports without `previewRows`, such as a new
+    /// project's `^prj`.
+    public let taskLineTodoMarks: [CaptureTodoMark]
+    public let todo: CaptureTodoPill?
     /// Legacy aggregate clip: byte-identical to the one site's clip for a
     /// single `%c`, and a truthful aggregate (lines in draft order,
     /// attachments deduped by saved path) when several lines carry `%c`.
@@ -6173,6 +6219,8 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         placement: String,
         subBullets: [String] = [],
         previewRows: [CapturePreviewRow] = [],
+        taskLineTodoMarks: [CaptureTodoMark] = [],
+        todo: CaptureTodoPill? = nil,
         clip: CaptureClipOutput? = nil,
         clips: [CaptureClipSite] = [],
         clipSHA256: String? = nil,
@@ -6291,6 +6339,8 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         self.placement = placement
         self.subBullets = subBullets
         self.previewRows = previewRows
+        self.taskLineTodoMarks = taskLineTodoMarks
+        self.todo = todo
         self.clip = clip
         self.clips = clips
         self.clipSHA256 = clipSHA256
@@ -6417,6 +6467,8 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
             (try? container.decodeIfPresent(
                 [CapturePreviewRow].self, forKey: .previewRows
             )) ?? []
+        taskLineTodoMarks = container.todoMarks(forKey: .taskLineTodoMarks)
+        todo = container.todoPill(forKey: .todo)
         clip = try container.decodeIfPresent(CaptureClipOutput.self, forKey: .clip)
         clips =
             (try? container.decode(CaptureLossyArray<CaptureClipSite>.self, forKey: .clips))?
@@ -6737,6 +6789,8 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         case placement
         case subBullets = "sub_bullets"
         case previewRows = "preview_rows"
+        case taskLineTodoMarks = "task_line_todo_marks"
+        case todo
         case clip
         case clips
         case clipSHA256 = "clip_sha256"
@@ -6877,16 +6931,17 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
     }
 
     /// Spoken preview lines for VoiceOver: identical to `previewBlockLines`,
-    /// except each `clip`-role row is announced with a "clipboard:" prefix so
-    /// the paste stands out from authored text. The fallback stitch has no
-    /// roles, so it reads unchanged.
+    /// except that each `clip`-role row is announced with a "clipboard:" prefix so
+    /// the paste stands out from authored text, and a task's own line names the
+    /// TODOs its pill counts. The fallback stitch has no roles, and only its first
+    /// line is a task's own.
     public var previewSpokenLines: [String] {
         guard !previewRows.isEmpty else {
-            return previewBlockLines
+            return previewBlockLines.enumerated().map { index, line in
+                index == 0 ? CaptureTodoPill.spoken(line, todo) : line
+            }
         }
-        return previewRows.map { row in
-            row.isClip ? "clipboard: \(row.text)" : row.text
-        }
+        return previewRows.map(\.spokenText)
     }
 
     /// Bob preserves the legacy top-level success fields for one capture and for the

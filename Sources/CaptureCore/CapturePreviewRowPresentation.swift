@@ -8,7 +8,8 @@ import Foundation
 /// carry the Clip-card tint with a clipboard glyph opening each contiguous
 /// clip run, `log` rows read secondary, and `managed` drawer headers render
 /// as headers. `spokenText` prefixes clip rows with "clipboard:" for
-/// VoiceOver. Unknown future roles render as plain authored rows.
+/// VoiceOver. A row with Bob's TODO marks also carries `todoTokens`, and a
+/// task's own row its count. Unknown future roles render as plain authored rows.
 public struct CapturePreviewRowPresentation: Equatable, Sendable {
     public enum Style: Equatable, Sendable {
         case parent
@@ -25,8 +26,13 @@ public struct CapturePreviewRowPresentation: Equatable, Sendable {
     public let depth: Int
     /// The row treatment the preview stack paints.
     public let style: Style
-    /// VoiceOver text: clip rows gain a "clipboard:" prefix.
+    /// VoiceOver text: clip rows gain a "clipboard:" prefix, and a task's own
+    /// row ends with its TODO count.
     public let spokenText: String
+    /// The row cut into its TODOs and everything else, joining to `text`. Empty
+    /// when Bob marked nothing in it.
+    public let todoTokens: [CapturePomodoroLineToken]
+    public let todo: CaptureTodoPill?
 
     /// True for the row carrying the clipboard glyph.
     public var showsClipGlyph: Bool {
@@ -55,21 +61,19 @@ public struct CapturePreviewRowPresentation: Equatable, Sendable {
     public init(row: CapturePreviewRow, runStart: Bool) {
         text = row.text
         depth = row.depth
+        spokenText = row.spokenText
+        todoTokens = CapturePomodoroLineTokens.todoLine(row.text, marks: row.todoMarks)
+        todo = row.todo
         if row.isClip {
             style = .clip(runStart: runStart)
-            spokenText = "clipboard: \(row.text)"
         } else if row.isLog {
             style = .log
-            spokenText = row.text
         } else if row.isManaged {
             style = Self.isDrawerHeader(row.text) ? .managedHeader : .managed
-            spokenText = row.text
         } else if row.role == "parent" {
             style = .parent
-            spokenText = row.text
         } else {
             style = .authored
-            spokenText = row.text
         }
     }
 

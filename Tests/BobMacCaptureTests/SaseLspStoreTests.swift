@@ -139,6 +139,12 @@ final class SaseLspStoreTests: XCTestCase {
         }.joined()
     }
 
+    private func gold(_ model: CapturePanelModel) -> String {
+        let text = model.attributedDraft
+        return text.runs.filter { $0.backgroundColor == TodoMarkPalette.background }
+            .map { String(text[$0.range].characters) }.joined()
+    }
+
     func testSettingsDefaultToAutomaticLookupAndRememberOptOut() throws {
         let suite = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -207,6 +213,46 @@ final class SaseLspStoreTests: XCTestCase {
             }
             XCTAssertEqual(self.painted(model, color: tint), "#plan")
             XCTAssertEqual(self.count("spawn"), 1)
+        }
+    }
+
+    /// The server answers after Bob, and its `macro` and tag tokens cover "OD"
+    /// and ":" of this recipe.
+    func testLateTokensColorTheTextAfterATodoButNeverItsHeader() async throws {
+        try await withPanel(["--hold-first"]) { model, store in
+            let plain = self.tail("TODO: ask")
+            let start = plain.input.utf8.count - "TODO: ask".utf8.count
+            func marked(_ mark: CaptureTodoMark) -> CaptureParseResponse {
+                CaptureParseResponse(
+                    ok: true, schemaVersion: 1, grammar: plain.grammar, input: plain.input,
+                    body: plain.body, mode: plain.mode, route: plain.route, spans: plain.spans,
+                    todoMarks: [mark])
+            }
+            self.load(
+                marked(
+                    CaptureTodoMark(
+                        header: start..<(start + 5), bodies: [(start + 6)..<(start + 9)])),
+                on: model)
+            XCTAssertEqual(self.gold(model), "TODO:")
+            XCTAssertEqual(self.painted(model, color: TodoMarkPalette.body), "ask")
+            try Data().write(to: self.trace.appendingPathExtension("release"))
+            try await self.waitFor("tokens and diagnostic") {
+                store.recipes[1]?.overlay != nil && store.recipes[1]?.diagnostics.count == 1
+            }
+            XCTAssertEqual(self.gold(model), "TODO:")
+            XCTAssertEqual(self.painted(model, color: TodoMarkPalette.ink), "TODO:")
+            XCTAssertEqual(self.painted(model, color: .purple), "")
+            let dotted = NSUnderlineStyle([.single, .patternDot])
+            let text = model.attributedDraft
+            XCTAssertEqual(
+                text.runs.filter { $0.underlineStyle == dotted }
+                    .map { String(text[$0.range].characters) }.joined(), "TO")
+
+            // In the text after a header, the server's colors win.
+            self.load(
+                marked(CaptureTodoMark(header: 0..<5, bodies: [start..<(start + 9)])), on: model)
+            XCTAssertEqual(self.painted(model, color: .purple), "OD")
+            XCTAssertEqual(self.painted(model, color: TodoMarkPalette.body), "TO ask")
         }
     }
 

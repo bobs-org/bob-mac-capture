@@ -1621,13 +1621,9 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
         )
     }
 
-    /// A task's spoken label with its TODO count, so nothing depends on the
-    /// pill's color.
+    /// A task's spoken label with its TODO count.
     static func spoken(_ label: String, todo: CaptureTodoPill?) -> String {
-        guard let todo else {
-            return label
-        }
-        return "\(label), \(todo.accessibilityLabel)"
+        CaptureTodoPill.spoken(label, todo)
     }
 
     /// Log-marker lines become canonical headers; every other line keeps

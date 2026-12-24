@@ -1,0 +1,53 @@
+{
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 62,
+  "input": "@fleet^garage@ Clear the garage, TODO: book a van",
+  "body": "Clear the garage, TODO: book a van",
+  "mode": "project_note",
+  "route": "fleet",
+  "section": null,
+  "block_id": "garage",
+  "needs": [],
+  "spans": [
+    {
+      "start": 0,
+      "end": 6,
+      "kind": "task_block_id_route",
+      "project_note": "create"
+    },
+    {
+      "start": 6,
+      "end": 7,
+      "kind": "project_note_separator",
+      "project_note": "create"
+    },
+    {
+      "start": 7,
+      "end": 13,
+      "kind": "task_block_id",
+      "project_note": "create"
+    },
+    {
+      "start": 13,
+      "end": 14,
+      "kind": "project_note_marker",
+      "project_note": "create"
+    }
+  ],
+  "todo_marks": [
+    {
+      "header_range": [
+        33,
+        38
+      ],
+      "body_ranges": [
+        [
+          39,
+          49
+        ]
+      ]
+    }
+  ],
+  "diagnostics": []
+}

@@ -6,8 +6,9 @@ import SwiftUI
 /// guides, change washes, and verbatim tinted lines. Every line is exactly
 /// what Bob will write; annotated requirement checkboxes display as diamonds,
 /// rows Bob annotates as drawers show an outline tray plus the verbatim
-/// title, and rows wrap instead of truncating. No animation; the pane updates
-/// on every keystroke.
+/// title, and rows wrap instead of truncating. TODOs that Bob marked read as
+/// they do in the agenda, with the count after the task's own line. No
+/// animation; the pane updates on every keystroke.
 struct BlockDiffCard: View {
     /// Fixed gutter carrying the diff glyph.
     private static let gutterWidth: CGFloat = 12
@@ -195,7 +196,7 @@ struct BlockDiffCard: View {
                 Spacer()
                     .frame(width: Self.indentStep - 1)
             }
-            rowContent(row)
+            countedRow(row)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -278,6 +279,18 @@ struct BlockDiffCard: View {
         }
         .font(.caption)
         .fontWeight(.bold)
+    }
+
+    @ViewBuilder
+    private func countedRow(_ row: CaptureBlockDiffRow) -> some View {
+        if let pill = row.todo {
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
+                rowContent(row)
+                CaptureTodoPillView(pill: pill)
+            }
+        } else {
+            rowContent(row)
+        }
     }
 
     @ViewBuilder
@@ -403,7 +416,8 @@ struct BlockDiffCard: View {
         .opacity(row.change == .removed ? 0.55 : 1)
         .help(req.accessibilityLabel)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(req.accessibilityLabel), \(row.change.rawValue), \(row.content)")
+        .accessibilityLabel(
+            row.spoken("\(req.accessibilityLabel), \(row.change.rawValue), \(row.content)"))
     }
 
     /// The answer Bob files with the task: the A mark stands for the row's
@@ -446,6 +460,11 @@ struct BlockDiffCard: View {
                 }
                 if token.role == .code {
                     part.backgroundColor = Color.secondary.opacity(0.12)
+                }
+                if let todo = token.paintedTodo {
+                    part.mergeAttributes(
+                        TodoMarkPalette.attributes(
+                            for: todo, strong: part.inlinePresentationIntent != nil))
                 }
                 return part
             }.reduce(AttributedString()) { $0 + $1 }
