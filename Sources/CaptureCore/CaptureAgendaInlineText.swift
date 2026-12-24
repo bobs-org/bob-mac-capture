@@ -15,12 +15,21 @@ public struct CaptureAgendaInlineSegment: Equatable, Sendable {
         case tag
     }
 
+    /// What a segment is to a TODO that Bob marked.
+    public enum Todo: Equatable, Sendable {
+        case header(faded: Bool)
+        case body(faded: Bool)
+    }
+
     public let kind: Kind
     public let range: Range<Int>
+    /// Nil outside every marked TODO.
+    public let todo: Todo?
 
-    public init(kind: Kind, range: Range<Int>) {
+    public init(kind: Kind, range: Range<Int>, todo: Todo? = nil) {
         self.kind = kind
         self.range = range
+        self.todo = todo
     }
 }
 
@@ -33,33 +42,49 @@ public struct CaptureAgendaInlineSegment: Equatable, Sendable {
 /// hidden. Unmatched delimiters remain unchanged. Segments tile `text`
 /// exactly, as `TaskDisplayText` guarantees for its own callers (whose
 /// behavior is unchanged).
+///
+/// `marks` are Bob's TODO marks on the source. Each segment keeps its kind
+/// and also says whether it is a TODO's header or body. Without marks nothing
+/// changes; a mark that does not fit the source is dropped.
 public struct CaptureAgendaInlineText: Equatable, Sendable {
     public let text: String
     public let segments: [CaptureAgendaInlineSegment]
 
-    public init(parsing source: String) {
-        let trimmed = Self.stripTrailingBlockID(source)
+    public init(parsing source: String, marks: [CaptureTodoMark] = []) {
+        // Hiding a block ID only cuts the end, so an index into `chars` is
+        // also a character offset in `source`.
+        let chars = Array(Self.stripTrailingBlockID(source))
+        let todos = Self.todoCharacters(marks, in: source)
         var text = ""
+        var length = 0
         var segments: [CaptureAgendaInlineSegment] = []
-        // Appends display characters, merging into the trailing segment
-        // when the kind matches so segments tile `text` exactly.
-        func append(_ display: String, kind: CaptureAgendaInlineSegment.Kind) {
-            guard !display.isEmpty else {
-                return
-            }
-            let start = text.count
-            text += display
-            if let last = segments.last, last.kind == kind, last.range.upperBound == start {
-                segments[segments.count - 1] = CaptureAgendaInlineSegment(
-                    kind: kind,
-                    range: last.range.lowerBound..<text.count
-                )
-            } else {
-                segments.append(CaptureAgendaInlineSegment(kind: kind, range: start..<text.count))
+        // Appends one contiguous slice of the source, split where a TODO
+        // starts or ends, and merges into the trailing segment when nothing
+        // about it differs, so segments tile `text` exactly.
+        func append(_ slice: Range<Int>, kind: CaptureAgendaInlineSegment.Kind) {
+            var from = slice.lowerBound
+            while from < slice.upperBound {
+                let todo = todos?[from]
+                var end = todos == nil ? slice.upperBound : from + 1
+                while end < slice.upperBound, todos?[end] == todo {
+                    end += 1
+                }
+                let start = length
+                text += String(chars[from..<end])
+                length = text.count
+                if let last = segments.last, last.kind == kind, last.todo == todo,
+                    last.range.upperBound == start
+                {
+                    segments[segments.count - 1] = CaptureAgendaInlineSegment(
+                        kind: kind, range: last.range.lowerBound..<length, todo: todo)
+                } else {
+                    segments.append(
+                        CaptureAgendaInlineSegment(kind: kind, range: start..<length, todo: todo))
+                }
+                from = end
             }
         }
 
-        let chars = Array(trimmed)
         var index = 0
         while index < chars.count {
             if chars[index] == "`" {
@@ -81,7 +106,7 @@ public struct CaptureAgendaInlineText: Equatable, Sendable {
             } else if chars[index] == "#" {
                 index = Self.parseTag(chars: chars, from: index, append: append)
             } else {
-                append(String(chars[index]), kind: .plain)
+                append(index..<index + 1, kind: .plain)
                 index += 1
             }
         }
@@ -134,6 +159,49 @@ public struct CaptureAgendaInlineText: Equatable, Sendable {
         return text
     }
 
+    // MARK: - TODO marks
+
+    /// Which TODO part, if any, each character of `source` belongs to. Nil
+    /// without marks. A mark whose header does not fall on whole characters of
+    /// `source` is dropped, and so is such a part of a body.
+    private static func todoCharacters(
+        _ marks: [CaptureTodoMark], in source: String
+    ) -> [CaptureAgendaInlineSegment.Todo?]? {
+        guard !marks.isEmpty else {
+            return nil
+        }
+        var offsets: [Int: Int] = [:]
+        var bytes = 0
+        var count = 0
+        for character in source {
+            offsets[bytes] = count
+            bytes += character.utf8.count
+            count += 1
+        }
+        offsets[bytes] = count
+        func characters(_ range: Range<Int>) -> Range<Int>? {
+            guard let from = offsets[range.lowerBound], let to = offsets[range.upperBound] else {
+                return nil
+            }
+            return from..<to
+        }
+        var todos: [CaptureAgendaInlineSegment.Todo?] = Array(repeating: nil, count: count)
+        for mark in marks {
+            guard let header = characters(mark.header) else {
+                continue
+            }
+            for body in mark.bodies.compactMap(characters) {
+                for index in body {
+                    todos[index] = .body(faded: mark.faded)
+                }
+            }
+            for index in header {
+                todos[index] = .header(faded: mark.faded)
+            }
+        }
+        return todos
+    }
+
     // MARK: - Block IDs
 
     /// Hides one trailing `^block-id` token (`"Title ^abc123"` parses
@@ -176,17 +244,17 @@ public struct CaptureAgendaInlineText: Equatable, Sendable {
     static func parseCode(
         chars: [Character],
         from index: Int,
-        append: (String, CaptureAgendaInlineSegment.Kind) -> Void
+        append: (Range<Int>, CaptureAgendaInlineSegment.Kind) -> Void
     ) -> Int {
         let close = chars[(index + 1)...].firstIndex(of: "`")
         if let close, close > index + 1 {
-            append(String(chars[(index + 1)..<close]), .code)
+            append(index + 1..<close, .code)
             return close + 1
         } else if close == nil {
-            append("`", .plain)
+            append(index..<index + 1, .plain)
             return index + 1
         } else {
-            append("``", .plain)
+            append(index..<index + 2, .plain)
             return index + 2
         }
     }
@@ -196,18 +264,19 @@ public struct CaptureAgendaInlineText: Equatable, Sendable {
     static func parseLink(
         chars: [Character],
         from index: Int,
-        append: (String, CaptureAgendaInlineSegment.Kind) -> Void
+        append: (Range<Int>, CaptureAgendaInlineSegment.Kind) -> Void
     ) -> Int {
         var cursor = index + 2
         while cursor + 1 < chars.count {
             if chars[cursor] == "]", chars[cursor + 1] == "]" {
-                let inner = String(chars[(index + 2)..<cursor])
-                append(displayText(forWikilinkTarget: inner), .link)
+                // The alias after the last `|`, else the whole target.
+                let pipe = chars[(index + 2)..<cursor].lastIndex(of: "|")
+                append((pipe.map { $0 + 1 } ?? index + 2)..<cursor, .link)
                 return cursor + 2
             }
             cursor += 1
         }
-        append("[[", .plain)
+        append(index..<index + 2, .plain)
         return index + 2
     }
 
@@ -217,10 +286,10 @@ public struct CaptureAgendaInlineText: Equatable, Sendable {
     static func parseStrong(
         chars: [Character],
         from index: Int,
-        append: (String, CaptureAgendaInlineSegment.Kind) -> Void
+        append: (Range<Int>, CaptureAgendaInlineSegment.Kind) -> Void
     ) -> Int {
         guard index + 2 < chars.count, !chars[index + 2].isWhitespace else {
-            append("*", .plain)
+            append(index..<index + 1, .plain)
             return index + 1
         }
         var cursor = index + 2
@@ -230,12 +299,12 @@ public struct CaptureAgendaInlineText: Equatable, Sendable {
                     cursor += 1
                     continue
                 }
-                append(String(chars[(index + 2)..<cursor]), .strong)
+                append(index + 2..<cursor, .strong)
                 return cursor + 2
             }
             cursor += 1
         }
-        append("*", .plain)
+        append(index..<index + 1, .plain)
         return index + 1
     }
 
@@ -245,14 +314,14 @@ public struct CaptureAgendaInlineText: Equatable, Sendable {
     static func parseStarEmphasis(
         chars: [Character],
         from index: Int,
-        append: (String, CaptureAgendaInlineSegment.Kind) -> Void
+        append: (Range<Int>, CaptureAgendaInlineSegment.Kind) -> Void
     ) -> Int {
         guard index + 1 < chars.count, !chars[index + 1].isWhitespace else {
-            append("*", .plain)
+            append(index..<index + 1, .plain)
             return index + 1
         }
         guard chars[index + 1] != "*" else {
-            append("*", .plain)
+            append(index..<index + 1, .plain)
             return index + 1
         }
         var cursor = index + 1
@@ -261,13 +330,13 @@ public struct CaptureAgendaInlineText: Equatable, Sendable {
                 let nextIsStar = cursor + 1 < chars.count && chars[cursor + 1] == "*"
                 let prevIsStar = chars[cursor - 1] == "*"
                 if !nextIsStar, !prevIsStar, !chars[cursor - 1].isWhitespace {
-                    append(String(chars[(index + 1)..<cursor]), .emphasis)
+                    append(index + 1..<cursor, .emphasis)
                     return cursor + 1
                 }
             }
             cursor += 1
         }
-        append("*", .plain)
+        append(index..<index + 1, .plain)
         return index + 1
     }
 
@@ -278,13 +347,13 @@ public struct CaptureAgendaInlineText: Equatable, Sendable {
     static func parseUnderscoreEmphasis(
         chars: [Character],
         from index: Int,
-        append: (String, CaptureAgendaInlineSegment.Kind) -> Void
+        append: (Range<Int>, CaptureAgendaInlineSegment.Kind) -> Void
     ) -> Int {
         let prevIsBoundary = index == 0 || isBoundary(chars[index - 1])
         let nextOK = index + 1 < chars.count && !chars[index + 1].isWhitespace
         let nextIsUnderscore = index + 1 < chars.count && chars[index + 1] == "_"
         guard prevIsBoundary, nextOK, !nextIsUnderscore else {
-            append("_", .plain)
+            append(index..<index + 1, .plain)
             return index + 1
         }
         var cursor = index + 1
@@ -293,13 +362,13 @@ public struct CaptureAgendaInlineText: Equatable, Sendable {
                 let beforeOK = !chars[cursor - 1].isWhitespace && chars[cursor - 1] != "_"
                 let afterIsBoundary = cursor + 1 >= chars.count || isBoundary(chars[cursor + 1])
                 if beforeOK, afterIsBoundary {
-                    append(String(chars[(index + 1)..<cursor]), .emphasis)
+                    append(index + 1..<cursor, .emphasis)
                     return cursor + 1
                 }
             }
             cursor += 1
         }
-        append("_", .plain)
+        append(index..<index + 1, .plain)
         return index + 1
     }
 
@@ -311,10 +380,10 @@ public struct CaptureAgendaInlineText: Equatable, Sendable {
     static func parseIconLinkOrField(
         chars: [Character],
         from index: Int,
-        append: (String, CaptureAgendaInlineSegment.Kind) -> Void
+        append: (Range<Int>, CaptureAgendaInlineSegment.Kind) -> Void
     ) -> Int {
         if let iconLink = iconLinkEnd(chars: chars, from: index) {
-            append(iconLink.icon, .link)
+            append(index + 1..<index + 2, .link)
             return iconLink.end
         }
         return parseField(chars: chars, from: index, append: append)
@@ -387,18 +456,18 @@ public struct CaptureAgendaInlineText: Equatable, Sendable {
     static func parseField(
         chars: [Character],
         from index: Int,
-        append: (String, CaptureAgendaInlineSegment.Kind) -> Void
+        append: (Range<Int>, CaptureAgendaInlineSegment.Kind) -> Void
     ) -> Int {
         guard let close = chars[(index + 1)...].firstIndex(of: "]") else {
-            append("[", .plain)
+            append(index..<index + 1, .plain)
             return index + 1
         }
         let inner = String(chars[(index + 1)..<close])
         guard inner.contains("::") else {
-            append("[", .plain)
+            append(index..<index + 1, .plain)
             return index + 1
         }
-        append(String(chars[index...close]), .field)
+        append(index..<close + 1, .field)
         return close + 1
     }
 
@@ -407,12 +476,12 @@ public struct CaptureAgendaInlineText: Equatable, Sendable {
     static func parseTag(
         chars: [Character],
         from index: Int,
-        append: (String, CaptureAgendaInlineSegment.Kind) -> Void
+        append: (Range<Int>, CaptureAgendaInlineSegment.Kind) -> Void
     ) -> Int {
         let prev = index == 0 ? nil : chars[index - 1]
         let prevOK = prev == nil || prev?.isWhitespace == true || "([<'\"".contains(prev ?? "x")
         guard prevOK else {
-            append("#", .plain)
+            append(index..<index + 1, .plain)
             return index + 1
         }
         var cursor = index + 1
@@ -420,10 +489,10 @@ public struct CaptureAgendaInlineText: Equatable, Sendable {
             cursor += 1
         }
         guard cursor > index + 1 else {
-            append("#", .plain)
+            append(index..<index + 1, .plain)
             return index + 1
         }
-        append(String(chars[index..<cursor]), .tag)
+        append(index..<cursor, .tag)
         return cursor
     }
 
@@ -434,13 +503,4 @@ public struct CaptureAgendaInlineText: Equatable, Sendable {
     static func isTagCharacter(_ char: Character) -> Bool {
         char.isLetter || char.isNumber || char == "_" || char == "/" || char == "-"
     }
-}
-
-/// The display text of a wikilink target: the alias after the last `|`
-/// when present, else the whole target. Matches `TaskDisplayText`.
-private func displayText(forWikilinkTarget target: String) -> String {
-    if let pipe = target.lastIndex(of: "|") {
-        return String(target[target.index(after: pipe)...])
-    }
-    return target
 }

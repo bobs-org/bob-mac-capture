@@ -78,7 +78,8 @@ docs-test:
       Scripts/generate-task-tag-fixtures.sh Scripts/generate-draft-dependency-fixtures.sh \
       Scripts/generate-draft-link-fixtures.sh \
       Scripts/generate-sase-block-fixtures.sh Scripts/generate-sase-machine-fixtures.sh \
-      Scripts/generate-agent-todo-fixtures.sh Scripts/generate-question-fixtures.sh \
+      Scripts/generate-agent-todo-fixtures.sh Scripts/generate-agenda-todo-fixture.sh \
+      Scripts/generate-question-fixtures.sh \
       Scripts/generate-snippet-authoring-fixtures.sh
     python3 -B Scripts/test_docs_scripts.py
 

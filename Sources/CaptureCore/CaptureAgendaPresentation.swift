@@ -120,6 +120,10 @@ public struct CaptureAgendaRowKey: Hashable, Equatable, Sendable {
     public let woke: CaptureAgendaWokeAccent?
     /// The alarm a `.conflict` band draws; nil for every other row.
     public let conflict: ConflictAlarm?
+    /// Bold and italic text can wrap differently, and a pill takes room from
+    /// its title, so both are part of the measure key.
+    public let todoMarks: [CaptureTodoMark]
+    public let todo: CaptureTodoPill?
 
     public init(
         kind: CaptureAgendaRowKind,
@@ -144,7 +148,9 @@ public struct CaptureAgendaRowKey: Hashable, Equatable, Sendable {
         req: CaptureRequirementAnnotation? = nil,
         snoozed: CaptureAgendaSnoozedRowData? = nil,
         woke: CaptureAgendaWokeAccent? = nil,
-        conflict: ConflictAlarm? = nil
+        conflict: ConflictAlarm? = nil,
+        todoMarks: [CaptureTodoMark] = [],
+        todo: CaptureTodoPill? = nil
     ) {
         self.kind = kind
         self.text = text
@@ -169,6 +175,8 @@ public struct CaptureAgendaRowKey: Hashable, Equatable, Sendable {
         self.snoozed = snoozed
         self.woke = woke
         self.conflict = conflict
+        self.todoMarks = todoMarks
+        self.todo = todo
     }
 }
 
@@ -239,6 +247,10 @@ public struct CaptureAgendaRow: Equatable, Sendable {
     public let woke: CaptureAgendaWokeAccent?
     /// The alarm a `.conflict` band draws; nil for every other row.
     public let conflict: ConflictAlarm?
+    /// Bob's TODO marks on `text`, already moved past any cut lead.
+    public let todoMarks: [CaptureTodoMark]
+    /// The pill after a task title. Nil for every other row.
+    public let todo: CaptureTodoPill?
 
     public init(
         kind: CaptureAgendaRowKind,
@@ -269,7 +281,9 @@ public struct CaptureAgendaRow: Equatable, Sendable {
         req: CaptureRequirementAnnotation? = nil,
         snoozed: CaptureAgendaSnoozedRowData? = nil,
         woke: CaptureAgendaWokeAccent? = nil,
-        conflict: ConflictAlarm? = nil
+        conflict: ConflictAlarm? = nil,
+        todoMarks: [CaptureTodoMark] = [],
+        todo: CaptureTodoPill? = nil
     ) {
         self.kind = kind
         self.text = text
@@ -300,6 +314,8 @@ public struct CaptureAgendaRow: Equatable, Sendable {
         self.snoozed = snoozed
         self.woke = woke
         self.conflict = conflict
+        self.todoMarks = todoMarks
+        self.todo = todo
         key = CaptureAgendaRowKey(
             kind: kind,
             text: text,
@@ -325,7 +341,9 @@ public struct CaptureAgendaRow: Equatable, Sendable {
             req: req,
             snoozed: snoozed,
             woke: woke,
-            conflict: conflict
+            conflict: conflict,
+            todoMarks: todoMarks,
+            todo: todo
         )
     }
 
@@ -1150,7 +1168,8 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
                 depth: note.depth,
                 lineLimit: CaptureAgendaLayoutMetrics.childLineLimit,
                 statusGlyph: note.statusSymbol,
-                accessibilityLabel: spokenIconText(note.text)
+                accessibilityLabel: spokenIconText(note.text),
+                todoMarks: note.todoMarks
             )
         }
         let chip: String? = entry.notes.isEmpty ? nil : "\(entry.notes.count) notes"
@@ -1414,7 +1433,8 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
                 lineLimit: CaptureAgendaLayoutMetrics.oneLineLimit,
                 numberBadge: item.index,
                 statusGlyph: item.statusSymbol,
-                accessibilityLabel: "\(baseLabel), completed"
+                accessibilityLabel: "\(baseLabel), completed",
+                todoMarks: item.todoMarks
             )
             return CaptureAgendaTask(
                 id: id,
@@ -1456,7 +1476,9 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
                     lineLimit: CaptureAgendaLayoutMetrics.oneLineLimit,
                     numberBadge: item.index,
                     statusGlyph: item.statusSymbol,
-                    accessibilityLabel: "\(baseLabel), already shown"
+                    accessibilityLabel: spoken("\(baseLabel), already shown", todo: item.todo),
+                    todoMarks: item.todoMarks,
+                    todo: item.todo
                 )
                 return CaptureAgendaTask(
                     id: id,
@@ -1497,7 +1519,9 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
         // MEET items linked to an Event Task wear the event's time
         // chip instead of the bold span.
         let timeChip = eventTimeChip(item: item, entry: entry)
-        let title = timeChip == nil ? title : stripLeadingBoldSpan(title)
+        let source = title
+        let title = timeChip == nil ? source : stripLeadingBoldSpan(source)
+        let todoMarks = CaptureTodoMark.marks(item.todoMarks, of: source, onTail: title)
         let woke: CaptureAgendaWokeAccent? = {
             guard let snapshotDate, let today else {
                 return nil
@@ -1510,10 +1534,11 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
             )
         }()
         let headlineLabel: String = {
+            let label = spoken(baseLabel, todo: item.todo)
             guard let woke else {
-                return baseLabel
+                return label
             }
-            return "\(baseLabel), \(woke.text)"
+            return "\(label), \(woke.text)"
         }()
         let headline = CaptureAgendaRow(
             kind: .taskHeadline,
@@ -1524,7 +1549,9 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
             accessoryText: joinAccessories([timeChip, caption]),
             statusGlyph: item.statusSymbol,
             accessibilityLabel: headlineLabel,
-            woke: woke
+            woke: woke,
+            todoMarks: todoMarks,
+            todo: item.todo
         )
         let ledgerRows = item.ledgerNotes.map { note in
             CaptureAgendaRow(
@@ -1533,7 +1560,8 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
                 depth: max(1, note.depth),
                 lineLimit: CaptureAgendaLayoutMetrics.childLineLimit,
                 statusGlyph: note.statusSymbol,
-                accessibilityLabel: spokenIconText(note.text)
+                accessibilityLabel: spokenIconText(note.text),
+                todoMarks: note.todoMarks
             )
         }
         let childRows = childRowsForLines(item.lines)
@@ -1560,7 +1588,9 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
             statusGlyph: item.statusSymbol,
             accessibilityLabel: headlineLabel,
             accessoryAccessibilityLabel: chipLabel,
-            woke: woke
+            woke: woke,
+            todoMarks: todoMarks,
+            todo: item.todo
         )
         let plainChildren = childRows.filter { $0.kind != .logHeader && $0.kind != .logEntry }
         let noLogs = [noLogsHeadline] + ledgerRows + plainChildren
@@ -1578,7 +1608,9 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
             statusGlyph: item.statusSymbol,
             accessibilityLabel: headlineLabel,
             accessoryAccessibilityLabel: hiddenLabel,
-            woke: woke
+            woke: woke,
+            todoMarks: todoMarks,
+            todo: item.todo
         )
         return CaptureAgendaTask(
             id: id,
@@ -1587,6 +1619,15 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
             noLogsRows: noLogs,
             oneLineRow: oneLine
         )
+    }
+
+    /// A task's spoken label with its TODO count, so nothing depends on the
+    /// pill's color.
+    static func spoken(_ label: String, todo: CaptureTodoPill?) -> String {
+        guard let todo else {
+            return label
+        }
+        return "\(label), \(todo.accessibilityLabel)"
     }
 
     /// Log-marker lines become canonical headers; every other line keeps
@@ -1601,7 +1642,8 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
                     depth: line.depth,
                     lineLimit: CaptureAgendaLayoutMetrics.childLineLimit,
                     accessibilityLabel: "\(req.accessibilityLabel), \(spokenIconText(text))",
-                    req: req
+                    req: req,
+                    todoMarks: CaptureTodoMark.marks(line.todoMarks, of: line.text, onTail: text)
                 )
             }
             switch (line.kind, line.log) {
@@ -1644,7 +1686,8 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
                     depth: line.depth,
                     lineLimit: CaptureAgendaLayoutMetrics.childLineLimit,
                     statusGlyph: line.statusSymbol,
-                    accessibilityLabel: spokenIconText(line.text)
+                    accessibilityLabel: spokenIconText(line.text),
+                    todoMarks: line.todoMarks
                 )
             case (_, _):
                 return CaptureAgendaRow(
@@ -1653,7 +1696,8 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
                     depth: line.depth,
                     lineLimit: CaptureAgendaLayoutMetrics.childLineLimit,
                     statusGlyph: line.statusSymbol,
-                    accessibilityLabel: spokenIconText(line.text)
+                    accessibilityLabel: spokenIconText(line.text),
+                    todoMarks: line.todoMarks
                 )
             }
         }

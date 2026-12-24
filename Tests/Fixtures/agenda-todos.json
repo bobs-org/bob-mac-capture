@@ -1,0 +1,640 @@
+{
+  "ok": true,
+  "schema_version": 1,
+  "day_file": "/tmp/bob-mac-capture-agenda-todo-fixture/vault/2026/20261223.md",
+  "relative_day_file": "2026/20261223.md",
+  "count": 2,
+  "max_task_link_count": 3,
+  "pomodoros": [
+    {
+      "ref": "5:8f24e195",
+      "line": 5,
+      "state": "open",
+      "status_symbol": " ",
+      "name": "FIX",
+      "slug": "fix",
+      "selectable": true,
+      "time_range": "1700-1730",
+      "placeholder": false,
+      "is_current": true,
+      "child_count": 4,
+      "start_token": "=fix",
+      "themes": [
+        {
+          "key": "fix",
+          "name": "FIX",
+          "hue": "blue",
+          "hue_source": "hash"
+        }
+      ],
+      "task_link_count": 3,
+      "role": "current",
+      "starts_at": "2026-12-23T17:00",
+      "ends_at": "2026-12-23T17:30",
+      "retired_link_count": 0,
+      "notes": [
+        {
+          "text": "TODO: a session note belongs to no task",
+          "depth": 1,
+          "kind": "bullet",
+          "status_symbol": null,
+          "log": null
+        }
+      ],
+      "items": [
+        {
+          "index": 1,
+          "ledger_line": 7,
+          "ledger_depth": 1,
+          "marker": "plain",
+          "block_link": "[[fleet#^machines]]",
+          "resolution": "resolved",
+          "relative_target": "fleet.md",
+          "line": 7,
+          "block_id": "machines",
+          "text": "Set up the new machines",
+          "status_symbol": "/",
+          "status_name": "In Progress",
+          "status_type": "IN_PROGRESS",
+          "lines": [
+            {
+              "text": "[ ] TODO(bryan): pick a host name",
+              "depth": 1,
+              "kind": "bullet",
+              "status_symbol": null,
+              "log": null,
+              "req": {
+                "depth": 1,
+                "state": "pending",
+                "created_at": "2026-12-22T09:15"
+              },
+              "todo_marks": [
+                {
+                  "header_range": [
+                    4,
+                    16
+                  ],
+                  "body_ranges": [
+                    [
+                      17,
+                      33
+                    ]
+                  ]
+                }
+              ]
+            },
+            {
+              "text": "[ ] Copy the keys over",
+              "depth": 1,
+              "kind": "bullet",
+              "status_symbol": null,
+              "log": null,
+              "req": {
+                "depth": 1,
+                "state": "pending"
+              }
+            },
+            {
+              "text": "*2026-12-23 17:12* — TODO: athena + apollo configured",
+              "depth": 1,
+              "kind": "bullet",
+              "status_symbol": null,
+              "log": null,
+              "todo_marks": [
+                {
+                  "header_range": [
+                    23,
+                    28
+                  ],
+                  "body_ranges": [
+                    [
+                      29,
+                      55
+                    ]
+                  ]
+                }
+              ]
+            },
+            {
+              "text": "Ask `ssh` about TODO, TODO: check [[apollo|the apollo notes]] for #infra",
+              "depth": 1,
+              "kind": "bullet",
+              "status_symbol": null,
+              "log": null,
+              "todo_marks": [
+                {
+                  "header_range": [
+                    22,
+                    27
+                  ],
+                  "body_ranges": [
+                    [
+                      28,
+                      33
+                    ],
+                    [
+                      62,
+                      72
+                    ]
+                  ]
+                }
+              ]
+            },
+            {
+              "text": "Order the cables",
+              "depth": 1,
+              "kind": "task",
+              "status_symbol": "x",
+              "log": null
+            },
+            {
+              "text": "TODO: compare prices",
+              "depth": 2,
+              "kind": "bullet",
+              "status_symbol": null,
+              "log": null,
+              "todo_marks": [
+                {
+                  "header_range": [
+                    0,
+                    5
+                  ],
+                  "body_ranges": [
+                    [
+                      6,
+                      20
+                    ]
+                  ],
+                  "faded": true
+                }
+              ]
+            }
+          ],
+          "lines_truncated": 0,
+          "ledger_notes": [],
+          "warning": null,
+          "todo": {
+            "count": 3,
+            "armed": false
+          }
+        },
+        {
+          "index": 2,
+          "ledger_line": 8,
+          "ledger_depth": 1,
+          "marker": "plain",
+          "block_link": "[[fleet#^notes]]",
+          "resolution": "resolved",
+          "relative_target": "fleet.md",
+          "line": 14,
+          "block_id": "notes",
+          "text": "TODO: write the release notes #agent",
+          "status_symbol": "*",
+          "status_name": "Next",
+          "status_type": "TODO",
+          "lines": [
+            {
+              "text": "TODO: say which release",
+              "depth": 1,
+              "kind": "code",
+              "status_symbol": null,
+              "log": null,
+              "todo_marks": [
+                {
+                  "header_range": [
+                    0,
+                    5
+                  ],
+                  "body_ranges": [
+                    [
+                      6,
+                      23
+                    ]
+                  ]
+                }
+              ]
+            }
+          ],
+          "lines_truncated": 0,
+          "ledger_notes": [],
+          "warning": null,
+          "todo_marks": [
+            {
+              "header_range": [
+                0,
+                5
+              ],
+              "body_ranges": [
+                [
+                  6,
+                  36
+                ]
+              ]
+            }
+          ],
+          "todo": {
+            "count": 2,
+            "armed": true
+          }
+        },
+        {
+          "index": 3,
+          "ledger_line": 9,
+          "ledger_depth": 1,
+          "marker": "plain",
+          "block_link": "[[fleet#^router]]",
+          "resolution": "resolved",
+          "relative_target": "fleet.md",
+          "line": 20,
+          "block_id": "router",
+          "text": "Retire the old router, TODO: recycle it",
+          "status_symbol": "x",
+          "status_name": "Done",
+          "status_type": "DONE",
+          "lines": [],
+          "lines_truncated": 0,
+          "ledger_notes": [],
+          "warning": null,
+          "todo_marks": [
+            {
+              "header_range": [
+                23,
+                28
+              ],
+              "body_ranges": [
+                [
+                  29,
+                  39
+                ]
+              ],
+              "faded": true
+            }
+          ]
+        }
+      ],
+      "homes": {
+        "state": "forecast",
+        "kind": "work",
+        "label": "fleet",
+        "chip": "fleet",
+        "hue": "red",
+        "untracked": true,
+        "off_clock": true,
+        "parts": [
+          {
+            "key": "fleet.md",
+            "label": "fleet",
+            "kind": "area",
+            "area": "fleet.md",
+            "area_label": "fleet",
+            "hue": "red",
+            "tasks": 3,
+            "share": 100
+          }
+        ]
+      },
+      "off_clock": true,
+      "tracked": false
+    },
+    {
+      "ref": "10:ab9e168c",
+      "line": 10,
+      "state": "open",
+      "status_symbol": " ",
+      "name": "OPS",
+      "slug": "ops",
+      "selectable": true,
+      "time_range": null,
+      "placeholder": true,
+      "is_current": false,
+      "child_count": 2,
+      "start_token": "=ops",
+      "themes": [
+        {
+          "key": "ops",
+          "name": "OPS",
+          "hue": "yellow",
+          "hue_source": "hash"
+        }
+      ],
+      "task_link_count": null,
+      "role": "next",
+      "starts_at": null,
+      "ends_at": null,
+      "retired_link_count": 0,
+      "notes": [],
+      "items": [
+        {
+          "index": 1,
+          "ledger_line": 11,
+          "ledger_depth": 1,
+          "marker": "plain",
+          "block_link": "[[fleet#^backups]]",
+          "resolution": "resolved",
+          "relative_target": "fleet.md",
+          "line": 18,
+          "block_id": "backups",
+          "text": "Move every backup job off the old disk before it fills up again, then TODO: decide who watches the nightly runs while the new disk settles in",
+          "status_symbol": "*",
+          "status_name": "Next",
+          "status_type": "TODO",
+          "lines": [
+            {
+              "text": "TODO",
+              "depth": 1,
+              "kind": "bullet",
+              "status_symbol": null,
+              "log": null,
+              "todo_marks": [
+                {
+                  "header_range": [
+                    0,
+                    4
+                  ],
+                  "body_ranges": []
+                }
+              ]
+            }
+          ],
+          "lines_truncated": 0,
+          "ledger_notes": [],
+          "warning": null,
+          "todo_marks": [
+            {
+              "header_range": [
+                70,
+                75
+              ],
+              "body_ranges": [
+                [
+                  76,
+                  141
+                ]
+              ]
+            }
+          ],
+          "todo": {
+            "count": 2,
+            "armed": false
+          }
+        },
+        {
+          "index": 2,
+          "ledger_line": 12,
+          "ledger_depth": 1,
+          "marker": "plain",
+          "block_link": "[[fleet#^machines]]",
+          "resolution": "resolved",
+          "relative_target": "fleet.md",
+          "line": 7,
+          "block_id": "machines",
+          "text": "Set up the new machines",
+          "status_symbol": "/",
+          "status_name": "In Progress",
+          "status_type": "IN_PROGRESS",
+          "lines": [
+            {
+              "text": "[ ] TODO(bryan): pick a host name",
+              "depth": 1,
+              "kind": "bullet",
+              "status_symbol": null,
+              "log": null,
+              "req": {
+                "depth": 1,
+                "state": "pending",
+                "created_at": "2026-12-22T09:15"
+              },
+              "todo_marks": [
+                {
+                  "header_range": [
+                    4,
+                    16
+                  ],
+                  "body_ranges": [
+                    [
+                      17,
+                      33
+                    ]
+                  ]
+                }
+              ]
+            },
+            {
+              "text": "[ ] Copy the keys over",
+              "depth": 1,
+              "kind": "bullet",
+              "status_symbol": null,
+              "log": null,
+              "req": {
+                "depth": 1,
+                "state": "pending"
+              }
+            },
+            {
+              "text": "*2026-12-23 17:12* — TODO: athena + apollo configured",
+              "depth": 1,
+              "kind": "bullet",
+              "status_symbol": null,
+              "log": null,
+              "todo_marks": [
+                {
+                  "header_range": [
+                    23,
+                    28
+                  ],
+                  "body_ranges": [
+                    [
+                      29,
+                      55
+                    ]
+                  ]
+                }
+              ]
+            },
+            {
+              "text": "Ask `ssh` about TODO, TODO: check [[apollo|the apollo notes]] for #infra",
+              "depth": 1,
+              "kind": "bullet",
+              "status_symbol": null,
+              "log": null,
+              "todo_marks": [
+                {
+                  "header_range": [
+                    22,
+                    27
+                  ],
+                  "body_ranges": [
+                    [
+                      28,
+                      33
+                    ],
+                    [
+                      62,
+                      72
+                    ]
+                  ]
+                }
+              ]
+            },
+            {
+              "text": "Order the cables",
+              "depth": 1,
+              "kind": "task",
+              "status_symbol": "x",
+              "log": null
+            },
+            {
+              "text": "TODO: compare prices",
+              "depth": 2,
+              "kind": "bullet",
+              "status_symbol": null,
+              "log": null,
+              "todo_marks": [
+                {
+                  "header_range": [
+                    0,
+                    5
+                  ],
+                  "body_ranges": [
+                    [
+                      6,
+                      20
+                    ]
+                  ],
+                  "faded": true
+                }
+              ]
+            }
+          ],
+          "lines_truncated": 0,
+          "ledger_notes": [],
+          "warning": null,
+          "todo": {
+            "count": 3,
+            "armed": false
+          }
+        }
+      ],
+      "homes": {
+        "state": "forecast",
+        "kind": "work",
+        "label": "fleet",
+        "chip": "fleet",
+        "hue": "red",
+        "parts": [
+          {
+            "key": "fleet.md",
+            "label": "fleet",
+            "kind": "area",
+            "area": "fleet.md",
+            "area_label": "fleet",
+            "hue": "red",
+            "tasks": 2,
+            "share": 100
+          }
+        ]
+      }
+    }
+  ],
+  "warnings": [],
+  "date": "2026-12-23",
+  "day_span": {
+    "as_of": "2026-12-23T17:15:00-05:00",
+    "coverage_bp": 10000,
+    "date": "2026-12-23",
+    "display": {
+      "coverage": "100%",
+      "gaps": "0m",
+      "open": "15m",
+      "span": "15m",
+      "summary": "Day span 17:00 to 17:15, 15 minutes: 15 minutes tracked, 100 percent; 0 minutes in 0 gaps; running since 17:00, 15 minutes so far.",
+      "tracked": "15m"
+    },
+    "gaps": {
+      "count": 0,
+      "minutes": 0,
+      "numbered": 0
+    },
+    "live": {
+      "kind": "running",
+      "line": 5,
+      "minutes": 15,
+      "since": "17:00"
+    },
+    "quality": "ok",
+    "segments": [
+      {
+        "clock": "off_clock",
+        "end": "17:15",
+        "hue": "red",
+        "kind": "session",
+        "line": 5,
+        "minutes": 15,
+        "name": "FIX",
+        "running": true,
+        "start": "17:00"
+      }
+    ],
+    "span": {
+      "end": "17:15",
+      "minutes": 15,
+      "start": "17:00"
+    },
+    "state": "running",
+    "tracked": {
+      "minutes": 15,
+      "off_clock": 15,
+      "overlap": 0,
+      "worked": 0
+    },
+    "version": 1,
+    "warnings": []
+  },
+  "headline": null,
+  "intentions": [],
+  "completed_summary": {
+    "count": 0,
+    "minutes": 0
+  },
+  "plan_budget": {
+    "status": "ok",
+    "links": {
+      "count": 4,
+      "cap": 10,
+      "over": false,
+      "off_clock": 0
+    }
+  },
+  "snoozed": {
+    "rows": [
+      {
+        "title": "TODO: call the electrician",
+        "route": "fleet.md",
+        "block_id": "electrician",
+        "target": "1930",
+        "wake_at": "2026-12-23T19:30:00-05:00",
+        "state": "asleep",
+        "notes": [],
+        "todo_marks": [
+          {
+            "header_range": [
+              0,
+              5
+            ],
+            "body_ranges": [
+              [
+                6,
+                26
+              ]
+            ]
+          }
+        ],
+        "todo": {
+          "count": 1,
+          "armed": false
+        }
+      }
+    ],
+    "next_wake_at": "2026-12-23T19:30:00-05:00"
+  }
+}

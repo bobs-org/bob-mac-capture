@@ -35,6 +35,22 @@ shows depth, and VoiceOver names the state and exact level. Met text is muted wi
 a strike; dropped text is muted and struck. Without the annotation, lines render as
 before, including ordinary checkbox text.
 
+## TODOs
+
+An unfinished [TODO](https://bobs-org.github.io/task-todos/) in a task looks as it
+does in Obsidian: `TODO:` or `TODO(bryan):` is bold navy on gold, and the text after
+it is warm italic. Task titles, notes, requirements, checklist rows, and recipe lines
+carry the marks, and so do the titles under **Later today**.
+
+A gold pill such as `TODO 2` follows the task's title and counts its whole block, so it
+still shows when the task folds to one line. On an open task tagged `#agent` it reads
+`⚠ TODO 2` with an orange ring. A TODO in a closed task is faded and has no pill.
+VoiceOver adds `2 TODOs`, or `#agent task with 2 TODOs`.
+
+Bob finds every TODO, so the agenda marks exactly what Obsidian marks: `TODO` without
+its colon stays plain, and so does a note under a Pomodoro, which belongs to no task.
+An older bob draws plain text. The live preview and the draft do not mark TODOs yet.
+
 ## Sync conflicts
 
 One red row sits above the agenda while [vault sync](https://bobs-org.github.io/conflicts/)

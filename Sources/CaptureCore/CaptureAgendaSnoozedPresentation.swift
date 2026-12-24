@@ -203,8 +203,10 @@ extension CaptureAgendaPresentation {
             text: row.title,
             depth: 0,
             lineLimit: CaptureAgendaLayoutMetrics.childLineLimit,
-            accessibilityLabel: accessibility,
-            snoozed: data
+            accessibilityLabel: spoken(accessibility, todo: row.todo),
+            snoozed: data,
+            todoMarks: row.todoMarks,
+            todo: row.todo
         )
     }
 

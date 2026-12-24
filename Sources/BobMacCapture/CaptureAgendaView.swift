@@ -861,6 +861,7 @@ struct CaptureAgendaRowView: View {
                 statusGlyphView(size: .callout)
                 CaptureAgendaRowInlineText.text(
                     row.text,
+                    marks: row.todoMarks,
                     base: .callout,
                     color: .secondary
                 )
@@ -1112,8 +1113,10 @@ struct CaptureAgendaRowView: View {
                 .font(base)
                 .foregroundStyle(.tertiary)
                 .accessibilityHidden(true)
-            CaptureAgendaRowInlineText.text(row.text, base: base, color: color)
-                .lineLimit(row.lineLimit)
+            CaptureAgendaRowInlineText.text(
+                row.text, marks: row.todoMarks, base: base, color: color
+            )
+            .lineLimit(row.lineLimit)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(row.accessibilityLabel ?? row.text)
@@ -1146,7 +1149,9 @@ struct CaptureAgendaRowView: View {
 
     private func styledInlineText(base: Font, color: Color, italic: Bool) -> Text {
         let ink: Color = row.req?.state.textIsMuted == true ? .secondary : color
-        var text = CaptureAgendaRowInlineText.text(row.text, base: base, color: ink)
+        var text = CaptureAgendaRowInlineText.text(
+            row.text, marks: row.todoMarks, base: base, color: ink
+        )
         if row.req?.state == .dropped {
             text = text.strikethrough()
         }
@@ -1341,8 +1346,11 @@ struct CaptureAgendaRowView: View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
             CaptureAgendaBadge(number: row.numberBadge)
             statusGlyphView(size: .callout)
-            CaptureAgendaRowInlineText.text(row.text, base: .callout, color: .primary)
-                .lineLimit(row.lineLimit)
+            CaptureAgendaRowInlineText.text(
+                row.text, marks: row.todoMarks, base: .callout, color: .primary
+            )
+            .lineLimit(row.lineLimit)
+            todoPillView()
             Spacer(minLength: 12)
             headlineAccessoryView
             if let woke = row.woke {
@@ -1360,6 +1368,14 @@ struct CaptureAgendaRowView: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(row.accessibilityLabel ?? row.text)
+    }
+
+    /// The task's TODO pill, right behind its title.
+    @ViewBuilder
+    private func todoPillView(gap: CGFloat = 6) -> some View {
+        if let todo = row.todo {
+            CaptureTodoPillView(pill: todo, gap: gap)
+        }
     }
 
     @ViewBuilder
@@ -1382,23 +1398,27 @@ struct CaptureAgendaRowView: View {
         // "title ↑ in GROUP": the title reads primary, the pointer
         // secondary. The split is on display text, never JSON.
         if let range = row.text.range(of: " ↑ in ", options: .backwards) {
-            HStack(spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
                 CaptureAgendaRowInlineText.text(
                     String(row.text[..<range.lowerBound]),
+                    marks: row.todoMarks,
                     base: .callout,
                     color: .primary
                 )
+                todoPillView()
                 Text(String(row.text[range.lowerBound...]))
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
         } else {
-            HStack(spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
                 CaptureAgendaRowInlineText.text(
                     row.text,
+                    marks: row.todoMarks,
                     base: .callout,
                     color: .primary
                 )
+                todoPillView()
             }
         }
     }
@@ -1842,8 +1862,12 @@ struct CaptureAgendaRowView: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
-            CaptureAgendaRowInlineText.text(row.text, base: .callout, color: .primary)
-                .lineLimit(row.lineLimit)
+            CaptureAgendaRowInlineText.text(
+                row.text, marks: row.todoMarks, base: .callout, color: .primary
+            )
+            .lineLimit(row.lineLimit)
+            // The row already spaces its parts by the pill's own gap.
+            todoPillView(gap: 0)
             Spacer(minLength: 12)
             if let data = row.snoozed {
                 if let countdown = data.countdownText {
@@ -2336,40 +2360,69 @@ struct CaptureAgendaStatusGlyph: View {
 /// text and icon-link glyphs read link-tinted and never
 /// clickable, strong and emphasis use their intents, and fields and
 /// tags read dimmed. Unmatched delimiters remain visible as authored, as the parser
-/// guarantees.
+/// guarantees. `marks` are Bob's TODOs: a header is bold navy on gold, and the
+/// text after it warm italic, as in Obsidian.
 @available(macOS 26.0, *)
 enum CaptureAgendaRowInlineText {
-    static func text(_ raw: String, base: Font, color: Color) -> Text {
-        let parsed = CaptureAgendaInlineText(parsing: raw)
+    static func text(
+        _ raw: String, marks: [CaptureTodoMark] = [], base: Font, color: Color
+    ) -> Text {
+        let parsed = CaptureAgendaInlineText(parsing: raw, marks: marks)
         let chars = Array(parsed.text)
         var result = Text("")
         for segment in parsed.segments {
             let slice = String(chars[segment.range])
-            result = result + styledSlice(slice, kind: segment.kind, color: color)
+            result = result + styledSlice(slice, segment: segment)
         }
         return result.font(base).foregroundStyle(color)
     }
 
     private static func styledSlice(
         _ slice: String,
-        kind: CaptureAgendaInlineSegment.Kind,
-        color: Color
+        segment: CaptureAgendaInlineSegment
     ) -> Text {
-        switch kind {
-        case .plain:
+        switch (segment.todo, segment.kind) {
+        case (.header(let faded), _):
+            return Text(AttributedString(slice, attributes: todoHeaderAttributes(faded: faded)))
+        case (.body(let faded), .plain), (.body(let faded), .emphasis),
+            (.body(let faded), .strong):
+            return todoBody(slice, strong: segment.kind == .strong, faded: faded)
+        case (_, .plain):
             return Text(slice)
-        case .code:
+        case (_, .code):
             return Text(AttributedString(slice, attributes: inlineCodeAttributes))
-        case .link:
+        case (_, .link):
             return Text(slice)
                 .foregroundStyle(CaptureEditorPalette.color(for: .link))
-        case .strong:
+        case (_, .strong):
             return Text(AttributedString(slice, attributes: strongAttributes))
-        case .emphasis:
+        case (_, .emphasis):
             return Text(AttributedString(slice, attributes: emphasisAttributes))
-        case .field, .tag:
+        case (_, .field), (_, .tag):
             return Text(slice).foregroundStyle(.secondary)
         }
+    }
+
+    private static func todoHeaderAttributes(faded: Bool) -> AttributeContainer {
+        var container = AttributeContainer()
+        guard !faded else {
+            container.swiftUI.foregroundColor = .secondary
+            container.swiftUI.backgroundColor = TodoMarkPalette.background.opacity(
+                TodoMarkTone.fadedBackgroundOpacity)
+            return container
+        }
+        container.inlinePresentationIntent = .stronglyEmphasized
+        container.swiftUI.foregroundColor = TodoMarkPalette.ink
+        container.swiftUI.backgroundColor = TodoMarkPalette.background
+        return container
+    }
+
+    private static func todoBody(_ slice: String, strong: Bool, faded: Bool) -> Text {
+        var container = AttributeContainer()
+        container.inlinePresentationIntent =
+            strong ? [.emphasized, .stronglyEmphasized] : .emphasized
+        container.swiftUI.foregroundColor = faded ? .secondary : TodoMarkPalette.body
+        return Text(AttributedString(slice, attributes: container))
     }
 
     private static var inlineCodeAttributes: AttributeContainer {

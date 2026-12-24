@@ -99,6 +99,14 @@ final class CaptureAgendaHeightConsistencyTests: XCTestCase {
                 budget: 120,
                 expanded: []
             )
+            for budget in [2_000, 330, 250] as [Double] {
+                try assertConsistent(
+                    fixture: "agenda-todos.json",
+                    contentWidth: width,
+                    budget: budget,
+                    expanded: []
+                )
+            }
             let snoozedOnly = try agendaSnapshot("agenda-snoozed-only.json")
             let snoozedOnlyPresentation = CaptureAgendaPresentation(
                 snapshot: snoozedOnly,
@@ -154,6 +162,30 @@ final class CaptureAgendaHeightConsistencyTests: XCTestCase {
                 budget: 2_000,
                 expanded: expanded
             )
+        }
+    }
+
+    func testATodoPillAddsNoHeightAndNeverWrapsAShortTitle() {
+        let measurer = CaptureAgendaRowMeasurer()
+        let long = String(repeating: "a long title that has to give way ", count: 8)
+        for (kind, lineLimit) in [
+            (CaptureAgendaRowKind.taskHeadline, 1), (.duplicate, 1), (.snoozedRow, 1),
+            (.taskHeadline, 2),
+        ] {
+            for text in ["Short", kind == .duplicate ? long + " ↑ in FIX" : long] {
+                func height(_ todo: CaptureTodoPill?) -> CGFloat {
+                    let row = CaptureAgendaRow(
+                        kind: kind, text: text, depth: 0, lineLimit: lineLimit, todo: todo)
+                    return measurer.height(for: row, role: .current, at: 480)
+                }
+                for pill in [
+                    CaptureTodoPill(count: 1), CaptureTodoPill(count: 12, armed: true),
+                ] {
+                    XCTAssertEqual(
+                        height(pill), height(nil), accuracy: 0.5,
+                        "\(kind) \(pill.text) \(text.prefix(5))")
+                }
+            }
         }
     }
 

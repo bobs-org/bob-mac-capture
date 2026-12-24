@@ -551,6 +551,28 @@ final class CaptureAgendaDesignTests: XCTestCase {
         )
     }
 
+    func testRenderTodosToPNG() throws {
+        // Bob's own fixture: a requirement, a stamped note, tags and links in
+        // a body, a faded nested task, an armed task with a recipe line, a
+        // struck task, a wrapping title, a repeat, and a snoozed title. The
+        // first group is the Now card. The small budget folds tasks to one
+        // line, where a long title truncates and the pill does not. A
+        // smaller one scrolls, and a scroll view renders blank here.
+        let agenda = try agendaSnapshot("agenda-todos.json")
+        let presentation = CaptureAgendaPresentation(
+            snapshot: agenda, today: agenda.date ?? "", now: nil,
+            locale: Locale(identifier: "en_US_POSIX"))
+        for (name, budget) in [("full", 2_000.0), ("folded", 330.0)] {
+            try render(presentation: presentation, base: "todos-\(name)", budget: budget)
+        }
+        try render(
+            presentation: presentation,
+            base: "todos-high-contrast",
+            budget: 2_000,
+            contrast: .increased
+        )
+    }
+
     func testRenderAgentWalkTiersToPNG() throws {
         // The `a` dot alone in accent, red, and green.
         let day = "2026-08-28"

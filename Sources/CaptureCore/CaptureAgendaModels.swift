@@ -303,6 +303,9 @@ public struct CaptureAgendaSnoozedRow: Decodable, Equatable, Sendable {
     public let wakeAt: String?
     public let state: CaptureAgendaSnoozedState
     public let notes: [CaptureAgendaLine]
+    /// Bob's TODO marks on `title`, and the task's pill.
+    public let todoMarks: [CaptureTodoMark]
+    public let todo: CaptureTodoPill?
 
     public init(
         title: String = "",
@@ -311,7 +314,9 @@ public struct CaptureAgendaSnoozedRow: Decodable, Equatable, Sendable {
         target: String = "",
         wakeAt: String? = nil,
         state: CaptureAgendaSnoozedState = .asleep,
-        notes: [CaptureAgendaLine] = []
+        notes: [CaptureAgendaLine] = [],
+        todoMarks: [CaptureTodoMark] = [],
+        todo: CaptureTodoPill? = nil
     ) {
         self.title = title
         self.route = route
@@ -320,6 +325,8 @@ public struct CaptureAgendaSnoozedRow: Decodable, Equatable, Sendable {
         self.wakeAt = wakeAt
         self.state = state
         self.notes = notes
+        self.todoMarks = todoMarks
+        self.todo = todo
     }
 
     public init(from decoder: Decoder) throws {
@@ -332,6 +339,8 @@ public struct CaptureAgendaSnoozedRow: Decodable, Equatable, Sendable {
         state = try container.decodeIfPresent(CaptureAgendaSnoozedState.self, forKey: .state)
             ?? .asleep
         notes = try container.decodeIfPresent([CaptureAgendaLine].self, forKey: .notes) ?? []
+        todoMarks = container.todoMarks(forKey: .todoMarks)
+        todo = container.todoPill(forKey: .todo)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -342,6 +351,8 @@ public struct CaptureAgendaSnoozedRow: Decodable, Equatable, Sendable {
         case wakeAt = "wake_at"
         case state
         case notes
+        case todoMarks = "todo_marks"
+        case todo
     }
 }
 
@@ -572,6 +583,11 @@ public struct CaptureAgendaItem: Decodable, Equatable, Sendable {
     /// Four-digit `HHMM` snooze target matching `wokeAt`. Nil alongside
     /// `wokeAt` on an older bob and for tasks with no same-day wake.
     public let snoozedTarget: String?
+    /// Bob's TODO marks on `text`.
+    public let todoMarks: [CaptureTodoMark]
+    /// How many TODOs the whole task still has, hidden lines included. Nil
+    /// with none, on a closed task, and on an older bob.
+    public let todo: CaptureTodoPill?
 
     public init(
         index: Int? = nil,
@@ -593,7 +609,9 @@ public struct CaptureAgendaItem: Decodable, Equatable, Sendable {
         warning: String? = nil,
         event: CaptureAgendaItemEvent? = nil,
         wokeAt: String? = nil,
-        snoozedTarget: String? = nil
+        snoozedTarget: String? = nil,
+        todoMarks: [CaptureTodoMark] = [],
+        todo: CaptureTodoPill? = nil
     ) {
         self.index = index
         self.ledgerLine = ledgerLine
@@ -615,6 +633,8 @@ public struct CaptureAgendaItem: Decodable, Equatable, Sendable {
         self.event = event
         self.wokeAt = wokeAt
         self.snoozedTarget = snoozedTarget
+        self.todoMarks = todoMarks
+        self.todo = todo
     }
 
     public init(from decoder: Decoder) throws {
@@ -648,6 +668,8 @@ public struct CaptureAgendaItem: Decodable, Equatable, Sendable {
         )
         wokeAt = try container.decodeIfPresent(String.self, forKey: .wokeAt)
         snoozedTarget = try container.decodeIfPresent(String.self, forKey: .snoozedTarget)
+        todoMarks = container.todoMarks(forKey: .todoMarks)
+        todo = container.todoPill(forKey: .todo)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -671,6 +693,8 @@ public struct CaptureAgendaItem: Decodable, Equatable, Sendable {
         case event
         case wokeAt = "woke_at"
         case snoozedTarget = "snoozed_target"
+        case todoMarks = "todo_marks"
+        case todo
     }
 }
 
@@ -682,6 +706,8 @@ public struct CaptureAgendaLine: Decodable, Equatable, Sendable {
     public let statusSymbol: String?
     public let log: CaptureAgendaLog?
     public let req: CaptureRequirementAnnotation?
+    /// Bob's TODO marks on `text`.
+    public let todoMarks: [CaptureTodoMark]
 
     public init(
         text: String = "",
@@ -689,7 +715,8 @@ public struct CaptureAgendaLine: Decodable, Equatable, Sendable {
         kind: CaptureAgendaLineKind = .bullet,
         statusSymbol: String? = nil,
         log: CaptureAgendaLog? = nil,
-        req: CaptureRequirementAnnotation? = nil
+        req: CaptureRequirementAnnotation? = nil,
+        todoMarks: [CaptureTodoMark] = []
     ) {
         self.text = text
         self.depth = depth
@@ -697,6 +724,7 @@ public struct CaptureAgendaLine: Decodable, Equatable, Sendable {
         self.statusSymbol = statusSymbol
         self.log = log
         self.req = req
+        self.todoMarks = todoMarks
     }
 
     public init(from decoder: Decoder) throws {
@@ -707,6 +735,7 @@ public struct CaptureAgendaLine: Decodable, Equatable, Sendable {
         statusSymbol = try container.decodeIfPresent(String.self, forKey: .statusSymbol)
         log = try container.decodeIfPresent(CaptureAgendaLog.self, forKey: .log)
         req = try? container.decodeIfPresent(CaptureRequirementAnnotation.self, forKey: .req)
+        todoMarks = container.todoMarks(forKey: .todoMarks)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -716,6 +745,7 @@ public struct CaptureAgendaLine: Decodable, Equatable, Sendable {
         case statusSymbol = "status_symbol"
         case log
         case req
+        case todoMarks = "todo_marks"
     }
 }
 
