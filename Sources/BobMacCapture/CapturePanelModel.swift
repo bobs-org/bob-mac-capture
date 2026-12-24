@@ -3,6 +3,7 @@ import Combine
 import CaptureCore
 import Foundation
 import SwiftUI
+import os
 
 /// Relation-card row identity comes from Bob's canonical label key. Refused cancel rows
 /// can share an empty replacement, so candidate identity is not unique.
@@ -956,10 +957,28 @@ private struct PendingAnalysisRequest {
     let nextMissingRecordField: Bool
     let debounceNanoseconds: UInt64
     let generation: UInt64
-    let presentationWorkerRevision: UInt64
     let draft: String
     let wrapPostSubmitFirstParse: Bool
     let processClient: BobProcessClient
+}
+
+/// What Bob read in one draft, and what that reading asks for next.
+private struct CaptureReading {
+    let parse: CaptureParseResponse
+    let pickerNeed: CapturePickerNeed?
+    /// Nil while a picker or a caret Go To owns the draft.
+    let previewPlan: CaptureLivePreviewPlan?
+}
+
+/// Bob's answers for one draft, asked for off the main thread.
+private struct AnalysisLead {
+    /// The analysis that will use them.
+    var generation: UInt64
+    var isUsed = false
+    let draft: String
+    let client: BobProcessClient
+    let reading: Task<CaptureReading, Error>
+    let preview: CapturePreviewLead
 }
 
 @MainActor
@@ -1885,6 +1904,15 @@ final class CapturePanelModel: ObservableObject {
     private var pendingExplicitSubmitTask: Task<Void, Never>?
     private var pendingLivePreviewSubmitTask: Task<Void, Never>?
     private var livePreviewTask: Task<Void, Never>?
+    /// What the newest draft already asked Bob, if anything.
+    private var analysisLead: AnalysisLead?
+    /// Parses of older drafts. An edit lets them land, unseen; clearing or
+    /// closing the draft ends them.
+    private var retiredReadings: [Task<CaptureReading, Error>] = []
+    /// Counts leads, so one that was retired before it reached Bob never does.
+    private let leadTicket = OSAllocatedUnfairLock(initialState: UInt64(0))
+    /// The analysis that already asked for its parse a second time.
+    private var repeatedAnalysis: UInt64?
     private var livePreviewGeneration: UInt64 = 0
     /// Cancellable five-minute boundary refresh for a visible past preview.
     /// While the panel shows a valid current past preview, one dry-run
@@ -2232,9 +2260,11 @@ final class CapturePanelModel: ObservableObject {
     /// The validated spans of the latest highlight paint, so closing a picker
     /// can restore semantic chips after the picker's accent wash comes off.
     private var paintedSpanRanges: (draft: String, ranges: [ValidatedCaptureSpan])?
-    /// The TODO headers now on screen, for the same restore. They are display
-    /// only, so they stay out of the syntax spans above.
-    private var paintedTodoHeaders: (draft: String, headers: [CaptureTodoRange])?
+    /// The TODO headers now on screen, for the same restore, with the analysis
+    /// and the bob that found them. They are display only, so they stay out of
+    /// the syntax spans above.
+    private var paintedTodoHeaders:
+        (draft: String, headers: [CaptureTodoRange], generation: UInt64, client: String?)?
     /// A paint is waiting for a composition or a range selection to end.
     private(set) var hasDeferredHighlighting = false
 
@@ -3661,6 +3691,9 @@ final class CapturePanelModel: ObservableObject {
         closeAliasProbeTask?.cancel()
         closeListAssistParseTask?.cancel()
         analysisTask?.cancel()
+        analysisLead?.reading.cancel()
+        analysisLead?.preview.cancel()
+        for reading in retiredReadings { reading.cancel() }
         pendingExplicitSubmitTask?.cancel()
         pendingLivePreviewSubmitTask?.cancel()
         livePreviewTask?.cancel()
@@ -12314,6 +12347,7 @@ final class CapturePanelModel: ObservableObject {
         invalidateRewrite()
         cancelInFlightExplicitPreview()
         editor.clearParsePresentation()
+        hasDeferredHighlighting = false
         saseLspStore?.clear()
         lastAppliedParseDraft = nil
         lastAppliedParseGeneration = nil
@@ -17597,14 +17631,26 @@ final class CapturePanelModel: ObservableObject {
         else {
             return
         }
+        let live = readSaseEditor?()
+        if editorSelectionIsNonEmptyRange || live?.holdsPaint == true {
+            // Taking the wash off is a write too. The next full paint does it.
+            hasDeferredHighlighting = true
+            return
+        }
         // Restore any semantic chip the picker's accent wash replaced. Resolved
         // before the transform so the mutation never overlaps a characters read.
         let chipRanges = paintedSpanRanges.flatMap { painted in
             painted.draft == draftSnapshot ? painted.ranges : nil
         }
+        // Gold comes back only from the reading that still stands. Any other
+        // leaves it to the parse on its way.
+        let client = processClient?.identityToken
         let todoHeaders =
             paintedTodoHeaders.flatMap { painted in
-                painted.draft.utf8.elementsEqual(plainDraft.utf8) ? painted.headers : nil
+                painted.generation == analysisGeneration && painted.client == client
+                    && [plainDraft, live?.text ?? plainDraft].allSatisfy {
+                        $0.utf8.elementsEqual(painted.draft.utf8)
+                    } ? painted.headers : nil
             } ?? []
         isApplyingProgrammaticDraft = true
         editor.transformAttributes { text in
@@ -19652,11 +19698,11 @@ final class CapturePanelModel: ObservableObject {
     /// top-level or in any item.
     /// Suffix-only states such as `@sase:x#` (`pomodoro_name` without a
     /// `pomodoro_start` object) keep today's behavior.
-    static func pickerNeed(in parse: CaptureParseResponse) -> CapturePickerNeed? {
+    nonisolated static func pickerNeed(in parse: CaptureParseResponse) -> CapturePickerNeed? {
         parsePresentationInput(parse).pickerNeed
     }
 
-    private static func parsePresentationInput(
+    nonisolated private static func parsePresentationInput(
         _ parse: CaptureParseResponse
     ) -> CaptureParsePresentationInput {
         let scopes: [IncompleteParseScope]
@@ -19785,7 +19831,7 @@ final class CapturePanelModel: ObservableObject {
     /// placeholder shape is unexpected — then the draft previews exactly as
     /// today. No Swift-side ledger logic: the placeholder range comes straight
     /// from Bob. Chains trim per item, as closes do.
-    static func closePendingTrim(
+    nonisolated static func closePendingTrim(
         in parse: CaptureParseResponse,
         draft: String
     ) -> (trimmed: String, separator: String, action: String)? {
@@ -27696,10 +27742,8 @@ final class CapturePanelModel: ObservableObject {
         presentationWorkerRevision &+= 1
         let workerRevision = presentationWorkerRevision
         // The Go To card's rows do not depend on the draft.
-        let cancelsPickerWork = gotoSession == nil
-        Task { [presentationWorker] in
-            await presentationWorker.cancelPending(.analysis, before: workerRevision)
-            if cancelsPickerWork {
+        if gotoSession == nil {
+            Task { [presentationWorker] in
                 await presentationWorker.cancelPending(.picker, before: workerRevision)
             }
         }
@@ -27730,7 +27774,7 @@ final class CapturePanelModel: ObservableObject {
             || nextMissingRecordField
         recordPresentation = nil
         let debounceNanoseconds = debounceOverride ?? self.debounceNanoseconds
-        pendingAnalysis = PendingAnalysisRequest(
+        let request = PendingAnalysisRequest(
             cursorUTF8Offset: cursorUTF8Offset,
             requestCompletion: requestCompletion,
             trigger: trigger,
@@ -27741,12 +27785,56 @@ final class CapturePanelModel: ObservableObject {
             nextMissingRecordField: nextMissingRecordField,
             debounceNanoseconds: debounceNanoseconds,
             generation: generation,
-            presentationWorkerRevision: workerRevision,
             draft: draft,
             wrapPostSubmitFirstParse: wrapPostSubmitFirstParse,
             processClient: processClient
         )
+        pendingAnalysis = request
+        if !takeOverAnalysisLead(for: request) {
+            retireAnalysisLead()
+            if startsAhead(request) {
+                analysisLead = leadAnalysis(for: request)
+            }
+        }
         startQueuedAnalysisIfIdle()
+    }
+
+    /// Whether Bob may be asked before SwiftUI draws the key. Only an edit is:
+    /// one key also reports its caret, before its text. A recipe key behind
+    /// another one waits its turn, because each sync builds on the last.
+    private func startsAhead(_ request: PendingAnalysisRequest) -> Bool {
+        request.trigger == .edit && nothingHolds(request)
+            && (analysisTask == nil || saseLspStore?.isCaretInRecipe != true)
+    }
+
+    /// A draft that a rewrite may still replace waits for it.
+    private func nothingHolds(_ request: PendingAnalysisRequest) -> Bool {
+        request.debounceNanoseconds == 0 && request.parseGate == nil
+            && request.completionGate == nil && rewriteTask == nil
+    }
+
+    /// The model and SwiftUI can each schedule the same text. The later analysis
+    /// takes the answers the earlier one asked for, so a draft costs one parse.
+    private func takeOverAnalysisLead(for request: PendingAnalysisRequest) -> Bool {
+        guard let lead = analysisLead, !lead.isUsed, nothingHolds(request),
+            lead.client === request.processClient,
+            lead.draft.utf8.elementsEqual(request.draft.utf8),
+            saseLspStore?.isCaretInRecipe != true
+        else {
+            return false
+        }
+        analysisLead?.generation = request.generation
+        return true
+    }
+
+    /// Lets go of the lead for another draft. Its preview ends; its parse lands
+    /// unseen, because a parse is never killed for a newer key.
+    private func retireAnalysisLead() {
+        leadTicket.withLock { $0 &+= 1 }
+        guard let lead = analysisLead else { return }
+        lead.preview.cancel()
+        retiredReadings.append(lead.reading)
+        analysisLead = nil
     }
 
     private func startQueuedAnalysisIfIdle() {
@@ -27756,7 +27844,6 @@ final class CapturePanelModel: ObservableObject {
         analysisWorkerToken &+= 1
         let workerToken = analysisWorkerToken
         // This task first runs after SwiftUI has drawn the key.
-        var recipeParse = pendingAnalysis.flatMap(beginRecipeParse)
         analysisTask = Task { [weak self] in
             var skipDebounce = false
             while !Task.isCancelled {
@@ -27778,7 +27865,6 @@ final class CapturePanelModel: ObservableObject {
                 let processClient = request.processClient
                 let draft = request.draft
                 let generation = request.generation
-                let workerRevision = request.presentationWorkerRevision
                 let cursorUTF8Offset = request.cursorUTF8Offset
                 let requestCompletion = request.requestCompletion
                 let trigger = request.trigger
@@ -27786,7 +27872,6 @@ final class CapturePanelModel: ObservableObject {
                 let writtenRange = request.writtenRange
                 let recordField = request.recordField
                 let nextMissingRecordField = request.nextMissingRecordField
-                let wrapPostSubmitFirstParse = request.wrapPostSubmitFirstParse
                 let debounceNanoseconds = skipDebounce ? 0 : request.debounceNanoseconds
                 skipDebounce = true
                 let stillCurrent = await MainActor.run { () -> Bool in
@@ -27817,53 +27902,27 @@ final class CapturePanelModel: ObservableObject {
                         continue
                     }
 
-                    if recipeParse?.generation != generation {
-                        // One parse at a time, and never a killed one.
-                        _ = await recipeParse?.task.result
-                        recipeParse = self?.beginRecipeParse(for: request)
+                    guard let lead = await self?.analysisLead(for: request) else {
+                        continue
                     }
-                    let parse: CaptureParseResponse
-                    if let task = recipeParse?.task {
-                        parse = try await withTaskCancellationHandler {
-                            try await task.value
-                        } onCancel: {
-                            task.cancel()
-                        }
-                    } else if wrapPostSubmitFirstParse {
-                        parse = try await CaptureSignpost.measure(
-                            CaptureSignpost.postSubmitFirstParse
-                        ) {
-                            try await CaptureSignpost.measure("parse") {
-                                try await processClient.captureParse(draft)
-                            }
-                        }
-                    } else {
-                        parse = try await CaptureSignpost.measure("parse") {
-                            try await processClient.captureParse(draft)
-                        }
+                    let reading = try await withTaskCancellationHandler {
+                        try await lead.reading.value
+                    } onCancel: {
+                        lead.reading.cancel()
                     }
                     try Task.checkCancellation()
 
-                    let parseInput = Self.parsePresentationInput(parse)
-                    guard let parsePresentation = await self?.presentationWorker.prepareParse(
-                        input: parseInput,
-                        revision: workerRevision
-                    ) else {
-                        continue
-                    }
-                    try Task.checkCancellation()
-                    let pickerNeeded = parsePresentation.pickerNeed
+                    let parse = reading.parse
+                    let pickerNeeded = reading.pickerNeed
                     let caretGotoIsPresent = parse.mode == "task_goto" && parse.goto != nil
-                    // A dangling `,`/`!` is an editing state, not a mistake: the
-                    // picker needs keep precedence, otherwise the live preview
-                    // runs on the trimmed draft instead of the doomed real one.
-                    let closePending = pickerNeeded == nil
-                        ? Self.closePendingTrim(in: parse, draft: draft) : nil
 
                     let warmPickerOpened = await MainActor.run { () -> Bool in
                         guard let self, self.isCurrentAnalysis(generation) else {
                             return false
                         }
+                        self.analysisLead?.isUsed = true
+                        // Bob's lane answers in order, so every older parse landed.
+                        self.retiredReadings = []
                         self.applyParse(
                             parse,
                             draft: draft,
@@ -27900,27 +27959,18 @@ final class CapturePanelModel: ObservableObject {
                     }
 
                     var previewTask: Task<Void, Never>?
-                    if (pickerNeeded == nil || pickerNeeded == .mergeInSource)
-                        && !caretGotoIsPresent
-                    {
-                        // A live clipboard read needs this same draft's accepted
-                        // parse: a live `%c` span on a compatible grammar. A bare
-                        // `%`, escaped or literal `%c`, a draft with only saved
-                        // clips, an older draft's span, or a missing/lower
-                        // grammar keeps `--no-clip`.
-                        let clipAuthorized =
-                            CaptureGrammarGate.isCompatible(parse.grammar)
-                            && parse.readsLiveClipboard
-                        previewTask = await self?.startLivePreview(
+                    if let plan = reading.previewPlan {
+                        previewTask = self?.startLivePreview(
                             draft: draft,
-                            previewDraft: closePending?.trimmed ?? draft,
-                            pendingSeparator: closePending?.separator,
-                            pendingAction: closePending?.action,
+                            plan: plan,
                             generation: generation,
                             processClient: processClient,
-                            trigger: trigger,
-                            clipAuthorized: clipAuthorized
+                            lead: lead.preview
                         )
+                    }
+                    // A preview on hand may have edited the draft as it landed.
+                    guard await self?.isCurrentAnalysis(generation) == true else {
+                        continue
                     }
 
                     if requestCompletion, let completionGate {
@@ -28112,12 +28162,15 @@ final class CapturePanelModel: ObservableObject {
                         )
                     }
                 } catch is CancellationError {
-                    break
+                    guard !Task.isCancelled, self?.repeatAnalysis(request) == true else {
+                        break
+                    }
                 } catch {
                     await MainActor.run {
                         guard self?.isCurrentAnalysis(generation) == true else {
                             return
                         }
+                        self?.analysisLead?.isUsed = true
                         self?.previewState = .failed(String(describing: error))
                     }
                 }
@@ -28136,24 +28189,81 @@ final class CapturePanelModel: ObservableObject {
         }
     }
 
-    /// Starts a recipe key's parse now, with its rows right behind it, instead
-    /// of after the main thread has drawn the key.
-    private func beginRecipeParse(
+    /// Asks Bob to read `request` now, off the main thread, instead of after
+    /// SwiftUI has drawn the key. The live preview follows as soon as the parse
+    /// and its picker decision allow one, and in a recipe so do its rows.
+    /// Nothing here reaches the screen: the analysis applies both in order,
+    /// behind its own checks.
+    private func leadAnalysis(for request: PendingAnalysisRequest) -> AnalysisLead {
+        let prefetch = prefetchRecipeRows(for: request)
+        let preview = CapturePreviewLead(
+            client: request.processClient, seed: activePriorityRollSeed())
+        let ticket = leadTicket.withLock {
+            $0 &+= 1
+            return $0
+        }
+        let reading = Task.detached(priority: .userInitiated) { [leadTicket] in
+            guard leadTicket.withLock({ $0 }) == ticket else { throw CancellationError() }
+            let parse = try await Self.readDraft(request)
+            prefetch?.start(after: parse)
+            let need = Self.pickerNeed(in: parse)
+            let plan = CaptureLivePreviewPlan(parse: parse, draft: request.draft, need: need)
+            if let plan { preview.start(plan) }
+            return CaptureReading(parse: parse, pickerNeed: need, previewPlan: plan)
+        }
+        return AnalysisLead(
+            generation: request.generation, draft: request.draft, client: request.processClient,
+            reading: reading, preview: preview)
+    }
+
+    nonisolated private static func readDraft(
+        _ request: PendingAnalysisRequest
+    ) async throws -> CaptureParseResponse {
+        func parse() async throws -> CaptureParseResponse {
+            try await CaptureSignpost.measure("parse") {
+                try await request.processClient.captureParse(request.draft)
+            }
+        }
+        guard request.wrapPostSubmitFirstParse else { return try await parse() }
+        return try await CaptureSignpost.measure(
+            CaptureSignpost.postSubmitFirstParse, operation: parse)
+    }
+
+    private func prefetchRecipeRows(
         for request: PendingAnalysisRequest
-    ) -> (generation: UInt64, task: Task<CaptureParseResponse, Error>)? {
+    ) -> SaseCompletionPrefetch? {
         guard let store = saseLspStore, store.isCaretInRecipe, request.debounceNanoseconds == 0,
             !request.wrapPostSubmitFirstParse,
             request.draft.utf8.elementsEqual(store.completionDraft.utf8)
         else { return nil }
-        let prefetch = store.prefetchCompletion()
-        let task = Task.detached(priority: .userInitiated) {
-            let parse = try await CaptureSignpost.measure("parse") {
-                try await request.processClient.captureParse(request.draft)
-            }
-            prefetch?.start(after: parse)
-            return parse
+        return store.prefetchCompletion()
+    }
+
+    /// The lead that already reads `request`, or one that starts now. Nil when a
+    /// newer draft took over meanwhile.
+    private func analysisLead(for request: PendingAnalysisRequest) async -> AnalysisLead? {
+        if let analysisLead, analysisLead.generation == request.generation {
+            return analysisLead
         }
-        return (request.generation, task)
+        // One parse at a time, and never a killed one.
+        for reading in retiredReadings { _ = await reading.result }
+        guard isCurrentAnalysis(request.generation) else { return nil }
+        let lead = leadAnalysis(for: request)
+        analysisLead = lead
+        return lead
+    }
+
+    /// Bob's lane keeps only its newest caller. Two keys can reach it out of
+    /// order, so the draft on screen asks once more if it was the one let go.
+    private func repeatAnalysis(_ request: PendingAnalysisRequest) -> Bool {
+        guard pendingAnalysis == nil else { return true }
+        guard isCurrentAnalysis(request.generation), repeatedAnalysis != request.generation else {
+            return false
+        }
+        repeatedAnalysis = request.generation
+        retireAnalysisLead()
+        pendingAnalysis = request
+        return true
     }
 
     private func takePendingAnalysis() -> PendingAnalysisRequest? {
@@ -29892,21 +30002,30 @@ final class CapturePanelModel: ObservableObject {
         return true
     }
 
+    /// Asks Bob for one live preview, or takes the answer `lead` asked for. An
+    /// answer on hand shows at once, so the parse and its preview cost one
+    /// redraw, and nothing is left to wait for.
     @discardableResult
     private func startLivePreview(
         draft: String,
-        previewDraft: String,
-        pendingSeparator: String?,
-        pendingAction: String?,
+        plan: CaptureLivePreviewPlan,
         generation: UInt64,
         processClient: BobProcessClient,
-        trigger: CompletionTrigger,
-        clipAuthorized: Bool
-    ) -> Task<Void, Never> {
+        lead: CapturePreviewLead? = nil
+    ) -> Task<Void, Never>? {
         if tookSubmitContext != nil { cancelTook() }
         livePreviewGeneration &+= 1
         let previewRequestGeneration = livePreviewGeneration
         livePreviewTask?.cancel()
+        livePreviewTask = nil
+        let seed = activePriorityRollSeed()
+        if let preview = lead?.answer(for: plan, seed: seed, client: processClient) {
+            applyLivePreview(
+                preview, to: draft, plan: plan, seed: seed, generation: generation,
+                previewRequestGeneration: previewRequestGeneration,
+                processClient: processClient)
+            return nil
+        }
         let task = Task { [weak self, processClient] in
             defer {
                 if self?.livePreviewGeneration == previewRequestGeneration {
@@ -29915,230 +30034,238 @@ final class CapturePanelModel: ObservableObject {
             }
             do {
                 guard self?.isCurrentLivePreviewRequest(
-                          previewRequestGeneration: previewRequestGeneration,
-                          analysisGeneration: generation,
-                          draft: draft,
-                          processClient: processClient,
-                          clipAuthorized: clipAuthorized
-                      ) == true else {
+                    previewRequestGeneration: previewRequestGeneration,
+                    analysisGeneration: generation,
+                    draft: draft,
+                    processClient: processClient,
+                    clipAuthorized: plan.readsClipboard
+                ) == true else {
                     return
                 }
-                let seed = self?.activePriorityRollSeed() ?? UUID().uuidString
-                let processClientIdentity = processClient.identityToken
+                let preview: CaptureCommandResponse
+                if let ahead = lead?.task(for: plan, seed: seed, client: processClient) {
+                    preview = try await withTaskCancellationHandler {
+                        try await ahead.value
+                    } onCancel: {
+                        ahead.cancel()
+                    }
+                } else {
+                    preview = try await CapturePreviewLead.ask(
+                        processClient, plan: plan, seed: seed)
+                }
+                self?.applyLivePreview(
+                    preview, to: draft, plan: plan, seed: seed, generation: generation,
+                    previewRequestGeneration: previewRequestGeneration,
+                    processClient: processClient)
+            } catch is CancellationError {
+            } catch {
                 guard self?.isCurrentLivePreviewRequest(
                     previewRequestGeneration: previewRequestGeneration,
                     analysisGeneration: generation,
                     draft: draft,
                     processClient: processClient,
-                    clipAuthorized: clipAuthorized
+                    clipAuthorized: plan.readsClipboard
                 ) == true else {
                     return
                 }
-                let preview = try await CaptureSignpost.measure("preview") {
-                    try await processClient.captureLivePreview(
-                        previewDraft,
-                        priorityRollSeed: seed,
-                        readClipboard: clipAuthorized,
-                        requirementCapabilityProof: processClient.requirementChoiceCapabilityProof
-                    )
-                }
-                await MainActor.run {
-                    guard self?.isCurrentLivePreviewRequest(
-                        previewRequestGeneration: previewRequestGeneration,
-                        analysisGeneration: generation,
-                        draft: draft,
-                        processClient: processClient,
-                        clipAuthorized: clipAuthorized
-                    ) == true else {
-                        return
-                    }
-                    switch preview {
-                    case .success(let success):
-                        self?.mergeInPendingRevision = nil
-                        let captures = success.normalizedCaptures
-                        self?.previewPullInSnapshot = self?.makePullInPreviewSnapshot(
-                            success: success,
-                            captures: captures,
-                            draft: previewDraft,
-                            processClientIdentity: processClientIdentity,
-                            seed: seed,
-                            generation: generation,
-                            requestID: UUID(),
-                            clipAuthorized: clipAuthorized
-                        )
-                        self?.previewState = .ready(success)
-                        self?.assignPreviewOutputs(
-                            captures: captures,
-                            openNotes: success.openNotes,
-                            globalDestination: success.globalDestination,
-                            previewDraft: previewDraft
-                        )
-                        self?.emitKeystrokePaintedIfPending(kind: "preview")
-                        CaptureSignpost.previewSettled(generation: generation)
-                        self?.saseLspStore?.settled(captures, generation: generation)
-                        self?.errorMessage = nil
-                        self?.errorCode = nil
-                        self?.noteRefParentOffer(
-                            captures: captures,
-                            draft: draft,
-                            processClientIdentity: processClientIdentity,
-                            generation: generation
-                        )
-                        if let question = success.questionClose {
-                            self?.statusText =
-                                CaptureQuestionClosePresentation(report: question).title
-                        } else if let presentation = Self.soleTogglePresentation(for: captures) {
-                            self?.statusText = presentation.statusText
-                        } else if let link = Self.soleLinkPresentation(for: captures) {
-                            self?.statusText = link.statusText
-                        } else if let complete = Self.soleTaskCompletePresentation(
-                            for: captures,
-                            tookBinding: self?.previewPullInSnapshot?.tookBinding
-                        ) {
-                            self?.statusText = complete.statusText
-                        } else if let reset = Self.soleResetPresentation(for: captures) {
-                            self?.statusText = reset.statusText
-                        } else if let close = Self.soleClosePresentation(for: captures) {
-                            self?.statusText = close.statusText
-                        } else if let start = Self.soleSessionStartPresentation(for: captures) {
-                            self?.statusText = start.statusText
-                        } else if let ref = Self.soleRefPresentation(for: captures) {
-                            self?.statusText = ref.statusText
-                        } else if captures.count == 1,
-                                  let transfer = CaptureTransferPresentation(capture: captures[0])
-                        {
-                            self?.statusText = transfer.statusLineText
-                        } else if captures.count == 1,
-                                  let mergeIn = CaptureMergeInPresentation(capture: captures[0])
-                        {
-                            self?.statusText = mergeIn.statusLineText
-                        } else if self?.statusText == "Preview failed" {
-                            // A successful live preview that sets no
-                            // kind-specific status clears a stale failure
-                            // footer; empty reads as Ready.
-                            self?.statusText = ""
-                        } else if self?.statusIsRefusal == true,
-                            self?.shouldKeepParseDiagnosticRefusal(draft: draft) != true
-                        {
-                            // Keep a current-draft teaching error. Clear a
-                            // record refusal, including one from this draft
-                            // that a successful preview falsifies.
-                            self?.statusText = ""
-                        }
-                        self?.consumeTransferOwnedStatus()
-                        if let separator = pendingSeparator {
-                            // The card previews the trimmed draft: mark it
-                            // pending, dim it in the view, and disable the
-                            // pending action so Return cannot submit the real
-                            // draft. A numeric separator is a dangling Work
-                            // Log bullet, which teaches the entry text.
-                            let pending: String
-                            if !separator.isEmpty, separator.allSatisfy({ $0.isASCII && $0.isNumber }),
-                               let index = Int(separator)
-                            {
-                                pending = CapturePomodoroClosePresentation.pendingLogText(index: index)
-                            } else {
-                                pending = CapturePomodoroClosePresentation.pendingText(
-                                    separator: separator
-                                )
-                            }
-                            let action = pendingAction ?? "Close"
-                            self?.closePendingText = pending
-                            self?.closePendingAction = action
-                            self?.statusText = "\(pending) — \(action) is disabled"
-                        } else {
-                            // A valid draft restores the normal card.
-                            self?.closePendingText = nil
-                            self?.closePendingAction = "Close"
-                        }
-                        if self?.overrideRefusalDraft == previewDraft {
-                            self?.overrideRefusalDraft = nil
-                            self?.statusText = "A Pomodoro is running — review the override, then press Return again"
-                        }
-                        if self?.pendingRefParentOffer?.draft == draft,
-                            self?.pendingRefParentOffer?.generation == self?.analysisGeneration,
-                            self?.closePendingText == nil
-                        {
-                            self?.statusText = CaptureRefFileUnder.needsHomeStatus
-                        }
-                        // Last: a landed lead starts the next analysis.
-                        self?.landDeferredExpansionLead()
-                    case .failure(let failure):
-                        if self?.noteRefParentOffer(
-                            failure: failure,
-                            draft: draft,
-                            processClientIdentity: processClientIdentity,
-                            generation: generation
-                        ) == true {
-                            self?.previewState = .idle
-                            self?.clearPreviewOutputs()
-                            self?.previewPullInSnapshot = nil
-                            self?.closePendingText = nil
-                            self?.closePendingAction = "Close"
-                            self?.errorMessage = nil
-                            self?.errorCode = nil
-                            self?.statusText = CaptureRefFileUnder.needsHomeStatus
-                            return
-                        }
-                        if failure.code == "incomplete_merge_in",
-                           let pending = failure.mergeInPending,
-                           pending.need == "merge_in_source",
-                           let parse = self?.latestParse,
-                           Self.pickerNeed(in: parse) == .mergeInSource
-                        {
-                            self?.mergeInPendingRevision = CaptureMergeInPendingRevision(
-                                pending: pending,
-                                draft: draft,
-                                generation: generation,
-                                processClientIdentity: processClientIdentity
-                            )
-                            self?.previewState = .idle
-                            self?.clearPreviewOutputs()
-                            self?.previewPullInSnapshot = nil
-                            self?.errorMessage = nil
-                            self?.errorCode = nil
-                            self?.statusText = CapturePickerNeed.mergeInSource.statusText
-                            return
-                        }
-                        if self?.showTransferFailure(
-                            failure,
-                            parseMode: self?.latestParse?.mode
-                        ) != true, self?.showRecordRefusal(failure) != true,
-                            self?.showBareAlbumRefusal(failure) != true,
-                            self?.showEmptyNotePull(failure) != true,
-                            self?.showUndescribedRelationRefusal(failure, draft: draft) != true
-                        {
-                            self?.previewState = .failed(failure.error)
-                            // Like `failPreview`: a failed live dry run must never
-                            // leave a stale card beside the red error.
-                            self?.clearPreviewOutputs()
-                            self?.previewPullInSnapshot = nil
-                            self?.closePendingText = nil
-                            self?.closePendingAction = "Close"
-                            self?.errorMessage = failure.error
-                            self?.errorCode = failure.code
-                            self?.refuseStatus("Preview failed")
-                        }
-                    }
-                }
-            } catch is CancellationError {
-            } catch {
-                await MainActor.run {
-                    guard self?.isCurrentLivePreviewRequest(
-                        previewRequestGeneration: previewRequestGeneration,
-                        analysisGeneration: generation,
-                        draft: draft,
-                        processClient: processClient,
-                        clipAuthorized: clipAuthorized
-                    ) == true else {
-                        return
-                    }
-                    self?.previewState = .failed(String(describing: error))
-                }
+                self?.previewState = .failed(String(describing: error))
             }
         }
         livePreviewTask = task
         return task
+    }
+
+    /// Shows Bob's answer to one live preview request, unless newer work took
+    /// its place.
+    private func applyLivePreview(
+        _ preview: CaptureCommandResponse,
+        to draft: String,
+        plan: CaptureLivePreviewPlan,
+        seed: String,
+        generation: UInt64,
+        previewRequestGeneration: UInt64,
+        processClient: BobProcessClient
+    ) {
+        let previewDraft = plan.draft
+        let clipAuthorized = plan.readsClipboard
+        let processClientIdentity = processClient.identityToken
+        guard
+            isCurrentLivePreviewRequest(
+                previewRequestGeneration: previewRequestGeneration,
+                analysisGeneration: generation,
+                draft: draft,
+                processClient: processClient,
+                clipAuthorized: clipAuthorized
+            )
+        else {
+            return
+        }
+        switch preview {
+        case .success(let success):
+            mergeInPendingRevision = nil
+            let captures = success.normalizedCaptures
+            previewPullInSnapshot = makePullInPreviewSnapshot(
+                success: success,
+                captures: captures,
+                draft: previewDraft,
+                processClientIdentity: processClientIdentity,
+                seed: seed,
+                generation: generation,
+                requestID: UUID(),
+                clipAuthorized: clipAuthorized
+            )
+            previewState = .ready(success)
+            assignPreviewOutputs(
+                captures: captures,
+                openNotes: success.openNotes,
+                globalDestination: success.globalDestination,
+                previewDraft: previewDraft
+            )
+            emitKeystrokePaintedIfPending(kind: "preview")
+            CaptureSignpost.previewSettled(generation: generation)
+            saseLspStore?.settled(captures, generation: generation)
+            errorMessage = nil
+            errorCode = nil
+            noteRefParentOffer(
+                captures: captures,
+                draft: draft,
+                processClientIdentity: processClientIdentity,
+                generation: generation
+            )
+            if let question = success.questionClose {
+                statusText =
+                    CaptureQuestionClosePresentation(report: question).title
+            } else if let presentation = Self.soleTogglePresentation(for: captures) {
+                statusText = presentation.statusText
+            } else if let link = Self.soleLinkPresentation(for: captures) {
+                statusText = link.statusText
+            } else if let complete = Self.soleTaskCompletePresentation(
+                for: captures,
+                tookBinding: previewPullInSnapshot?.tookBinding
+            ) {
+                statusText = complete.statusText
+            } else if let reset = Self.soleResetPresentation(for: captures) {
+                statusText = reset.statusText
+            } else if let close = Self.soleClosePresentation(for: captures) {
+                statusText = close.statusText
+            } else if let start = Self.soleSessionStartPresentation(for: captures) {
+                statusText = start.statusText
+            } else if let ref = Self.soleRefPresentation(for: captures) {
+                statusText = ref.statusText
+            } else if captures.count == 1,
+                let transfer = CaptureTransferPresentation(capture: captures[0])
+            {
+                statusText = transfer.statusLineText
+            } else if captures.count == 1,
+                let mergeIn = CaptureMergeInPresentation(capture: captures[0])
+            {
+                statusText = mergeIn.statusLineText
+            } else if statusText == "Preview failed" {
+                // A successful live preview that sets no
+                // kind-specific status clears a stale failure
+                // footer; empty reads as Ready.
+                statusText = ""
+            } else if statusIsRefusal, !shouldKeepParseDiagnosticRefusal(draft: draft) {
+                // Keep a current-draft teaching error. Clear a
+                // record refusal, including one from this draft
+                // that a successful preview falsifies.
+                statusText = ""
+            }
+            consumeTransferOwnedStatus()
+            if let separator = plan.pendingSeparator {
+                // The card previews the trimmed draft: mark it
+                // pending, dim it in the view, and disable the
+                // pending action so Return cannot submit the real
+                // draft. A numeric separator is a dangling Work
+                // Log bullet, which teaches the entry text.
+                let pending: String
+                if !separator.isEmpty, separator.allSatisfy({ $0.isASCII && $0.isNumber }),
+                    let index = Int(separator)
+                {
+                    pending = CapturePomodoroClosePresentation.pendingLogText(index: index)
+                } else {
+                    pending = CapturePomodoroClosePresentation.pendingText(
+                        separator: separator
+                    )
+                }
+                let action = plan.pendingAction ?? "Close"
+                closePendingText = pending
+                closePendingAction = action
+                statusText = "\(pending) — \(action) is disabled"
+            } else {
+                // A valid draft restores the normal card.
+                closePendingText = nil
+                closePendingAction = "Close"
+            }
+            if overrideRefusalDraft == previewDraft {
+                overrideRefusalDraft = nil
+                statusText = "A Pomodoro is running — review the override, then press Return again"
+            }
+            if pendingRefParentOffer?.draft == draft,
+                pendingRefParentOffer?.generation == analysisGeneration,
+                closePendingText == nil
+            {
+                statusText = CaptureRefFileUnder.needsHomeStatus
+            }
+            // Last: a landed lead starts the next analysis.
+            landDeferredExpansionLead()
+        case .failure(let failure):
+            if noteRefParentOffer(
+                failure: failure,
+                draft: draft,
+                processClientIdentity: processClientIdentity,
+                generation: generation
+            ) == true {
+                previewState = .idle
+                clearPreviewOutputs()
+                previewPullInSnapshot = nil
+                closePendingText = nil
+                closePendingAction = "Close"
+                errorMessage = nil
+                errorCode = nil
+                statusText = CaptureRefFileUnder.needsHomeStatus
+                return
+            }
+            if failure.code == "incomplete_merge_in",
+                let pending = failure.mergeInPending,
+                pending.need == "merge_in_source",
+                let parse = latestParse,
+                Self.pickerNeed(in: parse) == .mergeInSource
+            {
+                mergeInPendingRevision = CaptureMergeInPendingRevision(
+                    pending: pending,
+                    draft: draft,
+                    generation: generation,
+                    processClientIdentity: processClientIdentity
+                )
+                previewState = .idle
+                clearPreviewOutputs()
+                previewPullInSnapshot = nil
+                errorMessage = nil
+                errorCode = nil
+                statusText = CapturePickerNeed.mergeInSource.statusText
+                return
+            }
+            if showTransferFailure(
+                failure,
+                parseMode: latestParse?.mode
+            ) != true, showRecordRefusal(failure) != true,
+                showBareAlbumRefusal(failure) != true,
+                showEmptyNotePull(failure) != true,
+                showUndescribedRelationRefusal(failure, draft: draft) != true
+            {
+                previewState = .failed(failure.error)
+                // Like `failPreview`: a failed live dry run must never
+                // leave a stale card beside the red error.
+                clearPreviewOutputs()
+                previewPullInSnapshot = nil
+                closePendingText = nil
+                closePendingAction = "Close"
+                errorMessage = failure.error
+                errorCode = failure.code
+                refuseStatus("Preview failed")
+            }
+        }
     }
 
     private func isCurrentLivePreviewRequest(
@@ -30401,18 +30528,14 @@ final class CapturePanelModel: ObservableObject {
             return
         }
         let draft = plainDraft
-        let closePending = Self.closePendingTrim(in: parse, draft: draft)
-        let clipAuthorized = CaptureGrammarGate.isCompatible(parse.grammar)
-            && parse.readsLiveClipboard
+        guard let plan = CaptureLivePreviewPlan(parse: parse, draft: draft, need: nil) else {
+            return
+        }
         startLivePreview(
             draft: draft,
-            previewDraft: closePending?.trimmed ?? draft,
-            pendingSeparator: closePending?.separator,
-            pendingAction: closePending?.action,
+            plan: plan,
             generation: analysisGeneration,
-            processClient: processClient,
-            trigger: .edit,
-            clipAuthorized: clipAuthorized
+            processClient: processClient
         )
         // Re-arm for the next boundary only when the refreshed preview is
         // still a past preview; `assignPreviewOutputs` re-arms on success,
@@ -30488,16 +30611,14 @@ final class CapturePanelModel: ObservableObject {
             return
         }
         let draft = plainDraft
-        let closePending = Self.closePendingTrim(in: parse, draft: draft)
+        guard let plan = CaptureLivePreviewPlan(parse: parse, draft: draft, need: nil) else {
+            return
+        }
         startLivePreview(
             draft: draft,
-            previewDraft: closePending?.trimmed ?? draft,
-            pendingSeparator: closePending?.separator,
-            pendingAction: closePending?.action,
+            plan: plan,
             generation: analysisGeneration,
-            processClient: processClient,
-            trigger: .edit,
-            clipAuthorized: true
+            processClient: processClient
         )
     }
 
@@ -31324,6 +31445,9 @@ final class CapturePanelModel: ObservableObject {
     private func invalidateAnalysis() {
         analysisGeneration &+= 1
         saseLspStore?.invalidateAnalysis()
+        retireAnalysisLead()
+        for reading in retiredReadings { reading.cancel() }
+        retiredReadings = []
         analysisWorkerToken &+= 1
         presentationWorkerRevision &+= 1
         let workerRevision = presentationWorkerRevision
@@ -31630,13 +31754,19 @@ final class CapturePanelModel: ObservableObject {
         }
     }
 
+    var appliedParseGenerationForTests: UInt64? { lastAppliedParseGeneration }
+
+    /// Applies `parse` as the running analysis would, unless `generation` names
+    /// an older one.
     func applyParseForTests(
         _ parse: CaptureParseResponse,
         draft: String,
-        generation: UInt64 = 0,
+        generation: UInt64? = nil,
         cursorUTF8: Int? = nil
     ) {
-        applyParse(parse, draft: draft, generation: generation, cursorUTF8: cursorUTF8)
+        applyParse(
+            parse, draft: draft, generation: generation ?? analysisGeneration,
+            cursorUTF8: cursorUTF8)
     }
 
     /// Applies one Bob-authored diagnostic rewrite as a single explicit,
@@ -31745,7 +31875,12 @@ final class CapturePanelModel: ObservableObject {
         }
         isApplyingProgrammaticDraft = false
         paintedTodoHeaders =
-            todos.isEmpty || ignoredMalformedSpan ? nil : (draft: draft, headers: todos.headers)
+            todos.isEmpty || ignoredMalformedSpan
+            ? nil
+            : (
+                draft: draft, headers: todos.headers, generation: analysisGeneration,
+                client: lastAppliedParseClientIdentity
+            )
         if ignoredMalformedSpan {
             assignIfChanged(\.statusText, "Ignored malformed parse spans")
         }
@@ -31756,18 +31891,27 @@ final class CapturePanelModel: ObservableObject {
 
     /// Repaints the current parse once nothing holds the paint back. The panel
     /// calls it after the draft editor's text or selection changed, never from
-    /// inside such a change, and it schedules no analysis.
+    /// inside such a change, and it schedules no analysis. A parse that an edit
+    /// or a new bob retired stays off the screen, and the paint stays owed until
+    /// a current one lands.
     func paintDeferredHighlighting() {
-        guard hasDeferredHighlighting, !editorSelectionIsNonEmptyRange,
-            readSaseEditor?()?.holdsPaint != true
+        guard hasDeferredHighlighting, !editorSelectionIsNonEmptyRange else { return }
+        let live = readSaseEditor?()
+        guard live?.holdsPaint != true, appliedParseIsCurrent, let parse = latestParse,
+            [parse.input, live?.text ?? plainDraft].allSatisfy({
+                $0.utf8.elementsEqual(plainDraft.utf8)
+            })
         else {
             return
         }
-        hasDeferredHighlighting = false
-        guard let parse = latestParse, parse.input.utf8.elementsEqual(plainDraft.utf8) else {
-            return
-        }
         applyHighlighting(parse: parse, draft: plainDraft)
+    }
+
+    /// Whether the last applied parse answers the running analysis and came from
+    /// the bob in use. The draft's bytes are a separate question.
+    private var appliedParseIsCurrent: Bool {
+        lastAppliedParseGeneration == analysisGeneration
+            && lastAppliedParseClientIdentity == processClient?.identityToken
     }
 
     /// Bob's TODOs for the draft on screen. None when the parse came from
@@ -31776,8 +31920,7 @@ final class CapturePanelModel: ObservableObject {
     private func todosToPaint(
         parse: CaptureParseResponse, draft: String, live: String?
     ) -> [CaptureTodoRange] {
-        guard !parse.todoMarks.isEmpty, lastAppliedParseGeneration != nil,
-            lastAppliedParseClientIdentity == processClient?.identityToken,
+        guard !parse.todoMarks.isEmpty, appliedParseIsCurrent,
             [parse.input, plainDraft, live ?? draft].allSatisfy({
                 $0.utf8.elementsEqual(draft.utf8)
             })
@@ -31837,9 +31980,13 @@ final class CapturePanelModel: ObservableObject {
     }
 
     /// Re-paints the current parse so route-start concealment stays in
-    /// lockstep with the overlay gate.
+    /// lockstep with the overlay gate. A retired parse may paint no TODO, so it
+    /// repaints only where there is a route start to conceal: a prompt over any
+    /// other draft leaves the gold behind it alone.
     private func refreshRecordRouteConcealmentIfNeeded() {
-        guard let parse = latestParse, parse.input == plainDraft else {
+        guard let parse = latestParse, parse.input == plainDraft,
+            appliedParseIsCurrent || !CaptureRecordRouteAdornment.all(in: parse).isEmpty
+        else {
             return
         }
         applyHighlighting(parse: parse, draft: plainDraft)

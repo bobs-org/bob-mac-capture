@@ -331,15 +331,13 @@ final class CapturePanelPublishTests: XCTestCase {
             XCTAssertEqual(actual?.presentation, expected)
         }
 
-        let parse = await worker.prepareParse(
-            input: CaptureParsePresentationInput(
-                needs: ["task_complete"],
-                itemNeeds: [["active_task"]],
-                hasTransferSource: false,
-                scopes: []
-            )
+        let parse = CaptureParsePresentationInput(
+            needs: ["task_complete"],
+            itemNeeds: [["active_task"]],
+            hasTransferSource: false,
+            scopes: []
         )
-        XCTAssertEqual(parse?.pickerNeed, .activeTask)
+        XCTAssertEqual(parse.pickerNeed, .activeTask)
     }
 
     func testPreparationRunsOffMainAndMainActorRemainsAvailable() async {

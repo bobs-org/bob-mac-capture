@@ -197,16 +197,103 @@ final class CaptureLiveTodoHostedTests: XCTestCase {
             "the wash is gone")
     }
 
+    func testAPickersWashTakesNoGoldFromARetiredReading() throws {
+        let composed = "caf\u{E9} TODO: (("
+        let parse = try reading(composed, header: "TODO:")
+        func washed() -> CapturePanelModel {
+            let model = CapturePanelModel()
+            show(parse, in: model)
+            model.installWikilinkTaskPickerForPreviews(
+                candidates: [], draft: parse.input, replacement: CaptureRange(start: 12, end: 14))
+            model.pickerMarkerHighlight = CaptureRange(start: 6, end: 14)
+            model.applyParseForTests(parse, draft: parse.input)
+            return model
+        }
+        func washes(_ model: CapturePanelModel) -> Int {
+            model.attributedDraft.runs.filter { $0.backgroundColor != nil }.count
+        }
+
+        // Another bob took over while the picker was open. Its own reading
+        // brings the gold back.
+        let replaced = washed()
+        replaced.processClient = BobProcessClient(
+            executablePath: "/usr/bin/false", environment: [:])
+        replaced.cancelPicker()
+        XCTAssertEqual(painted(replaced), [])
+        XCTAssertEqual(washes(replaced), 0, "the wash is gone")
+        replaced.applyParseForTests(parse, draft: parse.input)
+        XCTAssertEqual(painted(replaced), ["!TODO:"])
+
+        // The live editor is a key ahead of the picker.
+        let ahead = washed()
+        ahead.readSaseEditor = {
+            .init(text: composed + "x", selection: NSRange(), hasMarkedText: false)
+        }
+        ahead.cancelPicker()
+        XCTAssertEqual(painted(ahead), [])
+
+        // Swift calls the two accents equal, but every later offset moved.
+        let decomposed = washed()
+        decomposed.plainDraft = "cafe\u{301} TODO: (("
+        decomposed.cancelPicker()
+        XCTAssertEqual(painted(decomposed), [])
+    }
+
+    func testAPickersWashStaysWhileASelectionIsLive() throws {
+        let model = CapturePanelModel()
+        let parse = try reading("TODO: ((", header: "TODO:")
+        show(parse, in: model)
+        model.installWikilinkTaskPickerForPreviews(
+            candidates: [], draft: parse.input, replacement: CaptureRange(start: 6, end: 8))
+        model.pickerMarkerHighlight = CaptureRange(start: 2, end: 8)
+        model.applyParseForTests(parse, draft: parse.input)
+        var selection = NSRange(location: 0, length: 4)
+        model.readSaseEditor = {
+            .init(text: parse.input, selection: selection, hasMarkedText: false)
+        }
+        let before = model.attributedDraft
+        model.cancelPicker()
+        XCTAssertEqual(model.attributedDraft, before, "nothing writes over a selection")
+        XCTAssertTrue(model.hasDeferredHighlighting)
+        selection.length = 0
+        // The picker's exit asked Bob again, so the paint waits for that answer.
+        model.applyParseForTests(parse, draft: parse.input)
+        XCTAssertEqual(painted(model), ["!TODO:"])
+        XCTAssertFalse(model.hasDeferredHighlighting)
+    }
+
+    func testALateReplyPaintsNoGold() throws {
+        // The debounce outlasts the test, so this bob is never asked.
+        let model = CapturePanelModel(
+            processClient: BobProcessClient(executablePath: "/usr/bin/false", environment: [:]),
+            debounceNanoseconds: 60_000_000_000)
+        defer { model.closeRetainingDraft() }
+        let parse = try reading("TODO: ask", header: "TODO:", body: "ask")
+        show(parse, in: model)
+        XCTAssertEqual(painted(model), ["!TODO:", "ask"])
+        // A key and its correction bring the same bytes back under a new analysis.
+        for draft in ["TODO: asks", "TODO: ask"] {
+            model.attributedDraft = AttributedString(draft)
+            model.editorTextDidChange(cursorUTF8Offset: draft.utf8.count)
+        }
+        model.applyParseForTests(parse, draft: parse.input, generation: 0)
+        XCTAssertEqual(painted(model), [], "the reply is older than the correction")
+        model.applyParseForTests(parse, draft: parse.input)
+        XCTAssertEqual(painted(model), ["!TODO:", "ask"])
+    }
+
     // MARK: - Compositions and selections
 
     /// An editor whose first parse and preview have landed, so that nothing but
     /// the test applies a parse.
-    private func editor(_ marked: String) async throws -> HostedCaptureEditor {
+    private func editor(
+        _ marked: String, environment: [String: String] = [:]
+    ) async throws -> HostedCaptureEditor {
         let editor = try HostedCaptureEditor(
             marked,
             recordURL: FileManager.default.temporaryDirectory
                 .appendingPathComponent("live-todo-\(UUID().uuidString).log"),
-            environment: [:])
+            environment: environment)
         try await waitUntil("the first answers") {
             guard editor.model.latestParse?.input == editor.text else { return false }
             switch editor.model.previewState {
@@ -276,6 +363,33 @@ final class CaptureLiveTodoHostedTests: XCTestCase {
         XCTAssertEqual(painted(editor.model), ["!TODO:", "ask"])
         XCTAssertEqual(editor.textView.selectedRange(), NSRange(location: 6, length: 0))
         XCTAssertEqual(asks(editor), asked, "a paint asks Bob nothing")
+    }
+
+    func testAPaintStaysOwedWhenTheSameTextComesBack() async throws {
+        // Bob is slow enough that only the test's own parses land.
+        let editor = try await editor("TODO: ask|", environment: ["FAKE_BOB_DELAY_SECONDS": "0.6"])
+        defer { editor.close() }
+        let model = editor.model
+        let parse = try reading("TODO: ask", header: "TODO:", body: "ask")
+        editor.textView.setSelectedRange(NSRange(location: 6, length: 3))
+        model.applyParseForTests(parse, draft: parse.input)
+        XCTAssertTrue(model.hasDeferredHighlighting)
+
+        // Typing over the selection retires that parse, even with the same bytes.
+        for word in ["as", "ask"] {
+            let old = NSRange(location: 6, length: (editor.text as NSString).length - 6)
+            editor.textView.insertText(word, replacementRange: old)
+            editor.sync()
+        }
+        XCTAssertEqual(editor.shown, "TODO: ask|")
+        try await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(painted(model), [], "the parse on hand was retired")
+        XCTAssertTrue(model.hasDeferredHighlighting, "the paint is still owed")
+
+        model.applyParseForTests(parse, draft: parse.input)
+        XCTAssertEqual(painted(model), ["!TODO:", "ask"])
+        XCTAssertFalse(model.hasDeferredHighlighting)
+        XCTAssertEqual(editor.shown, "TODO: ask|")
     }
 
     // MARK: - The live panel
@@ -360,6 +474,24 @@ final class CaptureLiveTodoHostedTests: XCTestCase {
             editor.undoManager?.redo()
             XCTAssertEqual(editor.string, draft)
         }
+    }
+
+    /// A caret move asks Bob again. The gold stays up meanwhile, and the
+    /// answer paints it whole.
+    func testACaretMoveKeepsAndRestoresTheGold() async throws {
+        let model = try livePanel("task").model
+        model.plainDraft = try parse("task").input
+        model.editorTextDidChange(cursorUTF8Offset: model.plainDraft.utf8.count)
+        let whole = ["!TODO:", "pick", "!TODO"]
+        try await waitUntil("the paint") { self.painted(model) == whole }
+        let first = try XCTUnwrap(model.appliedParseGenerationForTests)
+        model.editorSelectionDidChange(cursorUTF8Offset: 0)
+        XCTAssertEqual(painted(model), whole)
+        model.attributedDraft = AttributedString(model.plainDraft)
+        try await waitUntil("the next reading") {
+            model.appliedParseGenerationForTests.map { $0 > first } == true
+        }
+        XCTAssertEqual(painted(model), whole)
     }
 
     // MARK: - Preview

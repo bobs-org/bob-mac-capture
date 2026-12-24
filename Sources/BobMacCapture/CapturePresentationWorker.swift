@@ -34,10 +34,6 @@ struct IncompleteParseScope: Sendable {
     let hasPast: Bool
 }
 
-struct CaptureParsePresentationResult: Sendable {
-    let pickerNeed: CapturePickerNeed?
-}
-
 struct PlaceMenuScope: Equatable, Sendable {
     let context: String?
     let kind: String
@@ -79,7 +75,6 @@ struct PreparedInlineCompletion: Sendable {
 /// callers never hang when newer work supersedes their request.
 actor CapturePresentationWorker {
     enum Lane: Hashable, Sendable {
-        case analysis
         case picker
         case completion
     }
@@ -140,15 +135,6 @@ actor CapturePresentationWorker {
         }
     }
 
-    func prepareParse(
-        input: CaptureParsePresentationInput,
-        revision: UInt64 = 0
-    ) async -> CaptureParsePresentationResult? {
-        await submit(lane: .analysis, revision: revision) {
-            CaptureParsePresentationResult(pickerNeed: input.pickerNeed)
-        }
-    }
-
     func prepareInlineCompletion(
         input: InlineCompletionPreparationInput,
         revision: UInt64 = 0
@@ -170,7 +156,6 @@ actor CapturePresentationWorker {
     }
 
     func cancelPendingWork(before revision: UInt64) {
-        cancelPending(.analysis, before: revision)
         cancelPending(.picker, before: revision)
         cancelPending(.completion, before: revision)
     }

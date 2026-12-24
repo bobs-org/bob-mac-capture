@@ -261,6 +261,38 @@ final class CaptureRelationDescribeHostedTests: XCTestCase {
         await waitUntil { self.offeredLabels(model) == [] }
     }
 
+    /// Leaving the question refreshes the draft, and its gold comes back with
+    /// Bob's fresh reading: after a save, and after Escape and a new key.
+    func testAMarkedDraftKeepsItsGoldThroughTheQuestion() async throws {
+        let marks = #"[{"header_range":[0,3],"body_ranges":[]}]"#
+        let hosted = try editor(
+            draft: Self.new, environment: ["FAKE_BOB_RELATION_TODO_MARKS": marks])
+        defer { hosted.close() }
+        let model = hosted.model
+        func gold() -> [String] {
+            let text = model.attributedDraft
+            return text.runs.filter { $0.backgroundColor == TodoMarkPalette.background }
+                .map { String(text[$0.range].characters) }
+        }
+        await waitUntil { self.offeredLabels(model) == ["builds on"] && gold() == ["New"] }
+
+        XCTAssertTrue(model.describeDraftRelationLabel("builds on"))
+        XCTAssertNil(press(hosted, Key.escape))
+        XCTAssertFalse(model.relationLabelPromptVisible)
+        XCTAssertEqual(model.focusRequest.target, .editor)
+        await waitUntil { self.offeredLabels(model) == ["builds on"] && gold() == ["New"] }
+
+        XCTAssertTrue(model.describeDraftRelationLabel("builds on"))
+        model.updateRelationLabelField(Self.sentence)
+        XCTAssertNil(press(hosted, Key.return))
+        await waitUntil { !model.relationLabelPromptVisible }
+        XCTAssertEqual(model.focusRequest.target, .editor)
+        await waitUntil { self.offeredLabels(model) == [] && gold() == ["New"] }
+        XCTAssertEqual(model.plainDraft, Self.new)
+        XCTAssertEqual(hosted.shown, Self.new + "|")
+        XCTAssertEqual(hosted.writes, [])
+    }
+
     func testControlDInTheDraftsQuestionHidesTheLabel() async throws {
         let hosted = try editor(draft: Self.new)
         defer { hosted.close() }

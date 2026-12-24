@@ -319,6 +319,7 @@ draft_link_stem() {
 # `<record>.described`, and the preview of the same draft then stops asking.
 # FAKE_BOB_RELATION_DESCRIBE=refuse answers that draft with the refusal a
 # stricter Bob sends for a new label with no description.
+# FAKE_BOB_RELATION_TODO_MARKS adds these `todo_marks` (JSON) to its parses.
 relation_describe_fixture() {
   [[ -n "${FAKE_BOB_RELATION_DESCRIBE:-}" ]] || return 1
   local command="$1" draft="$2" stem
@@ -347,6 +348,13 @@ relation_describe_fixture() {
   [[ -f "${file}" ]] || return 1
   if [[ "${3:-true}" == "false" ]]; then
     sed 's/"dry_run": *true/"dry_run":false/' "${file}"
+  elif [[ "${command}" == "parse" && -n "${FAKE_BOB_RELATION_TODO_MARKS:-}" ]]; then
+    python3 -c '
+import json, os, sys
+reply = json.load(sys.stdin)
+reply["todo_marks"] = json.loads(os.environ["FAKE_BOB_RELATION_TODO_MARKS"])
+json.dump(reply, sys.stdout)
+' <"${file}"
   else
     cat "${file}"
   fi
