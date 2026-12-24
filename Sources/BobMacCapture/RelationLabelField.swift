@@ -47,9 +47,14 @@ struct RelationLabelField: NSViewRepresentable {
     let isEnabled: Bool
     let focusRequest: CapturePanelFocusRequest
     let focusDidChange: (Bool) -> Void
+    /// The naming question reuses the field with its own prompt.
+    var placeholder = Self.labelPlaceholder
+    var spokenLabel = Self.labelPlaceholder
     /// One-shot select-all consumed when rename mode opens with OLD
     /// prefilled. Defaults to never select (choose mode).
     var consumeSelectAll: () -> Bool = { false }
+
+    static let labelPlaceholder = "Search or name a relation"
 
     func makeNSView(context: Context) -> RelationLabelNSTextField {
         let field = RelationLabelNSTextField()
@@ -60,11 +65,12 @@ struct RelationLabelField: NSViewRepresentable {
         field.isSelectable = true
         field.usesSingleLineMode = true
         field.lineBreakMode = .byClipping
-        field.placeholderString = "Search or name a relation"
+        field.cell?.isScrollable = true
+        field.placeholderString = placeholder
         field.font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
         field.delegate = context.coordinator
         field.setAccessibilityIdentifier(relationLabelFieldAccessibilityIdentifier)
-        field.setAccessibilityLabel("Search or name a relation")
+        field.setAccessibilityLabel(spokenLabel)
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         return field
@@ -76,6 +82,12 @@ struct RelationLabelField: NSViewRepresentable {
             field.stringValue = text
         }
         field.isEnabled = isEnabled
+        if field.placeholderString != placeholder {
+            field.placeholderString = placeholder
+        }
+        if field.accessibilityLabel() != spokenLabel {
+            field.setAccessibilityLabel(spokenLabel)
+        }
 
         guard focusRequest.target == .relationLabelPromptField,
               context.coordinator.appliedFocusSequence != focusRequest.sequence

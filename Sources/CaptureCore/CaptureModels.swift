@@ -5405,6 +5405,17 @@ public enum CaptureWarning: Codable, Equatable, Sendable {
         return false
     }
 
+    /// The label of a `relation_label_undescribed` warning: the draft names a
+    /// new relation label that nobody has described yet. The preview offers
+    /// the naming question for it instead of an amber row.
+    public var undescribedRelationLabel: String? {
+        guard case .structured(let warning) = self,
+            warning.code == StructuredCaptureWarning.relationLabelUndescribedCode,
+            let label = warning.label, !label.isEmpty
+        else { return nil }
+        return label
+    }
+
     /// A mixed lineup stays worked in full; the start preview surfaces
     /// Bob's structured explanation in its warning style.
     public var isPomodoroClockMixed: Bool {
@@ -5470,6 +5481,10 @@ public enum CaptureWarning: Codable, Equatable, Sendable {
 /// `message` is the bob-authored rendering, and `label`/`count` carry the
 /// pre-capture catalog facts for `hides_existing_relation_label`.
 public struct StructuredCaptureWarning: Codable, Equatable, Sendable {
+    /// A new relation label without a description, as a warning on the batch
+    /// or as the refusal a stricter Bob sends for the same draft.
+    public static let relationLabelUndescribedCode = "relation_label_undescribed"
+
     public let code: String
     public let label: String?
     public let count: Int?
@@ -5527,6 +5542,12 @@ public struct CaptureRelationLabelInfo: Codable, Equatable, Sendable {
     public let inverse: String?
     public let replacement: String
     public let hideReplacement: String
+    /// The one-sentence meaning. Older Bob omits it, and so does a label
+    /// nobody has described.
+    public let description: String?
+    /// True when bob says this label still needs a sentence. Older Bob and
+    /// hidden labels omit it.
+    public let undescribed: Bool
 
     public init(
         key: String,
@@ -5535,7 +5556,9 @@ public struct CaptureRelationLabelInfo: Codable, Equatable, Sendable {
         hidden: Bool = false,
         inverse: String? = nil,
         replacement: String,
-        hideReplacement: String
+        hideReplacement: String,
+        description: String? = nil,
+        undescribed: Bool = false
     ) {
         self.key = key
         self.name = name
@@ -5544,6 +5567,21 @@ public struct CaptureRelationLabelInfo: Codable, Equatable, Sendable {
         self.inverse = inverse
         self.replacement = replacement
         self.hideReplacement = hideReplacement
+        self.description = description
+        self.undescribed = undescribed
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        key = try container.decode(String.self, forKey: .key)
+        name = try container.decode(String.self, forKey: .name)
+        count = try container.decode(Int.self, forKey: .count)
+        hidden = try container.decode(Bool.self, forKey: .hidden)
+        inverse = try container.decodeIfPresent(String.self, forKey: .inverse)
+        replacement = try container.decode(String.self, forKey: .replacement)
+        hideReplacement = try container.decode(String.self, forKey: .hideReplacement)
+        description = (try? container.decodeIfPresent(String.self, forKey: .description)) ?? nil
+        undescribed = (try? container.decodeIfPresent(Bool.self, forKey: .undescribed)) ?? false
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -5554,6 +5592,8 @@ public struct CaptureRelationLabelInfo: Codable, Equatable, Sendable {
         case inverse
         case replacement
         case hideReplacement = "hide_replacement"
+        case description
+        case undescribed
     }
 }
 
@@ -5649,6 +5689,8 @@ public struct CaptureRelationRenameResponse: Decodable, Equatable, Sendable {
     public let doneNotes: Int
     public let hiddenNote: String
     public let inverseNote: String
+    /// What happens to the label's description. Older Bob omits it.
+    public let descriptionNote: String
     /// Bob's insertion for NEW (`|…`); the draft fix-up splices its label
     /// part into each matching `|OLD` relation.
     public let replacement: String
@@ -5679,6 +5721,7 @@ public struct CaptureRelationRenameResponse: Decodable, Equatable, Sendable {
         doneNotes: Int = 0,
         hiddenNote: String = "",
         inverseNote: String = "",
+        descriptionNote: String = "",
         replacement: String = "",
         hideReplacement: String = "",
         commitSubject: String? = nil,
@@ -5700,6 +5743,7 @@ public struct CaptureRelationRenameResponse: Decodable, Equatable, Sendable {
         self.doneNotes = doneNotes
         self.hiddenNote = hiddenNote
         self.inverseNote = inverseNote
+        self.descriptionNote = descriptionNote
         self.replacement = replacement
         self.hideReplacement = hideReplacement
         self.commitSubject = commitSubject
@@ -5729,6 +5773,8 @@ public struct CaptureRelationRenameResponse: Decodable, Equatable, Sendable {
         hiddenNote = state?.note ?? ""
         let inverse = try container.decodeIfPresent(RenameNote.self, forKey: .inverse)
         inverseNote = inverse?.note ?? ""
+        descriptionNote =
+            (try? container.decodeIfPresent(String.self, forKey: .descriptionNote)) ?? ""
         replacement = try container.decodeIfPresent(String.self, forKey: .replacement) ?? ""
         hideReplacement = try container.decodeIfPresent(String.self, forKey: .hideReplacement) ?? ""
         let commit = try container.decodeIfPresent([String: String].self, forKey: .commit)
@@ -5777,6 +5823,7 @@ public struct CaptureRelationRenameResponse: Decodable, Equatable, Sendable {
         case counts
         case state
         case inverse
+        case descriptionNote = "description_note"
         case replacement
         case hideReplacement = "hide_replacement"
         case commit
@@ -7395,6 +7442,9 @@ public struct CaptureRelationUpdate: Codable, Equatable, Sendable {
     public let source: CaptureRelationEndpoint
     public let target: CaptureRelationEndpoint
     public let label: String?
+    /// What `label` means, for the hover text. Older Bob and undescribed
+    /// labels omit it.
+    public let labelDescription: String?
     public let previousLabel: String?
     public let action: String
     /// Additive cancel-label effect on this edge: `cancelled` or
@@ -7417,6 +7467,7 @@ public struct CaptureRelationUpdate: Codable, Equatable, Sendable {
         source: CaptureRelationEndpoint = CaptureRelationEndpoint(),
         target: CaptureRelationEndpoint = CaptureRelationEndpoint(),
         label: String? = nil,
+        labelDescription: String? = nil,
         previousLabel: String? = nil,
         action: String = "added",
         cancelEffect: String? = nil,
@@ -7429,6 +7480,7 @@ public struct CaptureRelationUpdate: Codable, Equatable, Sendable {
         self.source = source
         self.target = target
         self.label = label
+        self.labelDescription = labelDescription
         self.previousLabel = previousLabel
         self.action = action
         self.cancelEffect = cancelEffect
@@ -7448,6 +7500,8 @@ public struct CaptureRelationUpdate: Codable, Equatable, Sendable {
             (try? container.decodeIfPresent(CaptureRelationEndpoint.self, forKey: .target))
             ?? CaptureRelationEndpoint()
         label = (try? container.decodeIfPresent(String.self, forKey: .label)) ?? nil
+        labelDescription =
+            (try? container.decodeIfPresent(String.self, forKey: .labelDescription)) ?? nil
         previousLabel = (try? container.decodeIfPresent(String.self, forKey: .previousLabel)) ?? nil
         action = (try? container.decodeIfPresent(String.self, forKey: .action)) ?? "added"
         cancelEffect = (try? container.decodeIfPresent(String.self, forKey: .cancelEffect)) ?? nil
@@ -7462,6 +7516,7 @@ public struct CaptureRelationUpdate: Codable, Equatable, Sendable {
         case source
         case target
         case label
+        case labelDescription = "label_description"
         case previousLabel = "previous_label"
         case action
         case cancelEffect = "cancel_effect"
@@ -9514,6 +9569,17 @@ public struct CaptureCommandFailure: Codable, Equatable {
     /// Additive `question_close` payload on `question_answer_required`,
     /// decoded the same way.
     public let questionClose: CaptureQuestionCloseReport?
+    /// Additive relation label a `relation_label_*` refusal is about. Other
+    /// failures and older Bob omit it; malformed data degrades to nil.
+    public let label: String?
+    /// The label of a `relation_label_undescribed` refusal, which the panel
+    /// answers with the naming question instead of failing.
+    public var undescribedRelationLabel: String? {
+        guard code == StructuredCaptureWarning.relationLabelUndescribedCode,
+            let label, !label.isEmpty
+        else { return nil }
+        return label
+    }
     /// Refused offer-close row, when this failure's code is
     /// `offer_close_refused`.
     public var offerCloseRefused: CaptureOfferCloseRefused? {
@@ -9558,7 +9624,8 @@ public struct CaptureCommandFailure: Codable, Equatable {
         recordInvalid: [CaptureRecordInvalidField] = [],
         mailClose: CaptureMailCloseReport? = nil,
         agentTodo: CaptureAgentTodoReport? = nil,
-        questionClose: CaptureQuestionCloseReport? = nil
+        questionClose: CaptureQuestionCloseReport? = nil,
+        label: String? = nil
     ) {
         self.ok = ok
         self.error = error
@@ -9579,6 +9646,7 @@ public struct CaptureCommandFailure: Codable, Equatable {
         self.mailClose = mailClose
         self.agentTodo = agentTodo
         self.questionClose = questionClose
+        self.label = label
     }
 
     public init(from decoder: Decoder) throws {
@@ -9624,6 +9692,7 @@ public struct CaptureCommandFailure: Codable, Equatable {
             (try? container.decodeIfPresent(CaptureAgentTodoReport.self, forKey: .agentTodo)) ?? nil
         questionClose = try? container.decodeIfPresent(
             CaptureQuestionCloseReport.self, forKey: .questionClose)
+        label = (try? container.decodeIfPresent(String.self, forKey: .label)) ?? nil
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -9646,6 +9715,7 @@ public struct CaptureCommandFailure: Codable, Equatable {
         case mailClose = "mail_close"
         case agentTodo = "agent_todo"
         case questionClose = "question_close"
+        case label
     }
 }
 
@@ -12605,6 +12675,9 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
     public let alreadyLinked: Bool
     /// Existing relation label when `already_linked` is true.
     public let existingLabel: String?
+    /// Additive picker field: what `existingLabel` means. Older Bob and
+    /// undescribed labels omit it.
+    public let labelDescription: String?
     /// True when the candidate is also a prerequisite of the owner.
     public let alsoPrerequisite: Bool
     /// Additive tie direction for `relation_to` / `relation_from` rows:
@@ -12649,6 +12722,16 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
     /// `||` form, so the app never builds either token itself. Omitted by
     /// older Bob.
     public let hideReplacement: String?
+    /// Additive `relation_label` flag: a label in use, or known from config,
+    /// that still has no sentence. Older Bob omits it.
+    public let undescribed: Bool
+    /// Additive `relation_label` typed-row flag: this new label needs a
+    /// description before it can be reused. Older Bob omits it, and then the
+    /// card never asks.
+    public let needsDescription: Bool
+    /// Additive `relation_label` typed-row suggestion: an existing label that
+    /// the typed one is probably a variant of.
+    public let didYouMean: CaptureRelationLabelSuggestion?
     /// Additive `relation_label` typed row: whether the typed text already
     /// names a catalog label. Omitted on suggestion rows and by older Bob.
     public let existing: Bool?
@@ -12852,6 +12935,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         alreadyBlocked: Bool = false,
         alreadyLinked: Bool = false,
         existingLabel: String? = nil,
+        labelDescription: String? = nil,
         alsoPrerequisite: Bool = false,
         dependencyTie: String? = nil,
         plainLink: String? = nil,
@@ -12866,6 +12950,9 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         key: String? = nil,
         inverse: String? = nil,
         hideReplacement: String? = nil,
+        undescribed: Bool = false,
+        needsDescription: Bool = false,
+        didYouMean: CaptureRelationLabelSuggestion? = nil,
         existing: Bool? = nil,
         cancelsSource: Bool = false,
         completesSource: Bool = false,
@@ -12976,6 +13063,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         self.alreadyBlocked = alreadyBlocked
         self.alreadyLinked = alreadyLinked
         self.existingLabel = existingLabel
+        self.labelDescription = labelDescription
         self.alsoPrerequisite = alsoPrerequisite
         self.dependencyTie = dependencyTie
         self.plainLink = plainLink
@@ -12990,6 +13078,9 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         self.key = key
         self.inverse = inverse
         self.hideReplacement = hideReplacement
+        self.undescribed = undescribed
+        self.needsDescription = needsDescription
+        self.didYouMean = didYouMean
         self.existing = existing
         self.cancelsSource = cancelsSource
         self.completesSource = completesSource
@@ -13120,6 +13211,8 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         alreadyBlocked = (try? container.decodeIfPresent(Bool.self, forKey: .alreadyBlocked)) ?? false
         alreadyLinked = (try? container.decodeIfPresent(Bool.self, forKey: .alreadyLinked)) ?? false
         existingLabel = (try? container.decodeIfPresent(String.self, forKey: .existingLabel)) ?? nil
+        labelDescription =
+            (try? container.decodeIfPresent(String.self, forKey: .labelDescription)) ?? nil
         dependencyTie = (try? container.decodeIfPresent(String.self, forKey: .dependencyTie)) ?? nil
         let decodedPrerequisite =
             (try? container.decodeIfPresent(Bool.self, forKey: .alsoPrerequisite))
@@ -13137,6 +13230,13 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         inverse = (try? container.decodeIfPresent(String.self, forKey: .inverse)) ?? nil
         hideReplacement =
             (try? container.decodeIfPresent(String.self, forKey: .hideReplacement)) ?? nil
+        undescribed = (try? container.decodeIfPresent(Bool.self, forKey: .undescribed)) ?? false
+        needsDescription =
+            (try? container.decodeIfPresent(Bool.self, forKey: .needsDescription)) ?? false
+        didYouMean =
+            (try? container.decodeIfPresent(
+                CaptureRelationLabelSuggestion.self, forKey: .didYouMean
+            )) ?? nil
         existing = (try? container.decodeIfPresent(Bool.self, forKey: .existing)) ?? nil
         cancelsSource = (try? container.decodeIfPresent(Bool.self, forKey: .cancelsSource)) ?? false
         completesSource = (try? container.decodeIfPresent(Bool.self, forKey: .completesSource)) ?? false
@@ -13264,6 +13364,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         case alreadyBlocked = "already_blocked"
         case alreadyLinked = "already_linked"
         case existingLabel = "existing_label"
+        case labelDescription = "label_description"
         case alsoPrerequisite = "also_prerequisite"
         case dependencyTie = "dependency_tie"
         case plainLink = "plain_link"
@@ -13278,6 +13379,9 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         case key
         case inverse
         case hideReplacement = "hide_replacement"
+        case undescribed
+        case needsDescription = "needs_description"
+        case didYouMean = "did_you_mean"
         case existing
         case cancelsSource = "cancels_source"
         case completesSource = "completes_source"

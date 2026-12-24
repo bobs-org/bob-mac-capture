@@ -3417,6 +3417,12 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         case .openRelationLabelRename:
             model.openRelationLabelRename()
             return true
+        case .useRelationLabelSuggestion:
+            model.useRelationLabelSuggestion()
+            return true
+        case .useRelationLabelOnce:
+            model.useRelationLabelOnce()
+            return true
         case .relationLabelPromptBackspace:
             return model.relationLabelPromptBackspace()
         case .confirmMoveChoice:
@@ -4518,6 +4524,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 relationLabelPromptFieldIsEmpty: model.relationLabelFieldText.isEmpty,
                 relationLabelPromptOneOff: model.relationLabelPrompt?.oneOff ?? false,
                 relationLabelRenameActive: model.relationLabelRenameIsActive,
+                relationLabelDescribeActive: model.relationLabelDescribeIsActive,
                 relationLabelFieldHasMarkedText:
                     model.relationLabelPromptVisible
                     && ((panel?.firstResponder as? NSTextView)?.hasMarkedText() ?? false),

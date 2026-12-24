@@ -1002,6 +1002,7 @@ private struct CapturePickerRowView: View {
                                 : Color.pink.opacity(0.12),
                             in: Capsule()
                         )
+                        .help(row.badgeHelp ?? "")
                 }
                 if let position = row.positionText {
                     // Where the task sits in the draft, not a state.
@@ -1022,6 +1023,7 @@ private struct CapturePickerRowView: View {
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
                         .background(.background.opacity(0.6), in: Capsule())
+                        .help(row.badgeHelp ?? "")
                 }
                 if let scheduled = row.scheduledText {
                     HStack(spacing: 2) {

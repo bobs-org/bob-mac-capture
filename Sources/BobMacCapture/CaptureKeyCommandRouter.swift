@@ -72,6 +72,9 @@ enum CaptureKeyCommand: Equatable {
     case toggleRelationLabelVisibility
     case toggleRelationLabelHiddenSection
     case openRelationLabelRename
+    /// Tab and Control-D in the naming question for a new relation label.
+    case useRelationLabelSuggestion
+    case useRelationLabelOnce
     case relationLabelPromptBackspace
     case confirmMoveChoice
     case confirmMoveChoiceAndOpen
@@ -259,6 +262,7 @@ struct CaptureKeyRoutingContext: Equatable {
     var relationLabelPromptFieldIsEmpty = true
     var relationLabelPromptOneOff = false
     var relationLabelRenameActive = false
+    var relationLabelDescribeActive = false
     var relationLabelFieldHasMarkedText = false
     var pickerSourceIsRelation = false
     var moveChoiceVisible = false
@@ -754,6 +758,15 @@ struct CaptureKeyCommandRouter {
 
         if context.pomodoroNamePromptVisible {
             return pomodoroNamePromptCommand(for: event, modifiers: modifiers)
+        }
+
+        if context.relationLabelPromptVisible, context.relationLabelDescribeActive {
+            return relationLabelQuestionCommand(
+                for: event,
+                modifiers: modifiers,
+                fieldHasMarkedText: context.relationLabelFieldHasMarkedText,
+                keyIsRepeat: context.keyIsRepeat || event.isARepeat
+            )
         }
 
         if context.relationLabelPromptVisible {
@@ -1788,6 +1801,36 @@ struct CaptureKeyCommandRouter {
             submit: .submitPomodoroNamePrompt,
             cancel: .cancelPomodoroNamePrompt
         )
+    }
+
+    /// The naming question is a sentence field, so `~`, `=`, and `|` type.
+    /// A key held from the label list must not answer it, and keys that finish
+    /// a composition belong to the input method.
+    private func relationLabelQuestionCommand(
+        for event: NSEvent,
+        modifiers: NSEvent.ModifierFlags,
+        fieldHasMarkedText: Bool,
+        keyIsRepeat: Bool
+    ) -> CaptureKeyCommand? {
+        if fieldHasMarkedText {
+            return nil
+        }
+        let command: CaptureKeyCommand?
+        if event.keyCode == KeyCode.tab, modifiers.isEmpty {
+            command = .useRelationLabelSuggestion
+        } else if event.keyCode == KeyCode.d, modifiers == .control {
+            command = .useRelationLabelOnce
+        } else if event.keyCode == KeyCode.r, modifiers == .control {
+            command = .consumeKey
+        } else {
+            command = isolatedPromptCommand(
+                for: event,
+                modifiers: modifiers,
+                submit: .submitRelationLabelPrompt,
+                cancel: .cancelRelationLabelPrompt
+            )
+        }
+        return command != nil && keyIsRepeat ? .consumeKey : command
     }
 
     private func relationLabelPromptCommand(

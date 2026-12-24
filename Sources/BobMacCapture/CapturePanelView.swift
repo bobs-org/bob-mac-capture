@@ -45,6 +45,9 @@ enum CapturePanelLayout {
     static let completionVisibleRows = 5
     static let completionRowHeight: CGFloat = 48
     static let completionViewportHeight = completionRowHeight * CGFloat(completionVisibleRows) + 12
+    /// Wide enough for a label, its inverse, and both effect badges on one
+    /// line, and inside the panel's minimum content width.
+    static let relationLabelCardWidth: CGFloat = 520
     /// Pinned "Next time" row at the foot of the completion list or picker.
     static let aliasTipRowHeight: CGFloat = 24
     static let aliasTipHairlineHeight: CGFloat = 1
@@ -445,17 +448,15 @@ struct CaptureDirectiveMenuHeightPolicy: Equatable {
     /// (headless tests, a panel not yet placed), the panel maximum stands
     /// in for the screen height.
     var ceilingHeight: CGFloat {
-        let screenLimit: CGFloat
-        if let available = availableScreenHeight {
-            screenLimit = max(1, available - 2 * CapturePanelLayout.panelScreenMargin)
-        } else {
-            screenLimit = CapturePanelLayout.panelMaximumContentHeight
-        }
-        let chrome = CapturePanelContentHeightPolicy(
+        let room = CapturePanelContentHeightPolicy(
             safeAreaTopInset: safeAreaTopInset,
             displayScale: displayScale
-        ).nonEditorChromeHeight(footerHeight: footerHeight, hasAuxiliary: true)
-        return max(CapturePanelLayout.completionViewportHeight, screenLimit - chrome - editorHeight)
+        ).auxiliaryRoom(
+            availableScreenHeight: availableScreenHeight,
+            editorHeight: editorHeight,
+            footerHeight: footerHeight
+        )
+        return max(CapturePanelLayout.completionViewportHeight, room)
     }
 
     /// A short menu stays short (a one-row Stage-2 menu never grows to the
@@ -464,6 +465,33 @@ struct CaptureDirectiveMenuHeightPolicy: Equatable {
         let scale = max(displayScale, 1)
         let requestedHeight = naturalHeight + max(0, tipHeight)
         return (min(requestedHeight, ceilingHeight) * scale).rounded(.up) / scale
+    }
+}
+
+/// How tall the relation card's label list may grow. Five two-line rows fit an
+/// ordinary screen. On a short one the list gives up height, so the card's
+/// field and keys stay on screen.
+struct RelationLabelListHeightPolicy: Equatable {
+    static let rowSpacing: CGFloat = 1
+    static let padding: CGFloat = 3
+    /// The list of one-line rows an older Bob still gets.
+    static let oneLineViewportHeight: CGFloat = 156
+
+    var hasTwoLineRows: Bool
+    /// Room for the whole card, from the screen, editor, and footer.
+    var cardRoom: CGFloat
+    /// Measured height of the card without its list. Nil until it lands.
+    var cardChromeHeight: CGFloat?
+
+    var maximumHeight: CGFloat {
+        let preferred =
+            hasTwoLineRows
+            ? CapturePanelLayout.completionViewportHeight : Self.oneLineViewportHeight
+        guard let cardChromeHeight, cardChromeHeight > 0 else {
+            return preferred
+        }
+        let oneRow = CapturePanelLayout.completionRowHeight + 2 * Self.padding
+        return min(preferred, max(oneRow, cardRoom - cardChromeHeight))
     }
 }
 
@@ -551,6 +579,21 @@ struct CapturePanelContentHeightPolicy: Equatable {
             + sectionSpacing * CGFloat(spacingCount)
             + sanitizedHeight(footerHeight)
             + rootPadding
+    }
+
+    /// Height the screen leaves for the auxiliary region beside an editor this
+    /// tall. Without a known screen (headless tests, a panel not yet placed),
+    /// the panel maximum stands in for it.
+    func auxiliaryRoom(
+        availableScreenHeight: CGFloat?,
+        editorHeight: CGFloat,
+        footerHeight: CGFloat
+    ) -> CGFloat {
+        let screenLimit =
+            availableScreenHeight.map { max(1, $0 - 2 * CapturePanelLayout.panelScreenMargin) }
+            ?? CapturePanelLayout.panelMaximumContentHeight
+        return screenLimit - editorHeight
+            - nonEditorChromeHeight(footerHeight: footerHeight, hasAuxiliary: true)
     }
 
     private func sanitizedHeight(_ value: CGFloat) -> CGFloat {
@@ -720,6 +763,17 @@ struct CapturePanelView: View {
             displayScale: displayScale,
             tipHeight: tipHeight
         ).viewportHeight
+    }
+
+    private var relationLabelCardRoom: CGFloat {
+        CapturePanelContentHeightPolicy(
+            safeAreaTopInset: model.titlebarSafeAreaInset,
+            displayScale: displayScale
+        ).auxiliaryRoom(
+            availableScreenHeight: model.availableScreenHeight,
+            editorHeight: measuredEditorHeight,
+            footerHeight: measuredFooterHeight
+        )
     }
 
     private var completionShowingInAuxiliaryRegion: Bool {
@@ -1416,8 +1470,8 @@ struct CapturePanelView: View {
                     .layoutPriority(0)
                     .id(AuxiliarySection.taskIDPrompt)
             } else if model.relationLabelPromptVisible {
-                RelationLabelPromptCard(model: model)
-                    .frame(width: 430)
+                RelationLabelPromptCard(model: model, room: relationLabelCardRoom)
+                    .frame(width: CapturePanelLayout.relationLabelCardWidth)
                     .padding(.leading, 14)
                     .layoutPriority(0)
                     .id(AuxiliarySection.relationLabelPrompt)
@@ -3400,9 +3454,13 @@ private struct PomodoroNamePromptCard: View {
 }
 
 @available(macOS 26.0, *)
-private struct RelationLabelPromptCard: View {
+struct RelationLabelPromptCard: View {
     @ObservedObject var model: CapturePanelModel
+    /// Height the panel can give the whole card.
+    let room: CGFloat
     @State private var fieldIsFocused = false
+    @State private var cardHeight: CGFloat = 0
+    @State private var listHeight: CGFloat = 0
 
     private var prompt: CaptureRelationLabelPromptState? {
         model.relationLabelPrompt
@@ -3424,6 +3482,17 @@ private struct RelationLabelPromptCard: View {
                     }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Rename \(rename.oldName) everywhere")
+                } else if let describe = prompt.describe {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(CaptureRelationLabelQuestion.title(label: describe.label))
+                            .font(.headline)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 8)
+                        if prompt.isSaving {
+                            ProgressView()
+                                .controlSize(.small)
+                        }
+                    }
                 } else {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text("🪢 Relation")
@@ -3456,7 +3525,7 @@ private struct RelationLabelPromptCard: View {
                     }
                 }
 
-                if prompt.rename == nil {
+                if prompt.isChoosing {
                     HStack(spacing: 6) {
                         Text(model.relationLabelSentenceSource)
                             .lineLimit(1)
@@ -3511,28 +3580,31 @@ private struct RelationLabelPromptCard: View {
                     RelationLabelField(
                         text: Binding(
                             get: { model.relationLabelFieldText },
-                            set: {
-                                if model.relationLabelRenameIsActive {
-                                    model.updateRelationLabelRenameName($0)
-                                } else {
-                                    model.updateRelationLabelPromptLabel($0)
-                                }
-                            }
+                            set: { model.updateRelationLabelField($0) }
                         ),
                         isEnabled: !prompt.isSaving,
                         focusRequest: model.focusRequest,
                         focusDidChange: { fieldIsFocused = $0 },
+                        placeholder: prompt.describe == nil
+                            ? RelationLabelField.labelPlaceholder
+                            : CaptureRelationLabelQuestion.placeholder,
+                        spokenLabel: fieldAccessibilityLabel(prompt),
                         consumeSelectAll: { model.consumeRelationLabelRenameSelectAll() }
                     )
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 9)
                     .padding(.vertical, 7)
-                    .accessibilityLabel(
-                        prompt.rename == nil
-                            ? "Search or name a relation" : "New relation label name"
-                    )
+                    .accessibilityLabel(fieldAccessibilityLabel(prompt))
 
-                    if prompt.rename == nil,
+                    if let sentence = model.relationLabelDescribeSentence, !sentence.isEmpty {
+                        Text("\(sentence.length)")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(counterColor(for: sentence.level))
+                            .padding(.trailing, 9)
+                            .accessibilityLabel(sentence.accessibilityCount)
+                    }
+
+                    if prompt.isChoosing,
                        let badge = model.relationLabelPromptBadgeText
                     {
                         Text(badge)
@@ -3541,6 +3613,7 @@ private struct RelationLabelPromptCard: View {
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
                             .background(.quaternary, in: Capsule())
+                            .padding(.trailing, 5)
                             .accessibilityLabel("Relation label status: \(badge)")
                     }
                 }
@@ -3553,6 +3626,10 @@ private struct RelationLabelPromptCard: View {
                         )
                 )
                 .onDisappear { fieldIsFocused = false }
+
+                if prompt.describe != nil {
+                    questionHelp
+                }
 
                 if prompt.rename != nil {
                     if let lines = model.relationLabelRenamePreviewLines {
@@ -3577,14 +3654,18 @@ private struct RelationLabelPromptCard: View {
                     }
                 }
 
-                if prompt.rename == nil {
+                if prompt.isChoosing {
+                    let twoLine = model.relationLabelRowsHaveMeanings
                     let rows = model.relationLabelPromptRowEntries
                     let hiddenRows = model.relationLabelHiddenPromptRowEntries
                     let topKey = rows.first?.id
                 if !rows.isEmpty || !hiddenRows.isEmpty {
                     ScrollViewReader { proxy in
                         ScrollView(.vertical, showsIndicators: true) {
-                            LazyVStack(alignment: .leading, spacing: 3) {
+                            LazyVStack(
+                                alignment: .leading,
+                                spacing: twoLine ? RelationLabelListHeightPolicy.rowSpacing : 3
+                            ) {
                                 // Refused rows share an empty replacement, so key relation rows by label.
                                 ForEach(rows) { entry in
                                     let candidate = entry.candidate
@@ -3601,6 +3682,7 @@ private struct RelationLabelPromptCard: View {
                                             query: prompt.authoredLabel,
                                             selected: selected,
                                             ghost: ghost,
+                                            twoLine: twoLine,
                                             showTabTarget: selected
                                                 || (prompt.selectedKey == nil && key == topKey)
                                         )
@@ -3610,7 +3692,7 @@ private struct RelationLabelPromptCard: View {
                                     .opacity(prompt.catalogLoaded ? 1 : 0.45)
                                     .id(key)
                                     .accessibilityLabel(
-                                        relationRowAccessibilityLabel(
+                                        Self.rowAccessibilityLabel(
                                             candidate: candidate,
                                             label: label,
                                             selected: selected,
@@ -3648,6 +3730,7 @@ private struct RelationLabelPromptCard: View {
                                                 selected: selected,
                                                 ghost: ghost,
                                                 hidden: true,
+                                                twoLine: twoLine,
                                                 showTabTarget: selected
                                             )
                                         }
@@ -3656,7 +3739,7 @@ private struct RelationLabelPromptCard: View {
                                         .opacity(prompt.catalogLoaded ? 1 : 0.45)
                                         .id(key)
                                         .accessibilityLabel(
-                                            relationRowAccessibilityLabel(
+                                            Self.rowAccessibilityLabel(
                                                 candidate: candidate,
                                                 label: label,
                                                 selected: selected,
@@ -3669,9 +3752,21 @@ private struct RelationLabelPromptCard: View {
                                     }
                                 }
                             }
-                            .padding(3)
+                            .padding(RelationLabelListHeightPolicy.padding)
                         }
-                        .frame(maxHeight: 156)
+                        .frame(
+                            maxHeight: RelationLabelListHeightPolicy(
+                                hasTwoLineRows: twoLine,
+                                cardRoom: room,
+                                cardChromeHeight: cardHeight > listHeight && listHeight > 0
+                                    ? cardHeight - listHeight : nil
+                            ).maximumHeight
+                        )
+                        .onGeometryChange(for: CGFloat.self) { geometry in
+                            geometry.size.height
+                        } action: { height in
+                            listHeight = height
+                        }
                         .background(.background.opacity(0.28), in: RoundedRectangle(cornerRadius: 8))
                         .onChange(of: prompt.selectedKey) { _, key in
                             guard let key else { return }
@@ -3689,7 +3784,7 @@ private struct RelationLabelPromptCard: View {
                 }
                 } // end choose-mode rows
 
-                if prompt.rename == nil {
+                if prompt.isChoosing {
                     if let inserts = model.relationLabelInsertsText {
                         Text(inserts)
                             .font(.caption)
@@ -3754,11 +3849,11 @@ private struct RelationLabelPromptCard: View {
 
                 HStack {
                     Spacer()
-                    Button("Cancel") {
+                    Button(prompt.describe?.origin == .card ? "Back" : "Cancel") {
                         model.cancelRelationLabelPrompt()
                     }
                     .disabled(prompt.isSaving)
-                    Button(prompt.rename == nil ? "Insert" : "Rename") {
+                    Button(submitTitle(prompt)) {
                         model.submitRelationLabelPrompt()
                     }
                     .keyboardShortcut(.defaultAction)
@@ -3766,6 +3861,11 @@ private struct RelationLabelPromptCard: View {
                 }
             }
             .padding(10)
+            .onGeometryChange(for: CGFloat.self) { geometry in
+                geometry.size.height
+            } action: { height in
+                cardHeight = height
+            }
             .background(.regularMaterial)
             .clipShape(RoundedRectangle(cornerRadius: 8))
             .capturePanelWellHairline(cornerRadius: 8)
@@ -3775,8 +3875,92 @@ private struct RelationLabelPromptCard: View {
         }
     }
 
+    private func submitTitle(_ prompt: CaptureRelationLabelPromptState) -> String {
+        if let describe = prompt.describe {
+            return describe.origin == .card ? "Save and Link" : "Save"
+        }
+        return prompt.rename == nil ? "Insert" : "Rename"
+    }
+
+    private func fieldAccessibilityLabel(_ prompt: CaptureRelationLabelPromptState) -> String {
+        if let describe = prompt.describe {
+            return CaptureRelationLabelQuestion.title(label: describe.label)
+        }
+        return prompt.rename == nil
+            ? RelationLabelField.labelPlaceholder : "New relation label name"
+    }
+
+    private func counterColor(for level: CaptureRelationLabelSentence.Level) -> Color {
+        switch level {
+        case .fits: return .secondary
+        case .long: return .orange
+        case .tooLong: return .red
+        }
+    }
+
+    /// Everything under the sentence field: the limit, a close match, and
+    /// which task "it" is.
+    @ViewBuilder
+    private var questionHelp: some View {
+        if let limit = model.relationLabelDescribeSentence?.limitMessage {
+            Text(limit)
+                .font(.caption)
+                .foregroundStyle(.red)
+        }
+        if let suggestion = model.relationLabelDescribeSuggestion {
+            suggestionOffer(suggestion, row: model.relationLabelDescribeSuggestionRow)
+        }
+        Text(CaptureRelationLabelQuestion.help)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// `Did you mean “duplicate of”?` with the effects that label has, so ⇥
+    /// never cancels or completes the task by surprise.
+    private func suggestionOffer(
+        _ suggestion: CaptureRelationLabelSuggestion,
+        row: CaptureCompletionCandidate?
+    ) -> some View {
+        let detail =
+            suggestion.flipsDirection
+            ? CaptureRelationLabelQuestion.inverseHint(label: suggestion.label)
+            : row?.description
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 8) {
+                Text(CaptureRelationLabelQuestion.suggestion(label: suggestion.label))
+                    .font(.callout)
+                    .lineLimit(1)
+                if let row {
+                    relationEffectCapsules(for: row)
+                }
+                Spacer(minLength: 8)
+                Button {
+                    model.useRelationLabelSuggestion()
+                } label: {
+                    HStack(spacing: 5) {
+                        keycap("⇥")
+                        Text("use it")
+                            .font(.caption)
+                    }
+                }
+                .buttonStyle(.plain)
+                .disabled(model.relationLabelPrompt?.isSaving == true)
+                .accessibilityLabel("Use \(suggestion.label) instead")
+            }
+            if let detail {
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
     /// One relation row: bold match, right-aligned `N links`, the inverse
-    /// phrase, the `⇥` Tab target, and the ghost or hidden treatment.
+    /// phrase, the `⇥` Tab target, and the ghost or hidden treatment. From a
+    /// Bob that knows descriptions, a second line holds the label's meaning
+    /// and every row is the same height.
     /// Hidden rows are never red and never struck through: they wear
     /// `eye.slash` and secondary text.
     private func relationRowContent(
@@ -3786,17 +3970,18 @@ private struct RelationLabelPromptCard: View {
         selected: Bool,
         ghost: Bool?,
         hidden: Bool = false,
+        twoLine: Bool,
         showTabTarget: Bool
     ) -> some View {
         let effectiveHidden = ghost ?? (hidden || candidate.hidden)
         let disabled = candidate.disabledReason?.isEmpty == false
-        let closeEffect: RelationSourceEffect? =
-            candidate.completesSource
-            ? .complete
-            : candidate.cancelsSource
-                ? .cancel
-                : candidate.offersSource ? .offers : nil
-        return HStack(spacing: 8) {
+        let ghostText = ghost.map {
+            $0 ? "hidden everywhere · ⌃D undo" : "visible again · ⌃D undo"
+        }
+        let detail =
+            twoLine
+            ? CaptureRelationLabelRowDetail.detail(for: candidate, ghost: ghostText) : nil
+        let firstLine = HStack(spacing: 8) {
             if effectiveHidden {
                 Image(systemName: "eye.slash")
                     .font(.caption2)
@@ -3805,6 +3990,7 @@ private struct RelationLabelPromptCard: View {
             }
             matchedLabelText(label, query: query)
                 .lineLimit(1)
+                .layoutPriority(1)
             if let inverse = candidate.inverse, !inverse.isEmpty {
                 Text("⇄ \(inverse)")
                     .font(.caption)
@@ -3812,13 +3998,12 @@ private struct RelationLabelPromptCard: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 8)
-            if let ghost {
-                Text(
-                    ghost
-                        ? "hidden everywhere · ⌃D undo" : "visible again · ⌃D undo"
-                )
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            if let ghostText {
+                if !twoLine {
+                    Text(ghostText)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             } else if hidden {
                 Text("⌃D unhide")
                     .font(.caption)
@@ -3828,22 +4013,10 @@ private struct RelationLabelPromptCard: View {
                 Text(count == 1 ? "1 link" : "\(count) links")
                     .font(.caption)
                     .foregroundStyle(.tertiary)
+                    .fixedSize()
             }
-            if let effect = closeEffect {
-                relationEffectCapsule(
-                    symbolName: effect.symbolName,
-                    text: effect.capsuleText,
-                    category: effect.semanticCategory
-                )
-            }
-            if candidate.movesDependents {
-                relationEffectCapsule(
-                    symbolName: "arrow.turn.down.right",
-                    text: "moves dependents",
-                    category: closeEffect?.semanticCategory ?? .relationLabel
-                )
-            }
-            if disabled, let reason = candidate.disabledReason,
+            relationEffectCapsules(for: candidate)
+            if !twoLine, disabled, let reason = candidate.disabledReason,
                 !candidate.cancelsSource, !candidate.completesSource,
                 !candidate.offersSource
             {
@@ -3860,11 +4033,22 @@ private struct RelationLabelPromptCard: View {
                     .background(.background.opacity(0.8), in: RoundedRectangle(cornerRadius: 4))
             }
         }
+        return VStack(alignment: .leading, spacing: 2) {
+            firstLine
+            if let detail {
+                Text(detail.text)
+                    .font(.caption)
+                    .foregroundStyle(rowDetailStyle(detail.style))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+        }
         .foregroundStyle(effectiveHidden || disabled ? .secondary : .primary)
         .opacity(disabled ? 0.55 : 1)
         .padding(.horizontal, 9)
-        .padding(.vertical, 6)
+        .padding(.vertical, twoLine ? 0 : 6)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: twoLine ? CapturePanelLayout.completionRowHeight : nil)
         .background(
             selected ? Color.accentColor.opacity(0.13) : Color.clear,
             in: RoundedRectangle(cornerRadius: 6)
@@ -3877,10 +4061,43 @@ private struct RelationLabelPromptCard: View {
                 )
         )
         .contentShape(RoundedRectangle(cornerRadius: 6))
-        .help(disabled ? (candidate.disabledReason ?? "") : "")
+        .help(
+            [disabled ? candidate.disabledReason : nil, candidate.description]
+                .compactMap { $0 }.joined(separator: "\n")
+        )
     }
 
-    private func relationRowAccessibilityLabel(
+    private func rowDetailStyle(
+        _ style: CaptureRelationLabelRowDetail.Style
+    ) -> HierarchicalShapeStyle {
+        style == .missing ? .tertiary : .secondary
+    }
+
+    @ViewBuilder
+    private func relationEffectCapsules(for candidate: CaptureCompletionCandidate) -> some View {
+        let closeEffect: RelationSourceEffect? =
+            candidate.completesSource
+            ? .complete
+            : candidate.cancelsSource
+                ? .cancel
+                : candidate.offersSource ? .offers : nil
+        if let effect = closeEffect {
+            relationEffectCapsule(
+                symbolName: effect.symbolName,
+                text: effect.capsuleText,
+                category: effect.semanticCategory
+            )
+        }
+        if candidate.movesDependents {
+            relationEffectCapsule(
+                symbolName: "arrow.turn.down.right",
+                text: "moves dependents",
+                category: closeEffect?.semanticCategory ?? .relationLabel
+            )
+        }
+    }
+
+    static func rowAccessibilityLabel(
         candidate: CaptureCompletionCandidate,
         label: String,
         selected: Bool,
@@ -3912,6 +4129,11 @@ private struct RelationLabelPromptCard: View {
         if selected {
             parts.append("selected")
         }
+        if let description = candidate.description {
+            parts.append(description)
+        } else if candidate.undescribed {
+            parts.append(CaptureRelationLabelQuestion.missingDescription)
+        }
         return parts.joined(separator: ", ")
     }
 
@@ -3926,6 +4148,8 @@ private struct RelationLabelPromptCard: View {
             Text(text)
                 .font(.caption2.weight(.medium))
         }
+        .lineLimit(1)
+        .fixedSize()
         .foregroundStyle(CaptureEditorPalette.color(for: category))
         .padding(.horizontal, 7)
         .padding(.vertical, 2)
@@ -5154,6 +5378,41 @@ struct PreviewBlockStackView: View {
     }
 }
 
+/// The preview's offer to describe a new relation label the draft spells:
+/// one amber line while Bob only warns, a small card once Bob refuses the draft.
+@available(macOS 26.0, *)
+struct CaptureUndescribedRelationOffer: View {
+    @ObservedObject var model: CapturePanelModel
+    let label: String
+    var refused = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(CaptureRelationLabelQuestion.offer(label: label))
+                    .font(refused ? .callout.weight(.semibold) : .caption)
+                    .foregroundStyle(refused ? Color.primary : Color.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button(CaptureRelationLabelQuestion.offerButton) {
+                    model.describeDraftRelationLabel(label)
+                }
+                .controlSize(.small)
+                .disabled(
+                    model.relationLabelPromptVisible || model.undescribedRelation(label) == nil
+                )
+                .accessibilityLabel("Describe \(label)")
+            }
+            if refused {
+                Text(CaptureRelationLabelQuestion.offerHelp)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 @available(macOS 26.0, *)
 struct PreviewPane: View {
     @ObservedObject var model: CapturePanelModel
@@ -5235,6 +5494,9 @@ struct PreviewPane: View {
                     RecordRefusalCardView(presentation: refusal)
                 } else if let emptyPull = model.emptyNotePullPresentation {
                     CaptureNotePullEmptyCard(presentation: emptyPull)
+                } else if let refusal = model.undescribedRelationRefusal {
+                    CaptureUndescribedRelationOffer(
+                        model: model, label: refusal.label, refused: true)
                 } else if model.errorCode != nil {
                     // A deterministic Bob refusal shows once, here in the
                     // preview pane, with Copy Diagnostic and no Retry. Bob
@@ -5404,6 +5666,9 @@ struct PreviewPane: View {
                 .foregroundStyle(Color.orange)
                 .textSelection(.enabled)
                 .accessibilityLabel(warning.accessibilityLabel)
+        }
+        ForEach(CaptureUndescribedRelation.labels(in: success), id: \.self) { label in
+            CaptureUndescribedRelationOffer(model: model, label: label)
         }
 
         // A list's bullets are separate results; one capsule heads each list and
@@ -8119,6 +8384,7 @@ struct PreviewPane: View {
                                 .accessibilityHidden(true)
                         }
                     }
+                    .help(row.labelDescription ?? "")
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

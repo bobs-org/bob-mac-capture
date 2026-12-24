@@ -1460,6 +1460,9 @@ public struct CapturePickerRow: Equatable, Sendable {
     /// Trailing badge capsule: Bob's `disabled_reason`, already-added, or
     /// already-blocked copy. Nil when the row inserts or opens Add block ID.
     public let badgeText: String?
+    /// What the label in an `Already linked · label` badge means, shown on
+    /// hover. Nil on every other row.
+    public let badgeHelp: String?
     /// `↑ above` / `↓ below` for a task in this capture; nil on every vault
     /// row. It sits beside `badgeText`, never instead of it.
     public let positionText: String?
@@ -1511,6 +1514,7 @@ public struct CapturePickerRow: Equatable, Sendable {
         chipText: String? = nil,
         isHidden: Bool = false,
         badgeText: String? = nil,
+        badgeHelp: String? = nil,
         positionText: String? = nil,
         depth: Int = 0,
         isSelectable: Bool = true,
@@ -1539,6 +1543,7 @@ public struct CapturePickerRow: Equatable, Sendable {
         self.chipText = chipText
         self.isHidden = isHidden
         self.badgeText = badgeText
+        self.badgeHelp = badgeHelp
         self.positionText = positionText
         self.depth = depth
         self.isSelectable = isSelectable

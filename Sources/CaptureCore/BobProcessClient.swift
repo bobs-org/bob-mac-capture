@@ -43,9 +43,17 @@ public enum RelationRenameResult: Equatable, Sendable {
     case refused(code: String, message: String)
 }
 
-/// The thin envelope every `bob relations rename -f json` answer carries.
-/// `ok: true` bodies decode as `CaptureRelationRenameResponse`; `ok: false`
-/// bodies carry only `code` and `message`.
+/// One `bob relations describe` answer. Bob's `unchanged` refusal means the
+/// label already carries exactly this sentence, so it counts as described.
+public enum RelationDescribeResult: Equatable, Sendable {
+    case described
+    case refused(code: String, message: String)
+}
+
+/// The thin envelope every `bob relations rename` and `describe` answer
+/// carries. `ok: true` rename bodies decode as
+/// `CaptureRelationRenameResponse`; `ok: false` bodies carry only `code` and
+/// `message`.
 struct RelationRenameEnvelope: Decodable {
     let ok: Bool
     let code: String?
@@ -2027,6 +2035,45 @@ public final class BobProcessClient: @unchecked Sendable {
                 stderr: boundedProcessText(result.stderr)
             )
         }
+    }
+
+    /// Save what a relation label means through `bob relations describe`. It
+    /// shares the serial, non-cancelling lane with hides and renames, so a
+    /// save survives closing the panel. Flags come first and `--` ends them:
+    /// a sentence may start with a dash. An older bob throws
+    /// `unsupportedCommand`; callers render the update hint.
+    public func describeRelationLabel(
+        _ label: String,
+        sentence: String
+    ) async throws -> RelationDescribeResult {
+        let result = try await run(
+            arguments: [
+                "relations", "describe", "--via", "bob-mac-capture",
+                "--format", "json", "--", label, sentence,
+            ],
+            lane: "relation-label-pref",
+            cancelsPreviousInLane: false
+        )
+        if let envelope = try? decoder.decode(
+            RelationRenameEnvelope.self, from: Data(result.stdout.utf8))
+        {
+            if envelope.ok || envelope.code == "unchanged" {
+                return .described
+            }
+            return .refused(
+                code: envelope.code ?? "refused",
+                message: envelope.message ?? boundedProcessText(result.stderr)
+            )
+        }
+        let stderr = boundedProcessText(result.stderr)
+        if result.exitStatus == 2, stderr.lowercased().contains("unrecognized subcommand") {
+            throw BobClientError.unsupportedCommand("relations describe")
+        }
+        throw BobClientError.processFailed(
+            command: result.command,
+            exitStatus: result.exitStatus,
+            stderr: stderr
+        )
     }
 
     /// Preview (`dryRun`, `-d`) or apply a relation-label rename through

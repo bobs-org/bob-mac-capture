@@ -42,7 +42,8 @@ public struct CapturePreviewWarningRow: Equatable, Sendable {
     /// Unknown structured warnings (for example `attachment_large`) and leftover
     /// text warnings, rendered with Bob's authored `message`. Dedicated
     /// surfaces already cover theme-not-configured, unresolved block links,
-    /// relation hide, leftover cancel, and leftover complete.
+    /// undescribed relation labels, relation hide, leftover cancel, and
+    /// leftover complete.
     public static func leftoverRows(
         for capture: CaptureCommandSuccess
     ) -> [CapturePreviewWarningRow] {
@@ -50,6 +51,7 @@ public struct CapturePreviewWarningRow: Equatable, Sendable {
             if warning.isThemeNotConfigured || warning.isUnresolvedBlockLink
                 || warning.isRelationHideWarning
                 || warning.isRelationCancelledSource || warning.isRelationCompletedSource
+                || warning.undescribedRelationLabel != nil
             {
                 return nil
             }

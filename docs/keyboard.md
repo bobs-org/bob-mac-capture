@@ -285,8 +285,7 @@ The footer names the default so Return stays meaningful.
 
 ## Relation card keys
 
-The relation card keeps search text separate from the highlighted label.
-Filtering is local after Bob returns the catalog.
+Search text stays separate from the highlighted label. Filtering is local.
 
 | Key | Action |
 | --- | --- |
@@ -308,12 +307,15 @@ Filtering is local after Bob returns the catalog.
 
 With one-off on, Return inserts the `||` form and capturing hides the label
 everywhere. A visible label warns in amber; a hidden one notes it stays hidden.
-Ghost-hide rows read `hidden everywhere · ⌃D undo`; ghost-unhide rows read
-`visible again · ⌃D undo`. Accepting a hidden label inserts the `|` form with a
-`(stays hidden)` footer. An older Bob shows no Hidden pill, and `||` is never
+Ghost rows read `hidden everywhere · ⌃D undo` or `visible again · ⌃D undo`.
+Accepting a hidden label inserts `|` with a `(stays hidden)` footer. An older Bob shows no Hidden pill, and `||` is never
 downgraded to `|`.
 
-Ctrl-R opens rename with the old name prefilled, showing a live dry-run (`N links in M notes · mirrors · 1 commit`). Return renames everywhere in one commit; Escape returns to the picker keeping query/selection. Merging asks twice (`↩ again to merge`). Post-rename selects the new label and updates matching relations in the draft. Older Bob shows `Update bob to rename relation labels`.
+Ctrl-R opens rename with the old name prefilled and a live dry run (`N links in M notes · mirrors · 1 commit`). Return renames everywhere in one commit; Escape keeps query and selection. Merging asks twice (`↩ again to merge`). Renaming selects the new label and updates the draft's relations. Older Bob shows `Update bob to rename relation labels`.
+
+Return on a new label asks
+[what it means](relationship-pickers.md#what-a-label-means): Return saves,
+Tab takes Bob's suggestion, Ctrl-D links once, Escape goes back.
 
 ## Focus
 

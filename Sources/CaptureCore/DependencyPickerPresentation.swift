@@ -523,6 +523,7 @@ public struct DependencyPickerIndex: Sendable {
             blockIDMatchRanges: blockIDMatchRanges,
             chipText: chipText,
             badgeText: badge,
+            badgeHelp: linkedLabelDescription(for: candidate),
             positionText: candidate.inDraft?.badgeText,
             depth: depth,
             insertion: insertion,
@@ -625,6 +626,14 @@ public struct DependencyPickerIndex: Sendable {
             return "Already linked · \(label)"
         }
         return direction.alreadyBadge
+    }
+
+    /// The sentence behind an `Already linked · label` badge.
+    private func linkedLabelDescription(for candidate: CaptureCompletionCandidate) -> String? {
+        guard direction.isRelation, candidate.alreadyLinked,
+            let description = candidate.labelDescription, !description.isEmpty
+        else { return nil }
+        return description
     }
 
     private func isArchivedLocator(_ entry: DependencyPickerIndexEntry) -> Bool {
@@ -745,6 +754,10 @@ public struct DependencyPickerIndex: Sendable {
             }
         }
         parts.append(summary(for: entry))
+        if let description = linkedLabelDescription(for: entry.candidate) {
+            // A sentence brings its own full stop.
+            parts.append(description.hasSuffix(".") ? String(description.dropLast()) : description)
+        }
         return parts.joined(separator: ". ") + "."
     }
 

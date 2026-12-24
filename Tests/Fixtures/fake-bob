@@ -299,6 +299,44 @@ draft_link_stem() {
   esac
 }
 
+# FAKE_BOB_RELATION_DESCRIBE=1 replays the drafts of the naming question from
+# Scripts/generate-relation-describe-fixtures.sh. `relations describe` leaves
+# `<record>.described`, and the preview of the same draft then stops asking.
+# FAKE_BOB_RELATION_DESCRIBE=refuse answers that draft with the refusal a
+# stricter Bob sends for a new label with no description.
+relation_describe_fixture() {
+  [[ -n "${FAKE_BOB_RELATION_DESCRIBE:-}" ]] || return 1
+  local command="$1" draft="$2" stem
+  local token="New task ~tasks:target" flipped="New task ~~tasks:target"
+  case "${draft}" in
+    "${token}|") stem=open ;;
+    "${token}|\"") stem=catalog ;;
+    "${flipped}|\"") stem=flipped-catalog ;;
+    "${token}|\"builds on"*) stem=new ;;
+    "${token}||\"builds on\"") stem=once ;;
+    "${token}|\"follow-up"*) stem=near ;;
+    "${token}|\"supersedes"*) stem=inverse ;;
+    "${flipped}|\"superseded by") stem=flipped-typed ;;
+    "${flipped}|\"superseded by\"") stem=flipped ;;
+    *) return 1 ;;
+  esac
+  if [[ "${command}" == "preview" && "${stem}" == "new" ]]; then
+    if [[ -e "${FAKE_BOB_RECORD_PATH:-/nonexistent}.described" ]]; then
+      stem=new-described
+    elif [[ "${FAKE_BOB_RELATION_DESCRIBE}" == "refuse" ]]; then
+      printf '{"ok":false,"schema_version":1,"code":"relation_label_undescribed","label":"builds on","error":"“builds on” is a new relation label with no description"}\n'
+      exit 1
+    fi
+  fi
+  local file="${fixtures_dir}/relation-describe-${command}-${stem}.json"
+  [[ -f "${file}" ]] || return 1
+  if [[ "${3:-true}" == "false" ]]; then
+    sed 's/"dry_run": *true/"dry_run":false/' "${file}"
+  else
+    cat "${file}"
+  fi
+}
+
 release_record_lock() {
   if [[ -n "${FAKE_BOB_RECORD_PATH:-}" ]]; then
     local record_lock_path="${FAKE_BOB_RECORD_PATH}.lock"
@@ -842,7 +880,7 @@ PY
     ;;
   capture-parse)
     draft="${*: -1}"
-    if clip_expand_fixture parse "$draft" \
+    if relation_describe_fixture parse "$draft" || clip_expand_fixture parse "$draft" \
       || sase_shortcut_fixture parse "$draft" || sase_machine_fixture parse "$draft" \
       || sase_block_fixture parse "$draft"; then
       exit 0
@@ -3644,6 +3682,9 @@ JSON
       printf "error: unexpected argument '--draft-candidates' found\\n\\nUsage: bob capture-complete [OPTIONS] -- <TEXT>\\n" >&2
       exit 2
     fi
+    if relation_describe_fixture complete "${draft}"; then
+      exit 0
+    fi
     if [[ -n "${FAKE_BOB_DRAFT_DEPENDENCY:-}" ]]; then
       draft_dependency="$(draft_dependency_stem "${draft}")"
       if [[ -n "${draft_dependency}" ]]; then
@@ -6232,6 +6273,9 @@ JSON
       && { sase_machine_fixture preview "$draft" || sase_block_fixture preview "$draft"; }; then
       exit 0
     fi
+    if relation_describe_fixture preview "$draft" "$dry_run"; then
+      exit 0
+    fi
     if [[ " $* " == *" --complete-offer "* || " $* " == *" --cancel-offer "* ]]; then
       case "${FAKE_BOB_OFFER_CLOSE_REFUSAL:-}" in
         stale)
@@ -7810,10 +7854,35 @@ JSON
   relations)
     relation_command="${1:-}"
     case "${relation_command}" in
+      describe)
+        # FAKE_BOB_RELATIONS_DESCRIBE=refuse answers Bob's refusal, and
+        # =skew models a bob without the command.
+        if [[ -n "${FAKE_BOB_RELATIONS_DESCRIBE_DELAY_SECONDS:-}" ]]; then
+          sleep "${FAKE_BOB_RELATIONS_DESCRIBE_DELAY_SECONDS}" &
+          wait $!
+        fi
+        case "${FAKE_BOB_RELATIONS_DESCRIBE:-}" in
+          skew)
+            printf "error: unrecognized subcommand 'describe'\n" >&2
+            exit 2
+            ;;
+          refuse|unchanged)
+            answer="${FAKE_BOB_RELATIONS_DESCRIBE/refuse/refused}"
+            cat "${fixtures_dir}/relation-describe-${answer}.json"
+            exit 1
+            ;;
+        esac
+        if [[ -n "${FAKE_BOB_RECORD_PATH:-}" ]]; then
+          : > "${FAKE_BOB_RECORD_PATH}.described"
+        fi
+        cat "${fixtures_dir}/relation-describe-saved.json"
+        ;;
       list)
         if [[ " $* " == *" --hidden "* ]]; then
           if [[ -n "${FAKE_BOB_RELATIONS_LIST_JSON:-}" ]]; then
             printf '%s\n' "${FAKE_BOB_RELATIONS_LIST_JSON}"
+          elif [[ -n "${FAKE_BOB_RELATION_DESCRIBE:-}" ]]; then
+            cat "${fixtures_dir}/relation-describe-hidden.json"
           else
             cat "${fixtures_dir}/relations-list-hidden-only.json"
           fi

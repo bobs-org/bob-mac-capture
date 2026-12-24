@@ -287,8 +287,53 @@ and stay insertable; a hide or unhide keeps its row as a ghost with ⌃D undo
 until the query changes, and a failed write restores the row with Bob's message.
 After a rename the card selects the new label and rewrites matching relations
 in the open draft.
+Return on a new label opens the [naming question](#what-a-label-means).
 See [Keyboard](keyboard.md#relation-card-keys)
 for the complete key table.
+
+### What a label means
+
+Each row's second line says what its label means, in one sentence saved in
+Bob's vocabulary: `duplicate of` reads *The same work written down twice; the
+other task is the one to keep.* **No description yet** marks a label in use that
+has none. A row that cannot be picked shows its reason there, and one just
+hidden shows its undo. Five rows fit, and the list gives up height before a
+short panel clips the card. Hover a row, an `Already linked · label` badge, or a
+preview row to read the whole sentence; VoiceOver speaks it last. Rename mode
+says what happens to the sentence.
+
+Return on a new label asks **What does it mean when one task “builds on”
+another?** Write one short sentence, then:
+
+| Key | Action |
+| --- | --- |
+| Return | Save the sentence and link. An empty field says what to do |
+| Tab | Use the label under **Did you mean “follow-up of”?** instead |
+| Ctrl-D | Link with the label once: the `\|\|` form, hidden and never described |
+| Escape / Ctrl-[ | Back to the label list with the query kept |
+| `~` / `=` / `\|` | Type the character |
+| Shift-Tab, Up, Down, Ctrl-R | Nothing |
+
+Holding a key down never answers the question.
+
+The counter turns amber past 100 characters. Past 140, Return waits for a
+shorter sentence. If Bob refuses the sentence, its reason shows and the text
+stays. When the offered label says the same thing from the other task, Tab
+turns the link around and returns to the list, so the flipped sentence is on
+screen before Return inserts it. Labels already in use, and one-off labels, are
+never asked about.
+
+A new label typed straight into a draft gets the same question. The preview says
+**“builds on” is a new label with no description** with a **Describe it…**
+button, and capturing asks first. Saving refreshes the preview and leaves the
+draft alone. After Escape, capturing again sends the draft as it is, and Bob
+decides whether to take it.
+
+Bob decides when to ask (`needs_description`) and what to suggest
+(`did_you_mean`). The app saves with `bob relations describe`, and a save
+finishes even if the panel closes. An older Bob sends no meanings: rows stay one
+line and nothing is asked. A Bob that cannot save sentences gets **Update bob to
+describe relation labels**.
 
 ## Complete Picker
 

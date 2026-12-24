@@ -571,17 +571,19 @@ and counts no link. An archived
 target appends the muted `· archived: LINKED FROM shows live only` suffix,
 with no courtesy mirror. Relation rows replace managed `**LINKS:**` /
 `**LINKED FROM:**` Markdown in task cards. They never render red, consumption, or status arrows. A `||` dry run that hides a visible label shows an amber
-`hides_existing_relation_label` row; commit appends
-`· hid "label" from relation suggestions` to the notification.
+`hides_existing_relation_label` row; the notification adds
+`· hid "label" from relation suggestions`.
+Hover for the label's meaning; new labels offer
+[Describe it…](relationship-pickers.md#what-a-label-means).
 Cancel-label drafts add one ⊘ row per `relation_cancels[]` under the 🪢
 row from Bob's dry-run message. Skip `relation_cancelled_source` when
-that row is present (⊘ tint when the warning is the only cue).
+that row is present (⊘ tint when the warning stands alone).
 `cancels_source` spans use the cancelled tint. Cancels make submit
 `Capture & cancel 1 task`. Complete-label drafts add one ✓ row per
 `relation_completes[]` from Bob's dry-run message, then the transition,
 ledger, and unblocked rows `!` would print. Skip
 `relation_completed_source` when those rows are present (✓ tint when the
-warning is the only cue). `completes_source` spans use the complete
+warning stands alone). `completes_source` spans use the complete
 tint, distinct from `!`. Completes make submit
 `Capture & complete 1 task` (`Capture & close N tasks` when mixed). A
 moving close adds a **moves dependents** capsule
@@ -590,19 +592,19 @@ it already suffixes the ⊘/✓ row, then `moved[]` (close tint), `stayed[]`
 (muted), amber if `target_verdict` is not `accepts`, and
 `· move {k} dependent(s)` on submit when anything moved. A complete-label
 commit with offers opens the
-in-panel successor choice like `!`. `offers_source` candidates and spans
+successor choice like `!`. `offers_source` candidates and spans
 show a `link` / **offers** cue with the source undimmed. The card renders
 Bob's message with released-source caveats amber and inverse hints
 muted; Swift never derives the outcome.
-Success notifications count relations separately: a `~` reads
-`🪢 owner now links to "target"`, a `~~` reads
+Success notifications count relations separately: `~` reads
+`🪢 owner now links to "target"`, `~~` reads
 `🪢 "source" now links here`, and batches read
 `owner · depends on D · links R`. New relation IDs render as
 `🪢 New relation ID · path ^id (source|target)` captions. Bob supplies
 the `~` editor spans; Swift never scans the sigil. With `~` but no
-`relation_grammar`, the panel shows the calm `This bob predates ~ links;
-~ text would be captured literally · update bob` warning: the first ⌘↩
-only shows it, the second ⌘↩ submits.
+`relation_grammar`, the panel warns `This bob predates ~ links;
+~ text would be captured literally · update bob`: the first ⌘↩
+shows it, the second submits.
 
 ## Similar tasks
 

@@ -18,6 +18,9 @@ public struct CaptureRelationshipRow: Equatable, Sendable {
     /// on a `⛓` or `🪢` edge, `dependent_in_draft` on a `🧱` one. The row then
     /// shows the `draftPillText` pill.
     public let isInDraft: Bool
+    /// What the row's relation label means, shown on hover. Nil on every row
+    /// without a described label.
+    public let labelDescription: String?
 
     public static let draftPillText = "this capture"
 
@@ -28,11 +31,15 @@ public struct CaptureRelationshipRow: Equatable, Sendable {
         usesCompletedTint: Bool = false,
         usesMutedTint: Bool = false,
         usesAmberTint: Bool = false,
-        isInDraft: Bool = false
+        isInDraft: Bool = false,
+        labelDescription: String? = nil
     ) {
         self.text = text
         self.accessibilityLabel =
-            accessibilityLabel ?? (isInDraft ? "\(text), \(Self.draftPillText)" : text)
+            accessibilityLabel
+            ?? [text, isInDraft ? Self.draftPillText : nil, labelDescription]
+            .compactMap { $0 }.joined(separator: ", ")
+        self.labelDescription = labelDescription
         self.usesCancelledTint = usesCancelledTint
         self.usesCompletedTint = usesCompletedTint
         self.usesMutedTint = usesMutedTint
@@ -312,7 +319,8 @@ public struct CaptureRelationshipPresentation: Equatable, Sendable {
         }
         return CaptureRelationshipRow(
             text: "🪢 \(link)\(labelSuffix)\(locatorSuffix)\(archivedSuffix)",
-            isInDraft: update.inDraft
+            isInDraft: update.inDraft,
+            labelDescription: label.isEmpty ? nil : update.labelDescription
         )
     }
 

@@ -584,7 +584,7 @@ struct CaptureRelationLabelPromptState: Equatable {
     /// Relation direction for the live sentence.
     var direction: DependencyPickerDirection
     /// Draft task text (source side for `~`, target side for `~~`).
-    let ownerText: String
+    var ownerText: String
     /// Picked task text.
     let targetText: String
     /// Caret to restore on cancel. The rename draft fix-up rebases this
@@ -647,6 +647,9 @@ struct CaptureRelationLabelPromptState: Equatable {
     /// and Hidden section are kept underneath and restored on cancel; a
     /// successful apply selects NEW back in choose mode.
     var rename: CaptureRelationRenameState?
+    /// The naming question for a new label (nil in choose mode). The query
+    /// waits underneath and is restored on Escape.
+    var describe: CaptureRelationDescribeState?
     var isSaving: Bool
     var errorMessage: String?
     /// Latest `relation_cancel` from a catalog, suggestion, or opening
@@ -659,6 +662,33 @@ struct CaptureRelationLabelPromptState: Equatable {
     /// Latest Bob-authored successor-label consequence or inverse hint.
     /// An inverse hint may have no verdict.
     var relationSuccessor: CaptureCompletionRelationSuccessor?
+
+    /// The label list has the keyboard: neither a rename nor the naming
+    /// question is on top of it.
+    var isChoosing: Bool {
+        rename == nil && describe == nil
+    }
+}
+
+/// "What does it mean when one task X another?", asked once for a new
+/// reusable label. Bob's typed row under it carries both insertions and any
+/// close match.
+struct CaptureRelationDescribeState: Equatable {
+    enum Origin: Equatable {
+        /// Return on a new label in the card. Saving inserts the label.
+        case card
+        /// The draft already spells the label. Saving refreshes the preview.
+        case draft
+    }
+
+    let origin: Origin
+    /// The new label, as Bob or the draft spells it.
+    let label: String
+    var text = ""
+    /// ⌃D pressed before Bob's one-off insertion arrived.
+    var pendingOneOff = false
+    /// The save in flight. A reply to any other one is dropped.
+    var saveID: UUID?
 }
 
 /// Ctrl+R rename mode over one existing relation label. `oldKey` is the
@@ -1349,6 +1379,12 @@ final class CapturePanelModel: ObservableObject {
         get { previewPresentation.emptyNotePullPresentation }
         set { previewPresentation.emptyNotePullPresentation = newValue }
     }
+    /// Bob refused the draft because of a new relation label with no
+    /// description; the preview pane offers to describe it.
+    var undescribedRelationRefusal: CaptureUndescribedRelationRefusal? {
+        get { previewPresentation.undescribedRelationRefusal }
+        set { previewPresentation.undescribedRelationRefusal = newValue }
+    }
     /// Calm in-progress transfer context returned by Bob's `transfer_pending` payload.
     var transferPendingPresentation: CaptureTransferPendingPresentation? {
         get { previewPresentation.transferPendingPresentation }
@@ -1898,6 +1934,8 @@ final class CapturePanelModel: ObservableObject {
     /// Draft the capability warning was already shown for (first ⌘↩). A
     /// second ⌘↩ on the same draft submits. Cleared when the draft changes.
     private var relationCapabilityAcknowledgedDraft: String?
+    /// The labels Return already asked about, for one exact draft.
+    private var relationLabelsAsked: (draft: String, keys: Set<String>) = ("", [])
     /// Close-outcome alias probe verdicts, cached by process-client identity.
     /// Supported only when `captureRewrite("xx", cursor: 2)` answers changed
     /// with text `x!`. Until a supported verdict arrives, `x`/`s` stay literal.
@@ -5105,6 +5143,7 @@ final class CapturePanelModel: ObservableObject {
             lastPreviewMergeInKey = nil
         }
         emptyNotePullPresentation = nil
+        undescribedRelationRefusal = nil
         transferPendingPresentation = nil
         transferRefusalPresentation = nil
         mergeInRefusalPresentation = nil
@@ -5132,6 +5171,7 @@ final class CapturePanelModel: ObservableObject {
 
     private func clearPreviewOutputs() {
         emptyNotePullPresentation = nil
+        undescribedRelationRefusal = nil
         transferPendingPresentation = nil
         transferRefusalPresentation = nil
         mergeInRefusalPresentation = nil
@@ -8311,6 +8351,9 @@ final class CapturePanelModel: ObservableObject {
         let preview = currentPullInPreview(for: draft, processClient: processClient)
         // First, because the edit retires every other answer about the draft.
         if let report = preview?.questionClose, applyQuestionDraftEdit(report, draft: draft) {
+            return
+        }
+        if asksWhatRelationLabelMeansBeforeSubmit(draft: draft) {
             return
         }
         if preview?.moveChoice?.supported != true,
@@ -21102,10 +21145,12 @@ final class CapturePanelModel: ObservableObject {
         CaptureCompletionCandidate(
             replacement: info.replacement,
             label: info.name,
+            description: info.description,
             count: info.count,
             key: info.key,
             inverse: info.inverse,
             hideReplacement: info.hideReplacement,
+            undescribed: info.undescribed,
             existing: true
         )
     }
@@ -21197,6 +21242,14 @@ final class CapturePanelModel: ObservableObject {
                 candidate: $0
             )
         }
+    }
+
+    /// Whether rows carry a second line with the label's meaning. An older Bob
+    /// sends no descriptions and keeps one-line rows.
+    var relationLabelRowsHaveMeanings: Bool {
+        guard let prompt = relationLabelPrompt else { return false }
+        return CaptureRelationLabelRowDetail.isSupported(
+            catalog: prompt.catalog, hidden: prompt.hiddenRows)
     }
 
     /// Pending ghost state for a row key: true is an optimistic hide,
@@ -21563,6 +21616,10 @@ final class CapturePanelModel: ObservableObject {
         guard let prompt = relationLabelPrompt, !prompt.isSaving else {
             return false
         }
+        if let sentence = relationLabelDescribeSentence {
+            // An empty Return stays put and says what to do.
+            return sentence.level != .tooLong
+        }
         if prompt.rename != nil {
             return !prompt.rename!.newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
@@ -21709,6 +21766,7 @@ final class CapturePanelModel: ObservableObject {
             noticeMessage: nil,
             visibilityWriteID: nil,
             rename: nil,
+            describe: nil,
             isSaving: false,
             errorMessage: nil,
             relationCancel: nil,
@@ -21722,7 +21780,7 @@ final class CapturePanelModel: ObservableObject {
     }
 
     func updateRelationLabelPromptLabel(_ label: String) {
-        guard var prompt = relationLabelPrompt, !prompt.isSaving, prompt.rename == nil else {
+        guard var prompt = relationLabelPrompt, !prompt.isSaving, prompt.isChoosing else {
             return
         }
         clearEqualsGestureArm()
@@ -21750,7 +21808,7 @@ final class CapturePanelModel: ObservableObject {
     /// Ctrl+D is always consumed; key auto-repeat is ignored by the router.
     func toggleRelationLabelOneOff() {
         clearEqualsGestureArm()
-        guard var prompt = relationLabelPrompt, !prompt.isSaving, prompt.rename == nil else {
+        guard var prompt = relationLabelPrompt, !prompt.isSaving, prompt.isChoosing else {
             return
         }
         if prompt.selectedKey != nil {
@@ -21773,7 +21831,7 @@ final class CapturePanelModel: ObservableObject {
     /// survives dismissal. With no selection, Ctrl+D toggles one-off.
     func toggleRelationLabelVisibility() {
         clearEqualsGestureArm()
-        guard let prompt = relationLabelPrompt, !prompt.isSaving, prompt.rename == nil else {
+        guard let prompt = relationLabelPrompt, !prompt.isSaving, prompt.isChoosing else {
             return
         }
         guard let selected = relationLabelSelectedCandidate else {
@@ -21857,7 +21915,7 @@ final class CapturePanelModel: ObservableObject {
     /// selection are kept. An older bob gets the update hint.
     func toggleRelationLabelHiddenSection() {
         clearEqualsGestureArm()
-        guard var prompt = relationLabelPrompt, !prompt.isSaving, prompt.rename == nil else {
+        guard var prompt = relationLabelPrompt, !prompt.isSaving, prompt.isChoosing else {
             return
         }
         guard prompt.hiddenCountKnown else {
@@ -21921,7 +21979,7 @@ final class CapturePanelModel: ObservableObject {
     /// consumed the key; otherwise the field edits normally.
     @discardableResult
     func relationLabelPromptBackspace() -> Bool {
-        guard var prompt = relationLabelPrompt, !prompt.isSaving, prompt.rename == nil else {
+        guard var prompt = relationLabelPrompt, !prompt.isSaving, prompt.isChoosing else {
             return false
         }
         guard prompt.authoredLabel.isEmpty, prompt.oneOff else {
@@ -21942,7 +22000,19 @@ final class CapturePanelModel: ObservableObject {
     /// The rename field text in rename mode, else the choose query.
     /// The view binds the card field to this.
     var relationLabelFieldText: String {
-        relationLabelPrompt?.rename?.newName ?? relationLabelPrompt?.authoredLabel ?? ""
+        relationLabelPrompt?.describe?.text ?? relationLabelPrompt?.rename?.newName
+            ?? relationLabelPrompt?.authoredLabel ?? ""
+    }
+
+    /// Field edits go to whichever mode has the keyboard.
+    func updateRelationLabelField(_ text: String) {
+        if relationLabelDescribeIsActive {
+            updateRelationLabelDescription(text)
+        } else if relationLabelRenameIsActive {
+            updateRelationLabelRenameName(text)
+        } else {
+            updateRelationLabelPromptLabel(text)
+        }
     }
 
     /// Consume the one-shot select-all request the rename field raises when
@@ -21967,7 +22037,7 @@ final class CapturePanelModel: ObservableObject {
     /// bob gets the update hint instead of a preview.
     func openRelationLabelRename() {
         clearEqualsGestureArm()
-        guard var prompt = relationLabelPrompt, !prompt.isSaving, prompt.rename == nil else {
+        guard var prompt = relationLabelPrompt, !prompt.isSaving, prompt.isChoosing else {
             return
         }
         guard processClient != nil else {
@@ -22586,7 +22656,7 @@ final class CapturePanelModel: ObservableObject {
     }
 
     private func moveRelationLabelSelection(by offset: Int) {
-        guard var prompt = relationLabelPrompt, !prompt.isSaving, prompt.rename == nil else {
+        guard var prompt = relationLabelPrompt, !prompt.isSaving, prompt.isChoosing else {
             return
         }
         let rows = relationLabelNavigableRows
@@ -22615,7 +22685,7 @@ final class CapturePanelModel: ObservableObject {
 
     func selectRelationLabelSuggestion(key: String) {
         clearEqualsGestureArm()
-        guard var prompt = relationLabelPrompt, !prompt.isSaving, prompt.rename == nil,
+        guard var prompt = relationLabelPrompt, !prompt.isSaving, prompt.isChoosing,
               relationLabelNavigableRows.contains(where: { relationLabelKey($0) == key })
         else {
             return
@@ -22629,7 +22699,7 @@ final class CapturePanelModel: ObservableObject {
     /// field has no selection. It never changes the query or calls Bob.
     func acceptRelationLabelSuggestion() {
         clearEqualsGestureArm()
-        guard !relationLabelPromptIsSaving, relationLabelPrompt?.rename == nil else { return }
+        guard !relationLabelPromptIsSaving, relationLabelPrompt?.isChoosing == true else { return }
         // Stale catalog rows after a direction flip must never commit.
         guard relationLabelPrompt?.catalogLoaded == true else { return }
         guard let candidate = relationLabelSelectedCandidate ?? relationLabelPromptRows.first else {
@@ -22643,7 +22713,7 @@ final class CapturePanelModel: ObservableObject {
 
     func insertRelationLabelSuggestion(id: String) {
         clearEqualsGestureArm()
-        guard relationLabelPrompt?.rename == nil,
+        guard relationLabelPrompt?.isChoosing == true,
               let candidate = relationLabelNavigableRows.first(where: {
             $0.replacement == id || $0.label == id || $0.key == id
                 || relationLabelKey($0) == id
@@ -22719,6 +22789,9 @@ final class CapturePanelModel: ObservableObject {
         if !preview.inverseNote.isEmpty {
             lines.append(preview.inverseNote)
         }
+        if !preview.descriptionNote.isEmpty {
+            lines.append(preview.descriptionNote)
+        }
         return lines
     }
 
@@ -22728,6 +22801,9 @@ final class CapturePanelModel: ObservableObject {
         guard let prompt = relationLabelPrompt else { return [] }
         if prompt.rename != nil {
             return relationLabelRenameFooterItems
+        }
+        if prompt.describe != nil {
+            return relationLabelDescribeFooterItems
         }
         if let selected = relationLabelSelectedCandidate,
            selected.disabledReason?.isEmpty == false
@@ -22826,7 +22902,7 @@ final class CapturePanelModel: ObservableObject {
     /// Footer/header teaching: a selected row disabled for `new_task`, or
     /// Bob sent an inverse hint. Decided from structured fields, never copy.
     var relationLabelTeachesFlip: Bool {
-        guard let prompt = relationLabelPrompt, prompt.rename == nil else {
+        guard let prompt = relationLabelPrompt, prompt.isChoosing else {
             return false
         }
         if relationLabelHasInverseHint {
@@ -22871,7 +22947,7 @@ final class CapturePanelModel: ObservableObject {
     }
 
     private func insertRelationLabelSuggestion(candidate: CaptureCompletionCandidate) {
-        guard var prompt = relationLabelPrompt, !prompt.isSaving, prompt.rename == nil,
+        guard var prompt = relationLabelPrompt, !prompt.isSaving, prompt.isChoosing,
               prompt.catalogLoaded
         else { return }
         if let reason = candidate.disabledReason, !reason.isEmpty {
@@ -22893,6 +22969,10 @@ final class CapturePanelModel: ObservableObject {
         clearEqualsGestureArm()
         if relationLabelPrompt?.rename != nil {
             submitRelationLabelRename()
+            return
+        }
+        if relationLabelDescribeIsActive {
+            submitRelationLabelDescription()
             return
         }
         guard let prompt = relationLabelPrompt, !prompt.isSaving else {
@@ -22923,7 +23003,7 @@ final class CapturePanelModel: ObservableObject {
         timestamp: TimeInterval = 0,
         isRepeat: Bool = false
     ) {
-        guard let prompt = relationLabelPrompt, !prompt.isSaving, prompt.rename == nil else {
+        guard let prompt = relationLabelPrompt, !prompt.isSaving, prompt.isChoosing else {
             equalsGestureArm = nil
             return
         }
@@ -22969,7 +23049,7 @@ final class CapturePanelModel: ObservableObject {
         // Escape leaves rename mode first and never drops the card: the
         // choose query, selection, and Hidden section wait underneath. A
         // rename apply in flight (`isSaving`) blocks cancellation.
-        if cancelRelationLabelRename() {
+        if cancelRelationLabelRename() || leaveRelationLabelQuestion() {
             return
         }
         guard let prompt = relationLabelPrompt, !prompt.isSaving else {
@@ -23010,8 +23090,360 @@ final class CapturePanelModel: ObservableObject {
                 setPlainDraft(plainDraft, cursorUTF8Offset: restoreCursor, suppressSelectionCallbacks: true)
             }
             statusText = "Ready"
+            if let parse = latestParse, parse.input != plainDraft {
+                // A flip changed the draft, so its preview is out of date.
+                scheduleAnalysis(
+                    cursorUTF8Offset: restoreCursor, requestCompletion: false, trigger: .edit)
+            }
             requestFocus(.editor)
         }
+    }
+
+    // MARK: - The naming question
+
+    var relationLabelDescribeIsActive: Bool {
+        relationLabelPrompt?.describe != nil
+    }
+
+    /// The typed sentence, measured. Nil outside the naming question.
+    var relationLabelDescribeSentence: CaptureRelationLabelSentence? {
+        relationLabelPrompt?.describe.map { CaptureRelationLabelSentence($0.text) }
+    }
+
+    /// The existing label Bob would offer instead, if any.
+    var relationLabelDescribeSuggestion: CaptureRelationLabelSuggestion? {
+        guard relationLabelDescribeIsActive else { return nil }
+        return relationLabelFreshTypedRow?.didYouMean
+    }
+
+    /// The offered label's own row, for its effect badges and meaning.
+    var relationLabelDescribeSuggestionRow: CaptureCompletionCandidate? {
+        guard let key = relationLabelDescribeSuggestion?.key else { return nil }
+        return relationLabelPrompt?.catalog.first { relationLabelKey($0) == key }
+    }
+
+    private var relationLabelDescribeFooterItems: [(keycap: String, label: String)] {
+        guard let prompt = relationLabelPrompt, let describe = prompt.describe else { return [] }
+        if prompt.isSaving {
+            return [("↩", "saving…")]
+        }
+        let save = describe.origin == .card ? "save and link" : "save"
+        let tooLong = relationLabelDescribeSentence?.level == .tooLong
+        return [
+            ("↩", tooLong ? "too long" : save),
+            ("⌃D", "use once, no description"),
+            ("esc", "back"),
+        ]
+    }
+
+    private func askWhatRelationLabelMeans(
+        _ label: String,
+        origin: CaptureRelationDescribeState.Origin,
+        prompt: CaptureRelationLabelPromptState
+    ) {
+        var asking = prompt
+        asking.describe = CaptureRelationDescribeState(origin: origin, label: label)
+        asking.errorMessage = nil
+        asking.noticeMessage = nil
+        relationLabelPrompt = asking
+        announceStatus("Describe “\(label)”")
+        requestFocus(.relationLabelPromptField)
+    }
+
+    /// Opens the naming question for a label the draft already spells, with
+    /// the caret kept for the way back. False when the draft moved on or Bob's
+    /// parse no longer holds the label.
+    @discardableResult
+    func describeDraftRelationLabel(_ label: String) -> Bool {
+        guard processClient != nil, !editorInputLocked, relationLabelPrompt == nil,
+            let relation = undescribedRelation(label)
+        else {
+            return false
+        }
+        let draft = plainDraft
+        guard let tokenRange = stringRange(in: draft, byteRange: relation.tokenRange),
+            stringRange(in: draft, byteRange: relation.labelRange) != nil
+        else {
+            return false
+        }
+        let token = String(draft[tokenRange])
+        let update = previewState.heldSuccess?.normalizedCaptures
+            .flatMap(\.relationUpdates)
+            .first {
+                $0.direction == relation.direction
+                    && CaptureUndescribedRelation.key($0.label ?? "")
+                        == CaptureUndescribedRelation.key(relation.label)
+            }
+        let linkedFrom = relation.direction == "from"
+        let owner = linkedFrom ? update?.target : update?.source
+        let target = linkedFrom ? update?.source : update?.target
+        dismissCompletion()
+        openRelationLabelPrompt(
+            draftSnapshot: draft,
+            tokenRange: relation.tokenRange,
+            labelRange: relation.labelRange,
+            direction: linkedFrom ? .linkedFrom : .linksTo,
+            ownerText: owner?.text ?? "",
+            targetText: target?.text ?? relationshipDisplayNames[token] ?? "",
+            restoreCursor: collapsedSelectionUTF8Offset() ?? draft.utf8.count,
+            returnPicker: nil
+        )
+        guard var prompt = relationLabelPrompt else { return false }
+        prompt.authoredLabel = relation.label
+        askWhatRelationLabelMeans(relation.label, origin: .draft, prompt: prompt)
+        fetchRelationLabelSuggestions()
+        return true
+    }
+
+    /// Where the current draft spells `label`, from Bob's parse of it.
+    func undescribedRelation(_ label: String) -> CaptureUndescribedRelation? {
+        guard let parse = latestParse, parse.input == plainDraft else { return nil }
+        return CaptureUndescribedRelation.first(label: label, in: parse)
+    }
+
+    /// New labels in this draft that Bob's current answer says nobody has
+    /// described, whether it warned about them or refused the draft.
+    private func undescribedRelationLabels(for draft: String) -> [String] {
+        if let refusal = undescribedRelationRefusal {
+            return refusal.draft == draft ? [refusal.label] : []
+        }
+        guard let processClient,
+            currentPullInPreview(for: draft, processClient: processClient) != nil,
+            case .ready(let success) = previewState
+        else { return [] }
+        return CaptureUndescribedRelation.labels(in: success)
+    }
+
+    /// Return on a draft with a new, undescribed label asks what it means
+    /// instead of capturing. It asks once per label and draft, so a second
+    /// Return after Escape leaves the answer to Bob.
+    private func asksWhatRelationLabelMeansBeforeSubmit(draft: String) -> Bool {
+        guard tookSubmitContext == nil else { return false }
+        if relationLabelsAsked.draft != draft {
+            relationLabelsAsked = (draft, [])
+        }
+        let next = undescribedRelationLabels(for: draft).first {
+            !relationLabelsAsked.keys.contains(relationLabelKey($0))
+        }
+        guard let next, describeDraftRelationLabel(next) else { return false }
+        relationLabelsAsked.keys.insert(relationLabelKey(next))
+        return true
+    }
+
+    /// Turns Bob's `relation_label_undescribed` refusal into an offer to
+    /// answer the question. A label the draft does not spell keeps Bob's own
+    /// message, which names the command.
+    private func showUndescribedRelationRefusal(
+        _ failure: CaptureCommandFailure, draft: String
+    ) -> Bool {
+        guard let label = failure.undescribedRelationLabel, plainDraft == draft,
+            undescribedRelation(label) != nil
+        else { return false }
+        clearPreviewOutputs()
+        previewPullInSnapshot = nil
+        closePendingText = nil
+        closePendingAction = "Close"
+        undescribedRelationRefusal = CaptureUndescribedRelationRefusal(
+            label: label, draft: draft)
+        previewState = .failed(failure.error)
+        errorMessage = nil
+        errorCode = nil
+        refuseStatus(CaptureRelationLabelQuestion.needsDescription(label: label))
+        return true
+    }
+
+    func updateRelationLabelDescription(_ text: String) {
+        guard var prompt = relationLabelPrompt, !prompt.isSaving,
+            prompt.describe != nil, prompt.describe?.text != text
+        else { return }
+        prompt.describe?.text = text
+        prompt.describe?.pendingOneOff = false
+        prompt.errorMessage = nil
+        prompt.noticeMessage = nil
+        relationLabelPrompt = prompt
+    }
+
+    /// Return in the naming question: save the sentence, then link.
+    private func submitRelationLabelDescription() {
+        guard var prompt = relationLabelPrompt, let describe = prompt.describe,
+            !prompt.isSaving
+        else { return }
+        let sentence = CaptureRelationLabelSentence(describe.text)
+        guard !sentence.isEmpty else {
+            prompt.noticeMessage = CaptureRelationLabelQuestion.emptyMessage
+            relationLabelPrompt = prompt
+            announceStatus(CaptureRelationLabelQuestion.emptyMessage)
+            return
+        }
+        guard sentence.canSave else { return }
+        guard prompt.draftSnapshot == plainDraft, let processClient else {
+            prompt.errorMessage =
+                processClient == nil
+                ? "Bob is not resolved. Check Settings and Recheck Bob."
+                : "Draft changed. Reopen the relation card and try again."
+            relationLabelPrompt = prompt
+            return
+        }
+        let saveID = UUID()
+        prompt.describe?.saveID = saveID
+        prompt.describe?.pendingOneOff = false
+        prompt.isSaving = true
+        prompt.errorMessage = nil
+        prompt.noticeMessage = nil
+        relationLabelPrompt = prompt
+        statusText = "Saving the description…"
+        Task { [weak self, processClient] in
+            var failure: String?
+            do {
+                if case .refused(_, let message) = try await processClient.describeRelationLabel(
+                    describe.label, sentence: sentence.text)
+                {
+                    failure = message
+                }
+            } catch BobClientError.unsupportedCommand {
+                failure = CaptureRelationLabelQuestion.updateMessage
+            } catch {
+                failure = "Could not save the description: \(error.localizedDescription)"
+            }
+            self?.finishRelationLabelDescription(saveID: saveID, failure: failure)
+        }
+    }
+
+    private func finishRelationLabelDescription(saveID: UUID, failure: String?) {
+        guard var prompt = relationLabelPrompt, let describe = prompt.describe,
+            describe.saveID == saveID
+        else { return }
+        prompt.isSaving = false
+        prompt.describe?.saveID = nil
+        if let failure {
+            prompt.errorMessage = failure
+            relationLabelPrompt = prompt
+            announceStatus("Could not describe “\(describe.label)”")
+            requestFocus(.relationLabelPromptField)
+            return
+        }
+        guard describe.origin == .card else {
+            returnFromRelationLabelQuestion(
+                status: CaptureRelationLabelQuestion.described(label: describe.label))
+            return
+        }
+        prompt.describe = nil
+        guard prompt.draftSnapshot == plainDraft, let typed = relationLabelFreshTypedRow else {
+            prompt.errorMessage = "Draft changed. Reopen the relation card and try again."
+            relationLabelPrompt = prompt
+            requestFocus(.relationLabelPromptField)
+            return
+        }
+        insertRelationLabelReplacement(typed.replacement, prompt: &prompt)
+    }
+
+    /// ⌃D in the naming question: link with Bob's one-off form, which hides
+    /// the label and needs no sentence. A question opened from the draft can
+    /// be ahead of Bob's typed row; the press then waits for it.
+    func useRelationLabelOnce() {
+        guard var prompt = relationLabelPrompt, prompt.describe != nil, !prompt.isSaving else {
+            return
+        }
+        prompt.noticeMessage = nil
+        prompt.errorMessage = nil
+        guard let typed = relationLabelFreshTypedRow else {
+            prompt.describe?.pendingOneOff = true
+            relationLabelPrompt = prompt
+            fetchRelationLabelSuggestions()
+            return
+        }
+        prompt.describe?.pendingOneOff = false
+        guard let once = typed.hideReplacement, !once.isEmpty,
+            typed.disabledReason?.isEmpty != false
+        else {
+            prompt.errorMessage = typed.disabledReason ?? "Update bob to use a label once"
+            relationLabelPrompt = prompt
+            return
+        }
+        commitFromRelationLabelQuestion(once, prompt: prompt)
+    }
+
+    /// ⇥ in the naming question: use the label Bob offered. One that says the
+    /// relation from the other task turns the link around and goes back to
+    /// the list, so the flipped sentence is on screen before Return commits.
+    func useRelationLabelSuggestion() {
+        guard var prompt = relationLabelPrompt, prompt.describe != nil, !prompt.isSaving,
+            let suggestion = relationLabelDescribeSuggestion
+        else { return }
+        guard suggestion.flipsDirection else {
+            commitFromRelationLabelQuestion(suggestion.replacement, prompt: prompt)
+            return
+        }
+        prompt.describe = nil
+        prompt.noticeMessage = nil
+        prompt.errorMessage = nil
+        // Only the offered label needs a probe, not the one being replaced.
+        prompt.authoredLabel = ""
+        relationLabelPrompt = prompt
+        if applyRelationLabelDirectionFlip() {
+            updateRelationLabelPromptLabel(suggestion.label)
+        }
+    }
+
+    private func commitFromRelationLabelQuestion(
+        _ replacement: String, prompt: CaptureRelationLabelPromptState
+    ) {
+        var prompt = prompt
+        guard prompt.draftSnapshot == plainDraft else {
+            prompt.errorMessage = "Draft changed. Reopen the relation card and try again."
+            relationLabelPrompt = prompt
+            return
+        }
+        prompt.describe = nil
+        insertRelationLabelReplacement(replacement, prompt: &prompt)
+    }
+
+    /// Bob's typed row arrived under a question opened from the draft. Finish
+    /// a waiting ⌃D, or leave when the label was described in the meantime:
+    /// saving now would replace that sentence.
+    private func settleRelationLabelQuestion() {
+        guard let prompt = relationLabelPrompt, let describe = prompt.describe,
+            !prompt.isSaving, let typed = relationLabelFreshTypedRow
+        else { return }
+        if describe.pendingOneOff {
+            useRelationLabelOnce()
+        } else if describe.origin == .draft, !typed.needsDescription {
+            returnFromRelationLabelQuestion(
+                status: CaptureRelationLabelQuestion.alreadyDescribed(label: describe.label))
+        }
+    }
+
+    /// Escape in the naming question. From the card it goes back to the label
+    /// list; from the draft it goes back to the editor. Returns true when it
+    /// handled the key.
+    private func leaveRelationLabelQuestion() -> Bool {
+        guard var prompt = relationLabelPrompt, let describe = prompt.describe else {
+            return false
+        }
+        guard !prompt.isSaving else { return true }
+        guard describe.origin == .card else {
+            returnFromRelationLabelQuestion(status: "Ready")
+            return true
+        }
+        prompt.describe = nil
+        prompt.errorMessage = nil
+        prompt.noticeMessage = nil
+        relationLabelPrompt = prompt
+        statusText = "Link with a relation"
+        requestFocus(.relationLabelPromptField)
+        return true
+    }
+
+    /// Back to the unchanged draft. Opening the card dropped its preview, so
+    /// ask Bob again.
+    private func returnFromRelationLabelQuestion(status: String) {
+        guard let caret = relationLabelPrompt?.restoreCursor else { return }
+        clearRelationLabelPrompt()
+        suppressedCompletionAcceptanceDraft = plainDraft
+        setPlainDraft(plainDraft, cursorUTF8Offset: caret, suppressSelectionCallbacks: true)
+        scheduleAnalysis(cursorUTF8Offset: caret, requestCompletion: false, trigger: .edit)
+        announceStatus(status)
+        requestFocus(.editor)
     }
 
     private func clearEqualsGestureArm() {
@@ -23314,6 +23746,11 @@ final class CapturePanelModel: ObservableObject {
             return true
         }
         prompt.pendingSubmit = false
+        if typed.needsDescription, !prompt.oneOff {
+            askWhatRelationLabelMeans(
+                typed.label ?? trimmed, origin: .card, prompt: prompt)
+            return true
+        }
         insertRelationLabelReplacement(replacement, prompt: &prompt)
         return true
     }
@@ -23557,7 +23994,10 @@ final class CapturePanelModel: ObservableObject {
                     if current.pendingSubmit {
                         current.pendingSubmit = false
                         current.errorMessage = "Could not load label suggestions. Try again."
-                    } else {
+                    } else if current.describe?.pendingOneOff == true {
+                        current.describe?.pendingOneOff = false
+                        current.errorMessage = "Bob did not answer. Press ⌃D to try again."
+                    } else if current.describe == nil {
                         current.errorMessage = nil
                     }
                     self.relationLabelPrompt = current
@@ -23603,8 +24043,11 @@ final class CapturePanelModel: ObservableObject {
            let reason = typed.disabledReason, !reason.isEmpty
         {
             current.errorMessage = reason
-        } else {
+        } else if current.describe == nil {
             current.errorMessage = nil
+        }
+        if current.describe != nil, current.ownerText.isEmpty {
+            current.ownerText = response.owner?.text ?? ""
         }
         relationLabelPrompt = current
         if current.hiddenCount > 0 {
@@ -23613,6 +24056,7 @@ final class CapturePanelModel: ObservableObject {
         if current.pendingSubmit {
             commitFreshRelationLabel()
         }
+        settleRelationLabelQuestion()
         return true
     }
 
@@ -23827,6 +24271,7 @@ final class CapturePanelModel: ObservableObject {
             noticeMessage: nil,
             visibilityWriteID: nil,
             rename: nil,
+            describe: nil,
             isSaving: false,
             errorMessage: nil,
             relationCancel: relationCancel,
@@ -25692,6 +26137,13 @@ final class CapturePanelModel: ObservableObject {
             if showEmptyNotePull(failure) {
                 return
             }
+            if showUndescribedRelationRefusal(failure, draft: draft) {
+                // Return asked for this capture, so ask right away.
+                if let label = failure.undescribedRelationLabel {
+                    describeDraftRelationLabel(label)
+                }
+                return
+            }
             if let took = routeContext?.took,
                 !canSubmitTook(took, preview: previewPullInSnapshot)
             {
@@ -26287,7 +26739,9 @@ final class CapturePanelModel: ObservableObject {
             if showBareAlbumRefusal(failure) {
                 return
             }
-            if showEmptyNotePull(failure) {
+            if showEmptyNotePull(failure)
+                || showUndescribedRelationRefusal(failure, draft: draft)
+            {
                 return
             }
             // A failed explicit dry run drops the preview result for the same
@@ -27099,6 +27553,7 @@ final class CapturePanelModel: ObservableObject {
         }
         if previousDraft != text {
             emptyNotePullPresentation = nil
+            undescribedRelationRefusal = nil
             transferPendingPresentation = nil
             transferRefusalPresentation = nil
             mergeInRefusalPresentation = nil
@@ -29642,7 +30097,8 @@ final class CapturePanelModel: ObservableObject {
                             parseMode: self?.latestParse?.mode
                         ) != true, self?.showRecordRefusal(failure) != true,
                             self?.showBareAlbumRefusal(failure) != true,
-                            self?.showEmptyNotePull(failure) != true
+                            self?.showEmptyNotePull(failure) != true,
+                            self?.showUndescribedRelationRefusal(failure, draft: draft) != true
                         {
                             self?.previewState = .failed(failure.error)
                             // Like `failPreview`: a failed live dry run must never

@@ -21,6 +21,12 @@ enum CapturePreviewState: Equatable {
     }
 }
 
+/// Bob's refusal of one exact draft over a new, undescribed relation label.
+struct CaptureUndescribedRelationRefusal: Equatable {
+    let label: String
+    let draft: String
+}
+
 /// Observable owner for live preview presentation and the last-good held card.
 /// The panel model forwards values for its action facade but does not republish
 /// them. Preview, footer, open-hint, and record-card views observe this owner.
@@ -46,6 +52,7 @@ final class CapturePreviewPresentationState: ObservableObject {
     @Published var closePendingText: String?
     @Published var closePendingAction = "Close"
     @Published var emptyNotePullPresentation: CaptureNotePullEmptyPresentation?
+    @Published var undescribedRelationRefusal: CaptureUndescribedRelationRefusal?
     @Published var transferPendingPresentation: CaptureTransferPendingPresentation?
     @Published var transferRefusalPresentation: CaptureTransferRefusalPresentation?
     @Published var mergeInRefusalPresentation: CaptureMergeInRefusalPresentation?
