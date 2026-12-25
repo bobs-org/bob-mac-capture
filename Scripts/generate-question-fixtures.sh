@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Record Bob's answers to a draft that finishes a question: what is missing and
-# the edit that adds it, the refusal, the filed answer, and the root menu.
+# the edit that adds it, the refusal, the filed answer, and the root menu. Two
+# more drafts finish a question beside a new task, and a task that is no question.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -53,6 +54,10 @@ parent: "[[root]]"
 type: "[[area]]"
 ---
 # Home
+
+## Tasks
+
+- [ ] #task Take out the trash [created:: 2026-12-20] ^trash
 MD
 cat > "$vault/dev.md" <<'MD'
 ---
@@ -166,6 +171,7 @@ PY
 capture=(capture --format json --no-clip)
 filled=$'!dev:port\n- answer:: Port 8080.\n- Only on the tailnet.'
 menu=$'!mac_inbox:disk\n- root:: '
+mixed=$'Buy milk\n\n!dev:pair'
 
 record question-missing 0 "${capture[@]}" --dry-run -- '!dev:port'
 record question-blank 0 "${capture[@]}" --dry-run -- $'!dev:port\n- answer:: '
@@ -180,6 +186,10 @@ record question-ready 0 "${capture[@]}" --dry-run -- "$filled"
 record question-unread 0 "${capture[@]}" --dry-run -- '!dev:pair'
 record question-unread-parse 0 capture-parse --format json -- '!dev:pair'
 record question-ready-parse 0 capture-parse --format json -- "$filled"
+record question-mixed 0 "${capture[@]}" --dry-run -- "$mixed"
+record question-mixed-parse 0 capture-parse --format json -- "$mixed"
+record question-ordinary 0 "${capture[@]}" --dry-run -- '!home:trash'
+record question-ordinary-parse 0 capture-parse --format json -- '!home:trash'
 record question-written 0 "${capture[@]}" -- "$filled"
 grep -q '^answer: "Port 8080."$' "$vault/question/which_port.md"
 

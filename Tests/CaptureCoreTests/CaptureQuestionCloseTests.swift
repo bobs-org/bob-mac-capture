@@ -26,6 +26,21 @@ final class CaptureQuestionCloseTests: XCTestCase {
         XCTAssertEqual(banner.nextStep, "Write the answer, then press Return")
     }
 
+    /// Read from Bob's modes, so an ID that is still being typed does not count.
+    func testParseKnowsWhichDraftsFinishATask() throws {
+        for (name, finishes) in [
+            ("question-unread-parse", true),
+            ("question-ready-parse", true),
+            ("question-ordinary-parse", true),
+            ("question-mixed-parse", true),
+            ("task-complete-parse-bang", false),
+            ("directive-parse-batch-three-items", false),
+        ] {
+            XCTAssertEqual(try parse(name).finishesTask, finishes, name)
+        }
+        XCTAssertEqual(try parse("question-mixed-parse").mode, "task", "only an item says so")
+    }
+
     func testBlankFieldOnlyMovesTheCaret() throws {
         let draft = "!dev:port\n- answer:: "
         let report = try XCTUnwrap(success("question-blank").questionClose)
@@ -275,6 +290,10 @@ final class CaptureQuestionCloseTests: XCTestCase {
         for (key, value) in fields { reply[key] = value }
         return try JSONDecoder().decode(
             CaptureCommandSuccess.self, from: JSONSerialization.data(withJSONObject: reply))
+    }
+
+    private func parse(_ name: String) throws -> CaptureParseResponse {
+        try JSONDecoder().decode(CaptureParseResponse.self, from: Data(text(name).utf8))
     }
 
     private func failure(_ name: String) throws -> CaptureCommandFailure {

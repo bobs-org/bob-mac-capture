@@ -69,6 +69,9 @@ public struct CaptureQuestionClosePresentation: Equatable, Sendable {
 public struct CaptureQuestionRecordPresentation: Equatable, Sendable {
     /// The status when Return stops at an answer the draft did not write.
     public static let readFirstStatus = "Read the answer, then press Return"
+    /// The status when Return stops because Bob could not preview the draft.
+    public static let noPreviewStatus =
+        "Bob couldn't show this draft, so nothing was captured"
 
     public let heading: String
     public let title: String

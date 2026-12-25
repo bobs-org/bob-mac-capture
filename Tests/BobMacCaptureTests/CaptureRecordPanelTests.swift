@@ -26,7 +26,8 @@ final class CaptureRecordPanelTests: XCTestCase {
         completionFixture: String,
         draft: String,
         recordPath: URL,
-        completionDelay: String? = nil
+        completionDelay: String? = nil,
+        bobDelay: String? = nil
     ) -> CapturePanelModel {
         var environment = [
             "HOME": "/tmp",
@@ -38,6 +39,9 @@ final class CaptureRecordPanelTests: XCTestCase {
         ]
         if let completionDelay {
             environment["FAKE_BOB_CAPTURE_COMPLETE_DELAY_SECONDS"] = completionDelay
+        }
+        if let bobDelay {
+            environment["FAKE_BOB_DELAY_SECONDS"] = bobDelay
         }
         let model = CapturePanelModel()
         model.processClient = BobProcessClient(
@@ -521,11 +525,14 @@ final class CaptureRecordPanelTests: XCTestCase {
 
     func testReturnOnMissingStatusRefusesThenInformationalStatusClearsTheFlag() async {
         let logURL = recordURL()
+        // Return also asks Bob to read the draft again, and that parse resets
+        // the refusal. A slow Bob leaves it up long enough for the poll to see.
         let model = makeModel(
             parseFixture: "record-parse-incomplete.json",
             completionFixture: "record-complete-empty-value.json",
             draft: incompleteDraft,
-            recordPath: logURL
+            recordPath: logURL,
+            bobDelay: "0.5"
         )
 
         await waitUntil { model.recordAssistAvailable }

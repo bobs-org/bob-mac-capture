@@ -2104,6 +2104,8 @@ final class CapturePanelModel: ObservableObject {
     // Remember the accepted value so that callback cannot start completion analysis again.
     private var suppressedCompletionAcceptanceDraft: String?
     private var questionFilledDraft: String?
+    /// The draft and analysis for which Return asked Bob for one more preview.
+    private var previewAskedAgain: (draft: String, generation: UInt64)?
     /// The draft an accepted `@<digit>` scoped row left behind when Bob
     /// authored a continuation (an album's `dir/`, a prose `stem#`). That
     /// follow-up request goes to Bob at Bob's cursor; the warm route cache
@@ -8402,6 +8404,15 @@ final class CapturePanelModel: ObservableObject {
             relationCapabilityAcknowledgedDraft = nil
         }
         let preview = currentPullInPreview(for: draft, processClient: processClient)
+        if finishesTaskWithoutPreview {
+            askForPreviewBeforeSubmit(
+                openAfterCapture: shouldOpenAfterCapture,
+                copyTaskText: copyTaskText,
+                returnWaited: returnWaited
+            )
+            return
+        }
+        previewAskedAgain = nil
         // First, because the edit retires every other answer about the draft.
         if let report = preview?.questionClose, applyQuestionDraftEdit(report, draft: draft) {
             return
@@ -8410,6 +8421,8 @@ final class CapturePanelModel: ObservableObject {
         if let preview, preview.questionFiled?.answerIsFromElsewhere == true,
             returnWaited || pressedAt.map({ $0 < preview.appliedAt }) == true
         {
+            // An open list would take the next Return, which files the answer.
+            dismissCompletion()
             announceStatus(CaptureQuestionRecordPresentation.readFirstStatus)
             return
         }
@@ -8446,6 +8459,38 @@ final class CapturePanelModel: ObservableObject {
         )
     }
 
+    /// The draft finishes a task, and Bob has not shown what that would do. Any
+    /// such task can be a question whose answer nobody has read, and without a
+    /// preview only Bob knows.
+    private var finishesTaskWithoutPreview: Bool {
+        guard let processClient, let parse = latestParse, parse.input == plainDraft,
+            parse.finishesTask
+        else {
+            return false
+        }
+        return currentPullInPreview(for: plainDraft, processClient: processClient) == nil
+    }
+
+    private var isPreviewAskedAgain: Bool {
+        previewAskedAgain.map { $0 == (plainDraft, analysisGeneration) } ?? false
+    }
+
+    /// Asks Bob for the preview once more, then submits against it. If that one
+    /// fails too, nothing is captured, and the next Return starts over.
+    private func askForPreviewBeforeSubmit(
+        openAfterCapture: Bool, copyTaskText: Bool, returnWaited: Bool
+    ) {
+        // An open list would take the next Return.
+        dismissCompletion()
+        if returnWaited, isPreviewAskedAgain {
+            previewAskedAgain = nil
+            return
+        }
+        previewAskedAgain = (plainDraft, analysisGeneration)
+        preview()
+        submitAfterLivePreview(openAfterCapture: openAfterCapture, copyTaskText: copyTaskText)
+    }
+
     /// What a question on screen still needs before Bob finishes it. Bound to
     /// the exact draft, client, and analysis that Return would submit.
     var questionClosePresentation: CaptureQuestionClosePresentation? {
@@ -8460,9 +8505,10 @@ final class CapturePanelModel: ObservableObject {
     }
 
     /// A held Return would file an answer nobody has read: Return just filled
-    /// in the draft, or the preview shows an answer the draft did not write.
+    /// in the draft, the draft finishes a task without a preview, or the preview
+    /// shows an answer the draft did not write.
     var heldReturnStops: Bool {
-        if draftIsJustFilledIn { return true }
+        if draftIsJustFilledIn || finishesTaskWithoutPreview { return true }
         guard let processClient else { return false }
         return currentPullInPreview(for: plainDraft, processClient: processClient)?
             .questionFiled?.answerIsFromElsewhere == true
@@ -27476,7 +27522,11 @@ final class CapturePanelModel: ObservableObject {
         errorMessage = String(describing: error)
         errorCode = nil
         previewState = .failed(String(describing: error))
-        refuseStatus("Preview failed")
+        // A refusal has Bob's own reason. Here Bob gave none, so say what that
+        // means for the Return that asked.
+        refuseStatus(
+            isPreviewAskedAgain
+                ? CaptureQuestionRecordPresentation.noPreviewStatus : "Preview failed")
     }
 
     /// Turns Bob's decided empty-pull refusal into the calm preview card.
@@ -32936,9 +32986,12 @@ final class CapturePanelModel: ObservableObject {
         let identity = processClient?.identityToken
         let vaultIdentity = processClient?.vaultDirectoryIdentity
         let previewTask = livePreviewTask
+        // The first preview may have failed because Bob is slow, so the second
+        // one gets all the time its process has.
+        let limit = isPreviewAskedAgain ? BobProcessClient.defaultTimeout + 1 : 2
         pendingLivePreviewSubmitTask = Task { [weak self] in
             await previewTask?.value
-            let deadline = Date().addingTimeInterval(2)
+            let deadline = Date().addingTimeInterval(limit)
             while let self, !Task.isCancelled, self.isPreviewing, Date() < deadline {
                 try? await Task.sleep(nanoseconds: 20_000_000)
             }

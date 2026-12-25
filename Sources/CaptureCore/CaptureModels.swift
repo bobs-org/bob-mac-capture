@@ -464,6 +464,12 @@ public struct CaptureParseResponse: Codable, Equatable {
         return depths
     }
 
+    /// True when capturing this draft finishes a task with `!note:id`, alone or
+    /// in a batch. Bob's modes decide it, never the draft's text.
+    public var finishesTask: Bool {
+        ([mode] + items.map(\.mode)).contains("task_complete")
+    }
+
     /// True when Bob reported a `%c` directive span for this draft. A bare
     /// `%` carries no directive value and escaped or literal `%c` text has no
     /// directive span at all. Bob stays authoritative: Swift never infers `%c`
