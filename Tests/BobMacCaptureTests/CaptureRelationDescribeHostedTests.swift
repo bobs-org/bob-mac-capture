@@ -43,7 +43,7 @@ final class CaptureRelationDescribeHostedTests: XCTestCase {
     }
 
     override func tearDownWithError() throws {
-        try FileManager.default.removeItem(at: directory)
+        try? FileManager.default.removeItem(at: directory)
     }
 
     // MARK: - From the card
