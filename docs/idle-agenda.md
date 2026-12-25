@@ -86,7 +86,8 @@ need attention for today. The dots use the same default tier hues as the Obsidia
 walker selector.
 The `s` mark appears whenever today's available review walk has a row `]s` can land on,
 including ROTTEN upkeep and the POST closeout. Its dot uses the first due tier's hue:
-PRE and POST are cyan, GMAIL and NEW are red, and ROTTEN is orange. It shows Bob's walk
+PRE and POST are cyan, GMAIL and NEW are red, REVIEW is blue, and ROTTEN is orange.
+REVIEW is the group of due tasks whose agent waits on you. The mark shows Bob's walk
 count (falling back to the commitment count from older Bob versions); `b` shows its
 waiting-row count. `w` shows how many lane tasks sit over their caps: Bob's
 `counts.excess`, the fewest task changes that silence `w`. For example, WIP 11/10 and

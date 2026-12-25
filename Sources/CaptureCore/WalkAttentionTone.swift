@@ -6,7 +6,8 @@ import Foundation
 /// Vault CSS-snippet overrides are not mirrored: bob reports the tier and
 /// the app paints the stock hue. `needs_you` is the accent color itself,
 /// which has no fixed hex: it returns nil like an unknown tier, and the
-/// view paints the system accent for nil.
+/// view paints the system accent for nil. `in_review` is the `s` walk's REVIEW
+/// group, blue like its rows; `review` is the `a` walk's own green tier.
 public enum WalkAttentionTone {
     /// Light-mode hex for a walks tier, or nil for the accent color.
     public static func lightHex(for tier: String) -> String? {
@@ -15,6 +16,7 @@ public enum WalkAttentionTone {
         case "gmail": return WorkBadgeTone.red.lightHex
         case "new": return WorkBadgeTone.red.lightHex
         case "projects": return "#7852ee"
+        case "in_review": return WorkBadgeTone.blue.lightHex
         case "pending": return WorkBadgeTone.yellow.lightHex
         case "next": return WorkBadgeTone.green.lightHex
         case "recurring": return "#d53984"
@@ -37,6 +39,7 @@ public enum WalkAttentionTone {
         case "gmail": return WorkBadgeTone.red.darkHex
         case "new": return WorkBadgeTone.red.darkHex
         case "projects": return "#a882ff"
+        case "in_review": return WorkBadgeTone.blue.darkHex
         case "pending": return WorkBadgeTone.yellow.darkHex
         case "next": return WorkBadgeTone.green.darkHex
         case "recurring": return "#fa99cd"

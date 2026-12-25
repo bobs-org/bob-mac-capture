@@ -9,6 +9,7 @@ final class WalkAttentionToneTests: XCTestCase {
             "gmail": ("#e93147", "#fb464c"),
             "new": ("#e93147", "#fb464c"),
             "projects": ("#7852ee", "#a882ff"),
+            "in_review": ("#086ddd", "#027aff"),
             "pending": ("#e0ac00", "#e0de71"),
             "next": ("#08b94e", "#44cf6e"),
             "recurring": ("#d53984", "#fa99cd"),
@@ -48,6 +49,10 @@ final class WalkAttentionToneTests: XCTestCase {
         XCTAssertEqual(WalkAttentionTone.lightHex(for: "over"), WorkBadgeTone.red.lightHex)
         XCTAssertEqual(WalkAttentionTone.darkHex(for: "over"), WorkBadgeTone.red.darkHex)
         XCTAssertEqual(
+            WalkAttentionTone.lightHex(for: "in_review"), WorkBadgeTone.blue.lightHex)
+        XCTAssertEqual(
+            WalkAttentionTone.darkHex(for: "in_review"), WorkBadgeTone.blue.darkHex)
+        XCTAssertEqual(
             WalkAttentionTone.lightHex(for: "pending"), WorkBadgeTone.yellow.lightHex)
         XCTAssertEqual(
             WalkAttentionTone.darkHex(for: "pending"), WorkBadgeTone.yellow.darkHex)
@@ -67,6 +72,17 @@ final class WalkAttentionToneTests: XCTestCase {
             WalkAttentionTone.darkHex(for: "rotten"), WorkBadgeTone.orange.darkHex)
         XCTAssertEqual(WalkAttentionTone.lightHex(for: "post"), "#00bfbc")
         XCTAssertEqual(WalkAttentionTone.darkHex(for: "post"), "#53dfdd")
+    }
+
+    func testReviewWalkGroupIsNotTheAgentWalksReviewTier() {
+        XCTAssertNotEqual(
+            WalkAttentionTone.lightHex(for: "in_review"),
+            WalkAttentionTone.lightHex(for: "review")
+        )
+        XCTAssertNotEqual(
+            WalkAttentionTone.darkHex(for: "in_review"),
+            WalkAttentionTone.darkHex(for: "review")
+        )
     }
 
     func testNeedsYouUsesTheAccentColor() {
