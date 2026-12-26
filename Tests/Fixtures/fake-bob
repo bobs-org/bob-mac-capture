@@ -314,6 +314,40 @@ draft_link_stem() {
   esac
 }
 
+# FAKE_BOB_REF_PARENT=1 replays the File under drafts recorded from a real Bob by
+# Scripts/generate-ref-parent-fixtures.sh: a task beside a URL list, one parent
+# choice at a time. Every other draft gets the usual answer.
+# `https://example.com/captured` needs a parent until a test names another fixture
+# in `<record>.ref-parent-next`.
+ref_parent_fixture() {
+  [[ -n "${FAKE_BOB_REF_PARENT:-}" ]] || return 1
+  local command="$1" draft="$2" dry_run="${3:-true}" stem file next
+  local task=$'Buy smørrebrød\n\n'
+  case "${draft}" in
+    "${task}"$'https://example.com/1\nhttps://example.com/2') stem="none" ;;
+    "${task}"$'https://example.com/1 @sase\nhttps://example.com/2') stem="first" ;;
+    "${task}"$'https://example.com/1 @sase\nhttps://example.com/2 @books') stem="done" ;;
+    "${task}"$'https://example.com/1 @sase\nhttps://example.com/2 @sase') stem="all" ;;
+    "https://example.com/captured") stem="link" ;;
+    "https://example.com/1 @") stem="route-bare" ;;
+    "https://example.com/1 %l @") stem="route-listen" ;;
+    "https://example.com/1 @gk") stem="route-typed" ;;
+    "https://example.com/1 @sase") stem="route-set" ;;
+    "Buy milk @") stem="route-task" ;;
+    *) return 1 ;;
+  esac
+  file="${fixtures_dir}/ref-parent-${command}-${stem}.json"
+  next="${FAKE_BOB_RECORD_PATH:-/nonexistent}.ref-parent-next"
+  if [[ "${command}-${stem}" == "preview-link" && -f "${next}" ]]; then
+    file="${fixtures_dir}/$(cat "${next}")"
+  fi
+  [[ -f "${file}" ]] || return 1
+  sed "s/\"dry_run\": *true/\"dry_run\":${dry_run}/g" "${file}"
+  if grep -Eq '"ok": *false' "${file}"; then
+    exit 2
+  fi
+}
+
 # FAKE_BOB_RELATION_DESCRIBE=1 replays the drafts of the naming question from
 # Scripts/generate-relation-describe-fixtures.sh. `relations describe` leaves
 # `<record>.described`, and the preview of the same draft then stops asking.
@@ -928,6 +962,9 @@ PY
         cat "${fixtures_dir}/draft-dependency-parse-${draft_dependency}.json"
         exit 0
       fi
+    fi
+    if ref_parent_fixture parse "$draft"; then
+      exit 0
     fi
     if [[ -n "${FAKE_BOB_DRAFT_LINK:-}" ]]; then
       draft_link="$(draft_link_stem "${draft}")"
@@ -3715,6 +3752,9 @@ JSON
     if relation_describe_fixture complete "${draft}"; then
       exit 0
     fi
+    if ref_parent_fixture complete "${draft}"; then
+      exit 0
+    fi
     if [[ -n "${FAKE_BOB_DRAFT_DEPENDENCY:-}" ]]; then
       draft_dependency="$(draft_dependency_stem "${draft}")"
       if [[ -n "${draft_dependency}" ]]; then
@@ -6312,6 +6352,9 @@ JSON
       exit 0
     fi
     if relation_describe_fixture preview "$draft" "$dry_run"; then
+      exit 0
+    fi
+    if ref_parent_fixture preview "$draft" "$dry_run"; then
       exit 0
     fi
     if [[ " $* " == *" --complete-offer "* || " $* " == *" --cancel-offer "* ]]; then

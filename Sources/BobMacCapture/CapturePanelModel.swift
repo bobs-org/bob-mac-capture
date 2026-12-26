@@ -1322,6 +1322,9 @@ final class CapturePanelModel: ObservableObject {
         stale: false,
         errorDescription: nil
     )
+    /// The vault `targetCacheSnapshot` arrived for. A vault change keeps the old
+    /// rows on screen until Bob lists the new ones.
+    private var targetCacheVaultIdentity: String?
     @Published var isSubmitting = false {
         didSet {
             guard oldValue != isSubmitting else { return }
@@ -7367,6 +7370,7 @@ final class CapturePanelModel: ObservableObject {
     }
 
     func updateTargetCacheSnapshot(_ snapshot: CaptureTargetsSnapshot) {
+        targetCacheVaultIdentity = processClient?.vaultDirectoryIdentity
         let contentChanged =
             targetCacheSnapshot.targets != snapshot.targets
             || targetCacheSnapshot.stale != snapshot.stale
@@ -26249,7 +26253,8 @@ final class CapturePanelModel: ObservableObject {
             if CaptureRefFileUnder.shouldOfferRefusal(code: failure.code),
                 plainDraft == draft,
                 processClient?.identityToken == processClientIdentity,
-                let offer = CaptureRefFileUnder.pickerOffer(fromFailure: failure)
+                let offer = CaptureRefFileUnder.pickerOffer(
+                    fromFailure: failure, sent: draft, draft: plainDraft)
             {
                 errorMessage = nil
                 errorCode = nil
@@ -26852,6 +26857,7 @@ final class CapturePanelModel: ObservableObject {
         case .failure(let failure):
             if noteRefParentOffer(
                 failure: failure,
+                sent: draft,
                 draft: draft,
                 processClientIdentity: processClientIdentity,
                 generation: generation
@@ -30297,6 +30303,7 @@ final class CapturePanelModel: ObservableObject {
         case .failure(let failure):
             if noteRefParentOffer(
                 failure: failure,
+                sent: previewDraft,
                 draft: draft,
                 processClientIdentity: processClientIdentity,
                 generation: generation
@@ -32698,7 +32705,9 @@ final class CapturePanelModel: ObservableObject {
             // reports the missing route for an item-leading `@`. A bare `@`
             // can have `mode: incomplete`; its route span and `needs: route`
             // are Bob's semantic signal, so the warm cache can answer it.
-            if itemMode != "task" && itemMode != "note" && !bobNeedsRoute && !itemMode.isEmpty {
+            // Beside other text, only Bob knows whether that text is a link.
+            let bareRoute = bobNeedsRoute && (owningItem?.body ?? parse.body).isEmpty
+            if itemMode != "task" && itemMode != "note" && !bareRoute && !itemMode.isEmpty {
                 return nil
             }
         }
@@ -32757,10 +32766,12 @@ final class CapturePanelModel: ObservableObject {
         set { UserDefaults.standard.set(newValue, forKey: lastUsedRefParentKey) }
     }
 
+    /// `sent` is the text Bob refused, when that can differ from `draft`.
     @discardableResult
     private func noteRefParentOffer(
         captures: [CaptureCommandSuccess]? = nil,
         failure: CaptureCommandFailure? = nil,
+        sent: String? = nil,
         draft: String,
         processClientIdentity: String,
         generation: UInt64? = nil
@@ -32776,7 +32787,10 @@ final class CapturePanelModel: ObservableObject {
         if pendingRefParentOffer?.draft != draft {
             pendingRefParentOffer = nil
         }
-        if let failure, let offer = CaptureRefFileUnder.pickerOffer(fromFailure: failure) {
+        if let failure,
+            let offer = CaptureRefFileUnder.pickerOffer(
+                fromFailure: failure, sent: sent ?? draft, draft: plainDraft)
+        {
             pendingRefParentOffer = PendingRefParentOffer(
                 draft: draft,
                 items: offer.items,
@@ -32811,7 +32825,7 @@ final class CapturePanelModel: ObservableObject {
         copyTaskText: Bool
     ) -> Bool {
         guard let offer = pendingRefParentOffer,
-            offer.draft == plainDraft,
+            offer.draft.utf8.elementsEqual(plainDraft.utf8),
             offer.clientIdentity == processClient?.identityToken,
             offer.generation == analysisGeneration
         else {
@@ -32914,12 +32928,17 @@ final class CapturePanelModel: ObservableObject {
         guard let picker = refParentPicker, !isSubmitting else {
             return
         }
+        // The offsets fit only the bytes the card opened with.
+        guard picker.draft.utf8.elementsEqual(plainDraft.utf8) else {
+            cancelRefParentPicker()
+            return
+        }
         let shouldCopy = picker.copyTaskText || copyTaskText
         guard !shouldCopy || requireCopyTextCapability() else {
             return
         }
         let shouldOpen = !shouldCopy && (picker.openAfterCapture || openAfterCapture)
-        if applyRemaining {
+        if applyRemaining, !picker.remainingPickable.isEmpty {
             guard let route = picker.highlightedTarget?.route,
                 let spliced = picker.spliceRemaining(route: route)
             else {
@@ -33019,23 +33038,36 @@ final class CapturePanelModel: ObservableObject {
     }
 
     /// Remember the queued reference's parent after a successful submit so
-    /// the next File-under list opens with it first. Inbox parents are never
-    /// stored.
+    /// the next File-under list opens with it first. Only a parent that this
+    /// vault's current targets show to be eligible is stored. An inbox, a
+    /// default, or a route the cache cannot vouch for keeps the last choice.
     private func rememberRefParent(captures: [CaptureCommandSuccess]) {
         guard captures.count == 1,
               let capture = captures.first,
               capture.kind.lowercased() == "ref",
               capture.placement == "queued",
-              let route = capture.ref?.parent?.route,
-              !route.isEmpty
+              let parent = capture.ref?.parent,
+              parent.source != "default",
+              let route = CaptureRefFileUnder.rememberedParent(
+                  lastUsed: parent.route, targets: currentVaultTargets)
         else {
             return
         }
-        let cached = targetCacheSnapshot.targets?.targets ?? []
-        guard !CaptureRefFileUnder.isInboxParent(route: route, among: cached) else {
-            return
-        }
         Self.lastUsedRefParent = route
+    }
+
+    /// The cached targets, when they are fresh and describe the vault that
+    /// `processClient` captures into. Empty otherwise.
+    private var currentVaultTargets: [CaptureTarget] {
+        guard !targetCacheSnapshot.stale,
+              let response = targetCacheSnapshot.targets,
+              let processClient,
+              targetCacheVaultIdentity == processClient.vaultDirectoryIdentity,
+              processClient.capturesInto(vault: response.bobDirectory)
+        else {
+            return []
+        }
+        return response.targets
     }
 
     private func routeReplacementRange(

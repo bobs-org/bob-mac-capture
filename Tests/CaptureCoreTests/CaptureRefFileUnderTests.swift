@@ -401,6 +401,21 @@ final class CaptureRefFileUnderTests: XCTestCase {
         XCTAssertTrue(pickerItems[0].isPickable)
         XCTAssertFalse(pickerItems[1].isPickable)
         XCTAssertNotNil(CaptureRefFileUnder.pickerOffer(fromFailure: failure))
+
+        // Offsets count the bytes Bob read, so they fit no other text.
+        let link = "https://example.com/post"
+        func offsets(sent: String, draft: String) -> [Int?]? {
+            CaptureRefFileUnder.pickerOffer(fromFailure: failure, sent: sent, draft: draft)?
+                .items.map(\.insertAt)
+        }
+        XCTAssertEqual(offsets(sent: link, draft: link), [25, nil])
+        XCTAssertEqual(offsets(sent: link, draft: "\(link) "), [nil, nil])
+        XCTAssertEqual(offsets(sent: "e\u{301} \(link)", draft: "e\u{301} \(link)"), [25, nil])
+        XCTAssertEqual(offsets(sent: "e\u{301} \(link)", draft: "\u{E9} \(link)"), [nil, nil])
+        XCTAssertEqual(offsets(sent: "\u{E9} \(link)", draft: "\u{E9} \(link)"), [nil, nil])
+        XCTAssertEqual(
+            CaptureRefFileUnder.pickerOffer(fromFailure: failure, sent: "x", draft: link)?.message,
+            failure.error)
     }
 
     func testQueuedDefaultPickerItemSplicesAtEnd() throws {

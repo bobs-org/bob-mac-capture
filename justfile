@@ -78,6 +78,7 @@ docs-test:
       Scripts/generate-task-tag-fixtures.sh Scripts/generate-draft-dependency-fixtures.sh \
       Scripts/generate-relation-describe-fixtures.sh \
       Scripts/generate-draft-link-fixtures.sh \
+      Scripts/generate-ref-parent-fixtures.sh \
       Scripts/generate-sase-block-fixtures.sh Scripts/generate-sase-machine-fixtures.sh \
       Scripts/generate-agent-todo-fixtures.sh Scripts/generate-agenda-todo-fixture.sh \
       Scripts/generate-live-todo-fixtures.sh \

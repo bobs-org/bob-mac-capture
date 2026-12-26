@@ -1,0 +1,1 @@
+{"code":"ref_parent_required","error":"example.com/2 would become a reference, which needs a home — add `@<area-or-project>`, type `@mac_inbox` to file it later, or use `-R` to keep it a plain task","ok":false,"ref_parent_required":{"items":[{"display":"example.com/2","insert_at":67,"item":3,"line":4,"url":"https://example.com/2","verdict":"not_found"}]}}
