@@ -36,6 +36,13 @@ public struct CaptureRefParentPickerItem: Equatable, Sendable {
         insertAt != nil || spliceAtEnd
     }
 
+    /// The same row without Bob's offset, so it cannot be picked.
+    var withoutInsertOffset: CaptureRefParentPickerItem {
+        CaptureRefParentPickerItem(
+            item: item, url: url, display: display, verdict: verdict, line: line,
+            insertAt: nil, spliceAtEnd: false)
+    }
+
     public func spliceOffset(in draft: String) -> Int? {
         if let insertAt {
             return insertAt
@@ -59,8 +66,9 @@ public struct CaptureRefParentPickerState: Equatable, Sendable {
     public var orderedTargets: [CaptureTarget]
     public var openAfterCapture: Bool
     public var copyTaskText: Bool
-    /// Bob's teaching message, shown when the current item is a template
-    /// row (`insert_at` is null and not an older-Bob end-of-draft splice).
+    /// Bob's teaching message, shown when the current item has no usable
+    /// offset: a template row (`insert_at` is null and not an older-Bob
+    /// end-of-draft splice), or a draft whose bytes Bob read differently.
     public var templateRefusalMessage: String?
 
     public init(

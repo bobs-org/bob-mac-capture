@@ -1,0 +1,1 @@
+{"ok":true,"schema_version":1,"grammar":63,"input":"https://example.com/1 @sase","body":"https://example.com/1","mode":"ref","route":"sase","section":null,"block_id":null,"needs":[],"ref_parent":{"token":"sase","source":"explicit"},"spans":[{"start":0,"end":21,"kind":"ref_url"},{"start":22,"end":27,"kind":"route"}],"diagnostics":[]}

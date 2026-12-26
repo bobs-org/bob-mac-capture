@@ -236,6 +236,21 @@ public final class BobProcessClient: @unchecked Sendable {
             .standardizedFileURL.path
     }
 
+    /// Whether captures land in `directory`, the `bob_dir` Bob reported. True
+    /// when either side leaves the vault unnamed, as an older Bob does.
+    public func capturesInto(vault directory: String?) -> Bool {
+        guard let directory, !directory.isEmpty,
+            let configured = environment["BOB_DIR"], !configured.isEmpty
+        else {
+            return true
+        }
+        func resolved(_ path: String) -> String {
+            URL(fileURLWithPath: NSString(string: path).expandingTildeInPath)
+                .resolvingSymlinksInPath().standardizedFileURL.path
+        }
+        return resolved(directory) == resolved(configured)
+    }
+
     private func fileIdentityToken() -> String {
         let attributes = try? FileManager.default.attributesOfItem(atPath: executablePath)
         let device = attributes?[.systemNumber].map { String(describing: $0) } ?? "?"
@@ -493,7 +508,7 @@ public final class BobProcessClient: @unchecked Sendable {
     /// Whether `text` reaches a child process byte for byte. On macOS
     /// Foundation's `Process` decomposes its arguments (`é` becomes `e` and
     /// U+0301), so Bob's byte offsets for such a draft are not this draft's.
-    static func argumentKeepsItsBytes(_ text: String) -> Bool {
+    public static func argumentKeepsItsBytes(_ text: String) -> Bool {
         text.utf8.elementsEqual(text.decomposedStringWithCanonicalMapping.utf8)
     }
 

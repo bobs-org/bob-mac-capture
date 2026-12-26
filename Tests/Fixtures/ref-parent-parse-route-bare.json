@@ -1,0 +1,1 @@
+{"ok":true,"schema_version":1,"grammar":63,"input":"https://example.com/1 @","body":"https://example.com/1","mode":"incomplete","route":null,"section":null,"block_id":null,"needs":["route"],"spans":[{"start":22,"end":23,"kind":"interactive_placeholder"}],"diagnostics":[]}

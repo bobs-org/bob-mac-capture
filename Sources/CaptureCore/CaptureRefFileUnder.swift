@@ -220,6 +220,26 @@ public enum CaptureRefFileUnder {
         return (items, failure.error)
     }
 
+    /// Trigger (a) for the draft on screen. `sent` is the text Bob was asked
+    /// about. Its `insert_at` offsets count Bob's own bytes, so when Bob read
+    /// other bytes than `draft` holds (Swift calls composed and decomposed
+    /// accents equal, and macOS decomposes process arguments), no row can be
+    /// picked and the card shows Bob's message on adding a route by hand.
+    public static func pickerOffer(
+        fromFailure failure: CaptureCommandFailure,
+        sent: String,
+        draft: String
+    ) -> (items: [CaptureRefParentPickerItem], message: String)? {
+        guard let offer = pickerOffer(fromFailure: failure) else {
+            return nil
+        }
+        guard sent.utf8.elementsEqual(draft.utf8), BobProcessClient.argumentKeepsItsBytes(sent)
+        else {
+            return (offer.items.map(\.withoutInsertOffset), offer.message)
+        }
+        return offer
+    }
+
     /// Whether one query string matches a target, aliases included.
     /// Case-insensitive; `-` and `_` stay distinct characters.
     public static func matches(target: CaptureTarget, query: String) -> Bool {

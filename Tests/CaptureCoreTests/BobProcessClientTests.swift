@@ -851,6 +851,19 @@ final class BobProcessClientTests: XCTestCase {
                 "argv=capture-complete --all-tasks --draft-candidates --cursor 59 --format json"))
     }
 
+    func testCapturesIntoComparesTheVaultBobReported() {
+        func client(_ vault: String?) -> BobProcessClient {
+            BobProcessClient(
+                executablePath: "/usr/bin/true",
+                environment: vault.map { ["BOB_DIR": $0] } ?? [:])
+        }
+        XCTAssertTrue(client("/tmp/bob-a").capturesInto(vault: "/tmp/bob-a/"))
+        XCTAssertFalse(client("/tmp/bob-a").capturesInto(vault: "/tmp/bob-b"))
+        // An older Bob or the default vault names no folder to compare.
+        XCTAssertTrue(client("/tmp/bob-a").capturesInto(vault: nil))
+        XCTAssertTrue(client(nil).capturesInto(vault: "/tmp/bob-b"))
+    }
+
     /// macOS `Process` decomposes `é`, so Bob's draft edits would miss this
     /// draft. Such a draft keeps the vault rows.
     func testDraftThatCannotReachBobByteForByteKeepsVaultRows() async throws {
