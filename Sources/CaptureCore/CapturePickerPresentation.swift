@@ -1016,13 +1016,17 @@ public enum CapturePickerSource: Equatable, Sendable {
 
 /// Which incomplete picker need a parse reports. Each need carries the calm
 /// status line shown instead of the doomed live dry run. Precedence is
-/// `activeTask`, then `taskLink`, then `taskGoto`, then `taskParent`, then
-/// `dependency`, then `blockedTask`, then `taskComplete`, then
-/// `wikilinkTask`, then `dependencyTarget`, then `pomodoroID`, then `blockID`,
-/// then `templateRow`, then `listItem`, then `section`, then `pomodoroStart`,
-/// then `notebookNote`.
-/// A bare `&` reports both `task_dependency` and `dependency_target`; the
-/// picker need wins so the list opens instead of the owner hint.
+/// `activeTask`, then `taskLink`, then `taskGoto`, then `noteGoto`, then
+/// `mergeInSource`, then `taskParent`, then `dependency`, then `blockedTask`,
+/// then `relationTarget`, then `relationLabel`, then `taskComplete`, then
+/// `wikilinkTask`, then `pomodoroID`, then `pomodoroSplitType`, then
+/// `pomodoroMergeDestination`, then `blockID`, then `projectTaskMove`, then
+/// `templateRow`, then `listItem`, then `section`, then `dependencyTarget`,
+/// then `pomodoroStart`, then `sasePayload`, then `saseBlockClose`, then
+/// `notebookNote`.
+/// Bob also reports `dependency_target` beside an unfinished marker. That
+/// marker's own need wins, so the list or the ID prompt opens instead of the
+/// owner hint.
 public enum CapturePickerNeed: Equatable, Sendable {
     case activeTask
     case taskLink
@@ -1060,17 +1064,18 @@ public enum CapturePickerNeed: Equatable, Sendable {
 
     /// True when analysis should fetch the unfiltered pool at the token
     /// start and filter locally. Inline lists (section, `=#` names,
-    /// list-item, templates, Pomodoro id/split/merge) keep the caret.
+    /// list-item, templates, Pomodoro id/split/merge) keep the caret, and so
+    /// do a new block ID, which has no pool, and `dependencyTarget`, which
+    /// describes the task and not the caret's token.
     public var usesTokenStartPool: Bool {
         switch self {
         case .activeTask, .taskLink, .taskParent,
             .mergeInSource, .dependency, .blockedTask, .relationTarget,
-            .taskComplete, .wikilinkTask, .dependencyTarget, .blockID,
-            .projectTaskMove:
+            .taskComplete, .wikilinkTask, .projectTaskMove:
             return true
-        case .taskGoto, .noteGoto, .relationLabel, .pomodoroID, .pomodoroStart, .pomodoroSplitType,
-            .pomodoroMergeDestination, .templateRow, .listItem, .section,
-            .notebookNote, .sasePayload, .saseBlockClose:
+        case .taskGoto, .noteGoto, .relationLabel, .dependencyTarget, .pomodoroID, .blockID,
+            .pomodoroStart, .pomodoroSplitType, .pomodoroMergeDestination, .templateRow,
+            .listItem, .section, .notebookNote, .sasePayload, .saseBlockClose:
             return false
         }
     }

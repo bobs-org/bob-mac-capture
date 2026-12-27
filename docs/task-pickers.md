@@ -320,17 +320,17 @@ optionally, preserving responses from older Bob versions.
 
 Typing `.` or `;` immediately after `@route` uses Mac Capture's rewrite lane to
 type `^` or `:`. Typing the right-hand side of `@route:` or `@route^` anywhere those markers are
-  valid opens the Block ID Picker (`pomodoro_block_id` / `task_block_id` contexts),
+  valid, also before text (`@file^‸ Answer the gate!`) or a relation
+  (`Answer the gate! @file:‸ ~tasks:target`), opens the Block ID Picker
+  (`pomodoro_block_id` / `task_block_id` contexts),
   and a trailing ` :` / ` ^` on a project-note bullet opens the Project task
-  picker (`project_task_block_id` context) — the same large, fuzzy, keyboard-first
-  picker, never the inline list. A marker-only `@route:` item gets a Link picker over
+  picker (`project_task_block_id` context) — the same picker, never the inline list. A marker-only `@route:` item gets a Link picker over
   the note's linkable tasks; every new-ID position (`@route^`, `@route:` on an item
-  with text, either marker plus the `@` seal, or a project-task token) gets a New ID
+  with text, a sealed marker, or a project-task token) gets a New ID
   composer with text-based suggestions, live availability, a "next free" alternative,
   and similar IDs. Bob supplies one snapshot (intent, candidates, used IDs,
-  suggestions, ranges, grammar); the app only filters locally. The picker auto-opens only on an edit that writes the `:` / `^`
-  separator byte just before Bob's ID part — a changed byte, so bursts and pastes
-  count. Backspace, Delete, and typing inside an existing ID never open it; other
+  suggestions, ranges, grammar); the app only filters locally. The picker auto-opens only when an edit writes the `:` / `^`
+  separator byte just before Bob's ID part, so bursts and pastes count. Backspace, Delete, and typing inside an existing ID never open it; other
   non-opening edits show the reopen chip. Link keeps its exact-candidate and Escape
   rules; New ID still needs an empty part or the caret at its end. Tab on the chip
   reopens after a reshow. A `task_block_id`
@@ -365,9 +365,10 @@ type `^` or `:`. Typing the right-hand side of `@route:` or `@route^` anywhere t
   the `:`/`^` separator and the part so route completion resumes. The chip reads
   `Browse <note> tasks ⇥` or `Suggest an ID for <note> ⇥`; Tab, Down,
   and Ctrl-N open it and Escape hides it. When `capture-parse` reports `pomodoro_id`
-  or `block_id` in `needs`, the app skips the doomed dry run with precedence
-  `active_task`, then `pomodoro_id` ("Pick a task or type a new ID — press Tab to
-  browse"), then `block_id` ("Type a new block ID — press Tab for suggestions").
+  or `block_id` in `needs`, the app skips the doomed dry run with precedence every
+  task picker, then `pomodoro_id` ("Pick a task or type a new ID — press Tab to
+  browse"), then `block_id` ("Type a new block ID — press Tab for suggestions"), then
+  `dependency_target`.
   Older Bob binaries that send `pomodoro_block_id` without a `block_id` object get a
   Link picker without the New ID row and without type-through; older Bob never sends
   `task_block_id`, so `@route^` shows no picker there.

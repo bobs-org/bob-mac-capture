@@ -432,6 +432,52 @@ json.dump(reply, sys.stdout)
   fi
 }
 
+# Replays the drafts of Scripts/generate-block-id-prompt-fixtures.sh. A
+# completion answers for its own cursor: right after `^` or `:` Bob names the new
+# task, and one byte earlier it lists notes.
+block_id_prompt_fixture() {
+  local command="$1" draft="$2" cursor="${3:-}" stem
+  case "${draft}" in
+    'Answer the gate! @file') stem=note ;;
+    'Answer the gate! @file ~tasks:target') stem=note-related ;;
+    'Answer the gate! @file^') stem=caret ;;
+    'Answer the gate! @file^ ~tasks:target') stem=caret-related ;;
+    'Answer the gate! @file: ~tasks:target') stem=colon-related ;;
+    'Answer the gate! @file^ ~ta') stem=caret-relating ;;
+    $'First +ta\n\nAnswer the gate! @file^') stem=below-parent ;;
+    $'@tasks:target#\n\nAnswer the gate! @file^') stem=below-name ;;
+    $'Do it @file^trip@\n- hi ^') stem=bullet ;;
+    'Answer the gate! @file; ~tasks:target')
+      [[ "${command}" == "rewrite" && "${cursor}" == 23 ]] || return 1
+      cat "${fixtures_dir}/block-id-prompt-rewrite.json"
+      return
+      ;;
+    *) return 1 ;;
+  esac
+  local file="${fixtures_dir}/block-id-prompt-${command}-${stem}${cursor:+-${cursor}}.json"
+  [[ -f "${file}" ]] && cat "${file}"
+}
+
+# The hand-written block ID drafts below end in their separator. Bob answers for
+# the note name until the caret is past it.
+note_before_separator() {
+  local draft="$1" cursor="$2" head route start
+  case "${draft}" in
+    "@file^" | "@file:" | "@old:" | "Follow up @file^" | "Follow up @file:" \
+      | $'Parent\n- child @file^' | $'First @cash\n\nSecond @file^') ;;
+    *) return 1 ;;
+  esac
+  head="${draft%@*}"
+  route="${draft##*@}"
+  route="${route%?}"
+  start=$((${#head} + 1))
+  ((cursor >= start && cursor < ${#draft})) || return 1
+  printf '{"ok":true,"schema_version":1,"cursor":%s,' "${cursor}"
+  printf '"replacement":{"start":%s,"end":%s},"context":"route",' "${start}" "$((${#draft} - 1))"
+  printf '"candidates":[{"replacement":"%s","route":"%s","label":"%s.md","kind":"area","status":null}]}\n' \
+    "${route}" "${route}" "${route}"
+}
+
 release_record_lock() {
   if [[ -n "${FAKE_BOB_RECORD_PATH:-}" ]]; then
     local record_lock_path="${FAKE_BOB_RECORD_PATH}.lock"
@@ -978,7 +1024,7 @@ PY
     agent_home_fixture parse "$draft" || true
     if relation_describe_fixture parse "$draft" || clip_expand_fixture parse "$draft" \
       || sase_shortcut_fixture parse "$draft" || sase_machine_fixture parse "$draft" \
-      || sase_block_fixture parse "$draft"; then
+      || sase_block_fixture parse "$draft" || block_id_prompt_fixture parse "$draft"; then
       exit 0
     fi
     if [[ -n "${FAKE_BOB_SASE_RECIPES:-}" ]]; then
@@ -2568,7 +2614,7 @@ JSON
   "needs": ["block_id"],
   "spans": [
     { "start": 0, "end": 5, "kind": "task_block_id_route" },
-    { "start": 6, "end": 6, "kind": "task_block_id" }
+    { "start": 5, "end": 6, "kind": "interactive_placeholder" }
   ],
   "diagnostics": []
 }
@@ -2587,7 +2633,7 @@ JSON
   "needs": ["pomodoro_id"],
   "spans": [
     { "start": 0, "end": 5, "kind": "pomodoro_route" },
-    { "start": 6, "end": 6, "kind": "pomodoro_block_id" }
+    { "start": 5, "end": 6, "kind": "interactive_placeholder" }
   ],
   "diagnostics": []
 }
@@ -2606,7 +2652,7 @@ JSON
   "needs": ["pomodoro_id"],
   "spans": [
     { "start": 0, "end": 4, "kind": "pomodoro_route" },
-    { "start": 5, "end": 5, "kind": "pomodoro_block_id" }
+    { "start": 4, "end": 5, "kind": "interactive_placeholder" }
   ],
   "diagnostics": []
 }
@@ -2663,7 +2709,7 @@ JSON
   "needs": ["block_id"],
   "spans": [
     { "start": 10, "end": 15, "kind": "task_block_id_route" },
-    { "start": 16, "end": 16, "kind": "task_block_id" }
+    { "start": 15, "end": 16, "kind": "interactive_placeholder" }
   ],
   "diagnostics": []
 }
@@ -2682,7 +2728,7 @@ JSON
   "needs": ["pomodoro_id"],
   "spans": [
     { "start": 10, "end": 15, "kind": "pomodoro_route" },
-    { "start": 16, "end": 16, "kind": "pomodoro_block_id" }
+    { "start": 15, "end": 16, "kind": "interactive_placeholder" }
   ],
   "diagnostics": []
 }
@@ -2694,7 +2740,7 @@ JSON
 ,"body":"child","mode":"incomplete","route":"file","block_id":"","needs":["block_id"],
 "spans":[
   {"start":15,"end":20,"kind":"task_block_id_route"},
-  {"start":21,"end":21,"kind":"task_block_id"}
+  {"start":20,"end":21,"kind":"interactive_placeholder"}
 ],
 "diagnostics":[]}
 JSON
@@ -2702,12 +2748,19 @@ JSON
       printf '{"ok":true,"schema_version":1,"grammar": 15,"input":'
       json_string "${draft}"
       cat <<'JSON'
-,"body":"Second","mode":"incomplete","route":"file","block_id":"","needs":["block_id"],
+,"body":"First","mode":"task","route":"cash","section":null,"block_id":null,"needs":[],
 "spans":[
+  {"start":6,"end":11,"kind":"route"},
   {"start":20,"end":25,"kind":"task_block_id_route"},
-  {"start":26,"end":26,"kind":"task_block_id"}
+  {"start":25,"end":26,"kind":"interactive_placeholder"}
 ],
-"diagnostics":[]}
+"diagnostics":[],
+"items":[
+  {"index":1,"range":{"start":0,"end":11},"line_start":1,"line_end":1,"body":"First","mode":"task",
+   "route":"cash","section":null,"block_id":null,"needs":[]},
+  {"index":2,"range":{"start":13,"end":26},"line_start":3,"line_end":3,"body":"Second",
+   "mode":"incomplete","route":"file","section":null,"block_id":null,"needs":["block_id"]}
+]}
 JSON
     elif [[ "${draft}" == $'Finish it @cash^goog-exit@\n- Draft the memo :' ]]; then
       printf '{"ok":true,"schema_version":1,"grammar": 15,"input":'
@@ -2980,7 +3033,8 @@ print(json.dumps(reply))
       exit
     fi
     if sase_shortcut_fixture rewrite "${draft}" "${cursor}" \
-      || sase_machine_fixture rewrite "${draft}" || sase_block_fixture rewrite "${draft}"; then
+      || sase_machine_fixture rewrite "${draft}" || sase_block_fixture rewrite "${draft}" \
+      || block_id_prompt_fixture rewrite "${draft}" "${cursor}"; then
       exit 0
     fi
     # Real bob capture-rewrite of the `%o;` typo (grammar 50).
@@ -3777,7 +3831,9 @@ JSON
     fi
     if clip_expand_fixture complete "${draft}" "${cursor}" \
       || sase_shortcut_fixture complete "${draft}" "${cursor}" \
-      || sase_machine_fixture complete "${draft}" || sase_block_fixture complete "${draft}"; then
+      || sase_machine_fixture complete "${draft}" || sase_block_fixture complete "${draft}" \
+      || block_id_prompt_fixture complete "${draft}" "${cursor}" \
+      || note_before_separator "${draft}" "${cursor}"; then
       exit 0
     fi
     if [[ "${open_first}" == "true" && "${FAKE_BOB_OPEN_FIRST_UNSUPPORTED:-}" == "1" ]]; then

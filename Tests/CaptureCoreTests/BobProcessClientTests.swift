@@ -2686,7 +2686,7 @@ final class BobProcessClientTests: XCTestCase {
 
         let newID = try await client.captureParse("@file^")
         XCTAssertEqual(newID.needs, ["block_id"])
-        XCTAssertEqual(newID.spans.map(\.kind), ["task_block_id_route", "task_block_id"])
+        XCTAssertEqual(newID.spans.map(\.kind), ["task_block_id_route", "interactive_placeholder"])
 
         let move = try await client.captureParse("@cash^goog-exit@\n- ^")
         XCTAssertEqual(move.needs, ["project_task_move"])

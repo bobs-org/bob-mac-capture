@@ -1,0 +1,1 @@
+{"ok":true,"schema_version":1,"input":"Answer the gate! @file; ~tasks:target","text":"Answer the gate! @file: ~tasks:target","changed":true,"cursor":23,"rule":"expand_sigil_alias","edits":[{"range":{"start":22,"end":23},"replacement":":"}],"summary":"Typed : for ;","alias":{"id":"link_after_route","key":";","sigil":":"}}

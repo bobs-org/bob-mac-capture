@@ -19799,12 +19799,10 @@ final class CapturePanelModel: ObservableObject {
 
     /// An incomplete picker token is a state, not an error: skip the doomed
     /// live dry run and show a calm status line instead of red errors.
-    /// Precedence is `active_task`, then `task_link`, then `task_goto`, then
-    /// `note_goto`, then `task_parent`, then `task_dependency`, then `blocked_task`, then
-    /// `task_complete`, then `dependency_target`, then `pomodoro_id`, then
-    /// `block_id`, then `template_row`, then `list_item`, then `section`,
-    /// then the `=<X>#` named-start incomplete, then `notebook_note`, checked
-    /// top-level or in any item.
+    /// `CapturePickerNeed` lists the precedence, checked top-level or in any
+    /// item. A need at the marker being typed, such as `pomodoro_id` or
+    /// `block_id`, wins over `dependency_target`, which only says that a
+    /// relationship still has no task of its own.
     /// Suffix-only states such as `@sase:x#` (`pomodoro_name` without a
     /// `pomodoro_start` object) keep today's behavior.
     nonisolated static func pickerNeed(in parse: CaptureParseResponse) -> CapturePickerNeed? {
@@ -28061,6 +28059,12 @@ final class CapturePanelModel: ObservableObject {
                     let parse = reading.parse
                     let pickerNeeded = reading.pickerNeed
                     let caretGotoIsPresent = parse.mode == "task_goto" && parse.goto != nil
+                    // An empty block ID is asked for at the caret. A warm pool or a
+                    // cached list would answer for another token of the draft.
+                    let asksAtCaret =
+                        cursorUTF8Offset.map {
+                            CaptureCompletionCursor.asksAtCaret(in: parse, caretUTF8: $0)
+                        } ?? false
 
                     let warmPickerOpened = await MainActor.run { () -> Bool in
                         guard let self, self.isCurrentAnalysis(generation) else {
@@ -28083,7 +28087,7 @@ final class CapturePanelModel: ObservableObject {
                             // doomed live dry run and stay calm instead of flashing
                             // red "incomplete Pomodoro link" errors while picking.
                             self.applyQuietIncompletePicker(need, parse: parse)
-                            if let cursorUTF8Offset {
+                            if let cursorUTF8Offset, !asksAtCaret {
                                 return self.presentWarmTaskPickerIfAvailable(
                                     need: need,
                                     parse: parse,
@@ -28170,12 +28174,13 @@ final class CapturePanelModel: ObservableObject {
                             await previewTask?.value
                             continue
                         }
-                        if let cached = await self?.cachedEmptyQueryCompletion(
-                            parse: parse,
-                            cursor: cursorUTF8Offset,
-                            draft: draft,
-                            processClient: processClient
-                        ) {
+                        if !asksAtCaret,
+                            let cached = await self?.cachedEmptyQueryCompletion(
+                                parse: parse,
+                                cursor: cursorUTF8Offset,
+                                draft: draft,
+                                processClient: processClient
+                            ) {
                             await self?.handleCompletionResponse(
                                 cached,
                                 parse: parse,
@@ -28193,11 +28198,12 @@ final class CapturePanelModel: ObservableObject {
                                 }
                                 self?.editAnalysisBaseline = draft
                             }
-                        } else if let cached = await self?.cachedRouteCompletion(
-                            parse: parse,
-                            cursor: cursorUTF8Offset,
-                            draft: draft
-                        ) {
+                        } else if !asksAtCaret,
+                            let cached = await self?.cachedRouteCompletion(
+                                parse: parse,
+                                cursor: cursorUTF8Offset,
+                                draft: draft
+                            ) {
                             let shouldApply = await MainActor.run { () -> Bool in
                                 guard let self, self.isCurrentAnalysis(generation),
                                     !self.setAsideDraftAnalysisForGoto()
@@ -28237,9 +28243,9 @@ final class CapturePanelModel: ObservableObject {
                                 let completionCursor =
                                     explicitRecordRequest
                                     ? cursorUTF8Offset
-                                    : (Self.tokenStartCursor(
+                                    : (CaptureCompletionCursor.tokenStart(
                                         in: parse,
-                                        caret: cursorUTF8Offset,
+                                        caretUTF8: cursorUTF8Offset,
                                         need: pickerNeeded
                                     ) ?? cursorUTF8Offset)
                                 let completion = try await CaptureSignpost.measure("completion") {
@@ -30451,33 +30457,6 @@ final class CapturePanelModel: ObservableObject {
 
     private func isCurrentAnalysis(_ generation: UInt64) -> Bool {
         generation == analysisGeneration
-    }
-
-    /// Byte offset of the current picker's token start: the last
-    /// `interactive_placeholder` at or before the caret. Wikilink-task
-    /// pools start two bytes after the span (`((`).
-    static func tokenStartCursor(
-        in parse: CaptureParseResponse,
-        caret: Int,
-        need: CapturePickerNeed?
-    ) -> Int? {
-        guard let need, need.usesTokenStartPool else {
-            return nil
-        }
-        let placeholders = parse.spans.filter { span in
-            span.kind == "interactive_placeholder" && span.start <= caret
-        }
-        guard let span = placeholders.max(by: { $0.start < $1.start }) else {
-            return nil
-        }
-        if need == .wikilinkTask {
-            return min(span.start + 2, caret)
-        }
-        if need == .activeTask {
-            // `^` pools live one byte after the caret sigil.
-            return min(span.start + 1, caret)
-        }
-        return span.start
     }
 
     /// Whether a relationship fetch outside the analysis pass asks Bob for the

@@ -259,7 +259,6 @@ enum CapturePickerNeedRules {
         if hasNeed("relation_label") { return .relationLabel }
         if hasNeed("task_complete") { return .taskComplete }
         if hasNeed("wikilink_task") { return .wikilinkTask }
-        if hasNeed("dependency_target") { return .dependencyTarget }
         if hasNeed("pomodoro_id") { return .pomodoroID }
         if hasNeed("pomodoro_split_type") { return .pomodoroSplitType }
         if hasNeed("pomodoro_merge_dest") { return .pomodoroMergeDestination }
@@ -268,6 +267,7 @@ enum CapturePickerNeedRules {
         if hasNeed("template_row") { return .templateRow }
         if hasNeed("list_item") { return .listItem }
         if hasNeed("section"), !hasTransferSource { return .section }
+        if hasNeed("dependency_target") { return .dependencyTarget }
         if scopes.contains(where: {
             $0.mode == "incomplete" && $0.needs.contains("pomodoro_name")
                 && ($0.hasStart || $0.hasPast)

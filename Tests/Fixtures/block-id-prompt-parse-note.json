@@ -1,0 +1,1 @@
+{"ok":true,"schema_version":1,"grammar":64,"input":"Answer the gate! @file","body":"Answer the gate!","mode":"task","route":"file","section":null,"block_id":null,"needs":[],"spans":[{"start":17,"end":22,"kind":"route"}],"diagnostics":[]}
