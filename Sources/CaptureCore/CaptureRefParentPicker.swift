@@ -70,6 +70,11 @@ public struct CaptureRefParentPickerState: Equatable, Sendable {
     /// offset: a template row (`insert_at` is null and not an older-Bob
     /// end-of-draft splice), or a draft whose bytes Bob read differently.
     public var templateRefusalMessage: String?
+    /// Set when the card asks about an agent task instead of a queued URL.
+    /// `items` is then empty and the row count is the number of homes.
+    public var agent: CaptureAgentHomeState?
+    /// The second line of each home's row, by route.
+    public internal(set) var homeDetails: [String: String] = [:]
 
     public init(
         draft: String,
@@ -136,6 +141,9 @@ public struct CaptureRefParentPickerState: Equatable, Sendable {
     }
 
     public var contextLine: String {
+        if let agent {
+            return agent.contextLine
+        }
         if currentIsTemplate, let templateRefusalMessage, !templateRefusalMessage.isEmpty {
             return templateRefusalMessage
         }

@@ -254,14 +254,14 @@ defaults Met; Shift-Return keeps Carry without pulling.
 
 Up/Down or Control-N/Control-P moves the destination highlight. Return moves
 the current task, Control-Return moves it and opens capture notes,
-Shift-Return keeps it in its inbox.
+Shift-Return keeps it, unless an [agent](agent-homes.md#inbox) takes it.
 Escape steps back: one task, then the successor card or draft. Control-T and
-Command-\ stay consumed on the route card. Full behavior is in
-[Capture previews](capture-previews.md).
+Command-\ stay consumed. See [Capture previews](capture-previews.md).
 
 ## File under
 
-Return opens this card for a queued reference that still needs a parent.
+Return opens this card for a queued reference without a parent, and for
+[agent tasks](agent-homes.md#keys).
 The filter never edits the draft. Return files the current URL and captures;
 Shift-Return files every remaining URL; Control-Return files and opens;
 Control-Shift-Return files and copies. Up/Down or Control-N/P move the

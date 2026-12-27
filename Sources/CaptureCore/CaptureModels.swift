@@ -6194,6 +6194,10 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
     /// Additive batch-level `agent_todo` report on dry-run JSON. Older Bob
     /// omits it; malformed data degrades to nil so it cannot fail capture.
     public let agentTodo: CaptureAgentTodoReport?
+    /// Additive batch-level `agent_handoff`: what the draft's agent tasks still
+    /// need, and what happens to their links in today's note. Older Bob omits
+    /// it; malformed data degrades to nil so it cannot fail capture.
+    public let agentHandoff: CaptureAgentHandoff?
     /// Additive batch-level `question_close` on dry-run JSON: questions a real
     /// run would refuse to finish. Older Bob omits it.
     public let questionClose: CaptureQuestionCloseReport?
@@ -6368,6 +6372,7 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         moveChoice: CaptureMoveChoice? = nil,
         mailClose: CaptureMailCloseReport? = nil,
         agentTodo: CaptureAgentTodoReport? = nil,
+        agentHandoff: CaptureAgentHandoff? = nil,
         questionClose: CaptureQuestionCloseReport? = nil,
         questionFiled: CaptureQuestionFiled? = nil,
         captures: [CaptureCommandSuccess] = [],
@@ -6489,6 +6494,7 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         self.moveChoice = moveChoice
         self.mailClose = mailClose
         self.agentTodo = agentTodo
+        self.agentHandoff = agentHandoff
         self.questionClose = questionClose
         self.questionFiled = questionFiled
         self.pomodoroBlocks = pomodoroBlocks
@@ -6753,6 +6759,8 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
             (try? container.decodeIfPresent(CaptureMailCloseReport.self, forKey: .mailClose)) ?? nil
         agentTodo =
             (try? container.decodeIfPresent(CaptureAgentTodoReport.self, forKey: .agentTodo)) ?? nil
+        agentHandoff =
+            (try? container.decodeIfPresent(CaptureAgentHandoff.self, forKey: .agentHandoff)) ?? nil
         questionClose = try? container.decodeIfPresent(
             CaptureQuestionCloseReport.self, forKey: .questionClose)
         questionFiled = try? container.decodeIfPresent(
@@ -6943,6 +6951,7 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         case moveChoice = "move_choice"
         case mailClose = "mail_close"
         case agentTodo = "agent_todo"
+        case agentHandoff = "agent_handoff"
         case questionClose = "question_close"
         case questionFiled = "question_filed"
         case pomodoroBlocks = "pomodoro_blocks"
@@ -9597,6 +9606,9 @@ public struct CaptureCommandFailure: Codable, Equatable {
     /// Additive `agent_todo` payload on `agent_todo_confirmation_required`
     /// and `agent_todo_confirmation_mismatch`, decoded the same way.
     public let agentTodo: CaptureAgentTodoReport?
+    /// Additive `agent_home_required` payload on that refusal: the agent tasks
+    /// that still need a home or a name. Decoded the same way.
+    public let agentHomeRequired: CaptureAgentHomeRequired?
     /// Additive `question_close` payload on `question_answer_required`,
     /// decoded the same way.
     public let questionClose: CaptureQuestionCloseReport?
@@ -9655,6 +9667,7 @@ public struct CaptureCommandFailure: Codable, Equatable {
         recordInvalid: [CaptureRecordInvalidField] = [],
         mailClose: CaptureMailCloseReport? = nil,
         agentTodo: CaptureAgentTodoReport? = nil,
+        agentHomeRequired: CaptureAgentHomeRequired? = nil,
         questionClose: CaptureQuestionCloseReport? = nil,
         label: String? = nil
     ) {
@@ -9676,6 +9689,7 @@ public struct CaptureCommandFailure: Codable, Equatable {
         self.recordInvalid = recordInvalid
         self.mailClose = mailClose
         self.agentTodo = agentTodo
+        self.agentHomeRequired = agentHomeRequired
         self.questionClose = questionClose
         self.label = label
     }
@@ -9721,6 +9735,10 @@ public struct CaptureCommandFailure: Codable, Equatable {
             (try? container.decodeIfPresent(CaptureMailCloseReport.self, forKey: .mailClose)) ?? nil
         agentTodo =
             (try? container.decodeIfPresent(CaptureAgentTodoReport.self, forKey: .agentTodo)) ?? nil
+        agentHomeRequired =
+            (try? container.decodeIfPresent(
+                CaptureAgentHomeRequired.self, forKey: .agentHomeRequired
+            )) ?? nil
         questionClose = try? container.decodeIfPresent(
             CaptureQuestionCloseReport.self, forKey: .questionClose)
         label = (try? container.decodeIfPresent(String.self, forKey: .label)) ?? nil
@@ -9745,6 +9763,7 @@ public struct CaptureCommandFailure: Codable, Equatable {
         case recordInvalid = "invalid"
         case mailClose = "mail_close"
         case agentTodo = "agent_todo"
+        case agentHomeRequired = "agent_home_required"
         case questionClose = "question_close"
         case label
     }
@@ -13993,6 +14012,9 @@ public struct CaptureInboxRouteCandidate: Codable, Equatable, Sendable {
     public let answer: CaptureInboxRouteAnswer?
     public let outcome: String
     public let moved: CaptureInboxRouteMoved?
+    /// True when Bob refuses `keep` for this task, because an agent cannot
+    /// take one that stays in an inbox. Older Bob omits it.
+    public let required: Bool
 
     public init(
         key: String = "",
@@ -14008,7 +14030,8 @@ public struct CaptureInboxRouteCandidate: Codable, Equatable, Sendable {
         statusName: String = "",
         answer: CaptureInboxRouteAnswer? = nil,
         outcome: String = "",
-        moved: CaptureInboxRouteMoved? = nil
+        moved: CaptureInboxRouteMoved? = nil,
+        required: Bool = false
     ) {
         self.key = key
         self.n = n
@@ -14024,6 +14047,7 @@ public struct CaptureInboxRouteCandidate: Codable, Equatable, Sendable {
         self.answer = answer
         self.outcome = outcome
         self.moved = moved
+        self.required = required
     }
 
     public init(from decoder: Decoder) throws {
@@ -14044,6 +14068,7 @@ public struct CaptureInboxRouteCandidate: Codable, Equatable, Sendable {
         answer = (try? container.decodeIfPresent(CaptureInboxRouteAnswer.self, forKey: .answer)) ?? nil
         outcome = (try? container.decodeIfPresent(String.self, forKey: .outcome)) ?? ""
         moved = (try? container.decodeIfPresent(CaptureInboxRouteMoved.self, forKey: .moved)) ?? nil
+        required = (try? container.decodeIfPresent(Bool.self, forKey: .required)) ?? false
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -14061,6 +14086,7 @@ public struct CaptureInboxRouteCandidate: Codable, Equatable, Sendable {
         case answer
         case outcome
         case moved
+        case required
     }
 }
 

@@ -825,6 +825,8 @@ private struct CapturePullInPreviewSnapshot {
     var questionClose: CaptureQuestionCloseReport? = nil
     /// The answer this draft files with the question it finishes.
     var questionFiled: CaptureQuestionFiled? = nil
+    /// What the draft's `#agent` tasks still need, and their link lines.
+    var agentHandoff: CaptureAgentHandoff? = nil
     /// When this preview reached the panel, on the clock of
     /// `NSEvent.timestamp`.
     let appliedAt = ProcessInfo.processInfo.systemUptime
@@ -1613,8 +1615,20 @@ final class CapturePanelModel: ObservableObject {
         didSet { completionVisibilityDidChange() }
     }
     @Published var refParentPicker: CaptureRefParentPickerState? {
-        didSet { completionVisibilityDidChange() }
+        didSet {
+            if oldValue?.isAgent == true, refParentPicker == nil {
+                stopAskingForAgentCard()
+            }
+            completionVisibilityDidChange()
+        }
     }
+    /// The one question about the open agent card that Bob is answering.
+    private var agentCardTask: Task<Void, Never>?
+    private var agentCardSession: UInt64 = 0
+    private var agentCardSeed = ""
+    /// A Return pressed before Bob named the task in the chosen home. Any
+    /// other change to the card drops it.
+    private var agentCardReturn: (openAfterCapture: Bool, copyTaskText: Bool)?
     var picker: CapturePickerState? {
         get { completion.picker }
         set {
@@ -8362,6 +8376,13 @@ final class CapturePanelModel: ObservableObject {
         ) {
             return
         }
+        // Before every other question, in the order Bob refuses.
+        if offerAgentCardIfNeeded(
+            openAfterCapture: shouldOpenAfterCapture,
+            copyTaskText: copyTaskText
+        ) {
+            return
+        }
         // A pending card previews the trimmed draft, never the real one: a
         // stale pending card can never be submitted. The footer disables the
         // pending action too; this guard covers Return arriving between drafts.
@@ -10116,7 +10137,11 @@ final class CapturePanelModel: ObservableObject {
             discardInboxRouteChoiceForInvalidation()
             return
         }
-        guard choice.currentCandidate != nil else {
+        guard let candidate = choice.currentCandidate else {
+            return
+        }
+        guard !candidate.required else {
+            announceStatus("This task goes to an agent, so it cannot stay in \(candidate.inbox)")
             return
         }
         let advanced = choice.answerKeepCurrent()
@@ -26116,6 +26141,7 @@ final class CapturePanelModel: ObservableObject {
             resetMailClose()
             invalidateAnalysis()
             rememberRefParent(captures: captures)
+            rememberAgentHome(success.agentHandoff)
             pendingRefParentOffer = nil
             lastSuccess = captures.first
             lastSuccessResults = captures
@@ -26188,6 +26214,12 @@ final class CapturePanelModel: ObservableObject {
             ) {
                 statusText += " \(routeStatus)"
             }
+            let agentLines = CaptureAgentPresentation.linkLines(
+                success.agentHandoff?.dayLinks ?? []
+            ).map(\.text)
+            for line in agentLines {
+                statusText += (statusText.isEmpty ? "" : " · ") + line
+            }
             let copyTexts = success.copyText?.texts.map(\.text) ?? []
             let copyNotice = copyTaskText ? CaptureCopyTextNotice(texts: copyTexts) : nil
             if let copyNotice {
@@ -26217,6 +26249,7 @@ final class CapturePanelModel: ObservableObject {
                 jump: jump,
                 jumpLost: jumpLost,
                 gapNoteFallbackLine: success.gapNoteFallbackLine,
+                agentLines: agentLines,
                 copyNotice: copyNotice
             )
             let gapNotePresented = presentGapNoteOffer(success.gapNote?.offer)
@@ -26265,6 +26298,13 @@ final class CapturePanelModel: ObservableObject {
                     openAfterCapture: openAfterCapture,
                     copyTaskText: copyTaskText
                 )
+                return
+            }
+            if failure.code == CaptureAgentHomeRequired.code {
+                showAgentHomeRefusal(
+                    failure, draft: draft, processClientIdentity: processClientIdentity,
+                    seed: choiceSeed, routeContext: routeContext,
+                    openAfterCapture: openAfterCapture, copyTaskText: copyTaskText)
                 return
             }
             if showRecordRefusal(failure) {
@@ -26632,6 +26672,7 @@ final class CapturePanelModel: ObservableObject {
         jump: CaptureJump? = nil,
         jumpLost: Bool = false,
         gapNoteFallbackLine: String? = nil,
+        agentLines: [String] = [],
         copyNotice: CaptureCopyTextNotice? = nil
     ) {
         if let captureSuccessNotifier {
@@ -26647,6 +26688,7 @@ final class CapturePanelModel: ObservableObject {
                 jump: jump,
                 jumpLost: jumpLost,
                 gapNoteFallbackLine: gapNoteFallbackLine,
+                agentLines: agentLines,
                 copyNotice: copyNotice
             )
         }
@@ -26958,7 +27000,8 @@ final class CapturePanelModel: ObservableObject {
             clipSHA256: success.clipSHA256,
             clipAuthorized: clipAuthorized,
             questionClose: success.questionClose,
-            questionFiled: success.questionFiled
+            questionFiled: success.questionFiled,
+            agentHandoff: success.agentHandoff
         )
     }
 
@@ -32877,16 +32920,29 @@ final class CapturePanelModel: ObservableObject {
         guard var picker = refParentPicker else {
             return
         }
+        if picker.isAgent {
+            changeAgentCard { $0.applyAgentHomeFilter(text) }
+            return
+        }
         picker.applyFilter(text)
         refParentPicker = picker
     }
 
     func focusRefParentPickerFilter() {
+        if refParentPicker?.isAgent == true {
+            focusAgentCard(.home)
+            return
+        }
         requestFocus(.refParentFilter)
     }
 
     func moveRefParentPickerHighlight(by delta: Int) {
         guard var picker = refParentPicker else {
+            return
+        }
+        if let agent = picker.agent {
+            changeAgentCard { $0.moveAgentHighlight(by: delta) }
+            announceAgentCardChoice(agent.need.needsHome ? .home : .name)
             return
         }
         let previous = picker.highlightedRoute
@@ -32904,6 +32960,11 @@ final class CapturePanelModel: ObservableObject {
         else {
             return
         }
+        if picker.isAgent {
+            changeAgentCard { $0.highlightAgentHome(route) }
+            announceAgentCardChoice(.home)
+            return
+        }
         picker.highlightedRoute = route
         refParentPicker = picker
         requestFocus(.refParentRows)
@@ -32911,13 +32972,13 @@ final class CapturePanelModel: ObservableObject {
     }
 
     func cancelRefParentPicker() {
-        guard refParentPicker != nil else {
+        guard let picker = refParentPicker else {
             return
         }
         refParentPicker = nil
         clearEditorInputLockIfFree()
         requestFocus(.editor)
-        announceStatus(CaptureRefFileUnder.needsHomeStatus)
+        announceStatus(picker.agent?.need.text ?? CaptureRefFileUnder.needsHomeStatus)
     }
 
     func confirmRefParentPicker(
@@ -32938,6 +32999,12 @@ final class CapturePanelModel: ObservableObject {
             return
         }
         let shouldOpen = !shouldCopy && (picker.openAfterCapture || openAfterCapture)
+        if picker.isAgent {
+            // Each task gets its own name, so no answer covers the rest.
+            guard !applyRemaining else { return }
+            confirmAgentCard(picker, openAfterCapture: shouldOpen, copyTaskText: shouldCopy)
+            return
+        }
         if applyRemaining, !picker.remainingPickable.isEmpty {
             guard let route = picker.highlightedTarget?.route,
                 let spliced = picker.spliceRemaining(route: route)
@@ -32969,15 +33036,17 @@ final class CapturePanelModel: ObservableObject {
         )
     }
 
+    /// `caret` is where the splice ended, or nil for the end of the draft.
     private func applyRefParentSplicedDraft(
         _ spliced: String,
+        caret: Int? = nil,
         openAfterCapture: Bool,
         copyTaskText: Bool
     ) {
         refParentPicker = nil
         pendingRefParentOffer = nil
         clearEditorInputLockIfFree()
-        let cursor = spliced.utf8.count
+        let cursor = caret ?? spliced.utf8.count
         suppressedCompletionAcceptanceDraft = spliced
         setPlainDraft(
             spliced,
@@ -33054,6 +33123,244 @@ final class CapturePanelModel: ObservableObject {
             return
         }
         Self.lastUsedRefParent = route
+    }
+
+    // MARK: Agent home and name (the same card, for a task tagged #agent)
+
+    /// UserDefaults key for the last home an agent task went to. It is not the
+    /// File-under parent: references and agent work rarely share a home.
+    private static let lastUsedAgentHomeKey = "agentHomeLastUsed"
+
+    private static let agentCardLane = "agent-card"
+
+    /// Opens the card on the first agent task that Bob's preview of this exact
+    /// draft says needs a home or a name. Older Bob never says so.
+    private func offerAgentCardIfNeeded(openAfterCapture: Bool, copyTaskText: Bool) -> Bool {
+        guard let processClient,
+            let preview = currentPullInPreview(for: plainDraft, processClient: processClient),
+            let handoff = preview.agentHandoff, handoff.supported
+        else {
+            return false
+        }
+        return openAgentCard(
+            needs: handoff.needs, dayLinks: handoff.dayLinks, sent: preview.draft,
+            seed: preview.seed, openAfterCapture: openAfterCapture, copyTaskText: copyTaskText)
+    }
+
+    /// `sent` is the text Bob read. False when the card has nothing to offer:
+    /// Bob gave no edit for this draft, or no home is known yet. The caller
+    /// then lets Bob say what to type.
+    private func openAgentCard(
+        needs: [CaptureAgentNeed], dayLinks: [CaptureAgentDayLink], sent: String, seed: String,
+        openAfterCapture: Bool, copyTaskText: Bool
+    ) -> Bool {
+        let draft = plainDraft
+        guard sent.utf8.elementsEqual(draft.utf8),
+            let first = CaptureAgentPresentation.firstAnswerable(needs, in: draft)
+        else {
+            return false
+        }
+        let card = CaptureRefParentPickerState(
+            agent: CaptureAgentHomeState(
+                need: first.need, moreAfter: first.moreAfter,
+                linkedBefore: Set(dayLinks.map(\.task))),
+            draft: draft,
+            targets: targetCacheSnapshot.targets?.targets ?? [],
+            lastUsedHome: UserDefaults.standard.string(forKey: Self.lastUsedAgentHomeKey),
+            openAfterCapture: openAfterCapture && !copyTaskText,
+            copyTaskText: copyTaskText)
+        guard !first.need.needsHome || !card.orderedTargets.isEmpty else {
+            return false
+        }
+        refParentPicker = card
+        agentCardSeed = seed
+        editorInputLocked = true
+        completionResponse = nil
+        pickerChip = nil
+        fileUnderActive = false
+        requestAgentCardFocus()
+        announceStatus("\(first.need.text). \(card.contextLine)")
+        askBobForAgentCard()
+        return true
+    }
+
+    private func requestAgentCardFocus() {
+        guard let agent = refParentPicker?.agent else { return }
+        requestFocus(agent.field == .home ? .refParentFilter : .taskIDPromptBlockID)
+    }
+
+    /// Applies one change by the user, moves focus if the change moved to the
+    /// other field, and asks Bob about the result.
+    private func changeAgentCard(_ change: (inout CaptureRefParentPickerState) -> Void) {
+        guard var picker = refParentPicker, let field = picker.agent?.field else { return }
+        change(&picker)
+        guard picker != refParentPicker else { return }
+        agentCardReturn = nil
+        refParentPicker = picker
+        if picker.agent?.field != field { requestAgentCardFocus() }
+        askBobForAgentCard()
+    }
+
+    func updateAgentCardName(_ text: String) {
+        changeAgentCard { $0.applyAgentName(text) }
+    }
+
+    /// The user moved to a field. Changes nothing when the card already knows,
+    /// because a field also reports focus the card just gave it.
+    func focusAgentCard(_ field: CaptureAgentHomeState.Field) {
+        guard let agent = refParentPicker?.agent else { return }
+        if agent.field != field { refParentPicker?.focusAgentField(field) }
+        let target: CapturePanelFocusTarget =
+            field == .home ? .refParentFilter : .taskIDPromptBlockID
+        if focusRequest.target != target { requestFocus(target) }
+    }
+
+    func cycleAgentCardName(by delta: Int) {
+        guard let before = refParentPicker?.agent, before.need.needsName,
+            refParentPicker?.agentReadiness != .waiting
+        else {
+            return
+        }
+        changeAgentCard { $0.cycleAgentName(by: delta) }
+        if refParentPicker?.agent?.name == before.name {
+            announceStatus("No other name")
+        } else {
+            announceAgentCardChoice(.name)
+        }
+    }
+
+    private func announceAgentCardChoice(_ field: CaptureAgentHomeState.Field) {
+        guard let picker = refParentPicker else { return }
+        if field == .home {
+            guard let home = picker.agentHome else { return }
+            let words = [home, picker.homeDetails[home]].compactMap { $0 }
+            announceStatus(words.joined(separator: ", "))
+        } else if let name = picker.agent?.name {
+            announceStatus("^\(name)")
+        }
+    }
+
+    /// Asks Bob for names and then for the link line, one process at a time and
+    /// always about what the card shows now. What Bob said last stays on
+    /// screen until the next answer arrives.
+    private func askBobForAgentCard() {
+        guard agentCardTask == nil, let processClient, refParentPicker?.agentRequest != nil
+        else {
+            return
+        }
+        let session = agentCardSession
+        let seed = agentCardSeed
+        agentCardTask = Task { [weak self] in
+            while !Task.isCancelled, let request = self?.agentCardRequest(session: session) {
+                switch request {
+                case .names(let home, let draft, let cursor):
+                    let response = try? await processClient.captureComplete(
+                        draft, cursor: cursor, lane: Self.agentCardLane)
+                    guard let self, self.agentCardSession == session else { return }
+                    self.refParentPicker?.acceptAgentNames(
+                        CaptureAgentNames(field: response?.blockID), home: home)
+                case .outcome(let answer, let draft):
+                    let response = try? await processClient.captureLivePreview(
+                        draft, priorityRollSeed: seed, lane: Self.agentCardLane)
+                    guard let self, self.agentCardSession == session else { return }
+                    // Without an answer Bob still checks the real capture.
+                    let outcome =
+                        response.flatMap { self.refParentPicker?.agentOutcome(from: $0) }
+                        ?? .accepted(nil)
+                    self.refParentPicker?.acceptAgentOutcome(outcome, answer: answer)
+                }
+                self?.finishWaitingAgentReturn()
+            }
+            if self?.agentCardSession == session { self?.agentCardTask = nil }
+        }
+    }
+
+    private func agentCardRequest(session: UInt64) -> CaptureAgentRequest? {
+        agentCardSession == session ? refParentPicker?.agentRequest : nil
+    }
+
+    private func stopAskingForAgentCard() {
+        agentCardTask?.cancel()
+        agentCardTask = nil
+        agentCardSession &+= 1
+        agentCardReturn = nil
+    }
+
+    private func finishWaitingAgentReturn() {
+        guard let waiting = agentCardReturn, let picker = refParentPicker,
+            picker.agentReadiness != .waiting
+        else {
+            return
+        }
+        agentCardReturn = nil
+        confirmAgentCard(
+            picker, openAfterCapture: waiting.openAfterCapture, copyTaskText: waiting.copyTaskText)
+    }
+
+    private func confirmAgentCard(
+        _ picker: CaptureRefParentPickerState, openAfterCapture: Bool, copyTaskText: Bool
+    ) {
+        switch picker.agentReadiness {
+        case .ready(let answer):
+            guard let applied = picker.agentDraft(answer: answer) else {
+                cancelRefParentPicker()
+                return
+            }
+            applyRefParentSplicedDraft(
+                applied.draft, caret: applied.caret,
+                openAfterCapture: openAfterCapture, copyTaskText: copyTaskText)
+        case .waiting:
+            agentCardReturn = (openAfterCapture, copyTaskText)
+            askBobForAgentCard()
+        case .held(let reason):
+            announceStatus(reason)
+        case nil:
+            break
+        }
+    }
+
+    /// Bob refused a real capture because an agent cannot take a task yet. It
+    /// wrote nothing. The card asks when it can; otherwise Bob's words show
+    /// and the draft stays for typing.
+    private func showAgentHomeRefusal(
+        _ failure: CaptureCommandFailure, draft: String, processClientIdentity: String,
+        seed: String, routeContext: CaptureInboxRouteSubmitContext?,
+        openAfterCapture: Bool, copyTaskText: Bool
+    ) {
+        guard plainDraft == draft, processClient?.identityToken == processClientIdentity else {
+            return
+        }
+        errorMessage = nil
+        errorCode = nil
+        if openAgentCard(
+            needs: failure.agentHomeRequired?.items ?? [], dayLinks: [], sent: draft, seed: seed,
+            openAfterCapture: openAfterCapture, copyTaskText: copyTaskText)
+        {
+            return
+        }
+        if let route = failure.inboxRoute, let routeContext,
+            inboxRouteContextIsCurrent(routeContext),
+            openInboxRouteChoice(route, context: routeContext)
+        {
+            return
+        }
+        let message = CaptureAgentPresentation.refusalText(failure.error)
+        errorMessage = message
+        errorCode = failure.code
+        refuseStatus("Capture failed")
+        announceStatus(message)
+    }
+
+    /// Remembers where the last agent task of a finished capture lives, when
+    /// this vault's current targets show that it can take another.
+    private func rememberAgentHome(_ handoff: CaptureAgentHandoff?) {
+        guard let home = handoff?.dayLinks.last(where: { !$0.home.isEmpty })?.home,
+            let route = CaptureRefFileUnder.rememberedParent(
+                lastUsed: home, targets: currentVaultTargets)
+        else {
+            return
+        }
+        UserDefaults.standard.set(route, forKey: Self.lastUsedAgentHomeKey)
     }
 
     /// The cached targets, when they are fresh and describe the vault that

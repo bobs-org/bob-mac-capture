@@ -232,6 +232,7 @@ final class NotificationService: NSObject, ObservableObject {
         jump: CaptureJump? = nil,
         jumpLost: Bool = false,
         gapNoteFallbackLine: String? = nil,
+        agentLines: [String] = [],
         copyNotice: CaptureCopyTextNotice? = nil
     ) {
         Task {
@@ -243,6 +244,7 @@ final class NotificationService: NSObject, ObservableObject {
                     jump: jump,
                     jumpLost: jumpLost,
                     gapNoteFallbackLine: gapNoteFallbackLine,
+                    agentLines: agentLines,
                     copyNotice: copyNotice
                 ))
         }
@@ -491,6 +493,7 @@ final class NotificationService: NSObject, ObservableObject {
         jump: CaptureJump? = nil,
         jumpLost: Bool = false,
         gapNoteFallbackLine: String? = nil,
+        agentLines: [String] = [],
         copyNotice: CaptureCopyTextNotice? = nil
     ) -> UNMutableNotificationContent {
         let openPlan = openPlan ?? CaptureOpenPlan(openNotes: nil, captures: captures)
@@ -511,6 +514,10 @@ final class NotificationService: NSObject, ObservableObject {
         }
         if let gapNoteFallbackLine {
             content.body += (content.body.isEmpty ? "" : "\n") + gapNoteFallbackLine
+        }
+        // Where today's note links the agent tasks, in Bob's words.
+        for line in agentLines {
+            content.body += (content.body.isEmpty ? "" : "\n") + line
         }
         content.sound = .default
         // A landed pin adds the jump receipt line and retargets the

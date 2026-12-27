@@ -59,6 +59,11 @@ public struct CaptureInboxRouteChoiceState: Equatable, Sendable {
         !candidates.isEmpty
     }
 
+    /// True when Bob refuses to leave the current task in its inbox.
+    public var currentMustMove: Bool {
+        currentCandidate?.required == true
+    }
+
     /// Destinations matching `filterText`, in Bob's order. An empty filter
     /// returns every destination.
     public var filteredDestinations: [CaptureInboxRouteDestination] {
@@ -173,7 +178,7 @@ public struct CaptureInboxRouteChoiceState: Equatable, Sendable {
     /// true when more candidates remain.
     @discardableResult
     public mutating func answerKeepCurrent() -> Bool {
-        guard let candidate = currentCandidate else {
+        guard let candidate = currentCandidate, !candidate.required else {
             return false
         }
         answers[candidate.key] = .keep
@@ -299,7 +304,8 @@ public struct CaptureInboxRouteChoiceState: Equatable, Sendable {
 // MARK: - Presentation helpers
 
 public enum CaptureInboxRoutePresentation {
-    /// `"<text> · <previous_status_name> → <status_name>"`, plus
+    /// `"<text> · <previous_status_name> → <status_name>"` (the status part
+    /// only when it changes), plus
     /// `"Task k of M"` when there are several candidates. After
     /// `inbox_route_refused` the refusal message replaces the line.
     public static func contextLine(
@@ -311,11 +317,18 @@ public enum CaptureInboxRoutePresentation {
         if let refusalMessage, !refusalMessage.isEmpty {
             return refusalMessage
         }
-        var line = "\(candidate.text) · \(candidate.previousStatusName) → \(candidate.statusName)"
+        var line = ([candidate.text] + statusChange(candidate)).joined(separator: " · ")
         if total > 1 {
             line += " · Task \(index + 1) of \(total)"
         }
         return line
+    }
+
+    /// `Ready → Next`, or nothing when the task keeps its status, as one that
+    /// goes to an agent does.
+    private static func statusChange(_ candidate: CaptureInboxRouteCandidate) -> [String] {
+        candidate.previousStatusName == candidate.statusName
+            ? [] : ["\(candidate.previousStatusName) → \(candidate.statusName)"]
     }
 
     /// One destination row: `"label"`, with `"relative_path · parent"` as
@@ -357,7 +370,8 @@ public enum CaptureInboxRoutePresentation {
         }
         if candidates.count == 1, let candidate = candidates.first {
             return
-                "Inbox · \(candidate.text) · \(candidate.previousStatusName) → \(candidate.statusName) · ↩ choose where it goes"
+                (["Inbox", candidate.text] + statusChange(candidate) + ["↩ choose where it goes"])
+                .joined(separator: " · ")
         }
         return "\(candidates.count) inbox tasks · ↩ choose where they go"
     }

@@ -1,0 +1,6981 @@
+{
+ "complete": {
+  "@mac_inbox\n- Buy milk\n\nSweep the porch %o:agent @dev^": {
+   "block_id": {
+    "allowed_character": "[A-Za-z0-9-]",
+    "allowed_description": "A-Z, a-z, 0-9 or '-'",
+    "body": "Sweep the porch",
+    "intent": "new",
+    "marker": "^",
+    "marker_range": {
+     "end": 53,
+     "start": 48
+    },
+    "note_exists": true,
+    "relative_target": "dev.md",
+    "route": "dev",
+    "suggestions": [
+     "sweep-porch"
+    ],
+    "used": []
+   },
+   "candidates": [],
+   "context": "task_block_id",
+   "cursor": 53,
+   "grammar": 64,
+   "ok": true,
+   "replacement": {
+    "end": 53,
+    "start": 53
+   },
+   "schema_version": 1
+  },
+  "Fix the nightly sync %o:agent @books^": {
+   "block_id": {
+    "allowed_character": "[A-Za-z0-9-]",
+    "allowed_description": "A-Z, a-z, 0-9 or '-'",
+    "body": "Fix the nightly sync",
+    "intent": "new",
+    "marker": "^",
+    "marker_range": {
+     "end": 37,
+     "start": 30
+    },
+    "note_exists": true,
+    "relative_target": "books.md",
+    "route": "books",
+    "suggestions": [
+     "fix-nightly-sync",
+     "fix-nightly"
+    ],
+    "used": [
+     {
+      "id": "read-0",
+      "line": 5,
+      "status_name": "Ready",
+      "status_symbol": " ",
+      "task": true,
+      "text": "Read part 0"
+     },
+     {
+      "id": "read-1",
+      "line": 6,
+      "status_name": "Ready",
+      "status_symbol": " ",
+      "task": true,
+      "text": "Read part 1"
+     },
+     {
+      "id": "read-2",
+      "line": 7,
+      "status_name": "Ready",
+      "status_symbol": " ",
+      "task": true,
+      "text": "Read part 2"
+     },
+     {
+      "id": "read-3",
+      "line": 8,
+      "status_name": "Ready",
+      "status_symbol": " ",
+      "task": true,
+      "text": "Read part 3"
+     },
+     {
+      "id": "read-4",
+      "line": 9,
+      "status_name": "Ready",
+      "status_symbol": " ",
+      "task": true,
+      "text": "Read part 4"
+     },
+     {
+      "id": "read-5",
+      "line": 10,
+      "status_name": "Ready",
+      "status_symbol": " ",
+      "task": true,
+      "text": "Read part 5"
+     },
+     {
+      "id": "read-6",
+      "line": 11,
+      "status_name": "Ready",
+      "status_symbol": " ",
+      "task": true,
+      "text": "Read part 6"
+     },
+     {
+      "id": "read-7",
+      "line": 12,
+      "status_name": "Ready",
+      "status_symbol": " ",
+      "task": true,
+      "text": "Read part 7"
+     },
+     {
+      "id": "read-8",
+      "line": 13,
+      "status_name": "Ready",
+      "status_symbol": " ",
+      "task": true,
+      "text": "Read part 8"
+     },
+     {
+      "id": "read-9",
+      "line": 14,
+      "status_name": "Ready",
+      "status_symbol": " ",
+      "task": true,
+      "text": "Read part 9"
+     },
+     {
+      "id": "read-10",
+      "line": 15,
+      "status_name": "Ready",
+      "status_symbol": " ",
+      "task": true,
+      "text": "Read part 10"
+     }
+    ]
+   },
+   "candidates": [],
+   "context": "task_block_id",
+   "cursor": 37,
+   "grammar": 64,
+   "ok": true,
+   "replacement": {
+    "end": 37,
+    "start": 37
+   },
+   "schema_version": 1
+  },
+  "Fix the nightly sync %o:agent @dev^": {
+   "block_id": {
+    "allowed_character": "[A-Za-z0-9-]",
+    "allowed_description": "A-Z, a-z, 0-9 or '-'",
+    "body": "Fix the nightly sync",
+    "intent": "new",
+    "marker": "^",
+    "marker_range": {
+     "end": 35,
+     "start": 30
+    },
+    "note_exists": true,
+    "relative_target": "dev.md",
+    "route": "dev",
+    "suggestions": [
+     "fix-nightly-sync",
+     "fix-nightly"
+    ],
+    "used": []
+   },
+   "candidates": [],
+   "context": "task_block_id",
+   "cursor": 35,
+   "grammar": 64,
+   "ok": true,
+   "replacement": {
+    "end": 35,
+    "start": 35
+   },
+   "schema_version": 1
+  },
+  "Fix the nightly sync %o:agent @sase^": {
+   "block_id": {
+    "allowed_character": "[A-Za-z0-9-]",
+    "allowed_description": "A-Z, a-z, 0-9 or '-'",
+    "body": "Fix the nightly sync",
+    "intent": "new",
+    "marker": "^",
+    "marker_range": {
+     "end": 36,
+     "start": 30
+    },
+    "note_exists": true,
+    "relative_target": "sase.md",
+    "route": "sase",
+    "suggestions": [
+     "fix-nightly-sync",
+     "fix-nightly"
+    ],
+    "used": []
+   },
+   "candidates": [],
+   "context": "task_block_id",
+   "cursor": 36,
+   "grammar": 64,
+   "ok": true,
+   "replacement": {
+    "end": 36,
+    "start": 36
+   },
+   "schema_version": 1
+  },
+  "Fix the nightly sync %o:agent @sase_bob^": {
+   "block_id": {
+    "allowed_character": "[A-Za-z0-9-]",
+    "allowed_description": "A-Z, a-z, 0-9 or '-'",
+    "body": "Fix the nightly sync",
+    "intent": "new",
+    "marker": "^",
+    "marker_range": {
+     "end": 40,
+     "start": 30
+    },
+    "note_exists": true,
+    "relative_target": "sase_bob.md",
+    "route": "sase_bob",
+    "suggestions": [
+     "fix-nightly-sync-2",
+     "fix-nightly"
+    ],
+    "used": [
+     {
+      "id": "fix-nightly-sync",
+      "line": 8,
+      "status_name": "Ready",
+      "status_symbol": " ",
+      "task": true,
+      "text": "Fix the nightly sync"
+     }
+    ]
+   },
+   "candidates": [],
+   "context": "task_block_id",
+   "cursor": 40,
+   "grammar": 64,
+   "ok": true,
+   "replacement": {
+    "end": 40,
+    "start": 40
+   },
+   "schema_version": 1
+  },
+  "Plan the trip %o:agent @dev^\n\nPay the bill %o:agent @books^bill\n\nCall Ada %o:agent @dev": {
+   "block_id": {
+    "allowed_character": "[A-Za-z0-9-]",
+    "allowed_description": "A-Z, a-z, 0-9 or '-'",
+    "body": "Plan the trip",
+    "intent": "new",
+    "marker": "^",
+    "marker_range": {
+     "end": 28,
+     "start": 23
+    },
+    "note_exists": true,
+    "relative_target": "dev.md",
+    "route": "dev",
+    "suggestions": [
+     "plan-trip"
+    ],
+    "used": []
+   },
+   "candidates": [],
+   "context": "task_block_id",
+   "cursor": 28,
+   "grammar": 64,
+   "ok": true,
+   "replacement": {
+    "end": 28,
+    "start": 28
+   },
+   "schema_version": 1
+  }
+ },
+ "named": {
+  "inbox-home-required": {
+   "agent_home_required": {
+    "items": []
+   },
+   "code": "agent_home_required",
+   "error": "\"Sort the mail\" is still in mac_inbox, and an agent can take it only from an area or a project — add `-i 1=<area-or-project>`\nbob capture --bob-dir '/tmp/bob-mac-capture-agent-home-fixture/vault' --inbox-route '1=<area-or-project>' --no-clip -- '@mac_inbox+sort-mail %o:agent'",
+   "inbox_route": {
+    "candidate_count": 1,
+    "candidates": [
+     {
+      "answer": null,
+      "block_id": "sort-mail",
+      "inbox": "mac_inbox",
+      "key": "mac_inbox.md#^sort-mail",
+      "line": 6,
+      "n": 1,
+      "note_path": "mac_inbox.md",
+      "outcome": "pending",
+      "previous_status_name": "Ready",
+      "previous_status_symbol": " ",
+      "required": true,
+      "status_name": "Ready",
+      "status_symbol": " ",
+      "text": "Sort the mail"
+     }
+    ],
+    "destinations": [
+     {
+      "blocked": false,
+      "kind": "area",
+      "label": "books",
+      "parent": null,
+      "relative_path": "books.md",
+      "route": "books",
+      "status": null
+     },
+     {
+      "blocked": false,
+      "kind": "area",
+      "label": "dev",
+      "parent": null,
+      "relative_path": "dev.md",
+      "route": "dev",
+      "status": null
+     },
+     {
+      "blocked": false,
+      "kind": "project",
+      "label": "sase",
+      "parent": "dev",
+      "relative_path": "sase.md",
+      "route": "sase",
+      "status": "wip"
+     },
+     {
+      "blocked": false,
+      "kind": "project",
+      "label": "sase_bob",
+      "parent": "sase",
+      "relative_path": "sase_bob.md",
+      "route": "sase_bob",
+      "status": "wip"
+     }
+    ],
+    "kept_count": 0,
+    "routed_count": 0,
+    "supported": true
+   },
+   "ok": false
+  },
+  "inbox-keep-refused": {
+   "code": "inbox_route_refused",
+   "error": "\"Sort the mail\" goes to an agent, so it cannot stay in mac_inbox — pass `-i 1=<area-or-project>`",
+   "inbox_route": {
+    "candidate_count": 1,
+    "candidates": [
+     {
+      "answer": null,
+      "block_id": "sort-mail",
+      "inbox": "mac_inbox",
+      "key": "mac_inbox.md#^sort-mail",
+      "line": 6,
+      "n": 1,
+      "note_path": "mac_inbox.md",
+      "outcome": "pending",
+      "previous_status_name": "Ready",
+      "previous_status_symbol": " ",
+      "required": true,
+      "status_name": "Ready",
+      "status_symbol": " ",
+      "text": "Sort the mail"
+     }
+    ],
+    "destinations": [
+     {
+      "blocked": false,
+      "kind": "area",
+      "label": "books",
+      "parent": null,
+      "relative_path": "books.md",
+      "route": "books",
+      "status": null
+     },
+     {
+      "blocked": false,
+      "kind": "area",
+      "label": "dev",
+      "parent": null,
+      "relative_path": "dev.md",
+      "route": "dev",
+      "status": null
+     },
+     {
+      "blocked": false,
+      "kind": "project",
+      "label": "sase",
+      "parent": "dev",
+      "relative_path": "sase.md",
+      "route": "sase",
+      "status": "wip"
+     },
+     {
+      "blocked": false,
+      "kind": "project",
+      "label": "sase_bob",
+      "parent": "sase",
+      "relative_path": "sase_bob.md",
+      "route": "sase_bob",
+      "status": "wip"
+     }
+    ],
+    "kept_count": 0,
+    "routed_count": 0,
+    "supported": true
+   },
+   "ok": false,
+   "refused": {
+    "destination": "mac_inbox.md",
+    "key": "mac_inbox.md#^sort-mail",
+    "message": "\"Sort the mail\" goes to an agent, so it cannot stay in mac_inbox — pass `-i 1=<area-or-project>`",
+    "n": 1
+   }
+  },
+  "inbox-moved": {
+   "agent_handoff": {
+    "day_links": [
+     {
+      "created": false,
+      "outcome": "linked",
+      "pomodoro": "READ",
+      "task": "sase:sort-mail",
+      "text": "🍅 linked under READ"
+     }
+    ],
+    "needs": [],
+    "supported": true
+   },
+   "block_id": "sort-mail",
+   "copy_text": {
+    "supported": true
+   },
+   "created": "2026-12-27",
+   "drawer": null,
+   "dry_run": false,
+   "inbox_route": {
+    "candidate_count": 1,
+    "candidates": [
+     {
+      "answer": {
+       "action": "move",
+       "destination": "sase.md"
+      },
+      "block_id": "sort-mail",
+      "inbox": "mac_inbox",
+      "key": "mac_inbox.md#^sort-mail",
+      "line": 6,
+      "moved": {
+       "block_id": "sort-mail",
+       "destination": "sase.md",
+       "fresh": "2026-12-27",
+       "line": 11,
+       "previous_block_id": "sort-mail"
+      },
+      "n": 1,
+      "note_path": "mac_inbox.md",
+      "outcome": "moved",
+      "previous_status_name": "Ready",
+      "previous_status_symbol": " ",
+      "required": true,
+      "status_name": "Ready",
+      "status_symbol": " ",
+      "text": "Sort the mail"
+     }
+    ],
+    "destinations": [
+     {
+      "blocked": false,
+      "kind": "area",
+      "label": "books",
+      "parent": null,
+      "relative_path": "books.md",
+      "route": "books",
+      "status": null
+     },
+     {
+      "blocked": false,
+      "kind": "area",
+      "label": "dev",
+      "parent": null,
+      "relative_path": "dev.md",
+      "route": "dev",
+      "status": null
+     },
+     {
+      "blocked": false,
+      "kind": "project",
+      "label": "sase",
+      "parent": "dev",
+      "relative_path": "sase.md",
+      "route": "sase",
+      "status": "wip"
+     },
+     {
+      "blocked": false,
+      "kind": "project",
+      "label": "sase_bob",
+      "parent": "sase",
+      "relative_path": "sase_bob.md",
+      "route": "sase_bob",
+      "status": "wip"
+     }
+    ],
+    "kept_count": 0,
+    "needs_reconcile": false,
+    "renamed_block_ids": [],
+    "repaired_files": [],
+    "routed_count": 1,
+    "supported": true
+   },
+   "kind": "task_tag",
+   "move_choice": {
+    "supported": true
+   },
+   "ok": true,
+   "open_notes": [
+    {
+     "block_id": "sort-mail",
+     "label": "sase",
+     "line": 11,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/sase.md",
+     "ref": "11:0cea8c0f",
+     "relative_path": "sase.md",
+     "role": "note"
+    },
+    {
+     "label": "Today",
+     "line": 2,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/day.md",
+     "ref": "2:4914d07d",
+     "relative_path": "day.md",
+     "role": "day"
+    }
+   ],
+   "placement": "updated",
+   "plan_budget": {
+    "links": {
+     "before": 11,
+     "cap": 13,
+     "count": 12,
+     "off_clock": 0,
+     "over": false
+    },
+    "status": "ok"
+   },
+   "pomodoro_blocks": [
+    {
+     "created": false,
+     "line": 2,
+     "lines": [
+      {
+       "change": "unchanged",
+       "depth": 0,
+       "text": "- [ ] () — READ"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-0]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-1]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-2]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-3]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-4]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-5]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-6]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-7]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-8]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-9]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-10]]"
+      },
+      {
+       "change": "added",
+       "depth": 1,
+       "text": "\t- [[sase#^sort-mail]]"
+      }
+     ],
+     "name": "READ",
+     "relative_target": "day.md",
+     "roles": [
+      "changed"
+     ],
+     "status": "queued"
+    }
+   ],
+   "previous_task_line": "- [ ] #task Sort the mail ^sort-mail",
+   "pull_in": {
+    "choice": null,
+    "close": {
+     "cancelled_count": 0,
+     "done_count": 0,
+     "supported": true
+    },
+    "jump": {
+     "supported": true
+    },
+    "offer_count": 0,
+    "picked_count": 0,
+    "reqs": {
+     "pending": 0,
+     "supported": true
+    },
+    "supported": true
+   },
+   "relative_target": "mac_inbox.md",
+   "route": "mac_inbox",
+   "route_label": "mac_inbox.md",
+   "routed": true,
+   "scheduled": null,
+   "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/mac_inbox.md",
+   "task_blocks": [
+    {
+     "block_id": "sort-mail",
+     "created": true,
+     "line": 11,
+     "lines": [
+      {
+       "change": "added",
+       "depth": 0,
+       "text": "- [*] #task Sort the mail [fresh:: 2026-12-27] #agent ^sort-mail"
+      }
+     ],
+     "relative_target": "sase.md",
+     "roles": [
+      "tag_edited"
+     ],
+     "route": "sase",
+     "status_name": "Next",
+     "status_symbol": "*",
+     "text": "Sort the mail #agent"
+    }
+   ],
+   "task_line": "- [*] #task Sort the mail [fresh:: 2026-12-27] #agent ^sort-mail",
+   "text": "added #agent to `@mac_inbox+sort-mail`"
+  },
+  "inbox-required": {
+   "code": "inbox_route_choice_required",
+   "error": "this capture changes 1 inbox task; pass --inbox-route",
+   "inbox_route": {
+    "candidate_count": 1,
+    "candidates": [
+     {
+      "answer": null,
+      "block_id": "sort-mail",
+      "inbox": "mac_inbox",
+      "key": "mac_inbox.md#^sort-mail",
+      "line": 6,
+      "n": 1,
+      "note_path": "mac_inbox.md",
+      "outcome": "pending",
+      "previous_status_name": "Ready",
+      "previous_status_symbol": " ",
+      "required": true,
+      "status_name": "Ready",
+      "status_symbol": " ",
+      "text": "Sort the mail"
+     }
+    ],
+    "destinations": [
+     {
+      "blocked": false,
+      "kind": "area",
+      "label": "books",
+      "parent": null,
+      "relative_path": "books.md",
+      "route": "books",
+      "status": null
+     },
+     {
+      "blocked": false,
+      "kind": "area",
+      "label": "dev",
+      "parent": null,
+      "relative_path": "dev.md",
+      "route": "dev",
+      "status": null
+     },
+     {
+      "blocked": false,
+      "kind": "project",
+      "label": "sase",
+      "parent": "dev",
+      "relative_path": "sase.md",
+      "route": "sase",
+      "status": "wip"
+     },
+     {
+      "blocked": false,
+      "kind": "project",
+      "label": "sase_bob",
+      "parent": "sase",
+      "relative_path": "sase_bob.md",
+      "route": "sase_bob",
+      "status": "wip"
+     }
+    ],
+    "kept_count": 0,
+    "routed_count": 0,
+    "supported": true
+   },
+   "move_choice": {
+    "supported": true
+   },
+   "ok": false
+  },
+  "targets": {
+   "bob_dir": "/tmp/bob-mac-capture-agent-home-fixture/vault",
+   "count": 5,
+   "ok": true,
+   "targets": [
+    {
+     "is_default": true,
+     "is_inbox": true,
+     "kind": "inbox",
+     "label": "mac_inbox.md",
+     "name": "mac_inbox",
+     "parent": "inbox",
+     "project_name_aliases": [],
+     "relative_path": "mac_inbox.md",
+     "route": "mac_inbox",
+     "status": null
+    },
+    {
+     "is_default": false,
+     "is_inbox": false,
+     "kind": "area",
+     "label": "books.md",
+     "name": "books",
+     "project_name_aliases": [],
+     "relative_path": "books.md",
+     "route": "books",
+     "status": null
+    },
+    {
+     "is_default": false,
+     "is_inbox": false,
+     "kind": "area",
+     "label": "dev.md",
+     "name": "dev",
+     "project_name_aliases": [],
+     "relative_path": "dev.md",
+     "route": "dev",
+     "status": null
+    },
+    {
+     "is_default": false,
+     "is_inbox": false,
+     "kind": "project",
+     "label": "sase.md",
+     "name": "sase",
+     "parent": "dev",
+     "project_name_aliases": [],
+     "relative_path": "sase.md",
+     "route": "sase",
+     "status": "wip"
+    },
+    {
+     "is_default": false,
+     "is_inbox": false,
+     "kind": "project",
+     "label": "sase_bob.md",
+     "name": "sase_bob",
+     "parent": "sase",
+     "project_name_aliases": [],
+     "relative_path": "sase_bob.md",
+     "route": "sase_bob",
+     "status": "wip"
+    }
+   ]
+  }
+ },
+ "parse": {
+  "@books^mail-rules Write mail rules %o:agent": {
+   "block_id": "mail-rules",
+   "body": "Write mail rules",
+   "diagnostics": [],
+   "grammar": 64,
+   "input": "@books^mail-rules Write mail rules %o:agent",
+   "mode": "task",
+   "needs": [],
+   "ok": true,
+   "route": "books",
+   "schema_version": 1,
+   "section": null,
+   "spans": [
+    {
+     "end": 6,
+     "kind": "task_block_id_route",
+     "start": 0
+    },
+    {
+     "end": 17,
+     "kind": "task_block_id",
+     "start": 7
+    },
+    {
+     "end": 38,
+     "kind": "task_tag_sigil",
+     "start": 35
+    },
+    {
+     "end": 43,
+     "hue": "violet",
+     "kind": "task_tag",
+     "start": 38,
+     "tag": "#agent"
+    }
+   ]
+  },
+  "@dev^mail-rules Write mail rules %o:agent": {
+   "block_id": "mail-rules",
+   "body": "Write mail rules",
+   "diagnostics": [],
+   "grammar": 64,
+   "input": "@dev^mail-rules Write mail rules %o:agent",
+   "mode": "task",
+   "needs": [],
+   "ok": true,
+   "route": "dev",
+   "schema_version": 1,
+   "section": null,
+   "spans": [
+    {
+     "end": 4,
+     "kind": "task_block_id_route",
+     "start": 0
+    },
+    {
+     "end": 15,
+     "kind": "task_block_id",
+     "start": 5
+    },
+    {
+     "end": 36,
+     "kind": "task_tag_sigil",
+     "start": 33
+    },
+    {
+     "end": 41,
+     "hue": "violet",
+     "kind": "task_tag",
+     "start": 36,
+     "tag": "#agent"
+    }
+   ]
+  },
+  "@mac_inbox\n- Buy milk\n\nSweep the porch %o:agent @dev^sweep-porch": {
+   "block_id": null,
+   "body": "Buy milk",
+   "diagnostics": [],
+   "grammar": 64,
+   "header_range": {
+    "end": 10,
+    "start": 0
+   },
+   "input": "@mac_inbox\n- Buy milk\n\nSweep the porch %o:agent @dev^sweep-porch",
+   "items": [
+    {
+     "block_id": null,
+     "body": "Buy milk",
+     "header_range": {
+      "end": 10,
+      "start": 0
+     },
+     "index": 1,
+     "line_end": 2,
+     "line_start": 2,
+     "list": {
+      "count": 1,
+      "header_line": 1,
+      "kind": "tasks",
+      "position": 1,
+      "route": "mac_inbox",
+      "section": null
+     },
+     "mode": "task",
+     "needs": [],
+     "range": {
+      "end": 21,
+      "start": 11
+     },
+     "route": "mac_inbox",
+     "section": null
+    },
+    {
+     "block_id": "sweep-porch",
+     "body": "Sweep the porch",
+     "index": 2,
+     "line_end": 4,
+     "line_start": 4,
+     "mode": "task",
+     "needs": [],
+     "range": {
+      "end": 64,
+      "start": 23
+     },
+     "route": "dev",
+     "section": null
+    }
+   ],
+   "list": {
+    "count": 1,
+    "header_line": 1,
+    "kind": "tasks",
+    "position": 1,
+    "route": "mac_inbox",
+    "section": null
+   },
+   "mode": "task",
+   "needs": [],
+   "ok": true,
+   "route": "mac_inbox",
+   "schema_version": 1,
+   "section": null,
+   "spans": [
+    {
+     "end": 10,
+     "kind": "route",
+     "start": 0
+    },
+    {
+     "end": 42,
+     "kind": "task_tag_sigil",
+     "start": 39
+    },
+    {
+     "end": 47,
+     "hue": "violet",
+     "kind": "task_tag",
+     "start": 42,
+     "tag": "#agent"
+    },
+    {
+     "end": 52,
+     "kind": "task_block_id_route",
+     "start": 48
+    },
+    {
+     "end": 64,
+     "kind": "task_block_id",
+     "start": 53
+    }
+   ]
+  },
+  "@mac_inbox\n- Sweep the porch %o:agent\n- Buy milk": {
+   "block_id": null,
+   "body": "Sweep the porch",
+   "diagnostics": [],
+   "grammar": 64,
+   "header_range": {
+    "end": 10,
+    "start": 0
+   },
+   "input": "@mac_inbox\n- Sweep the porch %o:agent\n- Buy milk",
+   "items": [
+    {
+     "block_id": null,
+     "body": "Sweep the porch",
+     "header_range": {
+      "end": 10,
+      "start": 0
+     },
+     "index": 1,
+     "line_end": 2,
+     "line_start": 2,
+     "list": {
+      "count": 2,
+      "header_line": 1,
+      "kind": "tasks",
+      "position": 1,
+      "route": "mac_inbox",
+      "section": null
+     },
+     "mode": "task",
+     "needs": [],
+     "range": {
+      "end": 37,
+      "start": 11
+     },
+     "route": "mac_inbox",
+     "section": null
+    },
+    {
+     "block_id": null,
+     "body": "Buy milk",
+     "header_range": {
+      "end": 10,
+      "start": 0
+     },
+     "index": 2,
+     "line_end": 3,
+     "line_start": 3,
+     "list": {
+      "count": 2,
+      "header_line": 1,
+      "kind": "tasks",
+      "position": 2,
+      "route": "mac_inbox",
+      "section": null
+     },
+     "mode": "task",
+     "needs": [],
+     "range": {
+      "end": 48,
+      "start": 38
+     },
+     "route": "mac_inbox",
+     "section": null
+    }
+   ],
+   "list": {
+    "count": 2,
+    "header_line": 1,
+    "kind": "tasks",
+    "position": 1,
+    "route": "mac_inbox",
+    "section": null
+   },
+   "mode": "task",
+   "needs": [],
+   "ok": true,
+   "route": "mac_inbox",
+   "schema_version": 1,
+   "section": null,
+   "spans": [
+    {
+     "end": 10,
+     "kind": "route",
+     "start": 0
+    },
+    {
+     "end": 32,
+     "kind": "task_tag_sigil",
+     "start": 29
+    },
+    {
+     "end": 37,
+     "hue": "violet",
+     "kind": "task_tag",
+     "start": 32,
+     "tag": "#agent"
+    }
+   ]
+  },
+  "@mac_inbox+sort-mail %o:agent": {
+   "block_id": "sort-mail",
+   "body": "",
+   "diagnostics": [],
+   "grammar": 64,
+   "input": "@mac_inbox+sort-mail %o:agent",
+   "mode": "task_tag",
+   "needs": [],
+   "ok": true,
+   "route": "mac_inbox",
+   "schema_version": 1,
+   "section": null,
+   "spans": [
+    {
+     "end": 10,
+     "kind": "task_toggle_route",
+     "start": 0
+    },
+    {
+     "end": 20,
+     "kind": "task_toggle_block_id",
+     "start": 11
+    },
+    {
+     "end": 24,
+     "kind": "task_tag_sigil",
+     "start": 21
+    },
+    {
+     "end": 29,
+     "hue": "violet",
+     "kind": "task_tag",
+     "start": 24,
+     "tag": "#agent"
+    }
+   ]
+  },
+  "@mac_inbox^mail-rules Write mail rules %o:agent": {
+   "block_id": "mail-rules",
+   "body": "Write mail rules",
+   "diagnostics": [],
+   "grammar": 64,
+   "input": "@mac_inbox^mail-rules Write mail rules %o:agent",
+   "mode": "task",
+   "needs": [],
+   "ok": true,
+   "route": "mac_inbox",
+   "schema_version": 1,
+   "section": null,
+   "spans": [
+    {
+     "end": 10,
+     "kind": "task_block_id_route",
+     "start": 0
+    },
+    {
+     "end": 21,
+     "kind": "task_block_id",
+     "start": 11
+    },
+    {
+     "end": 42,
+     "kind": "task_tag_sigil",
+     "start": 39
+    },
+    {
+     "end": 47,
+     "hue": "violet",
+     "kind": "task_tag",
+     "start": 42,
+     "tag": "#agent"
+    }
+   ]
+  },
+  "@sase^mail-rules Write mail rules %o:agent": {
+   "block_id": "mail-rules",
+   "body": "Write mail rules",
+   "diagnostics": [],
+   "grammar": 64,
+   "input": "@sase^mail-rules Write mail rules %o:agent",
+   "mode": "task",
+   "needs": [],
+   "ok": true,
+   "route": "sase",
+   "schema_version": 1,
+   "section": null,
+   "spans": [
+    {
+     "end": 5,
+     "kind": "task_block_id_route",
+     "start": 0
+    },
+    {
+     "end": 16,
+     "kind": "task_block_id",
+     "start": 6
+    },
+    {
+     "end": 37,
+     "kind": "task_tag_sigil",
+     "start": 34
+    },
+    {
+     "end": 42,
+     "hue": "violet",
+     "kind": "task_tag",
+     "start": 37,
+     "tag": "#agent"
+    }
+   ]
+  },
+  "@sase_bob+fix-nightly-sync %o:agent": {
+   "block_id": "fix-nightly-sync",
+   "body": "",
+   "diagnostics": [],
+   "grammar": 64,
+   "input": "@sase_bob+fix-nightly-sync %o:agent",
+   "mode": "task_tag",
+   "needs": [],
+   "ok": true,
+   "route": "sase_bob",
+   "schema_version": 1,
+   "section": null,
+   "spans": [
+    {
+     "end": 9,
+     "kind": "task_toggle_route",
+     "start": 0
+    },
+    {
+     "end": 26,
+     "kind": "task_toggle_block_id",
+     "start": 10
+    },
+    {
+     "end": 30,
+     "kind": "task_tag_sigil",
+     "start": 27
+    },
+    {
+     "end": 35,
+     "hue": "violet",
+     "kind": "task_tag",
+     "start": 30,
+     "tag": "#agent"
+    }
+   ]
+  },
+  "@sase_bob^mail-rules Write mail rules %o:agent": {
+   "block_id": "mail-rules",
+   "body": "Write mail rules",
+   "diagnostics": [],
+   "grammar": 64,
+   "input": "@sase_bob^mail-rules Write mail rules %o:agent",
+   "mode": "task",
+   "needs": [],
+   "ok": true,
+   "route": "sase_bob",
+   "schema_version": 1,
+   "section": null,
+   "spans": [
+    {
+     "end": 9,
+     "kind": "task_block_id_route",
+     "start": 0
+    },
+    {
+     "end": 20,
+     "kind": "task_block_id",
+     "start": 10
+    },
+    {
+     "end": 41,
+     "kind": "task_tag_sigil",
+     "start": 38
+    },
+    {
+     "end": 46,
+     "hue": "violet",
+     "kind": "task_tag",
+     "start": 41,
+     "tag": "#agent"
+    }
+   ]
+  },
+  "Fix the nightly sync %o:agent": {
+   "block_id": null,
+   "body": "Fix the nightly sync",
+   "diagnostics": [],
+   "grammar": 64,
+   "input": "Fix the nightly sync %o:agent",
+   "mode": "task",
+   "needs": [],
+   "ok": true,
+   "route": null,
+   "schema_version": 1,
+   "section": null,
+   "spans": [
+    {
+     "end": 24,
+     "kind": "task_tag_sigil",
+     "start": 21
+    },
+    {
+     "end": 29,
+     "hue": "violet",
+     "kind": "task_tag",
+     "start": 24,
+     "tag": "#agent"
+    }
+   ]
+  },
+  "Fix the nightly sync %o:agent @books^fix-nightly": {
+   "block_id": "fix-nightly",
+   "body": "Fix the nightly sync",
+   "diagnostics": [],
+   "grammar": 64,
+   "input": "Fix the nightly sync %o:agent @books^fix-nightly",
+   "mode": "task",
+   "needs": [],
+   "ok": true,
+   "route": "books",
+   "schema_version": 1,
+   "section": null,
+   "spans": [
+    {
+     "end": 24,
+     "kind": "task_tag_sigil",
+     "start": 21
+    },
+    {
+     "end": 29,
+     "hue": "violet",
+     "kind": "task_tag",
+     "start": 24,
+     "tag": "#agent"
+    },
+    {
+     "end": 36,
+     "kind": "task_block_id_route",
+     "start": 30
+    },
+    {
+     "end": 48,
+     "kind": "task_block_id",
+     "start": 37
+    }
+   ]
+  },
+  "Fix the nightly sync %o:agent @books^fix-nightly-sync": {
+   "block_id": "fix-nightly-sync",
+   "body": "Fix the nightly sync",
+   "diagnostics": [],
+   "grammar": 64,
+   "input": "Fix the nightly sync %o:agent @books^fix-nightly-sync",
+   "mode": "task",
+   "needs": [],
+   "ok": true,
+   "route": "books",
+   "schema_version": 1,
+   "section": null,
+   "spans": [
+    {
+     "end": 24,
+     "kind": "task_tag_sigil",
+     "start": 21
+    },
+    {
+     "end": 29,
+     "hue": "violet",
+     "kind": "task_tag",
+     "start": 24,
+     "tag": "#agent"
+    },
+    {
+     "end": 36,
+     "kind": "task_block_id_route",
+     "start": 30
+    },
+    {
+     "end": 53,
+     "kind": "task_block_id",
+     "start": 37
+    }
+   ]
+  },
+  "Fix the nightly sync %o:agent @dev^fix-nightly": {
+   "block_id": "fix-nightly",
+   "body": "Fix the nightly sync",
+   "diagnostics": [],
+   "grammar": 64,
+   "input": "Fix the nightly sync %o:agent @dev^fix-nightly",
+   "mode": "task",
+   "needs": [],
+   "ok": true,
+   "route": "dev",
+   "schema_version": 1,
+   "section": null,
+   "spans": [
+    {
+     "end": 24,
+     "kind": "task_tag_sigil",
+     "start": 21
+    },
+    {
+     "end": 29,
+     "hue": "violet",
+     "kind": "task_tag",
+     "start": 24,
+     "tag": "#agent"
+    },
+    {
+     "end": 34,
+     "kind": "task_block_id_route",
+     "start": 30
+    },
+    {
+     "end": 46,
+     "kind": "task_block_id",
+     "start": 35
+    }
+   ]
+  },
+  "Fix the nightly sync %o:agent @dev^fix-nightly-sync": {
+   "block_id": "fix-nightly-sync",
+   "body": "Fix the nightly sync",
+   "diagnostics": [],
+   "grammar": 64,
+   "input": "Fix the nightly sync %o:agent @dev^fix-nightly-sync",
+   "mode": "task",
+   "needs": [],
+   "ok": true,
+   "route": "dev",
+   "schema_version": 1,
+   "section": null,
+   "spans": [
+    {
+     "end": 24,
+     "kind": "task_tag_sigil",
+     "start": 21
+    },
+    {
+     "end": 29,
+     "hue": "violet",
+     "kind": "task_tag",
+     "start": 24,
+     "tag": "#agent"
+    },
+    {
+     "end": 34,
+     "kind": "task_block_id_route",
+     "start": 30
+    },
+    {
+     "end": 51,
+     "kind": "task_block_id",
+     "start": 35
+    }
+   ]
+  },
+  "Fix the nightly sync %o:agent @sase^fix-nightly": {
+   "block_id": "fix-nightly",
+   "body": "Fix the nightly sync",
+   "diagnostics": [],
+   "grammar": 64,
+   "input": "Fix the nightly sync %o:agent @sase^fix-nightly",
+   "mode": "task",
+   "needs": [],
+   "ok": true,
+   "route": "sase",
+   "schema_version": 1,
+   "section": null,
+   "spans": [
+    {
+     "end": 24,
+     "kind": "task_tag_sigil",
+     "start": 21
+    },
+    {
+     "end": 29,
+     "hue": "violet",
+     "kind": "task_tag",
+     "start": 24,
+     "tag": "#agent"
+    },
+    {
+     "end": 35,
+     "kind": "task_block_id_route",
+     "start": 30
+    },
+    {
+     "end": 47,
+     "kind": "task_block_id",
+     "start": 36
+    }
+   ]
+  },
+  "Fix the nightly sync %o:agent @sase^fix-nightly-sync": {
+   "block_id": "fix-nightly-sync",
+   "body": "Fix the nightly sync",
+   "diagnostics": [],
+   "grammar": 64,
+   "input": "Fix the nightly sync %o:agent @sase^fix-nightly-sync",
+   "mode": "task",
+   "needs": [],
+   "ok": true,
+   "route": "sase",
+   "schema_version": 1,
+   "section": null,
+   "spans": [
+    {
+     "end": 24,
+     "kind": "task_tag_sigil",
+     "start": 21
+    },
+    {
+     "end": 29,
+     "hue": "violet",
+     "kind": "task_tag",
+     "start": 24,
+     "tag": "#agent"
+    },
+    {
+     "end": 35,
+     "kind": "task_block_id_route",
+     "start": 30
+    },
+    {
+     "end": 52,
+     "kind": "task_block_id",
+     "start": 36
+    }
+   ]
+  },
+  "Fix the nightly sync %o:agent @sase_bob": {
+   "block_id": null,
+   "body": "Fix the nightly sync",
+   "diagnostics": [],
+   "grammar": 64,
+   "input": "Fix the nightly sync %o:agent @sase_bob",
+   "mode": "task",
+   "needs": [],
+   "ok": true,
+   "route": "sase_bob",
+   "schema_version": 1,
+   "section": null,
+   "spans": [
+    {
+     "end": 24,
+     "kind": "task_tag_sigil",
+     "start": 21
+    },
+    {
+     "end": 29,
+     "hue": "violet",
+     "kind": "task_tag",
+     "start": 24,
+     "tag": "#agent"
+    },
+    {
+     "end": 39,
+     "kind": "route",
+     "start": 30
+    }
+   ]
+  },
+  "Fix the nightly sync %o:agent @sase_bob^fix-nightly": {
+   "block_id": "fix-nightly",
+   "body": "Fix the nightly sync",
+   "diagnostics": [],
+   "grammar": 64,
+   "input": "Fix the nightly sync %o:agent @sase_bob^fix-nightly",
+   "mode": "task",
+   "needs": [],
+   "ok": true,
+   "route": "sase_bob",
+   "schema_version": 1,
+   "section": null,
+   "spans": [
+    {
+     "end": 24,
+     "kind": "task_tag_sigil",
+     "start": 21
+    },
+    {
+     "end": 29,
+     "hue": "violet",
+     "kind": "task_tag",
+     "start": 24,
+     "tag": "#agent"
+    },
+    {
+     "end": 39,
+     "kind": "task_block_id_route",
+     "start": 30
+    },
+    {
+     "end": 51,
+     "kind": "task_block_id",
+     "start": 40
+    }
+   ]
+  },
+  "Fix the nightly sync %o:agent @sase_bob^fix-nightly-sync": {
+   "block_id": "fix-nightly-sync",
+   "body": "Fix the nightly sync",
+   "diagnostics": [],
+   "grammar": 64,
+   "input": "Fix the nightly sync %o:agent @sase_bob^fix-nightly-sync",
+   "mode": "task",
+   "needs": [],
+   "ok": true,
+   "route": "sase_bob",
+   "schema_version": 1,
+   "section": null,
+   "spans": [
+    {
+     "end": 24,
+     "kind": "task_tag_sigil",
+     "start": 21
+    },
+    {
+     "end": 29,
+     "hue": "violet",
+     "kind": "task_tag",
+     "start": 24,
+     "tag": "#agent"
+    },
+    {
+     "end": 39,
+     "kind": "task_block_id_route",
+     "start": 30
+    },
+    {
+     "end": 56,
+     "kind": "task_block_id",
+     "start": 40
+    }
+   ]
+  },
+  "Fix the nightly sync %o:agent @sase_bob^fix-nightly-sync-2": {
+   "block_id": "fix-nightly-sync-2",
+   "body": "Fix the nightly sync",
+   "diagnostics": [],
+   "grammar": 64,
+   "input": "Fix the nightly sync %o:agent @sase_bob^fix-nightly-sync-2",
+   "mode": "task",
+   "needs": [],
+   "ok": true,
+   "route": "sase_bob",
+   "schema_version": 1,
+   "section": null,
+   "spans": [
+    {
+     "end": 24,
+     "kind": "task_tag_sigil",
+     "start": 21
+    },
+    {
+     "end": 29,
+     "hue": "violet",
+     "kind": "task_tag",
+     "start": 24,
+     "tag": "#agent"
+    },
+    {
+     "end": 39,
+     "kind": "task_block_id_route",
+     "start": 30
+    },
+    {
+     "end": 58,
+     "kind": "task_block_id",
+     "start": 40
+    }
+   ]
+  },
+  "Fix the nightly sync %o:agent @sase_bob^mine": {
+   "block_id": "mine",
+   "body": "Fix the nightly sync",
+   "diagnostics": [],
+   "grammar": 64,
+   "input": "Fix the nightly sync %o:agent @sase_bob^mine",
+   "mode": "task",
+   "needs": [],
+   "ok": true,
+   "route": "sase_bob",
+   "schema_version": 1,
+   "section": null,
+   "spans": [
+    {
+     "end": 24,
+     "kind": "task_tag_sigil",
+     "start": 21
+    },
+    {
+     "end": 29,
+     "hue": "violet",
+     "kind": "task_tag",
+     "start": 24,
+     "tag": "#agent"
+    },
+    {
+     "end": 39,
+     "kind": "task_block_id_route",
+     "start": 30
+    },
+    {
+     "end": 44,
+     "kind": "task_block_id",
+     "start": 40
+    }
+   ]
+  },
+  "Fix {0} @books %o:agent %t\n\nthis\nthat": {
+   "block_id": null,
+   "body": "Fix {0}",
+   "diagnostics": [],
+   "grammar": 64,
+   "input": "Fix {0} @books %o:agent %t\n\nthis\nthat",
+   "items": [
+    {
+     "block_id": null,
+     "body": "Fix {0}",
+     "index": 1,
+     "line_end": 1,
+     "line_start": 1,
+     "mode": "task",
+     "needs": [],
+     "range": {
+      "end": 26,
+      "start": 0
+     },
+     "route": "books",
+     "section": null
+    },
+    {
+     "block_id": null,
+     "body": "Fix this",
+     "index": 2,
+     "line_end": 3,
+     "line_start": 3,
+     "mode": "template_row",
+     "needs": [],
+     "range": {
+      "end": 32,
+      "start": 28
+     },
+     "route": "books",
+     "section": null,
+     "template_row": {
+      "body": "Fix this",
+      "fields": [
+       {
+        "field": 0,
+        "range": {
+         "end": 32,
+         "start": 28
+        },
+        "value": "this"
+       }
+      ],
+      "line": 3,
+      "mode": "task",
+      "range": {
+       "end": 32,
+       "start": 28
+      },
+      "row": 1
+     }
+    },
+    {
+     "block_id": null,
+     "body": "Fix that",
+     "index": 3,
+     "line_end": 4,
+     "line_start": 4,
+     "mode": "template_row",
+     "needs": [],
+     "range": {
+      "end": 37,
+      "start": 33
+     },
+     "route": "books",
+     "section": null,
+     "template_row": {
+      "body": "Fix that",
+      "fields": [
+       {
+        "field": 0,
+        "range": {
+         "end": 37,
+         "start": 33
+        },
+        "value": "that"
+       }
+      ],
+      "line": 4,
+      "mode": "task",
+      "range": {
+       "end": 37,
+       "start": 33
+      },
+      "row": 2
+     }
+    }
+   ],
+   "mode": "task",
+   "needs": [],
+   "ok": true,
+   "route": "books",
+   "schema_version": 1,
+   "section": null,
+   "spans": [
+    {
+     "end": 7,
+     "field": 0,
+     "kind": "template_placeholder",
+     "start": 4
+    },
+    {
+     "end": 14,
+     "kind": "route",
+     "start": 8
+    },
+    {
+     "end": 18,
+     "kind": "task_tag_sigil",
+     "start": 15
+    },
+    {
+     "end": 23,
+     "hue": "violet",
+     "kind": "task_tag",
+     "start": 18,
+     "tag": "#agent"
+    },
+    {
+     "directive": "template",
+     "end": 26,
+     "kind": "directive",
+     "start": 24
+    },
+    {
+     "end": 32,
+     "field": 0,
+     "kind": "template_field",
+     "start": 28
+    },
+    {
+     "end": 37,
+     "field": 0,
+     "kind": "template_field",
+     "start": 33
+    }
+   ],
+   "template": {
+    "directive": {
+     "line": 1,
+     "range": {
+      "end": 26,
+      "start": 24
+     }
+    },
+    "field_count": 1,
+    "line_end": 1,
+    "line_start": 1,
+    "range": {
+     "end": 26,
+     "start": 0
+    },
+    "rows": [
+     {
+      "body": "Fix this",
+      "fields": [
+       {
+        "field": 0,
+        "range": {
+         "end": 32,
+         "start": 28
+        },
+        "value": "this"
+       }
+      ],
+      "line": 3,
+      "mode": "task",
+      "range": {
+       "end": 32,
+       "start": 28
+      },
+      "row": 1
+     },
+     {
+      "body": "Fix that",
+      "fields": [
+       {
+        "field": 0,
+        "range": {
+         "end": 37,
+         "start": 33
+        },
+        "value": "that"
+       }
+      ],
+      "line": 4,
+      "mode": "task",
+      "range": {
+       "end": 37,
+       "start": 33
+      },
+      "row": 2
+     }
+    ]
+   }
+  },
+  "Plan the trip %o:agent\n\nPay the bill %o:agent @books^bill\n\nCall Ada %o:agent @dev": {
+   "block_id": null,
+   "body": "Plan the trip",
+   "diagnostics": [],
+   "grammar": 64,
+   "input": "Plan the trip %o:agent\n\nPay the bill %o:agent @books^bill\n\nCall Ada %o:agent @dev",
+   "items": [
+    {
+     "block_id": null,
+     "body": "Plan the trip",
+     "index": 1,
+     "line_end": 1,
+     "line_start": 1,
+     "mode": "task",
+     "needs": [],
+     "range": {
+      "end": 22,
+      "start": 0
+     },
+     "route": null,
+     "section": null
+    },
+    {
+     "block_id": "bill",
+     "body": "Pay the bill",
+     "index": 2,
+     "line_end": 3,
+     "line_start": 3,
+     "mode": "task",
+     "needs": [],
+     "range": {
+      "end": 57,
+      "start": 24
+     },
+     "route": "books",
+     "section": null
+    },
+    {
+     "block_id": null,
+     "body": "Call Ada",
+     "index": 3,
+     "line_end": 5,
+     "line_start": 5,
+     "mode": "task",
+     "needs": [],
+     "range": {
+      "end": 81,
+      "start": 59
+     },
+     "route": "dev",
+     "section": null
+    }
+   ],
+   "mode": "task",
+   "needs": [],
+   "ok": true,
+   "route": null,
+   "schema_version": 1,
+   "section": null,
+   "spans": [
+    {
+     "end": 17,
+     "kind": "task_tag_sigil",
+     "start": 14
+    },
+    {
+     "end": 22,
+     "hue": "violet",
+     "kind": "task_tag",
+     "start": 17,
+     "tag": "#agent"
+    },
+    {
+     "end": 40,
+     "kind": "task_tag_sigil",
+     "start": 37
+    },
+    {
+     "end": 45,
+     "hue": "violet",
+     "kind": "task_tag",
+     "start": 40,
+     "tag": "#agent"
+    },
+    {
+     "end": 52,
+     "kind": "task_block_id_route",
+     "start": 46
+    },
+    {
+     "end": 57,
+     "kind": "task_block_id",
+     "start": 53
+    },
+    {
+     "end": 71,
+     "kind": "task_tag_sigil",
+     "start": 68
+    },
+    {
+     "end": 76,
+     "hue": "violet",
+     "kind": "task_tag",
+     "start": 71,
+     "tag": "#agent"
+    },
+    {
+     "end": 81,
+     "kind": "route",
+     "start": 77
+    }
+   ]
+  },
+  "Plan the trip %o:agent @dev^plan-trip\n\nPay the bill %o:agent @books^bill\n\nCall Ada %o:agent @dev": {
+   "block_id": "plan-trip",
+   "body": "Plan the trip",
+   "diagnostics": [],
+   "grammar": 64,
+   "input": "Plan the trip %o:agent @dev^plan-trip\n\nPay the bill %o:agent @books^bill\n\nCall Ada %o:agent @dev",
+   "items": [
+    {
+     "block_id": "plan-trip",
+     "body": "Plan the trip",
+     "index": 1,
+     "line_end": 1,
+     "line_start": 1,
+     "mode": "task",
+     "needs": [],
+     "range": {
+      "end": 37,
+      "start": 0
+     },
+     "route": "dev",
+     "section": null
+    },
+    {
+     "block_id": "bill",
+     "body": "Pay the bill",
+     "index": 2,
+     "line_end": 3,
+     "line_start": 3,
+     "mode": "task",
+     "needs": [],
+     "range": {
+      "end": 72,
+      "start": 39
+     },
+     "route": "books",
+     "section": null
+    },
+    {
+     "block_id": null,
+     "body": "Call Ada",
+     "index": 3,
+     "line_end": 5,
+     "line_start": 5,
+     "mode": "task",
+     "needs": [],
+     "range": {
+      "end": 96,
+      "start": 74
+     },
+     "route": "dev",
+     "section": null
+    }
+   ],
+   "mode": "task",
+   "needs": [],
+   "ok": true,
+   "route": "dev",
+   "schema_version": 1,
+   "section": null,
+   "spans": [
+    {
+     "end": 17,
+     "kind": "task_tag_sigil",
+     "start": 14
+    },
+    {
+     "end": 22,
+     "hue": "violet",
+     "kind": "task_tag",
+     "start": 17,
+     "tag": "#agent"
+    },
+    {
+     "end": 27,
+     "kind": "task_block_id_route",
+     "start": 23
+    },
+    {
+     "end": 37,
+     "kind": "task_block_id",
+     "start": 28
+    },
+    {
+     "end": 55,
+     "kind": "task_tag_sigil",
+     "start": 52
+    },
+    {
+     "end": 60,
+     "hue": "violet",
+     "kind": "task_tag",
+     "start": 55,
+     "tag": "#agent"
+    },
+    {
+     "end": 67,
+     "kind": "task_block_id_route",
+     "start": 61
+    },
+    {
+     "end": 72,
+     "kind": "task_block_id",
+     "start": 68
+    },
+    {
+     "end": 86,
+     "kind": "task_tag_sigil",
+     "start": 83
+    },
+    {
+     "end": 91,
+     "hue": "violet",
+     "kind": "task_tag",
+     "start": 86,
+     "tag": "#agent"
+    },
+    {
+     "end": 96,
+     "kind": "route",
+     "start": 92
+    }
+   ]
+  },
+  "Plan the trip %o:agent @dev^plan-trip\n\nPay the bill %o:agent @books^bill\n\nCall Ada %o:agent @dev^call-ada": {
+   "block_id": "plan-trip",
+   "body": "Plan the trip",
+   "diagnostics": [],
+   "grammar": 64,
+   "input": "Plan the trip %o:agent @dev^plan-trip\n\nPay the bill %o:agent @books^bill\n\nCall Ada %o:agent @dev^call-ada",
+   "items": [
+    {
+     "block_id": "plan-trip",
+     "body": "Plan the trip",
+     "index": 1,
+     "line_end": 1,
+     "line_start": 1,
+     "mode": "task",
+     "needs": [],
+     "range": {
+      "end": 37,
+      "start": 0
+     },
+     "route": "dev",
+     "section": null
+    },
+    {
+     "block_id": "bill",
+     "body": "Pay the bill",
+     "index": 2,
+     "line_end": 3,
+     "line_start": 3,
+     "mode": "task",
+     "needs": [],
+     "range": {
+      "end": 72,
+      "start": 39
+     },
+     "route": "books",
+     "section": null
+    },
+    {
+     "block_id": "call-ada",
+     "body": "Call Ada",
+     "index": 3,
+     "line_end": 5,
+     "line_start": 5,
+     "mode": "task",
+     "needs": [],
+     "range": {
+      "end": 105,
+      "start": 74
+     },
+     "route": "dev",
+     "section": null
+    }
+   ],
+   "mode": "task",
+   "needs": [],
+   "ok": true,
+   "route": "dev",
+   "schema_version": 1,
+   "section": null,
+   "spans": [
+    {
+     "end": 17,
+     "kind": "task_tag_sigil",
+     "start": 14
+    },
+    {
+     "end": 22,
+     "hue": "violet",
+     "kind": "task_tag",
+     "start": 17,
+     "tag": "#agent"
+    },
+    {
+     "end": 27,
+     "kind": "task_block_id_route",
+     "start": 23
+    },
+    {
+     "end": 37,
+     "kind": "task_block_id",
+     "start": 28
+    },
+    {
+     "end": 55,
+     "kind": "task_tag_sigil",
+     "start": 52
+    },
+    {
+     "end": 60,
+     "hue": "violet",
+     "kind": "task_tag",
+     "start": 55,
+     "tag": "#agent"
+    },
+    {
+     "end": 67,
+     "kind": "task_block_id_route",
+     "start": 61
+    },
+    {
+     "end": 72,
+     "kind": "task_block_id",
+     "start": 68
+    },
+    {
+     "end": 86,
+     "kind": "task_tag_sigil",
+     "start": 83
+    },
+    {
+     "end": 91,
+     "hue": "violet",
+     "kind": "task_tag",
+     "start": 86,
+     "tag": "#agent"
+    },
+    {
+     "end": 96,
+     "kind": "task_block_id_route",
+     "start": 92
+    },
+    {
+     "end": 105,
+     "kind": "task_block_id",
+     "start": 97
+    }
+   ]
+  },
+  "Ship it %s3 %o:agent @sase_bob^ship-it": {
+   "block_id": "ship-it",
+   "body": "Ship it",
+   "diagnostics": [],
+   "grammar": 64,
+   "input": "Ship it %s3 %o:agent @sase_bob^ship-it",
+   "mode": "task",
+   "needs": [],
+   "ok": true,
+   "route": "sase_bob",
+   "schema_version": 1,
+   "section": null,
+   "spans": [
+    {
+     "end": 11,
+     "kind": "schedule",
+     "start": 8
+    },
+    {
+     "end": 15,
+     "kind": "task_tag_sigil",
+     "start": 12
+    },
+    {
+     "end": 20,
+     "hue": "violet",
+     "kind": "task_tag",
+     "start": 15,
+     "tag": "#agent"
+    },
+    {
+     "end": 30,
+     "kind": "task_block_id_route",
+     "start": 21
+    },
+    {
+     "end": 38,
+     "kind": "task_block_id",
+     "start": 31
+    }
+   ]
+  }
+ },
+ "preview": {
+  "@books^mail-rules Write mail rules %o:agent": {
+   "agent_handoff": {
+    "day_links": [
+     {
+      "created": false,
+      "outcome": "linked",
+      "pomodoro": "READ",
+      "task": "books:mail-rules",
+      "text": "🍅 links under READ"
+     }
+    ],
+    "needs": [],
+    "supported": true
+   },
+   "block_id": "mail-rules",
+   "copy_text": {
+    "supported": true
+   },
+   "created": "2026-12-27",
+   "drawer": null,
+   "dry_run": true,
+   "inbox_route": {
+    "candidate_count": 0,
+    "candidates": [],
+    "kept_count": 0,
+    "routed_count": 0,
+    "supported": true
+   },
+   "kind": "task",
+   "move_choice": {
+    "supported": true
+   },
+   "ok": true,
+   "open_notes": [
+    {
+     "block_id": "mail-rules",
+     "label": "books.md",
+     "line": 21,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/books.md",
+     "ref": "21:113c40b4",
+     "relative_path": "books.md",
+     "role": "note"
+    },
+    {
+     "label": "Today",
+     "line": 2,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/day.md",
+     "ref": "2:4914d07d",
+     "relative_path": "day.md",
+     "role": "day"
+    }
+   ],
+   "placement": "inserted",
+   "plan_budget": {
+    "links": {
+     "before": 11,
+     "cap": 13,
+     "count": 12,
+     "off_clock": 0,
+     "over": false
+    },
+    "status": "ok"
+   },
+   "pomodoro_blocks": [
+    {
+     "created": false,
+     "line": 2,
+     "lines": [
+      {
+       "change": "unchanged",
+       "depth": 0,
+       "text": "- [ ] () — READ"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-0]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-1]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-2]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-3]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-4]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-5]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-6]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-7]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-8]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-9]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-10]]"
+      },
+      {
+       "change": "added",
+       "depth": 1,
+       "text": "\t- [[books#^mail-rules]]"
+      }
+     ],
+     "name": "READ",
+     "relative_target": "day.md",
+     "roles": [
+      "changed"
+     ],
+     "status": "queued"
+    }
+   ],
+   "preview_rows": [
+    {
+     "depth": 0,
+     "role": "parent",
+     "text": "- [*] #task Write mail rules [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^mail-rules"
+    }
+   ],
+   "pull_in": {
+    "choice": null,
+    "close": {
+     "cancelled_count": 0,
+     "done_count": 0,
+     "supported": true
+    },
+    "jump": {
+     "supported": true
+    },
+    "offer_count": 0,
+    "picked_count": 0,
+    "reqs": {
+     "pending": 0,
+     "supported": true
+    },
+    "supported": true
+   },
+   "relative_target": "books.md",
+   "route": "books",
+   "route_label": "books.md",
+   "routed": true,
+   "scheduled": null,
+   "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/books.md",
+   "task_line": "- [*] #task Write mail rules [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^mail-rules",
+   "text": "Write mail rules #agent"
+  },
+  "@dev^mail-rules Write mail rules %o:agent": {
+   "agent_handoff": {
+    "day_links": [
+     {
+      "created": false,
+      "outcome": "linked",
+      "pomodoro": "READ",
+      "task": "dev:mail-rules",
+      "text": "🍅 links under READ"
+     }
+    ],
+    "needs": [],
+    "supported": true
+   },
+   "block_id": "mail-rules",
+   "copy_text": {
+    "supported": true
+   },
+   "created": "2026-12-27",
+   "drawer": null,
+   "dry_run": true,
+   "inbox_route": {
+    "candidate_count": 0,
+    "candidates": [],
+    "kept_count": 0,
+    "routed_count": 0,
+    "supported": true
+   },
+   "kind": "task",
+   "move_choice": {
+    "supported": true
+   },
+   "ok": true,
+   "open_notes": [
+    {
+     "block_id": "mail-rules",
+     "label": "dev.md",
+     "line": 9,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/dev.md",
+     "ref": "9:113c40b4",
+     "relative_path": "dev.md",
+     "role": "note"
+    },
+    {
+     "label": "Today",
+     "line": 2,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/day.md",
+     "ref": "2:4914d07d",
+     "relative_path": "day.md",
+     "role": "day"
+    }
+   ],
+   "placement": "inserted",
+   "plan_budget": {
+    "links": {
+     "before": 11,
+     "cap": 13,
+     "count": 12,
+     "off_clock": 0,
+     "over": false
+    },
+    "status": "ok"
+   },
+   "pomodoro_blocks": [
+    {
+     "created": false,
+     "line": 2,
+     "lines": [
+      {
+       "change": "unchanged",
+       "depth": 0,
+       "text": "- [ ] () — READ"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-0]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-1]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-2]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-3]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-4]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-5]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-6]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-7]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-8]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-9]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-10]]"
+      },
+      {
+       "change": "added",
+       "depth": 1,
+       "text": "\t- [[dev#^mail-rules]]"
+      }
+     ],
+     "name": "READ",
+     "relative_target": "day.md",
+     "roles": [
+      "changed"
+     ],
+     "status": "queued"
+    }
+   ],
+   "preview_rows": [
+    {
+     "depth": 0,
+     "role": "parent",
+     "text": "- [*] #task Write mail rules [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^mail-rules"
+    }
+   ],
+   "pull_in": {
+    "choice": null,
+    "close": {
+     "cancelled_count": 0,
+     "done_count": 0,
+     "supported": true
+    },
+    "jump": {
+     "supported": true
+    },
+    "offer_count": 0,
+    "picked_count": 0,
+    "reqs": {
+     "pending": 0,
+     "supported": true
+    },
+    "supported": true
+   },
+   "relative_target": "dev.md",
+   "route": "dev",
+   "route_label": "dev.md",
+   "routed": true,
+   "scheduled": null,
+   "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/dev.md",
+   "task_line": "- [*] #task Write mail rules [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^mail-rules",
+   "text": "Write mail rules #agent"
+  },
+  "@mac_inbox\n- Buy milk\n\nSweep the porch %o:agent @dev^sweep-porch": {
+   "agent_handoff": {
+    "day_links": [
+     {
+      "created": false,
+      "outcome": "linked",
+      "pomodoro": "READ",
+      "task": "dev:sweep-porch",
+      "text": "🍅 links under READ"
+     }
+    ],
+    "needs": [],
+    "supported": true
+   },
+   "captures": [
+    {
+     "created": "2026-12-27",
+     "drawer": null,
+     "dry_run": true,
+     "kind": "task",
+     "list": {
+      "count": 1,
+      "header_line": 1,
+      "kind": "tasks",
+      "position": 1,
+      "route": "mac_inbox",
+      "section": null
+     },
+     "ok": true,
+     "placement": "inserted",
+     "preview_rows": [
+      {
+       "depth": 0,
+       "role": "parent",
+       "text": "- [ ] #task Buy milk [created_at:: 2026-12-27T09:30] [created::2026-12-27]"
+      }
+     ],
+     "relative_target": "mac_inbox.md",
+     "route": "mac_inbox",
+     "route_label": "mac_inbox.md",
+     "routed": true,
+     "scheduled": null,
+     "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/mac_inbox.md",
+     "task_line": "- [ ] #task Buy milk [created_at:: 2026-12-27T09:30] [created::2026-12-27]",
+     "text": "Buy milk"
+    },
+    {
+     "block_id": "sweep-porch",
+     "created": "2026-12-27",
+     "drawer": null,
+     "dry_run": true,
+     "kind": "task",
+     "ok": true,
+     "placement": "inserted",
+     "preview_rows": [
+      {
+       "depth": 0,
+       "role": "parent",
+       "text": "- [*] #task Sweep the porch [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^sweep-porch"
+      }
+     ],
+     "relative_target": "dev.md",
+     "route": "dev",
+     "route_label": "dev.md",
+     "routed": true,
+     "scheduled": null,
+     "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/dev.md",
+     "task_line": "- [*] #task Sweep the porch [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^sweep-porch",
+     "text": "Sweep the porch #agent"
+    }
+   ],
+   "copy_text": {
+    "supported": true
+   },
+   "created": "2026-12-27",
+   "drawer": null,
+   "dry_run": true,
+   "inbox_route": {
+    "candidate_count": 0,
+    "candidates": [],
+    "kept_count": 0,
+    "routed_count": 0,
+    "supported": true
+   },
+   "kind": "task",
+   "list": {
+    "count": 1,
+    "header_line": 1,
+    "kind": "tasks",
+    "position": 1,
+    "route": "mac_inbox",
+    "section": null
+   },
+   "move_choice": {
+    "supported": true
+   },
+   "ok": true,
+   "open_notes": [
+    {
+     "label": "mac_inbox.md",
+     "line": 7,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/mac_inbox.md",
+     "ref": "7:651df591",
+     "relative_path": "mac_inbox.md",
+     "role": "note"
+    },
+    {
+     "block_id": "sweep-porch",
+     "label": "dev.md",
+     "line": 9,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/dev.md",
+     "ref": "9:1cfb49de",
+     "relative_path": "dev.md",
+     "role": "note"
+    },
+    {
+     "label": "Today",
+     "line": 2,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/day.md",
+     "ref": "2:4914d07d",
+     "relative_path": "day.md",
+     "role": "day"
+    }
+   ],
+   "placement": "inserted",
+   "plan_budget": {
+    "links": {
+     "before": 11,
+     "cap": 13,
+     "count": 12,
+     "off_clock": 0,
+     "over": false
+    },
+    "status": "ok"
+   },
+   "pomodoro_blocks": [
+    {
+     "created": false,
+     "line": 2,
+     "lines": [
+      {
+       "change": "unchanged",
+       "depth": 0,
+       "text": "- [ ] () — READ"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-0]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-1]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-2]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-3]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-4]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-5]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-6]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-7]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-8]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-9]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-10]]"
+      },
+      {
+       "change": "added",
+       "depth": 1,
+       "text": "\t- [[dev#^sweep-porch]]"
+      }
+     ],
+     "name": "READ",
+     "relative_target": "day.md",
+     "roles": [
+      "changed"
+     ],
+     "status": "queued"
+    }
+   ],
+   "preview_rows": [
+    {
+     "depth": 0,
+     "role": "parent",
+     "text": "- [ ] #task Buy milk [created_at:: 2026-12-27T09:30] [created::2026-12-27]"
+    }
+   ],
+   "pull_in": {
+    "choice": null,
+    "close": {
+     "cancelled_count": 0,
+     "done_count": 0,
+     "supported": true
+    },
+    "jump": {
+     "supported": true
+    },
+    "offer_count": 0,
+    "picked_count": 0,
+    "reqs": {
+     "pending": 0,
+     "supported": true
+    },
+    "supported": true
+   },
+   "relative_target": "mac_inbox.md",
+   "route": "mac_inbox",
+   "route_label": "mac_inbox.md",
+   "routed": true,
+   "scheduled": null,
+   "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/mac_inbox.md",
+   "task_line": "- [ ] #task Buy milk [created_at:: 2026-12-27T09:30] [created::2026-12-27]",
+   "text": "Buy milk"
+  },
+  "@mac_inbox\n- Sweep the porch %o:agent\n- Buy milk": {
+   "agent_handoff": {
+    "day_links": [],
+    "needs": [
+     {
+      "home": null,
+      "item": 1,
+      "line": 2,
+      "missing": [
+       "home",
+       "block_id"
+      ],
+      "splice": {
+       "after": "",
+       "before": "@mac_inbox\n- Buy milk\n\nSweep the porch %o:agent @",
+       "range": {
+        "end": 48,
+        "start": 0
+       }
+      },
+      "suggestions": [],
+      "text": "🤖 Needs a home and a name",
+      "title": "Sweep the porch"
+     }
+    ],
+    "supported": true
+   },
+   "captures": [
+    {
+     "created": "2026-12-27",
+     "drawer": null,
+     "dry_run": true,
+     "kind": "task",
+     "list": {
+      "count": 2,
+      "header_line": 1,
+      "kind": "tasks",
+      "position": 1,
+      "route": "mac_inbox",
+      "section": null
+     },
+     "ok": true,
+     "placement": "inserted",
+     "preview_rows": [
+      {
+       "depth": 0,
+       "role": "parent",
+       "text": "- [ ] #task Sweep the porch [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27]"
+      }
+     ],
+     "relative_target": "mac_inbox.md",
+     "route": "mac_inbox",
+     "route_label": "mac_inbox.md",
+     "routed": true,
+     "scheduled": null,
+     "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/mac_inbox.md",
+     "task_line": "- [ ] #task Sweep the porch [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27]",
+     "text": "Sweep the porch #agent"
+    },
+    {
+     "created": "2026-12-27",
+     "drawer": null,
+     "dry_run": true,
+     "kind": "task",
+     "list": {
+      "count": 2,
+      "header_line": 1,
+      "kind": "tasks",
+      "position": 2,
+      "route": "mac_inbox",
+      "section": null
+     },
+     "ok": true,
+     "placement": "inserted",
+     "preview_rows": [
+      {
+       "depth": 0,
+       "role": "parent",
+       "text": "- [ ] #task Buy milk [created_at:: 2026-12-27T09:30] [created::2026-12-27]"
+      }
+     ],
+     "relative_target": "mac_inbox.md",
+     "route": "mac_inbox",
+     "route_label": "mac_inbox.md",
+     "routed": true,
+     "scheduled": null,
+     "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/mac_inbox.md",
+     "task_line": "- [ ] #task Buy milk [created_at:: 2026-12-27T09:30] [created::2026-12-27]",
+     "text": "Buy milk"
+    }
+   ],
+   "copy_text": {
+    "supported": true
+   },
+   "created": "2026-12-27",
+   "drawer": null,
+   "dry_run": true,
+   "inbox_route": {
+    "candidate_count": 0,
+    "candidates": [],
+    "kept_count": 0,
+    "routed_count": 0,
+    "supported": true
+   },
+   "kind": "task",
+   "list": {
+    "count": 2,
+    "header_line": 1,
+    "kind": "tasks",
+    "position": 1,
+    "route": "mac_inbox",
+    "section": null
+   },
+   "move_choice": {
+    "supported": true
+   },
+   "ok": true,
+   "open_notes": [
+    {
+     "label": "mac_inbox.md",
+     "line": 7,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/mac_inbox.md",
+     "ref": "7:7759e4e0",
+     "relative_path": "mac_inbox.md",
+     "role": "note"
+    }
+   ],
+   "placement": "inserted",
+   "preview_rows": [
+    {
+     "depth": 0,
+     "role": "parent",
+     "text": "- [ ] #task Sweep the porch [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27]"
+    }
+   ],
+   "pull_in": {
+    "choice": null,
+    "close": {
+     "cancelled_count": 0,
+     "done_count": 0,
+     "supported": true
+    },
+    "jump": {
+     "supported": true
+    },
+    "offer_count": 0,
+    "picked_count": 0,
+    "reqs": {
+     "pending": 0,
+     "supported": true
+    },
+    "supported": true
+   },
+   "relative_target": "mac_inbox.md",
+   "route": "mac_inbox",
+   "route_label": "mac_inbox.md",
+   "routed": true,
+   "scheduled": null,
+   "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/mac_inbox.md",
+   "task_line": "- [ ] #task Sweep the porch [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27]",
+   "text": "Sweep the porch #agent"
+  },
+  "@mac_inbox+sort-mail %o:agent": {
+   "agent_handoff": {
+    "day_links": [],
+    "needs": [],
+    "supported": true
+   },
+   "block_id": "sort-mail",
+   "copy_text": {
+    "supported": true
+   },
+   "created": "2026-12-27",
+   "drawer": null,
+   "dry_run": true,
+   "existing_sase_block": {
+    "diagnostics": [],
+    "line": null,
+    "revision": null,
+    "state": "absent",
+    "text": null
+   },
+   "inbox_route": {
+    "candidate_count": 1,
+    "candidates": [
+     {
+      "answer": null,
+      "block_id": "sort-mail",
+      "inbox": "mac_inbox",
+      "key": "mac_inbox.md#^sort-mail",
+      "line": 6,
+      "n": 1,
+      "note_path": "mac_inbox.md",
+      "outcome": "pending",
+      "previous_status_name": "Ready",
+      "previous_status_symbol": " ",
+      "required": true,
+      "status_name": "Ready",
+      "status_symbol": " ",
+      "text": "Sort the mail"
+     }
+    ],
+    "destinations": [
+     {
+      "blocked": false,
+      "kind": "area",
+      "label": "books",
+      "parent": null,
+      "relative_path": "books.md",
+      "route": "books",
+      "status": null
+     },
+     {
+      "blocked": false,
+      "kind": "area",
+      "label": "dev",
+      "parent": null,
+      "relative_path": "dev.md",
+      "route": "dev",
+      "status": null
+     },
+     {
+      "blocked": false,
+      "kind": "project",
+      "label": "sase",
+      "parent": "dev",
+      "relative_path": "sase.md",
+      "route": "sase",
+      "status": "wip"
+     },
+     {
+      "blocked": false,
+      "kind": "project",
+      "label": "sase_bob",
+      "parent": "sase",
+      "relative_path": "sase_bob.md",
+      "route": "sase_bob",
+      "status": "wip"
+     }
+    ],
+    "kept_count": 0,
+    "routed_count": 0,
+    "supported": true
+   },
+   "inferred_route": "mac_inbox",
+   "kind": "task_tag",
+   "move_choice": {
+    "supported": true
+   },
+   "ok": true,
+   "open_notes": [
+    {
+     "block_id": "sort-mail",
+     "label": "mac_inbox.md",
+     "line": 6,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/mac_inbox.md",
+     "ref": "6:231a9d9a",
+     "relative_path": "mac_inbox.md",
+     "role": "note"
+    }
+   ],
+   "placement": "updated",
+   "previous_task_line": "- [ ] #task Sort the mail ^sort-mail",
+   "pull_in": {
+    "choice": null,
+    "close": {
+     "cancelled_count": 0,
+     "done_count": 0,
+     "supported": true
+    },
+    "jump": {
+     "supported": true
+    },
+    "offer_count": 0,
+    "picked_count": 0,
+    "reqs": {
+     "pending": 0,
+     "supported": true
+    },
+    "supported": true
+   },
+   "relative_target": "mac_inbox.md",
+   "route": "mac_inbox",
+   "route_label": "mac_inbox.md",
+   "routed": true,
+   "scheduled": null,
+   "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/mac_inbox.md",
+   "task_blocks": [
+    {
+     "block_id": "sort-mail",
+     "created": false,
+     "line": 6,
+     "lines": [
+      {
+       "before": "- [ ] #task Sort the mail ^sort-mail",
+       "change": "changed",
+       "depth": 0,
+       "text": "- [ ] #task Sort the mail #agent ^sort-mail"
+      }
+     ],
+     "relative_target": "mac_inbox.md",
+     "roles": [
+      "tag_edited"
+     ],
+     "route": "mac_inbox",
+     "status_name": "Ready",
+     "status_symbol": " ",
+     "text": "Sort the mail #agent"
+    }
+   ],
+   "task_line": "- [ ] #task Sort the mail #agent ^sort-mail",
+   "text": "would add #agent to `@mac_inbox+sort-mail`"
+  },
+  "@mac_inbox^mail-rules Write mail rules %o:agent": {
+   "agent_handoff": {
+    "day_links": [],
+    "needs": [
+     {
+      "home": null,
+      "item": 1,
+      "line": 1,
+      "missing": [
+       "home"
+      ],
+      "splice": {
+       "after": "",
+       "before": "",
+       "range": {
+        "end": 10,
+        "start": 1
+       }
+      },
+      "suggestions": [],
+      "text": "🤖 Needs a home",
+      "title": "Write mail rules"
+     }
+    ],
+    "supported": true
+   },
+   "block_id": "mail-rules",
+   "copy_text": {
+    "supported": true
+   },
+   "created": "2026-12-27",
+   "drawer": null,
+   "dry_run": true,
+   "inbox_route": {
+    "candidate_count": 0,
+    "candidates": [],
+    "kept_count": 0,
+    "routed_count": 0,
+    "supported": true
+   },
+   "kind": "task",
+   "move_choice": {
+    "supported": true
+   },
+   "ok": true,
+   "open_notes": [
+    {
+     "block_id": "mail-rules",
+     "label": "mac_inbox.md",
+     "line": 7,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/mac_inbox.md",
+     "ref": "7:aef91c07",
+     "relative_path": "mac_inbox.md",
+     "role": "note"
+    }
+   ],
+   "placement": "inserted",
+   "preview_rows": [
+    {
+     "depth": 0,
+     "role": "parent",
+     "text": "- [ ] #task Write mail rules [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^mail-rules"
+    }
+   ],
+   "pull_in": {
+    "choice": null,
+    "close": {
+     "cancelled_count": 0,
+     "done_count": 0,
+     "supported": true
+    },
+    "jump": {
+     "supported": true
+    },
+    "offer_count": 0,
+    "picked_count": 0,
+    "reqs": {
+     "pending": 0,
+     "supported": true
+    },
+    "supported": true
+   },
+   "relative_target": "mac_inbox.md",
+   "route": "mac_inbox",
+   "route_label": "mac_inbox.md",
+   "routed": true,
+   "scheduled": null,
+   "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/mac_inbox.md",
+   "task_line": "- [ ] #task Write mail rules [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^mail-rules",
+   "text": "Write mail rules #agent"
+  },
+  "@sase^mail-rules Write mail rules %o:agent": {
+   "agent_handoff": {
+    "day_links": [
+     {
+      "created": false,
+      "outcome": "linked",
+      "pomodoro": "READ",
+      "task": "sase:mail-rules",
+      "text": "🍅 links under READ"
+     }
+    ],
+    "needs": [],
+    "supported": true
+   },
+   "block_id": "mail-rules",
+   "copy_text": {
+    "supported": true
+   },
+   "created": "2026-12-27",
+   "drawer": null,
+   "dry_run": true,
+   "inbox_route": {
+    "candidate_count": 0,
+    "candidates": [],
+    "kept_count": 0,
+    "routed_count": 0,
+    "supported": true
+   },
+   "kind": "task",
+   "move_choice": {
+    "supported": true
+   },
+   "ok": true,
+   "open_notes": [
+    {
+     "block_id": "mail-rules",
+     "label": "sase.md",
+     "line": 11,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/sase.md",
+     "ref": "11:113c40b4",
+     "relative_path": "sase.md",
+     "role": "note"
+    },
+    {
+     "label": "Today",
+     "line": 2,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/day.md",
+     "ref": "2:4914d07d",
+     "relative_path": "day.md",
+     "role": "day"
+    }
+   ],
+   "placement": "inserted",
+   "plan_budget": {
+    "links": {
+     "before": 11,
+     "cap": 13,
+     "count": 12,
+     "off_clock": 0,
+     "over": false
+    },
+    "status": "ok"
+   },
+   "pomodoro_blocks": [
+    {
+     "created": false,
+     "line": 2,
+     "lines": [
+      {
+       "change": "unchanged",
+       "depth": 0,
+       "text": "- [ ] () — READ"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-0]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-1]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-2]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-3]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-4]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-5]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-6]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-7]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-8]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-9]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-10]]"
+      },
+      {
+       "change": "added",
+       "depth": 1,
+       "text": "\t- [[sase#^mail-rules]]"
+      }
+     ],
+     "name": "READ",
+     "relative_target": "day.md",
+     "roles": [
+      "changed"
+     ],
+     "status": "queued"
+    }
+   ],
+   "preview_rows": [
+    {
+     "depth": 0,
+     "role": "parent",
+     "text": "- [*] #task Write mail rules [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^mail-rules"
+    }
+   ],
+   "pull_in": {
+    "choice": null,
+    "close": {
+     "cancelled_count": 0,
+     "done_count": 0,
+     "supported": true
+    },
+    "jump": {
+     "supported": true
+    },
+    "offer_count": 0,
+    "picked_count": 0,
+    "reqs": {
+     "pending": 0,
+     "supported": true
+    },
+    "supported": true
+   },
+   "relative_target": "sase.md",
+   "route": "sase",
+   "route_label": "sase.md",
+   "routed": true,
+   "scheduled": null,
+   "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/sase.md",
+   "task_line": "- [*] #task Write mail rules [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^mail-rules",
+   "text": "Write mail rules #agent"
+  },
+  "@sase_bob+fix-nightly-sync %o:agent": {
+   "agent_handoff": {
+    "day_links": [
+     {
+      "created": false,
+      "outcome": "linked",
+      "pomodoro": "FIX",
+      "task": "sase_bob:fix-nightly-sync",
+      "text": "🍅 links under FIX"
+     }
+    ],
+    "needs": [],
+    "supported": true
+   },
+   "block_id": "fix-nightly-sync",
+   "copy_text": {
+    "supported": true
+   },
+   "created": "2026-12-27",
+   "drawer": null,
+   "dry_run": true,
+   "existing_sase_block": {
+    "diagnostics": [],
+    "line": null,
+    "revision": null,
+    "state": "absent",
+    "text": null
+   },
+   "inbox_route": {
+    "candidate_count": 0,
+    "candidates": [],
+    "kept_count": 0,
+    "routed_count": 0,
+    "supported": true
+   },
+   "inferred_route": "sase_bob",
+   "kind": "task_tag",
+   "move_choice": {
+    "supported": true
+   },
+   "ok": true,
+   "open_notes": [
+    {
+     "block_id": "fix-nightly-sync",
+     "label": "sase_bob.md",
+     "line": 12,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/sase_bob.md",
+     "ref": "12:b4f3cd81",
+     "relative_path": "sase_bob.md",
+     "role": "note"
+    },
+    {
+     "label": "Today",
+     "line": 14,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/day.md",
+     "ref": "14:ae8bb2f6",
+     "relative_path": "day.md",
+     "role": "day"
+    }
+   ],
+   "placement": "updated",
+   "plan_budget": {
+    "links": {
+     "before": 11,
+     "cap": 13,
+     "count": 12,
+     "off_clock": 0,
+     "over": false
+    },
+    "status": "ok"
+   },
+   "pomodoro_blocks": [
+    {
+     "created": false,
+     "line": 14,
+     "lines": [
+      {
+       "change": "unchanged",
+       "depth": 0,
+       "text": "- [ ] () — FIX"
+      },
+      {
+       "change": "added",
+       "depth": 1,
+       "text": "\t- [[sase_bob#^fix-nightly-sync]]"
+      }
+     ],
+     "name": "FIX",
+     "relative_target": "day.md",
+     "roles": [
+      "changed"
+     ],
+     "status": "queued"
+    }
+   ],
+   "previous_task_line": "- [ ] #task Fix the nightly sync ^fix-nightly-sync",
+   "pull_in": {
+    "choice": null,
+    "close": {
+     "cancelled_count": 0,
+     "done_count": 0,
+     "supported": true
+    },
+    "jump": {
+     "supported": true
+    },
+    "offer_count": 0,
+    "picked_count": 0,
+    "reqs": {
+     "pending": 0,
+     "supported": true
+    },
+    "supported": true
+   },
+   "relative_target": "sase_bob.md",
+   "route": "sase_bob",
+   "route_label": "sase_bob.md",
+   "routed": true,
+   "scheduled": null,
+   "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/sase_bob.md",
+   "task_blocks": [
+    {
+     "block_id": "fix-nightly-sync",
+     "created": false,
+     "line": 12,
+     "lines": [
+      {
+       "before": "- [ ] #task Fix the nightly sync ^fix-nightly-sync",
+       "change": "changed",
+       "depth": 0,
+       "text": "- [*] #task Fix the nightly sync [fresh:: 2026-12-27] #agent ^fix-nightly-sync"
+      }
+     ],
+     "relative_target": "sase_bob.md",
+     "roles": [
+      "tag_edited"
+     ],
+     "route": "sase_bob",
+     "status_name": "Next",
+     "status_symbol": "*",
+     "text": "Fix the nightly sync #agent"
+    }
+   ],
+   "task_line": "- [*] #task Fix the nightly sync [fresh:: 2026-12-27] #agent ^fix-nightly-sync",
+   "text": "would add #agent to `@sase_bob+fix-nightly-sync`"
+  },
+  "@sase_bob^mail-rules Write mail rules %o:agent": {
+   "agent_handoff": {
+    "day_links": [
+     {
+      "created": false,
+      "outcome": "linked",
+      "pomodoro": "FIX",
+      "task": "sase_bob:mail-rules",
+      "text": "🍅 links under FIX"
+     }
+    ],
+    "needs": [],
+    "supported": true
+   },
+   "block_id": "mail-rules",
+   "copy_text": {
+    "supported": true
+   },
+   "created": "2026-12-27",
+   "drawer": null,
+   "dry_run": true,
+   "inbox_route": {
+    "candidate_count": 0,
+    "candidates": [],
+    "kept_count": 0,
+    "routed_count": 0,
+    "supported": true
+   },
+   "kind": "task",
+   "move_choice": {
+    "supported": true
+   },
+   "ok": true,
+   "open_notes": [
+    {
+     "block_id": "mail-rules",
+     "label": "sase_bob.md",
+     "line": 14,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/sase_bob.md",
+     "ref": "14:113c40b4",
+     "relative_path": "sase_bob.md",
+     "role": "note"
+    },
+    {
+     "label": "Today",
+     "line": 14,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/day.md",
+     "ref": "14:ae8bb2f6",
+     "relative_path": "day.md",
+     "role": "day"
+    }
+   ],
+   "placement": "inserted",
+   "plan_budget": {
+    "links": {
+     "before": 11,
+     "cap": 13,
+     "count": 12,
+     "off_clock": 0,
+     "over": false
+    },
+    "status": "ok"
+   },
+   "pomodoro_blocks": [
+    {
+     "created": false,
+     "line": 14,
+     "lines": [
+      {
+       "change": "unchanged",
+       "depth": 0,
+       "text": "- [ ] () — FIX"
+      },
+      {
+       "change": "added",
+       "depth": 1,
+       "text": "\t- [[sase_bob#^mail-rules]]"
+      }
+     ],
+     "name": "FIX",
+     "relative_target": "day.md",
+     "roles": [
+      "changed"
+     ],
+     "status": "queued"
+    }
+   ],
+   "preview_rows": [
+    {
+     "depth": 0,
+     "role": "parent",
+     "text": "- [*] #task Write mail rules [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^mail-rules"
+    }
+   ],
+   "pull_in": {
+    "choice": null,
+    "close": {
+     "cancelled_count": 0,
+     "done_count": 0,
+     "supported": true
+    },
+    "jump": {
+     "supported": true
+    },
+    "offer_count": 0,
+    "picked_count": 0,
+    "reqs": {
+     "pending": 0,
+     "supported": true
+    },
+    "supported": true
+   },
+   "relative_target": "sase_bob.md",
+   "route": "sase_bob",
+   "route_label": "sase_bob.md",
+   "routed": true,
+   "scheduled": null,
+   "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/sase_bob.md",
+   "task_line": "- [*] #task Write mail rules [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^mail-rules",
+   "text": "Write mail rules #agent"
+  },
+  "Fix the nightly sync %o:agent": {
+   "agent_handoff": {
+    "day_links": [],
+    "needs": [
+     {
+      "home": null,
+      "item": 1,
+      "line": 1,
+      "missing": [
+       "home",
+       "block_id"
+      ],
+      "splice": {
+       "after": "",
+       "before": " @",
+       "range": {
+        "end": 29,
+        "start": 29
+       }
+      },
+      "suggestions": [],
+      "text": "🤖 Needs a home and a name",
+      "title": "Fix the nightly sync"
+     }
+    ],
+    "supported": true
+   },
+   "copy_text": {
+    "supported": true
+   },
+   "created": "2026-12-27",
+   "drawer": null,
+   "dry_run": true,
+   "inbox_route": {
+    "candidate_count": 0,
+    "candidates": [],
+    "kept_count": 0,
+    "routed_count": 0,
+    "supported": true
+   },
+   "kind": "task",
+   "move_choice": {
+    "supported": true
+   },
+   "ok": true,
+   "open_notes": [
+    {
+     "label": "mac_inbox",
+     "line": 7,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/mac_inbox.md",
+     "ref": "7:19e6c5fd",
+     "relative_path": "mac_inbox.md",
+     "role": "note"
+    }
+   ],
+   "placement": "inserted",
+   "preview_rows": [
+    {
+     "depth": 0,
+     "role": "parent",
+     "text": "- [ ] #task Fix the nightly sync [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27]"
+    }
+   ],
+   "pull_in": {
+    "choice": null,
+    "close": {
+     "cancelled_count": 0,
+     "done_count": 0,
+     "supported": true
+    },
+    "jump": {
+     "supported": true
+    },
+    "offer_count": 0,
+    "picked_count": 0,
+    "reqs": {
+     "pending": 0,
+     "supported": true
+    },
+    "supported": true
+   },
+   "relative_target": "mac_inbox.md",
+   "route": null,
+   "route_label": "",
+   "routed": false,
+   "scheduled": null,
+   "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/mac_inbox.md",
+   "task_line": "- [ ] #task Fix the nightly sync [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27]",
+   "text": "Fix the nightly sync #agent"
+  },
+  "Fix the nightly sync %o:agent @books^fix-nightly": {
+   "agent_handoff": {
+    "day_links": [
+     {
+      "created": false,
+      "outcome": "linked",
+      "pomodoro": "READ",
+      "task": "books:fix-nightly",
+      "text": "🍅 links under READ"
+     }
+    ],
+    "needs": [],
+    "supported": true
+   },
+   "block_id": "fix-nightly",
+   "copy_text": {
+    "supported": true
+   },
+   "created": "2026-12-27",
+   "drawer": null,
+   "dry_run": true,
+   "inbox_route": {
+    "candidate_count": 0,
+    "candidates": [],
+    "kept_count": 0,
+    "routed_count": 0,
+    "supported": true
+   },
+   "kind": "task",
+   "move_choice": {
+    "supported": true
+   },
+   "ok": true,
+   "open_notes": [
+    {
+     "block_id": "fix-nightly",
+     "label": "books.md",
+     "line": 21,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/books.md",
+     "ref": "21:6b5a6e43",
+     "relative_path": "books.md",
+     "role": "note"
+    },
+    {
+     "label": "Today",
+     "line": 2,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/day.md",
+     "ref": "2:4914d07d",
+     "relative_path": "day.md",
+     "role": "day"
+    }
+   ],
+   "placement": "inserted",
+   "plan_budget": {
+    "links": {
+     "before": 11,
+     "cap": 13,
+     "count": 12,
+     "off_clock": 0,
+     "over": false
+    },
+    "status": "ok"
+   },
+   "pomodoro_blocks": [
+    {
+     "created": false,
+     "line": 2,
+     "lines": [
+      {
+       "change": "unchanged",
+       "depth": 0,
+       "text": "- [ ] () — READ"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-0]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-1]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-2]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-3]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-4]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-5]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-6]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-7]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-8]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-9]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-10]]"
+      },
+      {
+       "change": "added",
+       "depth": 1,
+       "text": "\t- [[books#^fix-nightly]]"
+      }
+     ],
+     "name": "READ",
+     "relative_target": "day.md",
+     "roles": [
+      "changed"
+     ],
+     "status": "queued"
+    }
+   ],
+   "preview_rows": [
+    {
+     "depth": 0,
+     "role": "parent",
+     "text": "- [*] #task Fix the nightly sync [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^fix-nightly"
+    }
+   ],
+   "pull_in": {
+    "choice": null,
+    "close": {
+     "cancelled_count": 0,
+     "done_count": 0,
+     "supported": true
+    },
+    "jump": {
+     "supported": true
+    },
+    "offer_count": 0,
+    "picked_count": 0,
+    "reqs": {
+     "pending": 0,
+     "supported": true
+    },
+    "supported": true
+   },
+   "relative_target": "books.md",
+   "route": "books",
+   "route_label": "books.md",
+   "routed": true,
+   "scheduled": null,
+   "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/books.md",
+   "task_line": "- [*] #task Fix the nightly sync [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^fix-nightly",
+   "text": "Fix the nightly sync #agent"
+  },
+  "Fix the nightly sync %o:agent @books^fix-nightly-sync": {
+   "agent_handoff": {
+    "day_links": [
+     {
+      "created": false,
+      "outcome": "linked",
+      "pomodoro": "READ",
+      "task": "books:fix-nightly-sync",
+      "text": "🍅 links under READ"
+     }
+    ],
+    "needs": [],
+    "supported": true
+   },
+   "block_id": "fix-nightly-sync",
+   "copy_text": {
+    "supported": true
+   },
+   "created": "2026-12-27",
+   "drawer": null,
+   "dry_run": true,
+   "inbox_route": {
+    "candidate_count": 0,
+    "candidates": [],
+    "kept_count": 0,
+    "routed_count": 0,
+    "supported": true
+   },
+   "kind": "task",
+   "move_choice": {
+    "supported": true
+   },
+   "ok": true,
+   "open_notes": [
+    {
+     "block_id": "fix-nightly-sync",
+     "label": "books.md",
+     "line": 21,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/books.md",
+     "ref": "21:89dec390",
+     "relative_path": "books.md",
+     "role": "note"
+    },
+    {
+     "label": "Today",
+     "line": 2,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/day.md",
+     "ref": "2:4914d07d",
+     "relative_path": "day.md",
+     "role": "day"
+    }
+   ],
+   "placement": "inserted",
+   "plan_budget": {
+    "links": {
+     "before": 11,
+     "cap": 13,
+     "count": 12,
+     "off_clock": 0,
+     "over": false
+    },
+    "status": "ok"
+   },
+   "pomodoro_blocks": [
+    {
+     "created": false,
+     "line": 2,
+     "lines": [
+      {
+       "change": "unchanged",
+       "depth": 0,
+       "text": "- [ ] () — READ"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-0]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-1]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-2]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-3]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-4]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-5]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-6]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-7]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-8]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-9]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-10]]"
+      },
+      {
+       "change": "added",
+       "depth": 1,
+       "text": "\t- [[books#^fix-nightly-sync]]"
+      }
+     ],
+     "name": "READ",
+     "relative_target": "day.md",
+     "roles": [
+      "changed"
+     ],
+     "status": "queued"
+    }
+   ],
+   "preview_rows": [
+    {
+     "depth": 0,
+     "role": "parent",
+     "text": "- [*] #task Fix the nightly sync [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^fix-nightly-sync"
+    }
+   ],
+   "pull_in": {
+    "choice": null,
+    "close": {
+     "cancelled_count": 0,
+     "done_count": 0,
+     "supported": true
+    },
+    "jump": {
+     "supported": true
+    },
+    "offer_count": 0,
+    "picked_count": 0,
+    "reqs": {
+     "pending": 0,
+     "supported": true
+    },
+    "supported": true
+   },
+   "relative_target": "books.md",
+   "route": "books",
+   "route_label": "books.md",
+   "routed": true,
+   "scheduled": null,
+   "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/books.md",
+   "task_line": "- [*] #task Fix the nightly sync [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^fix-nightly-sync",
+   "text": "Fix the nightly sync #agent"
+  },
+  "Fix the nightly sync %o:agent @dev^fix-nightly": {
+   "agent_handoff": {
+    "day_links": [
+     {
+      "created": false,
+      "outcome": "linked",
+      "pomodoro": "READ",
+      "task": "dev:fix-nightly",
+      "text": "🍅 links under READ"
+     }
+    ],
+    "needs": [],
+    "supported": true
+   },
+   "block_id": "fix-nightly",
+   "copy_text": {
+    "supported": true
+   },
+   "created": "2026-12-27",
+   "drawer": null,
+   "dry_run": true,
+   "inbox_route": {
+    "candidate_count": 0,
+    "candidates": [],
+    "kept_count": 0,
+    "routed_count": 0,
+    "supported": true
+   },
+   "kind": "task",
+   "move_choice": {
+    "supported": true
+   },
+   "ok": true,
+   "open_notes": [
+    {
+     "block_id": "fix-nightly",
+     "label": "dev.md",
+     "line": 9,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/dev.md",
+     "ref": "9:6b5a6e43",
+     "relative_path": "dev.md",
+     "role": "note"
+    },
+    {
+     "label": "Today",
+     "line": 2,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/day.md",
+     "ref": "2:4914d07d",
+     "relative_path": "day.md",
+     "role": "day"
+    }
+   ],
+   "placement": "inserted",
+   "plan_budget": {
+    "links": {
+     "before": 11,
+     "cap": 13,
+     "count": 12,
+     "off_clock": 0,
+     "over": false
+    },
+    "status": "ok"
+   },
+   "pomodoro_blocks": [
+    {
+     "created": false,
+     "line": 2,
+     "lines": [
+      {
+       "change": "unchanged",
+       "depth": 0,
+       "text": "- [ ] () — READ"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-0]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-1]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-2]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-3]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-4]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-5]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-6]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-7]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-8]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-9]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-10]]"
+      },
+      {
+       "change": "added",
+       "depth": 1,
+       "text": "\t- [[dev#^fix-nightly]]"
+      }
+     ],
+     "name": "READ",
+     "relative_target": "day.md",
+     "roles": [
+      "changed"
+     ],
+     "status": "queued"
+    }
+   ],
+   "preview_rows": [
+    {
+     "depth": 0,
+     "role": "parent",
+     "text": "- [*] #task Fix the nightly sync [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^fix-nightly"
+    }
+   ],
+   "pull_in": {
+    "choice": null,
+    "close": {
+     "cancelled_count": 0,
+     "done_count": 0,
+     "supported": true
+    },
+    "jump": {
+     "supported": true
+    },
+    "offer_count": 0,
+    "picked_count": 0,
+    "reqs": {
+     "pending": 0,
+     "supported": true
+    },
+    "supported": true
+   },
+   "relative_target": "dev.md",
+   "route": "dev",
+   "route_label": "dev.md",
+   "routed": true,
+   "scheduled": null,
+   "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/dev.md",
+   "task_line": "- [*] #task Fix the nightly sync [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^fix-nightly",
+   "text": "Fix the nightly sync #agent"
+  },
+  "Fix the nightly sync %o:agent @dev^fix-nightly-sync": {
+   "agent_handoff": {
+    "day_links": [
+     {
+      "created": false,
+      "outcome": "linked",
+      "pomodoro": "READ",
+      "task": "dev:fix-nightly-sync",
+      "text": "🍅 links under READ"
+     }
+    ],
+    "needs": [],
+    "supported": true
+   },
+   "block_id": "fix-nightly-sync",
+   "copy_text": {
+    "supported": true
+   },
+   "created": "2026-12-27",
+   "drawer": null,
+   "dry_run": true,
+   "inbox_route": {
+    "candidate_count": 0,
+    "candidates": [],
+    "kept_count": 0,
+    "routed_count": 0,
+    "supported": true
+   },
+   "kind": "task",
+   "move_choice": {
+    "supported": true
+   },
+   "ok": true,
+   "open_notes": [
+    {
+     "block_id": "fix-nightly-sync",
+     "label": "dev.md",
+     "line": 9,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/dev.md",
+     "ref": "9:89dec390",
+     "relative_path": "dev.md",
+     "role": "note"
+    },
+    {
+     "label": "Today",
+     "line": 2,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/day.md",
+     "ref": "2:4914d07d",
+     "relative_path": "day.md",
+     "role": "day"
+    }
+   ],
+   "placement": "inserted",
+   "plan_budget": {
+    "links": {
+     "before": 11,
+     "cap": 13,
+     "count": 12,
+     "off_clock": 0,
+     "over": false
+    },
+    "status": "ok"
+   },
+   "pomodoro_blocks": [
+    {
+     "created": false,
+     "line": 2,
+     "lines": [
+      {
+       "change": "unchanged",
+       "depth": 0,
+       "text": "- [ ] () — READ"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-0]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-1]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-2]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-3]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-4]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-5]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-6]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-7]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-8]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-9]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-10]]"
+      },
+      {
+       "change": "added",
+       "depth": 1,
+       "text": "\t- [[dev#^fix-nightly-sync]]"
+      }
+     ],
+     "name": "READ",
+     "relative_target": "day.md",
+     "roles": [
+      "changed"
+     ],
+     "status": "queued"
+    }
+   ],
+   "preview_rows": [
+    {
+     "depth": 0,
+     "role": "parent",
+     "text": "- [*] #task Fix the nightly sync [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^fix-nightly-sync"
+    }
+   ],
+   "pull_in": {
+    "choice": null,
+    "close": {
+     "cancelled_count": 0,
+     "done_count": 0,
+     "supported": true
+    },
+    "jump": {
+     "supported": true
+    },
+    "offer_count": 0,
+    "picked_count": 0,
+    "reqs": {
+     "pending": 0,
+     "supported": true
+    },
+    "supported": true
+   },
+   "relative_target": "dev.md",
+   "route": "dev",
+   "route_label": "dev.md",
+   "routed": true,
+   "scheduled": null,
+   "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/dev.md",
+   "task_line": "- [*] #task Fix the nightly sync [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^fix-nightly-sync",
+   "text": "Fix the nightly sync #agent"
+  },
+  "Fix the nightly sync %o:agent @sase^fix-nightly": {
+   "agent_handoff": {
+    "day_links": [
+     {
+      "created": false,
+      "outcome": "linked",
+      "pomodoro": "READ",
+      "task": "sase:fix-nightly",
+      "text": "🍅 links under READ"
+     }
+    ],
+    "needs": [],
+    "supported": true
+   },
+   "block_id": "fix-nightly",
+   "copy_text": {
+    "supported": true
+   },
+   "created": "2026-12-27",
+   "drawer": null,
+   "dry_run": true,
+   "inbox_route": {
+    "candidate_count": 0,
+    "candidates": [],
+    "kept_count": 0,
+    "routed_count": 0,
+    "supported": true
+   },
+   "kind": "task",
+   "move_choice": {
+    "supported": true
+   },
+   "ok": true,
+   "open_notes": [
+    {
+     "block_id": "fix-nightly",
+     "label": "sase.md",
+     "line": 11,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/sase.md",
+     "ref": "11:6b5a6e43",
+     "relative_path": "sase.md",
+     "role": "note"
+    },
+    {
+     "label": "Today",
+     "line": 2,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/day.md",
+     "ref": "2:4914d07d",
+     "relative_path": "day.md",
+     "role": "day"
+    }
+   ],
+   "placement": "inserted",
+   "plan_budget": {
+    "links": {
+     "before": 11,
+     "cap": 13,
+     "count": 12,
+     "off_clock": 0,
+     "over": false
+    },
+    "status": "ok"
+   },
+   "pomodoro_blocks": [
+    {
+     "created": false,
+     "line": 2,
+     "lines": [
+      {
+       "change": "unchanged",
+       "depth": 0,
+       "text": "- [ ] () — READ"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-0]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-1]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-2]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-3]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-4]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-5]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-6]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-7]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-8]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-9]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-10]]"
+      },
+      {
+       "change": "added",
+       "depth": 1,
+       "text": "\t- [[sase#^fix-nightly]]"
+      }
+     ],
+     "name": "READ",
+     "relative_target": "day.md",
+     "roles": [
+      "changed"
+     ],
+     "status": "queued"
+    }
+   ],
+   "preview_rows": [
+    {
+     "depth": 0,
+     "role": "parent",
+     "text": "- [*] #task Fix the nightly sync [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^fix-nightly"
+    }
+   ],
+   "pull_in": {
+    "choice": null,
+    "close": {
+     "cancelled_count": 0,
+     "done_count": 0,
+     "supported": true
+    },
+    "jump": {
+     "supported": true
+    },
+    "offer_count": 0,
+    "picked_count": 0,
+    "reqs": {
+     "pending": 0,
+     "supported": true
+    },
+    "supported": true
+   },
+   "relative_target": "sase.md",
+   "route": "sase",
+   "route_label": "sase.md",
+   "routed": true,
+   "scheduled": null,
+   "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/sase.md",
+   "task_line": "- [*] #task Fix the nightly sync [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^fix-nightly",
+   "text": "Fix the nightly sync #agent"
+  },
+  "Fix the nightly sync %o:agent @sase^fix-nightly-sync": {
+   "agent_handoff": {
+    "day_links": [
+     {
+      "created": false,
+      "outcome": "linked",
+      "pomodoro": "READ",
+      "task": "sase:fix-nightly-sync",
+      "text": "🍅 links under READ"
+     }
+    ],
+    "needs": [],
+    "supported": true
+   },
+   "block_id": "fix-nightly-sync",
+   "copy_text": {
+    "supported": true
+   },
+   "created": "2026-12-27",
+   "drawer": null,
+   "dry_run": true,
+   "inbox_route": {
+    "candidate_count": 0,
+    "candidates": [],
+    "kept_count": 0,
+    "routed_count": 0,
+    "supported": true
+   },
+   "kind": "task",
+   "move_choice": {
+    "supported": true
+   },
+   "ok": true,
+   "open_notes": [
+    {
+     "block_id": "fix-nightly-sync",
+     "label": "sase.md",
+     "line": 11,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/sase.md",
+     "ref": "11:89dec390",
+     "relative_path": "sase.md",
+     "role": "note"
+    },
+    {
+     "label": "Today",
+     "line": 2,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/day.md",
+     "ref": "2:4914d07d",
+     "relative_path": "day.md",
+     "role": "day"
+    }
+   ],
+   "placement": "inserted",
+   "plan_budget": {
+    "links": {
+     "before": 11,
+     "cap": 13,
+     "count": 12,
+     "off_clock": 0,
+     "over": false
+    },
+    "status": "ok"
+   },
+   "pomodoro_blocks": [
+    {
+     "created": false,
+     "line": 2,
+     "lines": [
+      {
+       "change": "unchanged",
+       "depth": 0,
+       "text": "- [ ] () — READ"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-0]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-1]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-2]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-3]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-4]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-5]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-6]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-7]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-8]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-9]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-10]]"
+      },
+      {
+       "change": "added",
+       "depth": 1,
+       "text": "\t- [[sase#^fix-nightly-sync]]"
+      }
+     ],
+     "name": "READ",
+     "relative_target": "day.md",
+     "roles": [
+      "changed"
+     ],
+     "status": "queued"
+    }
+   ],
+   "preview_rows": [
+    {
+     "depth": 0,
+     "role": "parent",
+     "text": "- [*] #task Fix the nightly sync [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^fix-nightly-sync"
+    }
+   ],
+   "pull_in": {
+    "choice": null,
+    "close": {
+     "cancelled_count": 0,
+     "done_count": 0,
+     "supported": true
+    },
+    "jump": {
+     "supported": true
+    },
+    "offer_count": 0,
+    "picked_count": 0,
+    "reqs": {
+     "pending": 0,
+     "supported": true
+    },
+    "supported": true
+   },
+   "relative_target": "sase.md",
+   "route": "sase",
+   "route_label": "sase.md",
+   "routed": true,
+   "scheduled": null,
+   "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/sase.md",
+   "task_line": "- [*] #task Fix the nightly sync [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^fix-nightly-sync",
+   "text": "Fix the nightly sync #agent"
+  },
+  "Fix the nightly sync %o:agent @sase_bob": {
+   "agent_handoff": {
+    "day_links": [],
+    "needs": [
+     {
+      "home": "sase_bob",
+      "item": 1,
+      "line": 1,
+      "missing": [
+       "block_id"
+      ],
+      "splice": {
+       "after": "",
+       "before": "^",
+       "range": {
+        "end": 39,
+        "start": 39
+       }
+      },
+      "suggestions": [
+       "fix-nightly-sync-2",
+       "fix-nightly"
+      ],
+      "text": "🤖 Needs a name",
+      "title": "Fix the nightly sync"
+     }
+    ],
+    "supported": true
+   },
+   "copy_text": {
+    "supported": true
+   },
+   "created": "2026-12-27",
+   "drawer": null,
+   "dry_run": true,
+   "inbox_route": {
+    "candidate_count": 0,
+    "candidates": [],
+    "kept_count": 0,
+    "routed_count": 0,
+    "supported": true
+   },
+   "kind": "task",
+   "move_choice": {
+    "supported": true
+   },
+   "ok": true,
+   "open_notes": [
+    {
+     "label": "sase_bob.md",
+     "line": 9,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/sase_bob.md",
+     "ref": "9:19e6c5fd",
+     "relative_path": "sase_bob.md",
+     "role": "note"
+    }
+   ],
+   "placement": "inserted",
+   "preview_rows": [
+    {
+     "depth": 0,
+     "role": "parent",
+     "text": "- [ ] #task Fix the nightly sync [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27]"
+    }
+   ],
+   "pull_in": {
+    "choice": null,
+    "close": {
+     "cancelled_count": 0,
+     "done_count": 0,
+     "supported": true
+    },
+    "jump": {
+     "supported": true
+    },
+    "offer_count": 0,
+    "picked_count": 0,
+    "reqs": {
+     "pending": 0,
+     "supported": true
+    },
+    "supported": true
+   },
+   "relative_target": "sase_bob.md",
+   "route": "sase_bob",
+   "route_label": "sase_bob.md",
+   "routed": true,
+   "scheduled": null,
+   "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/sase_bob.md",
+   "task_line": "- [ ] #task Fix the nightly sync [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27]",
+   "text": "Fix the nightly sync #agent"
+  },
+  "Fix the nightly sync %o:agent @sase_bob^fix-nightly": {
+   "agent_handoff": {
+    "day_links": [
+     {
+      "created": false,
+      "outcome": "linked",
+      "pomodoro": "FIX",
+      "task": "sase_bob:fix-nightly",
+      "text": "🍅 links under FIX"
+     }
+    ],
+    "needs": [],
+    "supported": true
+   },
+   "block_id": "fix-nightly",
+   "copy_text": {
+    "supported": true
+   },
+   "created": "2026-12-27",
+   "drawer": null,
+   "dry_run": true,
+   "inbox_route": {
+    "candidate_count": 0,
+    "candidates": [],
+    "kept_count": 0,
+    "routed_count": 0,
+    "supported": true
+   },
+   "kind": "task",
+   "move_choice": {
+    "supported": true
+   },
+   "ok": true,
+   "open_notes": [
+    {
+     "block_id": "fix-nightly",
+     "label": "sase_bob.md",
+     "line": 14,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/sase_bob.md",
+     "ref": "14:6b5a6e43",
+     "relative_path": "sase_bob.md",
+     "role": "note"
+    },
+    {
+     "label": "Today",
+     "line": 14,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/day.md",
+     "ref": "14:ae8bb2f6",
+     "relative_path": "day.md",
+     "role": "day"
+    }
+   ],
+   "placement": "inserted",
+   "plan_budget": {
+    "links": {
+     "before": 11,
+     "cap": 13,
+     "count": 12,
+     "off_clock": 0,
+     "over": false
+    },
+    "status": "ok"
+   },
+   "pomodoro_blocks": [
+    {
+     "created": false,
+     "line": 14,
+     "lines": [
+      {
+       "change": "unchanged",
+       "depth": 0,
+       "text": "- [ ] () — FIX"
+      },
+      {
+       "change": "added",
+       "depth": 1,
+       "text": "\t- [[sase_bob#^fix-nightly]]"
+      }
+     ],
+     "name": "FIX",
+     "relative_target": "day.md",
+     "roles": [
+      "changed"
+     ],
+     "status": "queued"
+    }
+   ],
+   "preview_rows": [
+    {
+     "depth": 0,
+     "role": "parent",
+     "text": "- [*] #task Fix the nightly sync [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^fix-nightly"
+    }
+   ],
+   "pull_in": {
+    "choice": null,
+    "close": {
+     "cancelled_count": 0,
+     "done_count": 0,
+     "supported": true
+    },
+    "jump": {
+     "supported": true
+    },
+    "offer_count": 0,
+    "picked_count": 0,
+    "reqs": {
+     "pending": 0,
+     "supported": true
+    },
+    "supported": true
+   },
+   "relative_target": "sase_bob.md",
+   "route": "sase_bob",
+   "route_label": "sase_bob.md",
+   "routed": true,
+   "scheduled": null,
+   "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/sase_bob.md",
+   "task_line": "- [*] #task Fix the nightly sync [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^fix-nightly",
+   "text": "Fix the nightly sync #agent"
+  },
+  "Fix the nightly sync %o:agent @sase_bob^fix-nightly-sync": {
+   "error": "capture item 1 starting on line 1: block ID ^fix-nightly-sync already exists in /tmp/bob-mac-capture-agent-home-fixture/vault/sase_bob.md; remove the task text to go to it with @sase_bob^fix-nightly-sync",
+   "ok": false
+  },
+  "Fix the nightly sync %o:agent @sase_bob^fix-nightly-sync-2": {
+   "agent_handoff": {
+    "day_links": [
+     {
+      "created": false,
+      "outcome": "linked",
+      "pomodoro": "FIX",
+      "task": "sase_bob:fix-nightly-sync-2",
+      "text": "🍅 links under FIX"
+     }
+    ],
+    "needs": [],
+    "supported": true
+   },
+   "block_id": "fix-nightly-sync-2",
+   "copy_text": {
+    "supported": true
+   },
+   "created": "2026-12-27",
+   "drawer": null,
+   "dry_run": true,
+   "inbox_route": {
+    "candidate_count": 0,
+    "candidates": [],
+    "kept_count": 0,
+    "routed_count": 0,
+    "supported": true
+   },
+   "kind": "task",
+   "move_choice": {
+    "supported": true
+   },
+   "ok": true,
+   "open_notes": [
+    {
+     "block_id": "fix-nightly-sync-2",
+     "label": "sase_bob.md",
+     "line": 14,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/sase_bob.md",
+     "ref": "14:8a7480e2",
+     "relative_path": "sase_bob.md",
+     "role": "note"
+    },
+    {
+     "label": "Today",
+     "line": 14,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/day.md",
+     "ref": "14:ae8bb2f6",
+     "relative_path": "day.md",
+     "role": "day"
+    }
+   ],
+   "placement": "inserted",
+   "plan_budget": {
+    "links": {
+     "before": 11,
+     "cap": 13,
+     "count": 12,
+     "off_clock": 0,
+     "over": false
+    },
+    "status": "ok"
+   },
+   "pomodoro_blocks": [
+    {
+     "created": false,
+     "line": 14,
+     "lines": [
+      {
+       "change": "unchanged",
+       "depth": 0,
+       "text": "- [ ] () — FIX"
+      },
+      {
+       "change": "added",
+       "depth": 1,
+       "text": "\t- [[sase_bob#^fix-nightly-sync-2]]"
+      }
+     ],
+     "name": "FIX",
+     "relative_target": "day.md",
+     "roles": [
+      "changed"
+     ],
+     "status": "queued"
+    }
+   ],
+   "preview_rows": [
+    {
+     "depth": 0,
+     "role": "parent",
+     "text": "- [*] #task Fix the nightly sync [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^fix-nightly-sync-2"
+    }
+   ],
+   "pull_in": {
+    "choice": null,
+    "close": {
+     "cancelled_count": 0,
+     "done_count": 0,
+     "supported": true
+    },
+    "jump": {
+     "supported": true
+    },
+    "offer_count": 0,
+    "picked_count": 0,
+    "reqs": {
+     "pending": 0,
+     "supported": true
+    },
+    "supported": true
+   },
+   "relative_target": "sase_bob.md",
+   "route": "sase_bob",
+   "route_label": "sase_bob.md",
+   "routed": true,
+   "scheduled": null,
+   "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/sase_bob.md",
+   "task_line": "- [*] #task Fix the nightly sync [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^fix-nightly-sync-2",
+   "text": "Fix the nightly sync #agent"
+  },
+  "Fix the nightly sync %o:agent @sase_bob^mine": {
+   "agent_handoff": {
+    "day_links": [
+     {
+      "created": false,
+      "outcome": "linked",
+      "pomodoro": "FIX",
+      "task": "sase_bob:mine",
+      "text": "🍅 links under FIX"
+     }
+    ],
+    "needs": [],
+    "supported": true
+   },
+   "block_id": "mine",
+   "copy_text": {
+    "supported": true
+   },
+   "created": "2026-12-27",
+   "drawer": null,
+   "dry_run": true,
+   "inbox_route": {
+    "candidate_count": 0,
+    "candidates": [],
+    "kept_count": 0,
+    "routed_count": 0,
+    "supported": true
+   },
+   "kind": "task",
+   "move_choice": {
+    "supported": true
+   },
+   "ok": true,
+   "open_notes": [
+    {
+     "block_id": "mine",
+     "label": "sase_bob.md",
+     "line": 14,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/sase_bob.md",
+     "ref": "14:af274549",
+     "relative_path": "sase_bob.md",
+     "role": "note"
+    },
+    {
+     "label": "Today",
+     "line": 14,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/day.md",
+     "ref": "14:ae8bb2f6",
+     "relative_path": "day.md",
+     "role": "day"
+    }
+   ],
+   "placement": "inserted",
+   "plan_budget": {
+    "links": {
+     "before": 11,
+     "cap": 13,
+     "count": 12,
+     "off_clock": 0,
+     "over": false
+    },
+    "status": "ok"
+   },
+   "pomodoro_blocks": [
+    {
+     "created": false,
+     "line": 14,
+     "lines": [
+      {
+       "change": "unchanged",
+       "depth": 0,
+       "text": "- [ ] () — FIX"
+      },
+      {
+       "change": "added",
+       "depth": 1,
+       "text": "\t- [[sase_bob#^mine]]"
+      }
+     ],
+     "name": "FIX",
+     "relative_target": "day.md",
+     "roles": [
+      "changed"
+     ],
+     "status": "queued"
+    }
+   ],
+   "preview_rows": [
+    {
+     "depth": 0,
+     "role": "parent",
+     "text": "- [*] #task Fix the nightly sync [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^mine"
+    }
+   ],
+   "pull_in": {
+    "choice": null,
+    "close": {
+     "cancelled_count": 0,
+     "done_count": 0,
+     "supported": true
+    },
+    "jump": {
+     "supported": true
+    },
+    "offer_count": 0,
+    "picked_count": 0,
+    "reqs": {
+     "pending": 0,
+     "supported": true
+    },
+    "supported": true
+   },
+   "relative_target": "sase_bob.md",
+   "route": "sase_bob",
+   "route_label": "sase_bob.md",
+   "routed": true,
+   "scheduled": null,
+   "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/sase_bob.md",
+   "task_line": "- [*] #task Fix the nightly sync [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^mine",
+   "text": "Fix the nightly sync #agent"
+  },
+  "Fix {0} @books %o:agent %t\n\nthis\nthat": {
+   "agent_handoff": {
+    "day_links": [],
+    "needs": [
+     {
+      "home": "books",
+      "item": 1,
+      "line": 3,
+      "missing": [
+       "block_id"
+      ],
+      "splice": null,
+      "suggestions": [
+       "fix"
+      ],
+      "text": "🤖 Needs a name",
+      "title": "Fix this"
+     },
+     {
+      "home": "books",
+      "item": 2,
+      "line": 4,
+      "missing": [
+       "block_id"
+      ],
+      "splice": null,
+      "suggestions": [
+       "fix-2"
+      ],
+      "text": "🤖 Needs a name",
+      "title": "Fix that"
+     }
+    ],
+    "supported": true
+   },
+   "captures": [
+    {
+     "created": "2026-12-27",
+     "drawer": null,
+     "dry_run": true,
+     "kind": "task",
+     "ok": true,
+     "placement": "inserted",
+     "preview_rows": [
+      {
+       "depth": 0,
+       "role": "parent",
+       "text": "- [ ] #task Fix this [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27]"
+      }
+     ],
+     "relative_target": "books.md",
+     "route": "books",
+     "route_label": "books.md",
+     "routed": true,
+     "scheduled": null,
+     "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/books.md",
+     "task_line": "- [ ] #task Fix this [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27]",
+     "template_row": {
+      "line": 3,
+      "row": 1
+     },
+     "text": "Fix this #agent"
+    },
+    {
+     "created": "2026-12-27",
+     "drawer": null,
+     "dry_run": true,
+     "kind": "task",
+     "ok": true,
+     "placement": "inserted",
+     "preview_rows": [
+      {
+       "depth": 0,
+       "role": "parent",
+       "text": "- [ ] #task Fix that [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27]"
+      }
+     ],
+     "relative_target": "books.md",
+     "route": "books",
+     "route_label": "books.md",
+     "routed": true,
+     "scheduled": null,
+     "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/books.md",
+     "task_line": "- [ ] #task Fix that [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27]",
+     "template_row": {
+      "line": 4,
+      "row": 2
+     },
+     "text": "Fix that #agent"
+    }
+   ],
+   "copy_text": {
+    "supported": true
+   },
+   "created": "2026-12-27",
+   "drawer": null,
+   "dry_run": true,
+   "inbox_route": {
+    "candidate_count": 0,
+    "candidates": [],
+    "kept_count": 0,
+    "routed_count": 0,
+    "supported": true
+   },
+   "kind": "task",
+   "move_choice": {
+    "supported": true
+   },
+   "ok": true,
+   "open_notes": [
+    {
+     "label": "books.md",
+     "line": 16,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/books.md",
+     "ref": "16:b2c061f0",
+     "relative_path": "books.md",
+     "role": "note"
+    }
+   ],
+   "placement": "inserted",
+   "preview_rows": [
+    {
+     "depth": 0,
+     "role": "parent",
+     "text": "- [ ] #task Fix this [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27]"
+    }
+   ],
+   "pull_in": {
+    "choice": null,
+    "close": {
+     "cancelled_count": 0,
+     "done_count": 0,
+     "supported": true
+    },
+    "jump": {
+     "supported": true
+    },
+    "offer_count": 0,
+    "picked_count": 0,
+    "reqs": {
+     "pending": 0,
+     "supported": true
+    },
+    "supported": true
+   },
+   "relative_target": "books.md",
+   "route": "books",
+   "route_label": "books.md",
+   "routed": true,
+   "scheduled": null,
+   "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/books.md",
+   "task_line": "- [ ] #task Fix this [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27]",
+   "template": {
+    "field_count": 1,
+    "line": 1,
+    "row_count": 2
+   },
+   "template_row": {
+    "line": 3,
+    "row": 1
+   },
+   "text": "Fix this #agent"
+  },
+  "Plan the trip %o:agent\n\nPay the bill %o:agent @books^bill\n\nCall Ada %o:agent @dev": {
+   "agent_handoff": {
+    "day_links": [
+     {
+      "created": false,
+      "outcome": "linked",
+      "pomodoro": "READ",
+      "task": "books:bill",
+      "text": "🍅 links under READ"
+     }
+    ],
+    "needs": [
+     {
+      "home": null,
+      "item": 1,
+      "line": 1,
+      "missing": [
+       "home",
+       "block_id"
+      ],
+      "splice": {
+       "after": "",
+       "before": " @",
+       "range": {
+        "end": 22,
+        "start": 22
+       }
+      },
+      "suggestions": [],
+      "text": "🤖 Needs a home and a name",
+      "title": "Plan the trip"
+     },
+     {
+      "home": "dev",
+      "item": 3,
+      "line": 5,
+      "missing": [
+       "block_id"
+      ],
+      "splice": {
+       "after": "",
+       "before": "^",
+       "range": {
+        "end": 81,
+        "start": 81
+       }
+      },
+      "suggestions": [
+       "call-ada"
+      ],
+      "text": "🤖 Needs a name",
+      "title": "Call Ada"
+     }
+    ],
+    "supported": true
+   },
+   "captures": [
+    {
+     "created": "2026-12-27",
+     "drawer": null,
+     "dry_run": true,
+     "kind": "task",
+     "ok": true,
+     "placement": "inserted",
+     "preview_rows": [
+      {
+       "depth": 0,
+       "role": "parent",
+       "text": "- [ ] #task Plan the trip [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27]"
+      }
+     ],
+     "relative_target": "mac_inbox.md",
+     "route": null,
+     "route_label": "",
+     "routed": false,
+     "scheduled": null,
+     "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/mac_inbox.md",
+     "task_line": "- [ ] #task Plan the trip [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27]",
+     "text": "Plan the trip #agent"
+    },
+    {
+     "block_id": "bill",
+     "created": "2026-12-27",
+     "drawer": null,
+     "dry_run": true,
+     "kind": "task",
+     "ok": true,
+     "placement": "inserted",
+     "preview_rows": [
+      {
+       "depth": 0,
+       "role": "parent",
+       "text": "- [*] #task Pay the bill [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^bill"
+      }
+     ],
+     "relative_target": "books.md",
+     "route": "books",
+     "route_label": "books.md",
+     "routed": true,
+     "scheduled": null,
+     "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/books.md",
+     "task_line": "- [*] #task Pay the bill [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^bill",
+     "text": "Pay the bill #agent"
+    },
+    {
+     "created": "2026-12-27",
+     "drawer": null,
+     "dry_run": true,
+     "kind": "task",
+     "ok": true,
+     "placement": "inserted",
+     "preview_rows": [
+      {
+       "depth": 0,
+       "role": "parent",
+       "text": "- [ ] #task Call Ada [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27]"
+      }
+     ],
+     "relative_target": "dev.md",
+     "route": "dev",
+     "route_label": "dev.md",
+     "routed": true,
+     "scheduled": null,
+     "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/dev.md",
+     "task_line": "- [ ] #task Call Ada [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27]",
+     "text": "Call Ada #agent"
+    }
+   ],
+   "copy_text": {
+    "supported": true
+   },
+   "created": "2026-12-27",
+   "drawer": null,
+   "dry_run": true,
+   "inbox_route": {
+    "candidate_count": 0,
+    "candidates": [],
+    "kept_count": 0,
+    "routed_count": 0,
+    "supported": true
+   },
+   "kind": "task",
+   "move_choice": {
+    "supported": true
+   },
+   "ok": true,
+   "open_notes": [
+    {
+     "label": "mac_inbox",
+     "line": 7,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/mac_inbox.md",
+     "ref": "7:33e92229",
+     "relative_path": "mac_inbox.md",
+     "role": "note"
+    },
+    {
+     "block_id": "bill",
+     "label": "books.md",
+     "line": 21,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/books.md",
+     "ref": "21:541e10c8",
+     "relative_path": "books.md",
+     "role": "note"
+    },
+    {
+     "label": "dev.md",
+     "line": 6,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/dev.md",
+     "ref": "6:fd9d59f6",
+     "relative_path": "dev.md",
+     "role": "note"
+    },
+    {
+     "label": "Today",
+     "line": 2,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/day.md",
+     "ref": "2:4914d07d",
+     "relative_path": "day.md",
+     "role": "day"
+    }
+   ],
+   "placement": "inserted",
+   "plan_budget": {
+    "links": {
+     "before": 11,
+     "cap": 13,
+     "count": 12,
+     "off_clock": 0,
+     "over": false
+    },
+    "status": "ok"
+   },
+   "pomodoro_blocks": [
+    {
+     "created": false,
+     "line": 2,
+     "lines": [
+      {
+       "change": "unchanged",
+       "depth": 0,
+       "text": "- [ ] () — READ"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-0]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-1]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-2]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-3]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-4]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-5]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-6]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-7]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-8]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-9]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-10]]"
+      },
+      {
+       "change": "added",
+       "depth": 1,
+       "text": "\t- [[books#^bill]]"
+      }
+     ],
+     "name": "READ",
+     "relative_target": "day.md",
+     "roles": [
+      "changed"
+     ],
+     "status": "queued"
+    }
+   ],
+   "preview_rows": [
+    {
+     "depth": 0,
+     "role": "parent",
+     "text": "- [ ] #task Plan the trip [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27]"
+    }
+   ],
+   "pull_in": {
+    "choice": null,
+    "close": {
+     "cancelled_count": 0,
+     "done_count": 0,
+     "supported": true
+    },
+    "jump": {
+     "supported": true
+    },
+    "offer_count": 0,
+    "picked_count": 0,
+    "reqs": {
+     "pending": 0,
+     "supported": true
+    },
+    "supported": true
+   },
+   "relative_target": "mac_inbox.md",
+   "route": null,
+   "route_label": "",
+   "routed": false,
+   "scheduled": null,
+   "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/mac_inbox.md",
+   "task_line": "- [ ] #task Plan the trip [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27]",
+   "text": "Plan the trip #agent"
+  },
+  "Plan the trip %o:agent @dev^plan-trip\n\nPay the bill %o:agent @books^bill\n\nCall Ada %o:agent @dev": {
+   "agent_handoff": {
+    "day_links": [
+     {
+      "created": false,
+      "outcome": "linked",
+      "pomodoro": "READ",
+      "task": "dev:plan-trip",
+      "text": "🍅 links under READ"
+     },
+     {
+      "created": false,
+      "outcome": "linked",
+      "pomodoro": "READ",
+      "task": "books:bill",
+      "text": "🍅 links under READ"
+     }
+    ],
+    "needs": [
+     {
+      "home": "dev",
+      "item": 3,
+      "line": 5,
+      "missing": [
+       "block_id"
+      ],
+      "splice": {
+       "after": "",
+       "before": "^",
+       "range": {
+        "end": 96,
+        "start": 96
+       }
+      },
+      "suggestions": [
+       "call-ada"
+      ],
+      "text": "🤖 Needs a name",
+      "title": "Call Ada"
+     }
+    ],
+    "supported": true
+   },
+   "block_id": "plan-trip",
+   "captures": [
+    {
+     "block_id": "plan-trip",
+     "created": "2026-12-27",
+     "drawer": null,
+     "dry_run": true,
+     "kind": "task",
+     "ok": true,
+     "placement": "inserted",
+     "preview_rows": [
+      {
+       "depth": 0,
+       "role": "parent",
+       "text": "- [*] #task Plan the trip [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^plan-trip"
+      }
+     ],
+     "relative_target": "dev.md",
+     "route": "dev",
+     "route_label": "dev.md",
+     "routed": true,
+     "scheduled": null,
+     "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/dev.md",
+     "task_line": "- [*] #task Plan the trip [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^plan-trip",
+     "text": "Plan the trip #agent"
+    },
+    {
+     "block_id": "bill",
+     "created": "2026-12-27",
+     "drawer": null,
+     "dry_run": true,
+     "kind": "task",
+     "ok": true,
+     "placement": "inserted",
+     "preview_rows": [
+      {
+       "depth": 0,
+       "role": "parent",
+       "text": "- [*] #task Pay the bill [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^bill"
+      }
+     ],
+     "relative_target": "books.md",
+     "route": "books",
+     "route_label": "books.md",
+     "routed": true,
+     "scheduled": null,
+     "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/books.md",
+     "task_line": "- [*] #task Pay the bill [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^bill",
+     "text": "Pay the bill #agent"
+    },
+    {
+     "created": "2026-12-27",
+     "drawer": null,
+     "dry_run": true,
+     "kind": "task",
+     "ok": true,
+     "placement": "inserted",
+     "preview_rows": [
+      {
+       "depth": 0,
+       "role": "parent",
+       "text": "- [ ] #task Call Ada [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27]"
+      }
+     ],
+     "relative_target": "dev.md",
+     "route": "dev",
+     "route_label": "dev.md",
+     "routed": true,
+     "scheduled": null,
+     "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/dev.md",
+     "task_line": "- [ ] #task Call Ada [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27]",
+     "text": "Call Ada #agent"
+    }
+   ],
+   "copy_text": {
+    "supported": true
+   },
+   "created": "2026-12-27",
+   "drawer": null,
+   "dry_run": true,
+   "inbox_route": {
+    "candidate_count": 0,
+    "candidates": [],
+    "kept_count": 0,
+    "routed_count": 0,
+    "supported": true
+   },
+   "kind": "task",
+   "move_choice": {
+    "supported": true
+   },
+   "ok": true,
+   "open_notes": [
+    {
+     "block_id": "plan-trip",
+     "label": "dev.md",
+     "line": 11,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/dev.md",
+     "ref": "11:36243026",
+     "relative_path": "dev.md",
+     "role": "note"
+    },
+    {
+     "block_id": "bill",
+     "label": "books.md",
+     "line": 21,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/books.md",
+     "ref": "21:541e10c8",
+     "relative_path": "books.md",
+     "role": "note"
+    },
+    {
+     "label": "Today",
+     "line": 2,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/day.md",
+     "ref": "2:4914d07d",
+     "relative_path": "day.md",
+     "role": "day"
+    }
+   ],
+   "placement": "inserted",
+   "plan_budget": {
+    "links": {
+     "before": 11,
+     "cap": 13,
+     "count": 13,
+     "off_clock": 0,
+     "over": false
+    },
+    "status": "ok"
+   },
+   "pomodoro_blocks": [
+    {
+     "created": false,
+     "line": 2,
+     "lines": [
+      {
+       "change": "unchanged",
+       "depth": 0,
+       "text": "- [ ] () — READ"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-0]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-1]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-2]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-3]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-4]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-5]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-6]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-7]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-8]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-9]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-10]]"
+      },
+      {
+       "change": "added",
+       "depth": 1,
+       "text": "\t- [[dev#^plan-trip]]"
+      },
+      {
+       "change": "added",
+       "depth": 1,
+       "text": "\t- [[books#^bill]]"
+      }
+     ],
+     "name": "READ",
+     "relative_target": "day.md",
+     "roles": [
+      "changed"
+     ],
+     "status": "queued"
+    }
+   ],
+   "preview_rows": [
+    {
+     "depth": 0,
+     "role": "parent",
+     "text": "- [*] #task Plan the trip [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^plan-trip"
+    }
+   ],
+   "pull_in": {
+    "choice": null,
+    "close": {
+     "cancelled_count": 0,
+     "done_count": 0,
+     "supported": true
+    },
+    "jump": {
+     "supported": true
+    },
+    "offer_count": 0,
+    "picked_count": 0,
+    "reqs": {
+     "pending": 0,
+     "supported": true
+    },
+    "supported": true
+   },
+   "relative_target": "dev.md",
+   "route": "dev",
+   "route_label": "dev.md",
+   "routed": true,
+   "scheduled": null,
+   "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/dev.md",
+   "task_line": "- [*] #task Plan the trip [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^plan-trip",
+   "text": "Plan the trip #agent"
+  },
+  "Plan the trip %o:agent @dev^plan-trip\n\nPay the bill %o:agent @books^bill\n\nCall Ada %o:agent @dev^call-ada": {
+   "agent_handoff": {
+    "day_links": [
+     {
+      "created": false,
+      "outcome": "linked",
+      "pomodoro": "READ",
+      "task": "dev:plan-trip",
+      "text": "🍅 links under READ"
+     },
+     {
+      "created": false,
+      "outcome": "linked",
+      "pomodoro": "READ",
+      "task": "dev:call-ada",
+      "text": "🍅 links under READ"
+     },
+     {
+      "created": false,
+      "outcome": "linked",
+      "pomodoro": "READ",
+      "task": "books:bill",
+      "text": "🍅 links under READ"
+     }
+    ],
+    "needs": [],
+    "supported": true
+   },
+   "block_id": "plan-trip",
+   "captures": [
+    {
+     "block_id": "plan-trip",
+     "created": "2026-12-27",
+     "drawer": null,
+     "dry_run": true,
+     "kind": "task",
+     "ok": true,
+     "placement": "inserted",
+     "preview_rows": [
+      {
+       "depth": 0,
+       "role": "parent",
+       "text": "- [*] #task Plan the trip [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^plan-trip"
+      }
+     ],
+     "relative_target": "dev.md",
+     "route": "dev",
+     "route_label": "dev.md",
+     "routed": true,
+     "scheduled": null,
+     "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/dev.md",
+     "task_line": "- [*] #task Plan the trip [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^plan-trip",
+     "text": "Plan the trip #agent"
+    },
+    {
+     "block_id": "bill",
+     "created": "2026-12-27",
+     "drawer": null,
+     "dry_run": true,
+     "kind": "task",
+     "ok": true,
+     "placement": "inserted",
+     "preview_rows": [
+      {
+       "depth": 0,
+       "role": "parent",
+       "text": "- [*] #task Pay the bill [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^bill"
+      }
+     ],
+     "relative_target": "books.md",
+     "route": "books",
+     "route_label": "books.md",
+     "routed": true,
+     "scheduled": null,
+     "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/books.md",
+     "task_line": "- [*] #task Pay the bill [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^bill",
+     "text": "Pay the bill #agent"
+    },
+    {
+     "block_id": "call-ada",
+     "created": "2026-12-27",
+     "drawer": null,
+     "dry_run": true,
+     "kind": "task",
+     "ok": true,
+     "placement": "inserted",
+     "preview_rows": [
+      {
+       "depth": 0,
+       "role": "parent",
+       "text": "- [*] #task Call Ada [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^call-ada"
+      }
+     ],
+     "relative_target": "dev.md",
+     "route": "dev",
+     "route_label": "dev.md",
+     "routed": true,
+     "scheduled": null,
+     "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/dev.md",
+     "task_line": "- [*] #task Call Ada [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^call-ada",
+     "text": "Call Ada #agent"
+    }
+   ],
+   "copy_text": {
+    "supported": true
+   },
+   "created": "2026-12-27",
+   "drawer": null,
+   "dry_run": true,
+   "inbox_route": {
+    "candidate_count": 0,
+    "candidates": [],
+    "kept_count": 0,
+    "routed_count": 0,
+    "supported": true
+   },
+   "kind": "task",
+   "move_choice": {
+    "supported": true
+   },
+   "ok": true,
+   "open_notes": [
+    {
+     "block_id": "plan-trip",
+     "label": "dev.md",
+     "line": 9,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/dev.md",
+     "ref": "9:36243026",
+     "relative_path": "dev.md",
+     "role": "note"
+    },
+    {
+     "block_id": "bill",
+     "label": "books.md",
+     "line": 21,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/books.md",
+     "ref": "21:541e10c8",
+     "relative_path": "books.md",
+     "role": "note"
+    },
+    {
+     "label": "Today",
+     "line": 2,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/day.md",
+     "ref": "2:4914d07d",
+     "relative_path": "day.md",
+     "role": "day"
+    }
+   ],
+   "placement": "inserted",
+   "plan_budget": {
+    "links": {
+     "before": 11,
+     "cap": 13,
+     "count": 14,
+     "off_clock": 0,
+     "over": true
+    },
+    "status": "over",
+    "warnings": [
+     {
+      "code": "plan_link_cap_exceeded",
+      "message": "today's plan now has 14/13 links; queue it with ^ or defer with %p<N>"
+     }
+    ]
+   },
+   "pomodoro_blocks": [
+    {
+     "created": false,
+     "line": 2,
+     "lines": [
+      {
+       "change": "unchanged",
+       "depth": 0,
+       "text": "- [ ] () — READ"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-0]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-1]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-2]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-3]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-4]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-5]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-6]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-7]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-8]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-9]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-10]]"
+      },
+      {
+       "change": "added",
+       "depth": 1,
+       "text": "\t- [[dev#^plan-trip]]"
+      },
+      {
+       "change": "added",
+       "depth": 1,
+       "text": "\t- [[dev#^call-ada]]"
+      },
+      {
+       "change": "added",
+       "depth": 1,
+       "text": "\t- [[books#^bill]]"
+      }
+     ],
+     "name": "READ",
+     "relative_target": "day.md",
+     "roles": [
+      "changed"
+     ],
+     "status": "queued"
+    }
+   ],
+   "preview_rows": [
+    {
+     "depth": 0,
+     "role": "parent",
+     "text": "- [*] #task Plan the trip [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^plan-trip"
+    }
+   ],
+   "pull_in": {
+    "choice": null,
+    "close": {
+     "cancelled_count": 0,
+     "done_count": 0,
+     "supported": true
+    },
+    "jump": {
+     "supported": true
+    },
+    "offer_count": 0,
+    "picked_count": 0,
+    "reqs": {
+     "pending": 0,
+     "supported": true
+    },
+    "supported": true
+   },
+   "relative_target": "dev.md",
+   "route": "dev",
+   "route_label": "dev.md",
+   "routed": true,
+   "scheduled": null,
+   "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/dev.md",
+   "task_line": "- [*] #task Plan the trip [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^plan-trip",
+   "text": "Plan the trip #agent"
+  },
+  "Ship it %s3 %o:agent @sase_bob^ship-it": {
+   "agent_handoff": {
+    "day_links": [
+     {
+      "created": false,
+      "outcome": "blocked",
+      "pomodoro": null,
+      "task": "sase_bob:ship-it",
+      "text": "🍅 links in when the agent starts"
+     }
+    ],
+    "needs": [],
+    "supported": true
+   },
+   "block_id": "ship-it",
+   "copy_text": {
+    "supported": true
+   },
+   "created": "2026-12-27",
+   "drawer": null,
+   "dry_run": true,
+   "inbox_route": {
+    "candidate_count": 0,
+    "candidates": [],
+    "kept_count": 0,
+    "routed_count": 0,
+    "supported": true
+   },
+   "kind": "task",
+   "move_choice": {
+    "supported": true
+   },
+   "ok": true,
+   "open_notes": [
+    {
+     "block_id": "ship-it",
+     "label": "sase_bob.md",
+     "line": 14,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/sase_bob.md",
+     "ref": "14:82a0faf3",
+     "relative_path": "sase_bob.md",
+     "role": "note"
+    }
+   ],
+   "placement": "inserted",
+   "preview_rows": [
+    {
+     "depth": 0,
+     "role": "parent",
+     "text": "- [?] #task Ship it [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] [scheduled::2026-12-30] ^ship-it"
+    }
+   ],
+   "pull_in": {
+    "choice": null,
+    "close": {
+     "cancelled_count": 0,
+     "done_count": 0,
+     "supported": true
+    },
+    "jump": {
+     "supported": true
+    },
+    "offer_count": 0,
+    "picked_count": 0,
+    "reqs": {
+     "pending": 0,
+     "supported": true
+    },
+    "supported": true
+   },
+   "relative_target": "sase_bob.md",
+   "route": "sase_bob",
+   "route_label": "sase_bob.md",
+   "routed": true,
+   "scheduled": "2026-12-30",
+   "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/sase_bob.md",
+   "task_line": "- [?] #task Ship it [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] [scheduled::2026-12-30] ^ship-it",
+   "text": "Ship it #agent"
+  }
+ },
+ "write": {
+  "Fix the nightly sync %o:agent": {
+   "agent_home_required": {
+    "items": [
+     {
+      "home": null,
+      "item": 1,
+      "line": 1,
+      "missing": [
+       "home",
+       "block_id"
+      ],
+      "splice": {
+       "after": "",
+       "before": " @",
+       "range": {
+        "end": 29,
+        "start": 29
+       }
+      },
+      "suggestions": [],
+      "text": "🤖 Needs a home and a name",
+      "title": "Fix the nightly sync"
+     }
+    ]
+   },
+   "code": "agent_home_required",
+   "error": "\"Fix the nightly sync\" needs a home and a name before an agent can take it — add `@<area-or-project>^fix-nightly-sync`\nbob capture --bob-dir '/tmp/bob-mac-capture-agent-home-fixture/vault' --no-clip -- 'Fix the nightly sync %o:agent @<area-or-project>^fix-nightly-sync'",
+   "ok": false
+  },
+  "Fix the nightly sync %o:agent @sase_bob^fix-nightly-sync-2": {
+   "agent_handoff": {
+    "day_links": [
+     {
+      "created": false,
+      "outcome": "linked",
+      "pomodoro": "FIX",
+      "task": "sase_bob:fix-nightly-sync-2",
+      "text": "🍅 linked under FIX"
+     }
+    ],
+    "needs": [],
+    "supported": true
+   },
+   "block_id": "fix-nightly-sync-2",
+   "copy_text": {
+    "supported": true
+   },
+   "created": "2026-12-27",
+   "drawer": null,
+   "dry_run": false,
+   "inbox_route": {
+    "candidate_count": 0,
+    "candidates": [],
+    "kept_count": 0,
+    "routed_count": 0,
+    "supported": true
+   },
+   "kind": "task",
+   "move_choice": {
+    "supported": true
+   },
+   "ok": true,
+   "open_notes": [
+    {
+     "block_id": "fix-nightly-sync-2",
+     "label": "sase_bob.md",
+     "line": 14,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/sase_bob.md",
+     "ref": "14:8a7480e2",
+     "relative_path": "sase_bob.md",
+     "role": "note"
+    },
+    {
+     "label": "Today",
+     "line": 14,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/day.md",
+     "ref": "14:ae8bb2f6",
+     "relative_path": "day.md",
+     "role": "day"
+    }
+   ],
+   "placement": "inserted",
+   "plan_budget": {
+    "links": {
+     "before": 11,
+     "cap": 13,
+     "count": 12,
+     "off_clock": 0,
+     "over": false
+    },
+    "status": "ok"
+   },
+   "pomodoro_blocks": [
+    {
+     "created": false,
+     "line": 14,
+     "lines": [
+      {
+       "change": "unchanged",
+       "depth": 0,
+       "text": "- [ ] () — FIX"
+      },
+      {
+       "change": "added",
+       "depth": 1,
+       "text": "\t- [[sase_bob#^fix-nightly-sync-2]]"
+      }
+     ],
+     "name": "FIX",
+     "relative_target": "day.md",
+     "roles": [
+      "changed"
+     ],
+     "status": "queued"
+    }
+   ],
+   "preview_rows": [
+    {
+     "depth": 0,
+     "role": "parent",
+     "text": "- [*] #task Fix the nightly sync [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^fix-nightly-sync-2"
+    }
+   ],
+   "pull_in": {
+    "choice": null,
+    "close": {
+     "cancelled_count": 0,
+     "done_count": 0,
+     "supported": true
+    },
+    "jump": {
+     "supported": true
+    },
+    "offer_count": 0,
+    "picked_count": 0,
+    "reqs": {
+     "pending": 0,
+     "supported": true
+    },
+    "supported": true
+   },
+   "relative_target": "sase_bob.md",
+   "route": "sase_bob",
+   "route_label": "sase_bob.md",
+   "routed": true,
+   "scheduled": null,
+   "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/sase_bob.md",
+   "task_line": "- [*] #task Fix the nightly sync [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^fix-nightly-sync-2",
+   "text": "Fix the nightly sync #agent"
+  },
+  "Fix {0} @books %o:agent %t\n\nthis\nthat": {
+   "agent_home_required": {
+    "items": [
+     {
+      "home": "books",
+      "item": 1,
+      "line": 3,
+      "missing": [
+       "block_id"
+      ],
+      "splice": null,
+      "suggestions": [
+       "fix"
+      ],
+      "text": "🤖 Needs a name",
+      "title": "Fix this"
+     },
+     {
+      "home": "books",
+      "item": 2,
+      "line": 4,
+      "missing": [
+       "block_id"
+      ],
+      "splice": null,
+      "suggestions": [
+       "fix-2"
+      ],
+      "text": "🤖 Needs a name",
+      "title": "Fix that"
+     }
+    ]
+   },
+   "code": "agent_home_required",
+   "error": "2 tasks need a home or a name before an agent can take them:\n  item 1: \"Fix this\" (line 3) needs a name — add `^fix`\n  item 2: \"Fix that\" (line 4) needs a name — add `^fix-2`\nBob has no safe place for it in this draft, so type it with the task yourself",
+   "ok": false
+  },
+  "Plan the trip %o:agent @dev^plan-trip\n\nPay the bill %o:agent @books^bill\n\nCall Ada %o:agent @dev^call-ada": {
+   "agent_handoff": {
+    "day_links": [
+     {
+      "created": false,
+      "outcome": "linked",
+      "pomodoro": "READ",
+      "task": "dev:plan-trip",
+      "text": "🍅 linked under READ"
+     },
+     {
+      "created": false,
+      "outcome": "linked",
+      "pomodoro": "READ",
+      "task": "dev:call-ada",
+      "text": "🍅 linked under READ"
+     },
+     {
+      "created": false,
+      "outcome": "linked",
+      "pomodoro": "READ",
+      "task": "books:bill",
+      "text": "🍅 linked under READ"
+     }
+    ],
+    "needs": [],
+    "supported": true
+   },
+   "block_id": "plan-trip",
+   "captures": [
+    {
+     "block_id": "plan-trip",
+     "created": "2026-12-27",
+     "drawer": null,
+     "dry_run": false,
+     "kind": "task",
+     "ok": true,
+     "placement": "inserted",
+     "preview_rows": [
+      {
+       "depth": 0,
+       "role": "parent",
+       "text": "- [*] #task Plan the trip [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^plan-trip"
+      }
+     ],
+     "relative_target": "dev.md",
+     "route": "dev",
+     "route_label": "dev.md",
+     "routed": true,
+     "scheduled": null,
+     "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/dev.md",
+     "task_line": "- [*] #task Plan the trip [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^plan-trip",
+     "text": "Plan the trip #agent"
+    },
+    {
+     "block_id": "bill",
+     "created": "2026-12-27",
+     "drawer": null,
+     "dry_run": false,
+     "kind": "task",
+     "ok": true,
+     "placement": "inserted",
+     "preview_rows": [
+      {
+       "depth": 0,
+       "role": "parent",
+       "text": "- [*] #task Pay the bill [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^bill"
+      }
+     ],
+     "relative_target": "books.md",
+     "route": "books",
+     "route_label": "books.md",
+     "routed": true,
+     "scheduled": null,
+     "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/books.md",
+     "task_line": "- [*] #task Pay the bill [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^bill",
+     "text": "Pay the bill #agent"
+    },
+    {
+     "block_id": "call-ada",
+     "created": "2026-12-27",
+     "drawer": null,
+     "dry_run": false,
+     "kind": "task",
+     "ok": true,
+     "placement": "inserted",
+     "preview_rows": [
+      {
+       "depth": 0,
+       "role": "parent",
+       "text": "- [*] #task Call Ada [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^call-ada"
+      }
+     ],
+     "relative_target": "dev.md",
+     "route": "dev",
+     "route_label": "dev.md",
+     "routed": true,
+     "scheduled": null,
+     "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/dev.md",
+     "task_line": "- [*] #task Call Ada [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^call-ada",
+     "text": "Call Ada #agent"
+    }
+   ],
+   "copy_text": {
+    "supported": true
+   },
+   "created": "2026-12-27",
+   "drawer": null,
+   "dry_run": false,
+   "inbox_route": {
+    "candidate_count": 0,
+    "candidates": [],
+    "kept_count": 0,
+    "routed_count": 0,
+    "supported": true
+   },
+   "kind": "task",
+   "move_choice": {
+    "supported": true
+   },
+   "ok": true,
+   "open_notes": [
+    {
+     "block_id": "plan-trip",
+     "label": "dev.md",
+     "line": 9,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/dev.md",
+     "ref": "9:36243026",
+     "relative_path": "dev.md",
+     "role": "note"
+    },
+    {
+     "block_id": "bill",
+     "label": "books.md",
+     "line": 21,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/books.md",
+     "ref": "21:541e10c8",
+     "relative_path": "books.md",
+     "role": "note"
+    },
+    {
+     "label": "Today",
+     "line": 2,
+     "path": "/tmp/bob-mac-capture-agent-home-fixture/vault/day.md",
+     "ref": "2:4914d07d",
+     "relative_path": "day.md",
+     "role": "day"
+    }
+   ],
+   "placement": "inserted",
+   "plan_budget": {
+    "links": {
+     "before": 11,
+     "cap": 13,
+     "count": 14,
+     "off_clock": 0,
+     "over": true
+    },
+    "status": "over",
+    "warnings": [
+     {
+      "code": "plan_link_cap_exceeded",
+      "message": "today's plan now has 14/13 links; queue it with ^ or defer with %p<N>"
+     }
+    ]
+   },
+   "pomodoro_blocks": [
+    {
+     "created": false,
+     "line": 2,
+     "lines": [
+      {
+       "change": "unchanged",
+       "depth": 0,
+       "text": "- [ ] () — READ"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-0]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-1]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-2]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-3]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-4]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-5]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-6]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-7]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-8]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-9]]"
+      },
+      {
+       "change": "unchanged",
+       "depth": 1,
+       "text": "\t- [[books#^read-10]]"
+      },
+      {
+       "change": "added",
+       "depth": 1,
+       "text": "\t- [[dev#^plan-trip]]"
+      },
+      {
+       "change": "added",
+       "depth": 1,
+       "text": "\t- [[dev#^call-ada]]"
+      },
+      {
+       "change": "added",
+       "depth": 1,
+       "text": "\t- [[books#^bill]]"
+      }
+     ],
+     "name": "READ",
+     "relative_target": "day.md",
+     "roles": [
+      "changed"
+     ],
+     "status": "queued"
+    }
+   ],
+   "preview_rows": [
+    {
+     "depth": 0,
+     "role": "parent",
+     "text": "- [*] #task Plan the trip [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^plan-trip"
+    }
+   ],
+   "pull_in": {
+    "choice": null,
+    "close": {
+     "cancelled_count": 0,
+     "done_count": 0,
+     "supported": true
+    },
+    "jump": {
+     "supported": true
+    },
+    "offer_count": 0,
+    "picked_count": 0,
+    "reqs": {
+     "pending": 0,
+     "supported": true
+    },
+    "supported": true
+   },
+   "relative_target": "dev.md",
+   "route": "dev",
+   "route_label": "dev.md",
+   "routed": true,
+   "scheduled": null,
+   "target": "/tmp/bob-mac-capture-agent-home-fixture/vault/dev.md",
+   "task_line": "- [*] #task Plan the trip [fresh:: 2026-12-27] [created_at:: 2026-12-27T09:30] #agent [created::2026-12-27] ^plan-trip",
+   "text": "Plan the trip #agent"
+  }
+ }
+}

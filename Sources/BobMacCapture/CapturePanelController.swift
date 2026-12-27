@@ -3623,12 +3623,18 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             model.cancelRefParentPicker()
             return true
         case .nextRefParentRoute:
-            resignRefParentFilterIfFocused()
+            if model.refParentPicker?.isAgent != true { resignRefParentFilterIfFocused() }
             model.moveRefParentPickerHighlight(by: 1)
             return true
         case .previousRefParentRoute:
-            resignRefParentFilterIfFocused()
+            if model.refParentPicker?.isAgent != true { resignRefParentFilterIfFocused() }
             model.moveRefParentPickerHighlight(by: -1)
+            return true
+        case .nextAgentCardName:
+            model.cycleAgentCardName(by: 1)
+            return true
+        case .previousAgentCardName:
+            model.cycleAgentCardName(by: -1)
             return true
         case .continuePickerOperator(let key):
             model.continuePickerOperator(key)
@@ -4571,11 +4577,13 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                     inboxRouteChoiceVisible: model.inboxRouteChoiceVisible,
                     refParentPickerVisible: model.refParentPickerVisible,
                     refParentPickerFilterFocused: model.refParentPickerVisible
-                        && (Self.findPickerFilterField(
+                        && ((Self.findPickerFilterField(
                             in: panel?.contentView,
                             identifier: refParentPickerFilterFieldAccessibilityIdentifier,
                             firstResponder: panel?.firstResponder
-                        )?.holdsFirstResponder ?? false),
+                        )?.holdsFirstResponder ?? false)
+                            || agentCardNameHoldsFocus),
+                    refParentPickerIsAgent: model.refParentPicker?.isAgent == true,
                 keyIsRepeat: event.isARepeat,
                 pickerHasSelection: model.picker?.selectedRowID != nil,
                 pickerVisible: model.pickerVisible,
@@ -5323,6 +5331,12 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         _ = panel.makeFirstResponder(nil)
     }
 
+    /// The agent card's name is a text field too, so `q` types there.
+    private var agentCardNameHoldsFocus: Bool {
+        model.refParentPicker?.isAgent == true
+            && Self.findBlockIDField(in: panel?.contentView)?.holdsFirstResponder == true
+    }
+
     private func resignRefParentFilterIfFocused() {
         guard let panel,
               let field = Self.findPickerFilterField(
@@ -5860,6 +5874,14 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
 
         if model.pullInLinkNaming,
            model.pullInLink.name?.isSaving != true,
+           let field = Self.findBlockIDField(in: panel.contentView)
+        {
+            field.requestFirstResponder()
+            CaptureSignpost.event("block-id-focus-repaired")
+            return
+        }
+
+        if model.refParentPicker?.agent?.field == .name,
            let field = Self.findBlockIDField(in: panel.contentView)
         {
             field.requestFirstResponder()

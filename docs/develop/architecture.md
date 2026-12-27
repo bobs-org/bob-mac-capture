@@ -86,7 +86,7 @@ A typed key does not wait for SwiftUI to draw it. When no debounce, rewrite, or 
 
 ## Caches
 
-The agenda snapshot publishes nothing when byte-identical and is never shown when its date is not today. A related-command rejection is cached per Bob executable identity, so an older Bob hides the band without retrying on later drafts. Route completion strips the `@@` sigil like the server; the link picker filters `bob`'s snapshot locally. Capture targets cache at launch and on panel open and invalidate on filtered vault events (never `.git/`, attachments, or dot-path-only batches). Templates check out in app memory; the last-used filing parent persists after a successful submit, and the last inbox-route destination persists per vault directory.
+The agenda snapshot publishes nothing when byte-identical and is never shown when its date is not today. A related-command rejection is cached per Bob executable identity, so an older Bob hides the band without retrying on later drafts. Route completion strips the `@@` sigil like the server; the link picker filters `bob`'s snapshot locally. Capture targets cache at launch and on panel open and invalidate on filtered vault events (never `.git/`, attachments, or dot-path-only batches). Templates check out in app memory; the last-used filing parent and, apart from it, the last agent-task home persist after a successful submit, and the last inbox-route destination persists per vault directory.
 
 ## Failure boundaries
 

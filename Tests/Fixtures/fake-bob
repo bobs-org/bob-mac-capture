@@ -348,6 +348,44 @@ ref_parent_fixture() {
   fi
 }
 
+# FAKE_BOB_AGENT_HOME=1 replays agent-home-replies.json, recorded from a real Bob
+# by Scripts/generate-agent-home-fixtures.sh and keyed by draft. Any other draft
+# gets the usual answer. Names wait while `<record>.agent-names-held` exists.
+agent_home_fixture() {
+  [[ -n "${FAKE_BOB_AGENT_HOME:-}" ]] || return 1
+  local command="$1" draft="$2" tries=0
+  shift 2
+  if [[ "${command}" == "complete" ]]; then
+    while [[ -e "${FAKE_BOB_RECORD_PATH:-/nonexistent}.agent-names-held" && "${tries}" -lt 200 ]]; do
+      sleep 0.05
+      tries=$((tries + 1))
+    done
+  fi
+  local status=0
+  python3 -c '
+import json, sys
+
+path, command, draft, *args = sys.argv[1:]
+replies = json.load(open(path))
+reply = replies.get(command, {}).get(draft)
+if command == "write" and draft == "@mac_inbox+sort-mail %o:agent":
+    answer = args[args.index("--inbox-route") + 1] if "--inbox-route" in args else None
+    if answer is not None:
+        name = "inbox-keep-refused" if answer.endswith("=") else "inbox-moved"
+    elif "--require-inbox-route-choice" in args:
+        name = "inbox-required"
+    else:
+        name = "inbox-home-required"
+    reply = replies["named"][name]
+if reply is None:
+    sys.exit(9)
+json.dump(reply, sys.stdout)
+sys.exit(0 if reply["ok"] else 2)
+' "${fixtures_dir}/agent-home-replies.json" "${command}" "${draft}" ${1+"$@"} || status=$?
+  [[ "${status}" != 9 ]] || return 1
+  exit "${status}"
+}
+
 # FAKE_BOB_RELATION_DESCRIBE=1 replays the drafts of the naming question from
 # Scripts/generate-relation-describe-fixtures.sh. `relations describe` leaves
 # `<record>.described`, and the preview of the same draft then stops asking.
@@ -937,6 +975,7 @@ PY
     ;;
   capture-parse)
     draft="${*: -1}"
+    agent_home_fixture parse "$draft" || true
     if relation_describe_fixture parse "$draft" || clip_expand_fixture parse "$draft" \
       || sase_shortcut_fixture parse "$draft" || sase_machine_fixture parse "$draft" \
       || sase_block_fixture parse "$draft"; then
@@ -3749,6 +3788,7 @@ JSON
       printf "error: unexpected argument '--draft-candidates' found\\n\\nUsage: bob capture-complete [OPTIONS] -- <TEXT>\\n" >&2
       exit 2
     fi
+    agent_home_fixture complete "${draft}" || true
     if relation_describe_fixture complete "${draft}"; then
       exit 0
     fi
@@ -6350,6 +6390,11 @@ JSON
     if [[ "$dry_run" == true ]] \
       && { sase_machine_fixture preview "$draft" || sase_block_fixture preview "$draft"; }; then
       exit 0
+    fi
+    if [[ "$dry_run" == true ]]; then
+      agent_home_fixture preview "$draft" || true
+    else
+      agent_home_fixture write "$draft" "$@" || true
     fi
     if relation_describe_fixture preview "$draft" "$dry_run"; then
       exit 0

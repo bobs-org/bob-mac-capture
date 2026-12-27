@@ -5661,6 +5661,9 @@ struct PreviewPane: View {
                 CapturePlanBudgetMeterRow(budget: budget)
             }
         }
+        if let handoff = success.agentHandoff {
+            CaptureAgentPreviewLines(handoff: handoff, draft: model.plainDraft)
+        }
         ForEach(
             Array(model.visibleThemeNotConfiguredWarnings(from: success).enumerated()),
             id: \.offset

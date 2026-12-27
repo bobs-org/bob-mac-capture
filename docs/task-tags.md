@@ -34,6 +34,12 @@ and one-letter expansion work on the header with the notes already below it. A
 [recipe](sase-recipes.md#save-or-replace-a-recipe) can join them. With an older Bob,
 capture the tag and the notes as two items.
 
+## Hand a task to an agent
+
+An agent needs a task with a home and a name. When a new task with `%o:agent` lacks
+one, Return [asks for it](agent-homes.md). With a Bob that does not check this, the task
+is captured as typed.
+
 ## The TAGS menu
 
 - The `%` CAPTURE AS menu lists Bob's Tag row (`%o`). Accepting it types `%o:` and opens

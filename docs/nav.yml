@@ -32,6 +32,8 @@
   path: typing-tips.md
 - title: Task tags
   path: task-tags.md
+- title: Homes for agent tasks
+  path: agent-homes.md
 - title: Tasks with TODOs
   path: agent-todos.md
 - title: Question answers

@@ -143,6 +143,8 @@ enum CaptureKeyCommand: Equatable {
     case cancelRefParentPicker
     case nextRefParentRoute
     case previousRefParentRoute
+    case nextAgentCardName
+    case previousAgentCardName
     case acceptPickerRow
     case acceptPickerRowAndStart
     case acceptPickerRowAndContinue
@@ -290,6 +292,8 @@ struct CaptureKeyRoutingContext: Equatable {
     var inboxRouteChoiceVisible = false
     var refParentPickerVisible = false
     var refParentPickerFilterFocused = false
+    /// The card asks about an `#agent` task, so it also has a name.
+    var refParentPickerIsAgent = false
     var keyIsRepeat = false
     /// Defaults true so omitted flags keep selected-row picker Return/Tab.
     var pickerHasSelection = true
@@ -847,7 +851,8 @@ struct CaptureKeyCommandRouter {
                 for: event,
                 modifiers: modifiers,
                 isRepeat: context.keyIsRepeat || event.isARepeat,
-                filterFocused: context.refParentPickerFilterFocused
+                fieldFocused: context.refParentPickerFilterFocused,
+                isAgent: context.refParentPickerIsAgent
             )
         }
 
@@ -1585,7 +1590,8 @@ struct CaptureKeyCommandRouter {
         for event: NSEvent,
         modifiers: NSEvent.ModifierFlags,
         isRepeat: Bool,
-        filterFocused: Bool
+        fieldFocused: Bool,
+        isAgent: Bool
     ) -> CaptureKeyCommand? {
         switch event.keyCode {
         case KeyCode.return, KeyCode.keypadEnter:
@@ -1596,7 +1602,7 @@ struct CaptureKeyCommandRouter {
                 return .confirmRefParentPickerAndOpen
             }
             if keys == .shift {
-                return .confirmRefParentPickerRemaining
+                return isAgent ? .consumeKey : .confirmRefParentPickerRemaining
             }
             if keys.isEmpty {
                 return .confirmRefParentPicker
@@ -1615,8 +1621,11 @@ struct CaptureKeyCommandRouter {
             return modifiers == .control ? .nextRefParentRoute : nil
         case KeyCode.p:
             return modifiers == .control ? .previousRefParentRoute : nil
+        case KeyCode.tab where isAgent:
+            if modifiers.isEmpty { return .nextAgentCardName }
+            return modifiers == .shift ? .previousAgentCardName : .consumeKey
         case KeyCode.q:
-            if !filterFocused, modifiers.subtracting(.capsLock).isEmpty {
+            if !fieldFocused, modifiers.subtracting(.capsLock).isEmpty {
                 return isRepeat ? .consumeKey : .cancelRefParentPicker
             }
             return nil

@@ -2342,11 +2342,15 @@ public final class BobProcessClient: @unchecked Sendable {
     /// never touches the pasteboard it was not asked to read. Bob still files
     /// a draft's saved clips (`%c:<name>`) under `--no-clip`. `--dry-run` and
     /// JSON stay unconditional.
+    ///
+    /// `lane` lets a card dry-run a draft that is not on screen without
+    /// cancelling the panel's own preview.
     public func captureLivePreview(
         _ draft: String,
         priorityRollSeed: String,
         readClipboard: Bool = false,
-        requirementCapabilityProof: CaptureRequirementCapabilityProof? = nil
+        requirementCapabilityProof: CaptureRequirementCapabilityProof? = nil,
+        lane: String = "preview"
     ) async throws -> CaptureCommandResponse {
         let requestedIdentity = identityToken
         let requirementCapability = requirementCapabilityProofIsCurrent(
@@ -2374,7 +2378,7 @@ public final class BobProcessClient: @unchecked Sendable {
         let response = try await decodeCaptureResult(
             arguments: arguments,
             environmentOverrides: ["BOB_PRIORITY_ROLL_SEED": priorityRollSeed],
-            lane: "preview"
+            lane: lane
         )
         return response
     }

@@ -14,6 +14,11 @@ extension CapturePanelLayout {
 struct CaptureRefParentPickerHeightPolicy: Equatable {
     var rowCount: Int
     var displayScale: CGFloat = 1
+    /// Everything around the list.
+    private var chromeHeight =
+        CapturePanelLayout.refParentBarHeight + CapturePanelLayout.refParentContextHeight + 1
+    private var rowHeight = CapturePanelLayout.refParentRowHeight
+    private var maxVisibleRows = CapturePanelLayout.refParentMaxVisibleRows
 
     init(rowCount: Int, displayScale: CGFloat = 1) {
         self.rowCount = rowCount
@@ -22,29 +27,33 @@ struct CaptureRefParentPickerHeightPolicy: Equatable {
 
     init(picker: CaptureRefParentPickerState, displayScale: CGFloat = 1) {
         self.init(rowCount: max(picker.orderedTargets.count, 1), displayScale: displayScale)
+        guard let need = picker.agent?.need else { return }
+        rowHeight = CapturePanelLayout.agentHomeRowHeight
+        maxVisibleRows = CapturePanelLayout.agentHomeMaxVisibleRows
+        chromeHeight =
+            CapturePanelLayout.refParentBarHeight + CapturePanelLayout.agentFieldHeight
+            + (need.needsName ? CapturePanelLayout.agentFieldHeight : 0)
+            + CapturePanelLayout.agentStatusHeight
+        // Only what is missing can be edited, so a known home has no list.
+        if !need.needsHome { rowCount = 0 }
     }
 
     var listContentHeight: CGFloat {
-        roundedToPixel(
-            CapturePanelLayout.refParentListPadding * 2
-                + CGFloat(max(rowCount, 1)) * CapturePanelLayout.refParentRowHeight
-        )
+        listHeight(rows: rowCount)
     }
 
     var maxListHeight: CGFloat {
-        roundedToPixel(
-            CapturePanelLayout.refParentListPadding * 2
-                + CGFloat(CapturePanelLayout.refParentMaxVisibleRows)
-                    * CapturePanelLayout.refParentRowHeight
-        )
+        listHeight(rows: maxVisibleRows)
     }
 
     var minListHeight: CGFloat {
-        roundedToPixel(
-            CapturePanelLayout.refParentListPadding * 2
-                + CGFloat(CapturePanelLayout.refParentMinVisibleRows)
-                    * CapturePanelLayout.refParentRowHeight
-        )
+        listHeight(rows: CapturePanelLayout.refParentMinVisibleRows)
+    }
+
+    private func listHeight(rows: Int) -> CGFloat {
+        guard rows > 0 else { return 0 }
+        return roundedToPixel(
+            CapturePanelLayout.refParentListPadding * 2 + CGFloat(rows) * rowHeight)
     }
 
     var listViewportHeight: CGFloat {
@@ -52,21 +61,11 @@ struct CaptureRefParentPickerHeightPolicy: Equatable {
     }
 
     var idealHeight: CGFloat {
-        roundedToPixel(
-            CapturePanelLayout.refParentBarHeight
-                + CapturePanelLayout.refParentContextHeight
-                + 1
-                + listViewportHeight
-        )
+        roundedToPixel(chromeHeight + listViewportHeight)
     }
 
     var minimumVisibleHeight: CGFloat {
-        roundedToPixel(
-            CapturePanelLayout.refParentBarHeight
-                + CapturePanelLayout.refParentContextHeight
-                + 1
-                + min(listContentHeight, minListHeight)
-        )
+        roundedToPixel(chromeHeight + min(listContentHeight, minListHeight))
     }
 
     private func roundedToPixel(_ value: CGFloat) -> CGFloat {
@@ -88,32 +87,19 @@ struct CaptureRefParentPickerCard: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            filterBar
-                .frame(height: CapturePanelLayout.refParentBarHeight)
-            contextLine
-                .frame(height: CapturePanelLayout.refParentContextHeight)
-            Divider()
-            if previewMode {
-                routeRows
-                    .frame(height: policy.listViewportHeight, alignment: .top)
-                    .clipped()
-            } else {
-                ScrollViewReader { proxy in
-                    ScrollView(.vertical) {
-                        LazyVStack(spacing: 2) {
-                            destinationRows
-                            if picker.filteredTargets.isEmpty {
-                                emptyState
-                            }
-                        }
-                        .padding(CapturePanelLayout.refParentListPadding)
-                    }
-                    .frame(height: policy.listViewportHeight)
-                    .onChange(of: picker.highlightedRoute) { _, route in
-                        guard let route else { return }
-                        proxy.scrollTo(route, anchor: nil)
-                    }
+            if let agent = picker.agent {
+                CaptureAgentHomeFields(
+                    model: model, picker: picker, agent: agent, previewMode: previewMode
+                ) {
+                    routeList
                 }
+            } else {
+                filterBar
+                    .frame(height: CapturePanelLayout.refParentBarHeight)
+                contextLine
+                    .frame(height: CapturePanelLayout.refParentContextHeight)
+                Divider()
+                routeList
             }
         }
         .background(.regularMaterial)
@@ -123,9 +109,35 @@ struct CaptureRefParentPickerCard: View {
         )
         .shadow(radius: 18, y: 8)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(CaptureRefFileUnder.headerTitle)
+        .accessibilityLabel(picker.agent?.headerTitle ?? CaptureRefFileUnder.headerTitle)
         .focusable()
         .focusEffectDisabled()
+    }
+
+    @ViewBuilder
+    private var routeList: some View {
+        if previewMode {
+            routeRows
+                .frame(height: policy.listViewportHeight, alignment: .top)
+                .clipped()
+        } else {
+            ScrollViewReader { proxy in
+                ScrollView(.vertical) {
+                    LazyVStack(spacing: 2) {
+                        destinationRows
+                        if picker.filteredTargets.isEmpty {
+                            emptyState
+                        }
+                    }
+                    .padding(CapturePanelLayout.refParentListPadding)
+                }
+                .frame(height: policy.listViewportHeight)
+                .onChange(of: picker.highlightedRoute) { _, route in
+                    guard let route else { return }
+                    proxy.scrollTo(route, anchor: nil)
+                }
+            }
+        }
     }
 
     private var filterBar: some View {
@@ -205,8 +217,18 @@ struct CaptureRefParentPickerCard: View {
 
     private var destinationRows: some View {
         ForEach(picker.filteredTargets, id: \.route) { target in
-            destinationRow(target)
+            if picker.isAgent {
+                CaptureAgentHomeRow(
+                    target: target, detail: picker.homeDetails[target.route] ?? target.kind,
+                    isHighlighted: picker.highlightedRoute == target.route
+                ) {
+                    model.selectRefParentRoute(target.route)
+                }
                 .id(target.route)
+            } else {
+                destinationRow(target)
+                    .id(target.route)
+            }
         }
     }
 
@@ -256,11 +278,14 @@ struct CaptureRefParentPickerCard: View {
     }
 
     private var emptyState: some View {
-        Text("No matching parents")
+        Text(picker.isAgent ? "No matching homes" : "No matching parents")
             .font(.callout)
             .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, minHeight: CapturePanelLayout.refParentRowHeight * 2)
-            .accessibilityLabel("No matching parents")
+            .frame(
+                maxWidth: .infinity,
+                minHeight: picker.isAgent
+                    ? CapturePanelLayout.agentHomeRowHeight
+                    : CapturePanelLayout.refParentRowHeight * 2)
     }
 
     private var countText: String {
@@ -281,6 +306,31 @@ struct CaptureRefParentPickerFooter: View {
         ("⌃↩", "File & Open"),
     ]
 
+    static func agentHintItems(
+        for need: CaptureAgentNeed
+    ) -> [(keys: String, action: String)] {
+        let moves = need.needsHome ? "Home" : "Next name"
+        return [("↑↓", moves)] + (need.needsHome && need.needsName ? [("⇥", "Next name")] : [])
+            + [("esc", "Back to draft")]
+    }
+
+    static func agentAccessibilityText(for need: CaptureAgentNeed) -> String {
+        var parts: [String] = []
+        if need.needsHome {
+            parts.append("Up, Down, Control-N, or Control-P moves the highlighted home.")
+        }
+        if need.needsName {
+            parts.append("Tab and Shift-Tab step through Bob's names.")
+        }
+        if need.needsHome, need.needsName {
+            parts.append("Typing ^ moves to the name, and @ moves back to the home.")
+        }
+        parts.append(
+            "Return captures. Control-Return captures and opens the capture notes. "
+                + "Escape or Control-[ goes back to the draft, which stays as it was.")
+        return parts.joined(separator: " ")
+    }
+
     static let accessibilityText =
         "Up, Down, Control-N, or Control-P moves the highlighted parent. Return files the "
         + "current URL under it and captures. Shift-Return files every remaining URL under it "
@@ -288,6 +338,59 @@ struct CaptureRefParentPickerFooter: View {
         + "the filter, or Control-[ dismisses without choosing."
 
     var body: some View {
+        Group {
+            if let agent = model.refParentPicker?.agent {
+                agentBar(agent)
+            } else {
+                fileUnderBar
+            }
+        }
+        .onChange(of: model.statusAnnouncementTick) { _, _ in
+            guard !model.statusText.isEmpty else { return }
+            AccessibilityNotification.Announcement(model.statusText).post()
+        }
+    }
+
+    private func agentBar(_ agent: CaptureAgentHomeState) -> some View {
+        let hints = Self.agentHintItems(for: agent.need)
+        return HStack(alignment: .center, spacing: 12) {
+            ViewThatFits(in: .horizontal) {
+                hintRow(items: hints)
+                hintRow(items: Array(hints.suffix(1)))
+            }
+            Spacer(minLength: 12)
+            agentButton("Capture & Open", keys: "⌃↩", prominent: false) {
+                model.confirmRefParentPicker(openAfterCapture: true)
+            }
+            agentButton("Capture", keys: "↩", prominent: true) {
+                model.confirmRefParentPicker()
+            }
+        }
+        .frame(minHeight: 28)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Self.agentAccessibilityText(for: agent.need))
+    }
+
+    private func agentButton(
+        _ title: String, keys: String, prominent: Bool, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Text(title)
+                Text(keys)
+                    .opacity(0.7)
+            }
+        }
+        .buttonStyle(CapturePullInActionButtonStyle(prominent: prominent))
+        .disabled(model.isSubmitting || agentIsHeld)
+    }
+
+    private var agentIsHeld: Bool {
+        if case .held = model.refParentPicker?.agentReadiness { return true }
+        return false
+    }
+
+    private var fileUnderBar: some View {
         HStack(alignment: .center, spacing: 12) {
             ViewThatFits(in: .horizontal) {
                 hintRow(items: Self.hintItems)
@@ -327,10 +430,6 @@ struct CaptureRefParentPickerFooter: View {
         .frame(minHeight: 28)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Self.accessibilityText)
-        .onChange(of: model.statusAnnouncementTick) { _, _ in
-            guard !model.statusText.isEmpty else { return }
-            AccessibilityNotification.Announcement(model.statusText).post()
-        }
     }
 
     private func hintRow(items: [(keys: String, action: String)]) -> some View {

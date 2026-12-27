@@ -29,7 +29,7 @@ A `=` restart or swap previews on the same start card with an orange banner
 
 `mail_close` leads with a banner; Return tints orange.
   Guarded submits keep the draft; `Y` resubmits. Older Bob omits it.
-  Also: [Tasks with TODOs](agent-todos.md), [Question answers](question-answers.md).
+  Also: [Agent tasks](agent-homes.md), [TODOs](agent-todos.md), [answers](question-answers.md).
 
 ## Calendar-aware start previews
 
@@ -526,8 +526,8 @@ the preview adds an `Inbox · … · ↩ choose where it goes` row. Return opens
 the route card before writing — after the successor choice when both are
 needed. The card shows each changed task with Bob's available areas and
 open projects: destination path, parent, project status, Blocked mark.
-Filter locally, then Return moves the task, Shift-Return keeps it in its
-inbox. Control-Return moves it and opens the capture notes. With multiple
+Filter locally, then Return moves the task, Shift-Return keeps it (never for
+[agents](agent-homes.md#inbox)). Control-Return moves it and opens the capture notes. With multiple
 tasks, answer one at a time; the previous destination stays highlighted
 when available. Escape goes back one task — from the first, to the earlier
 successor card when present, else the unchanged draft. If Bob refuses a

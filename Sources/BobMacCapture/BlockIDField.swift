@@ -8,6 +8,14 @@ let blockIDFieldAccessibilityIdentifier = "org.bobs.bob-mac-capture.block-id-fie
 @available(macOS 26.0, *)
 final class BlockIDNSTextField: NSTextField {
     private var wantsFirstResponder = false
+    /// Called each time the field takes the keyboard, by a click as well.
+    var didTakeFocus: () -> Void = {}
+
+    override func becomeFirstResponder() -> Bool {
+        let took = super.becomeFirstResponder()
+        if took { didTakeFocus() }
+        return took
+    }
 
     /// Claims first responder now if the field is already in a window, and otherwise
     /// arms the claim so `viewDidMoveToWindow` performs it.
@@ -55,6 +63,10 @@ struct BlockIDField: NSViewRepresentable {
     let isEnabled: Bool
     let focusRequest: CapturePanelFocusRequest
     let focusDidChange: (Bool) -> Void
+    var accessibilityLabel = "Block ID"
+    /// The field took the keyboard. Unlike `focusDidChange`, this does not wait
+    /// for the first edit.
+    var didTakeFocus: () -> Void = {}
 
     func makeNSView(context: Context) -> BlockIDNSTextField {
         let field = BlockIDNSTextField()
@@ -69,7 +81,7 @@ struct BlockIDField: NSViewRepresentable {
         field.font = NSFont.monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
         field.delegate = context.coordinator
         field.setAccessibilityIdentifier(blockIDFieldAccessibilityIdentifier)
-        field.setAccessibilityLabel("Block ID")
+        field.setAccessibilityLabel(accessibilityLabel)
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         return field
@@ -77,6 +89,7 @@ struct BlockIDField: NSViewRepresentable {
 
     func updateNSView(_ field: BlockIDNSTextField, context: Context) {
         context.coordinator.parent = self
+        field.didTakeFocus = didTakeFocus
         if field.stringValue != text {
             field.stringValue = text
         }
@@ -88,6 +101,10 @@ struct BlockIDField: NSViewRepresentable {
             return
         }
         context.coordinator.appliedFocusSequence = focusRequest.sequence
+        // Claiming focus again would select what is being typed.
+        guard !field.holdsFirstResponder else {
+            return
+        }
         field.requestFirstResponder()
         DispatchQueue.main.async { [weak field] in
             guard let field, !field.holdsFirstResponder else {

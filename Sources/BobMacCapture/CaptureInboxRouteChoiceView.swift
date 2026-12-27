@@ -301,6 +301,12 @@ struct CaptureInboxRouteChoiceFooter: View {
     static let accessibilityText =
         "Up, Down, Control-N, or Control-P moves the highlighted destination. Return moves the task to the highlighted destination. Shift-Return keeps it in its inbox. Control-Return moves it and opens the capture notes. Escape goes back one task, then to the previous successor choice or the draft."
 
+    static let mustMoveAccessibilityText = accessibilityText.replacingOccurrences(
+        of: "Shift-Return keeps it in its inbox. ", with: "")
+
+    /// The task goes to an agent, so Bob refuses to leave it in the inbox.
+    private var mustMove: Bool { model.inboxRouteChoice?.currentMustMove == true }
+
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
             ViewThatFits(in: .horizontal) {
@@ -308,17 +314,19 @@ struct CaptureInboxRouteChoiceFooter: View {
                 hintRow(items: Array(Self.hintItems.dropLast()))
             }
             Spacer(minLength: 12)
-            Button {
-                model.keepInboxRouteCandidate()
-            } label: {
-                HStack(spacing: 4) {
-                    Text("Keep in inbox")
-                    Text("⇧↩")
-                        .opacity(0.7)
+            if !mustMove {
+                Button {
+                    model.keepInboxRouteCandidate()
+                } label: {
+                    HStack(spacing: 4) {
+                        Text("Keep in inbox")
+                        Text("⇧↩")
+                            .opacity(0.7)
+                    }
                 }
+                .buttonStyle(CapturePullInActionButtonStyle(prominent: false))
+                .disabled(model.isSubmitting)
             }
-            .buttonStyle(CapturePullInActionButtonStyle(prominent: false))
-            .disabled(model.isSubmitting)
             Button {
                 model.confirmInboxRouteChoice()
             } label: {
@@ -333,7 +341,7 @@ struct CaptureInboxRouteChoiceFooter: View {
         }
         .frame(minHeight: 28)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(Self.accessibilityText)
+        .accessibilityLabel(mustMove ? Self.mustMoveAccessibilityText : Self.accessibilityText)
         .onChange(of: model.statusAnnouncementTick) { _, _ in
             guard !model.statusText.isEmpty else { return }
             AccessibilityNotification.Announcement(model.statusText).post()

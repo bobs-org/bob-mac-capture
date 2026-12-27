@@ -80,7 +80,8 @@ docs-test:
       Scripts/generate-draft-link-fixtures.sh \
       Scripts/generate-ref-parent-fixtures.sh \
       Scripts/generate-sase-block-fixtures.sh Scripts/generate-sase-machine-fixtures.sh \
-      Scripts/generate-agent-todo-fixtures.sh Scripts/generate-agenda-todo-fixture.sh \
+      Scripts/generate-agent-todo-fixtures.sh Scripts/generate-agent-home-fixtures.sh \
+      Scripts/generate-agenda-todo-fixture.sh \
       Scripts/generate-live-todo-fixtures.sh \
       Scripts/generate-question-fixtures.sh \
       Scripts/generate-snippet-authoring-fixtures.sh
