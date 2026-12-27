@@ -169,6 +169,7 @@ final class CaptureSavedTemplatesTests: XCTestCase {
 
         let row = CaptureSavedTemplatePresentation(
             template: template,
+            key: "1",
             now: ISO8601DateFormatter().date(from: "2026-10-16T13:00:00Z")!
         )
 
@@ -206,6 +207,7 @@ final class CaptureSavedTemplatesTests: XCTestCase {
                 lastUsedAt: "2026-10-16T12:00:00Z",
                 useCount: 1
             ),
+            key: "B",
             now: now
         )
         XCTAssertEqual(usedOnce.metadataText, "1 field · grocery · used 1× · 1h ago")
@@ -214,7 +216,7 @@ final class CaptureSavedTemplatesTests: XCTestCase {
             "Template 2, Buy {0} @grocery, 1 field, grocery, used 1 time, 1 hour ago")
         XCTAssertEqual(
             usedOnce.accessibilityHint,
-            "Press 2 or Return to use this template. Press Delete twice to delete it.")
+            "Press B or Return to use this template. Press Delete twice to delete it.")
 
         let usedMany = CaptureSavedTemplatePresentation(
             template: CaptureSavedTemplate(
@@ -227,11 +229,15 @@ final class CaptureSavedTemplatesTests: XCTestCase {
                 lastUsedAt: "2026-10-16T12:00:00Z",
                 useCount: 14
             ),
+            key: nil,
             now: now
         )
         XCTAssertEqual(usedMany.slotDotFields, [0, 1, 2, 3, 4, 5])
         XCTAssertEqual(usedMany.slotOverflowCount, 2)
         XCTAssertEqual(usedMany.metadataText, "8 fields · used 14× · 1h ago")
+        XCTAssertEqual(
+            usedMany.accessibilityHint,
+            "Press Return to use this template. Press Delete twice to delete it.")
         XCTAssertEqual(
             usedMany.accessibilityLabel,
             "Template 7, {0} {1} {2} {3} {4} {5} {6} {7}, 8 fields, used 14 times, 1 hour ago")

@@ -1,0 +1,77 @@
+{
+  "ok": true,
+  "schema_version": 1,
+  "today": "2026-12-28",
+  "warnings": [],
+  "template": {
+    "id": "week-review",
+    "name": "Week review",
+    "key": "w",
+    "agents": false,
+    "problems": [],
+    "warnings": [],
+    "tasks": [
+      {
+        "title": "Summarize 2026-12-27",
+        "block_id": "day-2026-12-27",
+        "route": "gtd_daily",
+        "path": "gtd_daily.md",
+        "archive": null,
+        "state": "open",
+        "waits_for": []
+      },
+      {
+        "title": "Draft the 2026-W52 review",
+        "block_id": "week-2026-W52",
+        "route": "gtd_daily",
+        "path": "gtd_daily.md",
+        "archive": null,
+        "state": "missing",
+        "waits_for": []
+      }
+    ],
+    "draft": "Draft the 2026-W52 review ^week-2026-W52 ~gtd_daily:day-2026-12-27|\"starts after\"\n\n@@gtd_daily",
+    "missing": 1,
+    "spans": [
+      {
+        "start": 26,
+        "end": 40,
+        "kind": "task_block_id"
+      },
+      {
+        "start": 41,
+        "end": 42,
+        "kind": "relation_sigil"
+      },
+      {
+        "start": 42,
+        "end": 51,
+        "kind": "relation_note"
+      },
+      {
+        "start": 52,
+        "end": 66,
+        "kind": "relation_block_id"
+      },
+      {
+        "start": 66,
+        "end": 67,
+        "kind": "relation_label_separator"
+      },
+      {
+        "start": 68,
+        "end": 80,
+        "kind": "relation_label"
+      },
+      {
+        "start": 83,
+        "end": 94,
+        "kind": "global_route"
+      }
+    ],
+    "open": {
+      "path": "gtd_daily.md",
+      "block_id": "day-2026-12-27"
+    }
+  }
+}

@@ -1533,12 +1533,15 @@ final class CapturePanelModel: ObservableObject {
     }
     @Published var selectedTemplateIndex = 0
     @Published var armedDeleteTemplateID: String?
+    /// The named template that was picked on the open shelf, until its draft
+    /// goes in.
+    @Published private(set) var taskTemplatePick: TaskTemplatePick?
     @Published var templateOrigin: String? {
         didSet {
             guard oldValue != templateOrigin else {
                 return
             }
-            clampTemplateSelection(templates: templateEntries)
+            clampTemplateSelection(entries: templateShelfEntries)
         }
     }
     @Published private(set) var isSavingTemplate = false
@@ -1964,6 +1967,8 @@ final class CapturePanelModel: ObservableObject {
     private var deferredRewriteEchoCursorUTF8: Int?
     private var stashCancellable: AnyCancellable?
     private var templateShelfCancellable: AnyCancellable?
+    private var taskTemplatesCancellable: AnyCancellable?
+    private var taskTemplatePickTask: Task<Void, Never>?
     private var rememberedSelectedTemplateID: String?
     private var lastAppliedParseDraft: String?
     private var lastAppliedParseItemCount: Int?
@@ -3076,7 +3081,15 @@ final class CapturePanelModel: ObservableObject {
                 return
             }
             self.objectWillChange.send()
-            self.clampTemplateSelection(templates: self.visibleTemplateEntries(from: templates))
+            self.clampTemplateSelection(entries: self.shelfEntries(recent: templates))
+        }
+        taskTemplatesCancellable = savedTemplateShelf.named.$templates.sink {
+            [weak self] templates in
+            guard let self else {
+                return
+            }
+            self.objectWillChange.send()
+            self.clampTemplateSelection(entries: self.shelfEntries(named: templates))
         }
         startCloseAliasProbeIfNeeded()
     }
@@ -4441,19 +4454,44 @@ final class CapturePanelModel: ObservableObject {
         canceledDraftStash.entry(at: selectedStashIndex)
     }
 
+    /// The shelf's recent templates: saved `%t` drafts, without the one that is
+    /// in the draft.
     var templateEntries: [CaptureSavedTemplate] {
         visibleTemplateEntries(from: savedTemplateShelf.templates)
     }
 
-    var templateShelfCount: Int {
-        templateEntries.count
+    /// Every row of the shelf, in the order the keys walk them.
+    var templateShelfEntries: [CaptureTemplateShelfEntry] {
+        shelfEntries()
     }
 
-    var selectedTemplateEntry: CaptureSavedTemplate? {
-        guard templateEntries.indices.contains(selectedTemplateIndex) else {
+    private func shelfEntries(
+        named: [CaptureTaskTemplate]? = nil,
+        recent: [CaptureSavedTemplate]? = nil
+    ) -> [CaptureTemplateShelfEntry] {
+        let named = named ?? savedTemplateShelf.named.templates
+        let recent = visibleTemplateEntries(from: recent ?? savedTemplateShelf.templates)
+        return named.map(CaptureTemplateShelfEntry.named)
+            + recent.map(CaptureTemplateShelfEntry.recent)
+    }
+
+    var templateShelfCount: Int {
+        savedTemplateShelf.named.templates.count + templateEntries.count
+    }
+
+    var templateShelfKeys: [String?] {
+        CaptureTemplateShelfKeys.keys(
+            named: savedTemplateShelf.named.templates.map(\.key),
+            recentCount: templateEntries.count
+        )
+    }
+
+    var selectedTemplateEntry: CaptureTemplateShelfEntry? {
+        let entries = templateShelfEntries
+        guard entries.indices.contains(selectedTemplateIndex) else {
             return nil
         }
-        return templateEntries[selectedTemplateIndex]
+        return entries[selectedTemplateIndex]
     }
 
     var savedTemplatesFooterVisible: Bool {
@@ -11938,26 +11976,12 @@ final class CapturePanelModel: ObservableObject {
             announceStatus("This draft already has a template")
             return
         }
-        switch savedTemplateShelf.availability {
-        case .unsupported:
-            announceStatus("Update bob to use saved templates")
-            return
-        case .unknown:
-            announceStatus("Loading saved templates…")
-            savedTemplateShelf.refresh(reason: .show)
-            return
-        case .failed(let message):
-            if savedTemplateShelf.isEmpty {
-                announceStatus(message)
-                savedTemplateShelf.refresh(reason: .show)
-                return
-            }
-        case .available:
-            break
-        }
-        let entries = templateEntries
-        guard !entries.isEmpty else {
-            announceStatus("No saved templates yet — add %t to the first item to start one")
+        // Rows show what each template would add today, and both the day and
+        // the notes may have changed since the last look.
+        savedTemplateShelf.named.refresh()
+        let entries = templateShelfEntries
+        guard let first = entries.first else {
+            announceEmptyTemplateShelf()
             return
         }
 
@@ -11965,13 +11989,32 @@ final class CapturePanelModel: ObservableObject {
         dismissStashPicker()
         dismissSnippetPicker()
         selectedTemplateIndex = 0
-        rememberedSelectedTemplateID = entries.first?.id
+        rememberedSelectedTemplateID = first.id
         armedDeleteTemplateID = nil
         isTemplateShelfPresented = true
-        announceStatus("Saved templates opened")
+        announceStatus(savedTemplateShelf.named.notice ?? "Templates opened")
+    }
+
+    private func announceEmptyTemplateShelf() {
+        switch savedTemplateShelf.availability {
+        case .unsupported:
+            announceStatus("Update bob to use saved templates")
+        case .unknown:
+            announceStatus("Loading saved templates…")
+            savedTemplateShelf.refresh(reason: .show)
+        case .failed(let message):
+            announceStatus(message)
+            savedTemplateShelf.refresh(reason: .show)
+        case .available:
+            announceStatus(
+                savedTemplateShelf.named.notice
+                    ?? "No saved templates yet — add %t to the first item to start one"
+            )
+        }
     }
 
     func dismissTemplateShelf() {
+        clearTaskTemplatePick()
         guard isTemplateShelfPresented || selectedTemplateIndex != 0 || armedDeleteTemplateID != nil
         else {
             return
@@ -11992,20 +12035,25 @@ final class CapturePanelModel: ObservableObject {
     }
 
     func selectNextTemplateEntry() {
-        disarmTemplateDeleteIfNeeded()
-        selectedTemplateIndex = CapturePickerHelpers.nextSelectionIndex(
-            after: selectedTemplateIndex,
-            entryCount: templateEntries.count
-        )
-        rememberedSelectedTemplateID = selectedTemplateEntry?.id
+        selectTemplateEntry(
+            at: CapturePickerHelpers.nextSelectionIndex(
+                after: selectedTemplateIndex,
+                entryCount: templateShelfCount
+            ))
     }
 
     func selectPreviousTemplateEntry() {
+        selectTemplateEntry(
+            at: CapturePickerHelpers.previousSelectionIndex(
+                before: selectedTemplateIndex,
+                entryCount: templateShelfCount
+            ))
+    }
+
+    private func selectTemplateEntry(at index: Int) {
         disarmTemplateDeleteIfNeeded()
-        selectedTemplateIndex = CapturePickerHelpers.previousSelectionIndex(
-            before: selectedTemplateIndex,
-            entryCount: templateEntries.count
-        )
+        clearTaskTemplatePick()
+        selectedTemplateIndex = index
         rememberedSelectedTemplateID = selectedTemplateEntry?.id
     }
 
@@ -12015,14 +12063,179 @@ final class CapturePanelModel: ObservableObject {
             dismissTemplateShelf()
             return
         }
-        useTemplate(id: entry.id)
+        guard case .named(let template) = entry, var pick = taskTemplatePick,
+            pick.template.id == template.id
+        else {
+            useTemplate(entry)
+            return
+        }
+        switch pick.answer {
+        case .awaited:
+            pick.answer = .awaited(returnWaits: true)
+            taskTemplatePick = pick
+        case .alreadyAdded(let place):
+            openTaskTemplateTask(at: place)
+        }
     }
 
     func useTemplate(at index: Int) {
-        guard templateEntries.indices.contains(index) else {
+        let entries = templateShelfEntries
+        guard entries.indices.contains(index) else {
             return
         }
-        useTemplate(id: templateEntries[index].id)
+        let entry = entries[index]
+        if case .named(let template) = entry, taskTemplatePick?.template.id == template.id,
+            case .awaited = taskTemplatePick?.answer
+        {
+            return
+        }
+        selectTemplateEntry(at: index)
+        useTemplate(entry)
+    }
+
+    private func useTemplate(_ entry: CaptureTemplateShelfEntry) {
+        switch entry {
+        case .named(let template):
+            pickTaskTemplate(template)
+        case .recent(let template):
+            useTemplate(id: template.id)
+        }
+    }
+
+    /// Asks Bob what the template adds right now. The row only says what it
+    /// would have added when the list was read.
+    private func pickTaskTemplate(_ template: CaptureTaskTemplate) {
+        // Its draft ends in a note for the whole draft, `@@note`, which would
+        // move any other task here to that note.
+        guard !hasDraft else {
+            announceStatus("Capture or discard this draft before using \(template.name)")
+            return
+        }
+        guard let processClient else {
+            announceStatus("Bob is not resolved")
+            return
+        }
+        clearTaskTemplatePick()
+        taskTemplatePick = TaskTemplatePick(
+            template: template, answer: .awaited(returnWaits: false))
+        taskTemplatePickTask = Task { [weak self] in
+            let result: Result<CaptureTaskTemplateShowResponse, Error>
+            do {
+                result = .success(try await processClient.showTaskTemplate(id: template.id))
+            } catch {
+                result = .failure(error)
+            }
+            guard !Task.isCancelled else {
+                return
+            }
+            self?.finishTaskTemplatePick(of: template, result: result)
+        }
+    }
+
+    private func finishTaskTemplatePick(
+        of template: CaptureTaskTemplate,
+        result: Result<CaptureTaskTemplateShowResponse, Error>
+    ) {
+        guard case .awaited(let returnWaits) = taskTemplatePick?.answer else {
+            return
+        }
+        clearTaskTemplatePick()
+        let shown: CaptureShownTaskTemplate
+        switch result {
+        case .success(let response):
+            guard let answer = response.shown else {
+                announceStatus(response.error ?? "\(template.name) can't be added")
+                savedTemplateShelf.named.refresh()
+                return
+            }
+            shown = answer
+        case .failure(let error):
+            announceStatus(String(describing: error))
+            return
+        }
+        savedTemplateShelf.named.update(shown.template)
+        guard !shown.draft.isEmpty else {
+            let pick = TaskTemplatePick(
+                template: shown.template, answer: .alreadyAdded(shown.open))
+            taskTemplatePick = pick
+            announceStatus(pick.notice ?? statusText)
+            if returnWaits {
+                openTaskTemplateTask(at: shown.open)
+            }
+            return
+        }
+        // Command-V still reaches the editor behind the shelf.
+        guard !hasDraft else {
+            announceStatus("Capture or discard this draft before using \(template.name)")
+            return
+        }
+        insertTaskTemplateDraft(shown.draft)
+        if returnWaits {
+            submit(openAfterCapture: false, returnWaited: true)
+        }
+    }
+
+    /// Puts the draft in as ordinary text, in one edit that Undo takes back.
+    private func insertTaskTemplateDraft(_ draft: String) {
+        let caretUTF8 = draft.utf8.count
+        let edit = CaptureTemplateInsertEdit(
+            replacementRange: NSRange(location: 0, length: plainDraft.utf16.count),
+            replacementText: draft,
+            resultingSelection: NSRange(location: draft.utf16.count, length: 0),
+            resultingDraft: draft,
+            cursorUTF8Offset: caretUTF8
+        )
+        dismissTemplateShelf()
+        disarmTypeLeadPeel()
+        clearTypeExpansionState()
+        let wasApplying = isApplyingProgrammaticDraft
+        isApplyingProgrammaticDraft = true
+        // The caret lands behind `@@note`. A menu of notes there would take the
+        // Return that captures the draft.
+        suppressedCompletionAcceptanceDraft = draft
+        let applied = applyTemplateInsert?(edit) == true
+        isApplyingProgrammaticDraft = wasApplying
+        if applied {
+            adoptNativeDraft(draft, cursor: caretUTF8)
+        } else {
+            setPlainDraft(
+                draft, cursorUTF8Offset: caretUTF8, suppressSelectionCallbacks: true)
+        }
+        scheduleAnalysis(cursorUTF8Offset: caretUTF8, requestCompletion: false, trigger: .edit)
+        requestFocus(.editor)
+    }
+
+    private func openTaskTemplateTask(at place: CaptureTaskTemplatePlace?) {
+        guard let place, !taskGotoDispatchInFlight else {
+            return
+        }
+        guard
+            let note = CaptureNoteGotoDestination(
+                vaultRoot: agendaStore?.vaultRootPath ?? "", notePath: place.path)
+        else {
+            announceStatus("Couldn't find \(place.path) in the vault")
+            return
+        }
+        // Obsidian finds the block ID, so the line is only its fallback.
+        dispatchGoto(
+            destination: CaptureTaskGotoDestination(
+                target: note.absolutePath,
+                notePath: place.path,
+                line: 1,
+                ref: "",
+                blockID: place.blockID
+            )
+        ) { [weak self] in
+            self?.closeRetainingDraft()
+        }
+    }
+
+    private func clearTaskTemplatePick() {
+        taskTemplatePickTask?.cancel()
+        taskTemplatePickTask = nil
+        if taskTemplatePick != nil {
+            taskTemplatePick = nil
+        }
     }
 
     func useTemplate(id: String) {
@@ -12032,7 +12245,7 @@ final class CapturePanelModel: ObservableObject {
         }
         guard let template = templateEntries.first(where: { $0.id == id }) else {
             announceStatus("Saved template is no longer available")
-            clampTemplateSelection(templates: templateEntries)
+            clampTemplateSelection(entries: templateShelfEntries)
             return
         }
         guard let edit = templateInsertEdit(for: template) else {
@@ -12097,7 +12310,11 @@ final class CapturePanelModel: ObservableObject {
     }
 
     func armOrConfirmTemplateDelete() {
-        guard isTemplateShelfPresented, let entry = selectedTemplateEntry else {
+        guard isTemplateShelfPresented, let selected = selectedTemplateEntry else {
+            return
+        }
+        guard case .recent(let entry) = selected else {
+            announceStatus("Named templates are in Bob's config · remove it there")
             return
         }
         if armedDeleteTemplateID == entry.id {
@@ -12118,6 +12335,7 @@ final class CapturePanelModel: ObservableObject {
         }
         isTemplateShelfPresented = false
         armedDeleteTemplateID = nil
+        clearTaskTemplatePick()
         presentStashPicker()
         if !isStashPickerPresented {
             isTemplateShelfPresented = true
@@ -12224,20 +12442,10 @@ final class CapturePanelModel: ObservableObject {
     private func confirmTemplateDelete(id: String) {
         armedDeleteTemplateID = nil
         let snapshot = savedTemplateShelf.templates
-        let remaining = savedTemplateShelf.removeLocally(id: id)
-        let visibleRemaining = visibleTemplateEntries(from: remaining)
-        rememberedSelectedTemplateID = visibleRemaining.first?.id
-        selectedTemplateIndex = CapturePickerHelpers.clampedSelectionIndex(
-            selectedTemplateIndex,
-            entryCount: visibleRemaining.count
-        )
-        if visibleRemaining.isEmpty {
-            isTemplateShelfPresented = false
-            announceStatus("Template deleted · shelf is empty")
-            requestFocus(.editor)
-        } else {
-            announceStatus("Template deleted")
-        }
+        // The shelf's change clamps the selection, and closes an empty shelf.
+        savedTemplateShelf.removeLocally(id: id)
+        announceStatus(
+            templateShelfCount == 0 ? "Template deleted · shelf is empty" : "Template deleted")
         Task { [weak self] in
             await self?.finishTemplateDelete(id: id, snapshot: snapshot)
         }
@@ -12247,7 +12455,6 @@ final class CapturePanelModel: ObservableObject {
         guard let client = processClient else {
             await MainActor.run {
                 self.savedTemplateShelf.restoreLocally(snapshot)
-                self.clampTemplateSelection(templates: self.visibleTemplateEntries(from: snapshot))
                 self.announceStatus("Bob is not resolved")
             }
             return
@@ -12260,25 +12467,24 @@ final class CapturePanelModel: ObservableObject {
                     return
                 }
                 self.savedTemplateShelf.restoreLocally(snapshot)
-                self.clampTemplateSelection(templates: self.visibleTemplateEntries(from: snapshot))
                 self.announceStatus(response.error ?? "Template not deleted")
                 self.savedTemplateShelf.refresh(reason: .mutation)
             }
         } catch {
             await MainActor.run {
                 self.savedTemplateShelf.restoreLocally(snapshot)
-                self.clampTemplateSelection(templates: self.visibleTemplateEntries(from: snapshot))
                 self.announceStatus(String(describing: error))
                 self.savedTemplateShelf.refresh(reason: .mutation)
             }
         }
     }
 
-    private func clampTemplateSelection(templates: [CaptureSavedTemplate]) {
-        guard !templates.isEmpty else {
+    private func clampTemplateSelection(entries: [CaptureTemplateShelfEntry]) {
+        guard !entries.isEmpty else {
             selectedTemplateIndex = 0
             rememberedSelectedTemplateID = nil
             armedDeleteTemplateID = nil
+            clearTaskTemplatePick()
             if isTemplateShelfPresented {
                 isTemplateShelfPresented = false
                 requestFocus(.editor)
@@ -12286,17 +12492,17 @@ final class CapturePanelModel: ObservableObject {
             return
         }
         if let id = rememberedSelectedTemplateID,
-            let index = templates.firstIndex(where: { $0.id == id })
+            let index = entries.firstIndex(where: { $0.id == id })
         {
             selectedTemplateIndex = index
         } else {
             selectedTemplateIndex = CapturePickerHelpers.clampedSelectionIndex(
                 selectedTemplateIndex,
-                entryCount: templates.count
+                entryCount: entries.count
             )
-            rememberedSelectedTemplateID = templates[selectedTemplateIndex].id
+            rememberedSelectedTemplateID = entries[selectedTemplateIndex].id
         }
-        if let armed = armedDeleteTemplateID, !templates.contains(where: { $0.id == armed }) {
+        if let armed = armedDeleteTemplateID, !entries.contains(where: { $0.id == armed }) {
             armedDeleteTemplateID = nil
         }
     }

@@ -247,7 +247,8 @@ struct CaptureKeyRoutingContext: Equatable {
     var stashPickerVisible = false
     var stashEntryCount = 0
     var templateShelfVisible = false
-    var templateEntryCount = 0
+    /// The key of each shelf row, or nil for a row without one.
+    var templateShelfKeys: [String?] = []
     var snippetPickerVisible = false
     var snippetCardVisible = false
     /// The card's field that has the keyboard.
@@ -2363,9 +2364,9 @@ struct CaptureKeyCommandRouter {
         }
 
         if modifiers.isEmpty,
-           let index = CapturePickerHelpers.acceleratorIndex(
+           let index = CaptureTemplateShelfKeys.index(
             for: event.characters ?? "",
-            entryCount: context.templateEntryCount
+            in: context.templateShelfKeys
            )
         {
             return .useTemplate(index)

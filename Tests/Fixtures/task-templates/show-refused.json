@@ -1,0 +1,12 @@
+{
+  "ok": false,
+  "code": "template_refused",
+  "error": "Rent can't be added: line 1: `^rent` would become part of the title; capture does not read it as a marker",
+  "problems": [
+    {
+      "code": "marker_in_title",
+      "line": 1,
+      "message": "`^rent` would become part of the title; capture does not read it as a marker"
+    }
+  ]
+}

@@ -135,6 +135,14 @@ enum CapturePanelLayout {
     static let templateShelfViewportHeight = stashListPadding * 2
         + templateShelfRowHeight * CGFloat(stashVisibleRows)
         + stashRowSpacing * CGFloat(stashVisibleRows - 1)
+    static let templateShelfGroupHeaderHeight: CGFloat = 20
+    /// A named template has a title line and one line for each task.
+    static let templateShelfNamedTitleHeight: CGFloat = 22
+    static let templateShelfNamedLineHeight: CGFloat = 18
+    static func templateShelfNamedRowHeight(lineCount: Int) -> CGFloat {
+        templateShelfNamedTitleHeight + templateShelfNamedLineHeight * CGFloat(lineCount)
+            + stashRowVerticalPadding * 2
+    }
     static let templateShelfHintKeyHeight: CGFloat = 22
     static let templateShelfSlotDotSize: CGFloat = 7
     /// Floor for the live-preview card. The pane always takes its natural height;
@@ -350,19 +358,27 @@ struct CanceledDraftStashPickerHeightPolicy: Equatable {
 }
 
 struct SavedTemplateShelfPickerHeightPolicy: Equatable {
-    var entryCount: Int
-    var visibleRowLimit: Int = CapturePanelLayout.stashVisibleRows
+    /// How many task lines each named template shows.
+    var namedLineCounts: [Int] = []
+    var recentCount: Int
     var displayScale: CGFloat = 1
 
-    var visibleRowCount: Int {
-        min(max(entryCount, 0), max(visibleRowLimit, 0))
-    }
-
+    /// Tall enough for every row, up to five recent ones. Then it scrolls.
     var rowViewportHeight: CGFloat {
-        let rows = visibleRowCount
-        let rowHeight = CapturePanelLayout.templateShelfRowHeight * CGFloat(rows)
-        let spacingHeight = CapturePanelLayout.stashRowSpacing * CGFloat(max(rows - 1, 0))
-        return roundedToPixel(CapturePanelLayout.stashListPadding * 2 + rowHeight + spacingHeight)
+        var heights: [CGFloat] = []
+        if !namedLineCounts.isEmpty {
+            heights.append(CapturePanelLayout.templateShelfGroupHeaderHeight)
+            heights += namedLineCounts.map(CapturePanelLayout.templateShelfNamedRowHeight)
+        }
+        if recentCount > 0 {
+            heights.append(CapturePanelLayout.templateShelfGroupHeaderHeight)
+            heights += Array(
+                repeating: CapturePanelLayout.templateShelfRowHeight, count: recentCount)
+        }
+        let content =
+            CapturePanelLayout.stashListPadding * 2 + heights.reduce(0, +)
+            + CapturePanelLayout.stashRowSpacing * CGFloat(max(heights.count - 1, 0))
+        return roundedToPixel(min(content, CapturePanelLayout.templateShelfViewportHeight))
     }
 
     var actionChromeHeight: CGFloat {
@@ -1806,8 +1822,7 @@ struct CapturePanelView: View {
 
         if model.isTemplateShelfPresented {
             let explicit = SavedTemplateShelfPickerHeightPolicy(
-                entryCount: model.templateShelfCount,
-                displayScale: displayScale
+                model: model, displayScale: displayScale
             ).auxiliaryHeight
             return CapturePanelAuxiliaryHeight(
                 idealHeight: max(explicit.idealHeight, measuredAuxiliaryContentHeight),
@@ -2372,7 +2387,7 @@ private struct CaptureFooterActions: View, Equatable {
                 .help(
                     values.templateIsInDraft
                         ? "1 template is in this draft; it returns when you capture or discard"
-                        : "Reuse a saved %t draft (Control-T). Add %t to the first item to start a new one."
+                        : "Add a named template's tasks, or reuse a recent %t draft (Control-T)."
                 )
                 .disabled(values.shelvesDisabled)
             }
@@ -4370,20 +4385,7 @@ struct SavedTemplateShelfPicker: View {
             ScrollViewReader { proxy in
                 ScrollView(.vertical) {
                     LazyVStack(alignment: .leading, spacing: CapturePanelLayout.stashRowSpacing) {
-                        ForEach(Array(model.templateEntries.enumerated()), id: \.element.id) {
-                            index, template in
-                            SavedTemplateShelfRow(
-                                template: template,
-                                accelerator: CapturePickerHelpers.accelerator(for: index) ?? "",
-                                selected: index == model.selectedTemplateIndex,
-                                armed: model.armedDeleteTemplateID == template.id,
-                                now: Date()
-                            )
-                            .id(template.id)
-                            .onTapGesture {
-                                model.useTemplate(id: template.id)
-                            }
-                        }
+                        rows
                     }
                     .padding(CapturePanelLayout.stashListPadding)
                 }
@@ -4421,24 +4423,67 @@ struct SavedTemplateShelfPicker: View {
         .accessibilityLabel(listAccessibilityLabel)
         .accessibilityHint(
             "Use arrows, Control-N, Control-P, Return, or a shown key to use a template. "
-                + "Press Delete twice to delete it."
+                + "Press Delete twice to delete a recent one."
         )
+    }
+
+    /// Named templates, then recent ones. A group without rows has no header.
+    @ViewBuilder
+    private var rows: some View {
+        let entries = model.templateShelfEntries
+        let keys = model.templateShelfKeys
+        let namedCount = entries.count - model.templateEntries.count
+        ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+            if index == 0, namedCount > 0 {
+                groupHeader("Templates")
+            } else if index == namedCount {
+                groupHeader("Recent templates")
+            }
+            let selected = index == model.selectedTemplateIndex
+            Group {
+                switch entry {
+                case .named(let template):
+                    NamedTemplateShelfRow(
+                        template: template, shelfKey: keys[index], selected: selected)
+                case .recent(let template):
+                    SavedTemplateShelfRow(
+                        template: template,
+                        shelfKey: keys[index],
+                        selected: selected,
+                        armed: model.armedDeleteTemplateID == template.id,
+                        now: Date()
+                    )
+                }
+            }
+            .id(entry.id)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                model.useTemplate(at: index)
+            }
+        }
+    }
+
+    private func groupHeader(_ title: String) -> some View {
+        Text(title)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, CapturePanelLayout.stashRowHorizontalPadding)
+            .frame(height: CapturePanelLayout.templateShelfGroupHeaderHeight, alignment: .leading)
+            .accessibilityAddTraits(.isHeader)
     }
 
     @ViewBuilder
     private var hintRow: some View {
         if model.armedDeleteTemplateID != nil {
-            Text("⌫ again deletes · any other key keeps it")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, CapturePanelLayout.stashClearButtonHorizontalPadding)
-                .padding(.vertical, CapturePanelLayout.stashClearButtonVerticalPadding)
-                .frame(height: CapturePanelLayout.stashClearButtonHeight, alignment: .leading)
+            hintText("⌫ again deletes · any other key keeps it")
+        } else if let notice = model.taskTemplatePick?.notice {
+            hintText(notice)
         } else {
             HStack(spacing: 10) {
                 hintKeycap("↩", action: "use")
-                hintKeycap("⌫", action: "delete")
+                if case .recent = model.selectedTemplateEntry {
+                    hintKeycap("⌫", action: "delete")
+                }
                 hintKeycap("⌃S", action: "stash")
                 hintKeycap("esc", action: "close")
                 Spacer(minLength: 8)
@@ -4452,6 +4497,17 @@ struct SavedTemplateShelfPicker: View {
         }
     }
 
+    private func hintText(_ text: String) -> some View {
+        Text(text)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, CapturePanelLayout.stashClearButtonHorizontalPadding)
+            .padding(.vertical, CapturePanelLayout.stashClearButtonVerticalPadding)
+            .frame(height: CapturePanelLayout.stashClearButtonHeight, alignment: .leading)
+    }
+
     private func hintKeycap(_ keys: String, action: String) -> some View {
         TemplateShelfHintKeycap(keys: keys, action: action)
     }
@@ -4460,19 +4516,16 @@ struct SavedTemplateShelfPicker: View {
         if !model.savedTemplateShelf.saving {
             return "saving off"
         }
-        return "\(model.templateShelfCount) of \(model.savedTemplateShelf.capacity)"
+        return "\(model.templateEntries.count) of \(model.savedTemplateShelf.capacity) recent"
     }
 
     private var sizing: SavedTemplateShelfPickerHeightPolicy {
-        SavedTemplateShelfPickerHeightPolicy(
-            entryCount: model.templateShelfCount,
-            displayScale: displayScale
-        )
+        SavedTemplateShelfPickerHeightPolicy(model: model, displayScale: displayScale)
     }
 
     private var listAccessibilityLabel: String {
         let count = model.templateShelfCount
-        return "Saved templates, \(count) \(count == 1 ? "entry" : "entries")"
+        return "Templates, \(count) \(count == 1 ? "entry" : "entries")"
     }
 
     private func scrollSelectionIntoView(_ proxy: ScrollViewProxy) {
@@ -4483,31 +4536,113 @@ struct SavedTemplateShelfPicker: View {
     }
 }
 
+extension SavedTemplateShelfPickerHeightPolicy {
+    @MainActor
+    init(model: CapturePanelModel, displayScale: CGFloat) {
+        self.init(
+            namedLineCounts: model.savedTemplateShelf.named.templates.map {
+                CaptureTaskTemplatePresentation(template: $0).lines.count
+            },
+            recentCount: model.templateEntries.count,
+            displayScale: displayScale
+        )
+    }
+}
+
+/// The key that uses a shelf row. A row without one keeps the space, so that
+/// all rows line up.
+private struct TemplateShelfKeyBadge: View {
+    let shelfKey: String?
+
+    var body: some View {
+        Text(shelfKey ?? "")
+            .font(.system(.caption, design: .monospaced).weight(.semibold))
+            .foregroundStyle(.primary)
+            .frame(width: 24, height: 22)
+            .background(.secondary.opacity(0.14), in: RoundedRectangle(cornerRadius: 5))
+            .overlay(
+                RoundedRectangle(cornerRadius: 5)
+                    .strokeBorder(.secondary.opacity(0.28), lineWidth: 0.5)
+            )
+            .opacity(shelfKey == nil ? 0 : 1)
+            .accessibilityHidden(true)
+    }
+}
+
+/// A named template: its name, what using it does, and its tasks.
+@available(macOS 26.0, *)
+struct NamedTemplateShelfRow: View {
+    let template: CaptureTaskTemplate
+    let shelfKey: String?
+    let selected: Bool
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+
+    var body: some View {
+        let presentation = CaptureTaskTemplatePresentation(template: template)
+        HStack(alignment: .top, spacing: 10) {
+            TemplateShelfKeyBadge(shelfKey: shelfKey)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 8) {
+                    Text(template.name)
+                        .font(.callout.weight(.semibold))
+                    Spacer(minLength: 8)
+                    Text(presentation.stateText)
+                        .font(.callout)
+                        .foregroundStyle(stateColor(presentation.tone))
+                }
+                .lineLimit(1)
+                .frame(height: CapturePanelLayout.templateShelfNamedTitleHeight)
+                ForEach(Array(presentation.lines.enumerated()), id: \.offset) { _, line in
+                    Text(line)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .frame(height: CapturePanelLayout.templateShelfNamedLineHeight)
+                }
+            }
+        }
+        .padding(.horizontal, CapturePanelLayout.stashRowHorizontalPadding)
+        .padding(.vertical, CapturePanelLayout.stashRowVerticalPadding)
+        .background(rowFill)
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(presentation.accessibilityLabel)
+        .accessibilityHint(presentation.accessibilityHint)
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+    }
+
+    private func stateColor(_ tone: CaptureTaskTemplatePresentation.Tone) -> Color {
+        switch tone {
+        case .adds: .pink
+        case .exists: .secondary
+        case .refused: .red
+        }
+    }
+
+    private var rowFill: Color {
+        guard selected else {
+            return .clear
+        }
+        return Color.accentColor.opacity(colorSchemeContrast == .increased ? 0.32 : 0.18)
+    }
+}
+
 @available(macOS 26.0, *)
 struct SavedTemplateShelfRow: View {
     let template: CaptureSavedTemplate
-    let accelerator: String
+    let shelfKey: String?
     let selected: Bool
     let armed: Bool
     let now: Date
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
     private var presentation: CaptureSavedTemplatePresentation {
-        CaptureSavedTemplatePresentation(template: template, now: now)
+        CaptureSavedTemplatePresentation(template: template, key: shelfKey, now: now)
     }
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            Text(accelerator)
-                .font(.system(.caption, design: .monospaced).weight(.semibold))
-                .foregroundStyle(.primary)
-                .frame(width: 24, height: 22)
-                .background(.secondary.opacity(0.14), in: RoundedRectangle(cornerRadius: 5))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 5)
-                        .strokeBorder(.secondary.opacity(0.28), lineWidth: 0.5)
-                )
-                .accessibilityHidden(true)
+            TemplateShelfKeyBadge(shelfKey: shelfKey)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(attributedLine(presentation.parentLine, secondary: false))

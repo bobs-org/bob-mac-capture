@@ -1,0 +1,40 @@
+{
+  "ok": true,
+  "schema_version": 1,
+  "today": "2026-12-28",
+  "warnings": [],
+  "template": {
+    "id": "day-summary",
+    "name": "Day summary",
+    "key": "d",
+    "agents": false,
+    "problems": [],
+    "warnings": [],
+    "tasks": [
+      {
+        "title": "Summarize 2026-12-27",
+        "block_id": "day-2026-12-27",
+        "route": "gtd_daily",
+        "path": "gtd_daily.md",
+        "archive": null,
+        "state": "missing",
+        "waits_for": []
+      }
+    ],
+    "draft": "Summarize 2026-12-27 ^day-2026-12-27\n\n@@gtd_daily",
+    "missing": 1,
+    "spans": [
+      {
+        "start": 21,
+        "end": 36,
+        "kind": "task_block_id"
+      },
+      {
+        "start": 38,
+        "end": 49,
+        "kind": "global_route"
+      }
+    ],
+    "open": null
+  }
+}

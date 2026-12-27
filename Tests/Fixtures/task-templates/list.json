@@ -1,0 +1,99 @@
+{
+  "ok": true,
+  "schema_version": 1,
+  "today": "2026-12-28",
+  "warnings": [],
+  "templates": [
+    {
+      "id": "day-summary",
+      "name": "Day summary",
+      "key": "d",
+      "agents": false,
+      "problems": [],
+      "warnings": [],
+      "tasks": [
+        {
+          "title": "Summarize 2026-12-27",
+          "block_id": "day-2026-12-27",
+          "route": "gtd_daily",
+          "path": "gtd_daily.md",
+          "archive": null,
+          "state": "open",
+          "waits_for": []
+        }
+      ]
+    },
+    {
+      "id": "week-review",
+      "name": "Week review",
+      "key": "w",
+      "agents": false,
+      "problems": [],
+      "warnings": [],
+      "tasks": [
+        {
+          "title": "Summarize 2026-12-27",
+          "block_id": "day-2026-12-27",
+          "route": "gtd_daily",
+          "path": "gtd_daily.md",
+          "archive": null,
+          "state": "open",
+          "waits_for": []
+        },
+        {
+          "title": "Draft the 2026-W52 review",
+          "block_id": "week-2026-W52",
+          "route": "gtd_daily",
+          "path": "gtd_daily.md",
+          "archive": null,
+          "state": "missing",
+          "waits_for": []
+        }
+      ]
+    },
+    {
+      "id": "walk",
+      "name": "Take a walk",
+      "key": null,
+      "agents": false,
+      "problems": [],
+      "warnings": [],
+      "tasks": [
+        {
+          "title": "Take a walk",
+          "block_id": null,
+          "route": "health",
+          "path": "health.md",
+          "archive": null,
+          "state": "always",
+          "waits_for": []
+        }
+      ]
+    },
+    {
+      "id": "rent",
+      "name": "Rent",
+      "key": "p",
+      "agents": false,
+      "problems": [
+        {
+          "code": "marker_in_title",
+          "line": 1,
+          "message": "`^rent` would become part of the title; capture does not read it as a marker"
+        }
+      ],
+      "warnings": [],
+      "tasks": [
+        {
+          "title": "Pay ^rent",
+          "block_id": null,
+          "route": "home",
+          "path": "home.md",
+          "archive": null,
+          "state": "always",
+          "waits_for": []
+        }
+      ]
+    }
+  ]
+}

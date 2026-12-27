@@ -23,7 +23,7 @@ final class CaptureAliasCommandTests: XCTestCase {
 
         let modalContexts = [
             CaptureKeyRoutingContext(stashPickerVisible: true, stashEntryCount: 1),
-            CaptureKeyRoutingContext(templateShelfVisible: true, templateEntryCount: 1),
+            CaptureKeyRoutingContext(templateShelfVisible: true, templateShelfKeys: ["1"]),
             CaptureKeyRoutingContext(taskIDPromptVisible: true),
             CaptureKeyRoutingContext(pomodoroNamePromptVisible: true),
             CaptureKeyRoutingContext(pullInChoiceVisible: true),

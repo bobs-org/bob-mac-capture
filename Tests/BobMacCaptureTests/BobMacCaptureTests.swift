@@ -1318,7 +1318,7 @@ final class BobMacCaptureTests: XCTestCase {
         let context = CaptureKeyRoutingContext(
             completionVisible: true,
             templateShelfVisible: true,
-            templateEntryCount: 36
+            templateShelfKeys: CaptureTemplateShelfKeys.keys(named: [], recentCount: 36)
         )
 
         XCTAssertEqual(router.command(for: keyEvent(keyCode: 36), context: context), .useSelectedTemplate)
@@ -1436,7 +1436,7 @@ final class BobMacCaptureTests: XCTestCase {
                 for: commandBackslash,
                 context: CaptureKeyRoutingContext(
                     templateShelfVisible: true,
-                    templateEntryCount: 1
+                    templateShelfKeys: ["1"]
                 )
             ),
             .consumeKey
@@ -1622,7 +1622,8 @@ final class BobMacCaptureTests: XCTestCase {
         XCTAssertNil(
             router.command(
                 for: controlG,
-                context: CaptureKeyRoutingContext(templateShelfVisible: true, templateEntryCount: 1)
+                context: CaptureKeyRoutingContext(
+                    templateShelfVisible: true, templateShelfKeys: ["1"])
             )
         )
         XCTAssertNil(

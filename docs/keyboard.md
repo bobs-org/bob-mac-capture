@@ -155,7 +155,7 @@ Other `Command`/`Control`/`Option` chords (`⌘Q`, `⌘H`, `⌘F`) dismiss and a
 | Escape / Ctrl-[ | Close the panel, retaining a nonempty draft without confirmation | Restore `.` on an empty route list, or `\` on an empty type menu, and keep the panel open; remove [machine leads](sase-recipes.md#choose-a-machine); otherwise close completion | Cancel back to the task list | Cancel back to the Pomodoro list |
 | Ctrl-Tab / Ctrl-Shift-Tab | Switch to Bob Refs, retaining the draft and caret | Same switch, closing completion | Same switch; the prompt closes and the draft is retained | Same as Add block ID |
 | Control-S | Open the canceled-draft stash picker | Open the canceled-draft stash picker | Consume the key; finish or cancel the prompt first | Consume the key; finish or cancel the prompt first |
-| Control-T | Open the saved-template shelf | Open the shelf and close completion | Consume the key; finish or cancel the prompt first | Consume the key; finish or cancel the prompt first |
+| Control-T | Open the [template shelf](saved-templates.md) | Open the shelf and close completion | Consume the key; finish or cancel the prompt first | Consume the key; finish or cancel the prompt first |
 | Command-\ | Open today's daily note in Obsidian with the caret on the running Pomodoro, hide the panel, and retain a nonempty draft. See [Going to a task from any app](#going-to-a-task-from-any-app) | Same, and close completion | Consume the key; finish or cancel the prompt first | Consume the key; finish or cancel the prompt first |
 | Shift-Command-E | Preload a saved recipe from a bare target or empty `%sase:` tail. Command-E opens Event notes | Same preload, closing completion | Same | Same |
 | Shift-Command-C | Open [sync conflicts](idle-agenda.md#sync-conflicts) in Obsidian; keep the draft | Same | Unconsumed | Unconsumed |
@@ -334,7 +334,7 @@ reclaims it.
 | Up / Ctrl-P | Select the previous row, wrapping at the top |
 | Escape / Ctrl-[ | Close only the stash picker |
 | Control-S | Close the stash picker |
-| Control-T | Close the stash and open the saved-template shelf |
+| Control-T | Switch to the template shelf |
 | Command-\ | Consume the key; finish or cancel the stash first |
 
 The 36-entry limit gives each row its own key and keeps `D` for Delete All.
@@ -343,17 +343,18 @@ The 36-entry limit gives each row its own key and keeps `D` for Delete All.
 
 | Key while the shelf is open | Behavior |
 | --- | --- |
-| `1–9 0 A–C - E–Z` | Use that visible template |
+| A named template's letter | Use [that template](saved-templates.md#named-templates) |
+| `1–9 0 A–C - E–Z` | Use that recent template |
 | Return | Use the selected template |
 | Down / Ctrl-N, Up / Ctrl-P | Move the selection, wrapping at either end |
-| Backspace twice | Arm, then delete the selected template |
+| Backspace twice | Arm, then delete the selected recent template |
 | Control-S | Close the shelf and open the stash |
 | Control-T | Close the shelf |
 | Command-\ | Consume the key; finish or cancel the shelf first |
 | Escape / Ctrl-[ | Disarm deletion, or close the shelf |
 
-Control-T replaces AppKit's transpose-characters shortcut in the capture editor; in
-pickers, prompts, and successor choices it is consumed and edits nothing.
+In the editor, Control-T replaces AppKit's transpose-characters shortcut. Pickers,
+prompts, and successor choices consume it.
 
 ## Snippet picker keys
 

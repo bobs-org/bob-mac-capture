@@ -96,7 +96,8 @@ compare them with `keystroke-to-paint`.
 
 Capture show and hide add
 intervals `capture-prepare` and `capture-dismiss`; the template shelf refresh
-adds interval `templates-refresh`; the related lane adds interval
+adds intervals `templates-refresh` and `task-templates-refresh`; the related
+lane adds interval
 `capture-related` and metadata-only events `capture-related-unsupported`,
 `capture-related-failed`, `capture-related-publish` (settled response changed
 the visible rows), and `capture-related-empty` (settled response had no

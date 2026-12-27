@@ -973,6 +973,27 @@ PY
     peek_fixture="${FAKE_BOB_GMAIL_PEEK_FIXTURE:-gmail-peek-resolved.json}"
     cat "${fixtures_dir}/${peek_fixture}"
     ;;
+  templates)
+    # Named templates, recorded by Scripts/generate-task-template-fixtures.sh.
+    # Without a list fixture the config has none.
+    if [[ "${FAKE_BOB_TASK_TEMPLATES_UNSUPPORTED:-}" == "1" ]]; then
+      printf "error: unrecognized subcommand 'templates'\n\nUsage: bob <COMMAND>\n" >&2
+      exit 2
+    fi
+    if [[ "${1:-}" == "show" ]]; then
+      task_template_fixture="${FAKE_BOB_TASK_TEMPLATES_SHOW_FIXTURE:-show-ready.json}"
+    elif [[ -n "${FAKE_BOB_TASK_TEMPLATES_LIST_FIXTURE:-}" ]]; then
+      task_template_fixture="${FAKE_BOB_TASK_TEMPLATES_LIST_FIXTURE}"
+    else
+      printf '{"ok":true,"schema_version":1,"today":"2026-12-28","warnings":[],"templates":[]}\n'
+      exit 0
+    fi
+    cat "${fixtures_dir}/task-templates/${task_template_fixture}"
+    # Bob refuses with a JSON answer and a failing exit status.
+    if grep -q '"ok": false' "${fixtures_dir}/task-templates/${task_template_fixture}"; then
+      exit 1
+    fi
+    ;;
   capture-templates)
     if [[ "${FAKE_BOB_TEMPLATES_UNSUPPORTED:-}" == "1" ]]; then
       printf "error: unrecognized subcommand 'capture-templates'\n\nUsage: bob [COMMAND]\n" >&2

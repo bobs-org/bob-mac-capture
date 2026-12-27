@@ -181,7 +181,7 @@ final class CaptureSavedTemplateShelfTests: XCTestCase {
         guard let text = try? String(contentsOf: url) else {
             return 0
         }
-        return text.split(separator: "\n").filter { $0.hasPrefix("argv=") }.count
+        return text.split(separator: "\n").filter { $0.hasPrefix("argv=capture-templates") }.count
     }
 
     private func fakeBobPath() throws -> String {

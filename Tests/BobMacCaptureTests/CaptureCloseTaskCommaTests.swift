@@ -140,7 +140,7 @@ final class CaptureCloseTaskCommaTests: XCTestCase {
                 for: digit,
                 context: CaptureKeyRoutingContext(
                     templateShelfVisible: true,
-                    templateEntryCount: 3,
+                    templateShelfKeys: ["1", "2", "3"],
                     closeTaskCommaArmed: true
                 )
             )

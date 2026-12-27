@@ -1,0 +1,5 @@
+{
+  "ok": false,
+  "code": "config_invalid",
+  "error": "task_templates in /scratch/broken.yml must be a list"
+}

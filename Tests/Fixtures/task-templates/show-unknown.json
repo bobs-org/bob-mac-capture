@@ -1,0 +1,5 @@
+{
+  "ok": false,
+  "code": "template_unknown",
+  "error": "there is no template \"nope\"; the templates are day-summary, week-review, walk, rent"
+}

@@ -17,28 +17,39 @@ final class CaptureTemplateShelfDesignTests: XCTestCase {
         XCTAssertEqual(CapturePanelLayout.templateShelfHintKeyHeight, 22)
         XCTAssertEqual(CapturePanelLayout.templateShelfSlotDotSize, 7)
 
-        let three = SavedTemplateShelfPickerHeightPolicy(entryCount: 3, displayScale: 1)
-        XCTAssertEqual(three.visibleRowCount, 3)
-        XCTAssertEqual(three.rowViewportHeight, 268)
+        let three = SavedTemplateShelfPickerHeightPolicy(recentCount: 3)
+        XCTAssertEqual(three.rowViewportHeight, 290)
         XCTAssertEqual(three.actionChromeHeight, 48)
-        XCTAssertEqual(three.idealHeight, 316)
+        XCTAssertEqual(three.idealHeight, 338)
         XCTAssertEqual(three.minimumVisibleHeight, 48)
 
-        let six = SavedTemplateShelfPickerHeightPolicy(entryCount: 6, displayScale: 1)
-        XCTAssertEqual(six.visibleRowCount, CapturePanelLayout.stashVisibleRows)
+        let six = SavedTemplateShelfPickerHeightPolicy(recentCount: 6)
         XCTAssertEqual(six.rowViewportHeight, CapturePanelLayout.templateShelfViewportHeight)
         XCTAssertEqual(six.idealHeight, 488)
 
-        let empty = SavedTemplateShelfPickerHeightPolicy(entryCount: 0, displayScale: 1)
-        XCTAssertEqual(empty.visibleRowCount, 0)
-        XCTAssertEqual(empty.idealHeight, CapturePanelLayout.stashListPadding * 2 + empty.actionChromeHeight)
+        let empty = SavedTemplateShelfPickerHeightPolicy(recentCount: 0)
+        XCTAssertEqual(
+            empty.idealHeight, CapturePanelLayout.stashListPadding * 2 + empty.actionChromeHeight)
+    }
+
+    func testShelfHeightPolicyFitsNamedRowsToTheirTasks() {
+        XCTAssertEqual(CapturePanelLayout.templateShelfNamedRowHeight(lineCount: 1), 52)
+        XCTAssertEqual(CapturePanelLayout.templateShelfNamedRowHeight(lineCount: 2), 70)
+
+        let named = SavedTemplateShelfPickerHeightPolicy(namedLineCounts: [1, 2], recentCount: 0)
+        // Padding 12, header 20, rows 52 and 70, and two gaps of 2.
+        XCTAssertEqual(named.rowViewportHeight, 158)
+
+        let both = SavedTemplateShelfPickerHeightPolicy(namedLineCounts: [1, 2], recentCount: 1)
+        // A second header of 20, a row of 84, and two more gaps.
+        XCTAssertEqual(both.rowViewportHeight, 266)
     }
 
     func testShelfHeightPolicyPixelRounds() {
-        let integral = SavedTemplateShelfPickerHeightPolicy(entryCount: 3, displayScale: 2)
-        XCTAssertEqual(integral.idealHeight, 316)
+        let integral = SavedTemplateShelfPickerHeightPolicy(recentCount: 3, displayScale: 2)
+        XCTAssertEqual(integral.idealHeight, 338)
 
-        let degenerate = SavedTemplateShelfPickerHeightPolicy(entryCount: 3, displayScale: 0)
+        let degenerate = SavedTemplateShelfPickerHeightPolicy(recentCount: 3, displayScale: 0)
         XCTAssertEqual(degenerate.idealHeight, integral.idealHeight)
     }
 
@@ -88,15 +99,15 @@ final class CaptureTemplateShelfDesignTests: XCTestCase {
             ),
         ]
         XCTAssertEqual(
-            CaptureSavedTemplatePresentation(template: templates[0]).slotDotFields,
+            CaptureSavedTemplatePresentation(template: templates[0], key: nil).slotDotFields,
             [0]
         )
         XCTAssertEqual(
-            CaptureSavedTemplatePresentation(template: templates[1]).slotDotFields.count,
+            CaptureSavedTemplatePresentation(template: templates[1], key: nil).slotDotFields.count,
             6
         )
         XCTAssertEqual(
-            CaptureSavedTemplatePresentation(template: templates[2]).slotOverflowCount,
+            CaptureSavedTemplatePresentation(template: templates[2], key: nil).slotOverflowCount,
             1
         )
 

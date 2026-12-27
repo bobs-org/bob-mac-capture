@@ -28,9 +28,12 @@ final class SavedTemplateShelf: ObservableObject {
     @Published private(set) var file = ""
     @Published private(set) var availability: SavedTemplateShelfAvailability = .unknown
     @Published private(set) var lastRefreshedAt: Date?
+    /// The shelf's other group: the named templates in Bob's config.
+    let named: TaskTemplateStore
 
     var processClient: BobProcessClient? {
         didSet {
+            named.processClient = processClient
             guard processClient !== oldValue else {
                 return
             }
@@ -51,6 +54,7 @@ final class SavedTemplateShelf: ObservableObject {
         now: @escaping () -> Date = Date.init
     ) {
         self.processClient = processClient
+        self.named = TaskTemplateStore(processClient: processClient)
         self.now = now
     }
 
@@ -80,9 +84,14 @@ final class SavedTemplateShelf: ObservableObject {
         templates.first { $0.id == id }
     }
 
+    /// Also refreshes the named templates, except on a show: they read notes,
+    /// and opening the shelf refreshes them instead.
     func refresh(reason: SavedTemplateShelfRefreshReason) {
         guard processClient != nil else {
             return
+        }
+        if reason != .show {
+            named.refresh()
         }
         if reason == .show,
            CaptureShowRefreshWindow.shouldSkipShowTriggeredRefresh(

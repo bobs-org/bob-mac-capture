@@ -1499,7 +1499,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         return true
     }
 
-    /// Control-T pick: insert the saved template as one native, undoable
+    /// Control-T pick: insert the template as one native, undoable
     /// `NSTextView` edit. Empty drafts take bob's `cursor`; a draft that
     /// already has rows keeps the caret, shifted by the insertion.
     static func insertSavedTemplateInEditableTextView(
@@ -4519,7 +4519,8 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 stashPickerVisible: model.isStashPickerPresented,
                 stashEntryCount: model.stashCount,
                 templateShelfVisible: model.isTemplateShelfPresented,
-                templateEntryCount: model.templateShelfCount,
+                templateShelfKeys: model.isTemplateShelfPresented
+                    ? model.templateShelfKeys : [],
                 snippetPickerVisible: model.isSnippetPickerPresented,
                 taskIDPromptVisible: model.taskIDPromptVisible,
                 taskIDPromptIsTaskLink: model.taskIDPromptIsTaskLink,

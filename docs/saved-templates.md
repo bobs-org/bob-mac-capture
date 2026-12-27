@@ -1,13 +1,55 @@
 ---
 title: "Mac Capture saved templates"
-description: "Save, shelve, and reuse capture drafts with the Bob Mac Capture template shelf."
+description: "Add a named template's tasks, or reuse a recent %t draft, from the Bob Mac Capture template shelf."
 ---
 
-The Control-T shelf reuses saved drafts marked with `%t`. Shelf keys are in [Keyboard](keyboard.md); template preview rows are in [Capture previews](capture-previews.md); the list/save endpoints are in [Protocol](protocol.md).
+Control-T opens the template shelf. It has two groups, and hides one that is empty:
+
+- **Templates** are the [named templates](#named-templates) in Bob's config.
+- **Recent templates** are [saved drafts](#saved-templates) marked with `%t`.
+
+Shelf keys are in [Keyboard](keyboard.md#saved-template-shelf-keys); template preview rows are in [Capture previews](capture-previews.md); the `bob` commands are in [Protocol](protocol.md).
+
+## Named templates
+
+A named template stands for tasks you create again and again, such as a week
+review. Bob's config defines it, with an optional letter; see
+[Task templates](https://bobs-org.github.io/task-templates/).
+
+To add its tasks, press Control-T, then its letter, then Return. The letter
+fills in the draft with today's dates, and the usual preview shows what it adds.
+Return captures it. You can press Return before the draft appears: it is
+captured as soon as Bob answers.
+
+Each row shows the template's letter, name and tasks, and what it would add now:
+
+| State | Meaning |
+| --- | --- |
+| `＋ 2` | Both of its tasks would be added |
+| `＋ 1 of 2` | One is missing; the other exists and is left out |
+| `✓` | Every task exists |
+| `⊘` | Bob can't add it; the row says why |
+
+A row can be out of date, so the letter always asks Bob again. When every task
+exists, nothing goes into the editor. The shelf says `Week review · already
+added · ⏎ opens it`, and Return opens the last task in Obsidian.
+
+The draft goes in as ordinary text, in one edit that Command-Z takes back. The
+editor must be empty first, because the draft's `@@note` would also move the
+tasks already typed there. Otherwise the panel asks you to capture or discard
+your draft.
+
+Named templates can't be deleted from the panel, and using one doesn't check it
+out. Change them in Bob's config.
+
+The list refreshes with the recent templates on launch, after a capture or
+mutation, and on Recheck Bob. It also refreshes when the shelf opens. Showing
+the panel and typing never refresh it. An older bob without `bob templates`
+shows only the recent templates, and the shelf asks you to update bob.
 
 ## Saved templates
 
-Bob Mac Capture's Control-T shelf stores valid `%t` drafts. Put `%t` in the first item,
+The shelf's recent templates are valid `%t` drafts. Put `%t` in the first item,
 then leave a blank line before the rows that supply field values. Picking a shelf row
 inserts Bob's draft at the start of the editor as one undoable edit and checks out that
 template in app memory. The original remains on disk. While it is checked out, the
@@ -36,7 +78,7 @@ Bob keeps it (at least 30 days). If it is gone, the preview shows Bob's remedy; 
 
 ### Storage and refresh
 
-The shelf stores the template block, never the capture rows. It lives at
+Bob stores the template block, never the capture rows. It lives at
 `${XDG_STATE_HOME:-~/.local/state}/bob-cli/capture/templates.json` with mode `0600`;
 `BOB_CAPTURE_TEMPLATES_FILE` can override the file path. The default capacity is 36,
 configured with `capture.max_saved_templates`; setting it to 0 turns off automatic and
@@ -45,17 +87,24 @@ Command-S saves while leaving existing templates available. Forced `-r`, `-s`, a
 file in Finder, and has a confirmed **Clear Templates…** action that also removes the
 quarantine copy.
 
-The shelf refreshes on launch, after a capture or mutation, and on Recheck Bob. A panel
-show also refreshes, except when the last refresh started less than 5 s ago; those
-other reasons always run.
+Recent templates refresh on launch, after a capture or mutation, and on Recheck Bob. A
+panel show also refreshes them, except when the last refresh started less than 5 s ago;
+those other reasons always run.
 
-An older bob that does not know `capture-templates` hides the shelf and asks you to
-update bob. The app only sends `--template-origin` after a successful template-list
-request from that same bob executable. This identity check matters because an older
-`bob capture` can swallow an unknown option as capture text instead of rejecting it.
-If bob changes after the list request, an edited template is saved as a separate entry
-and the original stays safe.
+An older bob that does not know `capture-templates` shows no recent templates. Without
+named templates either, the shelf stays closed and asks you to update bob. The app only
+sends `--template-origin` after a successful template-list request from that same bob
+executable. This identity check matters because an older `bob capture` can swallow an
+unknown option as capture text instead of rejecting it. If bob changes after the list
+request, an edited template is saved as a separate entry and the original stays safe.
 
-Required bob features are `capture-templates list`, `capture-templates save`, and
-`capture --template-origin`. The list endpoint supplies the draft, caret, parse spans,
-and identity evidence; the app renders those results without parsing capture grammar.
+## Required bob commands
+
+- **Named templates:** `templates list --format json` and
+  `templates show --format json -- ID`, both schema 1. `show` adds the `draft` to
+  capture, the number of `missing` tasks, and the last existing task to `open`.
+- **Recent templates:** `capture-templates list`, `capture-templates save`, and
+  `capture --template-origin`. The list supplies the draft, caret, parse spans, and
+  identity evidence.
+
+The app renders those results without parsing capture grammar.

@@ -2335,6 +2335,26 @@ public final class BobProcessClient: @unchecked Sendable {
         )
     }
 
+    /// The named templates in Bob's config, with what each would add today.
+    /// An older bob throws `unsupportedCommand`.
+    public func taskTemplates() async throws -> CaptureTaskTemplatesResponse {
+        try await decodeTemplateCommand(
+            arguments: ["templates", "list", "--format", "json"],
+            expectedSchema: 1,
+            lane: "task-template-list"
+        )
+    }
+
+    /// One named template as Bob would add it now. A refusal is a response
+    /// whose `shown` is nil.
+    public func showTaskTemplate(id: String) async throws -> CaptureTaskTemplateShowResponse {
+        try await decodeTemplateCommand(
+            arguments: ["templates", "show", "--format", "json", "--", id],
+            expectedSchema: 1,
+            lane: "task-template-show"
+        )
+    }
+
     /// Debounced continuous preview. `readClipboard` must be true only when
     /// the same draft's accepted `capture-parse` has `readsLiveClipboard`: the
     /// panel threads that evidence in, and the precondition below refuses a
@@ -3028,8 +3048,11 @@ public final class BobProcessClient: @unchecked Sendable {
         let stderr = boundedProcessText(result.stderr)
         let trimmedStdout = result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
         if result.exitStatus != 0 {
-            if Self.isUnsupportedCaptureTemplatesFailure(exitStatus: result.exitStatus, stderr: stderr) {
-                throw BobClientError.unsupportedCommand("capture-templates")
+            if let command = arguments.first,
+                Self.isUnsupportedCommandFailure(
+                    command, exitStatus: result.exitStatus, stderr: stderr)
+            {
+                throw BobClientError.unsupportedCommand(command)
             }
             if !trimmedStdout.isEmpty,
                 let value = try? decoder.decode(T.self, from: Data(trimmedStdout.utf8)),
@@ -3078,11 +3101,13 @@ public final class BobProcessClient: @unchecked Sendable {
         }
     }
 
-    static func isUnsupportedCaptureTemplatesFailure(exitStatus: Int32, stderr: String) -> Bool {
+    private static func isUnsupportedCommandFailure(
+        _ command: String, exitStatus: Int32, stderr: String
+    ) -> Bool {
         guard exitStatus == 2 else { return false }
         let normalized = stderr.lowercased()
-        return normalized.contains("unrecognized subcommand 'capture-templates'")
-            || normalized.contains("unrecognized subcommand \"capture-templates\"")
+        return normalized.contains("unrecognized subcommand '\(command)'")
+            || normalized.contains("unrecognized subcommand \"\(command)\"")
     }
 
     /// Report decode for `bob` subcommands whose stdout carries a valid

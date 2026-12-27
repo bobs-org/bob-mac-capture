@@ -76,6 +76,7 @@ docs-test:
       Scripts/generate-gmail-preview-fixtures.sh \
       Scripts/generate-route-scope-fixtures.sh Scripts/generate-home-scope-fixtures.sh \
       Scripts/generate-task-tag-fixtures.sh Scripts/generate-draft-dependency-fixtures.sh \
+      Scripts/generate-task-template-fixtures.sh \
       Scripts/generate-relation-describe-fixtures.sh \
       Scripts/generate-block-id-prompt-fixtures.sh \
       Scripts/generate-draft-link-fixtures.sh \
