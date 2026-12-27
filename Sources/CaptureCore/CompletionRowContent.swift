@@ -1167,19 +1167,9 @@ public func completionRowContent(
             : "Inserts a relation from the owner to this task."
 
     case .relationLabel:
-        if candidate.completesSource {
-            category = .relationCompleteLabel
-            symbolName = "checkmark.circle"
-        } else if candidate.cancelsSource {
-            category = .relationCancelLabel
-            symbolName = "circle.slash"
-        } else if candidate.offersSource {
-            category = .relationSuccessorLabel
-            symbolName = "link"
-        } else {
-            category = .relationLabel
-            symbolName = "textformat"
-        }
+        let effect = candidate.relationSourceEffect
+        category = effect?.semanticCategory ?? .relationLabel
+        symbolName = effect?.symbolName ?? "textformat"
         contextLabel = "Relation label"
         primaryText = candidate.label ?? candidate.replacement
         let labelCount = candidate.count ?? candidate.matchCount
@@ -1189,12 +1179,8 @@ public func completionRowContent(
             secondaryText = nil
         }
         var labelBadges: [String] = []
-        if candidate.completesSource {
-            labelBadges.append("completes")
-        } else if candidate.cancelsSource {
-            labelBadges.append("cancels")
-        } else if candidate.offersSource {
-            labelBadges.append("offers")
+        if let effect {
+            labelBadges.append(effect.capsuleText)
         }
         if candidate.movesDependents {
             labelBadges.append("moves dependents")
@@ -1205,13 +1191,16 @@ public func completionRowContent(
             labelBadges.append(reason)
         }
         badges = labelBadges
-        if candidate.completesSource {
+        switch effect {
+        case .complete:
             accessibilityHint = "Inserts this complete relation label."
-        } else if candidate.cancelsSource {
+        case .cancel:
             accessibilityHint = "Inserts this cancel relation label."
-        } else if candidate.offersSource {
+        case .offers:
             accessibilityHint = "Inserts this successor-offer relation label."
-        } else {
+        case .holds:
+            accessibilityHint = "Inserts this agent-wait relation label."
+        case nil:
             accessibilityHint = "Inserts this relation label."
         }
 

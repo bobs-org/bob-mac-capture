@@ -69,6 +69,9 @@ public struct CaptureRelationHeld: Codable, Equatable, Sendable {
     public let scheduled: String?
     public let project: String?
     public let waitsFor: [CaptureRelationTarget]?
+    /// Bob's own words for why the row is not offered, without the 🪢. Only a
+    /// `has_agent` row has them; older Bob omits the field.
+    public let message: String?
     public let relation: CaptureRelationMetadata?
 
     public init(
@@ -83,6 +86,7 @@ public struct CaptureRelationHeld: Codable, Equatable, Sendable {
         scheduled: String? = nil,
         project: String? = nil,
         waitsFor: [CaptureRelationTarget]? = nil,
+        message: String? = nil,
         relation: CaptureRelationMetadata? = nil
     ) {
         self.notePath = notePath
@@ -96,6 +100,7 @@ public struct CaptureRelationHeld: Codable, Equatable, Sendable {
         self.scheduled = scheduled
         self.project = project
         self.waitsFor = waitsFor
+        self.message = message
         self.relation = relation
     }
 
@@ -112,6 +117,7 @@ public struct CaptureRelationHeld: Codable, Equatable, Sendable {
         scheduled = try? container.decodeIfPresent(String.self, forKey: .scheduled)
         project = try? container.decodeIfPresent(String.self, forKey: .project)
         waitsFor = try? container.decodeIfPresent([CaptureRelationTarget].self, forKey: .waitsFor)
+        message = try? container.decodeIfPresent(String.self, forKey: .message)
         relation = try? container.decodeIfPresent(CaptureRelationMetadata.self, forKey: .relation)
     }
 
@@ -127,6 +133,7 @@ public struct CaptureRelationHeld: Codable, Equatable, Sendable {
         case scheduled
         case project
         case waitsFor = "waits_for"
+        case message
         case relation
     }
 }

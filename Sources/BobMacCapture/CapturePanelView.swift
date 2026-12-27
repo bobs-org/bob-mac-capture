@@ -3536,10 +3536,10 @@ struct RelationLabelPromptCard: View {
                                     Image(systemName: "eye.slash")
                                         .font(.caption2.weight(.medium))
                                 }
-                                if model.relationLabelSourceEffect == .offers {
-                                    Image(systemName: "link")
+                                if let effect = model.relationLabelPillEffect {
+                                    Image(systemName: effect.symbolName)
                                         .font(.caption2.weight(.medium))
-                                    Text("offers")
+                                    Text(effect.capsuleText)
                                         .font(.caption2.weight(.medium))
                                 }
                                 Text(label)
@@ -3555,13 +3555,9 @@ struct RelationLabelPromptCard: View {
                                 in: Capsule()
                             )
                             .accessibilityLabel(
-                                prompt.oneOff
-                                    ? (model.relationLabelSourceEffect == .offers
-                                        ? "One-off relation \(label), offers"
-                                        : "One-off relation \(label)")
-                                    : (model.relationLabelSourceEffect == .offers
-                                        ? "Relation \(label), offers"
-                                        : "Relation \(label)")
+                                (prompt.oneOff ? "One-off relation \(label)" : "Relation \(label)")
+                                    + (model.relationLabelPillEffect
+                                        .map { ", \($0.capsuleText)" } ?? "")
                             )
                         }
                         Image(systemName: "arrow.right")
@@ -4075,13 +4071,8 @@ struct RelationLabelPromptCard: View {
 
     @ViewBuilder
     private func relationEffectCapsules(for candidate: CaptureCompletionCandidate) -> some View {
-        let closeEffect: RelationSourceEffect? =
-            candidate.completesSource
-            ? .complete
-            : candidate.cancelsSource
-                ? .cancel
-                : candidate.offersSource ? .offers : nil
-        if let effect = closeEffect {
+        let sourceEffect = candidate.relationSourceEffect
+        if let effect = sourceEffect {
             relationEffectCapsule(
                 symbolName: effect.symbolName,
                 text: effect.capsuleText,
@@ -4092,7 +4083,7 @@ struct RelationLabelPromptCard: View {
             relationEffectCapsule(
                 symbolName: "arrow.turn.down.right",
                 text: "moves dependents",
-                category: closeEffect?.semanticCategory ?? .relationLabel
+                category: sourceEffect?.semanticCategory ?? .relationLabel
             )
         }
     }
@@ -4108,12 +4099,8 @@ struct RelationLabelPromptCard: View {
         if let inverse = candidate.inverse, !inverse.isEmpty {
             parts.append("inverse \(inverse)")
         }
-        if candidate.completesSource {
-            parts.append("completes")
-        } else if candidate.cancelsSource {
-            parts.append("cancels")
-        } else if candidate.offersSource {
-            parts.append("offers")
+        if let effect = candidate.relationSourceEffect {
+            parts.append(effect.capsuleText)
         }
         if candidate.movesDependents {
             parts.append("moves dependents")

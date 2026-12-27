@@ -8,8 +8,14 @@ import Foundation
 public enum CaptureRelationHeldPresentation {
     /// One muted held line per row, or nil when the row carries no notice.
     /// `already_planned` rows are JSON-only and never render. A `waits_for`
-    /// row without targets carries no notice, matching Bob.
+    /// row without targets carries no notice, matching Bob. A row with Bob's
+    /// own `message` shows it word for word.
     public static func heldNotice(for held: CaptureRelationHeld) -> String? {
+        if held.reason != "already_planned", let message = held.message,
+            !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        {
+            return "🪢 \(message)"
+        }
         let source = SuccessorRows.truncate(held.text)
         let prefix: String
         if let relation = held.relation,

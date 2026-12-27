@@ -60,6 +60,58 @@ final class CaptureRelationSuccessorPresentationTests: XCTestCase {
         XCTAssertEqual(slot, RelationSourceSlot(text: hint, style: .muted, effect: nil))
     }
 
+    func testALabelThatOnlyHoldsAgentsShowsBobsMessageWithoutAVerdict() {
+        func slot(message: String?, hint: String?) -> RelationSourceSlot? {
+            CaptureRelationCloseEffect.slot(
+                effect: .holds,
+                appliesToSource: true,
+                verdict: nil,
+                message: message,
+                hint: hint
+            )
+        }
+        let message = "⧗ “Fix the parser” has landed · starts right away"
+
+        XCTAssertEqual(
+            slot(message: message, hint: "Bob's hint"),
+            RelationSourceSlot(text: message, style: .offers, effect: .holds)
+        )
+        for noMessage in [nil, ""] {
+            XCTAssertEqual(
+                slot(message: noMessage, hint: "Bob's hint"),
+                RelationSourceSlot(text: "Bob's hint", style: .muted, effect: .holds)
+            )
+            XCTAssertNil(slot(message: noMessage, hint: nil))
+        }
+        XCTAssertFalse(RelationSourceEffect.holds.isClosing)
+        for verdict in ["cancels", "completes"] {
+            XCTAssertFalse(
+                CaptureRelationCloseEffect.dimsSource(
+                    closesSource: true, verdict: verdict, effect: .holds))
+        }
+        XCTAssertEqual(RelationSourceEffect.holds.symbolName, "hourglass")
+        XCTAssertEqual(RelationSourceEffect.holds.capsuleText, "holds agents")
+        XCTAssertEqual(RelationSourceEffect.holds.semanticCategory, .relationSuccessorLabel)
+    }
+
+    func testHoldingAgentsShowsOnlyWhenTheLabelDoesNothingElse() {
+        func effect(
+            cancels: Bool = false, completes: Bool = false, offers: Bool = false,
+            holds: Bool = true
+        ) -> RelationSourceEffect? {
+            CaptureCompletionCandidate(
+                replacement: "|x", label: "x", cancelsSource: cancels,
+                completesSource: completes, offersSource: offers, holdsAgent: holds
+            ).relationSourceEffect
+        }
+
+        XCTAssertEqual(effect(), .holds)
+        XCTAssertEqual(effect(offers: true), .offers)
+        XCTAssertEqual(effect(completes: true), .complete)
+        XCTAssertEqual(effect(cancels: true), .cancel)
+        XCTAssertNil(effect(holds: false))
+    }
+
     func testExistingCloseEffectsKeepTheirVerdictsAndMutedRefusals() {
         let cancel = CaptureRelationCloseEffect.slot(
             effect: .cancel,

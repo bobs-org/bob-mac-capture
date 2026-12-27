@@ -1950,6 +1950,63 @@ final class CaptureRelationPanelTests: XCTestCase {
         XCTAssertFalse(model.relationLabelCloseDimsSource)
     }
 
+    func testSelectedLabelThatOnlyHoldsAgentsShowsBobsMessage() throws {
+        let response = try JSONDecoder().decode(
+            CaptureCompletionResponse.self,
+            from: Data(
+                #"""
+                {
+                  "ok": true, "schema_version": 1, "cursor": 0,
+                  "replacement": { "start": 0, "end": 0 }, "context": "relation_label",
+                  "candidates": [
+                    { "label": "waits for", "replacement": "|\"waits for\"", "holds_agent": true },
+                    { "label": "starts after", "replacement": "|\"starts after\"",
+                      "offers_source": true, "holds_agent": true }
+                  ],
+                  "relation_successor": {
+                    "source": {},
+                    "target": {},
+                    "message": "⧗ “Fix the parser” has landed · starts right away",
+                    "agent_wait": { "tagged": true, "label": "waits for", "state": "finished" }
+                  }
+                }
+                """#.utf8)
+        )
+        let model = CapturePanelModel()
+        model.installRelationLabelPromptForPreviews(
+            ownerText: "Ship it",
+            targetText: "Fix the parser",
+            suggestions: response.candidates,
+            relationSuccessor: response.relationSuccessor
+        )
+
+        model.selectRelationLabelSuggestion(key: "waits for")
+        XCTAssertEqual(model.relationLabelSourceEffect, .holds)
+        XCTAssertEqual(model.relationLabelPillEffect, .holds)
+        XCTAssertEqual(model.relationLabelCloseEffectCategory, .relationSuccessorLabel)
+        XCTAssertFalse(model.relationLabelCloseDimsSource)
+        XCTAssertEqual(
+            model.relationLabelCloseSlot,
+            RelationSourceSlot(
+                text: "⧗ “Fix the parser” has landed · starts right away",
+                style: .offers,
+                effect: .holds
+            )
+        )
+        XCTAssertTrue(model.relationLabelSentenceAccessibilityLabel.hasSuffix(". Holds agents"))
+        XCTAssertEqual(
+            RelationLabelPromptCard.rowAccessibilityLabel(
+                candidate: response.candidates[0], label: "waits for", selected: false,
+                ghost: nil),
+            "waits for, 0 links, holds agents")
+
+        // A label that does both looks as it did before.
+        model.selectRelationLabelSuggestion(key: "starts after")
+        XCTAssertEqual(model.relationLabelSourceEffect, .offers)
+        XCTAssertEqual(model.relationLabelPillEffect, .offers)
+        XCTAssertTrue(model.relationLabelSentenceAccessibilityLabel.hasSuffix(". Offers source"))
+    }
+
     func testNewTaskSuccessorOfferDoesNotNeedAnExistingSourcePath() throws {
         let response = try JSONDecoder().decode(
             CaptureCompletionResponse.self,

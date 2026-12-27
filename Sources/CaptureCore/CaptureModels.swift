@@ -12799,6 +12799,9 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
     public let configured: Bool
     /// Additive `offers_source` flag for successor-label candidates. Missing means false.
     public let offersSource: Bool
+    /// Additive `holds_agent` flag for labels that make a tagged task's agent
+    /// wait. Missing means false.
+    public let holdsAgent: Bool
     /// Additive `relation_label` move flag: true when the row's cancel or
     /// complete key moves dependents. Omitted when false, so older Bob and
     /// ordinary labels decode as false.
@@ -13008,6 +13011,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         completesSource: Bool = false,
         configured: Bool = false,
         offersSource: Bool = false,
+        holdsAgent: Bool = false,
         movesDependents: Bool = false,
         suggested: Bool = false,
         suggestionLabel: String? = nil,
@@ -13136,6 +13140,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         self.completesSource = completesSource
         self.configured = configured
         self.offersSource = offersSource
+        self.holdsAgent = holdsAgent
         self.movesDependents = movesDependents
         self.suggested = suggested
         self.suggestionLabel = suggestionLabel
@@ -13292,6 +13297,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         completesSource = (try? container.decodeIfPresent(Bool.self, forKey: .completesSource)) ?? false
         configured = (try? container.decodeIfPresent(Bool.self, forKey: .configured)) ?? false
         offersSource = (try? container.decodeIfPresent(Bool.self, forKey: .offersSource)) ?? false
+        holdsAgent = (try? container.decodeIfPresent(Bool.self, forKey: .holdsAgent)) ?? false
         movesDependents = (try? container.decodeIfPresent(Bool.self, forKey: .movesDependents)) ?? false
         suggested = (try? container.decodeIfPresent(Bool.self, forKey: .suggested)) ?? false
         suggestionLabel =
@@ -13437,6 +13443,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         case completesSource = "completes_source"
         case configured
         case offersSource = "offers_source"
+        case holdsAgent = "holds_agent"
         case movesDependents = "moves_dependents"
         case suggested
         case suggestionLabel = "suggestion_label"

@@ -15,7 +15,8 @@ final class CaptureRelationHeldPresentationTests: XCTestCase {
         waitsOn: [CaptureRelationTarget]? = nil,
         scheduled: String? = nil,
         project: String? = nil,
-        waitsFor: [CaptureRelationTarget]? = nil
+        waitsFor: [CaptureRelationTarget]? = nil,
+        message: String? = nil
     ) -> CaptureRelationHeld {
         CaptureRelationHeld(
             notePath: "agents.md",
@@ -28,6 +29,7 @@ final class CaptureRelationHeldPresentationTests: XCTestCase {
             scheduled: scheduled,
             project: project,
             waitsFor: waitsFor,
+            message: message,
             relation: CaptureRelationMetadata(
                 label: label,
                 key: label,
@@ -42,6 +44,53 @@ final class CaptureRelationHeldPresentationTests: XCTestCase {
         XCTAssertTrue(
             CaptureRelationHeldPresentation.heldNotices(for: [held(reason: "already_planned")]).isEmpty
         )
+    }
+
+    func testATaskWithAnAgentShowsBobsMessageWordForWord() throws {
+        let waiting = try JSONDecoder().decode(
+            CaptureRelationHeld.self,
+            from: Data(
+                #"""
+                {
+                  "text": "Ship it #agent",
+                  "reason": "has_agent",
+                  "starts_after": {
+                    "note_path": "work.md",
+                    "block_id": "fix",
+                    "text": "Fix the parser"
+                  },
+                  "message": "“Ship it” has an agent · it starts when “Fix the parser” lands",
+                  "relation": {
+                    "label": "starts after",
+                    "key": "starts after",
+                    "event": "done",
+                    "after": []
+                  }
+                }
+                """#.utf8)
+        )
+        XCTAssertEqual(
+            CaptureRelationHeldPresentation.heldNotice(for: waiting),
+            "🪢 “Ship it” has an agent · it starts when “Fix the parser” lands"
+        )
+        XCTAssertEqual(
+            CaptureRelationHeldPresentation.heldNotice(
+                for: held(reason: "has_agent", message: "“Ship it” already has an agent")),
+            "🪢 “Ship it” already has an agent"
+        )
+    }
+
+    func testABlankMessageKeepsTheRowsOwnTextAndAlreadyPlannedStaysSilent() throws {
+        for message in [nil, "", "  "] {
+            XCTAssertEqual(
+                CaptureRelationHeldPresentation.heldNotice(
+                    for: held(reason: "already_started", message: message)),
+                "🪢 “Write rollout notes” starts after “Send implementation prompt” · not offered: already started"
+            )
+        }
+        XCTAssertNil(
+            CaptureRelationHeldPresentation.heldNotice(
+                for: held(reason: "already_planned", message: "“Ship it” already has an agent")))
     }
 
     func testHeldNoticesCoverEveryReportedReason() throws {

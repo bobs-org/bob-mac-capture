@@ -21469,19 +21469,16 @@ final class CapturePanelModel: ObservableObject {
     }
 
     var relationLabelSourceEffect: RelationSourceEffect? {
-        guard let candidate = relationLabelSourceCandidate else {
-            return nil
-        }
-        if candidate.completesSource {
-            return .complete
-        }
-        if candidate.cancelsSource {
-            return .cancel
-        }
-        return candidate.offersSource ? .offers : nil
+        relationLabelSourceCandidate?.relationSourceEffect
     }
 
-    /// Palette role for the live-sentence label pill: the close-effect
+    /// The effect the live-sentence label pill names. A closing label dims the
+    /// source instead, so its pill has only the tint.
+    var relationLabelPillEffect: RelationSourceEffect? {
+        relationLabelSourceEffect.flatMap { $0.isClosing ? nil : $0 }
+    }
+
+    /// Palette role for the live-sentence label pill: the source-effect
     /// tint when the active row carries one, else the mint relation sigil.
     var relationLabelCloseEffectCategory: CaptureSemanticCategory {
         relationLabelSourceEffect?.semanticCategory ?? .relationSigil
@@ -21529,8 +21526,9 @@ final class CapturePanelModel: ObservableObject {
         )
     }
 
-    /// The relation-effect slot: Bob's successor consequence when selected,
-    /// followed by the existing complete/cancel cues and their inverse hints.
+    /// The relation-effect slot: Bob's successor or agent-wait consequence
+    /// when selected, followed by the existing complete/cancel cues and their
+    /// inverse hints.
     var relationLabelCloseSlot: RelationSourceSlot? {
         let candidate = relationLabelSourceCandidate
         if candidate?.offersSource == true,
@@ -21540,6 +21538,17 @@ final class CapturePanelModel: ObservableObject {
                 effect: .offers,
                 appliesToSource: true,
                 verdict: successor.verdict,
+                message: successor.message,
+                hint: successor.hint
+            )
+        }
+        if relationLabelSourceEffect == .holds,
+            let successor = relationLabelPrompt?.relationSuccessor
+        {
+            return CaptureRelationCloseEffect.slot(
+                effect: .holds,
+                appliesToSource: true,
+                verdict: nil,
                 message: successor.message,
                 hint: successor.hint
             )
@@ -21617,6 +21626,9 @@ final class CapturePanelModel: ObservableObject {
         let sentence = relationLabelSentence
         if relationLabelSourceEffect == .offers {
             return "Relation sentence: \(sentence). Offers source"
+        }
+        if relationLabelSourceEffect == .holds {
+            return "Relation sentence: \(sentence). Holds agents"
         }
         if relationLabelCloseDimsSource, !source.isEmpty {
             return "Relation sentence: \(source). \(sentence)"

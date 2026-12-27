@@ -2103,6 +2103,22 @@ final class CompletionRowContentTests: XCTestCase {
         XCTAssertEqual(content.accessibilityHint, "Inserts this successor-offer relation label.")
     }
 
+    func testRelationLabelThatOnlyHoldsAgentsGetsItsOwnCapsule() {
+        let candidate = CaptureCompletionCandidate(
+            replacement: "|\"waits for\"",
+            label: "waits for",
+            holdsAgent: true
+        )
+        let content = completionRowContent(
+            for: candidate, context: "relation_label", query: "waits")
+
+        XCTAssertEqual(content.category, .relationSuccessorLabel)
+        XCTAssertEqual(content.symbolName, "hourglass")
+        XCTAssertEqual(content.primaryText, "waits for")
+        XCTAssertEqual(content.badges, ["holds agents"])
+        XCTAssertEqual(content.accessibilityHint, "Inserts this agent-wait relation label.")
+    }
+
     func testRelationSuccessorOfferSpanUsesItsOwnItalicTint() {
         let span = CaptureSpan(
             start: 0,

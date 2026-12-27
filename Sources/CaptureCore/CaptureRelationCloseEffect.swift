@@ -1,8 +1,8 @@
 import Foundation
 
-/// One close effect a relation label can carry. Cancel labels and complete
-/// labels together are closing labels: both close the source at commit, one
-/// label carries at most one effect, and Swift never computes a verdict —
+/// The effect a relation label's row shows. Cancel labels and complete labels
+/// together are closing labels: both close the source at commit, one label
+/// carries at most one of them, and Swift never computes a verdict —
 /// Bob authors every string and Swift only decides whether to show Bob's
 /// capsule, dim the source, and pick the slot style.
 public enum RelationSourceEffect: Equatable, Sendable {
@@ -13,12 +13,16 @@ public enum RelationSourceEffect: Equatable, Sendable {
     /// A successor label (`relations.successor_labels`): the source is offered
     /// when the target is parked or done. This never closes or dims the source.
     case offers
+    /// A label that only holds agents (`relations.agent_wait_labels`): the
+    /// source's agent waits for the target. This never closes or dims the source.
+    case holds
 
     public var isClosing: Bool {
         self == .cancel || self == .complete
     }
 
-    /// SF Symbol for the row capsule (`circle.slash` / `checkmark.circle`).
+    /// SF Symbol for the row capsule (`circle.slash` / `checkmark.circle` /
+    /// `link` / `hourglass`).
     public var symbolName: String {
         switch self {
         case .cancel:
@@ -27,10 +31,13 @@ public enum RelationSourceEffect: Equatable, Sendable {
             return "checkmark.circle"
         case .offers:
             return "link"
+        case .holds:
+            return "hourglass"
         }
     }
 
-    /// Capsule and badge text (`cancels` / `completes`).
+    /// Capsule and badge text (`cancels` / `completes` / `offers` /
+    /// `holds agents`).
     public var capsuleText: String {
         switch self {
         case .cancel:
@@ -39,6 +46,8 @@ public enum RelationSourceEffect: Equatable, Sendable {
             return "completes"
         case .offers:
             return "offers"
+        case .holds:
+            return "holds agents"
         }
     }
 
@@ -51,6 +60,8 @@ public enum RelationSourceEffect: Equatable, Sendable {
             return "Completes"
         case .offers:
             return "Offers"
+        case .holds:
+            return "Holds agents"
         }
     }
 
@@ -63,7 +74,7 @@ public enum RelationSourceEffect: Equatable, Sendable {
             return "cancels"
         case .complete:
             return "completes"
-        case .offers:
+        case .offers, .holds:
             return nil
         }
     }
@@ -74,14 +85,32 @@ public enum RelationSourceEffect: Equatable, Sendable {
             return .relationCancelLabel
         case .complete:
             return .relationCompleteLabel
-        case .offers:
+        case .offers, .holds:
             return .relationSuccessorLabel
         }
     }
 }
 
-/// Color role for Bob-authored relation-effect copy. Offer messages remain
-/// neutral, released-source caveats are amber, and inverse hints are muted.
+extension CaptureCompletionCandidate {
+    /// The one effect this relation-label row shows. A label can both offer and
+    /// hold agents; it then shows only that it offers.
+    public var relationSourceEffect: RelationSourceEffect? {
+        if completesSource {
+            return .complete
+        }
+        if cancelsSource {
+            return .cancel
+        }
+        if offersSource {
+            return .offers
+        }
+        return holdsAgent ? .holds : nil
+    }
+}
+
+/// Color role for Bob-authored relation-effect copy. Offer and agent-wait
+/// messages remain neutral, released-source caveats are amber, and inverse
+/// hints are muted.
 public enum RelationSourceSlotStyle: Equatable, Sendable {
     case cancel
     case complete
@@ -124,7 +153,8 @@ public enum CaptureRelationCloseEffect {
         return verdict == closingVerdict
     }
 
-    /// Presents a Bob-authored cancel, complete, or successor consequence.
+    /// Presents a Bob-authored cancel, complete, successor, or agent-wait
+    /// consequence. A label that only holds agents never has a verdict.
     /// The effect and matching candidate flag gate consequence messages;
     /// hints remain visible without a verdict, including inverse successor
     /// hints. No verdict is inferred from endpoint status.
@@ -144,6 +174,11 @@ public enum CaptureRelationCloseEffect {
             default:
                 return slot(text: hint, style: .muted, effect: .offers)
             }
+        }
+
+        if effect == .holds, appliesToSource {
+            return slot(text: message, style: .offers, effect: .holds)
+                ?? slot(text: hint, style: .muted, effect: .holds)
         }
 
         if let effect, effect.isClosing, appliesToSource {

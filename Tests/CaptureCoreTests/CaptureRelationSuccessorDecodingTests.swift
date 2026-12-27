@@ -202,6 +202,44 @@ final class CaptureRelationSuccessorDecodingTests: XCTestCase {
         XCTAssertEqual(inverseResponse.relationSuccessor?.hint, "“starts before” never offers anything · use the inverse relation")
     }
 
+    func testAgentWaitFieldsDecodeAndStayOptionalForAnOlderBob() throws {
+        let response = try JSONDecoder().decode(
+            CaptureCompletionResponse.self,
+            from: Data(
+                #"""
+                {
+                  "ok": true, "schema_version": 1, "cursor": 0,
+                  "replacement": { "start": 0, "end": 0 }, "context": "relation_label",
+                  "candidates": [
+                    { "label": "waits for", "replacement": "|\"waits for\"", "holds_agent": true },
+                    { "label": "see also", "replacement": "|\"see also\"" }
+                  ],
+                  "relation_successor": {
+                    "source": {},
+                    "target": {},
+                    "message": "⧗ “Fix the parser” has landed · starts right away",
+                    "agent_wait": { "tagged": true, "label": "waits for", "state": "finished" }
+                  }
+                }
+                """#.utf8)
+        )
+        XCTAssertEqual(response.candidates.map(\.holdsAgent), [true, false])
+        XCTAssertEqual(response.candidates.map(\.offersSource), [false, false])
+        XCTAssertNil(response.relationSuccessor?.verdict)
+        XCTAssertEqual(
+            response.relationSuccessor?.message, "⧗ “Fix the parser” has landed · starts right away")
+
+        func heldMessage(_ json: String) throws -> String? {
+            try JSONDecoder().decode(CaptureRelationHeld.self, from: Data(json.utf8)).message
+        }
+        XCTAssertEqual(
+            try heldMessage(
+                #"{"text":"Ship it","reason":"has_agent","message":"“Ship it” already has an agent"}"#),
+            "“Ship it” already has an agent")
+        XCTAssertNil(try heldMessage(#"{"text":"Ship it","reason":"already_started"}"#))
+        XCTAssertNil(try heldMessage(#"{"text":"Ship it","reason":"has_agent","message":7}"#))
+    }
+
     func testOffersSourceSpanAndTaskRoleAreTolerantAndUnknownValuesStayNeutral() throws {
         let span = try JSONDecoder().decode(
             CaptureSpan.self,
