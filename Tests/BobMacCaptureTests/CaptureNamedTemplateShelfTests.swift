@@ -53,9 +53,12 @@ final class CaptureNamedTemplateShelfTests: XCTestCase {
         XCTAssertTrue(calls.contains("argv=templates show --format json -- day-summary"))
         XCTAssertEqual(captures(in: calls), 1)
         XCTAssertFalse(calls.contains("--template-origin"))
-        XCTAssertFalse(
-            calls.contains("argv=capture-complete"),
-            "a menu of notes would take the Return that captures")
+        // Probes for other drafts refresh the menu lists after a capture.
+        let menus = calls.split(separator: "\n").filter {
+            $0.hasPrefix("argv=capture-complete ")
+                && $0.hasSuffix("-- Summarize 2026-12-27 ^day-2026-12-27")
+        }
+        XCTAssertEqual(menus, [], "a menu of notes would take the Return that captures")
     }
 
     func testReturnBeforeBobAnswersStillCapturesOnce() async throws {
