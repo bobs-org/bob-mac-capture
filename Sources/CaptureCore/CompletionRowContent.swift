@@ -1194,6 +1194,8 @@ public func completionRowContent(
         switch effect {
         case .complete:
             accessibilityHint = "Inserts this complete relation label."
+        case .closesAfter:
+            accessibilityHint = "Inserts a relation label that completes the task later."
         case .cancel:
             accessibilityHint = "Inserts this cancel relation label."
         case .offers:

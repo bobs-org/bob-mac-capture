@@ -561,38 +561,45 @@ scans either sigil. Older Bob payloads keep legacy copy.
 
 ## Relation rows (`~` / `~~`)
 
-Preview shows one `🪢 links to "Retry design" · see   sase.md ^retry-design`
-or `🪢 "Sase blog" now links here · next   sase_blog.md ^prj` row per
-edge, in `relation_updates[]` order. Relabeled rows say
-`🪢 relabeled "Retry design" · next`; already-linked rows say
-`🪢 already linked "Retry design"`. A plain `~` / `~~` over a
-dependency-tied pair says `🪢 Already tied by a dependency "Owner"`
-and counts no link. An archived
-target appends the muted `· archived: LINKED FROM shows live only` suffix,
-with no courtesy mirror. Relation rows replace managed `**LINKS:**` /
-`**LINKED FROM:**` Markdown in task cards. They never render red, consumption, or status arrows. A `||` dry run that hides a visible label shows an amber
-`hides_existing_relation_label` row; the notification adds
-`· hid "label" from relation suggestions`.
-Hover for the label's meaning; new labels offer
+Task cards replace managed `**LINKS:**` and `**LINKED FROM:**` lines with
+one row per edge in `relation_updates[]` order. Rows never show red,
+consumption, or status arrows.
+
+- `~` shows `🪢 links to "Retry design" · see   sase.md ^retry-design`.
+- `~~` shows `🪢 "Sase blog" now links here · next   sase_blog.md ^prj`.
+- Existing links show `🪢 relabeled "Retry design" · next` or
+  `🪢 already linked "Retry design"`.
+- Plain links between dependent tasks show
+  `🪢 Already tied by a dependency "Owner"` and count as zero links.
+- Archived targets get a muted `· archived: LINKED FROM shows live only`
+  and no courtesy mirror.
+
+Hiding a visible label with `||` previews an amber
+`hides_existing_relation_label` row and adds
+`· hid "label" from relation suggestions` to the notification.
+Hover for the label's meaning. New labels offer
 [Describe it…](relationship-pickers.md#what-a-label-means).
-Cancel-label drafts add one ⊘ row per `relation_cancels[]` under the 🪢
-row from Bob's dry-run message. Skip `relation_cancelled_source` when
-that row is present (⊘ tint when the warning stands alone).
-`cancels_source` spans use the cancelled tint. Cancels make submit
-`Capture & cancel 1 task`. Complete-label drafts add one ✓ row per
-`relation_completes[]` from Bob's dry-run message, then the transition,
-ledger, and unblocked rows `!` would print. Skip
-`relation_completed_source` when those rows are present (✓ tint when the
-warning stands alone). `completes_source` spans use the complete
-tint, distinct from `!`. Completes make submit
-`Capture & complete 1 task` (`Capture & close N tasks` when mixed). A
-moving close adds a **moves dependents** capsule
+
+Below a **✓ completes later** link, Bob explains when the task would close.
+One summary above the draft's items names tasks that would close together
+and explains why others stay open.
+
+Below 🪢, Bob's dry-run messages replace matching warnings.
+
+- Each `relation_cancels[]` row shows ⊘. Submit reads `Capture & cancel 1 task`.
+  Standalone `relation_cancelled_source` warnings and `cancels_source` spans use ⊘ tint.
+- Each `relation_completes[]` row shows ✓, followed by the usual `!` transition,
+  ledger, and unblocked rows. Standalone `relation_completed_source` warnings
+  and `completes_source` spans use ✓ tint, distinct from `!`. Submit reads
+  `Capture & complete 1 task` or `Capture & close N tasks` for mixed closes.
+  Offers open the same successor choice as `!`.
+
+A moving close adds a **moves dependents** capsule
 (`arrow.turn.down.right`). Preview uses Bob's `dependents.message` unless
 it already suffixes the ⊘/✓ row, then `moved[]` (close tint), `stayed[]`
 (muted), amber if `target_verdict` is not `accepts`, and
-`· move {k} dependent(s)` on submit when anything moved. A complete-label
-commit with offers opens the
-successor choice like `!`. `offers_source` candidates and spans
+`· move {k} dependent(s)` on submit when anything moved.
+`offers_source` candidates and spans
 show a `link` / **offers** cue with the source undimmed. The card renders
 Bob's message with released-source caveats amber and inverse hints
 muted; Swift never derives the outcome.

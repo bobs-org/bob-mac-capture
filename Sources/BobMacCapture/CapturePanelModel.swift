@@ -660,9 +660,26 @@ struct CaptureRelationLabelPromptState: Equatable {
     /// completion. Nil on older Bob and when no complete labels are
     /// configured.
     var relationComplete: CaptureCompletionRelationComplete?
+    /// Shared by all close-after rows for these two endpoints and direction.
+    var relationCloseAfter: CaptureCloseAfterMessage?
     /// Latest Bob-authored successor-label consequence or inverse hint.
     /// An inverse hint may have no verdict.
     var relationSuccessor: CaptureCompletionRelationSuccessor?
+
+    mutating func applyRelationEffects(
+        _ response: CaptureCompletionResponse, isCatalog: Bool = false
+    ) {
+        relationCancel = response.relationCancel
+        relationComplete = response.relationComplete
+        relationSuccessor = response.relationSuccessor
+        // A filtered probe can omit every close-after row. Keep the catalog
+        // sentence for when the user clears the query and navigates locally.
+        if isCatalog || response.relationCloseAfter != nil
+            || (relationCloseAfter != nil && response.candidates.contains(where: \.closesAfter))
+        {
+            relationCloseAfter = response.relationCloseAfter
+        }
+    }
 
     /// The label list has the keyboard: neither a rename nor the naming
     /// question is on top of it.
@@ -21511,7 +21528,8 @@ final class CapturePanelModel: ObservableObject {
             inverse: info.inverse,
             hideReplacement: info.hideReplacement,
             undescribed: info.undescribed,
-            existing: true
+            existing: true,
+            closesAfter: info.closesAfter
         )
     }
 
@@ -21723,11 +21741,15 @@ final class CapturePanelModel: ObservableObject {
         )
     }
 
-    /// The relation-effect slot: Bob's successor or agent-wait consequence
-    /// when selected, followed by the existing complete/cancel cues and their
-    /// inverse hints.
+    /// Show Bob's consequence for the selected or freshly typed label.
     var relationLabelCloseSlot: RelationSourceSlot? {
         let candidate = relationLabelSourceCandidate
+        if candidate?.closesAfter == true {
+            guard let message = relationLabelPrompt?.relationCloseAfter?.message,
+                !message.isEmpty
+            else { return nil }
+            return RelationSourceSlot(text: message, style: .muted, effect: .closesAfter)
+        }
         if candidate?.offersSource == true,
             let successor = relationLabelPrompt?.relationSuccessor
         {
@@ -21821,11 +21843,9 @@ final class CapturePanelModel: ObservableObject {
             )
         }
         let sentence = relationLabelSentence
-        if relationLabelSourceEffect == .offers {
-            return "Relation sentence: \(sentence). Offers source"
-        }
-        if relationLabelSourceEffect == .holds {
-            return "Relation sentence: \(sentence). Holds agents"
+        if let effect = relationLabelPillEffect {
+            let cue = effect == .offers ? "Offers source" : effect.verb
+            return "Relation sentence: \(sentence). \(cue)"
         }
         if relationLabelCloseDimsSource, !source.isEmpty {
             return "Relation sentence: \(source). \(sentence)"
@@ -23888,6 +23908,7 @@ final class CapturePanelModel: ObservableObject {
         }
         prompt.relationCancel = nil
         prompt.relationComplete = nil
+        prompt.relationCloseAfter = nil
         prompt.relationSuccessor = nil
         prompt.suggestions = []
         prompt.suggestionAuthoredLabel = nil
@@ -24277,9 +24298,7 @@ final class CapturePanelModel: ObservableObject {
         }
         current.catalog = response.candidates.filter { !$0.typed }
         current.catalogErrorMessage = nil
-        current.relationCancel = response.relationCancel
-        current.relationComplete = response.relationComplete
-        current.relationSuccessor = response.relationSuccessor
+        current.applyRelationEffects(response, isCatalog: true)
         if let hiddenCount = response.hiddenCount {
             current.hiddenCount = hiddenCount
             current.hiddenCountKnown = true
@@ -24404,9 +24423,7 @@ final class CapturePanelModel: ObservableObject {
         }
         current.suggestions = response.candidates
         current.suggestionAuthoredLabel = authoredLabel
-        current.relationCancel = response.relationCancel
-        current.relationComplete = response.relationComplete
-        current.relationSuccessor = response.relationSuccessor
+        current.applyRelationEffects(response)
         if let hiddenCount = response.hiddenCount {
             current.hiddenCount = hiddenCount
             current.hiddenCountKnown = true
@@ -24531,9 +24548,7 @@ final class CapturePanelModel: ObservableObject {
             if verified, !hasFreshRows {
                 existing.suggestions = completion.candidates
                 existing.suggestionAuthoredLabel = existing.authoredLabel
-                existing.relationCancel = completion.relationCancel
-                existing.relationComplete = completion.relationComplete
-                existing.relationSuccessor = completion.relationSuccessor
+                existing.applyRelationEffects(completion)
                 if let typed = completion.candidates.first(where: { $0.typed }),
                    let reason = typed.disabledReason, !reason.isEmpty
                 {
@@ -24586,9 +24601,7 @@ final class CapturePanelModel: ObservableObject {
                 opened.hiddenCount = hiddenCount
                 opened.hiddenCountKnown = true
             }
-            opened.relationCancel = completion.relationCancel
-            opened.relationComplete = completion.relationComplete
-            opened.relationSuccessor = completion.relationSuccessor
+            opened.applyRelationEffects(completion)
             relationLabelPrompt = opened
             if opened.hiddenCount > 0 {
                 fetchRelationLabelHiddenRows()

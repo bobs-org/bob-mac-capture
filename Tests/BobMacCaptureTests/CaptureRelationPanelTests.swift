@@ -1950,6 +1950,88 @@ final class CaptureRelationPanelTests: XCTestCase {
         XCTAssertFalse(model.relationLabelCloseDimsSource)
     }
 
+    func testCloseAfterSentenceFollowsSelectionAndClearsOnDirectionFlip() {
+        let model = CapturePanelModel()
+        model.installRelationLabelPromptForPreviews()
+        let draft = model.plainDraft
+        let message = "✓ Completes “New task” when “Target” is done"
+        let candidate = CaptureCompletionCandidate(
+            replacement: "|\"closed after\"", label: "closed after", closesAfter: true)
+        let catalog = CaptureCompletionResponse(
+            ok: true, cursor: 22, replacement: CaptureRange(start: 22, end: 22),
+            context: "relation_label",
+            candidates: [candidate, suggestionCandidate(label: "see", count: 1)],
+            relationCloseAfter: CaptureCloseAfterMessage(message: message)
+        )
+        XCTAssertTrue(model.applyRelationLabelCatalog(catalog, generation: 0, draftSnapshot: draft))
+        model.selectRelationLabelSuggestion(key: "closed after")
+        XCTAssertEqual(model.relationLabelPillEffect, .closesAfter)
+        XCTAssertEqual(model.relationLabelCloseEffectCategory, .relationLabel)
+        XCTAssertFalse(model.relationLabelCloseDimsSource)
+        XCTAssertEqual(
+            model.relationLabelCloseSlot,
+            RelationSourceSlot(text: message, style: .muted, effect: .closesAfter))
+        XCTAssertTrue(model.relationLabelSentenceAccessibilityLabel.hasSuffix(". Completes later"))
+        XCTAssertEqual(
+            RelationLabelPromptCard.rowAccessibilityLabel(
+                candidate: candidate, label: "closed after", selected: false, ghost: nil),
+            "closed after, 0 links, completes later")
+
+        model.selectRelationLabelSuggestion(key: "see")
+        XCTAssertNil(model.relationLabelCloseSlot)
+        model.updateRelationLabelPromptLabel("see")
+        XCTAssertTrue(
+            model.applyRelationLabelSuggestions(
+                relationLabelResponse(query: "see", candidates: []),
+                generation: 0, draftSnapshot: draft, authoredLabel: "see"))
+        model.updateRelationLabelPromptLabel("")
+        model.selectRelationLabelSuggestion(key: "closed after")
+        XCTAssertEqual(model.relationLabelCloseSlot?.text, message)
+        model.flipRelationLabelDirection(key: "~")
+        XCTAssertNil(model.relationLabelCloseSlot)
+    }
+
+    func testTypedCloseAfterShowsBobsAlreadyClosedSentenceWithoutDimming() {
+        let model = CapturePanelModel()
+        model.installRelationLabelPromptForPreviews(authoredLabel: "closed after")
+        let message = "“Target” is already closed · “New task” won't close by itself"
+        let candidate = CaptureCompletionCandidate(
+            replacement: "|\"closed after\"", label: "closed after", typed: true, closesAfter: true)
+        let response = CaptureCompletionResponse(
+            ok: true, cursor: 22, replacement: CaptureRange(start: 22, end: 22),
+            context: "relation_label", candidates: [candidate],
+            relationCloseAfter: CaptureCloseAfterMessage(message: message)
+        )
+        XCTAssertTrue(
+            model.applyRelationLabelSuggestions(
+                response, generation: 0, draftSnapshot: model.plainDraft,
+                authoredLabel: "closed after"))
+        XCTAssertEqual(model.relationLabelCloseSlot?.text, message)
+        XCTAssertFalse(model.relationLabelCloseDimsSource)
+        model.updateRelationLabelPromptLabel("other")
+        XCTAssertNil(model.relationLabelCloseSlot)
+    }
+
+    func testHiddenCloseAfterRowKeepsBobsBadge() throws {
+        let model = CapturePanelModel()
+        model.installRelationLabelPromptForPreviews()
+        let info = try JSONDecoder().decode(
+            CaptureRelationLabelInfo.self,
+            from: Data(
+                #"""
+                {
+                  "key":"later","name":"later","count":2,"hidden":true,
+                  "replacement":"|later","hide_replacement":"||later","closes_after":true
+                }
+                """#.utf8)
+        )
+        model.relationLabelPrompt?.hiddenRows = [info]
+        model.relationLabelPrompt?.showHidden = true
+        model.selectRelationLabelSuggestion(key: "later")
+        XCTAssertEqual(model.relationLabelPillEffect, .closesAfter)
+        XCTAssertNil(model.relationLabelCloseSlot)
+    }
+
     func testSelectedLabelThatOnlyHoldsAgentsShowsBobsMessage() throws {
         let response = try JSONDecoder().decode(
             CaptureCompletionResponse.self,

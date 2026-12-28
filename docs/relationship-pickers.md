@@ -259,6 +259,11 @@ names the source as `Completes Ship retry policy`. When both close effects
 report a slot, the complete slot shows. Older Bob omits the fields and the
 card stays as it is.
 
+The grey **✓ completes later** badge means the source stays open when you
+add the link. Select or type the label to see which task would finish it.
+Bob also tells you if that task has been replaced or is already closed.
+The source keeps its normal brightness.
+
 The partial `X ~` need shows **Pick a task to link — press Tab to browse**.
 A `|label` field shows **Type a relation label, or pick a suggestion**.
 Owner-mode `+` copy uses `picker.relationship.relations[]`

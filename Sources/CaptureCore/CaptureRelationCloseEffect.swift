@@ -1,5 +1,15 @@
 import Foundation
 
+/// Bob supplies the complete wording for both the picker and the batch
+/// notice, including any limit on the number of tasks named.
+public struct CaptureCloseAfterMessage: Codable, Equatable, Sendable {
+    public let message: String
+
+    public init(message: String) {
+        self.message = message
+    }
+}
+
 /// The effect a relation label's row shows. Cancel labels and complete labels
 /// together are closing labels: both close the source at commit, one label
 /// carries at most one of them, and Swift never computes a verdict —
@@ -10,6 +20,8 @@ public enum RelationSourceEffect: Equatable, Sendable {
     case cancel
     /// A complete label (`relations.complete_labels`): the source is done.
     case complete
+    /// Adding this link leaves the source open.
+    case closesAfter
     /// A successor label (`relations.successor_labels`): the source is offered
     /// when the target is parked or done. This never closes or dims the source.
     case offers
@@ -21,14 +33,15 @@ public enum RelationSourceEffect: Equatable, Sendable {
         self == .cancel || self == .complete
     }
 
-    /// SF Symbol for the row capsule (`circle.slash` / `checkmark.circle` /
-    /// `link` / `hourglass`).
+    /// SF Symbol for the row capsule.
     public var symbolName: String {
         switch self {
         case .cancel:
             return "circle.slash"
         case .complete:
             return "checkmark.circle"
+        case .closesAfter:
+            return "checkmark"
         case .offers:
             return "link"
         case .holds:
@@ -36,14 +49,15 @@ public enum RelationSourceEffect: Equatable, Sendable {
         }
     }
 
-    /// Capsule and badge text (`cancels` / `completes` / `offers` /
-    /// `holds agents`).
+    /// Capsule and badge text.
     public var capsuleText: String {
         switch self {
         case .cancel:
             return "cancels"
         case .complete:
             return "completes"
+        case .closesAfter:
+            return "completes later"
         case .offers:
             return "offers"
         case .holds:
@@ -58,6 +72,8 @@ public enum RelationSourceEffect: Equatable, Sendable {
             return "Cancels"
         case .complete:
             return "Completes"
+        case .closesAfter:
+            return "Completes later"
         case .offers:
             return "Offers"
         case .holds:
@@ -74,7 +90,7 @@ public enum RelationSourceEffect: Equatable, Sendable {
             return "cancels"
         case .complete:
             return "completes"
-        case .offers, .holds:
+        case .closesAfter, .offers, .holds:
             return nil
         }
     }
@@ -85,6 +101,8 @@ public enum RelationSourceEffect: Equatable, Sendable {
             return .relationCancelLabel
         case .complete:
             return .relationCompleteLabel
+        case .closesAfter:
+            return .relationLabel
         case .offers, .holds:
             return .relationSuccessorLabel
         }
@@ -100,6 +118,9 @@ extension CaptureCompletionCandidate {
         }
         if cancelsSource {
             return .cancel
+        }
+        if closesAfter {
+            return .closesAfter
         }
         if offersSource {
             return .offers

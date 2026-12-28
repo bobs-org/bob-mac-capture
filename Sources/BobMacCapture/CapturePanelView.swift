@@ -5769,6 +5769,13 @@ struct PreviewPane: View {
             CaptureQuestionCloseBanner(
                 question: CaptureQuestionClosePresentation(report: question))
         }
+        if let message = success.closeAfter?.message, !message.isEmpty {
+            Text(verbatim: message)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+        }
 
         // A sole transfer hosts the TODAY badge inside its card. Other
         // previews keep the shared batch-level meter above the item stack.

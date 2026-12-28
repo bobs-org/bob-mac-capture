@@ -1537,6 +1537,8 @@ public struct CaptureSpan: Codable, Equatable, Sendable {
     /// Never set alongside `cancelsSource`: one label carries at most one
     /// close effect.
     public let completesSource: Bool
+    /// Bob marks labels that can finish the source later. Older Bob omits this flag.
+    public let closesAfter: Bool
     /// Additive `offers_source` cue on successor relation labels. Bob omits
     /// it when false, and older Bob omits it entirely.
     public let offersSource: Bool
@@ -1604,6 +1606,7 @@ public struct CaptureSpan: Codable, Equatable, Sendable {
         themes: [CapturePomodoroThemeRef] = [],
         cancelsSource: Bool = false,
         completesSource: Bool = false,
+        closesAfter: Bool = false,
         offersSource: Bool = false,
         movesDependents: Bool = false,
         projectNote: String? = nil,
@@ -1629,6 +1632,7 @@ public struct CaptureSpan: Codable, Equatable, Sendable {
         self.themes = themes
         self.cancelsSource = cancelsSource
         self.completesSource = completesSource
+        self.closesAfter = closesAfter
         self.offersSource = offersSource
         self.movesDependents = movesDependents
         self.projectNote = projectNote
@@ -1661,6 +1665,7 @@ public struct CaptureSpan: Codable, Equatable, Sendable {
             )) ?? []
         cancelsSource = (try? container.decodeIfPresent(Bool.self, forKey: .cancelsSource)) ?? false
         completesSource = (try? container.decodeIfPresent(Bool.self, forKey: .completesSource)) ?? false
+        closesAfter = (try? container.decodeIfPresent(Bool.self, forKey: .closesAfter)) ?? false
         offersSource = (try? container.decodeIfPresent(Bool.self, forKey: .offersSource)) ?? false
         movesDependents = (try? container.decodeIfPresent(Bool.self, forKey: .movesDependents)) ?? false
         projectNote = (try? container.decodeIfPresent(String.self, forKey: .projectNote)) ?? nil
@@ -1691,6 +1696,7 @@ public struct CaptureSpan: Codable, Equatable, Sendable {
         case themes
         case cancelsSource = "cancels_source"
         case completesSource = "completes_source"
+        case closesAfter = "closes_after"
         case offersSource = "offers_source"
         case movesDependents = "moves_dependents"
         case projectNote = "project_note"
@@ -5570,6 +5576,7 @@ public struct CaptureRelationLabelInfo: Codable, Equatable, Sendable {
     /// True when bob says this label still needs a sentence. Older Bob and
     /// hidden labels omit it.
     public let undescribed: Bool
+    public let closesAfter: Bool
 
     public init(
         key: String,
@@ -5580,7 +5587,8 @@ public struct CaptureRelationLabelInfo: Codable, Equatable, Sendable {
         replacement: String,
         hideReplacement: String,
         description: String? = nil,
-        undescribed: Bool = false
+        undescribed: Bool = false,
+        closesAfter: Bool = false
     ) {
         self.key = key
         self.name = name
@@ -5591,6 +5599,7 @@ public struct CaptureRelationLabelInfo: Codable, Equatable, Sendable {
         self.hideReplacement = hideReplacement
         self.description = description
         self.undescribed = undescribed
+        self.closesAfter = closesAfter
     }
 
     public init(from decoder: Decoder) throws {
@@ -5604,6 +5613,7 @@ public struct CaptureRelationLabelInfo: Codable, Equatable, Sendable {
         hideReplacement = try container.decode(String.self, forKey: .hideReplacement)
         description = (try? container.decodeIfPresent(String.self, forKey: .description)) ?? nil
         undescribed = (try? container.decodeIfPresent(Bool.self, forKey: .undescribed)) ?? false
+        closesAfter = (try? container.decodeIfPresent(Bool.self, forKey: .closesAfter)) ?? false
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -5616,6 +5626,7 @@ public struct CaptureRelationLabelInfo: Codable, Equatable, Sendable {
         case hideReplacement = "hide_replacement"
         case description
         case undescribed
+        case closesAfter = "closes_after"
     }
 }
 
@@ -6198,6 +6209,8 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
     /// need, and what happens to their links in today's note. Older Bob omits
     /// it; malformed data degrades to nil so it cannot fail capture.
     public let agentHandoff: CaptureAgentHandoff?
+    /// One summary of closed and held tasks for the entire capture.
+    public let closeAfter: CaptureCloseAfterMessage?
     /// Additive batch-level `question_close` on dry-run JSON: questions a real
     /// run would refuse to finish. Older Bob omits it.
     public let questionClose: CaptureQuestionCloseReport?
@@ -6373,6 +6386,7 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         mailClose: CaptureMailCloseReport? = nil,
         agentTodo: CaptureAgentTodoReport? = nil,
         agentHandoff: CaptureAgentHandoff? = nil,
+        closeAfter: CaptureCloseAfterMessage? = nil,
         questionClose: CaptureQuestionCloseReport? = nil,
         questionFiled: CaptureQuestionFiled? = nil,
         captures: [CaptureCommandSuccess] = [],
@@ -6495,6 +6509,7 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         self.mailClose = mailClose
         self.agentTodo = agentTodo
         self.agentHandoff = agentHandoff
+        self.closeAfter = closeAfter
         self.questionClose = questionClose
         self.questionFiled = questionFiled
         self.pomodoroBlocks = pomodoroBlocks
@@ -6761,6 +6776,8 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
             (try? container.decodeIfPresent(CaptureAgentTodoReport.self, forKey: .agentTodo)) ?? nil
         agentHandoff =
             (try? container.decodeIfPresent(CaptureAgentHandoff.self, forKey: .agentHandoff)) ?? nil
+        closeAfter = try? container.decodeIfPresent(
+            CaptureCloseAfterMessage.self, forKey: .closeAfter)
         questionClose = try? container.decodeIfPresent(
             CaptureQuestionCloseReport.self, forKey: .questionClose)
         questionFiled = try? container.decodeIfPresent(
@@ -6952,6 +6969,7 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         case mailClose = "mail_close"
         case agentTodo = "agent_todo"
         case agentHandoff = "agent_handoff"
+        case closeAfter = "close_after"
         case questionClose = "question_close"
         case questionFiled = "question_filed"
         case pomodoroBlocks = "pomodoro_blocks"
@@ -7493,6 +7511,8 @@ public struct CaptureRelationUpdate: Codable, Equatable, Sendable {
     /// Additive complete-label effect on this edge: `completed` or
     /// `already_closed`. Older Bob and non-complete labels omit it.
     public let completeEffect: String?
+    /// Bob's sentence about the link this capture adds or changes.
+    public let closeAfterMessage: String?
     /// Additive subsumption marker: `"dependency"` when a plain `~` / `~~`
     /// added nothing because a dependency already ties the pair. Older
     /// Bob omits it; missing decodes as nil.
@@ -7512,6 +7532,7 @@ public struct CaptureRelationUpdate: Codable, Equatable, Sendable {
         action: String = "added",
         cancelEffect: String? = nil,
         completeEffect: String? = nil,
+        closeAfterMessage: String? = nil,
         subsumedBy: String? = nil,
         inDraft: Bool = false,
         draftItem: Int? = nil
@@ -7525,6 +7546,7 @@ public struct CaptureRelationUpdate: Codable, Equatable, Sendable {
         self.action = action
         self.cancelEffect = cancelEffect
         self.completeEffect = completeEffect
+        self.closeAfterMessage = closeAfterMessage
         self.subsumedBy = subsumedBy
         self.inDraft = inDraft
         self.draftItem = draftItem
@@ -7546,6 +7568,7 @@ public struct CaptureRelationUpdate: Codable, Equatable, Sendable {
         action = (try? container.decodeIfPresent(String.self, forKey: .action)) ?? "added"
         cancelEffect = (try? container.decodeIfPresent(String.self, forKey: .cancelEffect)) ?? nil
         completeEffect = (try? container.decodeIfPresent(String.self, forKey: .completeEffect)) ?? nil
+        closeAfterMessage = try? container.decodeIfPresent(String.self, forKey: .closeAfterMessage)
         subsumedBy = (try? container.decodeIfPresent(String.self, forKey: .subsumedBy)) ?? nil
         inDraft = (try? container.decodeIfPresent(Bool.self, forKey: .inDraft)) ?? false
         draftItem = (try? container.decodeIfPresent(Int.self, forKey: .draftItem)) ?? nil
@@ -7561,6 +7584,7 @@ public struct CaptureRelationUpdate: Codable, Equatable, Sendable {
         case action
         case cancelEffect = "cancel_effect"
         case completeEffect = "complete_effect"
+        case closeAfterMessage = "close_after_message"
         case subsumedBy = "subsumed_by"
         case inDraft = "in_draft"
         case draftItem = "draft_item"
@@ -10857,6 +10881,8 @@ public struct CaptureCompletionResponse: Codable, Equatable, Sendable {
     /// Present only when at least one complete label is configured. Older
     /// Bob omits it; missing decodes as nil so the card stays inert.
     public let relationComplete: CaptureCompletionRelationComplete?
+    /// One sentence for all close-after candidates on this link.
+    public let relationCloseAfter: CaptureCloseAfterMessage?
     /// Additive Bob-authored successor-label consequence or inverse hint.
     /// Inverse hints can omit `verdict`; the client preserves both as sent.
     public let relationSuccessor: CaptureCompletionRelationSuccessor?
@@ -10919,6 +10945,7 @@ public struct CaptureCompletionResponse: Codable, Equatable, Sendable {
             oneOff: oneOff,
             relationCancel: relationCancel,
             relationComplete: relationComplete,
+            relationCloseAfter: relationCloseAfter,
             relationSuccessor: relationSuccessor,
             themeSuggestion: themeSuggestion,
             subject: subject,
@@ -10959,6 +10986,7 @@ public struct CaptureCompletionResponse: Codable, Equatable, Sendable {
             oneOff: oneOff,
             relationCancel: relationCancel,
             relationComplete: relationComplete,
+            relationCloseAfter: relationCloseAfter,
             relationSuccessor: relationSuccessor,
             themeSuggestion: themeSuggestion,
             subject: subject,
@@ -10993,6 +11021,7 @@ public struct CaptureCompletionResponse: Codable, Equatable, Sendable {
         oneOff: Bool? = nil,
         relationCancel: CaptureCompletionRelationCancel? = nil,
         relationComplete: CaptureCompletionRelationComplete? = nil,
+        relationCloseAfter: CaptureCloseAfterMessage? = nil,
         relationSuccessor: CaptureCompletionRelationSuccessor? = nil,
         themeSuggestion: CaptureThemeSuggestion? = nil,
         subject: String? = nil,
@@ -11024,6 +11053,7 @@ public struct CaptureCompletionResponse: Codable, Equatable, Sendable {
         self.oneOff = oneOff
         self.relationCancel = relationCancel
         self.relationComplete = relationComplete
+        self.relationCloseAfter = relationCloseAfter
         self.relationSuccessor = relationSuccessor
         self.themeSuggestion = themeSuggestion
         self.subject = subject
@@ -11071,6 +11101,8 @@ public struct CaptureCompletionResponse: Codable, Equatable, Sendable {
                 CaptureCompletionRelationComplete.self,
                 forKey: .relationComplete
             )) ?? nil
+        relationCloseAfter = try? container.decodeIfPresent(
+            CaptureCloseAfterMessage.self, forKey: .relationCloseAfter)
         relationSuccessor =
             (try? container.decodeIfPresent(
                 CaptureCompletionRelationSuccessor.self,
@@ -11120,6 +11152,7 @@ public struct CaptureCompletionResponse: Codable, Equatable, Sendable {
         case oneOff = "one_off"
         case relationCancel = "relation_cancel"
         case relationComplete = "relation_complete"
+        case relationCloseAfter = "relation_close_after"
         case relationSuccessor = "relation_successor"
         case themeSuggestion = "theme_suggestion"
         case subject
@@ -12794,6 +12827,8 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
     /// ordinary labels decode as false. Never set alongside
     /// `cancelsSource`: one label carries at most one close effect.
     public let completesSource: Bool
+    /// Bob marks labels that can finish the source later. Older Bob omits this flag.
+    public let closesAfter: Bool
     /// Additive `relation_label` overlay flag: true on zero-use rows
     /// synthesized from config. Omitted when false.
     public let configured: Bool
@@ -13009,6 +13044,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         existing: Bool? = nil,
         cancelsSource: Bool = false,
         completesSource: Bool = false,
+        closesAfter: Bool = false,
         configured: Bool = false,
         offersSource: Bool = false,
         holdsAgent: Bool = false,
@@ -13138,6 +13174,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         self.existing = existing
         self.cancelsSource = cancelsSource
         self.completesSource = completesSource
+        self.closesAfter = closesAfter
         self.configured = configured
         self.offersSource = offersSource
         self.holdsAgent = holdsAgent
@@ -13295,6 +13332,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         existing = (try? container.decodeIfPresent(Bool.self, forKey: .existing)) ?? nil
         cancelsSource = (try? container.decodeIfPresent(Bool.self, forKey: .cancelsSource)) ?? false
         completesSource = (try? container.decodeIfPresent(Bool.self, forKey: .completesSource)) ?? false
+        closesAfter = (try? container.decodeIfPresent(Bool.self, forKey: .closesAfter)) ?? false
         configured = (try? container.decodeIfPresent(Bool.self, forKey: .configured)) ?? false
         offersSource = (try? container.decodeIfPresent(Bool.self, forKey: .offersSource)) ?? false
         holdsAgent = (try? container.decodeIfPresent(Bool.self, forKey: .holdsAgent)) ?? false
@@ -13441,6 +13479,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         case existing
         case cancelsSource = "cancels_source"
         case completesSource = "completes_source"
+        case closesAfter = "closes_after"
         case configured
         case offersSource = "offers_source"
         case holdsAgent = "holds_agent"

@@ -88,8 +88,12 @@ public struct CaptureRelationshipPresentation: Equatable, Sendable {
             Self.rows(for: $0, owners: owners)
         }
         let absorbedRows = capture.absorbedPlainLinks.map { Self.row(for: $0, owners: owners) }
-        let relationRows = capture.relationUpdates.map {
-            Self.row(for: $0, capture: capture, owners: owners)
+        let relationRows = capture.relationUpdates.flatMap { update -> [CaptureRelationshipRow] in
+            let row = Self.row(for: update, capture: capture, owners: owners)
+            guard let message = update.closeAfterMessage, !message.isEmpty else {
+                return [row]
+            }
+            return [row, CaptureRelationshipRow(text: message, usesMutedTint: true)]
         }
         let cancelRows = capture.relationCancels.flatMap { Self.rows(for: $0) }
         let completeRows = capture.relationCompletes.flatMap {
