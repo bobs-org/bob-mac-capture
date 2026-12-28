@@ -17,6 +17,7 @@ public enum WalkAttentionTone {
         case "new": return WorkBadgeTone.red.lightHex
         case "projects": return "#7852ee"
         case "in_review": return WorkBadgeTone.blue.lightHex
+        case "ref": return "#00bfbc"
         case "pending": return WorkBadgeTone.yellow.lightHex
         case "next": return WorkBadgeTone.green.lightHex
         case "recurring": return "#d53984"
@@ -40,6 +41,7 @@ public enum WalkAttentionTone {
         case "new": return WorkBadgeTone.red.darkHex
         case "projects": return "#a882ff"
         case "in_review": return WorkBadgeTone.blue.darkHex
+        case "ref": return "#53dfdd"
         case "pending": return WorkBadgeTone.yellow.darkHex
         case "next": return WorkBadgeTone.green.darkHex
         case "recurring": return "#fa99cd"

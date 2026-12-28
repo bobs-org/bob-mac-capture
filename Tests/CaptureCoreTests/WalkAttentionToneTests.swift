@@ -10,6 +10,7 @@ final class WalkAttentionToneTests: XCTestCase {
             "new": ("#e93147", "#fb464c"),
             "projects": ("#7852ee", "#a882ff"),
             "in_review": ("#086ddd", "#027aff"),
+            "ref": ("#00bfbc", "#53dfdd"),
             "pending": ("#e0ac00", "#e0de71"),
             "next": ("#08b94e", "#44cf6e"),
             "recurring": ("#d53984", "#fa99cd"),
@@ -34,6 +35,14 @@ final class WalkAttentionToneTests: XCTestCase {
         )
         XCTAssertEqual(
             WalkAttentionTone.darkHex(for: "post"),
+            WalkAttentionTone.darkHex(for: "pre")
+        )
+        XCTAssertEqual(
+            WalkAttentionTone.lightHex(for: "ref"),
+            WalkAttentionTone.lightHex(for: "pre")
+        )
+        XCTAssertEqual(
+            WalkAttentionTone.darkHex(for: "ref"),
             WalkAttentionTone.darkHex(for: "pre")
         )
         XCTAssertEqual(WalkAttentionTone.lightHex(for: "new"), WorkBadgeTone.red.lightHex)
@@ -94,6 +103,8 @@ final class WalkAttentionToneTests: XCTestCase {
     func testUnknownTierReturnsNil() {
         XCTAssertNil(WalkAttentionTone.lightHex(for: "nope"))
         XCTAssertNil(WalkAttentionTone.darkHex(for: "nope"))
+        XCTAssertNil(WalkAttentionTone.lightHex(for: "references"))
+        XCTAssertNil(WalkAttentionTone.darkHex(for: "references"))
         XCTAssertNil(WalkAttentionTone.lightHex(for: ""))
         XCTAssertNil(WalkAttentionTone.darkHex(for: ""))
     }
