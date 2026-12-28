@@ -196,6 +196,7 @@ and advisory underlines; unchanged token colors persist through edits and
 retries. Project tags use the server’s 18 hues. Disabled, unknown, and
 deprecated tokens dim.
 
-Move the caret to a dotted underline to read the message in the footer.
+A dash-dot underline marks an error in red and anything milder in orange. Move the
+caret to it to read the message in the footer.
 Language-server diagnostics are advisory. Bob still checks the capture when
 you submit it.

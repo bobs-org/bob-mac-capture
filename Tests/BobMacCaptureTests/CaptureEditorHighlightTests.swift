@@ -615,7 +615,6 @@ final class CaptureEditorHighlightTests: XCTestCase {
         var text = AttributedString(draft)
         let parse = Self.parse(draft: draft, spans: spans)
         let ranges = try XCTUnwrap(validatedSpanRanges(in: draft, spans: spans))
-        let dashed = NSUnderlineStyle([.single, .patternDash])
 
         XCTAssertFalse(
             CapturePanelModel.paintHighlighting(
@@ -627,7 +626,7 @@ final class CaptureEditorHighlightTests: XCTestCase {
             )
         )
         XCTAssertEqual(
-            Self.strings(in: text, where: { $0.underlineStyle == dashed }),
+            CaptureEditorUnderline.unconfiguredTheme.marked(in: text),
             ["vibe"]
         )
         XCTAssertTrue(Self.strings(in: text, where: { $0.backgroundColor != nil }).isEmpty)
@@ -707,13 +706,12 @@ final class CaptureEditorHighlightTests: XCTestCase {
         var text = AttributedString(draft)
         let parse = Self.parse(draft: draft, spans: spans)
         let ranges = try XCTUnwrap(validatedSpanRanges(in: draft, spans: spans))
-        let dashed = NSUnderlineStyle([.single, .patternDash])
 
         XCTAssertFalse(
             CapturePanelModel.paintHighlighting(
                 &text, parse: parse, draft: draft, ranges: ranges, cursorUTF8: 0)
         )
-        XCTAssertEqual(Self.strings(in: text, where: { $0.underlineStyle == dashed }), ["nope"])
+        XCTAssertEqual(CaptureEditorUnderline.unconfiguredTheme.marked(in: text), ["nope"])
         XCTAssertTrue(Self.strings(in: text, where: { $0.backgroundColor != nil }).isEmpty)
     }
 
@@ -739,7 +737,7 @@ final class CaptureEditorHighlightTests: XCTestCase {
             CapturePanelModel.paintHighlighting(
                 &text, parse: parse, draft: draft, ranges: ranges, cursorUTF8: 11)
         )
-        XCTAssertTrue(Self.strings(in: text, where: { $0.underlineStyle != nil }).isEmpty)
+        XCTAssertEqual(CaptureEditorUnderline.allMarked(in: text), [])
         XCTAssertTrue(Self.strings(in: text, where: { $0.backgroundColor != nil }).isEmpty)
     }
 
@@ -780,8 +778,7 @@ final class CaptureEditorHighlightTests: XCTestCase {
         let spans = Self.screenshotSpans(theme: theme)
         var text = AttributedString(draft)
         try Self.setAttributes(on: &text, start: 33, end: 37) {
-            $0.underlineStyle = NSUnderlineStyle([.single, .patternDash])
-            $0.underlineColor = NSColor.systemOrange.withAlphaComponent(0.7)
+            $0.swiftUI.underlineStyle = CaptureEditorUnderline.unconfiguredTheme.style
         }
         let parse = Self.parse(draft: draft, spans: spans)
         let ranges = try XCTUnwrap(validatedSpanRanges(in: draft, spans: spans))
@@ -795,8 +792,7 @@ final class CaptureEditorHighlightTests: XCTestCase {
                 cursorUTF8: 35
             )
         )
-        XCTAssertTrue(Self.strings(in: text, where: { $0.underlineStyle != nil }).isEmpty)
-        XCTAssertTrue(Self.strings(in: text, where: { $0.underlineColor != nil }).isEmpty)
+        XCTAssertEqual(CaptureEditorUnderline.allMarked(in: text), [])
     }
 
     private static func screenshotSpans(theme: CapturePomodoroThemeRef) -> [CaptureSpan] {
@@ -846,7 +842,7 @@ final class CaptureEditorHighlightTests: XCTestCase {
             [url]
         )
         XCTAssertEqual(
-            Self.strings(in: text, where: { $0.underlineStyle == .single }),
+            CaptureEditorUnderline.link.marked(in: text),
             [url]
         )
     }
@@ -1454,9 +1450,8 @@ final class CaptureEditorHighlightTests: XCTestCase {
                 ranges: ranges
             )
         )
-        let dotted = NSUnderlineStyle([.single, .patternDot])
         XCTAssertEqual(
-            Self.strings(in: text, where: { $0.underlineStyle == dotted }),
+            CaptureEditorUnderline.newSection.marked(in: text),
             ["Wireguard"]
         )
 
@@ -1477,7 +1472,7 @@ final class CaptureEditorHighlightTests: XCTestCase {
                 ranges: existingRanges
             )
         )
-        XCTAssertTrue(Self.strings(in: text, where: { $0.underlineStyle == dotted }).isEmpty)
+        XCTAssertEqual(CaptureEditorUnderline.allMarked(in: text), [])
         XCTAssertEqual(String(text.characters), draft)
     }
 

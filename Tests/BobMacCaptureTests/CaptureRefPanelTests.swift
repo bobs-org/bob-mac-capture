@@ -52,12 +52,7 @@ final class CaptureRefPanelTests: XCTestCase {
         model.editorTextDidChange(cursorUTF8Offset: model.plainDraft.utf8.count)
         await waitUntil { model.previewResult != nil }
 
-        let underlined = model.attributedDraft.runs.compactMap { run -> String? in
-            guard run.underlineStyle == .single else {
-                return nil
-            }
-            return String(model.attributedDraft[run.range].characters)
-        }
+        let underlined = CaptureEditorUnderline.link.marked(in: model.attributedDraft)
         XCTAssertEqual(underlined.joined(), "https://example.com/post")
     }
 

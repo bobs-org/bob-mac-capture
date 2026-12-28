@@ -185,9 +185,7 @@ final class SaseLspStoreTests: XCTestCase {
             XCTAssertEqual(self.painted(model, color: tint), "#plan")
             try await self.waitFor("diagnostic") { store.recipes[1]?.diagnostics.count == 1 }
             let text = model.attributedDraft
-            let dotted = NSUnderlineStyle([.single, .patternDot])
-            let marked = text.runs.filter { $0.underlineStyle == dotted }
-            XCTAssertEqual(marked.map { String(text[$0.range].characters) }, ["#p"])
+            XCTAssertEqual(CaptureEditorUnderline.recipeWarning.marked(in: text), ["#p"])
             let marker = try XCTUnwrap(text.range(of: "#plan"))
             model.editorSelection = AttributedTextSelection(insertionPoint: marker.lowerBound)
             XCTAssertEqual(model.saseDiagnosticHint, "Demo")
@@ -213,6 +211,30 @@ final class SaseLspStoreTests: XCTestCase {
             }
             XCTAssertEqual(self.painted(model, color: tint), "#plan")
             XCTAssertEqual(self.count("spawn"), 1)
+        }
+    }
+
+    /// Read from the live text view, where a line can be missing even though the
+    /// painted model has it.
+    func testRecipeErrorsAndWarningsAreDrawnAndClear() async throws {
+        for (severity, color) in [("1", NSColor.systemRed), ("2", .systemOrange)] {
+            try await withPanel(["--severity", severity]) { model, store in
+                let live = try LiveCapturePanel(model)
+                defer { live.close() }
+                live.editor.insertText(
+                    "Draft %sase: #plan", replacementRange: NSRange(location: 0, length: 0))
+                let expected = DrawnUnderline(
+                    text: "#p", pattern: [.single, .patternDashDot], color: color)
+                try await self.waitFor(
+                    "drawn", onTimeout: { "\(DrawnUnderline.all(in: live.editor))" }
+                ) { DrawnUnderline.all(in: live.editor) == [expected] }
+                store.configure(enabled: false, executableOverride: "")
+                try await self.waitFor(
+                    "cleared", onTimeout: { "\(DrawnUnderline.all(in: live.editor))" }
+                ) { DrawnUnderline.all(in: live.editor).isEmpty }
+                XCTAssertEqual(live.editor.string, "Draft %sase: #plan")
+                model.closeRetainingDraft()
+            }
         }
     }
 
@@ -242,11 +264,9 @@ final class SaseLspStoreTests: XCTestCase {
             XCTAssertEqual(self.gold(model), "TODO:")
             XCTAssertEqual(self.painted(model, color: TodoMarkPalette.ink), "TODO:")
             XCTAssertEqual(self.painted(model, color: .purple), "")
-            let dotted = NSUnderlineStyle([.single, .patternDot])
-            let text = model.attributedDraft
             XCTAssertEqual(
-                text.runs.filter { $0.underlineStyle == dotted }
-                    .map { String(text[$0.range].characters) }.joined(), "TO")
+                CaptureEditorUnderline.recipeWarning.marked(in: model.attributedDraft).joined(),
+                "TO")
 
             // In the text after a header, the server's colors win.
             self.load(

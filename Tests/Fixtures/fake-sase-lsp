@@ -29,6 +29,7 @@ parser.add_argument("--slow-completions", type=int, default=0,
 parser.add_argument("--slow-from", type=int, default=0,
                     help="Answer completion N and every later one late.")
 parser.add_argument("--slow-seconds", type=float, default=3)
+parser.add_argument("--severity", type=int, default=2)
 parser.add_argument("command", nargs=argparse.REMAINDER)
 options = parser.parse_args()
 
@@ -65,7 +66,7 @@ def messages():
 def diagnostics(document, code):
     send(method="textDocument/publishDiagnostics", params={
         "uri": document["uri"],
-        "diagnostics": [{"code": code, "severity": 2, "range": span, "message": "Demo"}],
+        "diagnostics": [{"code": code, "severity": options.severity, "range": span, "message": "Demo"}],
     })
 
 

@@ -2551,6 +2551,10 @@ private struct AutosizingCaptureEditor: View {
                 TextEditor(text: $editor.attributedDraft, selection: $editor.editorSelection)
                     .font(editorFont)
                     .textEditorStyle(.plain)
+                    // Also set on the text view by
+                    // `CaptureEditorTextConfiguration`: SwiftUI turns autocorrect
+                    // back on after typing unless it is off here too.
+                    .autocorrectionDisabled(true)
                     .scrollContentBackground(.hidden)
                     .frame(height: max(heightPolicy.lineHeight, editorHeight - textInset * 2))
                     .padding(textInset)

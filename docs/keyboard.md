@@ -391,9 +391,9 @@ separators. At a close-line end, a fresh parse may move one inline Work Log entr
 onto its own bullet (`x=build3 2 athena agent` → `x=build3` / `- 2 athena agent` /
 `- `); a stale parse inserts as usual.
 
-The editor disables smart dashes (`--3` and `-2` remain ASCII hyphens) but keeps smart
-quotes. Tab expands a prose-safe snippet (`wait--` → `wait—`; `demo`); bare `--` /
-`--3` stay ASCII (`pomodoro_shift`). Press Return for a one-unit-earlier pomodoro
+The editor turns off macOS autocorrect, text replacements, and smart dashes but keeps
+smart quotes. Tab expands a prose-safe snippet (`wait--` → `wait—`; `demo`); bare
+`--` / `--3` stay ASCII (`pomodoro_shift`). Press Return for a one-unit-earlier pomodoro
 shift. After expansion, Tab/Shift-Tab walk numbered fields (Shift-Tab consumes at
 field 1 without outdenting); otherwise they indent or outdent continuation bullets
 by two spaces, at most two deeper than the previous row; odd indentation, tabs, and

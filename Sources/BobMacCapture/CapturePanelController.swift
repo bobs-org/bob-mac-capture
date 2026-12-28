@@ -776,10 +776,10 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         replayLatestContentMetricsForPresentation()
         peek.panelWillShow()
         panel.makeKeyAndOrderFront(nil)
-        // The SwiftUI TextEditor's backing NSTextView enables smart dashes by
-        // default, which would rewrite `--3` as `–3`/`—3` before Bob ever sees
-        // the draft. Disable only dash substitution; smart quotes and the
-        // app's own Tab `--` → `—` snippet stay enabled.
+        // The SwiftUI TextEditor's backing NSTextView lets macOS rewrite the
+        // draft before Bob ever sees it: smart dashes turn `--3` into `–3`, and
+        // autocorrect and text replacements change words. Turn those off;
+        // smart quotes and the app's own Tab `--` → `—` snippet stay enabled.
         CaptureEditorTextConfiguration.configureEditorTextViews(
             in: panel.contentView,
             panel: panel,

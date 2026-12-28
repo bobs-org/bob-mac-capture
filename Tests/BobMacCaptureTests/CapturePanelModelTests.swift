@@ -8226,12 +8226,11 @@ final class CapturePanelModelTests: XCTestCase {
         )
         model.editorSelection = AttributedTextSelection(insertionPoint: startIndex)
         model.editorSelectionDidChange(cursorUTF8Offset: 0)
-        let dashed = NSUnderlineStyle([.single, .patternDash])
         await waitUntil {
-            Self.dashedStrings(in: model.attributedDraft, style: dashed) == ["fo"]
+            CaptureEditorUnderline.unconfiguredTheme.marked(in: model.attributedDraft) == ["fo"]
         }
         XCTAssertEqual(
-            Self.dashedStrings(in: model.attributedDraft, style: dashed),
+            CaptureEditorUnderline.unconfiguredTheme.marked(in: model.attributedDraft),
             ["fo"]
         )
         // Re-resolve the caret from the current editor value: the first
@@ -8242,23 +8241,11 @@ final class CapturePanelModelTests: XCTestCase {
         model.editorSelection = AttributedTextSelection(insertionPoint: endIndexAfterAnalysis)
         model.editorSelectionDidChange(cursorUTF8Offset: draft.utf8.count)
         await waitUntil {
-            Self.dashedStrings(in: model.attributedDraft, style: dashed).isEmpty
+            CaptureEditorUnderline.unconfiguredTheme.marked(in: model.attributedDraft).isEmpty
         }
         XCTAssertTrue(
-            Self.dashedStrings(in: model.attributedDraft, style: dashed).isEmpty
+            CaptureEditorUnderline.unconfiguredTheme.marked(in: model.attributedDraft).isEmpty
         )
-    }
-
-    private static func dashedStrings(
-        in text: AttributedString,
-        style: NSUnderlineStyle
-    ) -> [String] {
-        text.runs.compactMap { run -> String? in
-            guard run.attributes.underlineStyle == style else {
-                return nil
-            }
-            return String(text[run.range].characters)
-        }
     }
 
     func testNotebookNewSectionUsesDottedPurpleUnderlineAndRepaintClearsIt() throws {
@@ -8289,8 +8276,8 @@ final class CapturePanelModelTests: XCTestCase {
             draft: draft,
             ranges: ranges
         ))
-        let dotted = NSUnderlineStyle([.single, .patternDot])
-        XCTAssertEqual(Self.underlinedStrings(in: attributed, style: dotted), ["New Section"])
+        XCTAssertEqual(
+            CaptureEditorUnderline.newSection.marked(in: attributed), ["New Section"])
 
         let existingSpan = CaptureSpan(
             start: span.start,
@@ -8316,7 +8303,7 @@ final class CapturePanelModelTests: XCTestCase {
             draft: draft,
             ranges: existingRanges
         ))
-        XCTAssertTrue(Self.underlinedStrings(in: attributed, style: dotted).isEmpty)
+        XCTAssertEqual(CaptureEditorUnderline.allMarked(in: attributed), [])
 
         let generic = CaptureParseResponse(
             ok: true,
@@ -8334,17 +8321,7 @@ final class CapturePanelModelTests: XCTestCase {
             draft: draft,
             ranges: genericRanges
         )
-        XCTAssertTrue(Self.underlinedStrings(in: attributed, style: dotted).isEmpty)
-    }
-
-    private static func underlinedStrings(
-        in text: AttributedString,
-        style: NSUnderlineStyle
-    ) -> [String] {
-        text.runs.compactMap { run -> String? in
-            guard run.attributes.underlineStyle == style else { return nil }
-            return String(text[run.range].characters)
-        }
+        XCTAssertEqual(CaptureEditorUnderline.allMarked(in: attributed), [])
     }
 
     func testRecentThemeCtrlDHidesAndUndoesThroughBob() async throws {

@@ -72,6 +72,7 @@ the new ones replace them in place, with height unchanged.
 
 - ⌘Z/⇧⌘Z undo/redo text only. Parse, caret, picker, and route repaints add no steps;
   unchanged-character edits are dropped. A snippet insertion is one undo step.
+- macOS autocorrect and text replacements are off.
 - Capture validates UTF-8 byte ranges from `bob capture-parse --format json` and
   ignores malformed span sets. `CaptureEditorPalette` colors all markers and
   wikilink parts (delimiter, target, heading, block, alias). `wikilink_task_delimiter`
@@ -121,7 +122,7 @@ the new ones replace them in place, with height unchanged.
   `global_route` reuses the destination color. `directive` spans use teal; each
   `template_placeholder` and `template_field` uses the same slot hue, selected by
   `field % 6` from orange, teal, pink, green, purple, and brown. Template diagnostics
-  underline their typed ranges in red; ordinary drafts keep their existing highlighting.
+  underline typed ranges red; SASE ones use dash-dot.
 - Bob marks sealed project-note spans with `project_note` (`create` or `offer`).
   One manila chip covers route, separator, ID, seal and placeholders (16% brown,
   26% with Increase Contrast). The route stays blue and a following `#name`

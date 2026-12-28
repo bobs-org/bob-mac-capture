@@ -43,35 +43,19 @@ final class CaptureUnconfiguredThemeHostedTests: XCTestCase {
         XCTAssertEqual(model.plainDraft, "=#fo")
 
         editor.setSelectedRange(NSRange(location: 0, length: 0))
-        let dashed = NSUnderlineStyle([.single, .patternDash])
+        let dashed = DrawnUnderline(
+            text: "fo", pattern: [.single, .patternDash], color: .systemOrange)
         await waitUntil {
-            Self.underlinedStrings(in: model.attributedDraft, style: dashed) == ["fo"]
+            DrawnUnderline.all(in: editor) == [dashed]
         }
-        XCTAssertEqual(
-            Self.underlinedStrings(in: model.attributedDraft, style: dashed),
-            ["fo"]
-        )
+        XCTAssertEqual(DrawnUnderline.all(in: editor), [dashed])
 
         editor.setSelectedRange(NSRange(location: 4, length: 0))
         await waitUntil {
-            Self.underlinedStrings(in: model.attributedDraft, style: dashed).isEmpty
+            DrawnUnderline.all(in: editor).isEmpty
         }
-        XCTAssertTrue(
-            Self.underlinedStrings(in: model.attributedDraft, style: dashed).isEmpty
-        )
+        XCTAssertEqual(DrawnUnderline.all(in: editor), [])
         XCTAssertEqual(model.plainDraft, "=#fo")
-    }
-
-    private static func underlinedStrings(
-        in text: AttributedString,
-        style: NSUnderlineStyle
-    ) -> [String] {
-        text.runs.compactMap { run in
-            guard run.attributes.underlineStyle == style else {
-                return nil
-            }
-            return String(text[run.range].characters)
-        }
     }
 
     private func waitUntil(

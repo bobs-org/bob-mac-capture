@@ -34,10 +34,9 @@ final class CaptureTemplatePresentationTests: XCTestCase {
         XCTAssertEqual(model.statusText, diagnostic.message)
         XCTAssertEqual(model.previewState, .idle)
         XCTAssertNil(model.errorMessage)
-        let underlined = model.attributedDraft.runs.contains { run in
-            run.underlineStyle == .single && run.underlineColor == .red
-        }
-        XCTAssertFalse(underlined, "a missing-rows state stays calm with no underline")
+        XCTAssertEqual(
+            CaptureEditorUnderline.allMarked(in: model.attributedDraft), [],
+            "a missing-rows state stays calm with no underline")
     }
 
     func testTemplateDiagnosticUnderlineUsesTypedRange() async throws {
@@ -45,12 +44,7 @@ final class CaptureTemplatePresentationTests: XCTestCase {
         let diagnostic = try XCTUnwrap(model.parseDiagnostics.first { $0.code == "template_row_arity" })
         let range = try XCTUnwrap(diagnostic.range)
         let expectedRange = try XCTUnwrap(stringRange(in: model.plainDraft, byteRange: range))
-        let underlined = model.attributedDraft.runs.compactMap { run -> String? in
-            guard run.underlineStyle == .single, run.underlineColor == .red else {
-                return nil
-            }
-            return String(model.attributedDraft[run.range].characters)
-        }
+        let underlined = CaptureEditorUnderline.templateError.marked(in: model.attributedDraft)
 
         XCTAssertEqual(underlined.joined(), String(model.plainDraft[expectedRange]))
     }

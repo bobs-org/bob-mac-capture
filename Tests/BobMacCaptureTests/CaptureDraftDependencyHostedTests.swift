@@ -166,12 +166,7 @@ final class CaptureDraftDependencyHostedTests: XCTestCase {
         let ranges = try XCTUnwrap(validatedSpanRanges(in: parse.input, spans: parse.spans))
         CapturePanelModel.paintHighlighting(
             &text, parse: parse, draft: parse.input, ranges: ranges, cursorUTF8: 10)
-        XCTAssertEqual(underlinedStrings(in: text), [])
-        // SwiftUI keeps its own underline key, which the clear does not reach.
-        XCTAssertTrue(
-            text.runs.allSatisfy {
-                $0.attributes[AttributeScopes.SwiftUIAttributes.UnderlineStyleAttribute.self] == nil
-            })
+        XCTAssertEqual(CaptureEditorUnderline.allMarked(in: text), [])
     }
 
     func testClosingThePickerRestoresTheCapsuleItCovered() throws {
@@ -296,8 +291,7 @@ final class CaptureDraftDependencyHostedTests: XCTestCase {
     }
 
     private func underlinedStrings(in text: AttributedString) -> [String] {
-        text.runs.filter { ($0.attributes.underlineStyle ?? []) == .single }
-            .map { String(text[$0.range].characters) }
+        CaptureEditorUnderline.draftLinkEndpoint.marked(in: text)
     }
 
     private static let testsDirectory = URL(fileURLWithPath: #filePath)

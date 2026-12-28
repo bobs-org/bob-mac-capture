@@ -82,10 +82,9 @@ extension SaseLspStore {
                     guard let source = Range(range, in: draft),
                         let target = Range(source, in: text)
                     else { continue }
-                    text[target].underlineStyle = NSUnderlineStyle([.single, .patternDot])
-                    text[target].underlineColor =
-                        diagnostic.severity == 1
-                        ? NSColor.systemRed : NSColor.systemOrange
+                    let underline: CaptureEditorUnderline =
+                        diagnostic.severity == 1 ? .recipeError : .recipeWarning
+                    underline.paint(&text, in: target)
                 }
             }
         }

@@ -32348,10 +32348,7 @@ final class CapturePanelModel: ObservableObject {
         text.foregroundColor = nil
         text.backgroundColor = nil
         text.font = nil
-        // An empty style clears the run where assigning nil leaves the prior
-        // paint in place (same AttributedString quirk as unconfigured themes).
-        text.underlineStyle = NSUnderlineStyle([])
-        text.underlineColor = nil
+        CaptureEditorUnderline.clear(&text)
         text.inlinePresentationIntent = nil
     }
 
@@ -32414,14 +32411,9 @@ final class CapturePanelModel: ObservableObject {
                item.span.notebook == true
             {
                 if item.span.sectionAction == "create" {
-                    text[lower..<upper].underlineStyle = NSUnderlineStyle([
-                        .single, .patternDot,
-                    ])
-                    text[lower..<upper].underlineColor =
-                        NSColor.systemPurple.withAlphaComponent(0.5)
+                    CaptureEditorUnderline.newSection.paint(&text, in: lower..<upper)
                 } else {
-                    text[lower..<upper].underlineStyle = NSUnderlineStyle([])
-                    text[lower..<upper].underlineColor = nil
+                    CaptureEditorUnderline.clear(&text, in: lower..<upper)
                 }
             }
             if item.span.kind == "record_route" {
@@ -32462,7 +32454,7 @@ final class CapturePanelModel: ObservableObject {
                 )
             }
             if category.isUnderlined {
-                text[lower..<upper].underlineStyle = .single
+                CaptureEditorUnderline.link.paint(&text, in: lower..<upper)
             }
             if category.isItalic {
                 text[lower..<upper].inlinePresentationIntent = .emphasized
@@ -32494,19 +32486,11 @@ final class CapturePanelModel: ObservableObject {
                             end: end,
                             caretUTF8: cursorUTF8
                         ) {
-                            // Caret is inside the name: overwrite any
-                            // dashed underline on this range. An empty
-                            // style clears the run where nil removal
-                            // leaves the prior paint in place.
-                            text[themeLower..<themeUpper].underlineStyle = NSUnderlineStyle([])
-                            text[themeLower..<themeUpper].underlineColor = nil
+                            CaptureEditorUnderline.clear(&text, in: themeLower..<themeUpper)
                             continue
                         }
-                        text[themeLower..<themeUpper].underlineStyle = NSUnderlineStyle([
-                            .single, .patternDash,
-                        ])
-                        text[themeLower..<themeUpper].underlineColor =
-                            NSColor.systemOrange.withAlphaComponent(0.7)
+                        CaptureEditorUnderline.unconfiguredTheme.paint(
+                            &text, in: themeLower..<themeUpper)
                         continue
                     }
                     guard theme.known,
@@ -32553,10 +32537,7 @@ final class CapturePanelModel: ObservableObject {
             else {
                 continue
             }
-            // Name the AppKit type: a bare `.single` lands in SwiftUI's own
-            // underline key, which `clearEditorHighlightAttributes` never
-            // clears, so the line would outlive the caret's visit.
-            text[lower..<upper].underlineStyle = NSUnderlineStyle.single
+            CaptureEditorUnderline.draftLinkEndpoint.paint(&text, in: lower..<upper)
         }
         if parse.template != nil {
             for diagnostic in parse.diagnostics where diagnostic.severity != "info" && diagnostic.code != "template_missing_rows" {
@@ -32568,8 +32549,7 @@ final class CapturePanelModel: ObservableObject {
                 else {
                     continue
                 }
-                text[lower..<upper].underlineStyle = .single
-                text[lower..<upper].underlineColor = .red
+                CaptureEditorUnderline.templateError.paint(&text, in: lower..<upper)
             }
         }
         return false

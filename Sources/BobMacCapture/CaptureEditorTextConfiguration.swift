@@ -1,10 +1,9 @@
 import AppKit
 
-/// Centralizes the capture draft editor's AppKit text-substitution policy so
-/// `--3` / `-2` operator drafts can never be rewritten by macOS smart-dash
-/// substitution. Disables only automatic dash substitution on the draft's
-/// backing `NSTextView`; automatic quote substitution and the app's own
-/// Tab `--` → `—` snippet are intentionally untouched.
+/// Centralizes the capture draft editor's AppKit text-substitution policy: a
+/// draft stays as typed. macOS must not turn `--3` into a dash, autocorrect a
+/// word, or expand a text replacement. Smart quotes and the app's own Tab
+/// `--` → `—` snippet are intentionally untouched.
 enum CaptureEditorTextConfiguration {
     /// Weak identity of the editor `NSTextView` last configured for a panel,
     /// so later shows skip the view-tree walk while that view is still in it.
@@ -13,14 +12,19 @@ enum CaptureEditorTextConfiguration {
         var identifier: ObjectIdentifier?
     }
 
-    /// Disables smart dashes on one text view, preserving every other
-    /// substitution setting (notably smart quotes).
+    /// Stops macOS from rewriting or marking text in one text view, preserving
+    /// smart quotes. The editor also needs `.autocorrectionDisabled(true)`, or
+    /// SwiftUI turns autocorrect and spell checking back on after typing.
     static func configure(_ textView: NSTextView) {
         textView.isAutomaticDashSubstitutionEnabled = false
+        textView.isAutomaticTextReplacementEnabled = false
+        textView.isAutomaticSpellingCorrectionEnabled = false
+        textView.isContinuousSpellCheckingEnabled = false
+        textView.isGrammarCheckingEnabled = false
     }
 
-    /// Walks a view hierarchy and disables smart dashes on every editable
-    /// `NSTextView` it finds. The capture panel's SwiftUI `TextEditor` owns
+    /// Walks a view hierarchy and configures every editable `NSTextView` it
+    /// finds. The capture panel's SwiftUI `TextEditor` owns
     /// its backing view, so callers pass the panel's `contentView` after
     /// layout and let this find the editor without holding a direct outlet.
     static func configureEditorTextViews(in view: NSView?) {

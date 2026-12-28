@@ -76,7 +76,7 @@ final class CaptureLiveTodoHostedTests: XCTestCase {
         }
         return [
             color(run.foregroundColor), color(run.backgroundColor),
-            String(describing: run.font), String(describing: run.underlineStyle),
+            String(describing: run.font), String(describing: run.swiftUI.underlineStyle),
             String(describing: run.inlinePresentationIntent),
         ]
     }

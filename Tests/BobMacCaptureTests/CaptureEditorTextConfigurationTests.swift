@@ -4,14 +4,22 @@ import XCTest
 @testable import BobMacCapture
 
 final class CaptureEditorTextConfigurationTests: XCTestCase {
-    func testConfigureDisablesOnlyDashSubstitution() {
+    func testConfigureStopsEveryRewriteButSmartQuotes() {
         let textView = NSTextView()
         textView.isAutomaticDashSubstitutionEnabled = true
+        textView.isAutomaticTextReplacementEnabled = true
+        textView.isAutomaticSpellingCorrectionEnabled = true
+        textView.isContinuousSpellCheckingEnabled = true
+        textView.isGrammarCheckingEnabled = true
         textView.isAutomaticQuoteSubstitutionEnabled = true
 
         CaptureEditorTextConfiguration.configure(textView)
 
         XCTAssertFalse(textView.isAutomaticDashSubstitutionEnabled)
+        XCTAssertFalse(textView.isAutomaticTextReplacementEnabled)
+        XCTAssertFalse(textView.isAutomaticSpellingCorrectionEnabled)
+        XCTAssertFalse(textView.isContinuousSpellCheckingEnabled)
+        XCTAssertFalse(textView.isGrammarCheckingEnabled)
         XCTAssertTrue(
             textView.isAutomaticQuoteSubstitutionEnabled,
             "Smart quotes must stay enabled so prose quoting is unchanged"
