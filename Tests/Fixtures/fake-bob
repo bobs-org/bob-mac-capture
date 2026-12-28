@@ -433,8 +433,8 @@ json.dump(reply, sys.stdout)
 }
 
 # Replays the drafts of Scripts/generate-block-id-prompt-fixtures.sh. A
-# completion answers for its own cursor: right after `^` or `:` Bob names the new
-# task, and one byte earlier it lists notes.
+# completion answers only for its recorded cursor, including prompts in the
+# middle of a draft.
 block_id_prompt_fixture() {
   local command="$1" draft="$2" cursor="${3:-}" stem
   case "${draft}" in
@@ -447,6 +447,13 @@ block_id_prompt_fixture() {
     $'First +ta\n\nAnswer the gate! @file^') stem=below-parent ;;
     $'@tasks:target#\n\nAnswer the gate! @file^') stem=below-name ;;
     $'Do it @file^trip@\n- hi ^') stem=bullet ;;
+    $'Ship import\n- Why ^') stem=nested-inbox ;;
+    $'Ship import @file\n- [ ] Accept an empty file ^') stem=nested-task ;;
+    $'Ship import @file^ship\n- [ ] Empty file ^empty\n  - Why ^') stem=nested-named ;;
+    $'@file\n- Ship import ^ship\n  - [ ] Accept an empty file ^\n  - Why ^why\n- Write docs ^docs') stem=nested-list ;;
+    $'More context @file+sort-papers\n- Why ^') stem=nested-existing ;;
+    $'Take a trip @file^trip@\n- Book train ^train\n  - [ ] Check tickets ^') stem=nested-project ;;
+    $'@file\n- Ship import\n  - Why :') stem=nested-colon ;;
     'Answer the gate! @file; ~tasks:target')
       [[ "${command}" == "rewrite" && "${cursor}" == 23 ]] || return 1
       cat "${fixtures_dir}/block-id-prompt-rewrite.json"

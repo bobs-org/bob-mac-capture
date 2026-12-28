@@ -657,7 +657,7 @@ final class BlockIDPickerIndexTests: XCTestCase {
         XCTAssertEqual(suggestion.detail.insertionPrefix, "")
     }
 
-    func testProjectTaskCaretScopeNamesPlainTaskOutcome() throws {
+    func testProjectTaskCaretScopeNamesTheBlockIDDestination() throws {
         let field = blockField(
             intent: .new,
             marker: "^",
@@ -679,11 +679,28 @@ final class BlockIDPickerIndexTests: XCTestCase {
         XCTAssertNil(row.route)
         XCTAssertEqual(row.detail.insertionPrefix, "")
         XCTAssertTrue(
-            row.detail.summary.contains("Task in ▣ cash_goog_exit.md")
+            row.detail.summary.contains("Block ID in ▣ cash_goog_exit.md")
         )
         XCTAssertFalse(
             row.detail.summary.contains("linked into today's Pomodoro")
         )
+    }
+
+    func testNestedPromptChecksNoteAndDraftIDsIgnoringCase() throws {
+        let response = try fixtureResponse("block-id-prompt-complete-nested-list-56.json")
+        let field = try XCTUnwrap(response.blockID)
+        let index = BlockIDPickerIndex(
+            field: field, candidates: response.candidates, route: field.route,
+            scope: .projectTask, markerLine: 3)
+
+        XCTAssertEqual(
+            index.availability(of: "Sort-Papers"), .taken(line: 8, text: "Sort the papers"))
+        let card = index.presentation(filter: "WHY")
+        XCTAssertEqual(card.blockIDStatus?.availability, .taken(line: 4, text: "Why"))
+        XCTAssertEqual(card.orderedRowIDs, ["alternative:WHY-2"])
+        XCTAssertNil(card.row(id: "info:why"))
+        let status = try XCTUnwrap(card.row(id: "status:WHY"))
+        XCTAssertFalse(status.displayText.contains("remove the text"))
     }
 
     func testNewIDEmptyStateNamesGrammarCountsAndMissingBody() {
@@ -700,10 +717,10 @@ final class BlockIDPickerIndexTests: XCTestCase {
         XCTAssertFalse(try! XCTUnwrap(withBody.emptyState?.message).contains("Add the task text"))
     }
 
-    func testAvailabilityIsExactCaseSensitiveAndGrammarDriven() {
+    func testAvailabilityIgnoresCaseAndUsesBobsCharacterRule() {
         let index = newCaretIndex(used: [usedID("Tool", line: 4, text: "Capital")])
 
-        XCTAssertEqual(index.availability(of: "tool"), .available)
+        XCTAssertEqual(index.availability(of: "tool"), .taken(line: 4, text: "Capital"))
         XCTAssertEqual(
             index.availability(of: "Tool"),
             .taken(line: 4, text: "Capital")

@@ -318,13 +318,12 @@ optionally, preserving responses from older Bob versions.
 
 ## Block ID Picker
 
-Typing `.` or `;` immediately after `@route` uses Mac Capture's rewrite lane to
-type `^` or `:`. Typing the right-hand side of `@route:` or `@route^` anywhere those markers are
-  valid, also before text (`@file^‸ Answer the gate!`) or a relation
-  (`Answer the gate! @file:‸ ~tasks:target`), opens the Block ID Picker
-  (`pomodoro_block_id` / `task_block_id` contexts),
-  and a trailing ` :` / ` ^` on a project-note bullet opens the Project task
-  picker (`project_task_block_id` context) — the same picker, never the inline list. A marker-only `@route:` item gets a Link picker over
+After `@route`, typing `.` or `;` inserts `^` or `:`. Both `@route:` and `@route^`
+  open the Block ID Picker (`pomodoro_block_id` / `task_block_id`), even before
+  text (`@file^‸ Answer the gate!`) or a relation (`Answer the gate! @file:‸ ~tasks:target`).
+  Task list and project bullets use the same picker (`project_task_block_id`),
+  as do requirements and notes under any task.
+  A marker-only `@route:` item gets a Link picker over
   the note's linkable tasks; every new-ID position (`@route^`, `@route:` on an item
   with text, a sealed marker, or a project-task token) gets a New ID
   composer with text-based suggestions, live availability, a "next free" alternative,
@@ -349,12 +348,12 @@ type `^` or `:`. Typing the right-hand side of `@route:` or `@route^` anywhere t
   today's composer; `/` matches `route^id` like `route:block-id`.
   Accept inserts the ID with the stale-draft guard, announces `Inserted @route:id`,
   and runs an `.edit` analysis without completion; Command-accept also captures, and
-  a missing selection announces why. A Project task prompt also carries
-  `block_id.splice` and `owner_line`: accept writes `before + ID + after` over the
-  splice's range and puts the caret where it wrote, so a nested-line prompt puts the
-  ID on the owning task ([Capture lists](capture-lists.md)). A same-line splice is
-  the ID-only range; otherwise accept falls back to that range, and a type-through
-  remainder lands after the spliced text. Undo matches other picker accepts. In
+  a missing selection announces why. For a bullet, Bob sends `block_id.splice` and
+  `owner_line`. Accept writes `before + ID + after` over the splice's range.
+  A [nested `^`](capture-lists.md#task-ids-on-bullets) inserts on its own line.
+  A nested `:` in a list or new project puts the ID on the owning task.
+  Any text typed through the picker follows the spliced text.
+  Undo matches other picker accepts. In
   the New ID composer the field holds only ID characters: typing any other character
   (space, `#`, `=`, `@`, `+`, `.`, …) at the end commits the typed ID and keeps
   typing that character in the editor. A single `.`, `^`, `:`, `+`, `;`, or `,` then
@@ -429,18 +428,18 @@ type `^` or `:`. Typing the right-hand side of `@route:` or `@route^` anywhere t
 
 ### Per-mode anatomy
 
-- The Block ID Picker reuses that card with per-mode anatomy. The scope token
-  names the marker (`@sase:`, `@sase^`) with a Tasks, New ID, or Project note
-  caption (the Project note caption is brown, matching the manila chip the editor
-  paints over a sealed marker), plus `· line N` on multi-line drafts; a Project task session shows
-  the bare ` :` / ` ^` sigil with a Linked task / Task ID caption and no
-  `@route`. Placeholders read
+- The Block ID Picker shows the marker (`@sase:`, `@sase^`), its caption
+  (Tasks, New ID, or Project note), and `· line N` on multiline drafts.
+  Project note uses brown to match the sealed marker. Bullets show
+  ` :` (Linked task) or ` ^` (Block ID) without a route. Placeholders read
   "Filter sase.md tasks, or type a new ID" (Link) and "Type a new ID for
   sase.md" (New ID). The trailing element is the count for Link ("96 tasks",
   "5 of 96") and a live availability badge capsule for New ID (green
   "Available", orange "Used · line 36", red with Bob's rule wording, secondary
   "113 IDs in use" while empty, "Checked on capture" for project notes), held
-  to a fixed width range so the field never jumps while typing. Link groups
+  to a fixed width range so the field never jumps while typing. Availability
+  and Next free compare IDs ignoring case, including the draft IDs Bob reports.
+  Link groups
   rows under the note's own headings (`#` glyph in the section color, title,
   count; "Top of note" above the first heading); filtering replaces them with
   one ranked flat list that pins an exact block-ID match first and appends a
@@ -452,14 +451,12 @@ type `^` or `:`. Typing the right-hand side of `@route:` or `@route^` anywhere t
   suggestions with availability badges, and up to five dim 28pt "In use" info
   rows with fuzzy highlights (never selectable). Row locators use the session's
   own marker, so a `^` session reads `route^id` and a Project task row reads
-  the bare `:id` / `^id`. The detail strip names the
-  outcome per row kind — linked task, new task in `▣ sase.md` (or New Next
-  task linked into today's Pomodoro, or the new project note, or for a Project
-  task the Next task linked into today's Pomodoro / Task in `▣ cash_goog_exit.md`;
-  a project note on the `:` marker reads "Names the new project note, then choose
-  which tasks to link"),
-  plus `↩ inserts @sase:id` (`↩ inserts :draft-memo` for a Project task) — and
-  after the first insert teaches, tracked separately per source:
+  the bare `:id` / `^id`. The detail strip shows the outcome (linked task,
+  new task, Next task linked into today's Pomodoro, new project note, or
+  `Block ID in ▣ cash_goog_exit.md`) and the insertion (`↩ inserts @sase:id`
+  or `↩ inserts :draft-memo`). A project note with `:` reads "Names the new
+  project note, then choose which tasks to link". After the first insert,
+  each source teaches its next keys.
   - a `^` ID: "Then type @ for a project note (@#name picks its Pomodoro)";
   - a `:` ID on an item with text: "Then type #name, = to start, or @ for a project
     note whose tasks you pick";

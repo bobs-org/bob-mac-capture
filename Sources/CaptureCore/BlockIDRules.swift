@@ -4,7 +4,7 @@ import Foundation
 ///
 /// Bob is the only authority for the grammar: the app takes the
 /// `allowed_character` regex and `allowed_description` wording from the
-/// `block_id` object, applies Bob's exact membership (case-sensitive) against
+/// `block_id` object, checks for a match ignoring case against
 /// Bob's used-ID list, and derives `-2…-99` "next free" variants validated by
 /// the same rule. Live preview after insert remains the final authority.
 public struct BlockIDRules: Equatable, Sendable {
@@ -65,12 +65,17 @@ public struct BlockIDRules: Equatable, Sendable {
     /// The first free `-2…-99` variant of `base`, validated by the rule.
     /// Returns nil when `-` is disallowed or no variant is free.
     public func nextFreeVariant(of base: String, used: Set<String>) -> String? {
+        let taken = Set(used.map { $0.lowercased() })
+        return nextFreeVariant(of: base) { taken.contains($0.lowercased()) }
+    }
+
+    func nextFreeVariant(of base: String, isUsed: (String) -> Bool) -> String? {
         guard isAllowed("-") else {
             return nil
         }
         for suffix in 2...99 {
             let candidate = "\(base)-\(suffix)"
-            if !used.contains(candidate), isValid(candidate) {
+            if !isUsed(candidate), isValid(candidate) {
                 return candidate
             }
         }

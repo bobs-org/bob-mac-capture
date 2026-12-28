@@ -1,6 +1,6 @@
 ---
 title: "Mac Capture lists"
-description: "How Bob Mac Capture presents a lone @file header over bullets: the first bullet, task-ID prompts on nested lines, and the grouped preview."
+description: "Start a list under @file, name a requirement or note with a block ID, and preview the list in Mac Capture."
 ---
 
 A line that holds only `@file` or `@file#section`, followed by bullets, is a list: Bob files each first-level bullet as its own task (or section note) in that file, exactly as `<bullet> @file` would. Bob owns the grammar and every write ([thin client decision](https://bobs-org.github.io/develop/decisions/#mac-capture-is-a-thin-client)). The app decodes what Bob reports, applies the edits Bob returns, and paints. The task-ID rules are in [Capture syntax](https://bobs-org.github.io/reference/capture-syntax/); this page covers what the panel does with them. Subprocess fields and older-bob behavior are in [Protocol](protocol.md).
@@ -13,13 +13,33 @@ A line that holds only `@file` or `@file#section`, followed by bullets, is a lis
 
 ## Task IDs on bullets
 
-A trailing ` :` or ` ^` on a bullet, or on one of its nested lines, opens the [Project task](task-pickers.md#block-id-picker) prompt, with Bob's suggestions drawn from the owning task's text. A section list opens no prompt. Accepting a block ID applies Bob's splice as one native undoable edit, so Undo restores the pre-accept draft; an older Bob without a splice inserts at Bob's replacement instead.
+Type a space and `^` at the end of a task, requirement or note to open the
+[Block ID picker](task-pickers.md#block-id-picker). Bob suggests names from that
+line's words. For example, type `^` after `Why` in this draft.
+
+```text
+@file
+- Ship import ^ship
+  - [ ] Empty file ^empty
+    - Why ^
+```
+
+Press Return to accept `why`. The last line becomes `- Why ^why` and the panel
+announces `Inserted ^why`. The other IDs stay in place. This also works under
+a single task, an existing task and a task in a new project. In a section list
+such as `@file#Ideas`, the marker stays literal.
+
+A trailing ` :` in a task list or new project still plans the owning task.
+When the task is on another line, the card names it (`ID for ‘Ship import’`).
+Accepting puts the ID on the task, replacing its previous ID, and leaves the
+caret on the nested line. The panel announces `Inserted :ship-import on ‘Ship import’`
+when you choose `ship-import`.
+
+Bob supplies the destination line in `block_id.owner_line` and the edit in
+`block_id.splice`. Undo reverses the edit in one step. If an older Bob omits
+the splice, the panel uses Bob's replacement range.
 
 A section name with spaces works as `@sase#future-work` or `@sase#"Future Work"` for `## Future Work`: picking a section inserts Bob's replacement verbatim, and an unterminated `@"…` section stays a calm incomplete state.
-
-- Bob sends `block_id.owner_line` (the owning task's line) and `block_id.splice`. Accepting writes `before + ID + after` over the splice's range, so a prompt opened on a nested line puts the ID on the owner's line, replaces an ID already there, and leaves the caret where you were typing.
-- When the owner is on another line, a header row names it (`ID for ‘Fix flaky gkeep test’`, with what accepting does), the detail strip leads with the same words, and the announcement reads `Inserted :fix-flaky-gkeep on ‘Fix flaky gkeep test’`.
-- Project-note task bullets behave the same way.
 
 ## Preview
 

@@ -70,10 +70,8 @@ Caret Go To decodes `task_goto`, `goto`, and `block_id.goto`; unknowns stay neut
   `task_links`; count them once as Linked, never again as pulled-in successors.
   Either separator plus seal uses existing `project_note` completion intent;
   new intents would be misread as `link` by older Macs.
-  Lists, bulk templates, and notebooks use the additive fields in the
-  compatibility table. The app applies Bob's list splice and groups results
-  by `list` ([Capture lists](capture-lists.md)); it never splits a draft or
-  places an ID itself.
+  See the compatibility table for lists, bulk templates and notebooks.
+  The app applies Bob's splice and groups results by [list](capture-lists.md).
   Task Wikilink picks require `capture-parse` spans
   `wikilink_task_delimiter` / `wikilink_task_query` to request the `wikilink_task`
   completion context (with the additive `link_target` candidate field, Bob-order
@@ -361,7 +359,7 @@ Missing fields hide dependent UI.
 | `drawer` object and preview annotation | Capsule, summaries, and `tray` titles | Older Bob omits them | Upgrade `bob` for drawers |
 | Grammar 30 spans, `expand_drawer_marker` | Semibold titles, dim delimiters, true-case writes | Older Bob uses ALL-CAPS | Upgrade `bob` |
 | `directive` completion, `initial_selection: none`, additive `group`/`kind`/`continuation`, span `fresh`, `snooze` context | `%` menu with Bob's copy; Item/Task headers and kind tints; `%z` time rows | Older bob: no `%` menu, or a flat teal list | Upgrade `bob` |
-| `block_id.owner_line`, `block_id.splice` on `project_task_block_id` | Accepted nested-line IDs land on the owning task line; caret returns to the typing point; card names the owner | Uses the typing-line `replacement` range | Upgrade `bob` for nested-line prompts |
+| `block_id.owner_line`, `block_id.splice` on `project_task_block_id` | Nested `^` names its row. A list or project `:` names the task. | Older Bob may target the task for both. Missing splice uses `replacement`. | [Nested IDs](capture-lists.md#task-ids-on-bullets) require grammar 65 |
 | `list` object on `capture` results and `capture-parse` items | One capsule per list (`3 tasks → dev.md`) with the list's results stacked beneath it | Results stack with dividers and no capsule | Upgrade `bob` for list capsules |
 | `list_item` / `notebook_note` needs | A lone header shows a calm hint; for `list_item`, newline starts the first bullet | Older bob: bare newline; notebooks show a refusal | Upgrade `bob` for lists |
 | `type` on `pomodoro_link_destination` | ` · <label>` suffix on the ledger and day-file destination rows (`Linked under CHORE · default type`) | Destination rows without the label | Upgrade `bob` |

@@ -1,11 +1,8 @@
 import Foundation
 
-/// Which note a Block ID picker session edits: an ordinary `@route`/`@route^`
-/// marker position (`.note`), or a trailing ` :id` / ` ^id` project-task token
-/// inside a project-note item (`.projectTask`, from Bob's
-/// `project_task_block_id` context). A project-task session names IDs inside
-/// the new project note rather than addressing a routed note, so it shows no
-/// `@route` anywhere.
+/// An ordinary routed ID (`.note`) or a bare ` :id` / ` ^id` on a bullet
+/// (`.projectTask`, from Bob's `project_task_block_id` context). The latter
+/// can name a task, requirement or note and shows no `@route`.
 public enum CaptureBlockIDScope: Equatable, Sendable {
     case note
     case projectTask
@@ -404,7 +401,7 @@ public enum CapturePickerSource: Equatable, Sendable {
                 return "Project note"
             }
             if context.scope == .projectTask {
-                return context.marker == ":" ? "Linked task" : "Task ID"
+                return context.marker == ":" ? "Linked task" : "Block ID"
             }
             return context.isNewIDMode ? "New ID" : "Tasks"
         case .parentTask(let context):

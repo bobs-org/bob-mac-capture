@@ -13602,13 +13602,11 @@ public struct CaptureBlockIDField: Codable, Equatable, Sendable {
     public let allowedDescription: String
     public let suggestions: [String]
     public let used: [CaptureUsedBlockID]
-    /// Additive 1-based draft line of the task that owns the ID. A prompt on a
-    /// nested line of a list or project-note task names its owner here; older
-    /// Bob omits it.
+    /// 1-based draft line taking the ID. For a nested `^` this is the row
+    /// itself. A nested `:` in a list or new project names its owning task.
     public let ownerLine: Int?
-    /// Additive edit that puts the accepted ID on the owning line, so a prompt
-    /// opened on a nested line still writes the ID where the task ends. Older
-    /// Bob omits it and the accept falls back to the `replacement` range.
+    /// Bob's edit for the accepted ID. Without it, accept falls back to the
+    /// `replacement` range.
     public let splice: CaptureBlockIDSplice?
     /// Additive scoped-browse Go rows for a whole-draft `@route^` /
     /// `@route^partial` (mac-browse). Older Bob omits the key; missing or

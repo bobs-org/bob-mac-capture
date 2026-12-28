@@ -139,10 +139,10 @@ final class BlockIDRulesTests: XCTestCase {
         )
     }
 
-    func testNextFreeVariantMembershipIsExactAndCaseSensitive() {
+    func testNextFreeVariantIgnoresCaseAndKeepsTypedSpelling() {
         let rules = caretRules()
-        XCTAssertEqual(rules.nextFreeVariant(of: "tool", used: ["Tool"]), "tool-2")
-        XCTAssertEqual(rules.nextFreeVariant(of: "Tool", used: ["tool"]), "Tool-2")
+        XCTAssertEqual(rules.nextFreeVariant(of: "tool", used: ["Tool-2"]), "tool-3")
+        XCTAssertEqual(rules.nextFreeVariant(of: "Tool", used: ["tool-2"]), "Tool-3")
     }
 
     func testNextFreeVariantReturnsNilWhenDashIsDisallowed() {

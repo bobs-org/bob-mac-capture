@@ -411,7 +411,7 @@ final class CapturePickerPresentationTests: XCTestCase {
             scope: .projectTask
         )
         XCTAssertEqual(named.scopeToken, " ^")
-        XCTAssertEqual(CapturePickerSource.blockID(named).scopeCaption, "Task ID")
+        XCTAssertEqual(CapturePickerSource.blockID(named).scopeCaption, "Block ID")
     }
 
     func testNoteScopeTokenKeepsRouteAndCaption() {

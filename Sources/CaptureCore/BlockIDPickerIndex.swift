@@ -58,13 +58,12 @@ public struct BlockIDPickerIndex: Sendable {
     private let route: String
     private let scope: CaptureBlockIDScope
     /// 1-based draft line the caret's marker token sits on, when known. With
-    /// `field.ownerLine` it tells a nested-line prompt from a same-line one.
+    /// `field.ownerLine` it tells whether the ID goes on a different line.
     private let markerLine: Int?
     private let entries: [BlockIDLinkEntry]
     private let rules: BlockIDRules?
     private let usedByID: [String: CaptureUsedBlockID]
     private let usedOrder: [CaptureUsedBlockID]
-    private let usedIDs: Set<String>
     /// Pomodoro day-file line to its 1-based ordinal (first-appearance
     /// order), so queued summaries read "Queued in BUGS (#1)" as in `^`.
     private let pomodoroOrdinals: [Int: Int]
@@ -99,12 +98,12 @@ public struct BlockIDPickerIndex: Sendable {
         }
         let used = field?.used ?? []
         var usedByID: [String: CaptureUsedBlockID] = [:]
-        for entry in used where usedByID[entry.id] == nil {
-            usedByID[entry.id] = entry
+        for entry in used {
+            let key = entry.id.lowercased()
+            if usedByID[key] == nil { usedByID[key] = entry }
         }
         self.usedByID = usedByID
         self.usedOrder = used
-        self.usedIDs = Set(used.map { $0.id })
         var ordinals: [Int: Int] = [:]
         for entry in entries {
             guard let line = entry.candidate.pomodoro?.line, ordinals[line] == nil else {
@@ -176,10 +175,8 @@ public struct BlockIDPickerIndex: Sendable {
         return "ID for \u{2018}\(owner)\u{2019}"
     }
 
-    /// Live availability of one ID string: project-note IDs are unchecked
-    /// (Bob validates on capture), otherwise Bob's rule, then exact
-    /// case-sensitive membership in Bob's used list, exactly like Bob's
-    /// duplicate check.
+    /// Project-note IDs are checked on capture. For a block, apply Bob's
+    /// character rule and compare against the note and draft ignoring case.
     public func availability(of id: String) -> CapturePickerAvailability {
         guard let field else {
             return .unchecked
@@ -196,10 +193,15 @@ public struct BlockIDPickerIndex: Sendable {
         if !rules.isValid(id) {
             return .invalid(field.allowedDescription)
         }
-        if let used = usedByID[id] {
+        if let used = usedByID[id.lowercased()] {
             return .taken(line: used.line, text: used.text)
         }
         return .available
+    }
+
+    /// Use the same snapshot for the alternative row and its announcement.
+    public func nextFreeVariant(of id: String) -> String? {
+        rules?.nextFreeVariant(of: id) { usedByID[$0.lowercased()] != nil }
     }
 
     private func noteTarget() -> String {
@@ -209,9 +211,7 @@ public struct BlockIDPickerIndex: Sendable {
         return "\(route).md"
     }
 
-    /// Project-task rows name an ID inside the new project note rather than
-    /// addressing a routed note, so they carry no route and their `↩ inserts`
-    /// line reads `:id` / `^id` with no `@` prefix.
+    /// Bullet IDs have no route prefix. Their `↩ inserts` line reads `:id` / `^id`.
     private var isProjectTask: Bool {
         scope == .projectTask
     }
@@ -393,7 +393,7 @@ public struct BlockIDPickerIndex: Sendable {
         guard !isExactCandidate else {
             return
         }
-        if let used = usedByID[raw] {
+        if let used = usedByID[raw.lowercased()] {
             rows.append(linkUsedStatusRow(id: raw, used: used))
         } else {
             rows.append(linkNewIDRow(id: raw))
@@ -428,9 +428,9 @@ public struct BlockIDPickerIndex: Sendable {
             } else if let rules {
                 if !rules.isValid(filter) {
                     mainRows.append(invalidStatusRow(id: filter, description: field.allowedDescription))
-                } else if let used = usedByID[filter] {
+                } else if let used = usedByID[filter.lowercased()] {
                     mainRows.append(takenStatusRow(id: filter, used: used))
-                    if let variant = rules.nextFreeVariant(of: filter, used: usedIDs) {
+                    if let variant = nextFreeVariant(of: filter) {
                         mainRows.append(alternativeRow(id: variant))
                     }
                 } else {
@@ -806,9 +806,10 @@ public struct BlockIDPickerIndex: Sendable {
         guard !tokens.isEmpty else {
             return []
         }
+        let conflict = usedByID[filter.lowercased()]?.id
         var matches: [InfoMatch] = []
         for (documentOrder, used) in usedOrder.enumerated() {
-            guard used.id != filter else {
+            guard used.id != conflict else {
                 continue
             }
             let idField = FuzzyField(used.id)
@@ -983,7 +984,7 @@ public struct BlockIDPickerIndex: Sendable {
         // In mint mode (body present) on a `^` marker, the taken row teaches
         // the Go To form: removing the text goes to the ID instead.
         var message = "^\(id) is already used — \(truncated(used.text)) · line \(used.line)"
-        if field?.marker == "^", !(field?.body.isEmpty ?? true) {
+        if !isProjectTask, field?.marker == "^", !(field?.body.isEmpty ?? true) {
             message += " — remove the text to go to it"
         }
         return CapturePickerRow(
@@ -1114,7 +1115,7 @@ public struct BlockIDPickerIndex: Sendable {
             if field.marker == ":" {
                 return "Next task in ▣ \(noteTarget()), linked into today's Pomodoro"
             }
-            return "Task in ▣ \(noteTarget())"
+            return "Block ID in ▣ \(noteTarget())"
         }
         if field.marker == ":" {
             return "New Next task in ▣ \(noteTarget()), linked into today's Pomodoro"

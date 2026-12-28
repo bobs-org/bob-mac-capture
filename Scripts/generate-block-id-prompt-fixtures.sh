@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Generate truthful fixtures for the block ID prompt from a landed Bob: what
-# `bob` answers right after `@note^`, `@note:`, or a project-note bullet's ` ^`,
-# and what it answers where the placeholder starts. Follows
+# `bob` answers right after `@note^`, `@note:`, or a bullet's ` ^` or ` :`,
+# including nested rows, and what it answers where the placeholder starts. Follows
 # Scripts/generate-relation-describe-fixtures.sh conventions: isolated vault,
 # explicit BOB_BIN (never PATH bob), documented inputs.
 #
@@ -132,6 +132,20 @@ complete below-name $'@tasks:target#\n\nAnswer the gate! @file^' 38
 # A task ID on a project note's bullet.
 parse bullet $'Do it @file^trip@\n- hi ^'
 complete bullet $'Do it @file^trip@\n- hi ^' 23
+
+# Grammar 65: `^` names the row under the caret. A nested `:` still
+# plans the task. Record the answers the panel asks for after typing.
+nested() {
+  parse "nested-$1" "$2"
+  complete "nested-$1" "$2" ''
+}
+nested inbox $'Ship import\n- Why ^'
+nested task $'Ship import @file\n- [ ] Accept an empty file ^'
+nested named $'Ship import @file^ship\n- [ ] Empty file ^empty\n  - Why ^'
+nested list $'@file\n- Ship import ^ship\n  - [ ] Accept an empty file ^‸\n  - Why ^why\n- Write docs ^docs'
+nested existing $'More context @file+sort-papers\n- Why ^'
+nested project $'Take a trip @file^trip@\n- Book train ^train\n  - [ ] Check tickets ^'
+nested colon $'@file\n- Ship import\n  - Why :'
 
 # Pickers that do want the whole pool from the placeholder's start.
 parse merge-in 'Buy milk < +ta'

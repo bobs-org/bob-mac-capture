@@ -39,6 +39,29 @@ final class CaptureCompletionCursorTests: XCTestCase {
         }
     }
 
+    func testNestedRequirementUsesItsOwnLineBetweenNamedRows() throws {
+        let draft = try parse("nested-list")
+        let caret = 56
+        XCTAssertEqual(draft.needs, ["block_id"])
+        XCTAssertTrue(CaptureCompletionCursor.asksAtCaret(in: draft, caretUTF8: caret))
+        let answer = try completion("nested-list", at: caret)
+        let field = try XCTUnwrap(answer.blockID)
+        XCTAssertEqual(answer.context, "project_task_block_id")
+        XCTAssertEqual(field.ownerLine, 3)
+        XCTAssertEqual(field.markerLine(in: draft.input), field.ownerLine)
+        XCTAssertEqual(field.body, "Accept an empty file")
+        let id = try XCTUnwrap(field.suggestions.first)
+        XCTAssertEqual(id, "accept-empty")
+        let splice = try XCTUnwrap(field.splice)
+        XCTAssertEqual(splice, CaptureBlockIDSplice(range: CaptureRange(start: caret, end: caret)))
+        let edit = try XCTUnwrap(splice.applied(id: id, to: draft.input))
+        XCTAssertEqual(edit.caret, caret + id.utf8.count)
+        XCTAssertEqual(
+            edit.draft,
+            "@file\n- Ship import ^ship\n  - [ ] Accept an empty file ^accept-empty"
+                + "\n  - Why ^why\n- Write docs ^docs")
+    }
+
     func testAnotherTokenOfTheSameDraftKeepsItsWholePool() throws {
         let relating = try parse("caret-relating")
         XCTAssertFalse(CaptureCompletionCursor.asksAtCaret(in: relating, caretUTF8: 27))

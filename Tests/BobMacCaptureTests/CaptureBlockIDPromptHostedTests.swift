@@ -88,6 +88,66 @@ final class CaptureBlockIDPromptHostedTests: XCTestCase {
         XCTAssertEqual(completionCursors(hosted), ["24"], hosted.record)
     }
 
+    // MARK: - Requirements and notes under a task
+
+    func testNestedCaretNamesAndEditsOnlyTheRowBeingTyped() async throws {
+        let cases = [
+            ("Ship import\n- Why |", "Why", "why"),
+            (
+                "Ship import @file\n- [ ] Accept an empty file |",
+                "Accept an empty file", "accept-empty"
+            ),
+            ("Ship import @file^ship\n- [ ] Empty file ^empty\n  - Why |", "Why", "why"),
+            (
+                "@file\n- Ship import ^ship\n  - [ ] Accept an empty file |"
+                    + "\n  - Why ^why\n- Write docs ^docs",
+                "Accept an empty file", "accept-empty"
+            ),
+            ("More context @file+sort-papers\n- Why |", "Why", "why"),
+            (
+                "Take a trip @file^trip@\n- Book train ^train\n  - [ ] Check tickets |",
+                "Check tickets", "check-tickets"
+            ),
+        ]
+        for (marked, body, id) in cases {
+            let hosted = try await settled(marked)
+            defer { hosted.close() }
+            hosted.type("^")
+            let suggestion = "suggestion:\(id)"
+            await waitForCard(hosted, selecting: suggestion)
+
+            let model = hosted.model
+            let card = try XCTUnwrap(model.pickerPresentation, marked)
+            let status = try XCTUnwrap(card.blockIDStatus, marked)
+            XCTAssertEqual(model.picker?.source.scopeCaption, "Block ID", marked)
+            XCTAssertEqual(status.body, body, marked)
+            XCTAssertNil(status.ownerCaption, marked)
+            XCTAssertNil(status.ownerOutcome, marked)
+            let row = try XCTUnwrap(card.row(id: suggestion), marked)
+            XCTAssertEqual(row.detail.statusText, "“\(body)”", marked)
+
+            XCTAssertNil(hosted.route("\r", keyCode: 36), marked)
+            XCTAssertEqual(
+                model.plainDraft, marked.replacingOccurrences(of: "|", with: "^\(id)"), marked)
+            XCTAssertEqual(model.statusText, "Inserted ^\(id)", marked)
+            XCTAssertFalse(model.pickerVisible, marked)
+        }
+    }
+
+    func testNestedColonStillNamesAndEditsTheOwner() async throws {
+        let hosted = try await settled("@file\n- Ship import\n  - Why |")
+        defer { hosted.close() }
+        hosted.type(":")
+        await waitForCard(hosted, selecting: "suggestion:ship-import")
+
+        let model = hosted.model
+        XCTAssertEqual(
+            model.pickerPresentation?.blockIDStatus?.ownerCaption, "ID for ‘Ship import’")
+        XCTAssertNil(hosted.route("\r", keyCode: 36))
+        XCTAssertEqual(model.plainDraft, "@file\n- Ship import :ship-import\n  - Why")
+        XCTAssertEqual(model.statusText, "Inserted :ship-import on ‘Ship import’")
+    }
+
     // MARK: - Beside a token that is still being picked
 
     func testCaretOpensTheCardBesideAnUnfinishedRelation() async throws {

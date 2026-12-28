@@ -15065,8 +15065,7 @@ final class CapturePanelModel: ObservableObject {
     /// Builds the picker source for a usable block-ID response: the decoded
     /// field (nil for older Bob), the route, the marker, the intent (older
     /// Bob means Link), Bob's ID rules, and the project-task scope for
-    /// `project_task_block_id` (a trailing ` :id` / ` ^id` token inside a
-    /// project-note item, which names an ID in the new project note).
+    /// `project_task_block_id` (a trailing ` :id` / ` ^id` token on a bullet).
     private static func blockIDSource(for completion: CaptureCompletionResponse) -> CapturePickerSource {
         let field = completion.blockID
         let marker: String
@@ -18182,11 +18181,8 @@ final class CapturePanelModel: ObservableObject {
             if let line {
                 message += " on line \(line)"
             }
-            if let rules = context.rules, let field = context.field {
-                let used = Set(field.used.map { $0.id })
-                if let variant = rules.nextFreeVariant(of: state.filterText, used: used) {
-                    message += "; \(variant) is available"
-                }
+            if let variant = blockIndex.nextFreeVariant(of: state.filterText) {
+                message += "; \(variant) is available"
             }
             announceStatus(message)
         case .invalid(let description):
@@ -18605,11 +18601,8 @@ final class CapturePanelModel: ObservableObject {
             return
         }
         if let splice = Self.blockIDSplice(for: picker.source) {
-            // A project-task prompt sends Bob's splice: the ID goes on the
-            // owning task's line, which is not the caret's line when the prompt
-            // opened on a nested line, and the caret ends where the user was
-            // typing. A same-line splice is the ID-only range, so this is the
-            // ordinary insertion there. Apply through the focused text view
+            // Bob's splice places a nested ^ on its row and a nested : on
+            // its owning task. Apply through the focused text view
             // so Undo restores the pre-accept draft in one step; fall back to
             // a wholesale replacement when no text view is wired (tests) or
             // the bridge declines. Older Bob sends no splice and keeps the

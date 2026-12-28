@@ -155,7 +155,8 @@ final class CaptureListTests: XCTestCase {
         XCTAssertFalse(applied.draft.contains("old-id"))
     }
 
-    func testCaretSigilSpliceWritesACaretID() throws {
+    // Grammar 6 still targets the task. Honor the splice that version supplied.
+    func testOlderBobCaretSpliceStillWritesOnTheOwner() throws {
         let splice = try XCTUnwrap(try field("list-complete-nested-caret.json").splice)
         let draft = "@dev\n- Fix flaky gkeep test\n  - repro on CI first ^"
 

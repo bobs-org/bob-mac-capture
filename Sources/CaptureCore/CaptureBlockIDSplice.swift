@@ -2,11 +2,10 @@ import Foundation
 
 /// Bob's additive `block_id.splice` for a `project_task_block_id` prompt. A
 /// client writes `before + ID + after` over `range` (draft-global UTF-8 byte
-/// offsets) and puts the caret at the end of what it wrote. That puts the
-/// accepted ID on the line of the task that owns it, even when the prompt
-/// opened on one of the task's nested lines, and leaves the caret where the
-/// user was typing. For a same-line prompt `range` is the ID part and both
-/// strings are empty, so the splice is the ordinary insertion.
+/// offsets) and puts the caret at the end of what it wrote. A nested `:`
+/// can put the ID on the owning task and keep the caret on the nested line.
+/// A nested `^` names that line directly, with an ID-only range and empty
+/// surrounding strings.
 public struct CaptureBlockIDSplice: Codable, Equatable, Sendable {
     public let range: CaptureRange
     public let before: String
