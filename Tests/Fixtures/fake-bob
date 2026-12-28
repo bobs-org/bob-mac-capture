@@ -962,6 +962,18 @@ PY
     related_fixture="${FAKE_BOB_RELATED_FIXTURE:-capture-related-empty.json}"
     cat "${fixtures_dir}/${related_fixture}"
     ;;
+  capture-lexicon)
+    if [[ "${FAKE_BOB_LEXICON_UNSUPPORTED:-}" == "1" ]]; then
+      printf "error: unrecognized subcommand 'capture-lexicon'\n\nUsage: bob [COMMAND]\n" >&2
+      exit 2
+    fi
+    # An absolute path lets a test swap the list. A missing file is a failure.
+    lexicon_fixture="${FAKE_BOB_LEXICON_FIXTURE:-spelling-lexicon.json}"
+    if [[ "${lexicon_fixture}" != /* ]]; then
+      lexicon_fixture="${fixtures_dir}/${lexicon_fixture}"
+    fi
+    cat "${lexicon_fixture}"
+    ;;
   gmail)
     gmail_subcommand="${1:-}"
     shift || true

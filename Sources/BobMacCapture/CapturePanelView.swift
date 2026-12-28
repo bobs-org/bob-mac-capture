@@ -2236,7 +2236,7 @@ private struct CapturePanelFooter: View {
             return receipt.line
         }
         if !model.statusIsRefusal, model.statusText.isEmpty || model.statusText == "Ready",
-           let message = model.saseIsStarting ? "Starting SASE…" : model.saseDiagnosticHint
+           let message = model.idleStatusMessage
         {
             return message
         }
@@ -2263,6 +2263,7 @@ private struct CapturePanelFooter: View {
             Text(statusLine)
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
+                .accessibilityLabel(model.spokenStatus(statusLine))
                 .accessibilityFocused($statusIsFocused)
                 .onChange(of: model.successAnnouncementTick) { _, _ in
                     statusIsFocused = true

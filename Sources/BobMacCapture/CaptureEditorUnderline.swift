@@ -18,8 +18,9 @@ enum CaptureEditorUnderline {
     case templateError
     case recipeError
     case recipeWarning
+    /// A word that may be a typo. No other line is red and dotted.
+    case misspelling
 
-    // Red dots are reserved for spelling.
     var style: Text.LineStyle {
         switch self {
         case .link, .draftLinkEndpoint:
@@ -34,12 +35,22 @@ enum CaptureEditorUnderline {
             Text.LineStyle(pattern: .dashDot, color: Color(nsColor: .systemRed))
         case .recipeWarning:
             Text.LineStyle(pattern: .dashDot, color: Color(nsColor: .systemOrange))
+        case .misspelling:
+            Text.LineStyle(pattern: .dot, color: Color(nsColor: .systemRed))
         }
     }
 
     /// Replaces any underline already on `range`.
     func paint(_ text: inout AttributedString, in range: Range<AttributedString.Index>) {
         text[range].swiftUI.underlineStyle = style
+    }
+
+    /// Takes this line off wherever it is drawn and leaves the others.
+    func erase(from text: inout AttributedString) {
+        let drawn = text.runs.filter { $0.swiftUI.underlineStyle == style }.map(\.range)
+        for range in drawn {
+            Self.clear(&text, in: range)
+        }
     }
 
     static func clear(_ text: inout AttributedString) {

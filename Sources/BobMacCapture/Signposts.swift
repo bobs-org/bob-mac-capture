@@ -102,6 +102,11 @@ enum CaptureSignpost {
     static let relatedPublish: StaticString = "capture-related-publish"
     static let relatedEmpty: StaticString = "capture-related-empty"
 
+    // Spelling marks (intervals, durations only, never a word).
+    static let spellingWords: StaticString = "spelling-words"
+    static let spellingCheck: StaticString = "spelling-check"
+    static let spellingPaint: StaticString = "spelling-paint"
+
     // Snooze wake-notice lifecycle (metadata only: IDs, counts, reasons,
     // never task text). Receipt read, hold/return, verification, presentation,
     // action, and withdrawal each emit one bounded event. Record posts use

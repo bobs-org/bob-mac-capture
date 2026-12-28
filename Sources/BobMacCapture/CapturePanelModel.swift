@@ -1094,6 +1094,18 @@ final class CapturePanelModel: ObservableObject {
         return store.diagnostic(at: caret)
     }
 
+    /// What the status line says instead of `Ready`.
+    var idleStatusMessage: String? {
+        if saseIsStarting { return "Starting SASE…" }
+        return saseDiagnosticHint ?? CaptureSpellingHint.text(count: spellingMarkCount)
+    }
+
+    /// `line` as VoiceOver reads it when it gets to the status line.
+    func spokenStatus(_ line: String) -> String {
+        line == CaptureSpellingHint.text(count: spellingMarkCount)
+            ? CaptureSpellingHint.spoken(count: spellingMarkCount) ?? line : line
+    }
+
     /// Read-only existing-block card for the batch card on screen. The
     /// preview must be that card's own settled result, so a held card for
     /// another target can never paint here.
@@ -1851,6 +1863,7 @@ final class CapturePanelModel: ObservableObject {
             }
             clearEditorInputLockIfFree()
             savedTemplateShelf.processClient = processClient
+            spellingStore?.processClient = processClient
             savedTemplateShelf.refresh(reason: .recheck)
             if processClient != nil {
                 startCloseAliasProbeIfNeeded()
@@ -2397,6 +2410,22 @@ final class CapturePanelModel: ObservableObject {
         }
     }
 
+    let spellingStore: CaptureSpellingStore?
+    /// How many typos are marked on screen.
+    @Published private(set) var spellingMarkCount = 0
+
+    /// Live Settings control for spelling marks. Off takes them down at once.
+    var spellingEnabled = true {
+        didSet {
+            guard spellingEnabled != oldValue else { return }
+            if spellingEnabled {
+                repaintSpellingMarks()
+            } else {
+                eraseSpellingMarks()
+            }
+        }
+    }
+
     /// Live Settings control for typing tips. Off records no intents, spawns
     /// no alias-tip lane, and shows no tips. Hits still count.
     @Published var typingTipsEnabled = true {
@@ -2558,6 +2587,7 @@ final class CapturePanelModel: ObservableObject {
             if panelVisible {
                 if !oldValue {
                     conflictStatusStore?.refresh(reason: .show)
+                    spellingStore?.panelDidShow()
                 }
                 noteGotoSnapshotRefreshIfNeeded()
                 captureCompletionSnapshotsRefreshIfNeeded()
@@ -3017,7 +3047,8 @@ final class CapturePanelModel: ObservableObject {
         noteGotoOpenLogStore: NoteGotoOpenLogStore? = nil,
         presentationWorker: CapturePresentationWorker = CapturePresentationWorker(),
         snipstopCatalogStore: SnipstopCatalogStore? = nil,
-        saseLspStore: SaseLspStore? = nil
+        saseLspStore: SaseLspStore? = nil,
+        spellingStore: CaptureSpellingStore? = nil
     ) {
         self.previewPresentation = CapturePreviewPresentationState(
             cueGraceNanoseconds: previewUpdatingCueNanoseconds
@@ -3041,6 +3072,9 @@ final class CapturePanelModel: ObservableObject {
         self.snippetCard = snippetCard
         self.snippetPublisher = snippetPublisher
         self.saseLspStore = saseLspStore
+        self.spellingStore = spellingStore
+        spellingStore?.processClient = processClient
+        spellingStore?.onChange = { [weak self] in self?.repaintSpellingMarks() }
         saseLspStore?.onPaint = { [weak self] in
             guard let self, self.saseLspStore?.generation == self.analysisGeneration,
                   let parse = self.latestParse, parse.input.utf8.elementsEqual(self.plainDraft.utf8)
@@ -12679,6 +12713,7 @@ final class CapturePanelModel: ObservableObject {
         invalidateRewrite()
         cancelInFlightExplicitPreview()
         editor.clearParsePresentation()
+        assignIfChanged(\.spellingMarkCount, 0)
         hasDeferredHighlighting = false
         saseLspStore?.clear()
         lastAppliedParseDraft = nil
@@ -27992,6 +28027,7 @@ final class CapturePanelModel: ObservableObject {
         clearTypeExpansionState()
         isApplyingProgrammaticDraft = true
         editor.replacePlainText(text)
+        assignIfChanged(\.spellingMarkCount, 0)
         snippetObservedDraft = text
         restoreSelection(
             cursorUTF8Offset: cursorUTF8Offset ?? text.utf8.count,
@@ -32188,6 +32224,9 @@ final class CapturePanelModel: ObservableObject {
         hasDeferredHighlighting = false
         let todos = todosToPaint(parse: parse, draft: draft, live: live?.text)
         let resolvedCursor = cursorUTF8 ?? collapsedSelectionUTF8Offset()
+        let typos = typosToPaint(
+            parse: parse, draft: draft, live: live?.text, cursorUTF8: resolvedCursor)
+        var spellingMarks = 0
         var ignoredMalformedSpan = false
         isApplyingProgrammaticDraft = true
         editor.transformAttributes { text in
@@ -32210,8 +32249,12 @@ final class CapturePanelModel: ObservableObject {
                 // recipe. In the text after it, those colors win.
                 Self.paintTodos(&text, todos.headers)
             }
+            if !ignoredMalformedSpan {
+                spellingMarks = Self.paintTypos(&text, typos)
+            }
         }
         isApplyingProgrammaticDraft = false
+        assignIfChanged(\.spellingMarkCount, spellingMarks)
         paintedTodoHeaders =
             todos.isEmpty || ignoredMalformedSpan
             ? nil
@@ -32252,20 +32295,86 @@ final class CapturePanelModel: ObservableObject {
             && lastAppliedParseClientIdentity == processClient?.identityToken
     }
 
-    /// Bob's TODOs for the draft on screen. None when the parse came from
-    /// another client, was retired, or read other bytes: Swift calls composed and
-    /// decomposed accents equal, but their offsets differ.
+    /// Whether `parse` answers for the draft on screen. It does not when it came
+    /// from another client, was retired, or read other bytes: Swift calls composed
+    /// and decomposed accents equal, but their offsets differ.
+    private func isCurrentReading(
+        _ parse: CaptureParseResponse, draft: String, live: String?
+    ) -> Bool {
+        appliedParseIsCurrent
+            && [parse.input, plainDraft, live ?? draft].allSatisfy {
+                $0.utf8.elementsEqual(draft.utf8)
+            }
+    }
+
+    /// Bob's TODOs for the draft on screen.
     private func todosToPaint(
         parse: CaptureParseResponse, draft: String, live: String?
     ) -> [CaptureTodoRange] {
-        guard !parse.todoMarks.isEmpty, appliedParseIsCurrent,
-            [parse.input, plainDraft, live ?? draft].allSatisfy({
-                $0.utf8.elementsEqual(draft.utf8)
-            })
-        else {
+        guard !parse.todoMarks.isEmpty, isCurrentReading(parse, draft: draft, live: live) else {
             return []
         }
         return validatedTodoRanges(in: draft, marks: parse.todoMarks)
+    }
+
+    /// The typos to mark in the draft on screen. The word at the caret is still
+    /// being typed, so it is neither checked nor marked.
+    private func typosToPaint(
+        parse: CaptureParseResponse, draft: String, live: String?, cursorUTF8: Int?
+    ) -> [CaptureSpellingWord] {
+        guard spellingEnabled, let spellingStore, let spelling = parse.spelling,
+            isCurrentReading(parse, draft: draft, live: live)
+        else {
+            return []
+        }
+        return spellingStore.typos(
+            in: validatedSpellingWords(in: draft, spelling: spelling)
+                .filter { !$0.holdsCaret(cursorUTF8) })
+    }
+
+    /// Puts red dots under `typos` and returns how many it drew. A word that is
+    /// already underlined keeps that line.
+    private static func paintTypos(
+        _ text: inout AttributedString, _ typos: [CaptureSpellingWord]
+    ) -> Int {
+        guard !typos.isEmpty else { return 0 }
+        let interval = CaptureSignpost.begin(CaptureSignpost.spellingPaint)
+        defer { CaptureSignpost.end(interval) }
+        var count = 0
+        for typo in typos {
+            guard let range = Range(typo.range, in: text),
+                !text[range].runs.contains(where: { $0.swiftUI.underlineStyle != nil })
+            else {
+                continue
+            }
+            CaptureEditorUnderline.misspelling.paint(&text, in: range)
+            count += 1
+        }
+        return count
+    }
+
+    /// Paints again after the checker found a typo or the vault's words changed.
+    /// Without a current parse there is nothing to do: the next one paints.
+    private func repaintSpellingMarks() {
+        guard spellingEnabled, let parse = latestParse, parse.spelling != nil,
+            isCurrentReading(parse, draft: plainDraft, live: nil)
+        else {
+            return
+        }
+        applyHighlighting(parse: parse, draft: plainDraft)
+    }
+
+    /// Needs no parse, so marks go even while Bob is busy.
+    private func eraseSpellingMarks() {
+        guard spellingMarkCount > 0 else { return }
+        spellingMarkCount = 0
+        if editorSelectionIsNonEmptyRange || readSaseEditor?()?.holdsPaint == true {
+            hasDeferredHighlighting = true
+            return
+        }
+        isApplyingProgrammaticDraft = true
+        editor.transformAttributes { CaptureEditorUnderline.misspelling.erase(from: &$0) }
+        isApplyingProgrammaticDraft = false
     }
 
     /// The agenda's TODO look in the draft's own font: attributes only, so the

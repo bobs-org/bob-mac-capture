@@ -5259,6 +5259,18 @@ final class BobMacCaptureTests: XCTestCase {
     }
 
     @MainActor
+    func testSpellingSettingDefaultsOnAndPersistsChanges() {
+        let suiteName = "org.bobs.bob-mac-capture.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let settings = AppSettings(defaults: defaults)
+        XCTAssertTrue(settings.spellingEnabled)
+        settings.spellingEnabled = false
+        XCTAssertFalse(AppSettings(defaults: defaults).spellingEnabled)
+    }
+
+    @MainActor
     func testSimilarTasksSettingDefaultsOnAndPersistsChanges() {
         let suiteName = "org.bobs.bob-mac-capture.tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!

@@ -601,6 +601,17 @@ public final class BobProcessClient: @unchecked Sendable {
             || normalized.contains("unrecognized subcommand \"capture-related\"")
     }
 
+    /// The words the vault already uses. It reads the whole vault, so it has a
+    /// lane of its own and is never asked for on a keystroke. An older bob
+    /// throws `unsupportedCommand`.
+    public func captureLexicon() async throws -> CaptureLexiconResponse {
+        try await decodeTemplateCommand(
+            arguments: ["capture-lexicon", "--format", "json"],
+            expectedSchema: 1,
+            lane: "capture-lexicon"
+        )
+    }
+
     /// Reads one Gmail thread's metadata-only preview. It runs on its own
     /// `gmail-peek` process lane so a settled keystroke's peek never delays
     /// the parser or live preview, and a newer keystroke's lane replacement

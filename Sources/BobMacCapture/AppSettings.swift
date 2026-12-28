@@ -86,6 +86,10 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(similarTasksEnabled, forKey: Keys.similarTasksEnabled) }
     }
 
+    @Published var spellingEnabled: Bool {
+        didSet { defaults.set(spellingEnabled, forKey: Keys.spellingEnabled) }
+    }
+
     @Published var typingTipsEnabled: Bool {
         didSet { defaults.set(typingTipsEnabled, forKey: Keys.typingTipsEnabled) }
     }
@@ -306,6 +310,7 @@ final class AppSettings: ObservableObject {
             defaults.object(forKey: Keys.similarTasksEnabled) == nil
             ? true
             : defaults.bool(forKey: Keys.similarTasksEnabled)
+        spellingEnabled = defaults.object(forKey: Keys.spellingEnabled) as? Bool ?? true
         typingTipsEnabled =
             defaults.object(forKey: Keys.typingTipsEnabled) == nil
             ? true
@@ -416,6 +421,7 @@ private enum Keys {
     static let refsInspectorNotesPageSize = "refsInspectorNotesPageSize"
     static let agendaEnabled = "agendaEnabled"
     static let similarTasksEnabled = "similarTasksEnabled"
+    static let spellingEnabled = "spellingEnabled"
     static let typingTipsEnabled = "typingTipsEnabled"
     static let capturePeekEnabled = "capturePeekEnabled"
     static let refsNotifyOpenPDFUpdates = "refsNotifyOpenPDFUpdates"

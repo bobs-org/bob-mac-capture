@@ -336,6 +336,17 @@ struct SettingsView: View {
                     )
                 }
 
+                Section("Spelling") {
+                    Toggle(
+                        "Check spelling while typing",
+                        isOn: $settings.spellingEnabled
+                    )
+                    Text(
+                        "Red dots under likely typos in the draft. Nothing is corrected for you."
+                    )
+                    .settingsCaption()
+                }
+
                 Section("Typing Tips") {
                     Toggle("Show typing tips", isOn: $settings.typingTipsEnabled)
                     Text(

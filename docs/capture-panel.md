@@ -23,7 +23,7 @@ The panel owns presentation, process orchestration, and hotkeys; `bob` owns gram
 - **Appearance.** The panel is opaque. Its wells and cards have 0.5 pt outlines, which
   macOS Increase Contrast strengthens. Hold Option to
   [peek](keyboard.md#peeking-behind-the-panel-hold-option) at the page behind it.
-- `Command-\` also opens Capture. It is on by default (Settings › Hotkey), independent of the production/development choice. Pressing it again while Capture is focused opens today's Pomodoro ([Keyboard](keyboard.md)).
+- `Command-\` opens Capture too. On by default (Settings › Hotkey), independent of the production/development choice. Pressing it again in Capture opens today's Pomodoro ([Keyboard](keyboard.md)).
 - The hotkey path uses a pre-warmed non-activating `NSPanel`; subprocess work stays
   off that path. A show (hotkey or Ctrl+Tab) skips re-spawning `capture-targets` when
   the last targets refresh started less than 5 s ago; vault watchers, Recheck Bob,
@@ -137,7 +137,7 @@ the new ones replace them in place, with height unchanged.
 - Bob-reported drawer titles paint semibold in the section color; their `**`
   delimiters use tertiary ink, returning to full ink at the caret. Bytes and offsets
   never change; stale spans leave ordinary text.
-- [TODOs light up](agent-todos.md#draft) as you type them.
+- [TODOs light up](agent-todos.md#draft) as you type, and typos get [red dots](spelling.md).
 
 See [Idle agenda](idle-agenda.md) for the agenda UI.
 

@@ -1,0 +1,58 @@
+{
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 65,
+  "input": "Ask the dentist about the crown @health#Teeth %p1",
+  "body": "Ask the dentist about the crown",
+  "mode": "bullet",
+  "route": "health",
+  "section": "Teeth",
+  "block_id": null,
+  "needs": [],
+  "spans": [
+    {
+      "start": 32,
+      "end": 39,
+      "kind": "route"
+    },
+    {
+      "start": 40,
+      "end": 45,
+      "kind": "section"
+    },
+    {
+      "start": 46,
+      "end": 49,
+      "kind": "priority"
+    }
+  ],
+  "diagnostics": [],
+  "spelling": {
+    "words": [
+      [
+        0,
+        3
+      ],
+      [
+        4,
+        7
+      ],
+      [
+        8,
+        15
+      ],
+      [
+        16,
+        21
+      ],
+      [
+        22,
+        25
+      ],
+      [
+        26,
+        31
+      ]
+    ]
+  }
+}

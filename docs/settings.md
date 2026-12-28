@@ -1,9 +1,9 @@
 ---
 title: "Mac Capture settings"
-description: "Settings controls for Bob, snippets, hotkeys, Refs, agenda, snoozed tasks, similar tasks, typing tips, stash, templates, launch, notifications, and diagnostics."
+description: "Settings controls for Bob, snippets, hotkeys, Refs, agenda, snoozed tasks, similar tasks, spelling, tips, stash, templates, launch, notifications, diagnostics."
 ---
 
-The Settings window is a 620 pt form that scrolls. Section order matches `SettingsView`: Bob, Snippets, SASE, Hotkey, References, Agenda, Snoozed Tasks, Similar Tasks, Typing Tips, Go To Notes, Canceled Draft Stash, Saved Templates, Launch, Notifications, Diagnostics. The app owns these controls. Capture grammar, template capacity, and vault mutation stay in `bob` ([thin client decision](https://bobs-org.github.io/develop/decisions/#mac-capture-is-a-thin-client)). Values persist in `UserDefaults` under `org.bobs.bob-mac-capture` unless noted as transient.
+The Settings window is a 620 pt form that scrolls. Section order matches `SettingsView`: Bob, Snippets, SASE, Hotkey, References, Agenda, Snoozed Tasks, Similar Tasks, Spelling, Typing Tips, Go To Notes, Canceled Draft Stash, Saved Templates, Launch, Notifications, Diagnostics. The app owns these controls. Capture grammar, template capacity, and vault mutation stay in `bob` ([thin client decision](https://bobs-org.github.io/develop/decisions/#mac-capture-is-a-thin-client)). Values persist in `UserDefaults` under `org.bobs.bob-mac-capture` unless noted as transient.
 
 Settings opens as a non-activating panel, like Capture and Refs. Opening it from the menu-bar item, the issue row, or Bob Refs brings it to the front on the current Space with keyboard focus, so Control-D works at once, even while another app stays frontmost. It never shows a Dock icon. Command-W closes it.
 
@@ -129,6 +129,14 @@ An active wake appears as a non-activating, screen-capture-excluded HUD near the
 | Show similar tasks while capturing | on | Shows Bob's similar-task matches after a 350 ms pause. The band stays hidden when `bob` does not support `capture-related`; capture behavior is unchanged. |
 
 Matching and the JSON contract belong to `bob capture-related`; the Mac app owns the settle delay and row presentation. See [Protocol](protocol.md#optional-commands) and [Capture previews](capture-previews.md).
+
+## Spelling
+
+| Control | Default | Notes |
+| --- | --- | --- |
+| Check spelling while typing | on | Puts red dots under likely typos in the draft and counts them in the status line. Off hides both at once. Needs a `bob` with `capture-lexicon`. |
+
+Nothing is ever corrected for you. See [Spelling marks](spelling.md).
 
 ## Typing Tips
 

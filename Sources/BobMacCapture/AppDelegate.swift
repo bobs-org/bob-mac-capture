@@ -143,11 +143,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             savedTemplateShelf: savedTemplateShelf,
             noteGotoOpenLogStore: Self.makeNoteGotoOpenLogStore(settings: settings),
             snipstopCatalogStore: snipstopCatalogStore,
-            saseLspStore: saseLspStore
+            saseLspStore: saseLspStore,
+            spellingStore: CaptureSpellingStore(checker: MacSpellingChecker())
         )
         model.notificationService = notificationService
         panelModel = model
         snipstopCatalogStore?.start()
+        model.spellingStore?.start()
         observeSnipstopSettings()
         settings.$saseRecipeAssist
             .dropFirst()
@@ -244,6 +246,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .removeDuplicates()
             .sink { [weak model] enabled in
                 model?.similarTasksEnabled = enabled
+            }
+            .store(in: &agendaCancellables)
+        model.spellingEnabled = settings.spellingEnabled
+        settings.$spellingEnabled
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak model] enabled in
+                model?.spellingEnabled = enabled
             }
             .store(in: &agendaCancellables)
         model.typingTipsEnabled = settings.typingTipsEnabled

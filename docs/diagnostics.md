@@ -94,6 +94,10 @@ for a completion request. These intervals carry no recipe text, project names,
 or diagnostics. The first paint can precede the server reply. Use `--sase` to
 compare them with `keystroke-to-paint`.
 
+[Spelling marks](spelling.md) record `spelling-words` for each
+`bob capture-lexicon` run, `spelling-check` for one slice of new words on the main
+thread, and `spelling-paint` for drawing the dots. None carry a word.
+
 Capture show and hide add
 intervals `capture-prepare` and `capture-dismiss`; the template shelf refresh
 adds intervals `templates-refresh` and `task-templates-refresh`; the related

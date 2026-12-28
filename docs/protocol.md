@@ -265,7 +265,8 @@ Missing commands hide or disable features.
 
 ## Optional commands
 
-- `capture-related --format json -- DRAFT` (settled matches and draft anchors, schema 1)
+- `capture-related --format json -- DRAFT` (matches and draft anchors, schema 1)
+- `capture-lexicon --format json` ([Spelling](spelling.md))
 - `gcal note` JSON: list/show/preview/save/clear; [Event notes](event-notes.md)
 - [Gap Notes](gap-notes.md)
 - `snipstop`: [New snippets](new-snippets.md#commands)
@@ -416,7 +417,8 @@ Missing fields hide dependent UI.
 | `moves_dependents`, `dependents` | **moves dependents** capsule (`arrow.turn.down.right`); Bob's moved/stayed rows; `· move {k} dependent(s)` | Missing flags false; omit extra UI without `dependents` | Upgrade `bob` for moving closes |
 | Candidate/span `offers_source`, candidate `holds_agent`, `relation_successor` in `capture-complete` | `link` / **offers** or `hourglass` / **holds agents** capsule, successor-label tint; Bob's `message` verbatim, released `already_parked` / `already_closed` in amber, muted `hint` | Missing flags false; verdicts are optional, never inferred | Upgrade `bob` |
 | `gcal note` schema 1 | [Event notes](event-notes.md) | Missing command hides menu; Command-E explains upgrade; missing reasons omit rail labels; schema mismatch refuses | Upgrade `bob` |
-| `capture-related` | Settled Similar tasks band beneath matching cards | Band stays hidden; preview and capture continue | Upgrade `bob` |
+| `spelling.words` in `capture-parse`, `capture-lexicon` | Red dots | No marks | Upgrade `bob` |
+| `capture-related` | Settled Similar tasks band beneath matching cards | Band hidden; preview and capture continue | Upgrade `bob` |
 | `wikilink_task_delimiter` / `wikilink_task_query` parse spans, `wikilink_task` / `wikilink_replacement` | Task Wikilink picker with link inserts | Older Bob emits no spans, so no completion | Upgrade `bob` |
 | `project_task_move` need, `project_task_move_marker` / `project_task_move_link_marker` / `project_task_move_block_id` spans, `project_task_move` completion context, `picker` (`kind: project_task_move`), `project_task_move` header, row `consequence` / `scheduled` / `hidden` | Move picker with Bob consequence footer, Shift-Return chaining, Add ID, calm Escape status | Older Bob omits the need, so behaviour is unchanged; without aliases, `.` filters | Upgrade `bob` for move bullets |
 | `moved_tasks[]` / `move_summary` / `move_hint` on `project_note`, `moved_from` on offers | Moves band with repair footer, ghost titles, move hint, `moved from` label, `Created` notification | Band, ghosts, hint, and labels stay hidden; legacy copy remains | Upgrade `bob` for move previews |

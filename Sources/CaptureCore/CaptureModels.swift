@@ -284,6 +284,9 @@ public struct CaptureParseResponse: Codable, Equatable {
     /// The draft's unfinished TODOs, as byte ranges of the whole `input`. They
     /// are a layer of their own and can overlap `spans`. An older Bob omits them.
     public let todoMarks: [CaptureTodoMark]
+    /// The draft's words worth a spelling check. Nil from an older Bob, which is
+    /// not the same as a draft without words.
+    public let spelling: CaptureSpelling?
 
     public init(
         ok: Bool,
@@ -320,7 +323,8 @@ public struct CaptureParseResponse: Codable, Equatable {
         record: CaptureRecord? = nil,
         goto: CaptureCaretGoto? = nil,
         newlineEdits: [CaptureNewlineEdit] = [],
-        todoMarks: [CaptureTodoMark] = []
+        todoMarks: [CaptureTodoMark] = [],
+        spelling: CaptureSpelling? = nil
     ) {
         self.ok = ok
         self.schemaVersion = schemaVersion
@@ -360,6 +364,7 @@ public struct CaptureParseResponse: Codable, Equatable {
         self.goto = goto
         self.newlineEdits = newlineEdits
         self.todoMarks = todoMarks
+        self.spelling = spelling
     }
 
     public init(from decoder: Decoder) throws {
@@ -446,6 +451,8 @@ public struct CaptureParseResponse: Codable, Equatable {
             newlineEdits = []
         }
         todoMarks = container.todoMarks(forKey: .todoMarks)
+        spelling =
+            (try? container.decodeIfPresent(CaptureSpelling.self, forKey: .spelling)) ?? nil
     }
 
     private static func normalizedSubBulletDepths(
@@ -526,6 +533,7 @@ public struct CaptureParseResponse: Codable, Equatable {
         case goto
         case newlineEdits = "newline_edits"
         case todoMarks = "todo_marks"
+        case spelling
     }
 }
 
