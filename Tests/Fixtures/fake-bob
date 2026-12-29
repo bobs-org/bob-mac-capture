@@ -444,6 +444,11 @@ block_id_prompt_fixture() {
     'Answer the gate! @file^ ~tasks:target') stem=caret-related ;;
     'Answer the gate! @file: ~tasks:target') stem=colon-related ;;
     'Answer the gate! @file^ ~ta') stem=caret-relating ;;
+    'Answer the gate! @file %o:agent %sase: Sort it. #research') stem=recipe-note ;;
+    'Answer the gate! @file: %o:agent %sase: Sort it. #research') stem=recipe-colon ;;
+    'Answer the gate! @file  %o:agent %sase: Sort it. #research') stem=recipe-gap ;;
+    'Answer the gate! @file ~ %o:agent %sase: Sort it. #research') stem=recipe-tilde ;;
+    'Answer the gate! @file ~ta %o:agent %sase: Sort it. #research') stem=recipe-relating ;;
     $'First +ta\n\nAnswer the gate! @file^') stem=below-parent ;;
     $'@tasks:target#\n\nAnswer the gate! @file^') stem=below-name ;;
     $'Do it @file^trip@\n- hi ^') stem=bullet ;;

@@ -120,6 +120,20 @@ complete caret-related 'Answer the gate! @file^‸ ~tasks:target' 22 "${related[
 parse colon-related 'Answer the gate! @file: ~tasks:target'
 complete colon-related 'Answer the gate! @file:‸ ~tasks:target' 22 "${related[@]}"
 
+# In front of a tag and an inline recipe, and the states just before typing `:`
+# and `~` there. The recipe must neither hide a menu nor join an edit.
+recipe='%o:agent %sase: Sort it. #research'
+parse recipe-note "Answer the gate! @file $recipe"
+complete recipe-note "Answer the gate! @file‸ $recipe" ''
+parse recipe-colon "Answer the gate! @file: $recipe"
+complete recipe-colon "Answer the gate! @file:‸ $recipe" 22
+parse recipe-gap "Answer the gate! @file  $recipe"
+complete recipe-gap "Answer the gate! @file ‸ $recipe" ''
+parse recipe-tilde "Answer the gate! @file ~ $recipe"
+complete recipe-tilde "Answer the gate! @file ~‸ $recipe" 23 "${related[@]}"
+parse recipe-relating "Answer the gate! @file ~ta $recipe"
+complete recipe-relating "Answer the gate! @file ~ta‸ $recipe" 23 "${related[@]}"
+
 # Beside a relation, or below an item, that is still being picked.
 parse caret-relating 'Answer the gate! @file^ ~ta'
 complete caret-relating 'Answer the gate! @file^‸ ~ta' 22 "${related[@]}"

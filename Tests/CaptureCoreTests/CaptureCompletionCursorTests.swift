@@ -13,6 +13,7 @@ final class CaptureCompletionCursorTests: XCTestCase {
             ("caret", .blockID, 23, "task_block_id"),
             ("caret-related", .blockID, 23, "task_block_id"),
             ("colon-related", .pomodoroID, 23, "pomodoro_block_id"),
+            ("recipe-colon", .pomodoroID, 23, "pomodoro_block_id"),
             ("caret-relating", .relationTarget, 23, "task_block_id"),
             ("below-parent", .taskParent, 34, "task_block_id"),
             ("below-name", .blockID, 39, "task_block_id"),
@@ -78,6 +79,22 @@ final class CaptureCompletionCursorTests: XCTestCase {
         XCTAssertFalse(CaptureCompletionCursor.asksAtCaret(in: below, caretUTF8: 9))
         XCTAssertEqual(
             CaptureCompletionCursor.tokenStart(in: below, caretUTF8: 9, need: .taskParent), 6)
+    }
+
+    func testARelationBeforeARecipeAsksAtItsOwnStart() throws {
+        let parse = try parse("recipe-relating")
+        XCTAssertFalse(CaptureCompletionCursor.asksAtCaret(in: parse, caretUTF8: 26))
+        XCTAssertEqual(
+            CaptureCompletionCursor.tokenStart(in: parse, caretUTF8: 26, need: .relationTarget),
+            23)
+        for (cursor, query) in [(23, ""), (26, "ta")] {
+            let answer = try completion("recipe-relating", at: cursor)
+            XCTAssertEqual(answer.context, "relation_to")
+            XCTAssertEqual(answer.query, query)
+            XCTAssertEqual(answer.replacement, CaptureRange(start: 23, end: 26))
+            XCTAssertTrue(
+                answer.candidates.contains { $0.replacement == "~tasks:target" }, "\(cursor)")
+        }
     }
 
     func testPickersStillAskWhereTheirTokenStarts() throws {

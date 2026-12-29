@@ -186,6 +186,45 @@ final class CaptureBlockIDPromptHostedTests: XCTestCase {
         XCTAssertEqual(completionCursors(hosted), ["39"], hosted.record)
     }
 
+    // MARK: - In front of an inline recipe
+
+    private static let recipe = " %o:agent %sase: Sort it. #research"
+
+    func testColonBeforeARecipeOpensTheCardAndReturnKeepsTheRecipe() async throws {
+        let hosted = try await settled("Answer the gate! @file|" + Self.recipe)
+        defer { hosted.close() }
+        hosted.type(":")
+        await waitForCard(hosted, selecting: Self.suggestion)
+
+        XCTAssertNil(hosted.model.completionResponse)
+        XCTAssertEqual(hosted.model.statusText, CapturePickerNeed.pomodoroID.statusText)
+        XCTAssertEqual(completionCursors(hosted), ["23"], hosted.record)
+
+        XCTAssertNil(hosted.route("\r", keyCode: 36))
+        XCTAssertEqual(
+            hosted.model.plainDraft, "Answer the gate! @file:answer-gate" + Self.recipe)
+        XCTAssertFalse(hosted.model.pickerVisible)
+    }
+
+    func testTildeBeforeARecipeListsTasksAndAPickKeepsTheRecipe() async throws {
+        let hosted = try await settled("Answer the gate! @file |" + Self.recipe)
+        defer { hosted.close() }
+        let model = hosted.model
+        let target = "tasks.md|8:6e440da9"
+        hosted.type("~")
+        await waitUntil { model.pickerVisible }
+        await model.waitForPickerPresentationForTests()
+        await waitUntil { model.pickerPresentation?.row(id: target) != nil }
+        guard case .linksTo? = model.picker?.source else {
+            return XCTFail("expected the Links To picker")
+        }
+
+        model.acceptPickerRow(id: target, submitAfterInsert: false)
+        XCTAssertEqual(
+            model.plainDraft, "Answer the gate! @file ~tasks:target" + Self.recipe)
+        XCTAssertFalse(model.pickerVisible)
+    }
+
     // MARK: - The status line's need
 
     func testTheMarkerBeingTypedWinsOverTheRelationshipHint() throws {
