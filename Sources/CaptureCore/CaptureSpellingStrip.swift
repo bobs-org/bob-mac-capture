@@ -97,12 +97,17 @@ public struct CaptureSpellingStrip: Equatable, Sendable {
 
     private mutating func loadFixes(_ suggestions: (String) -> [String]) {
         selection = 0
-        fixes = []
-        for fix in suggestions(word.text)
-        where !fix.isEmpty && fix != word.text && !fixes.contains(fix) {
-            fixes.append(fix)
-            if fixes.count == Self.fixLimit { break }
+        fixes = Self.fixes(for: word.text, from: suggestions(word.text))
+    }
+
+    /// Up to `fixLimit` non-empty unique suggestions, never the word itself.
+    public static func fixes(for word: String, from suggestions: [String]) -> [String] {
+        var result: [String] = []
+        for fix in suggestions where !fix.isEmpty && fix != word && !result.contains(fix) {
+            result.append(fix)
+            if result.count == fixLimit { break }
         }
+        return result
     }
 
     // MARK: - The caret

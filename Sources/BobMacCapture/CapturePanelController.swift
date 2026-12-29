@@ -71,6 +71,10 @@ struct CaptureNativeRewriteEdit: Equatable {
     /// keeps the caret's distance from the undone text, which is off when the
     /// edit is not at the caret or left it past text it did not insert.
     var restoresCaretOnUndo: Bool = false
+    /// Selection to restore on ⌘Z when the editor's live selection changed
+    /// temporarily before the edit ran (for example, when `menu(for:)`
+    /// selected a right-clicked word).
+    var undoSelection: NSRange? = nil
 }
 
 /// One-key Backspace peel for an untouched type lead. Ranges are UTF-16.
@@ -441,6 +445,14 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
     /// A key that the New snippet card or the spelling strip acted on. Its repeats are dropped until another key-down.
     private var heldKeyToSwallow: UInt16?
     var beep: () -> Void = { NSSound.beep() }
+    /// Test seam: builds the text view's own context menu for a click.
+    var spellingContextMenuProvider: (NSTextView, NSEvent) -> NSMenu? = { textView, event in
+        textView.menu(for: event)
+    }
+    /// Test seam: shows a context menu. Tests capture it instead of running AppKit's modal loop.
+    var popUpSpellingContextMenu: (NSMenu, NSEvent, NSTextView) -> Void = { menu, event, view in
+        NSMenu.popUpContextMenu(menu, with: event, for: view)
+    }
     private var latestContentMetrics: CapturePanelContentMetrics?
     /// Hosted title tests compare this across version states to prove the
     /// overlay never changes layout or the eye line.
@@ -1874,9 +1886,18 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         _ edit: CaptureNativeRewriteEdit,
         firstResponder: NSResponder?
     ) -> Bool {
-        guard let textView = editableTextView(firstResponder),
-              !textView.hasMarkedText(),
-              textView.string == edit.expectedDraft
+        guard let textView = editableTextView(firstResponder) else {
+            return false
+        }
+        return applyNativeRewrite(edit, in: textView)
+    }
+
+    private static func applyNativeRewrite(
+        _ edit: CaptureNativeRewriteEdit,
+        in textView: NSTextView
+    ) -> Bool {
+        guard !textView.hasMarkedText(),
+            textView.string == edit.expectedDraft
         else {
             return false
         }
@@ -1885,7 +1906,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             return false
         }
         if let expectedSelection = edit.expectedSelection,
-           selection != expectedSelection
+            selection != expectedSelection
         {
             return false
         }
@@ -1894,7 +1915,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         // Redo replays exactly this replacement.
         textView.breakUndoCoalescing()
         if edit.restoresCaretOnUndo {
-            registerCaret(onUndo: selection, onRedo: nil, in: textView)
+            registerCaret(onUndo: edit.undoSelection ?? selection, onRedo: nil, in: textView)
         }
         textView.insertText(edit.replacementText, replacementRange: edit.replacementRange)
         if edit.restoresCaretOnUndo {
@@ -1959,61 +1980,23 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         cachedEditor: NSTextView?
     ) -> Bool {
         if let cached = cachedEditor,
-           cached.window === panel,
-           !cached.hasMarkedText(),
-           cached.string == edit.expectedDraft
+            cached.window === panel,
+            applyNativeRewrite(edit, in: cached)
         {
-            let selection = cached.selectedRange()
-            guard selection.length == 0 else {
-                return false
-            }
-            if let expectedSelection = edit.expectedSelection,
-               selection != expectedSelection
-            {
-                return false
-            }
-            cached.breakUndoCoalescing()
-            cached.insertText(edit.replacementText, replacementRange: edit.replacementRange)
-            cached.setSelectedRange(edit.resultingSelection)
-            cached.scrollRangeToVisible(edit.resultingSelection)
-            if cached.string == edit.resultingDraft {
-                if edit.closeUndoGroupAfter {
-                    closeUndoGroupForNextEdit(cached)
-                }
-                panel?.makeFirstResponder(cached)
-                return true
-            }
-            return false
+            panel?.makeFirstResponder(cached)
+            return true
         }
         guard let content = panel?.contentView,
-              let editor = findDraftEditor(
-                  matching: edit.expectedDraft,
-                  in: content
-              )
+            let editor = findDraftEditor(
+                matching: edit.expectedDraft,
+                in: content
+            ),
+            applyNativeRewrite(edit, in: editor)
         else {
             return false
         }
-        let selection = editor.selectedRange()
-        guard selection.length == 0 else {
-            return false
-        }
-        if let expectedSelection = edit.expectedSelection,
-           selection != expectedSelection
-        {
-            return false
-        }
-        editor.breakUndoCoalescing()
-        editor.insertText(edit.replacementText, replacementRange: edit.replacementRange)
-        editor.setSelectedRange(edit.resultingSelection)
-        editor.scrollRangeToVisible(edit.resultingSelection)
-        if editor.string == edit.resultingDraft {
-            if edit.closeUndoGroupAfter {
-                closeUndoGroupForNextEdit(editor)
-            }
-            panel?.makeFirstResponder(editor)
-            return true
-        }
-        return false
+        panel?.makeFirstResponder(editor)
+        return true
     }
 
     static func draftEditorTextView(
@@ -3681,12 +3664,18 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         localMonitor = NSEvent.addLocalMonitorForEvents(
             matching: [.keyDown, .flagsChanged, .leftMouseDown, .rightMouseDown, .otherMouseDown]
         ) { [weak self] event in
-            guard let self,
-                self.panel?.isKeyWindow == true
-            else {
+            guard let self, let panel = self.panel, panel.isVisible else {
                 return event
             }
-            return self.handleMonitoredEvent(event)
+            if panel.isKeyWindow {
+                return self.handleMonitoredEvent(event)
+            }
+            if event.windowNumber == panel.windowNumber,
+                CaptureSpellingContextMenu.isContextMenuClick(event)
+            {
+                return self.handleMonitoredEvent(event)
+            }
+            return event
         }
     }
 
@@ -3696,6 +3685,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         case .leftMouseDown, .rightMouseDown, .otherMouseDown:
             peek.send(.pointerDown)
             noteMouseDownInPanel(windowNumber: event.windowNumber)
+            if handleSpellingContextMenu(event) {
+                return nil
+            }
             return event
         case .flagsChanged:
             peek.modifierFlagsChanged(event.modifierFlags)
@@ -3706,6 +3698,78 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             peek.send(.keyDown)
             return routeKeyDown(event)
         }
+    }
+
+    /// Shows the draft editor's own context menu with any missing spelling fixes and
+    /// Learn Spelling at the top when `event` right-clicks or Control-clicks a marked
+    /// word. Leaves unmarked words and every other click untouched.
+    private func handleSpellingContextMenu(_ event: NSEvent) -> Bool {
+        guard CaptureSpellingContextMenu.isContextMenuClick(event),
+            let panel,
+            event.windowNumber == panel.windowNumber,
+            !eventNotes.isPresented,
+            !meetingNotes.isPresented,
+            let contentView = panel.contentView,
+            let hitView = contentView.hitTest(event.locationInWindow),
+            let textView = Self.draftEditorContaining(hitView),
+            !textView.hasMarkedText()
+        else {
+            return false
+        }
+        let pointInTextView = textView.convert(event.locationInWindow, from: nil)
+        guard
+            let offset = CaptureSpellingContextMenu.characterOffset(
+                at: pointInTextView, in: textView)
+        else {
+            return false
+        }
+        let draft = textView.string
+        guard let word = model.markedSpellingWord(atUTF16Offset: offset, in: draft) else {
+            return false
+        }
+        let originalSelection = textView.selectedRange()
+        guard let menu = spellingContextMenuProvider(textView, event) else {
+            return false
+        }
+        let menuSelection = textView.selectedRange()
+        let fixes = model.spellingMenuFixes(for: word)
+        CaptureSpellingContextMenu.augment(
+            menu,
+            fixes: fixes,
+            onFix: { [weak self] fix in
+                self?.model.applySpellingMenuFix(
+                    fix, for: word, in: draft, restoringSelection: originalSelection)
+            },
+            onLearn: { [weak self, weak textView] in
+                self?.model.learnSpellingFromMenu(
+                    word, in: draft, restoringSelection: originalSelection
+                ) {
+                    guard let textView,
+                        textView.string.utf8.elementsEqual(draft.utf8),
+                        textView.selectedRange() == menuSelection
+                    else {
+                        return false
+                    }
+                    if textView.selectedRange() != originalSelection {
+                        textView.setSelectedRange(originalSelection)
+                    }
+                    return true
+                }
+            }
+        )
+        popUpSpellingContextMenu(menu, event, textView)
+        return true
+    }
+
+    private static func draftEditorContaining(_ view: NSView) -> NSTextView? {
+        var current: NSView? = view
+        while let candidate = current {
+            if let textView = candidate as? NSTextView {
+                return canBeDraftEditor(textView) ? textView : nil
+            }
+            current = candidate.superview
+        }
+        return nil
     }
 
     /// Hops on the next main-queue turn so the other panel's monitor never sees this key.

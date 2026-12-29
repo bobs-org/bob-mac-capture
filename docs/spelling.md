@@ -1,6 +1,6 @@
 ---
 title: "Mac Capture spelling marks"
-description: "Red dots under likely typos in a capture draft, and the Command-semicolon strip that fixes them or learns a word."
+description: "Red dots under likely typos in a capture draft, the Command-semicolon strip, and right-click fixes."
 ---
 
 Likely typos in the draft get red dots, and an idle status line counts them:
@@ -40,6 +40,13 @@ another key first. The status line says `No typos found` when nothing is wrong, 
 `0` adds the word to the macOS dictionary, which all your Mac apps share. The row then
 offers `Undo 0`. Any other key closes the row and does what it always does, so there
 Return captures.
+
+### Right-click a marked word
+
+Right-clicking or Control-clicking a red-dotted word offers the same fixes and **Learn
+Spelling** at the top of the macOS menu, without duplicating entries macOS already shows.
+Choosing a fix checks that the draft has not changed, puts the caret back where it was in
+the text, and takes one `⌘Z` to undo. Unmarked words keep the unchanged macOS menu.
 
 ## Which words are checked
 

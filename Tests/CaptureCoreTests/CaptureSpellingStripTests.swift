@@ -73,6 +73,10 @@ final class CaptureSpellingStripTests: XCTestCase {
             draft: draft, typos: typos(["teh"]), caretUTF8: 9,
             suggestions: { _ in ["teh", "", "the", "the", "ten"] })
         XCTAssertEqual(odd?.fixes, ["the", "ten"])
+        XCTAssertEqual(
+            CaptureSpellingStrip.fixes(
+                for: "abuot", from: ["", "abuot", "about", "about", "abbot", "abut", "abide"]),
+            ["about", "abbot", "abut"])
     }
 
     func testTheSelectionWrapsAndNumbersPickAFix() throws {

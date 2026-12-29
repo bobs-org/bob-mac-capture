@@ -2416,6 +2416,8 @@ final class CapturePanelModel: ObservableObject {
     let spellingStore: CaptureSpellingStore?
     /// How many typos are marked on screen.
     @Published private(set) var spellingMarkCount = 0
+    /// Exact words currently painted with red dots for `draft`.
+    private var paintedSpellingMarks: (draft: String, words: [CaptureSpellingWord])?
 
     /// The open one-row strip that fixes typos.
     @Published private(set) var spellingStrip: CaptureSpellingStrip? {
@@ -12731,6 +12733,7 @@ final class CapturePanelModel: ObservableObject {
         invalidateRewrite()
         cancelInFlightExplicitPreview()
         editor.clearParsePresentation()
+        paintedSpellingMarks = nil
         assignIfChanged(\.spellingMarkCount, 0)
         hasDeferredHighlighting = false
         saseLspStore?.clear()
@@ -28046,6 +28049,7 @@ final class CapturePanelModel: ObservableObject {
         clearTypeExpansionState()
         isApplyingProgrammaticDraft = true
         editor.replacePlainText(text)
+        paintedSpellingMarks = nil
         assignIfChanged(\.spellingMarkCount, 0)
         snippetObservedDraft = text
         restoreSelection(
@@ -28064,6 +28068,9 @@ final class CapturePanelModel: ObservableObject {
             return
         }
         dropSpellingStrip(unlessFor: text)
+        if let painted = paintedSpellingMarks, !painted.draft.utf8.elementsEqual(text.utf8) {
+            paintedSpellingMarks = nil
+        }
         noteProgrammaticSaseDraft(text, caretUTF8: nil)
         isApplyingProgrammaticDraft = true
         editor.replacePlainText(text)
@@ -32249,7 +32256,7 @@ final class CapturePanelModel: ObservableObject {
         let resolvedCursor = cursorUTF8 ?? collapsedSelectionUTF8Offset()
         let typos = typosToPaint(
             parse: parse, draft: draft, live: live?.text, cursorUTF8: resolvedCursor)
-        var spellingMarks = 0
+        var markedTypos: [CaptureSpellingWord] = []
         var ignoredMalformedSpan = false
         isApplyingProgrammaticDraft = true
         editor.transformAttributes { text in
@@ -32273,12 +32280,13 @@ final class CapturePanelModel: ObservableObject {
                 Self.paintTodos(&text, todos.headers)
             }
             if !ignoredMalformedSpan {
-                spellingMarks = Self.paintTypos(&text, typos)
+                markedTypos = Self.paintTypos(&text, typos)
             }
             washSpellingWord(&text, draft: draft)
         }
         isApplyingProgrammaticDraft = false
-        assignIfChanged(\.spellingMarkCount, spellingMarks)
+        paintedSpellingMarks = markedTypos.isEmpty ? nil : (draft: draft, words: markedTypos)
+        assignIfChanged(\.spellingMarkCount, markedTypos.count)
         paintedTodoHeaders =
             todos.isEmpty || ignoredMalformedSpan
             ? nil
@@ -32356,15 +32364,15 @@ final class CapturePanelModel: ObservableObject {
                 .filter { !$0.holdsCaret(cursorUTF8) })
     }
 
-    /// Puts red dots under `typos` and returns how many it drew. A word that is
+    /// Puts red dots under `typos` and returns the ones it marked. A word that is
     /// already underlined keeps that line.
     private static func paintTypos(
         _ text: inout AttributedString, _ typos: [CaptureSpellingWord]
-    ) -> Int {
-        guard !typos.isEmpty else { return 0 }
+    ) -> [CaptureSpellingWord] {
+        guard !typos.isEmpty else { return [] }
         let interval = CaptureSignpost.begin(CaptureSignpost.spellingPaint)
         defer { CaptureSignpost.end(interval) }
-        var count = 0
+        var painted: [CaptureSpellingWord] = []
         for typo in typos {
             guard let range = Range(typo.range, in: text),
                 !text[range].runs.contains(where: { $0.swiftUI.underlineStyle != nil })
@@ -32372,9 +32380,9 @@ final class CapturePanelModel: ObservableObject {
                 continue
             }
             CaptureEditorUnderline.misspelling.paint(&text, in: range)
-            count += 1
+            painted.append(typo)
         }
-        return count
+        return painted
     }
 
     /// Paints again after the checker found a typo or the vault's words changed.
@@ -32395,6 +32403,7 @@ final class CapturePanelModel: ObservableObject {
 
     /// Needs no parse, so marks go even while Bob is busy.
     private func eraseSpellingMarks() {
+        paintedSpellingMarks = nil
         guard spellingMarkCount > 0 else { return }
         spellingMarkCount = 0
         if editorSelectionIsNonEmptyRange || readSaseEditor?()?.holdsPaint == true {
@@ -32576,6 +32585,155 @@ final class CapturePanelModel: ObservableObject {
         }
     }
 
+    /// The marked word covering `offset` (UTF-16) in `draft`, or nil if that spot
+    /// has no spelling mark or the draft has moved on.
+    func markedSpellingWord(atUTF16Offset offset: Int, in draft: String) -> CaptureSpellingWord? {
+        guard spellingEnabled, canOpenSpellingStrip,
+            let painted = paintedSpellingMarks,
+            plainDraft.utf8.elementsEqual(draft.utf8),
+            painted.draft.utf8.elementsEqual(draft.utf8)
+        else {
+            return nil
+        }
+        return painted.words.first { word in
+            guard
+                let range = utf16Range(
+                    in: draft, start: word.bytes.lowerBound, end: word.bytes.upperBound)
+            else {
+                return false
+            }
+            return offset >= range.location && offset < NSMaxRange(range)
+        }
+    }
+
+    /// Suggestions for a right-clicked marked word, filtered the same way as the strip.
+    func spellingMenuFixes(for word: CaptureSpellingWord) -> [String] {
+        guard let spellingStore else { return [] }
+        return CaptureSpellingStrip.fixes(
+            for: word.text, from: spellingStore.suggestions(for: word.text))
+    }
+
+    /// Applies a fix chosen from the right-click menu using the strip's exact draft
+    /// check, single undo, and caret rule.
+    @discardableResult
+    func applySpellingMenuFix(
+        _ fix: String,
+        for typo: CaptureSpellingWord,
+        in draft: String,
+        restoringSelection selection: NSRange
+    ) -> Bool {
+        guard replaceTypo(typo, with: fix, in: draft, caretSelection: selection) else {
+            return false
+        }
+        closeSpellingStrip()
+        if completionResponse != nil || saseCompletionVisible { dismissCompletion() }
+        disarmTypeLeadPeel()
+        clearTypeExpansionState()
+        announceSpelling("\(typo.text) is now \(fix)")
+        return true
+    }
+
+    /// Learns a word chosen from the right-click menu, restores the pre-click
+    /// selection if unchanged, and repaints the marks at once.
+    @discardableResult
+    func learnSpellingFromMenu(
+        _ typo: CaptureSpellingWord,
+        in draft: String,
+        restoringSelection selection: NSRange,
+        restoreEditorSelection: () -> Bool
+    ) -> Bool {
+        guard let spellingStore else { return false }
+        let live = readSaseEditor?()
+        guard live?.hasMarkedText != true,
+            [plainDraft, live?.text ?? plainDraft].allSatisfy({
+                $0.utf8.elementsEqual(draft.utf8)
+            }),
+            let range = stringRange(
+                in: draft, start: typo.bytes.lowerBound, end: typo.bytes.upperBound),
+            draft[range].utf8.elementsEqual(typo.text.utf8)
+        else {
+            return false
+        }
+        let washedWord =
+            spellingStrip?.draft.utf8.elementsEqual(draft.utf8) == true
+            ? spellingStrip?.washedWord : nil
+        closeSpellingStrip()
+        let restoredCaretUTF8: Int? =
+            selection.length == 0
+            ? utf8Offset(in: draft, utf16Offset: selection.location)
+            : nil
+        if let restoredCaretUTF8 {
+            programmaticSelectionOffsetToIgnore = restoredCaretUTF8
+        }
+        let restored = restoreEditorSelection()
+        if restored, let restoredCaretUTF8 {
+            restoreSelection(cursorUTF8Offset: restoredCaretUTF8, suppressEditorCallbacks: true)
+        } else if restoredCaretUTF8 != nil {
+            programmaticSelectionOffsetToIgnore = nil
+        }
+        spellingStore.learn(typo.text)
+        refreshSpellingMarksAfterMenuLearn(
+            in: draft, spellingStore: spellingStore, clearedWash: washedWord)
+        announceSpelling("\(typo.text), learned for every Mac app")
+        return true
+    }
+
+    /// Clears newly learned marks at once even when `menu(for:)`'s temporary word
+    /// selection retired `lastAppliedParseGeneration` ahead of a debounced parse.
+    private func refreshSpellingMarksAfterMenuLearn(
+        in draft: String,
+        spellingStore: CaptureSpellingStore,
+        clearedWash: CaptureSpellingWord?
+    ) {
+        if let parse = latestParse, parse.spelling != nil,
+            isCurrentReading(parse, draft: draft, live: nil)
+        {
+            applyHighlighting(parse: parse, draft: draft)
+            return
+        }
+        guard spellingEnabled,
+            let painted = paintedSpellingMarks,
+            painted.draft.utf8.elementsEqual(draft.utf8)
+        else {
+            return
+        }
+        let remaining = spellingStore.typos(in: painted.words)
+        let remainingBytes = Set(remaining.map(\.bytes))
+        let removed = painted.words.filter { !remainingBytes.contains($0.bytes) }
+        guard !removed.isEmpty || clearedWash != nil else { return }
+        paintedSpellingMarks = remaining.isEmpty ? nil : (draft: draft, words: remaining)
+        assignIfChanged(\.spellingMarkCount, remaining.count)
+        if editorSelectionIsNonEmptyRange || readSaseEditor?()?.holdsPaint == true {
+            hasDeferredHighlighting = true
+            return
+        }
+        isApplyingProgrammaticDraft = true
+        editor.transformAttributes { text in
+            let misspelling = CaptureEditorUnderline.misspelling.style
+            for word in removed {
+                guard let range = Range(word.range, in: text) else { continue }
+                let drawn = text[range].runs
+                    .filter { $0.swiftUI.underlineStyle == misspelling }
+                    .map(\.range)
+                for runRange in drawn {
+                    CaptureEditorUnderline.clear(&text, in: runRange)
+                }
+            }
+            if let washed = clearedWash, let range = Range(washed.range, in: text) {
+                let wash = CaptureEditorPalette.spellingWash(
+                    increaseContrast: NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+                )
+                let washedRuns = text[range].runs
+                    .filter { $0.backgroundColor == wash }
+                    .map(\.range)
+                for runRange in washedRuns {
+                    text[runRange].backgroundColor = nil
+                }
+            }
+        }
+        isApplyingProgrammaticDraft = false
+    }
+
     /// Closes the strip first, and never goes to the next typo: the Return after
     /// this one captures.
     private func useSpellingFix(_ fix: String?, of strip: CaptureSpellingStrip) {
@@ -32587,7 +32745,10 @@ final class CapturePanelModel: ObservableObject {
     /// Writes `fix` over `typo` as one undo step that also brings the caret back.
     /// Changes nothing unless the draft on screen is still `draft`.
     private func replaceTypo(
-        _ typo: CaptureSpellingWord, with fix: String, in draft: String
+        _ typo: CaptureSpellingWord,
+        with fix: String,
+        in draft: String,
+        caretSelection: NSRange? = nil
     ) -> Bool {
         let live = readSaseEditor?()
         guard live?.hasMarkedText != true,
@@ -32603,7 +32764,10 @@ final class CapturePanelModel: ObservableObject {
         else {
             return false
         }
-        let selection = live?.selection ?? currentEditorUTF16Selection(in: draft)
+        let selection = caretSelection ?? live?.selection ?? currentEditorUTF16Selection(in: draft)
+        guard selection.location >= 0, NSMaxRange(selection) <= (draft as NSString).length else {
+            return false
+        }
         let caret = CaptureSpellingStrip.caret(
             NSMaxRange(selection), afterReplacing: edit.replacementRange,
             length: fix.utf16.count)
@@ -32612,6 +32776,7 @@ final class CapturePanelModel: ObservableObject {
         }
         edit.resultingSelection = NSRange(location: caret, length: 0)
         edit.restoresCaretOnUndo = true
+        edit.undoSelection = caretSelection
         if applyNativeRewriteEdit != nil {
             guard applyBlockIDSpliceNatively(edit: edit, caretUTF8: caretUTF8) else {
                 return false
