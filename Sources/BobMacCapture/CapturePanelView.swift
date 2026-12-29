@@ -1018,7 +1018,7 @@ struct CapturePanelView: View {
         )
         let budget = CaptureEditorHeightBudget(
             availableScreenHeight: model.availableScreenHeight,
-            footerHeight: measuredFooterHeight,
+            footerHeight: measuredFooterHeight + spellingStripHeight,
             auxiliary: currentAuxiliaryHeight,
             contentPolicy: contentPolicy,
             minimumEditorHeight: CaptureEditorHeightPolicy(displayScale: displayScale).minimumHeight
@@ -1029,25 +1029,19 @@ struct CapturePanelView: View {
         )
     }
 
+    /// What the open spelling strip takes from the draft, with its spacing.
+    private var spellingStripHeight: CGFloat {
+        model.visibleSpellingStrip == nil
+            ? 0 : CaptureSpellingStripView.height + CapturePanelLayout.sectionSpacing
+    }
+
     private var content: some View {
         VStack(alignment: .leading, spacing: CapturePanelLayout.sectionSpacing) {
-            ZStack(alignment: .topLeading) {
-                AutosizingCaptureEditor(
-                    model: model,
-                    preview: model.previewPresentation,
-                    focus: $focusedControl,
-                    heightPolicy: editorHeightPolicy
-                )
-                .opacity(model.pickerShellVisible ? 0.5 : 1)
-                .allowsHitTesting(!model.pickerShellVisible && !model.snippetCardShellVisible)
-                if model.pickerShellVisible {
-                    Color.clear
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            model.cancelPicker()
-                        }
-                        .accessibilityLabel("Cancel task picker")
-                        .accessibilityHint("Cancels picking and returns to the editor.")
+            // Measured as one: the strip belongs to the draft above it.
+            VStack(alignment: .leading, spacing: CapturePanelLayout.sectionSpacing) {
+                draftEditor
+                if let strip = model.visibleSpellingStrip {
+                    CaptureSpellingStripView(strip: strip, onKey: model.performSpellingStripKey)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -1077,6 +1071,28 @@ struct CapturePanelView: View {
             maxHeight: .infinity,
             alignment: .topLeading
         )
+    }
+
+    private var draftEditor: some View {
+        ZStack(alignment: .topLeading) {
+            AutosizingCaptureEditor(
+                model: model,
+                preview: model.previewPresentation,
+                focus: $focusedControl,
+                heightPolicy: editorHeightPolicy
+            )
+            .opacity(model.pickerShellVisible ? 0.5 : 1)
+            .allowsHitTesting(!model.pickerShellVisible && !model.snippetCardShellVisible)
+            if model.pickerShellVisible {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        model.cancelPicker()
+                    }
+                    .accessibilityLabel("Cancel task picker")
+                    .accessibilityHint("Cancels picking and returns to the editor.")
+            }
+        }
     }
 
     @ViewBuilder
@@ -2231,6 +2247,9 @@ private struct CapturePanelFooter: View {
     private var statusLine: String {
         if model.editorLeaderPending {
             return CapturePanelModel.editorLeaderStatusHint
+        }
+        if let spelling = model.spellingStatus {
+            return spelling
         }
         if !model.statusIsRefusal, let receipt = publisher.receipt, receipt.fades {
             return receipt.line

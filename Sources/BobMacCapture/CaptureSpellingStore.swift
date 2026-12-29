@@ -7,6 +7,8 @@ import Foundation
 final class CaptureSpellingStore {
     /// A new typo was found, or the vault's list changed.
     var onChange: (() -> Void)?
+    /// Every word asked about so far has its answer.
+    var onAnswers: (() -> Void)?
     /// Nil until Bob's first list arrives, and with a bob that has none.
     private(set) var vaultWords: Set<String>?
 
@@ -90,6 +92,35 @@ final class CaptureSpellingStore {
         return typos
     }
 
+    /// The typos among `words`, or nil while some are still being checked.
+    /// `onAnswers` says when to ask again.
+    func settledTypos(in words: [CaptureSpellingWord]) -> [CaptureSpellingWord]? {
+        let typos = typos(in: words)
+        return unchecked.isEmpty ? typos : nil
+    }
+
+    func suggestions(for word: String) -> [String] {
+        checker.suggestions(for: word, language: checker.language)
+    }
+
+    /// Adds `word` to the Mac's dictionary.
+    func learn(_ word: String) {
+        checker.learn(word)
+        settle(word, isKnown: true)
+    }
+
+    /// Takes a learned word back out.
+    func unlearn(_ word: String) {
+        checker.unlearn(word)
+        settle(word, isKnown: false)
+    }
+
+    /// Other forms of the word, such as a capitalized one, are asked about again.
+    private func settle(_ word: String, isKnown: Bool) {
+        memory.forget(word)
+        memory.remember(isKnown: isKnown, word: word, language: checker.language)
+    }
+
     private func checkWords() {
         guard checkTask == nil else { return }
         checkTask = Task { [weak self] in
@@ -101,6 +132,7 @@ final class CaptureSpellingStore {
             }
             self?.checkTask = nil
             if foundTypo { self?.onChange?() }
+            self?.onAnswers?()
         }
     }
 

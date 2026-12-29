@@ -357,7 +357,7 @@ private struct SimilarTasksBandRowView: View {
 }
 
 @available(macOS 26.0, *)
-private struct SimilarTasksKeycap: View {
+struct SimilarTasksKeycap: View {
     let text: String
 
     var body: some View {

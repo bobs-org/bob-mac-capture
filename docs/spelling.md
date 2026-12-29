@@ -1,13 +1,45 @@
 ---
 title: "Mac Capture spelling marks"
-description: "Red dots under likely typos in a capture draft: which words are checked, which are left alone, and what a mark never does."
+description: "Red dots under likely typos in a capture draft, and the Command-semicolon strip that fixes them or learns a word."
 ---
 
 Likely typos in the draft get red dots, and an idle status line counts them:
 `2 possible typos · ⌘; to fix`. Nothing is corrected for you. Return captures with or
 without marks, and there is no sound, badge, or warning.
 
-[Settings › Spelling](settings.md#spelling) turns the marks off.
+[Settings › Spelling](settings.md#spelling) turns the marks off. `⌘;` works either way.
+
+## Fix a typo
+
+`⌘;` opens one row under the draft for the nearest typo:
+
+```text
+abuot → [about ↩]  abbot 2  abut 3                     Learn 0   1 of 2
+```
+
+It takes typos at or before the caret first, nearest first, then the ones after it. The
+word at the caret counts, even without dots. The word being fixed gets a red wash, and
+[Spelling keys](keyboard.md#spelling-keys) lists what each key does.
+
+- Return uses the selected fix, closes the row, and leaves the caret where it was in the
+  text. It never goes on to the next typo, so the next Return captures. Holding a key does
+  nothing more.
+- One `⌘Z` takes a fix back and restores the caret.
+- If the draft changed meanwhile, nothing is replaced.
+- A narrow panel shows fewer fixes, and always the selected one.
+- With `No suggestions`, you can only learn the word.
+- Hiding the panel, clearing the draft, or capturing closes the row. Cards, prompts, and
+  pickers keep their own keys, so `⌘;` works in the main draft only.
+
+If `bob` is still reading the draft, the row opens when it is done, unless you press
+another key first. The status line says `No typos found` when nothing is wrong, and
+`Spelling is not ready yet` when the vault's words have not arrived or `bob` is too old.
+
+### Learn a word
+
+`0` adds the word to the macOS dictionary, which all your Mac apps share. The row then
+offers `Undo 0`. Any other key closes the row and does what it always does, so there
+Return captures.
 
 ## Which words are checked
 
@@ -32,7 +64,7 @@ The app reads these words with `bob capture-lexicon` at launch, once a day, and 
 or the vault folder changes. A failed read keeps the last good list. Before the first list
 arrives, and with a `bob` that is too old, there are no marks and no error.
 
-## Words you teach macOS
+## Words other apps learn
 
 Answers are remembered per word and language. Each time the panel opens, the unknown words
 are checked again, so a word that you learned in another app loses its dots.
@@ -40,4 +72,5 @@ are checked again, so a word that you learned in another app loses its dots.
 ## Accessibility
 
 VoiceOver reads the hint when it reaches the status line. Changes are not announced, and
-marks are never read out.
+marks are never read out. The row's word, fixes, and selection are read as they change.
+Increase Contrast strengthens the wash and outlines the selected fix.

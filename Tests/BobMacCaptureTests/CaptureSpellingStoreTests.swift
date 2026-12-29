@@ -165,6 +165,27 @@ final class CaptureSpellingStoreTests: XCTestCase {
         XCTAssertLessThanOrEqual(most, 3, "5 ms holds three 2 ms checks")
     }
 
+    func testLearningClearsEveryFormOfAWordAndUnlearningMarksItAgain() async throws {
+        let checker = FakeSpellingChecker(["snipstop": [], "Snipstop": [], "teh": ["the"]])
+        let store = try await startedStore(checker)
+        var answers = 0
+        store.onAnswers = { answers += 1 }
+        let draft = "Snipstop teh snipstop"
+        _ = typos(store, draft)
+        try await waitUntil("the checks") { answers == 1 }
+        XCTAssertEqual(typos(store, draft), ["Snipstop", "teh", "snipstop"])
+
+        store.learn("snipstop")
+        checker.typos["Snipstop"] = nil
+        XCTAssertEqual(typos(store, draft), ["teh"], "at once, and other marks stay")
+        try await waitUntil("the other form") { answers == 2 }
+        XCTAssertEqual(typos(store, draft), ["teh"])
+
+        store.unlearn("snipstop")
+        XCTAssertEqual(typos(store, draft), ["teh", "snipstop"])
+        XCTAssertEqual(checker.typos["snipstop"], [])
+    }
+
     func testAWordLearnedElsewhereClearsWhenThePanelOpens() async throws {
         let checker = FakeSpellingChecker(["snipstop": []])
         let store = try await startedStore(checker)

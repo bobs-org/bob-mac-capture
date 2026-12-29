@@ -61,6 +61,11 @@ enum CaptureEditorPalette {
         }
     }
 
+    /// Behind the word that the spelling strip is fixing.
+    static func spellingWash(increaseContrast: Bool) -> Color {
+        Color(nsColor: .systemRed).opacity(increaseContrast ? 0.34 : 0.18)
+    }
+
     /// The soft manila wash behind every span of a sealed project-note marker
     /// (`@cash^goog-exit@`, `@cash:goog-exit@`). The spans are contiguous across
     /// the marker, so the per-span washes read as one chip. Increase Contrast

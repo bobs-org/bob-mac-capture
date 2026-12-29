@@ -24,6 +24,8 @@ enum CaptureKeyCommand: Equatable {
     case similarApplyDefault
     case similarApply(CaptureRelatedAction)
     case similarUnfocus
+    /// Opens the spelling strip. Once open, it takes `CaptureSpellingStripKey`s.
+    case openSpelling
     case discardAndClose
     case stashDraftAndClose
     case toggleStashPicker
@@ -219,6 +221,17 @@ enum CaptureKeyCommand: Equatable {
     case openSnippetCard
     case snippetCardKey(CaptureSnippetCardKeyAction)
     case rejectEditorLeaderKey
+}
+
+/// What a key does while the spelling strip is open.
+enum CaptureSpellingStripKey: Equatable {
+    case nextTypo
+    case nextFix
+    case previousFix
+    case useSelectedFix
+    case useFix(Int)
+    case toggleLearned
+    case close
 }
 
 enum MeetingNotesKeySurface: Equatable {
@@ -907,6 +920,10 @@ struct CaptureKeyCommandRouter {
             context: context
         ) {
             return command
+        }
+
+        if Self.isSpellingChord(event) {
+            return context.keyIsRepeat || event.isARepeat ? .consumeKey : .openSpelling
         }
 
         // Before the similar-row branch, which would hand the chord back to
@@ -1698,6 +1715,50 @@ struct CaptureKeyCommandRouter {
               (1...5).contains(digit)
         else { return nil }
         return digit
+    }
+
+    /// Exactly Command-semicolon, by character: the key's place differs by layout.
+    static func isSpellingChord(_ event: NSEvent) -> Bool {
+        event.charactersIgnoringModifiers == ";"
+            && event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+                .subtracting(.capsLock) == .command
+    }
+
+    /// What `event` means to the open spelling strip. Nil closes the strip, and
+    /// the key then does what it always does. A learned word has no fixes on
+    /// screen, so there Return and the fix keys are not the strip's.
+    func spellingStripKey(for event: NSEvent, isLearned: Bool) -> CaptureSpellingStripKey? {
+        if Self.isSpellingChord(event) { return .nextTypo }
+        let modifiers = Self.strippedReturnModifiers(
+            event.modifierFlags.intersection(.deviceIndependentFlagsMask))
+        if modifiers == .control {
+            switch event.keyCode {
+            case KeyCode.leftBracket: return .close
+            case KeyCode.n where !isLearned: return .nextFix
+            case KeyCode.p where !isLearned: return .previousFix
+            default: return nil
+            }
+        }
+        // Some layouts type digits with Shift.
+        if modifiers.subtracting(.shift).isEmpty {
+            switch event.characters {
+            case "0": return .toggleLearned
+            case "1" where !isLearned: return .useFix(1)
+            case "2" where !isLearned: return .useFix(2)
+            case "3" where !isLearned: return .useFix(3)
+            default: break
+            }
+        }
+        guard modifiers.isEmpty else { return nil }
+        switch event.keyCode {
+        case KeyCode.escape: return .close
+        case KeyCode.return where !isLearned, KeyCode.keypadEnter where !isLearned,
+            KeyCode.tab where !isLearned:
+            return .useSelectedFix
+        case KeyCode.arrowRight where !isLearned: return .nextFix
+        case KeyCode.arrowLeft where !isLearned: return .previousFix
+        default: return nil
+        }
     }
 
     private func similarFocusedCommand(

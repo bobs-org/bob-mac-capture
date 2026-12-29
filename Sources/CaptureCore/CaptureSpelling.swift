@@ -132,6 +132,13 @@ public struct CaptureSpellingMemory: Sendable {
             firstSuggestion.map { CaptureSpellingGuard.isCloseTypo(word, of: $0) } ?? false
     }
 
+    /// Forgets `word` in any case and language, because it was just learned or
+    /// unlearned.
+    public mutating func forget(_ word: String) {
+        let word = word.lowercased()
+        known = known.filter { $0.key.word.lowercased() != word }
+    }
+
     /// Forgets which words are unknown, because another app may have learned one.
     public mutating func forgetUnknownWords() {
         known = known.filter(\.value)
@@ -170,6 +177,10 @@ public enum CaptureSpellingGuard {
 
 /// The status line while marks are on screen.
 public enum CaptureSpellingHint {
+    /// What Command-semicolon says when it has nothing to fix.
+    public static let noTypos = "No typos found"
+    public static let notReady = "Spelling is not ready yet"
+
     public static func text(count: Int) -> String? {
         summary(count).map { "\($0) · ⌘; to fix" }
     }

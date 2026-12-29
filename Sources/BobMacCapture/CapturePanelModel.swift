@@ -1102,7 +1102,10 @@ final class CapturePanelModel: ObservableObject {
 
     /// `line` as VoiceOver reads it when it gets to the status line.
     func spokenStatus(_ line: String) -> String {
-        line == CaptureSpellingHint.text(count: spellingMarkCount)
+        if let strip = visibleSpellingStrip, line == strip.status {
+            return strip.spokenStatus ?? line
+        }
+        return line == CaptureSpellingHint.text(count: spellingMarkCount)
             ? CaptureSpellingHint.spoken(count: spellingMarkCount) ?? line : line
     }
 
@@ -2414,6 +2417,15 @@ final class CapturePanelModel: ObservableObject {
     /// How many typos are marked on screen.
     @Published private(set) var spellingMarkCount = 0
 
+    /// The open one-row strip that fixes typos.
+    @Published private(set) var spellingStrip: CaptureSpellingStrip? {
+        didSet { completionVisibilityDidChange() }
+    }
+    /// Command-semicolon's answer when it opened no strip. The next key ends it.
+    @Published private(set) var spellingNotice: String?
+    /// Command-semicolon waits for Bob to read this draft or for the checker.
+    private(set) var awaitsSpellingStrip = false
+
     /// Live Settings control for spelling marks. Off takes them down at once.
     var spellingEnabled = true {
         didSet {
@@ -3075,6 +3087,7 @@ final class CapturePanelModel: ObservableObject {
         self.spellingStore = spellingStore
         spellingStore?.processClient = processClient
         spellingStore?.onChange = { [weak self] in self?.repaintSpellingMarks() }
+        spellingStore?.onAnswers = { [weak self] in self?.openAwaitedSpellingStrip() }
         saseLspStore?.onPaint = { [weak self] in
             guard let self, self.saseLspStore?.generation == self.analysisGeneration,
                   let parse = self.latestParse, parse.input.utf8.elementsEqual(self.plainDraft.utf8)
@@ -3866,7 +3879,8 @@ final class CapturePanelModel: ObservableObject {
     }
 
     var completionVisible: Bool {
-        !isStashPickerPresented
+        spellingStrip == nil
+            && !isStashPickerPresented
             && !isTemplateShelfPresented
             && !snippetModalVisible
             && !inlinePromptVisible
@@ -7498,6 +7512,7 @@ final class CapturePanelModel: ObservableObject {
         copyTextSequence.cancel()
 
         let draft = plainDraft
+        dropSpellingStrip(unlessFor: draft)
         syncSaseInput(caretUTF8: cursorUTF8Offset ?? collapsedSelectionUTF8Offset())
         saseHandledDraft = draft
         if !isApplyingSnippetEdit {
@@ -8358,6 +8373,7 @@ final class CapturePanelModel: ObservableObject {
         returnWaited: Bool = false, pressedAt: TimeInterval? = nil
     ) {
         let shouldOpenAfterCapture = openAfterCapture && !copyTaskText
+        closeSpellingStrip()
         disarmTypeLeadPeel()
         disarmTypeExpansion()
         cancelHeldTypeExpansionReturn()
@@ -11797,6 +11813,7 @@ final class CapturePanelModel: ObservableObject {
     /// permanent discarding is an explicit action from the Discard button.
     func prepareForRetainedClose() {
         copyTextSequence.cancel()
+        closeSpellingStrip()
         panelVisible = false
         cancelSaseDirectiveExpansion()
         pendingSaseDirectiveExpansionIntent = nil
@@ -12608,6 +12625,7 @@ final class CapturePanelModel: ObservableObject {
     }
 
     func prepareForDismissal() {
+        closeSpellingStrip()
         panelVisible = false
         if let session = gapNote.session, !session.isWriting {
             gapNoteReceiptDismissTask?.cancel()
@@ -27990,6 +28008,7 @@ final class CapturePanelModel: ObservableObject {
         suppressSelectionCallbacks: Bool = false
     ) {
         let previousDraft = plainDraft
+        dropSpellingStrip(unlessFor: text)
         noteProgrammaticSaseDraft(text, caretUTF8: cursorUTF8Offset ?? text.utf8.count)
         clearSnippetSession()
         if previousDraft != text { invalidateMoveChoiceForEdit(text) }
@@ -28044,6 +28063,7 @@ final class CapturePanelModel: ObservableObject {
         guard editor.plainDraft != text else {
             return
         }
+        dropSpellingStrip(unlessFor: text)
         noteProgrammaticSaseDraft(text, caretUTF8: nil)
         isApplyingProgrammaticDraft = true
         editor.replacePlainText(text)
@@ -28584,6 +28604,8 @@ final class CapturePanelModel: ObservableObject {
                 }
                 if self.pendingAnalysis != nil {
                     self.startQueuedAnalysisIfIdle()
+                } else if self.analysisTask == nil {
+                    self.giveUpOnSpellingStripWithoutReading()
                 }
             }
         }
@@ -32113,6 +32135,7 @@ final class CapturePanelModel: ObservableObject {
         updateClipboardPolling(parse: parse, draft: draft)
         applySaseParse(parse, draft: draft, generation: generation)
         applyHighlighting(parse: parse, draft: draft, cursorUTF8: cursorUTF8)
+        openAwaitedSpellingStrip()
         scheduleGmailPeek(parse: parse, draft: draft)
 
         if let diagnostic = parse.diagnostics.first(where: { $0.severity != "info" }) {
@@ -32252,6 +32275,7 @@ final class CapturePanelModel: ObservableObject {
             if !ignoredMalformedSpan {
                 spellingMarks = Self.paintTypos(&text, typos)
             }
+            washSpellingWord(&text, draft: draft)
         }
         isApplyingProgrammaticDraft = false
         assignIfChanged(\.spellingMarkCount, spellingMarks)
@@ -32356,7 +32380,12 @@ final class CapturePanelModel: ObservableObject {
     /// Paints again after the checker found a typo or the vault's words changed.
     /// Without a current parse there is nothing to do: the next one paints.
     private func repaintSpellingMarks() {
-        guard spellingEnabled, let parse = latestParse, parse.spelling != nil,
+        guard spellingEnabled else { return }
+        repaintSpelling()
+    }
+
+    private func repaintSpelling() {
+        guard let parse = latestParse, parse.spelling != nil,
             isCurrentReading(parse, draft: plainDraft, live: nil)
         else {
             return
@@ -32375,6 +32404,237 @@ final class CapturePanelModel: ObservableObject {
         isApplyingProgrammaticDraft = true
         editor.transformAttributes { CaptureEditorUnderline.misspelling.erase(from: &$0) }
         isApplyingProgrammaticDraft = false
+    }
+
+    // MARK: - The spelling strip
+
+    /// Command-semicolon works in the main draft only. A card, prompt, or picker
+    /// over it keeps its keys.
+    private var canOpenSpellingStrip: Bool {
+        canOpenSnippetPicker && gotoSession == nil && !isStashPickerPresented
+            && !isTemplateShelfPresented && !captureSubmitIsPending
+    }
+
+    /// The strip, unless something that a click opened covers the draft.
+    var visibleSpellingStrip: CaptureSpellingStrip? {
+        canOpenSpellingStrip ? spellingStrip : nil
+    }
+
+    /// What the status line says for the strip, before anything else.
+    var spellingStatus: String? { visibleSpellingStrip?.status ?? spellingNotice }
+
+    /// Opens the strip at the nearest typo. If Bob has not read this draft yet,
+    /// or the checker is busy, the strip opens once they are done.
+    func openSpellingStrip() {
+        guard canOpenSpellingStrip else { return }
+        unfocusSimilarRow()
+        dismissCompletion()
+        disarmTypeLeadPeel()
+        clearTypeExpansionState()
+        spellingNotice = nil
+        awaitsSpellingStrip = true
+        openAwaitedSpellingStrip()
+        if awaitsSpellingStrip, analysisTask == nil, pendingAnalysis == nil, !hasCurrentReading {
+            scheduleAnalysis(
+                cursorUTF8Offset: collapsedSelectionUTF8Offset(), requestCompletion: false,
+                trigger: .selection)
+        }
+    }
+
+    /// Any key but Command-semicolon stops waiting for the strip and takes its
+    /// answer off the status line.
+    func endSpellingAnswer() {
+        awaitsSpellingStrip = false
+        assignIfChanged(\.spellingNotice, nil)
+    }
+
+    private var hasCurrentReading: Bool {
+        latestParse.map {
+            isCurrentReading($0, draft: plainDraft, live: readSaseEditor?()?.text)
+        } ?? false
+    }
+
+    private func openAwaitedSpellingStrip() {
+        guard awaitsSpellingStrip else { return }
+        guard canOpenSpellingStrip else {
+            awaitsSpellingStrip = false
+            return
+        }
+        guard let spellingStore, spellingStore.vaultWords != nil, processClient != nil else {
+            answerSpellingKey(CaptureSpellingHint.notReady)
+            return
+        }
+        let live = readSaseEditor?()
+        // Bob is never asked about a blank draft.
+        guard !(live?.text ?? plainDraft).allSatisfy(\.isWhitespace) else {
+            answerSpellingKey(CaptureSpellingHint.noTypos)
+            return
+        }
+        guard hasCurrentReading else { return }
+        guard let spelling = latestParse?.spelling else {
+            answerSpellingKey(CaptureSpellingHint.notReady)
+            return
+        }
+        let draft = plainDraft
+        guard
+            let typos = spellingStore.settledTypos(
+                in: validatedSpellingWords(in: draft, spelling: spelling))
+        else {
+            return
+        }
+        let selection = live?.selection ?? currentEditorUTF16Selection(in: draft)
+        let caret = utf8Offset(in: draft, utf16Offset: NSMaxRange(selection)) ?? draft.utf8.count
+        guard
+            let strip = CaptureSpellingStrip(
+                draft: draft, typos: typos, caretUTF8: caret,
+                suggestions: spellingStore.suggestions(for:))
+        else {
+            answerSpellingKey(CaptureSpellingHint.noTypos)
+            return
+        }
+        awaitsSpellingStrip = false
+        showSpellingStrip(strip)
+        announceSpelling(strip.spoken)
+    }
+
+    private func answerSpellingKey(_ notice: String) {
+        awaitsSpellingStrip = false
+        spellingNotice = notice
+        announceSpelling(notice)
+    }
+
+    /// Bob is done and still has not read the draft on screen. A key that SwiftUI
+    /// has not delivered yet brings another reading, so that one is worth a wait.
+    private func giveUpOnSpellingStripWithoutReading() {
+        guard awaitsSpellingStrip, !hasCurrentReading,
+            readSaseEditor?().map({ $0.text.utf8.elementsEqual(plainDraft.utf8) }) != false
+        else {
+            return
+        }
+        answerSpellingKey(CaptureSpellingHint.notReady)
+    }
+
+    private func announceSpelling(_ text: String?) {
+        guard let text else { return }
+        AccessibilityNotification.Announcement(text).post()
+    }
+
+    private func showSpellingStrip(_ strip: CaptureSpellingStrip?) {
+        let washed = spellingStrip?.washedWord
+        spellingStrip = strip
+        if strip?.washedWord != washed { repaintSpelling() }
+    }
+
+    func closeSpellingStrip() {
+        endSpellingAnswer()
+        guard spellingStrip != nil else { return }
+        // A menu that Bob answered with meanwhile was never on screen.
+        if completionResponse != nil || saseCompletionVisible { dismissCompletion() }
+        showSpellingStrip(nil)
+    }
+
+    /// The draft changed under the strip. Its next reading paints without it.
+    private func dropSpellingStrip(unlessFor draft: String) {
+        guard let strip = spellingStrip, !strip.draft.utf8.elementsEqual(draft.utf8) else {
+            return
+        }
+        spellingStrip = nil
+    }
+
+    func performSpellingStripKey(_ key: CaptureSpellingStripKey) {
+        guard let spellingStore, var strip = visibleSpellingStrip else { return }
+        switch key {
+        case .nextTypo:
+            guard strip.goToNextTypo(suggestions: spellingStore.suggestions(for:)) else {
+                closeSpellingStrip()
+                answerSpellingKey(CaptureSpellingHint.noTypos)
+                return
+            }
+            showSpellingStrip(strip)
+            announceSpelling(strip.spoken)
+        case .nextFix, .previousFix:
+            strip.moveSelection(by: key == .nextFix ? 1 : -1)
+            showSpellingStrip(strip)
+            announceSpelling(strip.spokenSelection)
+        case .useSelectedFix:
+            useSpellingFix(strip.fix(), of: strip)
+        case .useFix(let number):
+            // A number without a fix does nothing. It must not type itself.
+            guard let fix = strip.fix(number) else { return }
+            useSpellingFix(fix, of: strip)
+        case .toggleLearned:
+            if strip.isLearned {
+                spellingStore.unlearn(strip.word.text)
+            } else {
+                spellingStore.learn(strip.word.text)
+            }
+            strip.toggleLearned()
+            showSpellingStrip(strip)
+            announceSpelling(strip.spoken)
+        case .close:
+            closeSpellingStrip()
+        }
+    }
+
+    /// Closes the strip first, and never goes to the next typo: the Return after
+    /// this one captures.
+    private func useSpellingFix(_ fix: String?, of strip: CaptureSpellingStrip) {
+        closeSpellingStrip()
+        guard let fix, replaceTypo(strip.word, with: fix, in: strip.draft) else { return }
+        announceSpelling("\(strip.word.text) is now \(fix)")
+    }
+
+    /// Writes `fix` over `typo` as one undo step that also brings the caret back.
+    /// Changes nothing unless the draft on screen is still `draft`.
+    private func replaceTypo(
+        _ typo: CaptureSpellingWord, with fix: String, in draft: String
+    ) -> Bool {
+        let live = readSaseEditor?()
+        guard live?.hasMarkedText != true,
+            [plainDraft, live?.text ?? plainDraft].allSatisfy({
+                $0.utf8.elementsEqual(draft.utf8)
+            }),
+            let range = stringRange(
+                in: draft, start: typo.bytes.lowerBound, end: typo.bytes.upperBound),
+            draft[range].utf8.elementsEqual(typo.text.utf8),
+            var edit = Self.nativeEditForOrdinaryInsertion(
+                insertion: fix, draft: draft,
+                range: CaptureRange(start: typo.bytes.lowerBound, end: typo.bytes.upperBound))
+        else {
+            return false
+        }
+        let selection = live?.selection ?? currentEditorUTF16Selection(in: draft)
+        let caret = CaptureSpellingStrip.caret(
+            NSMaxRange(selection), afterReplacing: edit.replacementRange,
+            length: fix.utf16.count)
+        guard let caretUTF8 = utf8Offset(in: edit.resultingDraft, utf16Offset: caret) else {
+            return false
+        }
+        edit.resultingSelection = NSRange(location: caret, length: 0)
+        edit.restoresCaretOnUndo = true
+        if applyNativeRewriteEdit != nil {
+            guard applyBlockIDSpliceNatively(edit: edit, caretUTF8: caretUTF8) else {
+                return false
+            }
+        } else {
+            setPlainDraft(
+                edit.resultingDraft, cursorUTF8Offset: caretUTF8,
+                suppressSelectionCallbacks: true)
+        }
+        scheduleAnalysis(cursorUTF8Offset: caretUTF8, requestCompletion: false, trigger: .edit)
+        return true
+    }
+
+    /// Washes the word that the strip is fixing. Every repaint takes the last
+    /// wash off.
+    private func washSpellingWord(_ text: inout AttributedString, draft: String) {
+        guard let strip = spellingStrip, let word = strip.washedWord,
+            strip.draft.utf8.elementsEqual(draft.utf8), let range = Range(word.range, in: text)
+        else {
+            return
+        }
+        text[range].backgroundColor = CaptureEditorPalette.spellingWash(
+            increaseContrast: NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast)
     }
 
     /// The agenda's TODO look in the draft's own font: attributes only, so the

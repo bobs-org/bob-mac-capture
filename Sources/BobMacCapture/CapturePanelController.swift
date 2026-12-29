@@ -58,7 +58,7 @@ struct CaptureLineAboveEdit: Equatable {
 struct CaptureNativeRewriteEdit: Equatable {
     let replacementRange: NSRange
     let replacementText: String
-    let resultingSelection: NSRange
+    var resultingSelection: NSRange
     let expectedDraft: String
     let resultingDraft: String
     var expectedSelection: NSRange? = nil
@@ -438,8 +438,8 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
     /// itself without this controller having to observe every other input path.
     private var verticalMovementGoal: (column: Int, caret: NSRange)?
     private var editorLeaderAnchor: (selection: NSRange, text: String)?
-    /// A key the New snippet card acted on. Its repeats are dropped until another key-down.
-    private var snippetCardHeldKey: UInt16?
+    /// A key that the New snippet card or the spelling strip acted on. Its repeats are dropped until another key-down.
+    private var heldKeyToSwallow: UInt16?
     var beep: () -> Void = { NSSound.beep() }
     private var latestContentMetrics: CapturePanelContentMetrics?
     /// Hosted title tests compare this across version states to prove the
@@ -3144,6 +3144,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         case .similarUnfocus:
             model.unfocusSimilarRow()
             return true
+        case .openSpelling:
+            model.openSpellingStrip()
+            return true
         case .acceptPickerRow:
             model.acceptSelectedPickerRow(submitAfterInsert: false)
             return true
@@ -4215,10 +4218,11 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
     }
 
     private func routeCaptureKeyDown(_ event: NSEvent) -> NSEvent? {
-        if let heldKey = snippetCardHeldKey {
+        if let heldKey = heldKeyToSwallow {
             guard !event.isARepeat || event.keyCode != heldKey else { return nil }
-            snippetCardHeldKey = nil
+            heldKeyToSwallow = nil
         }
+        if !CaptureKeyCommandRouter.isSpellingChord(event) { model.endSpellingAnswer() }
         model.snippetPublisher.noteKeystroke()
         invalidateHashItemStartRestoreArmBeforeRouting(event)
         #if DEBUG
@@ -4255,6 +4259,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             flushTypeAheadHoldBeforeFocusOrDismissal()
         }
         if holdOrFlushTypeAheadKey(event) {
+            return nil
+        }
+        if spellingStripTakes(event) {
             return nil
         }
         if absorbRequirementMarkerOvertypeIfNeeded(event) {
@@ -4656,9 +4663,13 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             return event
         }
 
+        if command == .openSpelling {
+            // Held down, it must not step through the typos.
+            heldKeyToSwallow = event.keyCode
+        }
         if command == .openSnippetCard {
             // Held down, T must not type into the card.
-            snippetCardHeldKey = event.keyCode
+            heldKeyToSwallow = event.keyCode
         }
         if command == .consumeKey,
            let arm = takenHashArm,
@@ -4746,6 +4757,24 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         return perform(command, pressedAt: pressedAt) ? nil : event
     }
 
+    /// Whether the open spelling strip used this key. Any other key closes it.
+    private func spellingStripTakes(_ event: NSEvent) -> Bool {
+        guard let strip = model.spellingStrip else { return false }
+        guard model.visibleSpellingStrip != nil,
+            (panel?.firstResponder as? NSTextView)?.hasMarkedText() != true,
+            let key = keyRouter.spellingStripKey(for: event, isLearned: strip.isLearned)
+        else {
+            model.closeSpellingStrip()
+            return false
+        }
+        if key != .nextFix, key != .previousFix {
+            // Held down, a key that fixed a word must not then capture.
+            heldKeyToSwallow = event.keyCode
+        }
+        model.performSpellingStripKey(key)
+        return true
+    }
+
     private func routeTookKeyDown(_ event: NSEvent) -> NSEvent? {
         if model.tookCardRawEditing,
             (panel?.firstResponder as? NSTextView)?.hasMarkedText() == true
@@ -4788,7 +4817,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             break
         default:
             // Held down, this key must not reach what the card uncovers when it closes.
-            snippetCardHeldKey = event.keyCode
+            heldKeyToSwallow = event.keyCode
         }
         return perform(command) ? nil : event
     }

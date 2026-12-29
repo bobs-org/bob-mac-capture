@@ -137,7 +137,7 @@ the new ones replace them in place, with height unchanged.
 - Bob-reported drawer titles paint semibold in the section color; their `**`
   delimiters use tertiary ink, returning to full ink at the caret. Bytes and offsets
   never change; stale spans leave ordinary text.
-- [TODOs light up](agent-todos.md#draft) as you type, and typos get [red dots](spelling.md).
+- [TODOs light up](agent-todos.md#draft) as you type, and [`⌘;` fixes](spelling.md) red-dotted typos.
 
 See [Idle agenda](idle-agenda.md) for the agenda UI.
 
