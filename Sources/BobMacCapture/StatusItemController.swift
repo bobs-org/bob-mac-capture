@@ -11,6 +11,8 @@ final class StatusItemController {
     static let issueRowTag = 0xB0B
     /// Tag marking the rows that show only while sync needs an answer.
     static let conflictRowTag = 0xC0F
+    /// Tag marking `MachineCapacityMenu`'s rows, below both kinds of warning.
+    static let capacityRowTag = 0xCAB
 
     private let render: (StatusItemFrame) -> Void
     private let menu: NSMenu

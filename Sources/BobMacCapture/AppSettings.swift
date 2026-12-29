@@ -90,6 +90,12 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(spellingEnabled, forKey: Keys.spellingEnabled) }
     }
 
+    /// Off removes the digits beside the menu bar icon and their timer. The rows
+    /// in the status menu stay.
+    @Published var machineCapacityInMenuBar: Bool {
+        didSet { defaults.set(machineCapacityInMenuBar, forKey: Keys.machineCapacityInMenuBar) }
+    }
+
     @Published var typingTipsEnabled: Bool {
         didSet { defaults.set(typingTipsEnabled, forKey: Keys.typingTipsEnabled) }
     }
@@ -167,6 +173,10 @@ final class AppSettings: ObservableObject {
     /// What the last sync-conflict check found. Transient, never persisted;
     /// AppDelegate keeps it in sync with ConflictStatusStore.
     @Published var conflictsDiagnostic = ""
+
+    /// What the last machine capacity check found. Transient, never persisted;
+    /// AppDelegate keeps it in sync with MachineCapacityStore.
+    @Published var capacityDiagnostic = ""
 
     /// Live bob CLI Settings row from the same store as the title.
     /// Transient, never persisted; AppDelegate keeps it in sync with
@@ -311,6 +321,8 @@ final class AppSettings: ObservableObject {
             ? true
             : defaults.bool(forKey: Keys.similarTasksEnabled)
         spellingEnabled = defaults.object(forKey: Keys.spellingEnabled) as? Bool ?? true
+        machineCapacityInMenuBar =
+            defaults.object(forKey: Keys.machineCapacityInMenuBar) as? Bool ?? true
         typingTipsEnabled =
             defaults.object(forKey: Keys.typingTipsEnabled) == nil
             ? true
@@ -422,6 +434,7 @@ private enum Keys {
     static let agendaEnabled = "agendaEnabled"
     static let similarTasksEnabled = "similarTasksEnabled"
     static let spellingEnabled = "spellingEnabled"
+    static let machineCapacityInMenuBar = "machineCapacityInMenuBar"
     static let typingTipsEnabled = "typingTipsEnabled"
     static let capturePeekEnabled = "capturePeekEnabled"
     static let refsNotifyOpenPDFUpdates = "refsNotifyOpenPDFUpdates"

@@ -3,7 +3,7 @@ title: "Mac Capture settings"
 description: "Settings controls for Bob, snippets, hotkeys, Refs, agenda, snoozed tasks, similar tasks, spelling, tips, stash, templates, launch, notifications, diagnostics."
 ---
 
-The Settings window is a 620 pt form that scrolls. Section order matches `SettingsView`: Bob, Snippets, SASE, Hotkey, References, Agenda, Snoozed Tasks, Similar Tasks, Spelling, Typing Tips, Go To Notes, Canceled Draft Stash, Saved Templates, Launch, Notifications, Diagnostics. The app owns these controls. Capture grammar, template capacity, and vault mutation stay in `bob` ([thin client decision](https://bobs-org.github.io/develop/decisions/#mac-capture-is-a-thin-client)). Values persist in `UserDefaults` under `org.bobs.bob-mac-capture` unless noted as transient.
+The Settings window is a 620 pt form that scrolls. Section order matches `SettingsView`: Bob, Snippets, SASE, Agents, Hotkey, Appearance, References, Agenda, Snoozed Tasks, Similar Tasks, Spelling, Typing Tips, Go To Notes, Canceled Draft Stash, Saved Templates, Launch, Notifications, Diagnostics. The app owns these controls. Capture grammar, template capacity, and vault mutation stay in `bob` ([thin client decision](https://bobs-org.github.io/develop/decisions/#mac-capture-is-a-thin-client)). Values persist in `UserDefaults` under `org.bobs.bob-mac-capture` unless noted as transient.
 
 Settings opens as a non-activating panel, like Capture and Refs. Opening it from the menu-bar item, the issue row, or Bob Refs brings it to the front on the current Space with keyboard focus, so Control-D works at once, even while another app stays frontmost. It never shows a Dock icon. Command-W closes it.
 
@@ -58,6 +58,15 @@ rejects a route, Capture uses the default context for that route until restart.
 A recipe on a resolved task also gets one background `sase bob preview` lookup
 per target and recipe revision. A different project updates the document.
 If the lookup fails, the current context stays in place.
+
+## Agents
+
+| Control | Default | Notes |
+| --- | --- | --- |
+| Machine capacity in the menu bar | on | Keeps [each machine's free agent room](diagnostics.md#machine-capacity) current while you can see the menu bar. Off stops the once-a-minute check. The rows in the status menu stay, and opening the menu refreshes them. |
+| Machine capacity status | empty | Transient. When Bob last checked and how many machines it lists, or why it could not. |
+
+The machines come from [`agents.machines`](https://bobs-org.github.io/agents/#capacity) in Bob's config.
 
 ## Hotkey
 

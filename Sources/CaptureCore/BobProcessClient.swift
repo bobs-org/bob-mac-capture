@@ -151,6 +151,11 @@ public final class BobProcessClient: @unchecked Sendable {
     /// or delays the agenda, walks, or capture lanes, and a newer check never
     /// cancels one that is running.
     public static let conflictsLane = "conflicts"
+    /// Independent lane for the machines' free agent room. It waits on the
+    /// network, so it never shares a lane with local work.
+    public static let machineCapacityLane = "machine-capacity"
+    /// Bob gives each machine two seconds and another caller's fetch three.
+    public static let machineCapacityTimeout: TimeInterval = 10
 
     private let executablePath: String
     private let environment: [String: String]
@@ -1444,6 +1449,58 @@ public final class BobProcessClient: @unchecked Sendable {
         let report: ConflictReport
         do {
             report = try decoder.decode(ConflictReport.self, from: stdout)
+        } catch {
+            throw BobClientError.malformedJSON(
+                command: command,
+                exitStatus: result.exitStatus,
+                stderr: stderr,
+                reason: error.localizedDescription
+            )
+        }
+        guard report.schemaVersion == 1 else {
+            throw BobClientError.schemaMismatch(
+                command: command, expected: 1, actual: report.schemaVersion)
+        }
+        return report
+    }
+
+    /// Free agent room on every configured machine, from
+    /// `bob agents capacity -f json` on its own lane. A machine that does not
+    /// answer is a row, not an error. `refresh` ignores Bob's 20-second cache.
+    /// Bob's own `ok: false` answer throws `capacityFailed`, and a bob without the
+    /// command throws `unsupportedCommand`.
+    public func machineCapacity(refresh: Bool = false) async throws -> MachineCapacityReport {
+        let arguments = ["agents", "capacity"] + (refresh ? ["-r"] : []) + ["-f", "json"]
+        let result = try await run(
+            arguments: arguments,
+            lane: Self.machineCapacityLane,
+            cancelsPreviousInLane: false,
+            timeout: Self.machineCapacityTimeout
+        )
+        let command = [executablePath] + arguments
+        let stderr = boundedProcessText(result.stderr)
+        let stdout = Data(result.stdout.utf8)
+
+        if let refused = try? decoder.decode(ConflictErrorEnvelope.self, from: stdout),
+            !refused.ok
+        {
+            throw BobClientError.capacityFailed(
+                code: refused.error.code, message: refused.error.message)
+        }
+        guard result.exitStatus == 0 else {
+            if result.exitStatus == 2, stderr.contains("unrecognized subcommand") {
+                throw BobClientError.unsupportedCommand("agents capacity")
+            }
+            throw BobClientError.processFailed(
+                command: command, exitStatus: result.exitStatus, stderr: stderr)
+        }
+        guard !stdout.isEmpty else {
+            throw BobClientError.emptyStdout(
+                command: command, exitStatus: result.exitStatus, stderr: stderr)
+        }
+        let report: MachineCapacityReport
+        do {
+            report = try decoder.decode(MachineCapacityReport.self, from: stdout)
         } catch {
             throw BobClientError.malformedJSON(
                 command: command,

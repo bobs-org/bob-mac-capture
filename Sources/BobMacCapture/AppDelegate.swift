@@ -47,6 +47,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var walkAttentionStore: WalkAttentionStore?
     private var keepStatusStore: KeepStatusStore?
     private var conflictStatusStore: ConflictStatusStore?
+    private var machineCapacityStore: MachineCapacityStore?
+    private var machineCapacityMenu: MachineCapacityMenu?
     private var bobVersionStore: BobVersionStore?
     private var snipstopCatalogStore: SnipstopCatalogStore?
     private lazy var saseLspStore = SaseLspStore(
@@ -206,6 +208,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.settings.conflictsDiagnostic = line
             }
             .store(in: &agendaCancellables)
+        let machineCapacityStore = MachineCapacityStore(
+            processClient: processClient, showsInMenuBar: settings.machineCapacityInMenuBar)
+        self.machineCapacityStore = machineCapacityStore
+        model.machineCapacityStore = machineCapacityStore
+        machineCapacityMenu?.onOpen = { [weak machineCapacityStore] in
+            machineCapacityStore?.refresh(reason: .menuOpen)
+        }
+        machineCapacityStore.$rows
+            .sink { [weak self] rows in
+                self?.machineCapacityMenu?.rows = rows
+            }
+            .store(in: &statusItemCancellables)
+        machineCapacityStore.$diagnostic
+            .sink { [weak self] line in
+                self?.settings.capacityDiagnostic = line
+            }
+            .store(in: &agendaCancellables)
+        settings.$machineCapacityInMenuBar
+            .dropFirst()
+            .removeDuplicates()
+            .sink { [weak machineCapacityStore] enabled in
+                machineCapacityStore?.showsInMenuBar = enabled
+            }
+            .store(in: &agendaCancellables)
         let bobVersionStore: BobVersionStore
         if let existing = self.bobVersionStore {
             bobVersionStore = existing
@@ -340,6 +366,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // visible panel show and Bob's own presence gates.
         keepStatusStore.refresh(reason: .launch)
         conflictStatusStore.start()
+        machineCapacityStore.start()
         bobVersionStore.refresh(reason: .launch)
         // A capture-landed pulse per successful submit, plus a Today
         // refresh with the snapshot marked stale so the next Refs open
@@ -446,6 +473,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         snipstopCatalogStore?.stop()
         snoozeWakeScheduler?.stop()
         conflictStatusStore?.stop()
+        machineCapacityStore?.stop()
         snoozeNoticeCoordinator?.stop()
         snoozeWakeHUD?.dismiss()
         acceptanceProbe?.stop()
@@ -605,6 +633,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             menu: menu
         )
         statusItemController = controller
+        machineCapacityMenu = MachineCapacityMenu(menu: menu)
         // Render Ready immediately; configureProcessClient() runs right after
         // and corrects the state when bob is unresolved.
         controller.update(isBobResolved: true)
@@ -1797,9 +1826,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         bobVersionStore?.processClient = processClient
         bobVersionStore?.reset()
         conflictStatusStore?.processClient = processClient
+        machineCapacityStore?.processClient = processClient
         configureVaultWatcher()
         // After the watcher moved to the current vault root.
         conflictStatusStore?.refresh(reason: .recheck)
+        machineCapacityStore?.refresh(reason: .recheck)
         refreshTargetsWhenPossible(reason: .recheck)
         // A new Bob executable or vault drops Change Parent's cross-vault
         // state and re-probes `ref reparent` support.

@@ -8225,6 +8225,32 @@ JSON
       cat "${fixtures_dir}/${walks_fixture}"
     fi
     ;;
+  agents)
+    # `bob agents capacity [-r] -f json` for the machine rows in the status menu.
+    # FAKE_BOB_CAPACITY_FIXTURE names a file in capacity/ (default three.json) or a
+    # path, which a test can rewrite between checks. FAKE_BOB_CAPACITY_UNSUPPORTED=1
+    # is an old bob without the command, FAKE_BOB_CAPACITY_FAIL=1 dies without an
+    # answer, and FAKE_BOB_CAPACITY_DELAY waits that many seconds first.
+    if [[ "${1:-}" != "capacity" || "${FAKE_BOB_CAPACITY_UNSUPPORTED:-}" == "1" ]]; then
+      printf "error: unrecognized subcommand '%s'\n\nUsage: bob agents [COMMAND]\n\nFor more information, try '--help'.\n" "${1:-}" >&2
+      exit 2
+    fi
+    if [[ -n "${FAKE_BOB_CAPACITY_DELAY:-}" ]]; then
+      sleep "${FAKE_BOB_CAPACITY_DELAY}"
+    fi
+    if [[ "${FAKE_BOB_CAPACITY_FAIL:-}" == "1" ]]; then
+      printf 'error: fake capacity failed\n' >&2
+      exit 1
+    fi
+    capacity_fixture="${FAKE_BOB_CAPACITY_FIXTURE:-three.json}"
+    if [[ "${capacity_fixture}" != */* ]]; then
+      capacity_fixture="${fixtures_dir}/capacity/${capacity_fixture}"
+    fi
+    cat "${capacity_fixture}"
+    if grep -q '"ok":false' "${capacity_fixture}"; then
+      exit 2
+    fi
+    ;;
   conflicts)
     # `bob conflicts -f json` for the conflict badge and the idle band.
     # FAKE_BOB_CONFLICTS_FIXTURE names a file in conflicts/ (default zero.json) or

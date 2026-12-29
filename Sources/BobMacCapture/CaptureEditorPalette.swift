@@ -101,15 +101,19 @@ enum CaptureEditorPalette {
     /// or muted secondary ink when Bob sends none (`off`, `hide`, personal
     /// tags). The editor and the TAGS menu share it.
     static func taskTagColor(hue: PomodoroHomeHue?) -> Color {
+        Color(nsColor: taskTagInk(hue: hue))
+    }
+
+    /// The same ink for AppKit drawing.
+    static func taskTagInk(hue: PomodoroHomeHue?) -> NSColor {
         guard let hue, hue.lightHex != nil || hue.darkHex != nil else {
-            return Color(nsColor: .secondaryLabelColor)
+            return .secondaryLabelColor
         }
-        let dynamic = NSColor(name: nil) { appearance in
+        return NSColor(name: nil) { appearance in
             let dark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             let hex = dark ? (hue.darkHex ?? hue.lightHex) : (hue.lightHex ?? hue.darkHex)
             return hex.flatMap(NSColor.init(pomodoroHomeHex:)) ?? .secondaryLabelColor
         }
-        return Color(nsColor: dynamic)
     }
 
     static func color(for category: CaptureSemanticCategory) -> Color {

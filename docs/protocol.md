@@ -80,7 +80,7 @@ Caret Go To decodes `task_goto`, `goto`, and `block_id.goto`; unknowns stay neut
   Go To and Command-\ today-Pomodoro landing and Bob Refs Control-Return
   require bob-plugins **bob-navigation-hotkeys ≥ 2.32.0**.
   Control-Return landing via `obsidian://bob-open-notes` needs
-  **bob-navigation-hotkeys ≥ 2.44.1**.
+  **≥ 2.44.1**.
   Missing `pomodoro_start`/`pomodoro_close` omits its card; missing summary arrays
   decode empty, booleans false, unknown close roles neutral. A close without
   selectors stays unnumbered. Whole-item
@@ -96,20 +96,20 @@ Caret Go To decodes `task_goto`, `goto`, and `block_id.goto`; unknowns stay neut
   `,`/`~` reports mode `incomplete` with a `pomodoro_close_task` need and
   an `interactive_placeholder` span instead of an error. A present-but-empty
   `*`/`!` group selects all numbered links left after explicit assignments
-  (`x*1`, `x!1` narrow to task 1); two empty wildcard groups compete and
-  need numbers on at least one group. One entry may sit on the close line
+  (`x*1`, `x!1` narrow to task 1); two empty groups need
+  a number on one. One entry may sit on the close line
   itself (logging to task 1, or to the first eligible top-level worked link
-  with wildcard intent): an explicit number adds a cyan
-  `pomodoro_close_log_index` span while the default adds none, and a
+  with wildcard intent): only an explicit number adds a cyan
+  `pomodoro_close_log_index` span, and a
   dangling inline number or bullet reports mode `incomplete` with a
   `pomodoro_close_log_text` need and an `interactive_placeholder` span.
   Further entries use ⌃J bullets with optional `  - …` detail lines, adding
   a `log` parse spec with the typed entries in order, each carrying its
-  `details`. Bullets may omit the number: unnumbered bullets log in order
-  to the close's worked tasks, and a single worked task takes them all.
+  `details`. Unnumbered bullets log in order
+  to the close's worked tasks; a single worked task takes them all.
   Bullets are numbered all or none, and a leading number is always a task
-  number. Numbered entries add cyan `pomodoro_close_log_index` spans while
-  positional entries get none; `capture-parse` omits `log[].index` for
+  number. Only numbered entries add cyan `pomodoro_close_log_index` spans;
+  `capture-parse` omits `log[].index` for
   entries `bob capture` resolves against the running session, and the
   app decodes a missing index as nil. Entry and detail text keeps wikilink
   spans but is neutral prose.
@@ -273,6 +273,7 @@ Missing commands hide or disable features.
 - `walks --format json` (s/w/a/b title-row attention, schema 1)
 - `gkeep status -f json`
 - `conflicts -f json`
+- `agents capacity [-r] -f json`
 - `bob snooze -f json`; `bob snooze add <route:block-id> +15m -f json`.
 - Wake: latest-only file, Darwin event, live claim; `auto` picks Mac or desktop. [Details](snooze-wake-notices.md).
 - `bob __catalog --protocol 1` gates `ref reparent` (preview/apply); `undo.argv` feeds ⌘Z.
@@ -335,6 +336,7 @@ Missing fields hide dependent UI.
 | `pomodoro_close.closed_name`, `next_pomodoro.shed` | Close card names the narrowed session and its shed types | Older Bob omits these details | Upgrade `bob` |
 | `gkeep status` | Keep indicator | No Keep mark | Upgrade `bob` |
 | `conflicts` | [Conflict badge](diagnostics.md#sync-conflict-badge) | No badge | Upgrade `bob` |
+| `agents capacity` | [Machine rows](diagnostics.md#machine-capacity) | No rows | Upgrade `bob` |
 | `toggle_behavior` | Ensure Next vs Set Next / Open labels | Two-way labels; status and relocation still exact | Upgrade `bob` for exact labels |
 | `plan_budget`, `role` | TODAY badge and link-cap warnings | Destination row only (`-> NAME`) | Upgrade `bob` for the TODAY badge |
 | `added_theme_refs`, span/entry/row `themes` | Pill and swatch tints in the editor, agenda, previews, and Refs Today | Plain names; neutral pills only where a budget exists | Upgrade `bob` |

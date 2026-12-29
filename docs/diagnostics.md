@@ -39,6 +39,37 @@ One timeout changes nothing on screen. A second in a row marks the badge as old,
 so does an error that Bob reports itself. A bob without the command shows no badge, and
 Settings › Agenda says `Upgrade bob to see sync conflicts`.
 
+## Machine capacity
+
+The status menu starts with one row for each machine in Bob's `agents.machines`, in that
+order, below any warning rows:
+
+```text
+● athena   1 free   6.25 of 8 in use · 2 queued
+● apollo   0 free   4.25 of 5 in use
+           0.75 unit free, so a default agent would queue
+● mac      2 free   0 of 2 in use
+Updated 20 seconds ago
+```
+
+The first number is how many default agents that machine could start now. Bob writes
+every word except the ages, and
+[Capacity](https://bobs-org.github.io/agents/#capacity-states) explains each state. A
+hollow dot with `no answer` means that Bob has had no reading for three minutes. Its row
+says what was last seen and how long ago. The app makes that switch by itself at Bob's
+deadline, so an old number never passes for a current one, even when Bob stops
+answering. `Updated … ago` is the age of the oldest number that still counts.
+
+The app asks `bob agents capacity -f json` on its own process lane: at launch, when the
+panel shows, after the display wakes or the Mac unlocks, on Recheck Bob, and every 60
+seconds while the display is awake and your session is active. Those checks may use
+Bob's 20-second cache. Opening the menu adds `-r` for a fresh answer, and the rows change
+in place. After a failure the last answer stays until its deadline.
+
+With no machines, or with a bob that lacks the command, there are no rows. Settings ›
+Agents then says why, and it also has the
+[switch that stops the timer](settings.md#agents).
+
 ## Settings diagnostics and Recent Activity
 
 Settings › Snoozed Tasks shows Wake notice status (claim, capability, last receipt, channel, hold reason, verification, queue counts, restored count, failure — metadata only, never task text). Settings › Diagnostics shows the current app status string (selectable; starts as `Starting`), the signing diagnostic (`Not checked` until inspected), and a Recent Activity disclosure of the last 20 timestamped entries (`HH:mm:ss  message`). Each app-status change appends one entry; the list is in-memory only and never contains captured text.

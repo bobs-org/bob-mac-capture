@@ -66,6 +66,22 @@ struct SettingsView: View {
                     .settingsCaption()
                 }
 
+                Section("Agents") {
+                    Toggle(
+                        "Machine capacity in the menu bar",
+                        isOn: $settings.machineCapacityInMenuBar
+                    )
+                    Text(
+                        "How many more agents each machine can start now. The menu lists the machines either way."
+                    )
+                    .settingsCaption()
+                    if !settings.capacityDiagnostic.isEmpty {
+                        Text(settings.capacityDiagnostic)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
                 Section("Hotkey") {
                     Toggle(
                         "Use production Control-Shift-Command-I",

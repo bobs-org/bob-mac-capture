@@ -11,6 +11,7 @@ public enum BobClientError: Error, Equatable, CustomStringConvertible {
     case keepFailed(kind: String, message: String, hint: String?)
     case snoozeRefused(kind: String, message: String)
     case conflictsFailed(code: String, message: String)
+    case capacityFailed(code: String, message: String)
     case timedOut(command: [String], seconds: TimeInterval)
     case unsupportedOption(String)
     case unsupportedCommand(String)
@@ -43,6 +44,8 @@ public enum BobClientError: Error, Equatable, CustomStringConvertible {
             return "bob refused the snooze request (\(kind)): \(message)"
         case .conflictsFailed(let code, let message):
             return "Conflict check failed (\(code)): \(message)"
+        case .capacityFailed(let code, let message):
+            return "Capacity check failed (\(code)): \(message)"
         case .timedOut(let command, let seconds):
             return
                 "bob command timed out after \(Int(seconds))s and was terminated: \(commandLine(command))"
