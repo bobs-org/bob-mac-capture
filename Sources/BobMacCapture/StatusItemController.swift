@@ -1,10 +1,11 @@
 import AppKit
 import CaptureCore
 
-/// Owns the menu-bar status item's visual state: the bullet-b glyph, its
-/// tooltip and accessibility label, the conditional "bob not resolved" menu
-/// rows, and the transient capture-landed pulse. Rendering goes through the
-/// injected `render` sink so every state above AppKit stays unit-testable.
+/// Owns the menu-bar status item's visual state: the bullet-b glyph, the machine
+/// cells beside it, its tooltip and accessibility label, the conditional "bob not
+/// resolved" menu rows, and the transient capture-landed pulse. Rendering goes
+/// through the injected `render` sink so every state above AppKit stays
+/// unit-testable.
 @MainActor
 final class StatusItemController {
     /// Tag marking the conditional issue rows so `applyIssue` stays idempotent.
@@ -19,6 +20,7 @@ final class StatusItemController {
     private let reduceMotion: () -> Bool
     private let sleep: (Duration) async -> Void
     private var presentation = StatusItemPresentation(isBobResolved: true)
+    private var capacity: [MachineCapacityRow] = []
 
     /// The in-flight pulse, if any. Exposed so tests can `await` it.
     var pulseTask: Task<Void, Never>?
@@ -46,8 +48,15 @@ final class StatusItemController {
             toolTip: presentation.toolTip,
             accessibilityLabel: presentation.accessibilityLabel,
             snoozeCount: presentation.snoozeCount,
-            conflictBadge: presentation.conflict.map(StatusItemConflictBadge.init)
+            conflictBadge: presentation.conflict.map(StatusItemConflictBadge.init),
+            cells: presentation.cells
         )
+    }
+
+    private func present(isBobResolved: Bool, snoozeCount: Int, conflict: ConflictAlarm?) {
+        presentation = StatusItemPresentation(
+            isBobResolved: isBobResolved, snoozeCount: snoozeCount, conflict: conflict,
+            capacity: capacity)
     }
 
     private var isBobResolved: Bool {
@@ -60,7 +69,7 @@ final class StatusItemController {
     func update(isBobResolved: Bool) {
         pulseTask?.cancel()
         pulseTask = nil
-        presentation = StatusItemPresentation(
+        present(
             isBobResolved: isBobResolved, snoozeCount: presentation.snoozeCount,
             conflict: presentation.conflict)
         render(restingFrame)
@@ -75,7 +84,7 @@ final class StatusItemController {
         guard clamped != presentation.snoozeCount else {
             return
         }
-        presentation = StatusItemPresentation(
+        present(
             isBobResolved: isBobResolved, snoozeCount: clamped,
             conflict: presentation.conflict)
         // When a pulse is in flight its next frame re-renders with the new
@@ -94,10 +103,24 @@ final class StatusItemController {
         guard alarm != presentation.conflict else {
             return
         }
-        presentation = StatusItemPresentation(
+        present(
             isBobResolved: isBobResolved, snoozeCount: presentation.snoozeCount, conflict: alarm)
         render(restingFrame)
         Self.applyConflict(alarm, to: menu)
+    }
+
+    /// Shows one cell per machine beside the glyph, or none for the square icon.
+    /// A new reading that looks and reads the same redraws nothing, and an
+    /// in-flight pulse goes on.
+    func setCapacity(_ rows: [MachineCapacityRow]) {
+        capacity = rows
+        let previous = presentation
+        present(
+            isBobResolved: isBobResolved, snoozeCount: presentation.snoozeCount,
+            conflict: presentation.conflict)
+        if presentation != previous {
+            render(restingFrame)
+        }
     }
 
     /// Acceptance-probe view of the menu-bar beacon. Count, visibility,
@@ -115,7 +138,7 @@ final class StatusItemController {
     func update(isBobResolved: Bool, snoozeCount: Int) {
         pulseTask?.cancel()
         pulseTask = nil
-        presentation = StatusItemPresentation(
+        present(
             isBobResolved: isBobResolved, snoozeCount: snoozeCount,
             conflict: presentation.conflict)
         render(restingFrame)
@@ -152,7 +175,8 @@ final class StatusItemController {
                         toolTip: current.toolTip,
                         accessibilityLabel: current.accessibilityLabel,
                         snoozeCount: current.snoozeCount,
-                        conflictBadge: current.conflict.map(StatusItemConflictBadge.init)
+                        conflictBadge: current.conflict.map(StatusItemConflictBadge.init),
+                        cells: current.cells
                     ))
             }
         }

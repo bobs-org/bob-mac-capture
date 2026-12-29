@@ -1,4 +1,5 @@
 import AppKit
+import CaptureCore
 import XCTest
 
 @testable import BobMacCapture
@@ -114,6 +115,37 @@ final class StatusItemGlyphDesignTests: XCTestCase {
                 "status-item-glyph-pulse-filmstrip-light.png"
             )
         )
+    }
+
+    /// The whole item in every machine state, with and without both badges, on
+    /// light, dark, and highlighted menu bars at 1x and 2x: one sheet for each.
+    /// The gauges sit under the digits, so check that each digit reads at 1x.
+    @MainActor
+    func testRenderMachineCellsToPNG() throws {
+        guard let path = ProcessInfo.processInfo.environment["BOB_MAC_CAPTURE_RENDER_DIR"],
+            !path.isEmpty
+        else {
+            throw XCTSkip("Set BOB_MAC_CAPTURE_RENDER_DIR to render the machine cells.")
+        }
+        let directory = URL(fileURLWithPath: path, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let three = StatusItemCapacityTests.cells("three")
+        let states = StatusItemCapacityTests.cells("states")
+        let wide = ["10", "12", "10"].enumerated().map { index, glance in
+            StatusItemCapacityTests.cell(
+                glance, fill: 0.9 - Double(index) * 0.35, hue: three[index].hue)
+        }
+        let badge = StatusItemConflictBadge(try ConflictBadgeTests.alarm(12))
+        let rows: [[StatusItemCapacityCell]] = [three, states, wide, Array(three.prefix(1)), []]
+        for scale in [1, 2] {
+            for bar in StatusItemCapacityTests.Bar.allCases {
+                let sheet = try StatusItemCapacityTests.sheet(
+                    rows.flatMap { [($0, 0, nil), ($0, 3, badge)] }, bar: bar, scale: scale)
+                try Self.pngData(for: sheet).write(
+                    to: directory.appendingPathComponent(
+                        "status-item-machines-\(scale)x-\(bar.rawValue).png"))
+            }
+        }
     }
 
     private enum Backdrop {

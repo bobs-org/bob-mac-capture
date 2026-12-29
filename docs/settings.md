@@ -63,7 +63,7 @@ If the lookup fails, the current context stays in place.
 
 | Control | Default | Notes |
 | --- | --- | --- |
-| Machine capacity in the menu bar | on | Keeps [each machine's free agent room](diagnostics.md#machine-capacity) current while you can see the menu bar. Off stops the once-a-minute check. The rows in the status menu stay, and opening the menu refreshes them. |
+| Machine capacity in the menu bar | on | Shows [each machine's free agent room](diagnostics.md#machine-capacity) beside the menu-bar "b" and keeps it current while you can see the menu bar. Off brings back the square icon and stops the once-a-minute check. The rows in the status menu stay, and opening the menu refreshes them. |
 | Machine capacity status | empty | Transient. When Bob last checked and how many machines it lists, or why it could not. |
 
 The machines come from [`agents.machines`](https://bobs-org.github.io/agents/#capacity) in Bob's config.

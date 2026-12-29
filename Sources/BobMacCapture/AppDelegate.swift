@@ -220,6 +220,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.machineCapacityMenu?.rows = rows
             }
             .store(in: &statusItemCancellables)
+        machineCapacityStore.$rows
+            .combineLatest(settings.$machineCapacityInMenuBar)
+            .map { rows, isShown in isShown ? rows : [] }
+            .sink { [weak self] rows in
+                self?.statusItemController?.setCapacity(rows)
+            }
+            .store(in: &statusItemCancellables)
         machineCapacityStore.$diagnostic
             .sink { [weak self] line in
                 self?.settings.capacityDiagnostic = line
@@ -620,13 +627,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let controller = StatusItemController(
             render: { [weak item, weak beaconView] frame in
                 guard let button = item?.button else { return }
+                let length = StatusItemLayout.itemLength(frame.cells)
+                if item?.length != length {
+                    item?.length = length
+                }
                 button.image = StatusItemGlyph.image(
                     for: frame.glyphState,
-                    bulletRadius: frame.bulletRadius
+                    bulletRadius: frame.bulletRadius,
+                    cells: frame.cells
                 )
                 beaconView?.frame = button.bounds
                 beaconView?.count = frame.snoozeCount
                 beaconView?.conflict = frame.conflictBadge
+                beaconView?.cells = frame.cells
                 button.toolTip = frame.toolTip
                 button.setAccessibilityLabel(frame.accessibilityLabel)
             },

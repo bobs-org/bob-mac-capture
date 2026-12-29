@@ -47,6 +47,9 @@ final class MachineCapacityTests: XCTestCase {
         XCTAssertEqual(rows[2].note, "Update SASE on old")
         XCTAssertNil(rows[2].detail(at: now))
         XCTAssertEqual(rows[3].detail(at: now), "Last seen 3 of 8 in use · 10 minutes ago")
+        XCTAssertEqual(
+            rows[3].spoken(), "gone, no answer, Last seen 3 of 8 in use",
+            "a tooltip does not tick, so it names no age")
     }
 
     func testMissingAndUnknownFieldsNeverFailTheOthers() throws {

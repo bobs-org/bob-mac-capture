@@ -35,7 +35,7 @@ in a temporary directory with stub openers. Agenda and completion data come from
 committed JSON fixtures.
 
 Menu-bar artwork has its own `StatusItemGlyphDesignTests`: idle, active, and blocked
-states, light/dark backdrops, and a pulse filmstrip. Those tiny glyphs help inspect
+states, the machine cells, light/dark backdrops, and a pulse filmstrip. Those tiny glyphs help inspect
 the icon, while the documentation selection illustrates panel content. See
 [Build](build.md#menu-bar-glyph-fixtures) to render the glyph family.
 

@@ -190,16 +190,17 @@ public struct MachineCapacityRow: Equatable, Sendable {
         self.asOf = asOf
     }
 
-    /// Bob's detail. A reading that no longer counts also says how old it is.
-    public func detail(at now: Date) -> String? {
-        guard face.tone == .unknown, let detail = face.detail, let asOf, asOf <= now else {
+    /// Bob's detail. A reading that no longer counts also says how old it is, unless
+    /// `now` is nil, for text that is not redrawn as time passes.
+    public func detail(at now: Date?) -> String? {
+        guard let now, face.tone == .unknown, let detail = face.detail, let asOf, asOf <= now else {
             return face.detail
         }
         return "\(detail) · \(MachineCapacityAge.text(from: asOf, to: now))"
     }
 
     /// `athena, 1 free, 6.25 of 8 in use, 2 queued`, plus the note.
-    public func spoken(at now: Date) -> String {
+    public func spoken(at now: Date? = nil) -> String {
         [name, face.headline, detail(at: now), note].compactMap { $0 }
             .joined(separator: ", ").replacingOccurrences(of: " · ", with: ", ")
     }
