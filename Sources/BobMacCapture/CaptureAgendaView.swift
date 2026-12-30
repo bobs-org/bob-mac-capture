@@ -1140,8 +1140,15 @@ struct CaptureAgendaRowView: View {
                     .foregroundStyle(.tertiary)
                     .accessibilityHidden(true)
             }
-            styledInlineText(base: base, color: color, italic: italic)
-                .lineLimit(row.lineLimit)
+            if row.kind == .childLine, !row.marks.isEmpty {
+                TaskTitleMarksRow(marks: row.marks) {
+                    styledInlineText(base: base, color: color, italic: italic)
+                        .lineLimit(row.lineLimit)
+                }
+            } else {
+                styledInlineText(base: base, color: color, italic: italic)
+                    .lineLimit(row.lineLimit)
+            }
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(row.accessibilityLabel ?? row.text)
@@ -1346,11 +1353,12 @@ struct CaptureAgendaRowView: View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
             CaptureAgendaBadge(number: row.numberBadge)
             statusGlyphView(size: .callout)
-            CaptureAgendaRowInlineText.text(
-                row.text, marks: row.todoMarks, base: .callout, color: .primary
-            )
-            .lineLimit(row.lineLimit)
-            todoPillView()
+            TaskTitleMarksRow(marks: row.marks, legacyTodo: row.todo) {
+                CaptureAgendaRowInlineText.text(
+                    row.text, marks: row.todoMarks, base: .callout, color: .primary
+                )
+                .lineLimit(row.lineLimit)
+            }
             Spacer(minLength: 12)
             headlineAccessoryView
             if let woke = row.woke {
@@ -1368,14 +1376,6 @@ struct CaptureAgendaRowView: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(row.accessibilityLabel ?? row.text)
-    }
-
-    /// The task's TODO pill, right behind its title.
-    @ViewBuilder
-    private func todoPillView(gap: CGFloat = 6) -> some View {
-        if let todo = row.todo {
-            CaptureTodoPillView(pill: todo, gap: gap)
-        }
     }
 
     @ViewBuilder
@@ -1399,26 +1399,30 @@ struct CaptureAgendaRowView: View {
         // secondary. The split is on display text, never JSON.
         if let range = row.text.range(of: " ↑ in ", options: .backwards) {
             HStack(alignment: .firstTextBaseline, spacing: 0) {
-                CaptureAgendaRowInlineText.text(
-                    String(row.text[..<range.lowerBound]),
-                    marks: row.todoMarks,
-                    base: .callout,
-                    color: .primary
-                )
-                todoPillView()
+                TaskTitleMarksRow(marks: row.marks, legacyTodo: row.todo) {
+                    CaptureAgendaRowInlineText.text(
+                        String(row.text[..<range.lowerBound]),
+                        marks: row.todoMarks,
+                        base: .callout,
+                        color: .primary
+                    )
+                    .lineLimit(row.lineLimit)
+                }
                 Text(String(row.text[range.lowerBound...]))
                     .font(.callout)
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .fixedSize()
             }
         } else {
-            HStack(alignment: .firstTextBaseline, spacing: 0) {
+            TaskTitleMarksRow(marks: row.marks, legacyTodo: row.todo) {
                 CaptureAgendaRowInlineText.text(
                     row.text,
                     marks: row.todoMarks,
                     base: .callout,
                     color: .primary
                 )
-                todoPillView()
+                .lineLimit(row.lineLimit)
             }
         }
     }
@@ -1862,12 +1866,12 @@ struct CaptureAgendaRowView: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
-            CaptureAgendaRowInlineText.text(
-                row.text, marks: row.todoMarks, base: .callout, color: .primary
-            )
-            .lineLimit(row.lineLimit)
-            // The row already spaces its parts by the pill's own gap.
-            todoPillView(gap: 0)
+            TaskTitleMarksRow(marks: row.marks, legacyTodo: row.todo) {
+                CaptureAgendaRowInlineText.text(
+                    row.text, marks: row.todoMarks, base: .callout, color: .primary
+                )
+                .lineLimit(row.lineLimit)
+            }
             Spacer(minLength: 12)
             if let data = row.snoozed {
                 if let countdown = data.countdownText {

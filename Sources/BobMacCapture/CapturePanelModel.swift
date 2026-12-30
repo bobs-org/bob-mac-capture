@@ -2547,6 +2547,20 @@ final class CapturePanelModel: ObservableObject {
     /// The pending `.eventBoundary` refresh sleep. Re-armed on every
     /// agenda plan; cancelled by the next arm.
     private var agendaBoundaryTask: Task<Void, Never>?
+    /// One visible-panel timer for the next future task-mark `then.at`
+    /// transition. Never triggers a Bob call.
+    typealias AgendaMarkTimerCancel = @Sendable () -> Void
+    typealias AgendaMarkTimerScheduler = @MainActor (
+        _ delay: TimeInterval,
+        _ fire: @escaping @MainActor () -> Void
+    ) -> AgendaMarkTimerCancel
+    private let agendaNow: () -> Date
+    private let agendaToday: () -> String
+    private let agendaWorkspaceCenter: NotificationCenter
+    private let agendaDefaultCenter: NotificationCenter
+    private let agendaMarkTimerScheduler: AgendaMarkTimerScheduler
+    private var agendaMarkTimerCancel: AgendaMarkTimerCancel?
+    private var agendaMarkScheduledAt: Date?
 
     /// Opens a calendar join URL from a band join button. Only http(s)
     /// URLs open; anything else announces instead of failing silently.
@@ -2587,6 +2601,8 @@ final class CapturePanelModel: ObservableObject {
     private let agendaMeasurer = CaptureAgendaRowMeasurer()
     private var agendaSnapshotCancellable: AnyCancellable?
     private var agendaDayChangeCancellable: AnyCancellable?
+    private var agendaClockChangeCancellable: AnyCancellable?
+    private var agendaWakeCancellable: AnyCancellable?
     private var walkAttentionSnapshotCancellable: AnyCancellable?
     private var keepStatusSnapshotCancellable: AnyCancellable?
     private var conflictAlarmCancellable: AnyCancellable?
@@ -2607,6 +2623,9 @@ final class CapturePanelModel: ObservableObject {
                     conflictStatusStore?.refresh(reason: .show)
                     machineCapacityStore?.refresh(reason: .show)
                     spellingStore?.panelDidShow()
+                    if agendaSourceSnapshot != nil {
+                        refreshAgendaPlan()
+                    }
                 }
                 noteGotoSnapshotRefreshIfNeeded()
                 captureCompletionSnapshotsRefreshIfNeeded()
@@ -2619,6 +2638,7 @@ final class CapturePanelModel: ObservableObject {
                     completionSnapshotRefreshTask?.cancel()
                     completionSnapshotStore.markDirty()
                 }
+                cancelAgendaMarkTimer()
             }
             if oldValue && !panelVisible {
                 resetCalendarBoundaryRefresh()
@@ -2726,6 +2746,9 @@ final class CapturePanelModel: ObservableObject {
     /// always follows, per plan §7.
     func noteAgendaDraftCleared() {
         releaseAgendaHold(event: .draftReturnedToBlank)
+        if panelVisible, agendaSourceSnapshot != nil {
+            refreshAgendaPlan()
+        }
         agendaStore?.refresh(reason: .show)
     }
 
@@ -2735,6 +2758,7 @@ final class CapturePanelModel: ObservableObject {
     /// preview's settled height resets structurally there, because the
     /// preview pane remounts fresh at the 92 pt floor.
     func noteAgendaStoppedShowing() {
+        cancelAgendaMarkTimer()
         if previewState == .idle {
             releaseAgendaHold(event: .regionTaken)
         } else {
@@ -2798,18 +2822,20 @@ final class CapturePanelModel: ObservableObject {
         // store pinned to another date (tests) still paints content.
         let day =
             today ?? agendaSourceSnapshot?.date ?? agendaPlanningDay
-            ?? CaptureAgendaStore.localToday()
+            ?? agendaToday()
         if let agendaPlanningDay, agendaPlanningDay != day {
             resetCalendarBoundaryRefresh()
         }
         agendaPlanningDay = day
         guard agendaEnabled, agendaStore != nil else {
             resetCalendarBoundaryRefresh()
+            cancelAgendaMarkTimer()
             agendaPresentation = nil
             agendaPlan = nil
             return
         }
         guard let snapshot = agendaSourceSnapshot else {
+            cancelAgendaMarkTimer()
             publishAgendaLoading(today: day)
             return
         }
@@ -2819,10 +2845,11 @@ final class CapturePanelModel: ObservableObject {
         } else {
             stale = false
         }
+        let now = agendaNow()
         let presentation = CaptureAgendaPresentation(
             snapshot: snapshot,
             today: day,
-            now: Date(),
+            now: now,
             isStale: stale,
             walks: walkAttentionSourceSnapshot,
             keep: keepStatusSourceSnapshot,
@@ -2830,6 +2857,73 @@ final class CapturePanelModel: ObservableObject {
         )
         publishAgendaPlan(presentation)
         scheduleCalendarBoundaryRefresh()
+        scheduleAgendaMarkTimer(now: now)
+    }
+
+    /// Production timer scheduler for task-mark `then.at` transitions.
+    static func liveAgendaMarkTimerScheduler(
+        delay: TimeInterval,
+        fire: @escaping @MainActor () -> Void
+    ) -> AgendaMarkTimerCancel {
+        let clamped = max(0, min(delay, 365 * 24 * 3600))
+        let nanoseconds = UInt64((clamped * 1_000_000_000).rounded(.up))
+        let task = Task {
+            do {
+                try await Task.sleep(nanoseconds: nanoseconds)
+            } catch {
+                return
+            }
+            guard !Task.isCancelled else {
+                return
+            }
+            await MainActor.run {
+                fire()
+            }
+        }
+        return { task.cancel() }
+    }
+
+    /// Arms one visible-panel timer for the earliest future `then.at` on the
+    /// current agenda presentation. Cancels whenever the panel or agenda is
+    /// hidden, or when no future transition remains.
+    private func scheduleAgendaMarkTimer(now: Date) {
+        guard panelVisible, agendaVisible,
+            let fireAt = agendaPresentation?.nextMarkTransition
+        else {
+            cancelAgendaMarkTimer()
+            return
+        }
+        let delay = fireAt.timeIntervalSince(now)
+        guard delay > 0 else {
+            cancelAgendaMarkTimer()
+            return
+        }
+        if agendaMarkScheduledAt == fireAt, agendaMarkTimerCancel != nil {
+            return
+        }
+        cancelAgendaMarkTimer()
+        agendaMarkScheduledAt = fireAt
+        agendaMarkTimerCancel = agendaMarkTimerScheduler(delay) { [weak self] in
+            self?.fireAgendaMarkTimer(expectedAt: fireAt)
+        }
+    }
+
+    private func fireAgendaMarkTimer(expectedAt: Date) {
+        guard agendaMarkScheduledAt == expectedAt else {
+            return
+        }
+        agendaMarkTimerCancel = nil
+        agendaMarkScheduledAt = nil
+        guard panelVisible, agendaVisible else {
+            return
+        }
+        refreshAgendaPlan()
+    }
+
+    private func cancelAgendaMarkTimer() {
+        agendaMarkTimerCancel?()
+        agendaMarkTimerCancel = nil
+        agendaMarkScheduledAt = nil
     }
 
     /// Schedules one `.eventBoundary` refresh at the earliest visible
@@ -3067,8 +3161,20 @@ final class CapturePanelModel: ObservableObject {
         presentationWorker: CapturePresentationWorker = CapturePresentationWorker(),
         snipstopCatalogStore: SnipstopCatalogStore? = nil,
         saseLspStore: SaseLspStore? = nil,
-        spellingStore: CaptureSpellingStore? = nil
+        spellingStore: CaptureSpellingStore? = nil,
+        agendaNow: @escaping () -> Date = { Date() },
+        agendaToday: @escaping () -> String = CaptureAgendaStore.localToday,
+        agendaWorkspaceCenter: NotificationCenter? = nil,
+        agendaDefaultCenter: NotificationCenter = .default,
+        agendaMarkTimerScheduler: @escaping AgendaMarkTimerScheduler =
+            CapturePanelModel.liveAgendaMarkTimerScheduler
     ) {
+        self.agendaNow = agendaNow
+        self.agendaToday = agendaToday
+        self.agendaWorkspaceCenter =
+            agendaWorkspaceCenter ?? NSWorkspace.shared.notificationCenter
+        self.agendaDefaultCenter = agendaDefaultCenter
+        self.agendaMarkTimerScheduler = agendaMarkTimerScheduler
         self.previewPresentation = CapturePreviewPresentationState(
             cueGraceNanoseconds: previewUpdatingCueNanoseconds
         )
@@ -3796,6 +3902,7 @@ final class CapturePanelModel: ObservableObject {
     }
 
     deinit {
+        agendaMarkTimerCancel?()
         closeAliasProbeTask?.cancel()
         closeListAssistParseTask?.cancel()
         analysisTask?.cancel()
@@ -5399,6 +5506,9 @@ final class CapturePanelModel: ObservableObject {
         agendaMaxTaskLinkCountCancellable = nil
         agendaSnapshotCancellable = nil
         agendaDayChangeCancellable = nil
+        agendaClockChangeCancellable = nil
+        agendaWakeCancellable = nil
+        cancelAgendaMarkTimer()
         guard let agendaStore else {
             return
         }
@@ -5429,29 +5539,46 @@ final class CapturePanelModel: ObservableObject {
                 guard let self else {
                     return
                 }
-                let snapshotChanged = snapshot != self.agendaSourceSnapshot
+                let previous = self.agendaSourceSnapshot
+                let snapshotChanged = snapshot != previous
+                let markOnlyChange: Bool = {
+                    guard snapshotChanged, let previous, let snapshot else {
+                        return false
+                    }
+                    return previous.differsOnlyInMarks(from: snapshot)
+                }()
                 self.agendaSourceSnapshot = snapshot
                 self.agendaSourceStatus = status
                 if snapshotChanged {
-                    self.resetCalendarBoundaryRefresh()
-                    self.agendaExpanded = []
+                    self.cancelAgendaMarkTimer()
+                    if !markOnlyChange {
+                        self.resetCalendarBoundaryRefresh()
+                        self.agendaExpanded = []
+                        self.agendaPlanningDay = nil
+                    }
                     self.agendaMeasurer.noteSnapshotChange()
-                    self.agendaPlanningDay = nil
                 }
                 self.refreshAgendaPlan()
             }
-        agendaDayChangeCancellable = NotificationCenter.default
+        agendaDayChangeCancellable = agendaDefaultCenter
             .publisher(for: .NSCalendarDayChanged)
-            .merge(
-                with: NotificationCenter.default.publisher(
-                    for: .NSSystemClockDidChange
-                )
-            )
             // Foundation posts day-change notifications in the background; keep agenda
             // measurement on the main thread, matching CaptureAgendaStore's observers.
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 self?.noteAgendaDayChanged()
+            }
+        agendaClockChangeCancellable = agendaDefaultCenter
+            .publisher(for: .NSSystemClockDidChange)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.noteAgendaClockChanged()
+            }
+        agendaWakeCancellable = agendaWorkspaceCenter
+            .publisher(for: NSWorkspace.didWakeNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.noteAgendaWake()
             }
     }
 
@@ -5525,15 +5652,42 @@ final class CapturePanelModel: ObservableObject {
             }
     }
 
-    /// A day or clock change retires the pinned planning day and
-    /// parks the agenda on "Loading today…" until the store's refresh
-    /// lands, so a hidden panel never paints yesterday's plan at the
-    /// next show.
+    /// A day change retires the pinned planning day and parks the agenda on
+    /// "Loading today…" until the store's refresh lands, so a hidden panel
+    /// never paints yesterday's plan at the next show.
     private func noteAgendaDayChanged() {
         resetCalendarBoundaryRefresh()
         cancelPastBoundaryRefresh()
+        cancelAgendaMarkTimer()
         agendaPlanningDay = nil
-        publishAgendaLoading(today: CaptureAgendaStore.localToday())
+        publishAgendaLoading(today: agendaToday())
+    }
+
+    /// A system clock change on the same day re-evaluates timed task marks
+    /// and reschedules the single visible-panel timer immediately; a clock
+    /// change onto a different day retires the snapshot like day rollover.
+    private func noteAgendaClockChanged() {
+        resetCalendarBoundaryRefresh()
+        cancelPastBoundaryRefresh()
+        cancelAgendaMarkTimer()
+        let today = agendaToday()
+        if agendaSourceSnapshot?.date == today {
+            agendaPlanningDay = today
+            refreshAgendaPlan(today: today)
+        } else {
+            agendaPlanningDay = nil
+            publishAgendaLoading(today: today)
+        }
+    }
+
+    /// Wake cancels any pre-sleep timer and rechecks timed task marks on the
+    /// visible panel without adding a Bob call.
+    private func noteAgendaWake() {
+        cancelAgendaMarkTimer()
+        guard panelVisible, agendaSourceSnapshot != nil else {
+            return
+        }
+        refreshAgendaPlan()
     }
 
     func setProcessClient(_ processClient: BobProcessClient?) {
@@ -12638,6 +12792,9 @@ final class CapturePanelModel: ObservableObject {
         lastSuccessResults = []
         lastSuccessGlobalDestination = nil
         selectedCompletionIndex = nil
+        if agendaSourceSnapshot != nil {
+            refreshAgendaPlan()
+        }
     }
 
     func prepareForDismissal() {

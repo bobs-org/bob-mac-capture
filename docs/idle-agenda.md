@@ -52,6 +52,40 @@ its colon stays plain, and so does a note under a Pomodoro, which belongs to no 
 An older bob draws plain text. The [draft](agent-todos.md#draft) and its
 [live preview](agent-todos.md#preview) look the same.
 
+## Task marks
+
+Resolved task rows (full, folded one-line, duplicate, and **Later today** rows) and
+visible subtask lines show Obsidian's task marks right after their title, in draw
+order: the active agent's robot and `@machine`, the TODO pill, and the dashed `off`
+chip for off-clock tasks. Bob computes every mark in `capture-pomodoros --tasks`
+(`marks`); the app only draws what Bob sends and skips any mark it cannot draw. An
+older bob without `marks` keeps today's layout and legacy TODO pill.
+
+The robot uses a fixed box with a corner pip so state changes never shift the row:
+
+- **Needs you:** accent robot with a `?` pip in a 14% accent capsule.
+- **Failed:** red robot with an `✕` pip.
+- **Ready for review:** green robot with a `✓` pip (amber `✓` when evidence is missing
+  or a task change was missed).
+- **Held, claimed, or queued:** quiet robot with a hollow ring pip.
+- **Running:** quiet robot with a solid dot pip.
+- **Checking:** quiet robot with a dashed ring pip when the last sighting is over 25
+  minutes old, unreadable, or far ahead.
+- **Armed for dispatch (`#agent` with no active run):** `@machine` alone, with no
+  robot. An unconfigured machine renders in amber with a dotted underline.
+
+Titles wrap or truncate before marks give way. When space is still short, a robot mark
+drops its `@machine` text and keeps the robot; an armed task keeps `@machine` because
+it is all there is. Marks never add height, never animate, and are never selected or
+copied. Hovering any mark shows Bob's label, and VoiceOver speaks each mark's label on
+the row.
+
+While the panel is visible, one local timer waits for the earliest future `then.at`
+transition Bob supplied so a Running robot turns into Checking on time without asking
+Bob again. The timer cancels on hide and rechecks on show, wake, clock change, and
+snapshot replacement. A snapshot update that changes only task marks preserves any
+manually expanded fold units instead of collapsing them.
+
 ## Sync conflicts
 
 One red row sits above the agenda while [vault sync](https://bobs-org.github.io/conflicts/)

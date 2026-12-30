@@ -198,15 +198,22 @@ extension CaptureAgendaPresentation {
             countdown: countdown,
             trailing: trailing
         )
+        let marks = CaptureTaskMark.resolveForDisplay(row.marks, at: now)
+        let todo = CaptureTaskMark.effectiveTodoPill(marks: marks, legacyTodo: row.todo)
         return CaptureAgendaRow(
             kind: .snoozedRow,
             text: row.title,
             depth: 0,
             lineLimit: CaptureAgendaLayoutMetrics.childLineLimit,
-            accessibilityLabel: spoken(accessibility, todo: row.todo),
+            accessibilityLabel: CaptureTaskMark.spoken(
+                accessibility,
+                marks: marks,
+                legacyTodo: todo
+            ),
             snoozed: data,
             todoMarks: row.todoMarks,
-            todo: row.todo
+            todo: todo,
+            marks: marks
         )
     }
 

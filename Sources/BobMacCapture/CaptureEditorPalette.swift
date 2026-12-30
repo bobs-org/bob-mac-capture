@@ -116,6 +116,73 @@ enum CaptureEditorPalette {
         }
     }
 
+    /// Contrast-safe ink for a task mark's `@machine` text: derived from
+    /// `taskTagInk(hue:)`'s `PomodoroHomeHue` hexes and adjusted only as far
+    /// as needed to hold 4.5:1 (6.0:1 with Increase Contrast) across plain,
+    /// Now-card, and `needs_you` capsule grounds.
+    static func taskMarkHueColor(
+        hue: PomodoroHomeHue?,
+        scheme: ColorScheme,
+        contrast: ColorSchemeContrast
+    ) -> Color {
+        let dark = scheme == .dark
+        let increased = contrast == .increased
+        if let hue,
+            let hex = TaskMarkTone.machineInkHex(
+                for: hue,
+                dark: dark,
+                increasedContrast: increased
+            ),
+            let color = Color(pomodoroHomeHex: hex)
+        {
+            return color
+        }
+        return Color(
+            pomodoroHomeHex: TaskMarkTone.quietTextHex(
+                dark: dark,
+                increasedContrast: increased
+            )
+        ) ?? .secondary
+    }
+
+    /// Contrast-safe glyph or pip ink for a `CaptureTaskMarkTone`.
+    static func taskMarkGlyphColor(
+        tone: CaptureTaskMarkTone?,
+        scheme: ColorScheme,
+        contrast: ColorSchemeContrast
+    ) -> Color {
+        let hex = TaskMarkTone.glyphHex(
+            for: tone,
+            dark: scheme == .dark,
+            increasedContrast: contrast == .increased
+        )
+        return Color(pomodoroHomeHex: hex) ?? .secondary
+    }
+
+    /// Contrast-safe amber ink for `text_warning: true` (unknown machine).
+    static func taskMarkWarningTextColor(
+        scheme: ColorScheme,
+        contrast: ColorSchemeContrast
+    ) -> Color {
+        let hex = TaskMarkTone.warningTextHex(
+            dark: scheme == .dark,
+            increasedContrast: contrast == .increased
+        )
+        return Color(pomodoroHomeHex: hex) ?? .orange
+    }
+
+    /// Contrast-safe quiet text ink for plain, pill, and dashed task marks.
+    static func taskMarkQuietTextColor(
+        scheme: ColorScheme,
+        contrast: ColorSchemeContrast
+    ) -> Color {
+        let hex = TaskMarkTone.quietTextHex(
+            dark: scheme == .dark,
+            increasedContrast: contrast == .increased
+        )
+        return Color(pomodoroHomeHex: hex) ?? .secondary
+    }
+
     static func color(for category: CaptureSemanticCategory) -> Color {
         switch category {
         case .route:

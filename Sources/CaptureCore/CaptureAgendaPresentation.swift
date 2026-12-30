@@ -120,10 +120,11 @@ public struct CaptureAgendaRowKey: Hashable, Equatable, Sendable {
     public let woke: CaptureAgendaWokeAccent?
     /// The alarm a `.conflict` band draws; nil for every other row.
     public let conflict: ConflictAlarm?
-    /// Bold and italic text can wrap differently, and a pill takes room from
-    /// its title, so both are part of the measure key.
+    /// Bold and italic text can wrap differently, and pills or marks take
+    /// room from the title, so all three are part of the measure key.
     public let todoMarks: [CaptureTodoMark]
     public let todo: CaptureTodoPill?
+    public let marks: [CaptureTaskMark]
 
     public init(
         kind: CaptureAgendaRowKind,
@@ -150,7 +151,8 @@ public struct CaptureAgendaRowKey: Hashable, Equatable, Sendable {
         woke: CaptureAgendaWokeAccent? = nil,
         conflict: ConflictAlarm? = nil,
         todoMarks: [CaptureTodoMark] = [],
-        todo: CaptureTodoPill? = nil
+        todo: CaptureTodoPill? = nil,
+        marks: [CaptureTaskMark] = []
     ) {
         self.kind = kind
         self.text = text
@@ -177,6 +179,7 @@ public struct CaptureAgendaRowKey: Hashable, Equatable, Sendable {
         self.conflict = conflict
         self.todoMarks = todoMarks
         self.todo = todo
+        self.marks = marks
     }
 }
 
@@ -249,8 +252,12 @@ public struct CaptureAgendaRow: Equatable, Sendable {
     public let conflict: ConflictAlarm?
     /// Bob's TODO marks on `text`, already moved past any cut lead.
     public let todoMarks: [CaptureTodoMark]
-    /// The pill after a task title. Nil for every other row.
+    /// The legacy TODO pill after a task title. Nil when a usable `todo`
+    /// mark replaces it, and on every non-task row.
     public let todo: CaptureTodoPill?
+    /// Resolved, drawable task marks after a task or subtask title, in draw
+    /// order. Empty when Bob sends none (older Bob) and on non-task rows.
+    public let marks: [CaptureTaskMark]
 
     public init(
         kind: CaptureAgendaRowKind,
@@ -283,7 +290,8 @@ public struct CaptureAgendaRow: Equatable, Sendable {
         woke: CaptureAgendaWokeAccent? = nil,
         conflict: ConflictAlarm? = nil,
         todoMarks: [CaptureTodoMark] = [],
-        todo: CaptureTodoPill? = nil
+        todo: CaptureTodoPill? = nil,
+        marks: [CaptureTaskMark] = []
     ) {
         self.kind = kind
         self.text = text
@@ -316,6 +324,7 @@ public struct CaptureAgendaRow: Equatable, Sendable {
         self.conflict = conflict
         self.todoMarks = todoMarks
         self.todo = todo
+        self.marks = marks
         key = CaptureAgendaRowKey(
             kind: kind,
             text: text,
@@ -323,7 +332,8 @@ public struct CaptureAgendaRow: Equatable, Sendable {
             lineLimit: lineLimit,
             hasAccessory: numberBadge != nil || accessoryText != nil
                 || titleOffClockText != nil || sessionOffClock || !walkMarks.isEmpty
-                || keepMark != nil || !gmailMarks.isEmpty || snoozed != nil || woke != nil,
+                || keepMark != nil || !gmailMarks.isEmpty || snoozed != nil || woke != nil
+                || !marks.isEmpty,
             notesChip: notesChip,
             nameIsDerived: nameIsDerived,
             homeChip: homeChip,
@@ -343,7 +353,8 @@ public struct CaptureAgendaRow: Equatable, Sendable {
             woke: woke,
             conflict: conflict,
             todoMarks: todoMarks,
-            todo: todo
+            todo: todo,
+            marks: marks
         )
     }
 
@@ -528,6 +539,10 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
     /// new or replied, then due again. They come from the walks snapshot and
     /// are empty unless it is from today.
     public let gmailMarks: [CaptureAgendaGmailMark]
+    /// Earliest future `then.at` instant among drawable task marks on this
+    /// same-day agenda. Nil when the agenda is loading, when `now` is absent,
+    /// or when no future mark transition remains.
+    public let nextMarkTransition: Date?
     /// The strip with every Later name: the unmeasured fallback for
     /// budgeting the strip; the rendered strip lists the current
     /// members.
@@ -593,9 +608,11 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
             calendar = nil
             snoozed = nil
             hasActiveWokeAccent = false
+            nextMarkTransition = nil
             stateRow = Self.makeStateRow(text: "Loading today…")
             return
         }
+        nextMarkTransition = now.flatMap { snapshot.nextMarkTransition(after: $0) }
         headlineRow = snapshot.headline.map(Self.makeHeadlineRow)
         if let span = snapshot.daySpan,
            let snapshotDate = snapshot.date,
@@ -756,6 +773,7 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
         calendar: CaptureAgendaCalendar? = nil,
         snoozed: CaptureAgendaSnoozedBand? = nil,
         hasActiveWokeAccent: Bool = false,
+        nextMarkTransition: Date? = nil,
         stateRow: CaptureAgendaRow?,
         stripFullRow: CaptureAgendaRow,
         walkMarks: [CaptureAgendaWalkMark] = [],
@@ -780,6 +798,7 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
         self.calendar = calendar
         self.snoozed = snoozed
         self.hasActiveWokeAccent = hasActiveWokeAccent
+        self.nextMarkTransition = nextMarkTransition
         self.stateRow = stateRow
         self.stripFullRow = stripFullRow
         self.walkMarks = walkMarks
@@ -1469,6 +1488,8 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
             let key = "\(target)\n\(item.blockID)"
             if seen.contains(key) {
                 let first = firstNames[key] ?? groupName
+                let marks = CaptureTaskMark.resolveForDisplay(item.marks, at: now)
+                let todo = CaptureTaskMark.effectiveTodoPill(marks: marks, legacyTodo: item.todo)
                 let row = CaptureAgendaRow(
                     kind: .duplicate,
                     text: "\(title) ↑ in \(first)",
@@ -1476,9 +1497,14 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
                     lineLimit: CaptureAgendaLayoutMetrics.oneLineLimit,
                     numberBadge: item.index,
                     statusGlyph: item.statusSymbol,
-                    accessibilityLabel: spoken("\(baseLabel), already shown", todo: item.todo),
+                    accessibilityLabel: CaptureTaskMark.spoken(
+                        "\(baseLabel), already shown",
+                        marks: marks,
+                        legacyTodo: todo
+                    ),
                     todoMarks: item.todoMarks,
-                    todo: item.todo
+                    todo: todo,
+                    marks: marks
                 )
                 return CaptureAgendaTask(
                     id: id,
@@ -1533,8 +1559,10 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
                 now: now
             )
         }()
+        let marks = CaptureTaskMark.resolveForDisplay(item.marks, at: now)
+        let todo = CaptureTaskMark.effectiveTodoPill(marks: marks, legacyTodo: item.todo)
         let headlineLabel: String = {
-            let label = spoken(baseLabel, todo: item.todo)
+            let label = CaptureTaskMark.spoken(baseLabel, marks: marks, legacyTodo: todo)
             guard let woke else {
                 return label
             }
@@ -1551,7 +1579,8 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
             accessibilityLabel: headlineLabel,
             woke: woke,
             todoMarks: todoMarks,
-            todo: item.todo
+            todo: todo,
+            marks: marks
         )
         let ledgerRows = item.ledgerNotes.map { note in
             CaptureAgendaRow(
@@ -1564,7 +1593,7 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
                 todoMarks: note.todoMarks
             )
         }
-        let childRows = childRowsForLines(item.lines)
+        let childRows = childRowsForLines(item.lines, now: now)
         let truncationRow = item.linesTruncated > 0
             ? CaptureAgendaRow(
                 kind: .truncation,
@@ -1590,7 +1619,8 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
             accessoryAccessibilityLabel: chipLabel,
             woke: woke,
             todoMarks: todoMarks,
-            todo: item.todo
+            todo: todo,
+            marks: marks
         )
         let plainChildren = childRows.filter { $0.kind != .logHeader && $0.kind != .logEntry }
         let noLogs = [noLogsHeadline] + ledgerRows + plainChildren
@@ -1610,7 +1640,8 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
             accessoryAccessibilityLabel: hiddenLabel,
             woke: woke,
             todoMarks: todoMarks,
-            todo: item.todo
+            todo: todo,
+            marks: marks
         )
         return CaptureAgendaTask(
             id: id,
@@ -1628,7 +1659,10 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
 
     /// Log-marker lines become canonical headers; every other line keeps
     /// its depth and kind.
-    static func childRowsForLines(_ lines: [CaptureAgendaLine]) -> [CaptureAgendaRow] {
+    static func childRowsForLines(
+        _ lines: [CaptureAgendaLine],
+        now: Date? = nil
+    ) -> [CaptureAgendaRow] {
         lines.map { line in
             if let req = line.req {
                 let text = req.agendaText(line.text)
@@ -1686,14 +1720,20 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
                     todoMarks: line.todoMarks
                 )
             case (_, _):
+                let marks = CaptureTaskMark.resolveForDisplay(line.marks, at: now)
                 return CaptureAgendaRow(
                     kind: .childLine,
                     text: line.text,
                     depth: line.depth,
                     lineLimit: CaptureAgendaLayoutMetrics.childLineLimit,
                     statusGlyph: line.statusSymbol,
-                    accessibilityLabel: spokenIconText(line.text),
-                    todoMarks: line.todoMarks
+                    accessibilityLabel: CaptureTaskMark.spoken(
+                        spokenIconText(line.text),
+                        marks: marks,
+                        legacyTodo: nil
+                    ),
+                    todoMarks: line.todoMarks,
+                    marks: marks
                 )
             }
         }

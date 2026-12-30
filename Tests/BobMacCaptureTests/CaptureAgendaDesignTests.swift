@@ -573,6 +573,45 @@ final class CaptureAgendaDesignTests: XCTestCase {
         )
     }
 
+    func testRenderTaskMarksToPNG() throws {
+        // Bob's recorded task-marks fixture covering every agent state, timed
+        // transition, unknown machine, manual bind, armed task, armed + TODO,
+        // off-clock mark, subtask mark, duplicate row, and Later today row, in
+        // light, dark, full, narrow, folded, and increased contrast.
+        let agenda = try agendaSnapshot("agenda-task-marks.json")
+        let clock = try XCTUnwrap(
+            CaptureRFC3339Date.date(from: "2026-08-28T09:10:00-04:00")
+        )
+        let presentation = CaptureAgendaPresentation(
+            snapshot: agenda,
+            today: agenda.date ?? "",
+            now: clock,
+            ribbonNow: clock,
+            locale: Locale(identifier: "en_US_POSIX")
+        )
+        try render(
+            presentation: presentation,
+            base: "task-marks-full",
+            budget: 2_000,
+            widths: [760, 620, 440, 300]
+        )
+        // Fold tasks to one line without crossing into ScrollView overflow
+        // (a scroll view renders blank under RenderFixtureWriter).
+        try render(
+            presentation: presentation,
+            base: "task-marks-folded",
+            budget: 520,
+            widths: [760, 620]
+        )
+        try render(
+            presentation: presentation,
+            base: "task-marks-high-contrast",
+            budget: 2_000,
+            contrast: .increased,
+            widths: [760, 620]
+        )
+    }
+
     func testRenderAgentWalkTiersToPNG() throws {
         // The `a` dot alone in accent, red, and green.
         let day = "2026-08-28"

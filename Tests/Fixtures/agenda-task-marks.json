@@ -1,0 +1,935 @@
+{
+  "ok": true,
+  "schema_version": 1,
+  "day_file": "/tmp/bob-mac-capture-agenda-task-marks/vault/2026/20260828.md",
+  "relative_day_file": "2026/20260828.md",
+  "count": 2,
+  "max_task_link_count": 16,
+  "pomodoros": [
+    {
+      "ref": "5:5671af9f",
+      "line": 5,
+      "state": "open",
+      "status_symbol": " ",
+      "name": "FIX",
+      "slug": "fix",
+      "selectable": true,
+      "time_range": "0900-0930",
+      "placeholder": false,
+      "is_current": true,
+      "child_count": 16,
+      "start_token": "=fix",
+      "themes": [
+        {
+          "key": "fix",
+          "name": "FIX",
+          "hue": "blue",
+          "hue_source": "hash"
+        }
+      ],
+      "task_link_count": 16,
+      "role": "current",
+      "starts_at": "2026-08-28T09:00",
+      "ends_at": "2026-08-28T09:30",
+      "retired_link_count": 0,
+      "notes": [],
+      "items": [
+        {
+          "index": 1,
+          "ledger_line": 6,
+          "ledger_depth": 1,
+          "marker": "plain",
+          "block_link": "[[tasks#^needs-you]]",
+          "resolution": "resolved",
+          "relative_target": "tasks.md",
+          "line": 7,
+          "block_id": "needs-you",
+          "text": "Answer the launch gate",
+          "status_symbol": "/",
+          "status_name": "In Progress",
+          "status_type": "IN_PROGRESS",
+          "lines": [],
+          "lines_truncated": 0,
+          "ledger_notes": [],
+          "warning": null,
+          "marks": [
+            {
+              "kind": "agent",
+              "place": "after",
+              "order": 40,
+              "glyph": "robot",
+              "badge": "ask",
+              "text": "@apollo",
+              "hue": "orange",
+              "tone": "accent",
+              "style": "pill",
+              "label": "needs-you · Needs you · apollo · launch"
+            }
+          ]
+        },
+        {
+          "index": 2,
+          "ledger_line": 7,
+          "ledger_depth": 1,
+          "marker": "plain",
+          "block_link": "[[tasks#^failed]]",
+          "resolution": "resolved",
+          "relative_target": "tasks.md",
+          "line": 8,
+          "block_id": "failed",
+          "text": "Retry failed migration",
+          "status_symbol": "/",
+          "status_name": "In Progress",
+          "status_type": "IN_PROGRESS",
+          "lines": [],
+          "lines_truncated": 0,
+          "ledger_notes": [],
+          "warning": null,
+          "marks": [
+            {
+              "kind": "agent",
+              "place": "after",
+              "order": 40,
+              "glyph": "robot",
+              "badge": "cross",
+              "text": "@apollo",
+              "hue": "orange",
+              "tone": "bad",
+              "label": "failed · Failed · apollo · launch failed"
+            }
+          ]
+        },
+        {
+          "index": 3,
+          "ledger_line": 8,
+          "ledger_depth": 1,
+          "marker": "plain",
+          "block_link": "[[tasks#^review]]",
+          "resolution": "resolved",
+          "relative_target": "tasks.md",
+          "line": 9,
+          "block_id": "review",
+          "text": "Ship task marks in the panel",
+          "status_symbol": "/",
+          "status_name": "In Progress",
+          "status_type": "IN_PROGRESS",
+          "lines": [],
+          "lines_truncated": 0,
+          "ledger_notes": [],
+          "warning": null,
+          "marks": [
+            {
+              "kind": "agent",
+              "place": "after",
+              "order": 40,
+              "glyph": "robot",
+              "badge": "check",
+              "text": "@athena",
+              "hue": "blue",
+              "tone": "good",
+              "label": "review · Ready for review · athena · 2 evidence items"
+            }
+          ]
+        },
+        {
+          "index": 4,
+          "ledger_line": 9,
+          "ledger_depth": 1,
+          "marker": "plain",
+          "block_link": "[[tasks#^review-thin]]",
+          "resolution": "resolved",
+          "relative_target": "tasks.md",
+          "line": 10,
+          "block_id": "review-thin",
+          "text": "Check thin review",
+          "status_symbol": "/",
+          "status_name": "In Progress",
+          "status_type": "IN_PROGRESS",
+          "lines": [],
+          "lines_truncated": 0,
+          "ledger_notes": [],
+          "warning": null,
+          "marks": [
+            {
+              "kind": "agent",
+              "place": "after",
+              "order": 40,
+              "glyph": "robot",
+              "badge": "check",
+              "text": "@hypnos",
+              "hue": "green",
+              "tone": "good",
+              "badge_tone": "warn",
+              "label": "review-thin · Ready for review · hypnos · no evidence"
+            }
+          ]
+        },
+        {
+          "index": 5,
+          "ledger_line": 10,
+          "ledger_depth": 1,
+          "marker": "plain",
+          "block_link": "[[tasks#^missed]]",
+          "resolution": "resolved",
+          "relative_target": "tasks.md",
+          "line": 11,
+          "block_id": "missed",
+          "text": "Reconcile missed change",
+          "status_symbol": "/",
+          "status_name": "In Progress",
+          "status_type": "IN_PROGRESS",
+          "lines": [],
+          "lines_truncated": 0,
+          "ledger_notes": [],
+          "warning": null,
+          "marks": [
+            {
+              "kind": "agent",
+              "place": "after",
+              "order": 40,
+              "glyph": "robot",
+              "badge": "check",
+              "text": "@apollo",
+              "hue": "orange",
+              "tone": "good",
+              "badge_tone": "warn",
+              "label": "missed · Ready for review · apollo · 1 evidence item · 1 task change missed by this run"
+            }
+          ]
+        },
+        {
+          "index": 6,
+          "ledger_line": 11,
+          "ledger_depth": 1,
+          "marker": "plain",
+          "block_link": "[[tasks#^held]]",
+          "resolution": "resolved",
+          "relative_target": "tasks.md",
+          "line": 12,
+          "block_id": "held",
+          "text": "Hold until quota resets",
+          "status_symbol": "/",
+          "status_name": "In Progress",
+          "status_type": "IN_PROGRESS",
+          "lines": [],
+          "lines_truncated": 0,
+          "ledger_notes": [],
+          "warning": null,
+          "marks": [
+            {
+              "kind": "agent",
+              "place": "after",
+              "order": 40,
+              "glyph": "robot",
+              "badge": "ring",
+              "text": "@athena",
+              "hue": "blue",
+              "label": "held · Held · athena · waiting for budget"
+            }
+          ]
+        },
+        {
+          "index": 7,
+          "ledger_line": 12,
+          "ledger_depth": 1,
+          "marker": "plain",
+          "block_link": "[[tasks#^queued]]",
+          "resolution": "resolved",
+          "relative_target": "tasks.md",
+          "line": 13,
+          "block_id": "queued",
+          "text": "Queued overnight cleanup",
+          "status_symbol": "/",
+          "status_name": "In Progress",
+          "status_type": "IN_PROGRESS",
+          "lines": [],
+          "lines_truncated": 0,
+          "ledger_notes": [],
+          "warning": null,
+          "marks": [
+            {
+              "kind": "agent",
+              "place": "after",
+              "order": 40,
+              "glyph": "robot",
+              "badge": "ring",
+              "text": "@athena",
+              "hue": "blue",
+              "label": "queued · Queued for athena"
+            }
+          ]
+        },
+        {
+          "index": 8,
+          "ledger_line": 13,
+          "ledger_depth": 1,
+          "marker": "plain",
+          "block_link": "[[tasks#^fresh]]",
+          "resolution": "resolved",
+          "relative_target": "tasks.md",
+          "line": 14,
+          "block_id": "fresh",
+          "text": "Watch live worker with a long title that wraps or truncates before the robot drops its machine tag TODO: verify #off",
+          "status_symbol": "/",
+          "status_name": "In Progress",
+          "status_type": "IN_PROGRESS",
+          "lines": [],
+          "lines_truncated": 0,
+          "ledger_notes": [],
+          "warning": null,
+          "todo_marks": [
+            {
+              "header_range": [
+                99,
+                104
+              ],
+              "body_ranges": [
+                [
+                  105,
+                  116
+                ]
+              ]
+            }
+          ],
+          "todo": {
+            "count": 1,
+            "armed": false
+          },
+          "marks": [
+            {
+              "kind": "agent",
+              "place": "after",
+              "order": 40,
+              "glyph": "robot",
+              "badge": "dot",
+              "text": "@apollo",
+              "hue": "orange",
+              "label": "fresh · Running on apollo · since 08:31",
+              "then": {
+                "at": "2026-08-28T09:30:00.001-04:00",
+                "badge": "dashed",
+                "label": "fresh · Checking apollo · last seen 09:05"
+              }
+            },
+            {
+              "kind": "todo",
+              "place": "after",
+              "order": 50,
+              "text": "TODO 1",
+              "style": "todo",
+              "label": "1 TODO"
+            },
+            {
+              "kind": "off_clock",
+              "place": "after",
+              "order": 90,
+              "text": "off",
+              "style": "dashed",
+              "label": "Off-clock · tagged #off"
+            }
+          ]
+        },
+        {
+          "index": 9,
+          "ledger_line": 14,
+          "ledger_depth": 1,
+          "marker": "plain",
+          "block_link": "[[tasks#^checking]]",
+          "resolution": "resolved",
+          "relative_target": "tasks.md",
+          "line": 15,
+          "block_id": "checking",
+          "text": "Probe stale heartbeat",
+          "status_symbol": "/",
+          "status_name": "In Progress",
+          "status_type": "IN_PROGRESS",
+          "lines": [],
+          "lines_truncated": 0,
+          "ledger_notes": [],
+          "warning": null,
+          "marks": [
+            {
+              "kind": "agent",
+              "place": "after",
+              "order": 40,
+              "glyph": "robot",
+              "badge": "dashed",
+              "text": "@apollo",
+              "hue": "orange",
+              "label": "checking · Checking apollo · last seen 08:40"
+            }
+          ]
+        },
+        {
+          "index": 10,
+          "ledger_line": 15,
+          "ledger_depth": 1,
+          "marker": "plain",
+          "block_link": "[[tasks#^manual]]",
+          "resolution": "resolved",
+          "relative_target": "tasks.md",
+          "line": 16,
+          "block_id": "manual",
+          "text": "Manual bind without a configured machine",
+          "status_symbol": "/",
+          "status_name": "In Progress",
+          "status_type": "IN_PROGRESS",
+          "lines": [],
+          "lines_truncated": 0,
+          "ledger_notes": [],
+          "warning": null,
+          "marks": [
+            {
+              "kind": "agent",
+              "place": "after",
+              "order": 40,
+              "glyph": "robot",
+              "badge": "dot",
+              "label": "manual · Running · since 08:31"
+            }
+          ]
+        },
+        {
+          "index": 11,
+          "ledger_line": 16,
+          "ledger_depth": 1,
+          "marker": "plain",
+          "block_link": "[[tasks#^mystery]]",
+          "resolution": "resolved",
+          "relative_target": "tasks.md",
+          "line": 17,
+          "block_id": "mystery",
+          "text": "Run on an unconfigured host",
+          "status_symbol": "/",
+          "status_name": "In Progress",
+          "status_type": "IN_PROGRESS",
+          "lines": [],
+          "lines_truncated": 0,
+          "ledger_notes": [],
+          "warning": null,
+          "marks": [
+            {
+              "kind": "agent",
+              "place": "after",
+              "order": 40,
+              "glyph": "robot",
+              "badge": "dot",
+              "text": "@zeus",
+              "text_warning": true,
+              "label": "mystery · Running on zeus · since 08:31 · zeus is not a configured machine"
+            }
+          ]
+        },
+        {
+          "index": 12,
+          "ledger_line": 17,
+          "ledger_depth": 1,
+          "marker": "plain",
+          "block_link": "[[tasks#^armed]]",
+          "resolution": "resolved",
+          "relative_target": "tasks.md",
+          "line": 18,
+          "block_id": "armed",
+          "text": "TODO: prepare release notes #agent",
+          "status_symbol": " ",
+          "status_name": "Ready",
+          "status_type": "TODO",
+          "lines": [
+            {
+              "text": "Go.",
+              "depth": 1,
+              "kind": "code",
+              "status_symbol": null,
+              "log": null
+            }
+          ],
+          "lines_truncated": 0,
+          "ledger_notes": [],
+          "warning": null,
+          "todo_marks": [
+            {
+              "header_range": [
+                0,
+                5
+              ],
+              "body_ranges": [
+                [
+                  6,
+                  34
+                ]
+              ]
+            }
+          ],
+          "todo": {
+            "count": 1,
+            "armed": true
+          },
+          "marks": [
+            {
+              "kind": "agent",
+              "place": "after",
+              "order": 40,
+              "text": "@apollo",
+              "hue": "orange",
+              "label": "Armed for SASE dispatch · will run on apollo"
+            },
+            {
+              "kind": "todo",
+              "place": "after",
+              "order": 50,
+              "text": "⚠ TODO 1",
+              "style": "todo_armed",
+              "label": "1 TODO"
+            }
+          ]
+        },
+        {
+          "index": 13,
+          "ledger_line": 18,
+          "ledger_depth": 1,
+          "marker": "plain",
+          "block_link": "[[tasks#^armed-long]]",
+          "resolution": "resolved",
+          "relative_target": "tasks.md",
+          "line": 22,
+          "block_id": "armed-long",
+          "text": "Armed task with a long title that keeps its machine tag even when narrow #agent",
+          "status_symbol": " ",
+          "status_name": "Ready",
+          "status_type": "TODO",
+          "lines": [
+            {
+              "text": "Go.",
+              "depth": 1,
+              "kind": "code",
+              "status_symbol": null,
+              "log": null
+            }
+          ],
+          "lines_truncated": 0,
+          "ledger_notes": [],
+          "warning": null,
+          "marks": [
+            {
+              "kind": "agent",
+              "place": "after",
+              "order": 40,
+              "text": "@hypnos",
+              "hue": "green",
+              "label": "Armed for SASE dispatch · will run on hypnos"
+            }
+          ]
+        },
+        {
+          "index": 14,
+          "ledger_line": 19,
+          "ledger_depth": 1,
+          "marker": "plain",
+          "block_link": "[[tasks#^armed-unknown]]",
+          "resolution": "resolved",
+          "relative_target": "tasks.md",
+          "line": 26,
+          "block_id": "armed-unknown",
+          "text": "Armed on an unknown host #agent",
+          "status_symbol": "?",
+          "status_name": "Blocked",
+          "status_type": "TODO",
+          "lines": [
+            {
+              "text": "Go.",
+              "depth": 1,
+              "kind": "code",
+              "status_symbol": null,
+              "log": null
+            }
+          ],
+          "lines_truncated": 0,
+          "ledger_notes": [],
+          "warning": null,
+          "marks": [
+            {
+              "kind": "agent",
+              "place": "after",
+              "order": 40,
+              "text": "@zeus",
+              "text_warning": true,
+              "label": "Armed for SASE dispatch · unknown machine \"zeus\", fix the name on the sase block"
+            }
+          ]
+        },
+        {
+          "index": 15,
+          "ledger_line": 20,
+          "ledger_depth": 1,
+          "marker": "plain",
+          "block_link": "[[tasks#^outer]]",
+          "resolution": "resolved",
+          "relative_target": "tasks.md",
+          "line": 30,
+          "block_id": "outer",
+          "text": "Outer off-clock task #off",
+          "status_symbol": " ",
+          "status_name": "Ready",
+          "status_type": "TODO",
+          "lines": [
+            {
+              "text": "Inner subtask with review agent TODO: check",
+              "depth": 1,
+              "kind": "task",
+              "status_symbol": "/",
+              "log": null,
+              "todo_marks": [
+                {
+                  "header_range": [
+                    32,
+                    37
+                  ],
+                  "body_ranges": [
+                    [
+                      38,
+                      43
+                    ]
+                  ]
+                }
+              ],
+              "marks": [
+                {
+                  "kind": "agent",
+                  "place": "after",
+                  "order": 40,
+                  "glyph": "robot",
+                  "badge": "check",
+                  "text": "@athena",
+                  "hue": "blue",
+                  "tone": "good",
+                  "label": "review · Ready for review · athena · 2 evidence items"
+                },
+                {
+                  "kind": "todo",
+                  "place": "after",
+                  "order": 50,
+                  "text": "TODO 1",
+                  "style": "todo",
+                  "label": "1 TODO"
+                }
+              ]
+            }
+          ],
+          "lines_truncated": 0,
+          "ledger_notes": [],
+          "warning": null,
+          "marks": [
+            {
+              "kind": "off_clock",
+              "place": "after",
+              "order": 90,
+              "text": "off",
+              "style": "dashed",
+              "label": "Off-clock · tagged #off"
+            }
+          ]
+        },
+        {
+          "index": 16,
+          "ledger_line": 21,
+          "ledger_depth": 1,
+          "marker": "plain",
+          "block_link": "[[tasks#^settled]]",
+          "resolution": "resolved",
+          "relative_target": "tasks.md",
+          "line": 32,
+          "block_id": "settled",
+          "text": "Settled agent stays clean",
+          "status_symbol": "/",
+          "status_name": "In Progress",
+          "status_type": "IN_PROGRESS",
+          "lines": [],
+          "lines_truncated": 0,
+          "ledger_notes": [],
+          "warning": null
+        }
+      ],
+      "homes": {
+        "state": "forecast",
+        "kind": "work",
+        "label": "tasks",
+        "chip": "tasks",
+        "hue": "green",
+        "untracked": true,
+        "off_clock": true,
+        "parts": [
+          {
+            "key": "tasks.md",
+            "label": "tasks",
+            "kind": "area",
+            "area": "tasks.md",
+            "area_label": "tasks",
+            "hue": "green",
+            "tasks": 16,
+            "share": 100
+          }
+        ]
+      },
+      "off_clock": true,
+      "tracked": false
+    },
+    {
+      "ref": "22:ab9e168c",
+      "line": 22,
+      "state": "open",
+      "status_symbol": " ",
+      "name": "OPS",
+      "slug": "ops",
+      "selectable": true,
+      "time_range": null,
+      "placeholder": true,
+      "is_current": false,
+      "child_count": 1,
+      "start_token": "=ops",
+      "themes": [
+        {
+          "key": "ops",
+          "name": "OPS",
+          "hue": "yellow",
+          "hue_source": "hash"
+        }
+      ],
+      "task_link_count": null,
+      "role": "next",
+      "starts_at": null,
+      "ends_at": null,
+      "retired_link_count": 0,
+      "notes": [],
+      "items": [
+        {
+          "index": 1,
+          "ledger_line": 23,
+          "ledger_depth": 1,
+          "marker": "plain",
+          "block_link": "[[tasks#^fresh]]",
+          "resolution": "resolved",
+          "relative_target": "tasks.md",
+          "line": 14,
+          "block_id": "fresh",
+          "text": "Watch live worker with a long title that wraps or truncates before the robot drops its machine tag TODO: verify #off",
+          "status_symbol": "/",
+          "status_name": "In Progress",
+          "status_type": "IN_PROGRESS",
+          "lines": [],
+          "lines_truncated": 0,
+          "ledger_notes": [],
+          "warning": null,
+          "todo_marks": [
+            {
+              "header_range": [
+                99,
+                104
+              ],
+              "body_ranges": [
+                [
+                  105,
+                  116
+                ]
+              ]
+            }
+          ],
+          "todo": {
+            "count": 1,
+            "armed": false
+          },
+          "marks": [
+            {
+              "kind": "agent",
+              "place": "after",
+              "order": 40,
+              "glyph": "robot",
+              "badge": "dot",
+              "text": "@apollo",
+              "hue": "orange",
+              "label": "fresh · Running on apollo · since 08:31",
+              "then": {
+                "at": "2026-08-28T09:30:00.001-04:00",
+                "badge": "dashed",
+                "label": "fresh · Checking apollo · last seen 09:05"
+              }
+            },
+            {
+              "kind": "todo",
+              "place": "after",
+              "order": 50,
+              "text": "TODO 1",
+              "style": "todo",
+              "label": "1 TODO"
+            },
+            {
+              "kind": "off_clock",
+              "place": "after",
+              "order": 90,
+              "text": "off",
+              "style": "dashed",
+              "label": "Off-clock · tagged #off"
+            }
+          ]
+        }
+      ],
+      "homes": {
+        "state": "forecast",
+        "kind": "work",
+        "label": "tasks",
+        "chip": "tasks",
+        "hue": "green",
+        "parts": [
+          {
+            "key": "tasks.md",
+            "label": "tasks",
+            "kind": "area",
+            "area": "tasks.md",
+            "area_label": "tasks",
+            "hue": "green",
+            "tasks": 1,
+            "share": 100
+          }
+        ]
+      }
+    }
+  ],
+  "warnings": [],
+  "date": "2026-08-28",
+  "day_span": {
+    "as_of": "2026-08-28T09:10:00-04:00",
+    "coverage_bp": 10000,
+    "date": "2026-08-28",
+    "display": {
+      "coverage": "100%",
+      "gaps": "0m",
+      "open": "10m",
+      "span": "10m",
+      "summary": "Day span 09:00 to 09:10, 10 minutes: 10 minutes tracked, 100 percent; 0 minutes in 0 gaps; running since 09:00, 10 minutes so far.",
+      "tracked": "10m"
+    },
+    "gaps": {
+      "count": 0,
+      "minutes": 0,
+      "numbered": 0
+    },
+    "live": {
+      "kind": "running",
+      "line": 5,
+      "minutes": 10,
+      "since": "09:00"
+    },
+    "quality": "ok",
+    "segments": [
+      {
+        "clock": "off_clock",
+        "end": "09:10",
+        "hue": "green",
+        "kind": "session",
+        "line": 5,
+        "minutes": 10,
+        "name": "FIX",
+        "running": true,
+        "start": "09:00"
+      }
+    ],
+    "span": {
+      "end": "09:10",
+      "minutes": 10,
+      "start": "09:00"
+    },
+    "state": "running",
+    "tracked": {
+      "minutes": 10,
+      "off_clock": 10,
+      "overlap": 0,
+      "worked": 0
+    },
+    "version": 1,
+    "warnings": []
+  },
+  "headline": null,
+  "intentions": [],
+  "completed_summary": {
+    "count": 0,
+    "minutes": 0
+  },
+  "plan_budget": {
+    "status": "over",
+    "links": {
+      "count": 14,
+      "cap": 10,
+      "over": true,
+      "off_clock": 2
+    }
+  },
+  "today_walk": {
+    "attention": true,
+    "available": true,
+    "counts": {
+      "cap": 10,
+      "excess": 4,
+      "links": 14
+    },
+    "family": "t",
+    "label": "Today: 14/10 links · 4 over limit",
+    "name": "today",
+    "tier": "over"
+  },
+  "snoozed": {
+    "rows": [
+      {
+        "title": "Later snoozed task TODO: follow up",
+        "route": "tasks.md",
+        "block_id": "later",
+        "target": "1530",
+        "wake_at": "2026-08-28T15:30:00-04:00",
+        "state": "asleep",
+        "notes": [],
+        "todo_marks": [
+          {
+            "header_range": [
+              19,
+              24
+            ],
+            "body_ranges": [
+              [
+                25,
+                34
+              ]
+            ]
+          }
+        ],
+        "todo": {
+          "count": 1,
+          "armed": false
+        },
+        "marks": [
+          {
+            "kind": "agent",
+            "place": "after",
+            "order": 40,
+            "glyph": "robot",
+            "badge": "dot",
+            "text": "@apollo",
+            "hue": "orange",
+            "label": "fresh · Running on apollo · since 08:31",
+            "then": {
+              "at": "2026-08-28T09:30:00.001-04:00",
+              "badge": "dashed",
+              "label": "fresh · Checking apollo · last seen 09:05"
+            }
+          },
+          {
+            "kind": "todo",
+            "place": "after",
+            "order": 50,
+            "text": "TODO 1",
+            "style": "todo",
+            "label": "1 TODO"
+          }
+        ]
+      }
+    ],
+    "next_wake_at": "2026-08-28T15:30:00-04:00"
+  }
+}

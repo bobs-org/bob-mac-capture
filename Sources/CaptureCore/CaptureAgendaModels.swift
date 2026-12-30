@@ -303,9 +303,11 @@ public struct CaptureAgendaSnoozedRow: Decodable, Equatable, Sendable {
     public let wakeAt: String?
     public let state: CaptureAgendaSnoozedState
     public let notes: [CaptureAgendaLine]
-    /// Bob's TODO marks on `title`, and the task's pill.
+    /// Bob's TODO marks on `title`, the legacy pill, and the ordered task
+    /// marks after the title.
     public let todoMarks: [CaptureTodoMark]
     public let todo: CaptureTodoPill?
+    public let marks: [CaptureTaskMark]
 
     public init(
         title: String = "",
@@ -316,7 +318,8 @@ public struct CaptureAgendaSnoozedRow: Decodable, Equatable, Sendable {
         state: CaptureAgendaSnoozedState = .asleep,
         notes: [CaptureAgendaLine] = [],
         todoMarks: [CaptureTodoMark] = [],
-        todo: CaptureTodoPill? = nil
+        todo: CaptureTodoPill? = nil,
+        marks: [CaptureTaskMark] = []
     ) {
         self.title = title
         self.route = route
@@ -327,6 +330,7 @@ public struct CaptureAgendaSnoozedRow: Decodable, Equatable, Sendable {
         self.notes = notes
         self.todoMarks = todoMarks
         self.todo = todo
+        self.marks = marks
     }
 
     public init(from decoder: Decoder) throws {
@@ -341,6 +345,7 @@ public struct CaptureAgendaSnoozedRow: Decodable, Equatable, Sendable {
         notes = try container.decodeIfPresent([CaptureAgendaLine].self, forKey: .notes) ?? []
         todoMarks = container.todoMarks(forKey: .todoMarks)
         todo = container.todoPill(forKey: .todo)
+        marks = container.taskMarks(forKey: .marks)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -353,6 +358,7 @@ public struct CaptureAgendaSnoozedRow: Decodable, Equatable, Sendable {
         case notes
         case todoMarks = "todo_marks"
         case todo
+        case marks
     }
 }
 
@@ -588,6 +594,8 @@ public struct CaptureAgendaItem: Decodable, Equatable, Sendable {
     /// How many TODOs the whole task still has, hidden lines included. Nil
     /// with none, on a closed task, and on an older bob.
     public let todo: CaptureTodoPill?
+    /// Ordered task marks decided by Bob (`marks`). Empty on an older bob.
+    public let marks: [CaptureTaskMark]
 
     public init(
         index: Int? = nil,
@@ -611,7 +619,8 @@ public struct CaptureAgendaItem: Decodable, Equatable, Sendable {
         wokeAt: String? = nil,
         snoozedTarget: String? = nil,
         todoMarks: [CaptureTodoMark] = [],
-        todo: CaptureTodoPill? = nil
+        todo: CaptureTodoPill? = nil,
+        marks: [CaptureTaskMark] = []
     ) {
         self.index = index
         self.ledgerLine = ledgerLine
@@ -635,6 +644,7 @@ public struct CaptureAgendaItem: Decodable, Equatable, Sendable {
         self.snoozedTarget = snoozedTarget
         self.todoMarks = todoMarks
         self.todo = todo
+        self.marks = marks
     }
 
     public init(from decoder: Decoder) throws {
@@ -670,6 +680,7 @@ public struct CaptureAgendaItem: Decodable, Equatable, Sendable {
         snoozedTarget = try container.decodeIfPresent(String.self, forKey: .snoozedTarget)
         todoMarks = container.todoMarks(forKey: .todoMarks)
         todo = container.todoPill(forKey: .todo)
+        marks = container.taskMarks(forKey: .marks)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -695,6 +706,7 @@ public struct CaptureAgendaItem: Decodable, Equatable, Sendable {
         case snoozedTarget = "snoozed_target"
         case todoMarks = "todo_marks"
         case todo
+        case marks
     }
 }
 
@@ -706,8 +718,9 @@ public struct CaptureAgendaLine: Decodable, Equatable, Sendable {
     public let statusSymbol: String?
     public let log: CaptureAgendaLog?
     public let req: CaptureRequirementAnnotation?
-    /// Bob's TODO marks on `text`.
+    /// Bob's TODO marks on `text`, and any task marks on a subtask line.
     public let todoMarks: [CaptureTodoMark]
+    public let marks: [CaptureTaskMark]
 
     public init(
         text: String = "",
@@ -716,7 +729,8 @@ public struct CaptureAgendaLine: Decodable, Equatable, Sendable {
         statusSymbol: String? = nil,
         log: CaptureAgendaLog? = nil,
         req: CaptureRequirementAnnotation? = nil,
-        todoMarks: [CaptureTodoMark] = []
+        todoMarks: [CaptureTodoMark] = [],
+        marks: [CaptureTaskMark] = []
     ) {
         self.text = text
         self.depth = depth
@@ -725,6 +739,7 @@ public struct CaptureAgendaLine: Decodable, Equatable, Sendable {
         self.log = log
         self.req = req
         self.todoMarks = todoMarks
+        self.marks = marks
     }
 
     public init(from decoder: Decoder) throws {
@@ -736,6 +751,7 @@ public struct CaptureAgendaLine: Decodable, Equatable, Sendable {
         log = try container.decodeIfPresent(CaptureAgendaLog.self, forKey: .log)
         req = try? container.decodeIfPresent(CaptureRequirementAnnotation.self, forKey: .req)
         todoMarks = container.todoMarks(forKey: .todoMarks)
+        marks = container.taskMarks(forKey: .marks)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -746,6 +762,7 @@ public struct CaptureAgendaLine: Decodable, Equatable, Sendable {
         case log
         case req
         case todoMarks = "todo_marks"
+        case marks
     }
 }
 
@@ -1386,5 +1403,164 @@ public struct CaptureAgendaEvents: Decodable, Equatable, Sendable {
         case conflict
         case startHint = "start_hint"
         case refreshAt = "refresh_at"
+    }
+}
+
+extension CaptureAgendaSnapshot {
+    /// True when `self` and `other` differ only in task `marks` on items,
+    /// lines, or snoozed rows. Used by `CapturePanelModel` to preserve
+    /// `agendaExpanded` across mark-only updates while keeping ordinary
+    /// structural resets intact.
+    public func differsOnlyInMarks(from other: CaptureAgendaSnapshot) -> Bool {
+        self != other && withoutMarks() == other.withoutMarks()
+    }
+
+    /// A copy with every `marks` array cleared, preserving all other fields.
+    public func withoutMarks() -> CaptureAgendaSnapshot {
+        CaptureAgendaSnapshot(
+            ok: ok,
+            schemaVersion: schemaVersion,
+            date: date,
+            completedSummary: completedSummary,
+            pomodoros: pomodoros.map { $0.withoutMarks() },
+            warnings: warnings,
+            planBudget: planBudget,
+            events: events,
+            maxTaskLinkCount: maxTaskLinkCount,
+            headline: headline,
+            snoozed: snoozed?.withoutMarks(),
+            daySpan: daySpan,
+            todayWalk: todayWalk
+        )
+    }
+
+    /// Earliest future `then.at` transition among drawable marks displayed on
+    /// this agenda snapshot (open Pomodoro items, subtask lines, and snoozed
+    /// rows). Nil when no future transition remains.
+    public func nextMarkTransition(after now: Date) -> Date? {
+        var earliest: Date?
+        func consider(_ marks: [CaptureTaskMark]) {
+            guard let candidate = CaptureTaskMark.nextTransition(in: marks, after: now) else {
+                return
+            }
+            if let current = earliest {
+                if candidate < current {
+                    earliest = candidate
+                }
+            } else {
+                earliest = candidate
+            }
+        }
+        for entry in pomodoros where CaptureAgendaPresentation.isOpenRole(entry.role) {
+            for item in entry.items
+            where item.resolution == .resolved
+                && !CaptureAgendaPresentation.isDoneStatus(item.statusType)
+            {
+                consider(item.marks)
+                for line in item.lines where line.req == nil && line.log == nil && line.kind != .logMarker {
+                    consider(line.marks)
+                }
+            }
+        }
+        if let rows = snoozed?.rows {
+            for row in rows {
+                consider(row.marks)
+            }
+        }
+        return earliest
+    }
+}
+
+extension CaptureAgendaPomodoro {
+    func withoutMarks() -> CaptureAgendaPomodoro {
+        CaptureAgendaPomodoro(
+            line: line,
+            name: name,
+            isCurrent: isCurrent,
+            taskLinkCount: taskLinkCount,
+            role: role,
+            startsAt: startsAt,
+            endsAt: endsAt,
+            retiredLinkCount: retiredLinkCount,
+            notes: notes.map { $0.withoutMarks() },
+            items: items.map { $0.withoutMarks() },
+            slug: slug,
+            selectable: selectable,
+            startToken: startToken,
+            homes: homes,
+            offClock: offClock,
+            themes: themes
+        )
+    }
+}
+
+extension CaptureAgendaItem {
+    func withoutMarks() -> CaptureAgendaItem {
+        CaptureAgendaItem(
+            index: index,
+            ledgerLine: ledgerLine,
+            ledgerDepth: ledgerDepth,
+            marker: marker,
+            blockLink: blockLink,
+            resolution: resolution,
+            relativeTarget: relativeTarget,
+            line: line,
+            blockID: blockID,
+            text: text,
+            statusSymbol: statusSymbol,
+            statusName: statusName,
+            statusType: statusType,
+            lines: lines.map { $0.withoutMarks() },
+            linesTruncated: linesTruncated,
+            ledgerNotes: ledgerNotes.map { $0.withoutMarks() },
+            warning: warning,
+            event: event,
+            wokeAt: wokeAt,
+            snoozedTarget: snoozedTarget,
+            todoMarks: todoMarks,
+            todo: todo,
+            marks: []
+        )
+    }
+}
+
+extension CaptureAgendaLine {
+    func withoutMarks() -> CaptureAgendaLine {
+        CaptureAgendaLine(
+            text: text,
+            depth: depth,
+            kind: kind,
+            statusSymbol: statusSymbol,
+            log: log,
+            req: req,
+            todoMarks: todoMarks,
+            marks: []
+        )
+    }
+}
+
+extension CaptureAgendaSnoozed {
+    func withoutMarks() -> CaptureAgendaSnoozed {
+        CaptureAgendaSnoozed(
+            nextWakeAt: nextWakeAt,
+            rows: rows.map { $0.withoutMarks() }
+        )
+    }
+}
+
+extension CaptureAgendaSnoozedRow {
+    func withoutMarks() -> CaptureAgendaSnoozedRow {
+        CaptureAgendaSnoozedRow(
+            title: title,
+            route: route,
+            blockID: blockID,
+            target: target,
+            wakeAt: wakeAt,
+            state: state,
+            notes: notes.map { $0.withoutMarks() },
+            todoMarks: todoMarks,
+            todo: todo,
+            marks: []
+        )
     }
 }
