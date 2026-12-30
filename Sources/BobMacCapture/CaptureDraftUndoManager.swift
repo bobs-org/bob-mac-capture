@@ -18,6 +18,9 @@ final class CaptureDraftUndoManager: UndoManager {
     private var heldActionName: String?
     private var notificationObserver: NSObjectProtocol?
 
+    /// The text of a whole-draft swap that SwiftUI has not put in the editor yet.
+    private var awaitedSwap: String?
+
     private(set) var heldRegistrations = 0
     private(set) var forwardedRegistrations = 0
     private(set) var droppedRegistrations = 0
@@ -73,12 +76,33 @@ final class CaptureDraftUndoManager: UndoManager {
         heldActionName = actionName
     }
 
+    /// Forgets every step up to and including the swap to `text`. SwiftUI replaces the
+    /// editor's text a moment later and registers that as a step of its own. Until it is
+    /// forgotten too, Undo and Redo do nothing, so neither can bring back the old draft.
+    func forgetHistory(throughSwapTo text: String) {
+        awaitedSwap = text
+        removeAllActions()
+        Task { @MainActor [weak self] in
+            // The editor already held this text, or never showed it.
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            self?.finishSwap(to: text)
+        }
+    }
+
+    private func finishSwap(to text: String) {
+        guard let awaitedSwap, awaitedSwap.utf8.elementsEqual(text.utf8) else { return }
+        self.awaitedSwap = nil
+        removeAllActions()
+    }
+
     override func undo() {
+        guard awaitedSwap == nil else { return }
         forwardHeldRegistration()
         super.undo()
     }
 
     override func redo() {
+        guard awaitedSwap == nil else { return }
         forwardHeldRegistration()
         super.redo()
     }
@@ -108,6 +132,12 @@ final class CaptureDraftUndoManager: UndoManager {
     }
 
     private func resolveHeldRegistration(for notification: Notification) {
+        if let awaitedSwap, let textStorage = notification.object as? NSTextStorage,
+            textStorage.string.utf8.elementsEqual(awaitedSwap.utf8)
+        {
+            // The edit's undo group is still open here.
+            DispatchQueue.main.async { [weak self] in self?.finishSwap(to: awaitedSwap) }
+        }
         guard let heldRegistration,
             let textStorage = notification.object as? NSTextStorage,
             textStorage === heldRegistration.target

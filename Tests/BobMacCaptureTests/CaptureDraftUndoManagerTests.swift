@@ -45,6 +45,28 @@ final class CaptureDraftUndoManagerTests: XCTestCase {
         XCTAssertEqual(textView.string, "hello")
     }
 
+    func testASwapForgetsEveryStepBeforeItAndItsOwn() async throws {
+        let (window, textView, manager) = makeTextView()
+        defer { window.orderOut(nil) }
+        textView.insertText("sent", replacementRange: textView.selectedRange())
+        XCTAssertTrue(manager.canUndo)
+
+        manager.forgetHistory(throughSwapTo: "rest")
+        XCTAssertFalse(manager.canUndo)
+        // SwiftUI puts the swapped text in the editor a moment later.
+        textView.insertText("rest", replacementRange: NSRange(location: 0, length: 4))
+        manager.undo()
+        manager.redo()
+        XCTAssertEqual(textView.string, "rest")
+
+        try await Task.sleep(nanoseconds: 100_000_000)
+        manager.undo()
+        XCTAssertEqual(textView.string, "rest")
+        textView.insertText("!", replacementRange: NSRange(location: 4, length: 0))
+        manager.undo()
+        XCTAssertEqual(textView.string, "rest")
+    }
+
     func testDroppedPaintDoesNotClearRedo() throws {
         let (window, textView, manager) = makeTextView(text: "a")
         defer { window.orderOut(nil) }

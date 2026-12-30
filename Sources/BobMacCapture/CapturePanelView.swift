@@ -2248,6 +2248,13 @@ private struct CapturePanelFooter: View {
         if model.editorLeaderPending {
             return CapturePanelModel.editorLeaderStatusHint
         }
+        return model.addingWaitingCaptures(to: draftStatusLine)
+    }
+
+    private var draftStatusLine: String {
+        if let status = model.oneItemStatus {
+            return status
+        }
         if let spelling = model.spellingStatus {
             return spelling
         }
@@ -2335,6 +2342,14 @@ private struct CapturePanelFooter: View {
                 .disabled(model.isSubmitting || model.inlinePromptVisible)
                 .accessibilityLabel(rewrite.label)
             }
+            if model.oneItemCanRevert {
+                Button("Revert Item") {
+                    model.revertHeldItem()
+                }
+                .help("Drops your changes to this capture and brings back the others.")
+                .disabled(
+                    model.oneItemIsBusy || model.isSubmitting || model.inlinePromptVisible)
+            }
             Spacer(minLength: 12)
             CaptureFooterActions(values: .init(model), model: model)
                 .equatable()
@@ -2353,6 +2368,7 @@ private struct CaptureFooterActions: View, Equatable {
         let stashCount: Int
         let shelvesDisabled: Bool
         let discardDisabled: Bool
+        let discardHelp: String
         let previewDisabled: Bool?
         let openHint: CaptureOpenHintPresentation?
         let openHintRevealed: Bool
@@ -2366,17 +2382,20 @@ private struct CaptureFooterActions: View, Equatable {
             // snippet card covers.
             let isBusy =
                 model.isSubmitting || model.inlinePromptVisible || model.pickerShellVisible
-                || model.snippetCardShellVisible
+                || model.snippetCardShellVisible || model.oneItemIsBusy
             templateCount = model.savedTemplatesFooterVisible ? model.templateShelfCount : nil
             templateIsInDraft = model.templateOrigin != nil
             stashCount = model.stashCount
             shelvesDisabled = isBusy
             discardDisabled =
                 !model.hasDraft
+                || model.heldDraft != nil
+                || model.oneItemIsBusy
                 || model.isSubmitting
                 || model.taskIDPrompt?.isSaving == true
                 || model.pomodoroNamePrompt?.isSaving == true
                 || model.pickerShellVisible || model.snippetCardShellVisible
+            discardHelp = model.discardHelp
             previewDisabled =
                 model.caretGoto == nil ? !model.hasDraft || model.isPreviewing || isBusy : nil
             openHint = model.openHintChipVisible ? model.openHintPresentation : nil
@@ -2429,7 +2448,7 @@ private struct CaptureFooterActions: View, Equatable {
             Button("Discard") {
                 model.discardDraftAndClose()
             }
-            .help("Permanently discards the draft and closes the panel.")
+            .help(values.discardHelp)
             .disabled(values.discardDisabled)
             if let isDisabled = values.previewDisabled {
                 Button("Preview") {
@@ -2602,7 +2621,8 @@ private struct AutosizingCaptureEditor: View {
                     .accessibilityHint(model.notebookSectionEditorHelp ?? "")
                     .help(model.notebookSectionEditorHelp ?? "")
                     .onChange(of: editor.plainDraft) { _, _ in
-                        model.editorTextDidChange(cursorUTF8Offset: model.collapsedSelectionUTF8Offset())
+                        model.editorReportedTextChange(
+                            cursorUTF8Offset: model.collapsedSelectionUTF8Offset())
                     }
                     .onReceive(editor.$editorSelection.dropFirst()) { selection in
                         model.editorSelectionDidChange(to: selection)

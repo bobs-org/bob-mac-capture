@@ -579,8 +579,25 @@ If older Bob omits `open_notes`, tabs open without landing. A staged jump pin wi
   **Discard** permanently clears the draft without stashing, while Control-C
   stashes a semantically nonempty draft first (with the Task Go-To and
   capacity-0 exceptions [below](#canceled-drafts)) and then clears it. A
-  graceful quit (Quit, Restart, or the restart `just install` performs)
-  stashes the live draft the same way, without clearing anything on screen.
+  graceful quit stashes it the same way.
+
+### Capture one item
+
+Ctrl-G, then Return captures only the item at the caret, with any shared `@route` line.
+It takes the usual previews and cards alone in the editor, then the others return with
+`· 2 left` in the status line. Undo never brings back a captured item. If Bob can't
+separate it, or warns of something new, nothing is sent and the status line says why.
+
+| While others wait | Result |
+| --- | --- |
+| Escape or Ctrl-[ | The item, with your edits, rejoins the others |
+| Hotkey, Ctrl-Tab, or window close | The same, and the panel hides |
+| Control-C, Quit, or Restart | Everything unsent becomes one stash entry; at capacity 0 you are warned first |
+| **Discard** | Off until you press Escape |
+
+Edits that no longer fit stay alone until **Revert Item** drops them. If you leave while
+Bob writes, his answer decides what is kept. If it never arrives, both parts stay; check
+the vault first.
 
 Control-Shift-Return copies Bob's task text; selected completions and picker rows
 are accepted first. See [Copy task text](copy-task-text.md) for capability,
@@ -594,25 +611,19 @@ Canceled drafts persist across Quit, Restart, crash, and logout in
   (`schemaVersion` 1, newest-first). The directory is mode 0700; the file, 0600. Settings
   stores capacity in `UserDefaults` (default 10, range 0...36). Zero disables the feature
   and deletes the file; reductions drop the oldest overflow. Repeated cancellations stay
-  separate. Graceful quit stashes nonempty drafts with Control-C's Task Go-To and capacity-0
-  exceptions; force quit or crash loses the draft. Settings shows the retained count and a
+  separate. A force quit or crash loses the live draft. Settings shows the retained count and a
   confirmed **Clear Stash...** action that deletes the file.
 
 ## Stash
 
 The footer's **Stash** action shows the retained count and matches Control-S. It opens
-the canceled-draft picker only when the editor is empty; see [Canceled drafts](#canceled-drafts)
-for capacity, persistence, and cancel rules.
+the [canceled-draft](#canceled-drafts) picker only when the editor is empty.
 
-While the stash picker is open, it is modal inside the panel's auxiliary region and
-uses the same compact material style as completion. Rows are newest first. Restoring a
-row installs that exact text in the empty editor with the caret at the UTF-8 end, removes
-only that restored entry from the stash, keeps the panel open, and starts normal
-parse/live-preview analysis. This is a pop operation: non-restored entries remain in
-order. Pressing uppercase `D` with Shift-D or Caps Lock, or clicking
-**Shift-D Delete All**, immediately clears every retained canceled draft permanently,
-including the on-disk file, closes the picker, leaves the panel open with an empty
-editor, and reports only "Canceled draft stash cleared". Lowercase `d` does nothing
+The open picker is modal inside the panel's auxiliary region. Rows are newest first.
+Restoring a row puts its exact text in the editor with the caret at the end and removes
+only that entry from the stash. Pressing uppercase `D` with Shift-D or Caps Lock, or
+clicking **Shift-D Delete All**, permanently clears every canceled draft and its file,
+closes the picker, and reports "Canceled draft stash cleared". Lowercase `d` does nothing
 
 ## Open chip
 

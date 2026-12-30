@@ -442,7 +442,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
     /// itself without this controller having to observe every other input path.
     private var verticalMovementGoal: (column: Int, caret: NSRange)?
     private var editorLeaderAnchor: (selection: NSRange, text: String)?
-    /// A key that the New snippet card or the spelling strip acted on. Its repeats are dropped until another key-down.
+    /// The split that the last Control-G asked for, while the key after it is routed.
+    private var takenOneItem: CaptureOneItemRequest?
+    /// A key that already did its work here. Its repeats are dropped until another key-down.
     private var heldKeyToSwallow: UInt16?
     var beep: () -> Void = { NSSound.beep() }
     /// Test seam: builds the text view's own context menu for a click.
@@ -592,6 +594,10 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 firstResponder: self.panel?.firstResponder,
                 model: self.model
             )
+        }
+        model.draftWasSwapped = { [weak self] text in
+            (self?.panel?.undoManager as? CaptureDraftUndoManager)?
+                .forgetHistory(throughSwapTo: text)
         }
         model.readSaseEditor = { [weak self] in
             guard let self,
@@ -2961,7 +2967,22 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 return false
             }
             editorLeaderAnchor = (selection: textView.selectedRange(), text: textView.string)
-            model.armEditorLeader()
+            model.armEditorLeader(
+                draft: textView.string, selection: textView.selectedRange(),
+                reusing: takenOneItem)
+            takenOneItem = nil
+            return true
+        case .captureItemAtCaret:
+            let request = takenOneItem
+            takenOneItem = nil
+            guard let selection = settleDraftEditor() else {
+                request?.cancel()
+                beep()
+                return true
+            }
+            model.captureItemAtCaret(
+                request, draft: liveDraftEditor?.string ?? model.plainDraft,
+                selection: selection)
             return true
         case .cancelEditorLeader:
             return true
@@ -3099,6 +3120,8 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 model.dismissPickerChip()
             } else if model.recordCardActive {
                 model.dismissRecordCard()
+            } else if model.heldDraft != nil || model.oneItemIsBusy {
+                model.escapeOneItem()
             } else {
                 model.closeRetainingDraft()
             }
@@ -4310,6 +4333,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         if model.snippetCardVisible {
             return routeSnippetCardKeyDown(event)
         }
+        if model.oneItemIsBusy, !model.inlinePromptVisible, !model.pickerVisible {
+            return routeOneItemKeyDown(event)
+        }
         if isReplayingTypeAheadKeys, !isDispatchingReplayedKey {
             if Self.typeAheadKeyKind(for: event) != nil {
                 // Keep physical edit/submit keys behind the already-buffered
@@ -4373,7 +4399,21 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         model.clearOpenHintReveal()
         repairPromptFieldFocusIfOrphaned()
         repairPickerFilterFocusIfNeeded()
-        let editorLeaderPending = takeEditorLeader()
+        let editorLeader = takeEditorLeader()
+        defer {
+            takenOneItem?.cancel()
+            takenOneItem = nil
+        }
+        if editorLeader != .none, event.keyCode == 36 || event.keyCode == 76 {
+            // Held down, the Return after Control-G must never send the whole draft.
+            heldKeyToSwallow = event.keyCode
+            if editorLeader == .stale,
+                (panel?.firstResponder as? NSTextView)?.hasMarkedText() != true
+            {
+                beep()
+                return nil
+            }
+        }
         let takenHashArm = model.takeHashAliasLiteralArm()
         model.clearRelationFlipAliasOpen()
         // The alias arm is judged against the live editor, not the SwiftUI
@@ -4561,7 +4601,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 equalsGestureFastSecond = false
             }
         }
-        if holdSubmitKeyForTypeExpansionIfNeeded(event) {
+        if editorLeader == .none, holdSubmitKeyForTypeExpansionIfNeeded(event) {
             return nil
         }
         // Judged against the live editor for the same mirror-lag reason: just
@@ -4690,7 +4730,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 editorSelectionIsCollapsed: Self.filterFieldSelectionIsCollapsed(
                     firstResponder: panel?.firstResponder
                 ),
-                editorLeaderPending: editorLeaderPending,
+                editorLeaderPending: editorLeader == .live,
+                oneItemEscapesOnQ: model.heldDraft != nil
+                    && !(panel?.firstResponder is NSTextView),
                 snippetSessionActive: model.isSnippetSessionActive,
                 typeExpansionArmed: model.typeExpansionArmedForKeys,
                 typeExpansionReturnGraceActive: model.typeExpansionReturnGraceActive,
@@ -4727,6 +4769,10 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             return event
         }
 
+        if command == .escape, model.heldDraft != nil {
+            // Held down, it must not close the panel once the other captures are back.
+            heldKeyToSwallow = event.keyCode
+        }
         if command == .openSpelling {
             // Held down, it must not step through the typos.
             heldKeyToSwallow = event.keyCode
@@ -4819,6 +4865,30 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         // A key another app synthesized can have no time.
         let pressedAt = event.timestamp > 0 ? event.timestamp : nil
         return perform(command, pressedAt: pressedAt) ? nil : event
+    }
+
+    /// Keys while one item is on its way. The editor is locked, so only the ways out and
+    /// the app's own menu keys do anything, and nothing typed now lands in what comes next.
+    private func routeOneItemKeyDown(_ event: NSEvent) -> NSEvent? {
+        let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            .subtracting([.capsLock, .numericPad, .function])
+        // Command with Comma, H, M, Q, or W.
+        if modifiers.contains(.command), [43, 4, 46, 12, 13].contains(event.keyCode) {
+            return event
+        }
+        heldKeyToSwallow = event.keyCode
+        guard !event.isARepeat else { return nil }
+        let isQ =
+            event.keyCode == 12 && modifiers.subtracting(.shift).isEmpty
+            && !(panel?.firstResponder is NSTextView)
+        if isEscapeKey(event) || isQ {
+            model.escapeOneItem()
+        } else if event.keyCode == 8, modifiers == .control {
+            model.stashDraftAndClose()
+        } else if event.keyCode == 48, modifiers == .control {
+            requestPanelSwitch()
+        }
+        return nil
     }
 
     /// Whether the open spelling strip used this key. Any other key closes it.
@@ -5250,20 +5320,27 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         )
     }
 
-    private func takeEditorLeader() -> Bool {
+    private enum EditorLeader {
+        case none
+        /// Control-G was pressed, but the draft, the caret, or the focus moved since.
+        case stale
+        case live
+    }
+
+    private func takeEditorLeader() -> EditorLeader {
         let pending = model.editorLeaderPending
         let anchor = editorLeaderAnchor
-        model.clearEditorLeader()
+        takenOneItem = model.takeEditorLeader()
         editorLeaderAnchor = nil
-        guard pending,
-            let anchor,
+        guard pending else { return .none }
+        guard let anchor,
             let textView = Self.editableTextView(panel?.firstResponder),
             textView.selectedRange() == anchor.selection,
             textView.string == anchor.text
         else {
-            return false
+            return .stale
         }
-        return true
+        return .live
     }
 
     /// What a LINK-band Return/Tab does when there is nothing to insert

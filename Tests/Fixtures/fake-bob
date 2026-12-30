@@ -535,6 +535,63 @@ note_before_separator() {
     "${route}" "${route}" "${route}"
 }
 
+# Waits while `<record>.<name>` exists, so a test decides when Bob answers.
+wait_while_held() {
+  local waited=0
+  while [[ -e "${FAKE_BOB_RECORD_PATH:-/nonexistent}.$1" && "$waited" -lt 1000 ]]; do
+    sleep 0.01
+    waited=$((waited + 1))
+  done
+}
+
+# Items sit between blank lines. Bullets under an `@route` line are items that share
+# that line, and `%t` templates are out of reach. `parse` prints the same items as
+# `capture-parse` would.
+one_item() {
+  python3 -I - "$1" "$2" "$3" <<'ONE_ITEM_PY'
+import json, re, sys
+
+mode, draft, cursor = sys.argv[1], sys.argv[2].encode(), int(sys.argv[3])
+blocks = [m.span() for m in re.finditer(rb"[^\r\n]+(?:\r?\n[^\r\n]+)*", draft)]
+items = [(start, end, b"") for start, end in blocks]
+if len(blocks) == 1:
+    lead = re.match(rb"@[^\r\n]*\r?\n", draft)
+    bullets = [m.span() for m in re.finditer(rb"^- [^\r\n]*", draft, re.M)]
+    if lead and len(bullets) > 1:
+        items = [(start, end, lead[0]) for start, end in bullets]
+if mode == "parse":
+    text = draft.decode()
+    parsed = [
+        dict(index=i, range=dict(start=start, end=end), line_start=1, line_end=1,
+             body=draft[start:end].decode(), mode="task", route=None, section=None,
+             block_id=None, needs=[])
+        for i, (start, end, _) in enumerate(items, 1)
+    ]
+    reply = dict(ok=True, schema_version=1, input=text, body=text, mode="task", needs=[],
+                 spans=[], diagnostics=[], items=parsed if len(parsed) > 1 else [])
+else:
+    reply = dict(ok=True, schema_version=1, grammar=66, count=len(items))
+    if len(items) == 1:
+        reply["item"] = dict(index=1, range=dict(start=items[0][0], end=items[0][1]),
+                             context=0, text=draft.decode(), cursor=cursor)
+        reply["rest"] = None
+    else:
+        index = max([i for i, item in enumerate(items) if item[0] <= cursor], default=0)
+        start, end, lead = items[index]
+        others = [draft[a:b] for i, (a, b, _) in enumerate(items) if i != index]
+        between = b"\n" if lead else b"\n\n"
+        near = min(index, len(others) - 1)
+        reply["item"] = dict(
+            index=index + 1, range=dict(start=start, end=end), context=len(lead),
+            text=(lead + draft[start:end]).decode(),
+            cursor=len(lead) + min(max(cursor, start), end) - start)
+        reply["rest"] = dict(
+            text=(lead + between.join(others)).decode(), count=len(others),
+            cursor=len(lead + between.join(others[: near + 1])))
+print(json.dumps(reply, separators=(",", ":")))
+ONE_ITEM_PY
+}
+
 release_record_lock() {
   if [[ -n "${FAKE_BOB_RECORD_PATH:-}" ]]; then
     local record_lock_path="${FAKE_BOB_RECORD_PATH}.lock"
@@ -1025,6 +1082,20 @@ PY
     related_fixture="${FAKE_BOB_RELATED_FIXTURE:-capture-related-empty.json}"
     cat "${fixtures_dir}/${related_fixture}"
     ;;
+  capture-split)
+    if [[ "${FAKE_BOB_SPLIT_UNSUPPORTED:-}" == "1" ]]; then
+      printf "error: unrecognized subcommand 'capture-split'\n\nUsage: bob [COMMAND]\n" >&2
+      exit 2
+    fi
+    wait_while_held hold-split
+    if [[ -n "${FAKE_BOB_SPLIT_REFUSAL:-}" ]]; then
+      printf '{"ok":false,"schema_version":1,"grammar":66,"count":2,"item":null,"code":"split_linked","message":'
+      json_string "${FAKE_BOB_SPLIT_REFUSAL}"
+      printf '}\n'
+      exit 1
+    fi
+    one_item split "${*: -1}" "$2"
+    ;;
   capture-lexicon)
     if [[ "${FAKE_BOB_LEXICON_UNSUPPORTED:-}" == "1" ]]; then
       printf "error: unrecognized subcommand 'capture-lexicon'\n\nUsage: bob [COMMAND]\n" >&2
@@ -1124,6 +1195,11 @@ PY
     ;;
   capture-parse)
     draft="${*: -1}"
+    if [[ "${FAKE_BOB_ONE_ITEM:-}" == "1" ]]; then
+      wait_while_held hold-parse
+      one_item parse "$draft" 0 | inject_parse_grammar
+      exit 0
+    fi
     agent_home_fixture parse "$draft" || true
     if relation_describe_fixture parse "$draft" || clip_expand_fixture parse "$draft" \
       || sase_recipe_line_fixture parse "$draft" \
@@ -6586,6 +6662,11 @@ JSON
         break
       fi
     done
+    if [[ "$dry_run" == true ]]; then
+      wait_while_held hold-preview
+    else
+      wait_while_held hold-write
+    fi
     if [[ "$dry_run" == true ]] \
       && { sase_recipe_line_fixture preview "$draft" || sase_machine_fixture preview "$draft" \
         || sase_block_fixture preview "$draft"; }; then
@@ -6689,6 +6770,11 @@ MOVE_PY
           exit 2
           ;;
       esac
+    fi
+    if [[ "${dry_run}" == "true" && -n "${FAKE_BOB_ONE_ITEM_DRY_RUN:-}" \
+      && "${draft}" == "${FAKE_BOB_ONE_ITEM_DRY_RUN_DRAFT:-}" ]]; then
+      printf '%s\n' "${FAKE_BOB_ONE_ITEM_DRY_RUN}"
+      exit 0
     fi
     if [[ "${dry_run}" == "true" && -n "${FAKE_BOB_CAPTURE_DRY_RUN_STDOUT:-}" ]]; then
       if [[ -n "${FAKE_BOB_CAPTURE_DRY_RUN_DELAY_SECONDS:-}" ]]; then

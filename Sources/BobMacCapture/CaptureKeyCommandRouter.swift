@@ -220,6 +220,7 @@ enum CaptureKeyCommand: Equatable {
     case acceptSnippetPickerRow
     case openSnippetCard
     case snippetCardKey(CaptureSnippetCardKeyAction)
+    case captureItemAtCaret
     case rejectEditorLeaderKey
 }
 
@@ -347,6 +348,8 @@ struct CaptureKeyRoutingContext: Equatable {
     /// true so omitted flags keep the toggle.
     var editorSelectionIsCollapsed = true
     var editorLeaderPending = false
+    /// One item is alone and no text field has the keyboard, so `q` mirrors Escape.
+    var oneItemEscapesOnQ = false
     var snippetSessionActive = false
     var gcalNoteModeVisible = false
     var gcalNoteEditing = false
@@ -883,6 +886,12 @@ struct CaptureKeyCommandRouter {
         // composition.
         if context.editorHasMarkedText {
             return nil
+        }
+
+        if context.oneItemEscapesOnQ, event.keyCode == KeyCode.q,
+            modifiers.subtracting([.capsLock, .shift]).isEmpty
+        {
+            return context.keyIsRepeat || event.isARepeat ? .consumeKey : .escape
         }
 
         // A fast second key undoes whatever the first key did and types
@@ -1679,6 +1688,12 @@ struct CaptureKeyCommandRouter {
         }
         if event.keyCode == KeyCode.leftBracket, modifiers == .control {
             return .cancelEditorLeader
+        }
+        if event.keyCode == KeyCode.return || event.keyCode == KeyCode.keypadEnter {
+            if isRepeat { return .consumeKey }
+            // Control can still be held from Control-G.
+            let keys = Self.strippedReturnModifiers(modifiers)
+            return keys.isEmpty || keys == .control ? .captureItemAtCaret : .rejectEditorLeaderKey
         }
         if modifiers.intersection([.command, .control, .option]).isEmpty,
             let characters = event.characters,

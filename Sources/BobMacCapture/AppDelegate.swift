@@ -30,6 +30,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     var settingsPresentation = SettingsPresentation()
     var relauncher = AppRelauncher()
+    /// Asked before Quit or Restart when the stash is off and captures still wait.
+    var confirmLosingWaitingCaptures: () -> Bool = {
+        let alert = NSAlert()
+        alert.messageText = "Quit and lose the waiting captures?"
+        alert.informativeText =
+            "The stash is off, so the captures you have not sent will be lost."
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Quit").hasDestructiveAction = true
+        NSApp.activate()
+        return alert.runModal() == .alertSecondButtonReturn
+    }
+    /// Restart already asked and waited, so the quit it causes does neither again.
+    private var restartIsUnderWay = false
 
     private var statusItem: NSStatusItem?
     var hotKeyRegistry: HotKeyRegistry?
@@ -454,12 +467,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard saseLspStore.session != nil else { return .terminateNow }
-        Task { [saseLspStore] in
+        let writeInFlight = panelModel?.oneItemWriteInFlight == true
+        if !restartIsUnderWay, !writeInFlight, !mayLoseWaitingCaptures() {
+            return .terminateCancel
+        }
+        guard writeInFlight || saseLspStore.session != nil else { return .terminateNow }
+        Task { [saseLspStore, panelModel] in
+            // A capture Bob is still writing must not go on the stash as unsent.
+            await panelModel?.waitForOneItemWrite()
+            if writeInFlight, !restartIsUnderWay, !mayLoseWaitingCaptures() {
+                sender.reply(toApplicationShouldTerminate: false)
+                return
+            }
             await saseLspStore.shutdown()
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
+    }
+
+    /// True when quitting now loses nothing, or the user accepted the loss.
+    private func mayLoseWaitingCaptures() -> Bool {
+        guard panelModel?.quittingLosesWaitingCaptures == true else { return true }
+        return confirmLosingWaitingCaptures()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -1862,9 +1891,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func restartApp() {
         CaptureSignpost.event("restart-requested")
+        guard panelModel?.oneItemWriteInFlight == true else {
+            restartAfterWrites()
+            return
+        }
+        Task {
+            await panelModel?.waitForOneItemWrite()
+            restartAfterWrites()
+        }
+    }
+
+    /// The restart helper waits only ten seconds for this process to end, so nothing may
+    /// hold up the quit once it runs.
+    private func restartAfterWrites() {
+        guard mayLoseWaitingCaptures() else { return }
+        restartIsUnderWay = true
         do {
             try relauncher.restart()
         } catch {
+            restartIsUnderWay = false
             let message = (error as? AppRelaunchError)?.message ?? String(describing: error)
             settings.diagnosticStatus = "Restart failed: \(message)"
             notificationService.notifyRestartFailure(message: message)

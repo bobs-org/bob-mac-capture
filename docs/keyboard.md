@@ -121,6 +121,7 @@ Other `Command`/`Control`/`Option` chords (`⌘Q`, `⌘H`, `⌘F`) dismiss and a
 | Ctrl-Shift-O | Insert a blank physical line immediately above the current line and move the caret onto it | Same edit, and close completion | Native text-field behavior | Same |
 | Ctrl-U | Delete to the current physical line's start; there, delete the previous line instead, stopping on the first line | Same deletion, closing completion | Native text-field behavior | Same |
 | Ctrl-G, U | Toggle the current physical line to uppercase (lowercase when already all uppercase). A multi-line selection uses one direction; Command-Z restores the line | Same toggle, closing completion | Native text-field behavior | Same |
+| Ctrl-G, Return | [Capture only the item at the caret](capture-panel.md#capture-one-item) | Same, accepting no row | Consume | Consume |
 | Ctrl-G, S | Open the Insert Snippet card at the caret or selection without submitting | Same, closing completion | Consume; finish or cancel the prompt first | Consume; finish or cancel the prompt first |
 | Ctrl-A | Move to physical-line start; there, move to the previous line. From the first, wrap to the last | Same move; completion stays open and reanchors | Native text-field behavior | Same |
 | Ctrl-E | Move to physical-line end; there, move to the next line. From the last, wrap to the first | Same move; completion stays open and reanchors | Native text-field behavior | Same |
@@ -152,7 +153,7 @@ Other `Command`/`Control`/`Option` chords (`⌘Q`, `⌘H`, `⌘F`) dismiss and a
 | Down / Ctrl-N | (normal focus traversal) | Select the next completion; with no selected row, select the first | Consume the key; do not move completion selection | Same |
 | Up / Ctrl-P | (normal focus traversal) | Select the previous completion; with no selected row, select the last | Consume the key; do not move completion selection | Same |
 | Ctrl-D | (no editor binding) | Hide or show the selected type in a `task_type` menu, or the selected history row in a `pomodoro_name`/`pomodoro_start_name` menu, via `bob themes hide`/`unhide`. Typed rows never write; the ghost row stays until the draft changes | Native text-field behavior | Same |
-| Escape / Ctrl-[ | Close the panel, retaining a nonempty draft without confirmation | Restore `.` on an empty route list, or `\` on an empty type menu, and keep the panel open; remove [machine leads](sase-recipes.md#choose-a-machine); otherwise close completion | Cancel back to the task list | Cancel back to the Pomodoro list |
+| Escape / Ctrl-[ | Close the panel, retaining a nonempty draft without confirmation. While others wait, bring them back instead (also `q` outside the editor) | Restore `.` on an empty route list, or `\` on an empty type menu, and keep the panel open; remove [machine leads](sase-recipes.md#choose-a-machine); otherwise close completion | Cancel back to the task list | Cancel back to the Pomodoro list |
 | Ctrl-Tab / Ctrl-Shift-Tab | Switch to Bob Refs, retaining the draft and caret | Same switch, closing completion | Same switch; the prompt closes and the draft is retained | Same as Add block ID |
 | Control-S | Open the canceled-draft stash picker | Open the canceled-draft stash picker | Consume the key; finish or cancel the prompt first | Same |
 | Control-T | Open the [template shelf](saved-templates.md) | Open the shelf and close completion | Consume the key; finish or cancel the prompt first | Same |
@@ -415,8 +416,8 @@ other rows stay unchanged. One Command-Z undoes a snippet insertion. A `⇥ 1/N`
 capsule shows while numbered fields remain. Escape keeps the session. Ctrl-G arms a
 leader; its footer reads `⌃G · U toggle line case · S insert snippet · T new snippet ·
 esc cancel`. U toggles physical-line case (lowercase if already uppercase), ignoring
-capture syntax (`x1` becomes `X1`). S and T open their cards. Escape, Ctrl-[, or
-Ctrl-G cancels; other keys beep. Holding Control-G stays armed; click or hide drops
+capture syntax (`x1` becomes `X1`). S and T open their cards; Return captures
+one item. Escape, Ctrl-[, or Ctrl-G cancels; other keys beep. Holding Control-G stays armed; click or hide drops
 it.
 
 Ctrl-Shift-J/K move one physical line down/up, preserving column; after a clamp,

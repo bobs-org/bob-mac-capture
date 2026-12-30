@@ -52,6 +52,9 @@ final class CanceledDraftStashTests: XCTestCase {
         XCTAssertTrue(text.utf8.elementsEqual(edited.utf8))
         XCTAssertEqual(pair, held)
         XCTAssertEqual(pair.rest.text, "@abc\n- b")
+        XCTAssertTrue(
+            CanceledDraftStash.metadataDescription(for: restored)
+                .hasPrefix("2 lines, 1 more waiting - "))
         XCTAssertTrue(store.load().isEmpty)
     }
 

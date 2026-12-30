@@ -174,8 +174,9 @@ final class CanceledDraftStash: ObservableObject {
         -> String
     {
         let lines = lineCount(for: entry.text)
+        let waiting = entry.heldDraft.map { ", \($0.rest.count) more waiting" } ?? ""
         return
-            "\(lines) \(lines == 1 ? "line" : "lines") - \(relativeAgeDescription(from: entry.createdAt, to: now))"
+            "\(lines) \(lines == 1 ? "line" : "lines")\(waiting) - \(relativeAgeDescription(from: entry.createdAt, to: now))"
     }
 
     nonisolated static func relativeAgeDescription(from start: Date, to end: Date = Date()) -> String

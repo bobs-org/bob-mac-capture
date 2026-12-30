@@ -1779,6 +1779,26 @@ final class CapturePanelModel: ObservableObject {
     }
     /// True while Control-G is waiting for its one follow-up key.
     @Published private(set) var editorLeaderPending = false
+    /// The split Control-G asked for, until Return takes it.
+    private var armedOneItem: CaptureOneItemRequest?
+    /// The whole draft, while one of its items is alone in the editor.
+    @Published private(set) var heldDraft: HeldCaptureDraft?
+    @Published private(set) var oneItemPhase: CaptureOneItemPhase?
+    /// Bob could not fit the edited item back. Only the button drops its edits.
+    @Published private(set) var oneItemCanRevert = false
+    /// Shown while its draft is on screen, whatever a live preview says about it.
+    @Published private var oneItemNotice: (draft: String, text: String)?
+    private var oneItemProgress: String?
+    private var oneItemTask: Task<Void, Never>?
+    private var oneItemLeave: CaptureOneItemLeave?
+    /// The clipboard behind the whole draft's preview, which is the one the user saw.
+    private var oneItemSeenClip: String?
+    /// The last swapped draft and caret, which SwiftUI still reports as a change.
+    private var oneItemEcho: (text: String, cursor: Int)?
+    /// Control-C already warned that the stash is off for this text.
+    private var stashLossWarnedDraft: String?
+    /// The controller forgets the editor's Undo history up to this text.
+    var draftWasSwapped: ((String) -> Void)?
     /// One-shot arm after Bob rewrites `\` or `/` to a sigil: the very next
     /// same key replaces that sigil with one literal key and closes the menu.
     /// Cleared on consume or dismissal.
@@ -3910,6 +3930,7 @@ final class CapturePanelModel: ObservableObject {
         guard let session = gapNote.session, session.phase == .saved, let receipt = session.receipt else {
             return
         }
+        oneItemNotice = nil
         statusText = "◦ Noted \(receipt.start)–\(receipt.end) · \(receipt.text)"
         dismissedGapNoteOfferKeys.insert(session.offer.key)
         gapNoteReceiptDismissTask?.cancel()
@@ -3918,7 +3939,7 @@ final class CapturePanelModel: ObservableObject {
             guard let self, let session, self.gapNote.session === session else { return }
             self.gapNote.detach()
             self.gapNoteShellVisible = false
-            self.panelDismisser()
+            self.leaveGapNoteCard()
         }
     }
 
@@ -5411,6 +5432,7 @@ final class CapturePanelModel: ObservableObject {
         }
         return hasDraft
             && !isSubmitting
+            && oneItemPhase == nil
             && !inlinePromptVisible
             && !pickerVisible
             && !snippetModalVisible
@@ -8201,7 +8223,7 @@ final class CapturePanelModel: ObservableObject {
             programmaticSelectionOffsetToIgnore = nil
         }
         // The Go To card holds the keyboard and restores the selection itself.
-        guard gotoSession == nil else {
+        guard gotoSession == nil, !ignoresSelectionForOneItem(insertionOffset) else {
             return
         }
         if let arm = hashItemStartRestoreArm,
@@ -8660,6 +8682,11 @@ final class CapturePanelModel: ObservableObject {
         returnWaited: Bool = false, pressedAt: TimeInterval? = nil
     ) {
         let shouldOpenAfterCapture = openAfterCapture && !copyTaskText
+        // Only the attempt's own steps go on while one item is on its way.
+        guard oneItemPhase == nil || (oneItemPhase == .capturing && returnWaited) else {
+            return
+        }
+        if oneItemPhase == nil, oneItemNotice != nil { oneItemNotice = nil }
         closeSpellingStrip()
         disarmTypeLeadPeel()
         disarmTypeExpansion()
@@ -8683,6 +8710,10 @@ final class CapturePanelModel: ObservableObject {
         }
         // Return has committed, so no late row may touch this draft.
         saseLspStore?.endCompletion()
+        if heldDraft != nil, caretGoto != nil {
+            announceOneItemStop(CaptureOneItemText.becameGoto)
+            return
+        }
         if caretGoto != nil, !copyTaskText {
             acceptCaretGoto()
             return
@@ -8710,6 +8741,10 @@ final class CapturePanelModel: ObservableObject {
                 )
                 return
             }
+        }
+        if let count = editedItemCount, count != 1 {
+            announceOneItemStop(CaptureOneItemText.becameSeveral(count))
+            return
         }
         if let parse = latestParse,
            parse.input == plainDraft,
@@ -8762,6 +8797,7 @@ final class CapturePanelModel: ObservableObject {
             )
             return
         }
+        if stopsForUnseenWarning() { return }
         if offerRefParentPickerIfNeeded(
             openAfterCapture: shouldOpenAfterCapture,
             copyTaskText: copyTaskText
@@ -9084,6 +9120,12 @@ final class CapturePanelModel: ObservableObject {
         destination: CaptureTaskGotoDestination,
         onSuccess: (@MainActor () -> Void)? = nil
     ) {
+        // A Go To discards its draft, and others may wait behind this one.
+        guard heldDraft == nil || onSuccess != nil else {
+            taskGotoDispatchInFlight = false
+            announceOneItemStop(CaptureOneItemText.becameGoto)
+            return
+        }
         guard let url = ObsidianOpenURL.taskGotoURL(
             path: destination.target,
             line: destination.line,
@@ -12100,6 +12142,7 @@ final class CapturePanelModel: ObservableObject {
     /// Records a close that keeps the draft. Closing the panel is never destructive;
     /// permanent discarding is an explicit action from the Discard button.
     func prepareForRetainedClose() {
+        retainWholeDraftForHide()
         copyTextSequence.cancel()
         closeSpellingStrip()
         panelVisible = false
@@ -12130,11 +12173,17 @@ final class CapturePanelModel: ObservableObject {
     }
 
     func discardDraftAndClose() {
+        guard heldDraft == nil, oneItemPhase == nil else {
+            announceStatus(CaptureOneItemText.escapeFirst)
+            return
+        }
         discardDraft()
         panelDismisser()
     }
 
     func discardDraft() {
+        forgetHeldDraft()
+        endOneItemPhase()
         copyTextSequence.cancel()
         dismissStashPicker()
         dismissTemplateShelf()
@@ -12155,6 +12204,11 @@ final class CapturePanelModel: ObservableObject {
     }
 
     func stashDraftAndClose() {
+        if oneItemPhase == .splitting { endOneItemPhase() }
+        if heldDraft != nil {
+            stashHeldDraftAndClose()
+            return
+        }
         if hasDraft {
             let draft = plainDraft
             let keptTemplate = templateOrigin != nil
@@ -12180,6 +12234,9 @@ final class CapturePanelModel: ObservableObject {
     /// process is exiting, so no status, dismissal, clearing, or analysis runs.
     @discardableResult
     func stashDraftForTermination() -> CanceledDraftEntry? {
+        if heldDraft != nil {
+            return pushHeldDraftOnStash() ? canceledDraftStash.entries.first : nil
+        }
         guard hasDraft, !draftIsReadOnlyGoto else {
             return nil
         }
@@ -12213,6 +12270,10 @@ final class CapturePanelModel: ObservableObject {
         if pomodoroNamePrompt != nil {
             announceStatus("Finish or cancel the Pomodoro name prompt before opening stash")
             requestFocus(.pomodoroNamePromptName)
+            return
+        }
+        guard heldDraft == nil else {
+            announceStatus(CaptureOneItemText.escapeFirst)
             return
         }
         guard plainDraft.isEmpty else {
@@ -12265,6 +12326,10 @@ final class CapturePanelModel: ObservableObject {
     }
 
     func restoreStashEntry(id: UUID) {
+        guard heldDraft == nil else {
+            announceStatus(CaptureOneItemText.escapeFirst)
+            return
+        }
         guard plainDraft.isEmpty else {
             announceStatus("Capture, retain, or cancel the current draft before opening stash")
             return
@@ -12277,6 +12342,16 @@ final class CapturePanelModel: ObservableObject {
 
         let text = entry.text
         dismissStashPicker()
+        if case .isolated(_, let held, let message) = entry.recovery {
+            heldDraft = held
+            oneItemCanRevert = true
+            swapDraft(text, cursor: text.utf8.count, templateOrigin: held.templateOrigin)
+            canceledDraftStash.remove(id: entry.id)
+            requestFocus(.editor)
+            announceStatus(message)
+            oneItemNotice = (text, message)
+            return
+        }
         suppressedCompletionAcceptanceDraft = nil
         priorityRollSeed = nil
         resetAnalysisState()
@@ -12900,6 +12975,9 @@ final class CapturePanelModel: ObservableObject {
         dismissStashPicker()
         dismissTemplateShelf()
         dismissSnippetPicker()
+        // The item stays locked until Bob answers for it, on this show too.
+        if oneItemLeave == .hide { oneItemLeave = nil }
+        guard !oneItemWriteInFlight, oneItemPhase == nil else { return }
         guard !hasDraft else {
             editorTextDidChange()
             requestSimilarTasksNow()
@@ -12916,6 +12994,7 @@ final class CapturePanelModel: ObservableObject {
     }
 
     func prepareForDismissal() {
+        retainWholeDraftForHide()
         closeSpellingStrip()
         panelVisible = false
         if let session = gapNote.session, !session.isWriting {
@@ -12960,12 +13039,37 @@ final class CapturePanelModel: ObservableObject {
         aliasTipHitRecords.removeAll()
     }
 
-    func armEditorLeader() {
+    /// Control-G also asks Bob for the item at the caret, so that Return can send it at
+    /// once. A held Control-G passes its request back in and asks only once.
+    func armEditorLeader(
+        draft: String = "", selection: NSRange = NSRange(location: 0, length: 0),
+        reusing request: CaptureOneItemRequest? = nil
+    ) {
         editorLeaderPending = true
+        if let request, request.matches(draft, selection, processClient) {
+            armedOneItem = request
+            return
+        }
+        request?.cancel()
+        armedOneItem?.cancel()
+        armedOneItem =
+            heldDraft == nil && !captureSubmitIsPending
+            ? processClient.flatMap {
+                CaptureOneItemRequest(draft: draft, selection: selection, client: $0)
+            } : nil
     }
 
     func clearEditorLeader() {
         editorLeaderPending = false
+        armedOneItem?.cancel()
+        armedOneItem = nil
+    }
+
+    /// Disarms the leader and hands its request to the key that ended it.
+    func takeEditorLeader() -> CaptureOneItemRequest? {
+        editorLeaderPending = false
+        defer { armedOneItem = nil }
+        return armedOneItem
     }
 
     func clearHashAliasLiteralArm() {
@@ -13118,18 +13222,461 @@ final class CapturePanelModel: ObservableObject {
     private func clearEditorInputLockIfFree() {
         if taskIDPrompt == nil, pomodoroNamePrompt == nil, pullInChoice == nil,
             inboxRouteChoice == nil, refParentPicker == nil, moveChoice == nil,
-            agentTodoReport == nil, !tookCardVisible, picker == nil
+            agentTodoReport == nil, !tookCardVisible, picker == nil, oneItemPhase == nil
         {
             clearEditorInputLock()
         }
     }
 
     private func announceStatus(_ message: String) {
+        if oneItemNotice != nil { oneItemNotice = nil }
         statusText = message
         statusAnnouncementTick += 1
         if message.hasPrefix("Showing closed tasks") || message.hasPrefix("Showing open tasks") {
             AccessibilityNotification.Announcement(message).post()
         }
+    }
+
+    // MARK: One item (Control-G Return)
+
+    var oneItemIsBusy: Bool { oneItemPhase != nil }
+
+    /// Bob may be writing the item right now. The others stay held until he answers.
+    var oneItemWriteInFlight: Bool { heldDraft != nil && isSubmitting }
+
+    /// Quitting would drop the waiting captures, because the stash keeps nothing.
+    var quittingLosesWaitingCaptures: Bool {
+        heldDraft != nil && canceledDraftStash.capacity == 0
+    }
+
+    var discardHelp: String {
+        heldDraft == nil
+            ? "Permanently discards the draft and closes the panel."
+            : CaptureOneItemText.escapeFirst
+    }
+
+    /// The footer's line for one item, which outranks what a live preview says.
+    var oneItemStatus: String? {
+        if let oneItemProgress, oneItemPhase != nil { return oneItemProgress }
+        guard let oneItemNotice, oneItemNotice.draft.utf8.elementsEqual(plainDraft.utf8) else {
+            return nil
+        }
+        return oneItemNotice.text
+    }
+
+    /// `line` with the number of waiting captures behind it.
+    func addingWaitingCaptures(to line: String) -> String {
+        guard let heldDraft, !oneItemIsBusy, !isSubmitting else { return line }
+        let covered =
+            inlinePromptVisible || pickerVisible || snippetModalVisible || gotoCardIsOpen
+            || completionVisible || recordCardActive || isSimilarRowFocused
+        let waiting = CaptureOneItemText.waiting(
+            heldDraft.rest.count, escapeRejoins: !covered)
+        return line == "Ready" ? waiting : "\(line) · \(waiting)"
+    }
+
+    /// Control-G Return. `request` is the split Control-G asked for, and `draft` and
+    /// `selection` are what the live editor holds now.
+    func captureItemAtCaret(
+        _ request: CaptureOneItemRequest?, draft: String, selection: NSRange
+    ) {
+        // Never hold a draft inside another one.
+        guard heldDraft == nil else {
+            submit(openAfterCapture: false)
+            return
+        }
+        guard !captureSubmitIsPending else {
+            announceStatus(CaptureOneItemText.waitForCapture)
+            return
+        }
+        guard !editorInputLocked, !inlinePromptVisible, !snippetModalVisible, picker == nil,
+            gotoSession == nil, !isStashPickerPresented, !isTemplateShelfPresented,
+            !gapNoteCardVisible
+        else { return }
+        guard let processClient else {
+            announceOneItemStop("Bob is not resolved")
+            return
+        }
+        guard let request else {
+            announceOneItemStop(
+                hasDraft ? CaptureOneItemText.needsCaret : CaptureOneItemText.nothingToCapture)
+            return
+        }
+        // Bob may be about to change this text, or just did and waits for the rest of it.
+        guard request.matches(draft, selection, processClient), rewriteTask == nil,
+            !typeExpansionAnalysisInFlight
+        else {
+            announceOneItemStop(CaptureOneItemText.stillReading)
+            return
+        }
+        guard !typeExpansionLeadAppliedForKeys, !typeExpansionReturnGraceActive else {
+            announceOneItemStop(CaptureOneItemText.unfinishedLead)
+            return
+        }
+
+        dismissCompletion()
+        closeSpellingStrip()
+        disarmTypeLeadPeel()
+        disarmTypeExpansion()
+        cancelHeldTypeExpansionReturn()
+        clearOpenHintReveal()
+        retireAliasTipDisplayEligibility()
+        errorMessage = nil
+        errorCode = nil
+        oneItemNotice = nil
+        beginOneItemPhase(.splitting, progress: "Capturing\u{2026}")
+        oneItemTask = Task { [weak self] in
+            let reply: Result<CaptureSplitResponse, Error>
+            do {
+                reply = .success(try await request.reply.value)
+            } catch {
+                reply = .failure(error)
+            }
+            guard !Task.isCancelled else { return }
+            self?.takeOneItemSplit(reply, for: request)
+        }
+    }
+
+    private func takeOneItemSplit(
+        _ reply: Result<CaptureSplitResponse, Error>, for request: CaptureOneItemRequest
+    ) {
+        guard oneItemPhase == .splitting else { return }
+        // A disabled editor reports nothing, and cannot have changed.
+        let live = readSaseEditor?()
+        guard request.matches(plainDraft, request.selection, processClient),
+            live.map({ request.matches($0.text, $0.selection, processClient) }) ?? true
+        else {
+            stopOneItem(CaptureOneItemText.draftChanged)
+            return
+        }
+        switch reply {
+        case .failure(BobClientError.unsupportedCommand):
+            stopOneItem(CaptureOneItemText.updateBob)
+        case .failure:
+            stopOneItem(CaptureOneItemText.splitFailed)
+        case .success(.refusal(let refusal)):
+            stopOneItem(refusal.message)
+        case .success(.success(let split)) where split.rest == nil:
+            endOneItemPhase()
+            submit(openAfterCapture: false)
+        case .success(.success(let split)):
+            guard
+                let held = HeldCaptureDraft(
+                    original: request.draft, selection: request.selection,
+                    templateOrigin: templateOrigin, split: split)
+            else {
+                stopOneItem(CaptureOneItemText.splitFailed)
+                return
+            }
+            isolateItem(of: held)
+        }
+    }
+
+    /// Puts the item alone in the editor and sends it the way a one-item draft goes.
+    private func isolateItem(of held: HeldCaptureDraft) {
+        let item = held.split.item
+        oneItemSeenClip = processClient.flatMap {
+            currentPullInPreview(for: plainDraft, processClient: $0)?.clipSHA256
+        }
+        beginOneItemPhase(.capturing, progress: CaptureOneItemText.progress(held.split))
+        heldDraft = held
+        swapDraft(item.text, cursor: item.cursor, templateOrigin: held.templateOrigin)
+        announceStatus(CaptureOneItemText.progress(held.split))
+        submitAfterCurrentAnalysis(openAfterCapture: false)
+        // Every way an attempt can stop ends its pending work, so watch that, not each way.
+        oneItemTask = Task { [weak self] in
+            while let self, !Task.isCancelled, self.submitWorkIsPending {
+                try? await Task.sleep(nanoseconds: 15_000_000)
+            }
+            guard !Task.isCancelled, let self else { return }
+            if self.statusText == self.oneItemProgress { self.statusText = "" }
+            self.endOneItemPhase()
+        }
+    }
+
+    /// What the held-back picture hid. The attempt stops here, so that a fresh Return
+    /// can answer for it.
+    private func stopsForUnseenWarning() -> Bool {
+        guard oneItemPhase == .capturing, let processClient,
+            let preview = currentPullInPreview(for: plainDraft, processClient: processClient)
+        else { return false }
+        if preview.hasOverride {
+            announceStatus(
+                "A Pomodoro is running — review the override, then press Return again")
+            return true
+        }
+        if let seen = oneItemSeenClip, let clip = preview.clipSHA256, clip != seen {
+            clipChangedNotice = CaptureClipChangedNotice(draft: plainDraft)
+            announceStatus(CaptureClipChangedNotice.text)
+            return true
+        }
+        return false
+    }
+
+    /// How many captures the isolated text holds since its last edit. Nil when it is
+    /// unedited, or Bob has not read it yet.
+    private var editedItemCount: Int? {
+        guard let heldDraft,
+            !plainDraft.utf8.elementsEqual(heldDraft.split.item.text.utf8),
+            hasFreshAppliedParse, let parse = latestParse,
+            parse.input.utf8.elementsEqual(plainDraft.utf8)
+        else { return nil }
+        // A template's first item is the template itself, so only its rows count.
+        return parse.template?.rows.count ?? max(parse.items.count, 1)
+    }
+
+    private func beginOneItemPhase(_ phase: CaptureOneItemPhase, progress: String) {
+        oneItemTask?.cancel()
+        oneItemTask = nil
+        oneItemPhase = phase
+        oneItemProgress = progress
+        editorInputLocked = true
+        statusText = progress
+    }
+
+    /// Unlocks the editor. A card or a prompt that opened meanwhile keeps its own lock.
+    private func endOneItemPhase() {
+        oneItemTask?.cancel()
+        oneItemTask = nil
+        guard oneItemPhase != nil else { return }
+        oneItemPhase = nil
+        oneItemProgress = nil
+        clearEditorInputLockIfFree()
+        if !editorInputLocked, !isSubmitting { requestFocus(.editor) }
+    }
+
+    /// Ends an attempt that sent nothing, and says why.
+    private func stopOneItem(_ message: String) {
+        endOneItemPhase()
+        announceOneItemStop(message)
+    }
+
+    private func announceOneItemStop(_ message: String) {
+        announceStatus(message)
+        assignIfChanged(\.statusIsRefusal, true)
+        oneItemNotice = (plainDraft, message)
+    }
+
+    /// Escape and Control-[ while one item is on its way or alone. Each press backs out
+    /// of one thing, and the last one brings the others back.
+    func escapeOneItem() {
+        if oneItemWriteInFlight {
+            announceStatus(CaptureOneItemText.waitForCapture)
+            return
+        }
+        switch oneItemPhase {
+        case .splitting:
+            stopOneItem(CaptureOneItemText.canceled)
+        case .rejoining:
+            endOneItemPhase()
+            statusText = ""
+        case .capturing, nil:
+            rejoinHeldDraft()
+        }
+    }
+
+    /// Puts the item back between the others. An edited one waits for Bob's proof that
+    /// it still fits, and stays alone when he can't give it.
+    private func rejoinHeldDraft(failure: String? = nil) {
+        guard let held = heldDraft, !isSubmitting, oneItemPhase != .rejoining else { return }
+        cancelPendingExplicitSubmit()
+        cancelPendingRewriteSubmit()
+        cancelHeldTypeExpansionReturn()
+        let edited = plainDraft
+        if let settled = held.rejoinWithoutProof(edited) {
+            finishRejoin(settled, failure: failure)
+            return
+        }
+        clearInlinePrompts()
+        invalidateRewrite()
+        beginOneItemPhase(.rejoining, progress: CaptureOneItemText.bringingBack)
+        oneItemTask = Task { [weak self, processClient] in
+            let recovery = await held.rejoin(edited) { candidate, cursor in
+                guard let processClient else {
+                    throw BobClientError.unsupportedCommand("capture-split")
+                }
+                return try await processClient.captureSplit(candidate, cursor: cursor)
+            }
+            guard !Task.isCancelled, let self, self.oneItemPhase == .rejoining,
+                self.heldDraft == held
+            else { return }
+            guard self.plainDraft.utf8.elementsEqual(edited.utf8) else {
+                self.endOneItemPhase()
+                return
+            }
+            self.finishRejoin(recovery, failure: failure)
+        }
+    }
+
+    private func finishRejoin(_ recovery: HeldCaptureDraft.Recovery, failure: String? = nil) {
+        switch recovery {
+        case .joined(let text, let selection, let origin):
+            let count = heldDraft?.split.count ?? 0
+            forgetHeldDraft()
+            swapDraft(
+                text,
+                cursor: utf8Offset(in: text, utf16Offset: selection.location) ?? text.utf8.count,
+                templateOrigin: origin)
+            endOneItemPhase()
+            requestFocus(.editor)
+            announceStatus(failure ?? "All \(count) captures are back")
+        case .isolated(_, _, let message):
+            endOneItemPhase()
+            oneItemCanRevert = true
+            announceOneItemStop(failure.map { "\($0) \(message)" } ?? message)
+        }
+        if let failure {
+            errorMessage = failure
+            oneItemNotice = (plainDraft, oneItemNotice?.text ?? failure)
+        }
+    }
+
+    /// The explicit way back when an edited item no longer fits: its edits are dropped.
+    func revertHeldItem() {
+        guard let heldDraft, !oneItemIsBusy, !isSubmitting else { return }
+        cancelPendingExplicitSubmit()
+        finishRejoin(heldDraft.revert)
+    }
+
+    /// After Bob confirmed the item, only the others are left. False when none waited.
+    private func restoreRestAfterCapture() -> Bool {
+        guard let held = heldDraft else { return false }
+        let captured = statusText
+        let leave = oneItemLeave
+        forgetHeldDraft()
+        if leave == .stash, canceledDraftStash.push(held.rest.text) != nil {
+            swapDraft("", cursor: 0, templateOrigin: nil)
+            endOneItemPhase()
+            statusText = "\(captured) · \(CaptureOneItemText.left(held.rest.count)) in the stash"
+            return true
+        }
+        swapDraft(held.rest.text, cursor: held.rest.cursor, templateOrigin: held.templateOrigin)
+        endOneItemPhase()
+        let status = "\(captured) · \(CaptureOneItemText.left(held.rest.count))"
+        statusText = status
+        oneItemNotice = (held.rest.text, status)
+        return true
+    }
+
+    /// The user left while Bob was writing, and Bob wrote nothing he confirmed. No card
+    /// opens and nothing is sent again behind a hidden panel. True when this handled it.
+    private func leaveAfterUnconfirmedWrite(_ message: String) -> Bool {
+        guard heldDraft != nil, let leave = oneItemLeave else { return false }
+        oneItemLeave = nil
+        endOneItemPhase()
+        previewPullInSnapshot = nil
+        refuseStatus("Capture failed")
+        notificationService?.notifyCaptureFailure(message: message)
+        if leave == .stash, pushHeldDraftOnStash() {
+            discardDraft()
+        } else {
+            rejoinHeldDraft(failure: message)
+        }
+        return true
+    }
+
+    /// Every hide and close comes through here first. Work that has not reached Bob's
+    /// write is dropped and the whole draft is retained. A write settles first.
+    private func retainWholeDraftForHide() {
+        if oneItemPhase == .splitting { endOneItemPhase() }
+        guard heldDraft != nil else { return }
+        if isSubmitting {
+            if oneItemLeave == nil { oneItemLeave = .hide }
+            return
+        }
+        rejoinHeldDraft()
+    }
+
+    /// Control-C with captures waiting. They go on the stash together, as one entry.
+    private func stashHeldDraftAndClose() {
+        guard let held = heldDraft else { return }
+        if isSubmitting {
+            oneItemLeave = .stash
+            announceStatus("The rest goes to the stash once Bob answers")
+            panelDismisser()
+            return
+        }
+        if canceledDraftStash.capacity == 0 {
+            guard let warned = stashLossWarnedDraft, warned.utf8.elementsEqual(plainDraft.utf8)
+            else {
+                stashLossWarnedDraft = plainDraft
+                announceStatus(CaptureOneItemText.stashIsOff(waiting: held.rest.count))
+                return
+            }
+        }
+        cancelPendingExplicitSubmit()
+        let stashed = pushHeldDraftOnStash()
+        discardDraft()
+        announceStatus(stashed ? "Canceled draft stashed" : "Canceled draft discarded")
+        panelDismisser()
+    }
+
+    /// An edited item keeps its place in the pair without a proof, so this never waits.
+    private func pushHeldDraftOnStash() -> Bool {
+        guard let held = heldDraft else { return false }
+        if case .joined(let text, _, _)? = held.rejoinWithoutProof(plainDraft) {
+            return canceledDraftStash.push(text) != nil
+        }
+        return canceledDraftStash.push(plainDraft, heldDraft: held) != nil
+    }
+
+    /// Quit and Restart wait here, so a confirmed capture is never stashed as unsent.
+    func waitForOneItemWrite() async {
+        while oneItemWriteInFlight {
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+    }
+
+    private func forgetHeldDraft() {
+        if heldDraft != nil { heldDraft = nil }
+        if oneItemCanRevert { oneItemCanRevert = false }
+        if oneItemNotice != nil { oneItemNotice = nil }
+        oneItemLeave = nil
+        oneItemSeenClip = nil
+        stashLossWarnedDraft = nil
+    }
+
+    /// Puts another draft in the editor and reads it afresh. Nothing that ran for the old
+    /// one may touch it, even when the text is the same.
+    private func swapDraft(_ text: String, cursor: Int, templateOrigin origin: String?) {
+        suppressedCompletionAcceptanceDraft = nil
+        previewAskedAgain = nil
+        priorityRollSeed = nil
+        resetAnalysisState()
+        setPlainDraft(text, cursorUTF8Offset: cursor, suppressSelectionCallbacks: true)
+        editAnalysisBaseline = text
+        templateOrigin = origin
+        oneItemEcho = (text, cursor)
+        draftWasSwapped?(text)
+        guard hasDraft else { return }
+        scheduleAnalysis(
+            cursorUTF8Offset: cursor, requestCompletion: false, trigger: .selection,
+            debounceNanoseconds: 0)
+    }
+
+    /// SwiftUI's own report that the editor's text changed. It also reports a swap, a
+    /// little later, and that one must not cancel the submit already under way.
+    func editorReportedTextChange(cursorUTF8Offset: Int?) {
+        if let echo = oneItemEcho {
+            guard !echo.text.utf8.elementsEqual(plainDraft.utf8) else {
+                saseHandledDraft = plainDraft
+                return
+            }
+            oneItemEcho = nil
+        }
+        editorTextDidChange(cursorUTF8Offset: cursorUTF8Offset)
+    }
+
+    /// True for a caret the user did not move: every one while an attempt runs, and the
+    /// one a swap placed.
+    private func ignoresSelectionForOneItem(_ cursorUTF8Offset: Int?) -> Bool {
+        if oneItemPhase != nil { return true }
+        guard let echo = oneItemEcho else { return false }
+        if echo.cursor == cursorUTF8Offset, echo.text.utf8.elementsEqual(plainDraft.utf8) {
+            return true
+        }
+        oneItemEcho = nil
+        return false
     }
 
     // MARK: Go To (Control-Shift-F)
@@ -13197,6 +13744,10 @@ final class CapturePanelModel: ObservableObject {
     /// waits for a parse, a rewrite, a preview, or a type expansion that end in
     /// a capture.
     private var captureSubmitIsPending: Bool {
+        oneItemPhase != nil || submitWorkIsPending
+    }
+
+    private var submitWorkIsPending: Bool {
         isSubmitting
             || pendingExplicitSubmitTask != nil
             || pendingLivePreviewSubmitTask != nil
@@ -26919,10 +27470,16 @@ final class CapturePanelModel: ObservableObject {
                 agentLines: agentLines,
                 copyNotice: copyNotice
             )
-            let gapNotePresented = presentGapNoteOffer(success.gapNote?.offer)
+            // A hidden panel opens no card for a capture that waited behind it.
+            let leftDuringWrite = oneItemLeave != nil
+            let restRemains = restoreRestAfterCapture()
+            var opensObsidian = false
+            let gapNotePresented =
+                !leftDuringWrite && presentGapNoteOffer(success.gapNote?.offer)
             if !copyTaskText, !gapNotePresented, let landing = jumpedLanding {
                 let jumpPlan = CaptureOpenPlan(openNotes: [landing], captures: [])
                 if let url = ObsidianOpenURL.openNotesURL(for: jumpPlan) {
+                    opensObsidian = true
                     noteOpener(url) { [weak self] error in
                         guard let self, let error else { return }
                         self.postCaptureOpenFailure(message: error.localizedDescription)
@@ -26931,13 +27488,18 @@ final class CapturePanelModel: ObservableObject {
             } else if !gapNotePresented, openAfterCapture,
                       let url = ObsidianOpenURL.openNotesURL(for: openPlan)
             {
+                opensObsidian = true
                 noteOpener(url) { [weak self] error in
                     guard let self, let error else { return }
                     self.postCaptureOpenFailure(message: error.localizedDescription)
                 }
             }
             if !gapNotePresented {
-                panelDismisser()
+                if restRemains, !opensObsidian {
+                    requestFocus(.editor)
+                } else {
+                    panelDismisser()
+                }
             }
             if copyTaskText, !copyTexts.isEmpty {
                 copyTextSequence.copy(
@@ -26950,6 +27512,7 @@ final class CapturePanelModel: ObservableObject {
                 copyTextSequence.cancel()
             }
         case .failure(let failure):
+            if leaveAfterUnconfirmedWrite(failure.error) { return }
             if CaptureRefFileUnder.shouldOfferRefusal(code: failure.code),
                 plainDraft == draft,
                 processClient?.identityToken == processClientIdentity,
@@ -27415,6 +27978,15 @@ final class CapturePanelModel: ObservableObject {
         skipGapNoteCard()
     }
 
+    /// Back to the captures that are left, or out of the panel when the draft is done.
+    private func leaveGapNoteCard() {
+        if hasDraft {
+            requestFocus(.editor)
+        } else {
+            panelDismisser()
+        }
+    }
+
     func skipGapNoteCard() {
         guard let session = gapNoteSession, !session.isWriting else { return }
         gapNoteReceiptDismissTask?.cancel()
@@ -27425,7 +27997,7 @@ final class CapturePanelModel: ObservableObject {
         if gapNoteShellVisible {
             gapNoteShellVisible = false
         }
-        panelDismisser()
+        leaveGapNoteCard()
     }
 
     func fillInsteadOfGapNote() {
@@ -27439,7 +28011,8 @@ final class CapturePanelModel: ObservableObject {
         if gapNoteShellVisible {
             gapNoteShellVisible = false
         }
-        setPlainDraft(token)
+        // With captures left, the session is one more, below them.
+        setPlainDraft(captureDraft(plainDraft, appendingItem: token))
         editorTextDidChange()
         requestFocus(.editor)
     }
@@ -27468,6 +28041,17 @@ final class CapturePanelModel: ObservableObject {
         activeInboxRouteSubmitContext = nil
         previewPullInSnapshot = nil
 
+        // A write Bob never answered may still have happened.
+        let isUnconfirmed =
+            heldDraft != nil && (error as? BobClientError)?.provesNothingWasWritten != true
+        let message =
+            isUnconfirmed
+            ? "\(CaptureOneItemText.unconfirmed) \(String(describing: error))"
+            : String(describing: error)
+        if leaveAfterUnconfirmedWrite(isUnconfirmed ? CaptureOneItemText.unconfirmed : message) {
+            return
+        }
+
         if staleTook,
             case BobClientError.unsupportedOption(let option) = error,
             option == "-T/--took"
@@ -27477,7 +28061,6 @@ final class CapturePanelModel: ObservableObject {
             return
         }
 
-        let message = String(describing: error)
         errorMessage = message
         errorCode = nil
         refuseStatus("Capture failed")

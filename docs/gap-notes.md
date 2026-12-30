@@ -26,5 +26,7 @@ Escape or Ctrl+[ backs out of USED BEFORE selection first, then skips the card.
 Blank Return, `q` outside the text field, and panel focus loss skip without
 writing. `q` types in the field. Command-F or **Record instead** replaces the
 card with a capture draft beginning `x=~HHMM `; Capture does not submit that
-draft automatically. An older Bob that omits `gap_note` keeps the existing
-submit-and-hide behavior.
+draft automatically. After [Ctrl-G, Return](capture-panel.md#capture-one-item) with
+captures left, skipping and saving go back to them instead of hiding the panel, and
+**Record instead** adds `x=~HHMM ` below them as a new last item. An older Bob that
+omits `gap_note` keeps the existing submit-and-hide behavior.

@@ -1,0 +1,624 @@
+import AppKit
+import CaptureCore
+import SwiftUI
+import XCTest
+
+@testable import BobMacCapture
+
+/// Control-G Return through the real panel, its SwiftUI editor, and `fake-bob`.
+/// In a marked draft `|` is the caret.
+@MainActor
+final class CaptureOneItemHostedTests: XCTestCase {
+    private let bulk = "Fix one\n\nFix t|wo\n\nFix three"
+    private let whole = "Fix one\n\nFix two\n\nFix three"
+
+    @MainActor
+    private final class Hosted {
+        let model: CapturePanelModel
+        let controller: CapturePanelController
+        let panel: NSPanel
+        let editor: NSTextView
+        let stash: CanceledDraftStash
+        let recordURL: URL
+        var beeps = 0
+        var notifications = 0
+
+        init(_ extra: [String: String], stashCapacity: Int) async throws {
+            let fixtures = URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("Fixtures")
+            recordURL = FileManager.default.temporaryDirectory
+                .appendingPathComponent(UUID().uuidString)
+            var environment = [
+                "HOME": "/tmp", "PATH": "/usr/bin:/bin", "FAKE_BOB_ONE_ITEM": "1",
+                "FAKE_BOB_RECORD_PATH": recordURL.path,
+            ]
+            environment.merge(extra) { $1 }
+            stash = CanceledDraftStash(capacity: stashCapacity)
+            model = CapturePanelModel(
+                processClient: BobProcessClient(
+                    executablePath: fixtures.appendingPathComponent("fake-bob").path,
+                    environment: environment),
+                canceledDraftStash: stash)
+            controller = CapturePanelController(model: model)
+            panel = controller.makePanelIfNeeded()
+            controller.show()
+            var found: NSTextView?
+            let deadline = Date().addingTimeInterval(5)
+            while found == nil, Date() < deadline {
+                panel.contentView?.layoutSubtreeIfNeeded()
+                found = Self.editor(in: panel.contentView)
+                try await Task.sleep(nanoseconds: 20_000_000)
+            }
+            editor = try XCTUnwrap(found)
+            controller.beep = { [weak self] in self?.beeps += 1 }
+            // Never open a note in the machine's own Obsidian.
+            model.noteOpener = { _, completion in completion(nil) }
+            model.captureSuccessNotifier = { [weak self] _, _, _ in self?.notifications += 1 }
+        }
+
+        var shown: String {
+            (editor.string as NSString)
+                .replacingCharacters(in: editor.selectedRange(), with: "|")
+        }
+
+        private var calls: [String] {
+            let record = (try? String(contentsOf: recordURL, encoding: .utf8)) ?? ""
+            return record.components(separatedBy: "argv=").compactMap {
+                $0.components(separatedBy: "\nHOME=").first
+            }
+        }
+
+        /// The draft of every capture that was more than a preview.
+        var writes: [String] {
+            calls.filter { $0.hasPrefix("capture --format json") && !$0.contains("--dry-run") }
+                .compactMap { call in
+                    call.range(of: " -- ").map { String(call[$0.upperBound...]) }
+                }
+        }
+        var splitCount: Int { calls.filter { $0.hasPrefix("capture-split ") }.count }
+
+        /// Bob's next answers of this kind wait until `release`.
+        func hold(_ name: String) throws {
+            try Data().write(to: recordURL.appendingPathExtension("hold-\(name)"))
+        }
+        func release(_ name: String) {
+            try? FileManager.default.removeItem(
+                at: recordURL.appendingPathExtension("hold-\(name)"))
+        }
+
+        func place(_ marked: String) async {
+            let caret = (marked as NSString).range(of: "|").location
+            let draft = marked.replacingOccurrences(of: "|", with: "")
+            model.plainDraft = draft
+            await wait("the editor shows the draft") { self.editor.string == draft }
+            await focus()
+            editor.setSelectedRange(NSRange(location: caret, length: 0))
+            await wait("Bob read the draft") { self.model.latestParse?.input == draft }
+        }
+
+        @discardableResult
+        func press(
+            _ keyCode: UInt16, _ modifiers: NSEvent.ModifierFlags = [],
+            _ characters: String = "", isRepeat: Bool = false
+        ) -> Bool {
+            let event = NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: modifiers,
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: 0, context: nil,
+                characters: characters, charactersIgnoringModifiers: characters,
+                isARepeat: isRepeat, keyCode: keyCode)!
+            return controller.routeKeyDown(event) == nil
+        }
+        @discardableResult
+        func pressControlG(isRepeat: Bool = false) -> Bool {
+            press(5, .control, "\u{7}", isRepeat: isRepeat)
+        }
+        @discardableResult
+        func pressReturn(isRepeat: Bool = false) -> Bool {
+            press(36, [], "\r", isRepeat: isRepeat)
+        }
+        @discardableResult
+        func pressEscape(isRepeat: Bool = false) -> Bool {
+            press(53, [], "\u{1b}", isRepeat: isRepeat)
+        }
+
+        /// SwiftUI unlocks the editor a moment after the model does.
+        func focus() async {
+            await wait("the editor is unlocked") { self.editor.isEditable }
+            panel.makeFirstResponder(editor)
+        }
+
+        func captureItem() async {
+            await focus()
+            XCTAssertTrue(pressControlG())
+            XCTAssertTrue(pressReturn())
+        }
+
+        /// Types into the isolated item, the way AppKit does.
+        func append(_ text: String) async {
+            await focus()
+            let end = (editor.string as NSString).length
+            editor.insertText(text, replacementRange: NSRange(location: end, length: 0))
+            let edited = editor.string
+            await wait("Bob read the edit") {
+                self.model.plainDraft == edited && self.model.latestParse?.input == edited
+            }
+        }
+
+        func wait(
+            _ what: String, file: StaticString = #filePath, line: UInt = #line,
+            _ condition: () -> Bool
+        ) async {
+            let deadline = Date().addingTimeInterval(8)
+            while !condition() {
+                guard Date() < deadline else {
+                    return XCTFail(
+                        "Timed out: \(what). Shown: \(shown). Status: \(model.statusText)",
+                        file: file, line: line)
+                }
+                try? await Task.sleep(nanoseconds: 10_000_000)
+            }
+        }
+
+        /// The attempt ended, and the editor shows `text`.
+        func settled(_ text: String, file: StaticString = #filePath, line: UInt = #line) async {
+            await wait("the editor settles on \(text)", file: file, line: line) {
+                !self.model.oneItemIsBusy && !self.model.isSubmitting
+                    && self.model.plainDraft == text && self.editor.string == text
+            }
+        }
+
+        func tearDown() {
+            for name in ["parse", "preview", "split", "write"] { release(name) }
+            model.prepareForDismissal()
+            panel.orderOut(nil)
+            try? FileManager.default.removeItem(at: recordURL)
+        }
+
+        private static func editor(in view: NSView?) -> NSTextView? {
+            guard let view else { return nil }
+            if let textView = view as? NSTextView, textView.isEditable, !textView.isFieldEditor {
+                return textView
+            }
+            return view.subviews.lazy.compactMap { editor(in: $0) }.first
+        }
+    }
+
+    private func hosted(_ environment: [String: String] = [:], stashCapacity: Int = 10)
+        async throws -> Hosted
+    {
+        try await Hosted(environment, stashCapacity: stashCapacity)
+    }
+
+    private func fixture(_ name: String) throws -> String {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/\(name)")
+        return try String(contentsOf: url, encoding: .utf8)
+    }
+
+    // MARK: Sending
+
+    func testEachReturnSendsOneItemUntilNoneIsLeft() async throws {
+        let hosted = try await hosted()
+        defer { hosted.tearDown() }
+        await hosted.place(bulk)
+
+        await hosted.captureItem()
+        await hosted.settled("Fix one\n\nFix three")
+        XCTAssertEqual(hosted.writes, ["Fix two"])
+        XCTAssertEqual(hosted.notifications, 1)
+        XCTAssertNil(hosted.model.heldDraft)
+        XCTAssertTrue(hosted.controller.isVisible)
+        XCTAssertEqual(hosted.model.oneItemStatus?.hasSuffix("· 2 left"), true)
+        await hosted.wait("the caret is in the next item") {
+            hosted.shown == "Fix one\n\nFix three|"
+        }
+
+        // Neither key may bring the sent item back, right away or once SwiftUI is done.
+        for pause: UInt64 in [0, 700_000_000] {
+            try await Task.sleep(nanoseconds: pause)
+            hosted.editor.undoManager?.undo()
+            hosted.editor.undoManager?.redo()
+            XCTAssertEqual(hosted.editor.string, "Fix one\n\nFix three")
+        }
+
+        await hosted.captureItem()
+        await hosted.settled("Fix one")
+        XCTAssertEqual(hosted.writes, ["Fix two", "Fix three"])
+        XCTAssertEqual(hosted.model.oneItemStatus?.hasSuffix("· 1 left"), true)
+
+        await hosted.captureItem()
+        await hosted.settled("")
+        XCTAssertEqual(hosted.writes, ["Fix two", "Fix three", "Fix one"])
+        XCTAssertEqual(hosted.notifications, 3)
+        XCTAssertFalse(hosted.controller.isVisible)
+    }
+
+    func testABulletIsSentWithItsSharedRoute() async throws {
+        let hosted = try await hosted()
+        defer { hosted.tearDown() }
+        await hosted.place("@cash\n- a\n- b|\n- c")
+
+        await hosted.captureItem()
+        await hosted.settled("@cash\n- a\n- c")
+        XCTAssertEqual(hosted.writes, ["@cash\n- b"])
+    }
+
+    func testHeldKeysAskOnceAndSendOnce() async throws {
+        let hosted = try await hosted()
+        defer { hosted.tearDown() }
+        await hosted.place(bulk)
+        try hosted.hold("split")
+
+        hosted.pressControlG()
+        for _ in 0..<3 { XCTAssertTrue(hosted.pressControlG(isRepeat: true)) }
+        XCTAssertTrue(hosted.pressReturn())
+        for _ in 0..<3 { XCTAssertTrue(hosted.pressReturn(isRepeat: true)) }
+        XCTAssertEqual(hosted.model.oneItemPhase, .splitting)
+        XCTAssertTrue(hosted.model.editorInputLocked)
+        XCTAssertEqual(hosted.writes, [])
+
+        hosted.release("split")
+        await hosted.settled("Fix one\n\nFix three")
+        XCTAssertTrue(hosted.pressReturn(isRepeat: true))
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertEqual(hosted.writes, ["Fix two"])
+        XCTAssertEqual(hosted.splitCount, 1)
+        XCTAssertFalse(hosted.model.editorInputLocked)
+    }
+
+    // MARK: Sending nothing
+
+    func testAMovedCaretMakesReturnBeep() async throws {
+        let hosted = try await hosted()
+        defer { hosted.tearDown() }
+        await hosted.place(bulk)
+
+        hosted.pressControlG()
+        hosted.editor.setSelectedRange(NSRange(location: 0, length: 0))
+        XCTAssertTrue(hosted.pressReturn())
+        XCTAssertTrue(hosted.pressReturn(isRepeat: true))
+        XCTAssertEqual(hosted.beeps, 1)
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertEqual(hosted.writes, [])
+        XCTAssertEqual(hosted.shown, "|" + whole)
+        XCTAssertFalse(hosted.model.editorInputLocked)
+    }
+
+    func testADraftThatChangesUnderTheSplitIsNotSent() async throws {
+        let hosted = try await hosted()
+        defer { hosted.tearDown() }
+        await hosted.place(bulk)
+        try hosted.hold("split")
+
+        await hosted.captureItem()
+        hosted.model.plainDraft = "Fix four"
+        hosted.release("split")
+        await hosted.settled("Fix four")
+        XCTAssertEqual(hosted.model.oneItemStatus, CaptureOneItemText.draftChanged)
+        XCTAssertEqual(hosted.writes, [])
+    }
+
+    func testRefusalsKeepTheWholeDraftAndSayWhy() async throws {
+        for (environment, message) in [
+            (["FAKE_BOB_SPLIT_REFUSAL": "Capture both together."], "Capture both together."),
+            (["FAKE_BOB_SPLIT_UNSUPPORTED": "1"], "Update bob to capture one item with ⌃G ⏎"),
+        ] {
+            let hosted = try await hosted(environment)
+            defer { hosted.tearDown() }
+            await hosted.place(bulk)
+            await hosted.captureItem()
+            await hosted.settled(whole)
+            XCTAssertEqual(hosted.model.oneItemStatus, message)
+            XCTAssertFalse(hosted.model.editorInputLocked)
+
+            await hosted.focus()
+            hosted.editor.setSelectedRange(NSRange(location: 0, length: 7))
+            hosted.pressControlG()
+            XCTAssertTrue(hosted.pressReturn())
+            XCTAssertEqual(hosted.model.oneItemStatus, CaptureOneItemText.needsCaret)
+            XCTAssertEqual(hosted.writes, [])
+        }
+    }
+
+    func testEscapeStopsTheAttemptAndKeepsThePanelOpen() async throws {
+        let hosted = try await hosted()
+        defer { hosted.tearDown() }
+        await hosted.place(bulk)
+
+        // While Bob picks out the item.
+        try hosted.hold("split")
+        await hosted.captureItem()
+        XCTAssertTrue(hosted.pressEscape())
+        XCTAssertTrue(hosted.pressEscape(isRepeat: true))
+        XCTAssertEqual(hosted.model.statusText, CaptureOneItemText.canceled)
+        hosted.release("split")
+        await hosted.settled(whole)
+
+        // While Bob reads the item on its own.
+        try hosted.hold("parse")
+        await hosted.captureItem()
+        await hosted.wait("the item is alone") { hosted.model.plainDraft == "Fix two" }
+        XCTAssertTrue(hosted.pressEscape())
+        XCTAssertTrue(hosted.pressEscape(isRepeat: true))
+        hosted.release("parse")
+        await hosted.settled(whole)
+        await hosted.wait("the caret is back") { hosted.shown == self.bulk }
+
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(hosted.writes, [])
+        XCTAssertNil(hosted.model.heldDraft)
+        XCTAssertTrue(hosted.controller.isVisible)
+    }
+
+    // MARK: The item alone
+
+    /// The item's own preview warns of an override that the bulk preview did not show.
+    private func overrideStop(stashCapacity: Int = 10, _ extra: [String: String] = [:])
+        async throws -> Hosted
+    {
+        let environment = [
+            "FAKE_BOB_ONE_ITEM_DRY_RUN_DRAFT": "Fix two",
+            "FAKE_BOB_ONE_ITEM_DRY_RUN": try fixture("pomodoro-start-override-restart.json"),
+        ]
+        let hosted = try await hosted(
+            environment.merging(extra) { $1 }, stashCapacity: stashCapacity)
+        await hosted.place(bulk)
+        await hosted.captureItem()
+        await hosted.settled("Fix two")
+        XCTAssertEqual(hosted.writes, [])
+        XCTAssertEqual(hosted.model.heldDraft?.rest.count, 2)
+        XCTAssertFalse(hosted.model.editorInputLocked)
+        await hosted.focus()
+        return hosted
+    }
+
+    func testAnUnseenOverrideWaitsForAnotherReturn() async throws {
+        let hosted = try await overrideStop()
+        defer { hosted.tearDown() }
+        XCTAssertTrue(hosted.model.statusText.contains("review the override"))
+        XCTAssertTrue(
+            hosted.model.addingWaitingCaptures(to: "Ready")
+                .hasPrefix("2 more waiting · esc back to all"))
+
+        await hosted.focus()
+        hosted.pressReturn()
+        await hosted.settled("Fix one\n\nFix three")
+        XCTAssertEqual(hosted.writes, ["Fix two"])
+        XCTAssertTrue(hosted.controller.isVisible)
+    }
+
+    func testAnEditedItemGoesBackBetweenTheOthers() async throws {
+        let hosted = try await overrideStop()
+        defer { hosted.tearDown() }
+        await hosted.append(" again")
+
+        hosted.pressEscape()
+        await hosted.settled("Fix one\n\nFix two again\n\nFix three")
+        XCTAssertNil(hosted.model.heldDraft)
+        XCTAssertEqual(hosted.writes, [])
+    }
+
+    func testAnItemThatBecameTwoStaysAloneUntilReverted() async throws {
+        let hosted = try await overrideStop()
+        defer { hosted.tearDown() }
+        await hosted.append("\n\nFix more")
+
+        hosted.pressReturn()
+        await hosted.wait("the item is refused") {
+            hosted.model.oneItemStatus == CaptureOneItemText.becameSeveral(2)
+        }
+        hosted.pressEscape()
+        await hosted.wait("Bob cannot fit it back") { hosted.model.oneItemCanRevert }
+        XCTAssertEqual(hosted.model.plainDraft, "Fix two\n\nFix more")
+        XCTAssertTrue(hosted.controller.isVisible)
+
+        hosted.model.revertHeldItem()
+        await hosted.settled(whole)
+        XCTAssertNil(hosted.model.heldDraft)
+        XCTAssertEqual(hosted.writes, [])
+    }
+
+    func testDiscardIsRefusedWhileOthersWait() async throws {
+        let hosted = try await overrideStop()
+        defer { hosted.tearDown() }
+        hosted.model.discardDraftAndClose()
+        XCTAssertEqual(hosted.model.statusText, CaptureOneItemText.escapeFirst)
+        XCTAssertEqual(hosted.model.plainDraft, "Fix two")
+        XCTAssertTrue(hosted.controller.isVisible)
+    }
+
+    // MARK: Leaving
+
+    func testEveryWayOutKeepsTheWholeDraft() async throws {
+        let ways: [(String, (Hosted) -> Void)] = [
+            ("hotkey", { $0.model.panelDismisser() }),
+            ("window close", { _ = $0.controller.windowShouldClose($0.panel) }),
+            ("retained close", { $0.model.closeRetainingDraft() }),
+        ]
+        for (name, leave) in ways {
+            let hosted = try await overrideStop()
+            defer { hosted.tearDown() }
+            leave(hosted)
+            XCTAssertNil(hosted.model.heldDraft, name)
+            XCTAssertEqual(hosted.model.plainDraft, whole, name)
+            XCTAssertEqual(hosted.writes, [], name)
+        }
+    }
+
+    func testControlCStashesOneWholeEntry() async throws {
+        let hosted = try await overrideStop()
+        defer { hosted.tearDown() }
+        XCTAssertTrue(hosted.press(8, .control, "\u{3}"))
+        XCTAssertEqual(hosted.stash.entries.map(\.text), [whole])
+        XCTAssertNil(hosted.stash.entries.first?.heldDraft)
+        XCTAssertEqual(hosted.model.plainDraft, "")
+        XCTAssertFalse(hosted.controller.isVisible)
+    }
+
+    func testAnEditedItemIsStashedWithTheOthersAndReopensAlone() async throws {
+        let hosted = try await overrideStop()
+        defer { hosted.tearDown() }
+        await hosted.append(" again")
+        let entry = try XCTUnwrap(hosted.model.stashDraftForTermination())
+        XCTAssertEqual(entry.text, "Fix two again")
+        XCTAssertEqual(entry.heldDraft?.rest.text, "Fix one\n\nFix three")
+        XCTAssertEqual(hosted.stash.count, 1)
+
+        hosted.model.discardDraft()
+        hosted.model.restoreStashEntry(id: entry.id)
+        await hosted.settled("Fix two again")
+        XCTAssertEqual(hosted.model.heldDraft?.rest.count, 2)
+        XCTAssertTrue(hosted.stash.isEmpty)
+    }
+
+    func testAStashThatIsOffWarnsBeforeItLosesCaptures() async throws {
+        let hosted = try await overrideStop(stashCapacity: 0)
+        defer { hosted.tearDown() }
+        hosted.press(8, .control, "\u{3}")
+        XCTAssertEqual(hosted.model.statusText, CaptureOneItemText.stashIsOff(waiting: 2))
+        XCTAssertEqual(hosted.model.plainDraft, "Fix two")
+        XCTAssertTrue(hosted.controller.isVisible)
+
+        let delegate = AppDelegate()
+        delegate.panelModel = hosted.model
+        delegate.confirmLosingWaitingCaptures = { false }
+        XCTAssertEqual(delegate.applicationShouldTerminate(NSApplication.shared), .terminateCancel)
+        delegate.confirmLosingWaitingCaptures = { true }
+        XCTAssertEqual(delegate.applicationShouldTerminate(NSApplication.shared), .terminateNow)
+        delegate.panelModel = nil
+
+        hosted.press(8, .control, "\u{3}")
+        XCTAssertEqual(hosted.model.plainDraft, "")
+        XCTAssertNil(hosted.model.heldDraft)
+        XCTAssertFalse(hosted.controller.isVisible)
+    }
+
+    // MARK: Leaving during the write
+
+    private func writeInFlight(_ extra: [String: String] = [:]) async throws -> Hosted {
+        let hosted = try await hosted(extra)
+        await hosted.place(bulk)
+        try hosted.hold("write")
+        await hosted.captureItem()
+        await hosted.wait("Bob is writing") { hosted.writes == ["Fix two"] }
+        return hosted
+    }
+
+    func testHidingDuringTheWriteKeepsOnlyTheRest() async throws {
+        let hosted = try await writeInFlight()
+        defer { hosted.tearDown() }
+        hosted.pressEscape()
+        XCTAssertEqual(hosted.model.statusText, CaptureOneItemText.waitForCapture)
+
+        hosted.model.panelDismisser()
+        XCTAssertFalse(hosted.controller.isVisible)
+        XCTAssertEqual(hosted.model.plainDraft, "Fix two")
+        hosted.controller.show()
+        XCTAssertTrue(hosted.model.isSubmitting)
+        XCTAssertTrue(hosted.model.editorInputLocked)
+        hosted.model.panelDismisser()
+
+        hosted.release("write")
+        await hosted.settled("Fix one\n\nFix three")
+        XCTAssertNil(hosted.model.heldDraft)
+        XCTAssertEqual(hosted.notifications, 1)
+        XCTAssertFalse(hosted.controller.isVisible)
+        XCTAssertEqual(hosted.writes, ["Fix two"])
+    }
+
+    func testHidingDuringARefusedWriteKeepsEverything() async throws {
+        let hosted = try await writeInFlight([
+            "FAKE_BOB_CAPTURE_WRITE_STDOUT": #"{"ok":false,"error":"No such note"}"#,
+            "FAKE_BOB_CAPTURE_WRITE_EXIT": "1",
+        ])
+        defer { hosted.tearDown() }
+        hosted.model.panelDismisser()
+        hosted.release("write")
+        await hosted.settled(whole)
+        XCTAssertNil(hosted.model.heldDraft)
+        XCTAssertEqual(hosted.notifications, 0)
+        XCTAssertEqual(hosted.model.oneItemStatus, "No such note")
+        XCTAssertEqual(hosted.writes, ["Fix two"])
+    }
+
+    func testStashAndQuitWaitForTheWrite() async throws {
+        let hosted = try await writeInFlight()
+        defer { hosted.tearDown() }
+        XCTAssertTrue(hosted.press(8, .control, "\u{3}"))
+        XCTAssertFalse(hosted.controller.isVisible)
+        XCTAssertTrue(hosted.stash.isEmpty)
+        XCTAssertTrue(hosted.model.oneItemWriteInFlight)
+
+        hosted.release("write")
+        await hosted.model.waitForOneItemWrite()
+        XCTAssertNil(hosted.model.stashDraftForTermination())
+        XCTAssertEqual(hosted.stash.entries.map(\.text), ["Fix one\n\nFix three"])
+        XCTAssertEqual(hosted.model.plainDraft, "")
+        XCTAssertEqual(hosted.writes, ["Fix two"])
+    }
+
+    func testALostAnswerKeepsBothPartsAndWarns() async throws {
+        let hosted = try await hosted(["FAKE_BOB_CAPTURE_WRITE_STDOUT": "not json"])
+        defer { hosted.tearDown() }
+        await hosted.place(bulk)
+        await hosted.captureItem()
+        await hosted.wait("the write failed") { hosted.model.errorMessage != nil }
+        await hosted.settled("Fix two")
+        XCTAssertEqual(
+            hosted.model.errorMessage?.hasPrefix(CaptureOneItemText.unconfirmed), true)
+        XCTAssertEqual(hosted.model.heldDraft?.rest.count, 2)
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertEqual(hosted.writes, ["Fix two"])
+
+        await hosted.focus()
+        hosted.pressEscape()
+        await hosted.settled(whole)
+    }
+
+    // MARK: Gap Note
+
+    func testTheGapNoteCardGoesBackToTheRest() async throws {
+        let write = #"""
+            {"ok":true,"dry_run":false,"routed":false,"route_label":"inbox.md",
+             "relative_target":"inbox.md","target":"/tmp/bob/inbox.md","text":"Fix two",
+             "task_line":"- [ ] Fix two","kind":"task","created":"2026-12-02",
+             "placement":"append","gap_note":{"threshold_minutes":15,"offer":{
+               "key":"2026-12-02@1115","date":"2026-12-02","pin":"1115",
+               "start":"11:15","end":"13:15","open":false,"minutes":120,
+               "fill":"x=~1115","before":{"name":"MEET","start":"10:45",
+                 "end":"11:15","clock":"worked"},
+               "after":{"name":"BUILD","start":"13:15","end":"13:15",
+                 "clock":"worked","running":true},
+               "display":{"kicker":"GAP · 11:15–13:15 · 2h 00m",
+                 "prompt":"What filled it?","hint":"note it"}},"written":null}}
+            """#
+        for recordsInstead in [false, true] {
+            let hosted = try await hosted(["FAKE_BOB_CAPTURE_WRITE_STDOUT": write])
+            defer { hosted.tearDown() }
+            await hosted.place(bulk)
+            await hosted.captureItem()
+            await hosted.wait("the card opens") { hosted.model.gapNoteCardVisible }
+            XCTAssertEqual(hosted.model.plainDraft, "Fix one\n\nFix three")
+
+            if recordsInstead {
+                hosted.model.fillInsteadOfGapNote()
+                await hosted.settled("Fix one\n\nFix three\n\nx=~1115 ")
+            } else {
+                hosted.model.skipGapNoteCard()
+                await hosted.settled("Fix one\n\nFix three")
+            }
+            XCTAssertFalse(hosted.model.gapNoteCardVisible)
+            XCTAssertTrue(hosted.controller.isVisible)
+            XCTAssertEqual(hosted.writes, ["Fix two"])
+        }
+    }
+
+    func testANewLastItemKeepsTheDraftsLineEndings() {
+        XCTAssertEqual(captureDraft("", appendingItem: "x"), "x")
+        XCTAssertEqual(captureDraft("a", appendingItem: "x"), "a\n\nx")
+        XCTAssertEqual(captureDraft("a\n\n\n", appendingItem: "x"), "a\n\nx")
+        XCTAssertEqual(captureDraft("a\r\n\r\nb\r\n", appendingItem: "x"), "a\r\n\r\nb\r\n\r\nx")
+    }
+}

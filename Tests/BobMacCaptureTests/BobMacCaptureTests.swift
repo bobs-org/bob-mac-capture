@@ -1717,9 +1717,26 @@ final class BobMacCaptureTests: XCTestCase {
             router.command(for: keyEvent(keyCode: 7, characters: "x"), context: pending),
             .rejectEditorLeaderKey
         )
+        for keyCode: UInt16 in [36, 76] {
+            for (modifiers, expected): (NSEvent.ModifierFlags, CaptureKeyCommand) in [
+                ([], .captureItemAtCaret), (.control, .captureItemAtCaret),
+                (.command, .rejectEditorLeaderKey), (.option, .rejectEditorLeaderKey),
+                (.shift, .rejectEditorLeaderKey),
+                ([.control, .shift], .rejectEditorLeaderKey),
+            ] {
+                XCTAssertEqual(
+                    router.command(
+                        for: keyEvent(keyCode: keyCode, modifiers: modifiers, characters: "\r"),
+                        context: pending),
+                    expected)
+            }
+        }
         XCTAssertEqual(
-            router.command(for: keyEvent(keyCode: 36, characters: "\r"), context: pending),
-            .rejectEditorLeaderKey
+            router.command(
+                for: keyEvent(keyCode: 36, characters: "\r"),
+                context: CaptureKeyRoutingContext(keyIsRepeat: true, editorLeaderPending: true)
+            ),
+            .consumeKey
         )
         XCTAssertEqual(
             router.command(

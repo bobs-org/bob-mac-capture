@@ -47,6 +47,8 @@ final class HeldCaptureDraftTests: XCTestCase {
                 selection.location, edit.isEmpty ? expected.utf16.count : header.utf16.count)
             XCTAssertEqual(origin, "shelf-id")
         }
+        XCTAssertEqual(draft.rejoinWithoutProof(" \n"), draft.rejoinWithoutProof(""))
+        XCTAssertNil(draft.rejoinWithoutProof(draft.split.item.text + "!"))
     }
 
     func testEditedBulletReplacesOnlyTheOriginalBodyAndRequiresBothDrafts() async throws {

@@ -51,6 +51,15 @@ public struct HeldCaptureDraft: Codable, Equatable, Sendable {
         .joined(text: original, selection: selection, templateOrigin: templateOrigin)
     }
 
+    /// The answer that needs no proof: the item is unchanged, or nothing is left of it.
+    public func rejoinWithoutProof(_ edited: String) -> Recovery? {
+        if edited.utf8.elementsEqual(split.item.text.utf8) { return revert }
+        if edited.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return joined(rest.text, cursor: rest.cursor)
+        }
+        return nil
+    }
+
     /// Ask Bob once on Back, never on each edit. The caller can retain or stash
     /// an isolated result exactly as it stands, including edits to the header.
     public func rejoin(
@@ -58,10 +67,7 @@ public struct HeldCaptureDraft: Codable, Equatable, Sendable {
         using resplit: (String, Int) async throws -> CaptureSplitResponse
     ) async -> Recovery {
         let item = split.item
-        if edited.utf8.elementsEqual(item.text.utf8) { return revert }
-        if edited.isEmpty {
-            return joined(rest.text, cursor: rest.cursor)
-        }
+        if let settled = rejoinWithoutProof(edited) { return settled }
         func isolated(_ reason: String) -> Recovery {
             .isolated(
                 text: edited, held: self,
