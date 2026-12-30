@@ -610,6 +610,79 @@ final class CaptureAgendaDesignTests: XCTestCase {
             contrast: .increased,
             widths: [760, 620]
         )
+        // Same-day `bob walks` planning marks (`🔓` unblocked, `🔑` frees)
+        // merged onto matching plain Task Links beside robot, TODO, and off.
+        let unblocked = CaptureTaskMark(
+            kind: .unblocked,
+            place: .after,
+            order: 60,
+            text: "🔓",
+            label: "Unblocked today by ✓ Ship core task marks"
+        )
+        let freesOne = CaptureTaskMark(
+            kind: .frees,
+            place: .after,
+            order: 70,
+            text: "🔑 1",
+            label: "Closing this frees 1 task\n• Review the runs · tasks"
+        )
+        let freesTwo = CaptureTaskMark(
+            kind: .frees,
+            place: .after,
+            order: 70,
+            text: "🔑 2",
+            label: "Closing this frees 2 tasks\n• Follow up · tasks\n• Land epic · tasks"
+        )
+        let planningWalks = WalkAttentionSnapshot(
+            date: agenda.date,
+            linkMarks: [
+                WalkAttentionLinkMarks(
+                    ledgerLine: 8,
+                    path: "tasks.md",
+                    blockID: "review",
+                    marks: [unblocked]
+                ),
+                WalkAttentionLinkMarks(
+                    ledgerLine: 13,
+                    path: "tasks.md",
+                    blockID: "fresh",
+                    marks: [unblocked, freesTwo]
+                ),
+                WalkAttentionLinkMarks(
+                    ledgerLine: 21,
+                    path: "tasks.md",
+                    blockID: "settled",
+                    marks: [freesOne]
+                ),
+                WalkAttentionLinkMarks(
+                    ledgerLine: 23,
+                    path: "tasks.md",
+                    blockID: "fresh",
+                    marks: [unblocked, freesTwo]
+                ),
+            ]
+        )
+        let planningPresentation = CaptureAgendaPresentation(
+            snapshot: agenda,
+            today: agenda.date ?? "",
+            now: clock,
+            ribbonNow: clock,
+            locale: Locale(identifier: "en_US_POSIX"),
+            walks: planningWalks
+        )
+        try render(
+            presentation: planningPresentation,
+            base: "task-marks-planning",
+            budget: 2_000,
+            widths: [760, 620, 440]
+        )
+        try render(
+            presentation: planningPresentation,
+            base: "task-marks-planning-high-contrast",
+            budget: 2_000,
+            contrast: .increased,
+            widths: [760, 620]
+        )
     }
 
     func testRenderAgentWalkTiersToPNG() throws {

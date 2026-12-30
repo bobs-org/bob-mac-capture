@@ -147,6 +147,89 @@ private struct WalkAttentionCounts: Decodable {
     let waiting: Int?
 }
 
+/// One marked ledger Task Link from `bob walks --format json` (`link_marks[]`):
+/// planning marks (`🔓` unblocked, `🔑` frees) for a plain, unstruck Task Link
+/// under an open Pomodoro of today's daily note. The first three fields name
+/// one agenda row (`ledger_line`, `relative_target`, `block_id`).
+public struct WalkAttentionLinkMarks: Decodable, Equatable, Sendable {
+    /// 1-based line of the link in today's daily note.
+    public let ledgerLine: Int
+    /// Vault-relative path of the linked task's note (with `.md`), matching
+    /// `CaptureAgendaItem.relativeTarget`.
+    public let path: String
+    /// Block ID of the linked task, matching `CaptureAgendaItem.blockID`.
+    public let blockID: String
+    /// Planning marks in draw order.
+    public let marks: [CaptureTaskMark]
+
+    public init(
+        ledgerLine: Int,
+        path: String,
+        blockID: String,
+        marks: [CaptureTaskMark]
+    ) {
+        self.ledgerLine = ledgerLine
+        self.path = path
+        self.blockID = blockID
+        self.marks = marks
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let decodedLine = try container.decode(Int.self, forKey: .ledgerLine)
+        guard decodedLine > 0 else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .ledgerLine,
+                in: container,
+                debugDescription: "Link marks ledger_line must be positive"
+            )
+        }
+        let decodedPath = try container.decode(String.self, forKey: .path)
+        guard !decodedPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .path,
+                in: container,
+                debugDescription: "Link marks path must not be empty"
+            )
+        }
+        let decodedBlockID = try container.decode(String.self, forKey: .blockID)
+        guard !decodedBlockID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .blockID,
+                in: container,
+                debugDescription: "Link marks block_id must not be empty"
+            )
+        }
+        let decodedMarks = container.taskMarks(forKey: .marks)
+        guard !decodedMarks.isEmpty else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .marks,
+                in: container,
+                debugDescription: "Link marks entry carries no valid marks"
+            )
+        }
+        ledgerLine = decodedLine
+        path = decodedPath
+        blockID = decodedBlockID
+        marks = decodedMarks
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case ledgerLine = "ledger_line"
+        case path
+        case blockID = "block_id"
+        case marks
+    }
+}
+
+private struct LossyWalkAttentionLinkMarks: Decodable {
+    let value: WalkAttentionLinkMarks?
+
+    init(from decoder: Decoder) {
+        value = try? WalkAttentionLinkMarks(from: decoder)
+    }
+}
+
 /// The whole `bob walks --format json` report (schema 1).
 public struct WalkAttentionSnapshot: Decodable, Equatable, Sendable {
     public let schemaVersion: Int
@@ -161,19 +244,27 @@ public struct WalkAttentionSnapshot: Decodable, Equatable, Sendable {
     /// older bob and when the object is malformed, which hides only the
     /// Gmail marks.
     public let gmailTasks: GmailTasksReport?
+    /// Bob's `link_marks`: planning marks (`🔓`, `🔑`) for eligible plain Task
+    /// Links in today's saved ledger. Empty on an older bob, when no link has
+    /// a mark, when the scan failed, or when the list is malformed; a
+    /// malformed list or entry never affects `walks`, `agentWalk`, or
+    /// `gmailTasks`.
+    public let linkMarks: [WalkAttentionLinkMarks]
 
     public init(
         schemaVersion: Int = 1,
         date: String? = nil,
         walks: [WalkAttention] = [],
         agentWalk: WalkAttention? = nil,
-        gmailTasks: GmailTasksReport? = nil
+        gmailTasks: GmailTasksReport? = nil,
+        linkMarks: [WalkAttentionLinkMarks] = []
     ) {
         self.schemaVersion = schemaVersion
         self.date = date
         self.walks = walks
         self.agentWalk = agentWalk
         self.gmailTasks = gmailTasks
+        self.linkMarks = linkMarks
     }
 
     public init(from decoder: Decoder) throws {
@@ -185,6 +276,14 @@ public struct WalkAttentionSnapshot: Decodable, Equatable, Sendable {
         agentWalk = (try? container.decodeIfPresent(WalkAttention.self, forKey: .agentWalk)) ?? nil
         gmailTasks =
             (try? container.decodeIfPresent(GmailTasksReport.self, forKey: .gmailTasks)) ?? nil
+        if let decodedLinkMarks = try? container.decodeIfPresent(
+            [LossyWalkAttentionLinkMarks].self,
+            forKey: .linkMarks
+        ) {
+            linkMarks = decodedLinkMarks.compactMap(\.value)
+        } else {
+            linkMarks = []
+        }
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -193,6 +292,7 @@ public struct WalkAttentionSnapshot: Decodable, Equatable, Sendable {
         case walks
         case agentWalk = "agent_walk"
         case gmailTasks = "gmail_tasks"
+        case linkMarks = "link_marks"
     }
 }
 

@@ -612,7 +612,10 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
             stateRow = Self.makeStateRow(text: "Loading today…")
             return
         }
-        nextMarkTransition = now.flatMap { snapshot.nextMarkTransition(after: $0) }
+        let linkMarks = Self.makeLinkMarkIndex(walks: walks, today: today)
+        nextMarkTransition = now.flatMap {
+            Self.nextMarkTransition(snapshot: snapshot, linkMarks: linkMarks, after: $0)
+        }
         headlineRow = snapshot.headline.map(Self.makeHeadlineRow)
         if let span = snapshot.daySpan,
            let snapshotDate = snapshot.date,
@@ -657,7 +660,8 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
             entries: ordered,
             now: now,
             snapshotDate: snapshot.date,
-            today: today
+            today: today,
+            linkMarks: linkMarks
         )
         groups = builtGroups
         hasActiveWokeAccent = builtGroups.contains { group in
@@ -1134,13 +1138,106 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
         return "Later: " + names.joined(separator: ", ")
     }
 
+    /// Row key matching a `bob walks` `link_marks` entry to one agenda item:
+    /// 1-based ledger line, vault-relative note path, and block ID.
+    struct WalkLinkMarkKey: Hashable {
+        let ledgerLine: Int
+        let path: String
+        let blockID: String
+    }
+
+    /// Indexes a same-day `bob walks` snapshot's `link_marks` by
+    /// `(ledgerLine, path, blockID)`. Empty when `walks` is absent, from
+    /// another day, or carries no entries.
+    static func makeLinkMarkIndex(
+        walks: WalkAttentionSnapshot?,
+        today: String
+    ) -> [WalkLinkMarkKey: [CaptureTaskMark]] {
+        guard let walks, walks.date == today, !walks.linkMarks.isEmpty else {
+            return [:]
+        }
+        var index: [WalkLinkMarkKey: [CaptureTaskMark]] = [:]
+        index.reserveCapacity(walks.linkMarks.count)
+        for entry in walks.linkMarks {
+            guard entry.ledgerLine > 0,
+                !entry.path.isEmpty,
+                !entry.blockID.isEmpty,
+                !entry.marks.isEmpty
+            else {
+                continue
+            }
+            let key = WalkLinkMarkKey(
+                ledgerLine: entry.ledgerLine,
+                path: entry.path,
+                blockID: entry.blockID
+            )
+            index[key, default: []].append(contentsOf: entry.marks)
+        }
+        return index
+    }
+
+    /// Planning marks from `bob walks` for one resolved, open, non-embedded
+    /// agenda Task Link. Embeds (`![[…]]`) never receive planning marks even
+    /// if a stale walks report still names their line.
+    static func planningMarks(
+        for item: CaptureAgendaItem,
+        in index: [WalkLinkMarkKey: [CaptureTaskMark]]
+    ) -> [CaptureTaskMark] {
+        guard !index.isEmpty,
+            item.marker != .embedded,
+            item.ledgerLine > 0,
+            let target = item.relativeTarget,
+            !target.isEmpty,
+            !item.blockID.isEmpty
+        else {
+            return []
+        }
+        let key = WalkLinkMarkKey(
+            ledgerLine: item.ledgerLine,
+            path: target,
+            blockID: item.blockID
+        )
+        return index[key] ?? []
+    }
+
+    /// Earliest future `then.at` across both the agenda's own marks and any
+    /// matched same-day `bob walks` `link_marks`.
+    static func nextMarkTransition(
+        snapshot: CaptureAgendaSnapshot,
+        linkMarks: [WalkLinkMarkKey: [CaptureTaskMark]],
+        after now: Date
+    ) -> Date? {
+        var earliest = snapshot.nextMarkTransition(after: now)
+        guard !linkMarks.isEmpty else {
+            return earliest
+        }
+        for entry in snapshot.pomodoros where isOpenRole(entry.role) {
+            for item in entry.items
+            where item.resolution == .resolved && !isDoneStatus(item.statusType) {
+                let extra = planningMarks(for: item, in: linkMarks)
+                guard let candidate = CaptureTaskMark.nextTransition(in: extra, after: now) else {
+                    continue
+                }
+                if let current = earliest {
+                    if candidate < current {
+                        earliest = candidate
+                    }
+                } else {
+                    earliest = candidate
+                }
+            }
+        }
+        return earliest
+    }
+
     // MARK: - Groups
 
     static func makeGroups(
         entries: [CaptureAgendaPomodoro],
         now: Date?,
         snapshotDate: String? = nil,
-        today: String? = nil
+        today: String? = nil,
+        linkMarks: [WalkLinkMarkKey: [CaptureTaskMark]] = [:]
     ) -> [CaptureAgendaGroup] {
         var seen: Set<String> = []
         var firstNames: [String: String] = [:]
@@ -1150,6 +1247,7 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
                 now: now,
                 snapshotDate: snapshotDate,
                 today: today,
+                linkMarks: linkMarks,
                 seen: &seen,
                 firstNames: &firstNames
             )
@@ -1161,6 +1259,7 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
         now: Date?,
         snapshotDate: String? = nil,
         today: String? = nil,
+        linkMarks: [WalkLinkMarkKey: [CaptureTaskMark]] = [:],
         seen: inout Set<String>,
         firstNames: inout [String: String]
     ) -> CaptureAgendaGroup {
@@ -1205,7 +1304,8 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
                 firstNames: &firstNames,
                 snapshotDate: snapshotDate,
                 today: today,
-                now: now
+                now: now,
+                linkMarks: linkMarks
             ))
         }
         let retired: CaptureAgendaRow? = entry.retiredLinkCount > 0
@@ -1432,7 +1532,8 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
         firstNames: inout [String: String],
         snapshotDate: String? = nil,
         today: String? = nil,
-        now: Date? = nil
+        now: Date? = nil,
+        linkMarks: [WalkLinkMarkKey: [CaptureTaskMark]] = [:]
     ) -> CaptureAgendaTask {
         let id = CaptureAgendaUnitID.task(ledgerLine: item.ledgerLine)
         let title = item.text ?? item.blockLink
@@ -1488,7 +1589,8 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
             let key = "\(target)\n\(item.blockID)"
             if seen.contains(key) {
                 let first = firstNames[key] ?? groupName
-                let marks = CaptureTaskMark.resolveForDisplay(item.marks, at: now)
+                let merged = item.marks + planningMarks(for: item, in: linkMarks)
+                let marks = CaptureTaskMark.resolveForDisplay(merged, at: now)
                 let todo = CaptureTaskMark.effectiveTodoPill(marks: marks, legacyTodo: item.todo)
                 let row = CaptureAgendaRow(
                     kind: .duplicate,
@@ -1527,7 +1629,8 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
             baseLabel: baseLabel,
             snapshotDate: snapshotDate,
             today: today,
-            now: now
+            now: now,
+            linkMarks: linkMarks
         )
     }
 
@@ -1539,7 +1642,8 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
         baseLabel: String,
         snapshotDate: String? = nil,
         today: String? = nil,
-        now: Date? = nil
+        now: Date? = nil,
+        linkMarks: [WalkLinkMarkKey: [CaptureTaskMark]] = [:]
     ) -> CaptureAgendaTask {
         let caption = markerCaption(marker: item.marker, role: entry.role)
         // MEET items linked to an Event Task wear the event's time
@@ -1559,7 +1663,8 @@ public struct CaptureAgendaPresentation: Equatable, Sendable {
                 now: now
             )
         }()
-        let marks = CaptureTaskMark.resolveForDisplay(item.marks, at: now)
+        let merged = item.marks + planningMarks(for: item, in: linkMarks)
+        let marks = CaptureTaskMark.resolveForDisplay(merged, at: now)
         let todo = CaptureTaskMark.effectiveTodoPill(marks: marks, legacyTodo: item.todo)
         let headlineLabel: String = {
             let label = CaptureTaskMark.spoken(baseLabel, marks: marks, legacyTodo: todo)

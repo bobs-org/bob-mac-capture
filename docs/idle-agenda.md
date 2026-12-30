@@ -56,10 +56,24 @@ An older bob draws plain text. The [draft](agent-todos.md#draft) and its
 
 Resolved task rows (full, folded one-line, duplicate, and **Later today** rows) and
 visible subtask lines show Obsidian's task marks right after their title, in draw
-order: the active agent's robot and `@machine`, the TODO pill, and the dashed `off`
-chip for off-clock tasks. Bob computes every mark in `capture-pomodoros --tasks`
+order: the active agent's robot and `@machine`, the TODO pill, the two planning marks
+(`🔓` unblocked today and `🔑 N` frees `N` others), and the dashed `off` chip for
+off-clock tasks. Bob computes the row's own marks in `capture-pomodoros --tasks`
 (`marks`); the app only draws what Bob sends and skips any mark it cannot draw. An
 older bob without `marks` keeps today's layout and legacy TODO pill.
+
+The two [planning marks](https://bobs-org.github.io/task-link-marks/#mark-planning)
+need every task in the vault, so they arrive on the independent `bob walks` report as
+[`link_marks`](https://bobs-org.github.io/walks/#link-marks) without delaying the
+agenda. The app paints the agenda immediately with its own marks, then merges
+same-day `link_marks` into matching plain and deferred (`#`) Task Link rows — repeated
+links included — by day, ledger line, vault-relative note path, and block ID, sorted
+by Bob's `order`. Embeds (`![[…]]`), closed or unresolved rows, subtask lines, and
+**Later today** rows never receive planning marks. A moved row whose line no longer
+matches, wrong-day data, or a missing or malformed `link_marks` list leaves the
+agenda's own marks and the rest of the walks report intact. Planning-mark refreshes
+preserve manually expanded fold units, and a failed `bob walks` refresh keeps the last
+good same-day planning marks alongside the walk marks.
 
 The robot uses a fixed box with a corner pip so state changes never shift the row:
 

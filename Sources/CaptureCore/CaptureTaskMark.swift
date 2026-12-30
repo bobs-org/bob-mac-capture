@@ -8,6 +8,8 @@ public enum CaptureTaskMarkKind: Hashable, Equatable, Sendable, Codable {
     case inProgress
     case agent
     case todo
+    case unblocked
+    case frees
     case offClock
     case other(String)
 
@@ -28,6 +30,10 @@ public enum CaptureTaskMarkKind: Hashable, Equatable, Sendable, Codable {
             self = .agent
         case "todo":
             self = .todo
+        case "unblocked":
+            self = .unblocked
+        case "frees":
+            self = .frees
         case "off_clock":
             self = .offClock
         default:
@@ -46,6 +52,10 @@ public enum CaptureTaskMarkKind: Hashable, Equatable, Sendable, Codable {
             try container.encode("agent")
         case .todo:
             try container.encode("todo")
+        case .unblocked:
+            try container.encode("unblocked")
+        case .frees:
+            try container.encode("frees")
         case .offClock:
             try container.encode("off_clock")
         case .other(let raw):
