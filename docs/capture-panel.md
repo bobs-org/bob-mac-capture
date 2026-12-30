@@ -192,11 +192,11 @@ Snipstop snapshot. Only fences allow multiline expansion.
   `place_menu` object. First-level notebook section bullets use the
   `notebook_section_bullet` completion context; ordinary bullets under a note remain
   plain note content.
-- On an eligible task line, Bob adds `%sase:` · **SASE recipe** · “Save a
-  recipe on this task” to CAPTURE AS, after Tag when present. Picking the row
-  and typing the final `a` in `%sa` do the same. With two or more machines both
-  stop at the colon and open the [MACHINE menu](sase-recipes.md#choose-a-machine);
-  otherwise both leave one space behind the caret.
+- On an eligible task line, CAPTURE AS adds `%sase:` · **SASE recipe** (“Save a
+  recipe on this task”) after Tag. Picking it or typing `%sa` starts an indented
+  recipe line from grammar 66 (in-place beneath the task, or turning `- %sa` into
+  a recipe line). With two or more machines both open the
+  [MACHINE menu](sase-recipes.md#choose-a-machine); otherwise both add one space.
 - Type leads: Bob previews leads (`Fix…`); accept a row (`#f` → `#fix Fix ▌`).
   With a space/tab suffix (`#f stranded`), insertion is `#fix Fix stranded`.
   Control/Command-Return skips it; `\` opens the menu.
@@ -223,32 +223,23 @@ Snipstop snapshot. Only fences allow multiline expansion.
   [the menu’s keys](sase-recipes.md#complete-text-and-expand-snippets).
 - Outside recipes, inline completion calls
   `bob capture-complete --all-tasks --cursor BYTE --format json -- <draft>`; accepted
-  ordinary candidates apply the server-provided byte replacement range and
-  `cursor_after` exactly, restoring a collapsed caret at that offset. Route completion
-  also covers the route side of `@route^block-id` and `@@route` anywhere in the draft.
-  Notebook rows show Bob's `title`, `summary`, `owner`, and `breadcrumb`;
-  record rows its emoji, label, count, title, breadcrumb, and dimmed
-  `summary`. The route stays the insertion identity. Item-start `@eat/`
-  opens records from typed or accepted routes, with the caret after `/`. A bare album route refuses with
-  `album_holds_no_tasks` and offers the one-key `@stem/` rewrite as a footer
-  button. [Route scopes](https://bobs-org.github.io/capture/#route-scopes)
-  bypass the warm cache; Bob's rows or empty state show under its kind
-  header (`Albums`), `description`, and digit `legend`. Home rows (`@4`–`@7`)
-  trade the filename for `breadcrumb`, `summary`, and `root` pill; empty
-  ones hint `broader` (`Try @6`). In a notebook
-  `@route+` picker, `item_kind: "note"` rows use a book icon and note count, omit
-  task status, and keep Bob's ID-less Add block ID flow. The reference File under
-  card accepts only area and project targets and never offers inboxes.
-  A leading `@` and its fragment stay completion-active before the draft
-  is routable, so an empty editor completes the marker-only `@route+block-id`
-  toggle. Cached route completion strips `@@` as
-  Bob does. The ID side of `@route:` and `@route^` opens the Block ID
-  Picker, never the inline list (see [Task pickers](task-pickers.md)).
-  In route completion, `+` after a route keeps exact matches as typed
-  (case-insensitive), otherwise inserts the selected route. Both keep `+`
-  and open the task picker.
-  Typing `,` after a partial route also accepts the selected route, keeps the
-  comma, and asks Bob to rewrite it as the Parent Task `+` selector. An exact
+  candidates apply Bob's byte replacement range and `cursor_after` exactly. Route
+  completion covers `@route^block-id` and `@@route` anywhere in the draft.
+  Notebook rows show `title`, `summary`, `owner`, and `breadcrumb`; record rows
+  emoji, label, count, title, breadcrumb, and dimmed `summary`. Item-start `@eat/`
+  opens records with the caret after `/`. `album_holds_no_tasks` offers `@stem/`
+  as a footer button; `- %sase: …` refuses with `invalid_sase_block` and offers
+  Bob's **Make recipe line** button likewise. [Route scopes](https://bobs-org.github.io/capture/#route-scopes)
+  bypass the warm cache, showing Bob's kind header (`Albums`), `description`, and
+  digit `legend`. Home rows (`@4`–`@7`) show `breadcrumb`, `summary`, and `root`
+  pill; empty ones hint `broader` (`Try @6`). Notebook `@route+` `item_kind: "note"`
+  rows use a book icon and note count, omit status, and keep Add block ID. File
+  under accepts only areas and projects. Leading `@` stays active before a draft
+  is routable (including `@route+block-id`). Cached completion strips `@@`.
+  `@route:` and `@route^` open the Block ID Picker (see [Task pickers](task-pickers.md)).
+  In route completion, `+` keeps exact matches (case-insensitive) or accepts the
+  selected route and opens the task picker; `,` accepts a partial route and asks
+  Bob to rewrite it to `+`. An exact
   typed route leaves comma to Bob. A complete target run gets ` +` and opens
   Parent Task; other commas stay literal. Record-note comma restore requires
   Bob's `record_ref`; native Undo restores comma in one step. First-level

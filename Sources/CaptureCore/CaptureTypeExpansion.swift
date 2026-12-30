@@ -195,7 +195,8 @@ public struct CaptureTypeExpansionPlan: Equatable, Sendable {
             ),
             expansionLead: context == "task_tag"
                 ? autoApply.lead.flatMap {
-                    CaptureExpansionLeadPlan.make(draft: expanded, lead: $0)
+                    CaptureExpansionLeadPlan.make(
+                        draft: expanded, lead: $0, expectedInsertAt: caret)
                 }
                 : nil
         )
@@ -241,11 +242,18 @@ public struct CaptureExpansionLeadPlan: Equatable, Sendable {
     public let requiresAbsentRecipe: Bool
     public let footerHint: String?
 
-    /// Nil when Bob's offsets do not fit `draft`, or when Bob states a
-    /// requirement this build does not know how to check.
-    public static func make(draft: String, lead: CaptureExpansionLead) -> Self? {
+    /// Nil when Bob's offsets or insertion bytes do not fit `draft`, or when
+    /// Bob states a requirement this build does not know how to check.
+    /// Accepts either the legacy `" %sase:"` or one line ending (`\n`, `\r\n`,
+    /// or `\r`), spaces/tabs indentation, and `"%sase:"` at the tag's caret.
+    public static func make(
+        draft: String,
+        lead: CaptureExpansionLead,
+        expectedInsertAt: Int? = nil
+    ) -> Self? {
         let required = lead.requires?.existingSaseBlock
-        guard !lead.insertion.isEmpty, !lead.insertion.contains("\n"),
+        guard Self.isValidInsertion(lead.insertion),
+            expectedInsertAt == nil || lead.insertAt == expectedInsertAt,
             required == nil || required == "absent",
             lead.requires == nil || required != nil,
             lead.cursorAfter == lead.insertAt + lead.insertion.utf8.count,
@@ -269,5 +277,33 @@ public struct CaptureExpansionLeadPlan: Equatable, Sendable {
             requiresAbsentRecipe: required == "absent",
             footerHint: lead.footerHint
         )
+    }
+
+    /// Checks Bob's lead insertion in UTF-8 bytes because Swift treats `\r\n` as
+    /// one `Character`. Accepts legacy `" %sase:"`, or exactly one line ending
+    /// (`\n`, `\r\n`, or `\r`), spaces/tabs indentation, and `"%sase:"`.
+    private static func isValidInsertion(_ insertion: String) -> Bool {
+        let bytes = Array(insertion.utf8)
+        let legacy = Array(" %sase:".utf8)
+        if bytes == legacy { return true }
+        var index = 0
+        guard index < bytes.count else { return false }
+        if bytes[index] == UInt8(ascii: "\r") {
+            index += 1
+            if index < bytes.count, bytes[index] == UInt8(ascii: "\n") {
+                index += 1
+            }
+        } else if bytes[index] == UInt8(ascii: "\n") {
+            index += 1
+        } else {
+            return false
+        }
+        while index < bytes.count,
+            bytes[index] == UInt8(ascii: " ") || bytes[index] == UInt8(ascii: "\t")
+        {
+            index += 1
+        }
+        let marker = Array("%sase:".utf8)
+        return bytes.count == index + marker.count && bytes[index...].elementsEqual(marker)
     }
 }

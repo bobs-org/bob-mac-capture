@@ -2327,6 +2327,14 @@ private struct CapturePanelFooter: View {
                         : rewrite.label
                 )
             }
+            if let rewrite = model.saseBlockRewrite {
+                Button(rewrite.label) {
+                    _ = model.applyDiagnosticRewrite(rewrite)
+                }
+                .help(rewrite.label)
+                .disabled(model.isSubmitting || model.inlinePromptVisible)
+                .accessibilityLabel(rewrite.label)
+            }
             Spacer(minLength: 12)
             CaptureFooterActions(values: .init(model), model: model)
                 .equatable()

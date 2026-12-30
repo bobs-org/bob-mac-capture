@@ -216,6 +216,51 @@ sase_shortcut_fixture() {
   [[ -f "$file" ]] && cat "$file"
 }
 
+# Grammar-66 recipe-line replies recorded by
+# Scripts/generate-sase-recipe-line-fixtures.sh. FAKE_BOB_SASE_RECIPE_LINE
+# names the config (`one` or `two`).
+sase_recipe_line_fixture() {
+  [[ -n "${FAKE_BOB_SASE_RECIPE_LINE:-}" ]] || return 1
+  local stem="" head="Fix @work:demo %o:agent " note=$'\n- detail'
+  case "$1 ${3:-} $2" in
+    "rewrite 27 ${head}%sa${note}") stem=note ;;
+    "rewrite 27 ${head}%sa ${note}") stem=space ;;
+    "rewrite 27 ${head}%sa"$'\r\n- detail') stem=crlf ;;
+    "rewrite 27 ${head}%sa"$'\r- detail') stem=cr ;;
+    "rewrite 25 "$'Fix é🧪 @work:demo %sa\n- détail') stem=unicode ;;
+    "rewrite 10 "$'Fix it\n%sa\n- detail') stem=beneath ;;
+    "rewrite 12 "$'Fix it\n- %sa\n- detail') stem=bullet ;;
+    "rewrite 25 "$'Fix it %o:agent\n  %sase:#') stem=glued-hash ;;
+    "parse  ${head}"$'\n  %sase: \n- detail') stem=empty ;;
+    "parse  ${head}"$'\n  %sase: #plan\n- detail') stem=plan ;;
+    "parse  ${head}"$'\n  %sase!\n- detail') stem=clear ;;
+    "parse  "$'@work Fix\r  %sase: #plan\r- detail') stem=cr ;;
+    "parse  "$'Fix it\n- %sase: #plan\n- detail') stem=bullet-refused ;;
+    "parse  "$'Fix it\n  %sase: #plan\n- detail') stem=bullet-fixed ;;
+    "parse  @work+preview") stem=preload-bare ;;
+    "parse  @work+preview %sase: ") stem=preload-inline ;;
+    "parse  "$'@work+preview\n  %sase: ') stem=preload-recipe ;;
+    "parse  "$'@work+preview\n  %sase:apollo +demo #plan') stem=preload-filled ;;
+    "preview  @work+preview") stem=preload-present ;;
+    "parse  Fix it %o:" | "complete 10 Fix it %o:") stem=chain-sigil ;;
+    "parse  Fix it %o:a" | "complete 11 Fix it %o:a") stem=chain-a ;;
+    "parse  Fix it %o:agent") stem=chain-agent ;;
+    "parse  "$'Fix it %o:agent\n  %sase:' | "complete 24 "$'Fix it %o:agent\n  %sase:')
+      stem=chain-colon
+      ;;
+    "parse  "$'Fix it %o:agent\n  %sase:p' | "complete 25 "$'Fix it %o:agent\n  %sase:p')
+      stem=chain-p
+      ;;
+    "parse  "$'Fix it %o:agent\n  %sase:apollo ') stem=chain-apollo ;;
+    "parse  "$'Fix it %o:agent\n  %sase: ') stem=chain-default ;;
+    "parse  "$'Fix it %o:agent\n  %sase:#') stem=glued-hash ;;
+    "parse  "$'Fix it %o:agent\n  %sase: #') stem=spaced-hash ;;
+    *) return 1 ;;
+  esac
+  local file="${fixtures_dir}/sase-recipe-line/${FAKE_BOB_SASE_RECIPE_LINE}-$1-${stem}.json"
+  [[ -f "$file" ]] && cat "$file"
+}
+
 # `%c*` replies recorded by Scripts/generate-clip-fixtures.sh.
 # FAKE_BOB_CLIP_EXPAND=1 replays them, and `old` rejects the flag as Bob did
 # before grammar 57. The star always ends at the cursor.
@@ -1068,6 +1113,7 @@ PY
     draft="${*: -1}"
     agent_home_fixture parse "$draft" || true
     if relation_describe_fixture parse "$draft" || clip_expand_fixture parse "$draft" \
+      || sase_recipe_line_fixture parse "$draft" \
       || sase_shortcut_fixture parse "$draft" || sase_machine_fixture parse "$draft" \
       || sase_block_fixture parse "$draft" || block_id_prompt_fixture parse "$draft"; then
       exit 0
@@ -3077,7 +3123,39 @@ print(json.dumps(reply))
       clip_expand_fixture rewrite "${draft}" "${cursor}"
       exit
     fi
-    if sase_shortcut_fixture rewrite "${draft}" "${cursor}" \
+    if [[ -n "${FAKE_BOB_SASE_RECIPE_BAD_REPLY:-}" && "${draft}" == *"%sa"* ]]; then
+      if sase_recipe_line_fixture rewrite "${draft}" "${cursor}" \
+        | python3 -c '
+import json, sys
+kind, reply = sys.argv[1], json.load(sys.stdin)
+edit = reply["edits"][0]
+raw = reply["input"].encode()
+start, end = edit["range"]["start"], edit["range"]["end"]
+if kind == "two-newlines":
+    repl = "\n\n  %sase: "
+elif kind == "other-text":
+    repl = "\n  %sase: #extra"
+elif kind == "removes-task":
+    start = 0
+    edit["range"]["start"] = 0
+    repl = "\n  %sase: "
+elif kind == "wrong-cursor":
+    reply["cursor"] = reply["cursor"] + 5
+    print(json.dumps(reply))
+    sys.exit(0)
+else:
+    sys.exit("unknown FAKE_BOB_SASE_RECIPE_BAD_REPLY: " + kind)
+edit["replacement"] = repl
+reply["text"] = (raw[:start] + repl.encode() + raw[end:]).decode()
+reply["cursor"] = start + len(repl.encode())
+print(json.dumps(reply))
+' "${FAKE_BOB_SASE_RECIPE_BAD_REPLY}"; then
+        exit 0
+      fi
+      exit 1
+    fi
+    if sase_recipe_line_fixture rewrite "${draft}" "${cursor}" \
+      || sase_shortcut_fixture rewrite "${draft}" "${cursor}" \
       || sase_machine_fixture rewrite "${draft}" || sase_block_fixture rewrite "${draft}" \
       || block_id_prompt_fixture rewrite "${draft}" "${cursor}"; then
       exit 0
@@ -3875,6 +3953,7 @@ JSON
       sleep "${FAKE_BOB_CAPTURE_COMPLETE_DELAY_SECONDS}"
     fi
     if clip_expand_fixture complete "${draft}" "${cursor}" \
+      || sase_recipe_line_fixture complete "${draft}" "${cursor}" \
       || sase_shortcut_fixture complete "${draft}" "${cursor}" \
       || sase_machine_fixture complete "${draft}" || sase_block_fixture complete "${draft}" \
       || block_id_prompt_fixture complete "${draft}" "${cursor}" \
@@ -6489,7 +6568,8 @@ JSON
       fi
     done
     if [[ "$dry_run" == true ]] \
-      && { sase_machine_fixture preview "$draft" || sase_block_fixture preview "$draft"; }; then
+      && { sase_recipe_line_fixture preview "$draft" || sase_machine_fixture preview "$draft" \
+        || sase_block_fixture preview "$draft"; }; then
       exit 0
     fi
     if [[ "$dry_run" == true ]]; then

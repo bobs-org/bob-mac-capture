@@ -96,4 +96,18 @@ public enum CaptureGrammarGate: Sendable {
         }
         return grammar >= clipSourceRevision
     }
+
+    /// Grammar 66 admits standalone indented `%sase:` / `%sase!` recipe lines
+    /// beneath a task's first line, changes `expand_sase_directive` and
+    /// `auto_apply.lead` to write that line, and attaches a `Make recipe line`
+    /// rewrite to refused child `- %sase: …` bullets.
+    public static let saseRecipeLineRevision = 66
+
+    /// True when Bob's reported revision supports standalone recipe lines.
+    public static func supportsSaseRecipeLines(_ grammar: Int?) -> Bool {
+        guard let grammar else {
+            return false
+        }
+        return grammar >= saseRecipeLineRevision
+    }
 }

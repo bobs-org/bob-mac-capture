@@ -147,14 +147,17 @@ public enum SasePreload: Sendable {
             let item = existingBlockCapture(in: preview),
             let text = item.existingSaseBlock?.text
         else { return nil }
+        let useRecipeLine = CaptureGrammarGate.supportsSaseRecipeLines(parse.grammar)
         if let payload = payloadForTarget(item, in: parse, draft: draft) {
             guard payload.isTail else { return nil }
             return tailReplacement(
                 draft: draft, payload: payload,
                 machine: payload.machine?.name ?? item.existingSaseBlock?.machine,
-                head: text, tail: nil)
+                head: text, tail: nil, useRecipeLine: useRecipeLine)
         }
-        return headerInsertion(draft: draft, parse: parse, item: item, text: text)
+        return headerInsertion(
+            draft: draft, parse: parse, item: item, text: text,
+            useRecipeLine: useRecipeLine)
     }
 
     /// Shift-Return inside a non-empty `%sase:` tail: rewrite the tail into
@@ -187,7 +190,8 @@ public enum SasePreload: Sendable {
             }
         return tailReplacement(
             draft: draft, payload: payload, machine: payload.machine?.name ?? stored,
-            head: left, tail: right)
+            head: left, tail: right,
+            useRecipeLine: CaptureGrammarGate.supportsSaseRecipeLines(parse.grammar))
     }
 
     /// Shift-Return inside a fence payload: one plain newline, never a
@@ -239,16 +243,20 @@ public enum SasePreload: Sendable {
     }
 
     /// Insert a recipe on the target header when that item has no payload.
+    /// From grammar 66, a single-line recipe goes on its own indented line
+    /// beneath the header; below 66, it appends inline on the header line.
     private static func headerInsertion(
         draft: String,
         parse: CaptureParseResponse,
         item: CaptureCommandSuccess,
-        text: String
+        text: String,
+        useRecipeLine: Bool
     ) -> SaseDraftEdit? {
         guard
-            let contentsEnd = headerLineContentsEnd(
+            let lineBounds = headerLineBounds(
                 draft: draft, parse: parse, item: item)
         else { return nil }
+        let contentsEnd = lineBounds.contentsEnd
         let nsDraft = draft as NSString
         let insertion: String
         let caretOffset: Int
@@ -257,6 +265,11 @@ public enum SasePreload: Sendable {
             let head = "\n" + fenceMarker(machine: machine) + text
             insertion = head + "\n```"
             caretOffset = head.utf16.count
+        } else if useRecipeLine {
+            let eol = preferredEOL(in: draft)
+            let indent = recipeIndent(in: nsDraft, lineStart: lineBounds.lineStart)
+            insertion = eol + indent + tailMarker(machine: machine) + text
+            caretOffset = insertion.utf16.count
         } else {
             let space: String
             if contentsEnd > 0 {
@@ -275,12 +288,12 @@ public enum SasePreload: Sendable {
         )
     }
 
-    /// UTF-16 contents end of the target header line, from Bob's offsets.
-    private static func headerLineContentsEnd(
+    /// UTF-16 line start and contents end of the target header line, from Bob's offsets.
+    private static func headerLineBounds(
         draft: String,
         parse: CaptureParseResponse,
         item: CaptureCommandSuccess
-    ) -> Int? {
+    ) -> (lineStart: Int, contentsEnd: Int)? {
         let byteStart: Int
         if parse.items.isEmpty {
             guard let first = parse.spans.first else { return nil }
@@ -296,12 +309,43 @@ public enum SasePreload: Sendable {
                 in: draft, byteRange: CaptureRange(start: byteStart, end: byteStart))
         else { return nil }
         let nsDraft = draft as NSString
+        var lineStart = 0
         var contentsEnd = 0
         nsDraft.getLineStart(
-            nil, end: nil, contentsEnd: &contentsEnd,
+            &lineStart, end: nil, contentsEnd: &contentsEnd,
             for: NSRange(location: utf16.location, length: 0)
         )
-        return contentsEnd
+        return (lineStart: lineStart, contentsEnd: contentsEnd)
+    }
+
+    /// Matches Bob's `preferred_eol`: CRLF if present, else bare CR if present,
+    /// else LF. Compared in UTF-8 bytes because Swift treats `\r\n` as one character.
+    private static func preferredEOL(in draft: String) -> String {
+        let bytes = Array(draft.utf8)
+        let cr = UInt8(ascii: "\r")
+        let lf = UInt8(ascii: "\n")
+        var sawCR = false
+        for index in bytes.indices {
+            if bytes[index] == cr {
+                if index + 1 < bytes.count, bytes[index + 1] == lf {
+                    return "\r\n"
+                }
+                sawCR = true
+            }
+        }
+        return sawCR ? "\r" : "\n"
+    }
+
+    /// Two ASCII spaces deeper than the header line's leading spaces/tabs.
+    private static func recipeIndent(in draft: NSString, lineStart: Int) -> String {
+        var index = lineStart
+        while index < draft.length {
+            let code = draft.character(at: index)
+            guard code == 0x20 || code == 0x09 else { break }
+            index += 1
+        }
+        return draft.substring(with: NSRange(location: lineStart, length: index - lineStart))
+            + "  "
     }
 
     // MARK: - Tail rewrites
@@ -335,17 +379,15 @@ public enum SasePreload: Sendable {
         payload: SasePayload,
         machine: String?,
         head: String,
-        tail: String?
+        tail: String?,
+        useRecipeLine: Bool
     ) -> SaseDraftEdit? {
         guard let marker = payload.tailMarkerRange,
             let lineRange = tailLineRange(draft: draft, payload: payload)
         else { return nil }
         let nsDraft = draft as NSString
-        // A single-line recipe stays on the header line, keeping the
-        // separating space Bob skipped. A fence drops to its own lines,
-        // consuming that space with the marker.
         // A promotion split always becomes a fence, even when both halves
-        // are single-line; only a preload can stay on the header line.
+        // are single-line; only a preload can remain a tail/recipe line.
         let multiline = tail != nil || head.contains("\n")
         var start = marker.location
         var headerNewline = ""
@@ -356,6 +398,16 @@ public enum SasePreload: Sendable {
                 start -= 1
             }
             headerNewline = needsHeaderNewline(draft: nsDraft, before: start)
+        } else if useRecipeLine,
+            let headerLineStart = sharedLineStart(draft: nsDraft, before: start)
+        {
+            while start > headerLineStart {
+                let previous = nsDraft.character(at: start - 1)
+                guard previous == 0x20 || previous == 0x09 else { break }
+                start -= 1
+            }
+            headerNewline =
+                preferredEOL(in: draft) + recipeIndent(in: nsDraft, lineStart: headerLineStart)
         }
         let end = NSMaxRange(lineRange)
         guard start <= end else { return nil }
@@ -376,6 +428,23 @@ public enum SasePreload: Sendable {
             replacementText: replacement,
             resultingSelection: NSRange(location: caret, length: 0)
         )
+    }
+
+    /// Returns the line's UTF-16 start when non-whitespace text precedes
+    /// `offset` on the same line (an inline tail sharing line 1), or nil when
+    /// the marker already sits alone on its own recipe line.
+    private static func sharedLineStart(
+        draft: NSString,
+        before offset: Int
+    ) -> Int? {
+        var lineStart = 0
+        draft.getLineStart(
+            &lineStart, end: nil, contentsEnd: nil,
+            for: NSRange(location: offset, length: 0)
+        )
+        let prefix = draft.substring(
+            with: NSRange(location: lineStart, length: offset - lineStart))
+        return prefix.trimmingCharacters(in: .whitespaces).isEmpty ? nil : lineStart
     }
 
     /// A fence needs its own line unless the tail already stands alone.

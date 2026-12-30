@@ -3853,6 +3853,15 @@ final class CapturePanelModel: ObservableObject {
         return CaptureBareAlbumRefusal.rewrite(in: parse)
     }
 
+    /// The footer SASE-recipe-line one-click fix, only while the parse still
+    /// describes the current draft.
+    var saseBlockRewrite: CaptureDiagnosticRewrite? {
+        guard let parse = latestParse, parse.input == plainDraft else {
+            return nil
+        }
+        return CaptureSaseBlockRefusal.rewrite(in: parse)
+    }
+
     func moveGhostTitles() -> [CaptureProjectNoteMoveGhost] {
         guard let previewDraft = previewOutputsDraft,
               previewDraft == plainDraft

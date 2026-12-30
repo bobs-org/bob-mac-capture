@@ -180,11 +180,22 @@ public struct SasePayload: Equatable, Sendable {
             let ending = source.lineEnding.utf8
             let after = draft.utf8[item.range.upperBound...]
             let lf = UInt8(ascii: "\n")
-            guard source.lineStart == 0 || draft.utf8[..<header.lowerBound].last == lf,
+            let cr = UInt8(ascii: "\r")
+            let isBreak: (UInt8) -> Bool = { $0 == lf || $0 == cr }
+            let previousByte = source.lineStart == 0 ? nil : draft.utf8[..<header.lowerBound].last
+            let splitsCRLF = previousByte == cr && draft.utf8[header.lowerBound...].first == lf
+            let validLineStart =
+                source.lineStart == 0 || (previousByte.map(isBreak) == true && !splitsCRLF)
+            let validEnding =
+                ending.isEmpty
+                ? after.isEmpty
+                : after.starts(with: ending)
+                    && !(source.lineEnding == "\r" && after.dropFirst().first == lf)
+            guard validLineStart,
                 before.starts(with: source.structuralPrefix.utf8),
-                !before.contains(lf), !draft[item.range].utf8.contains(lf),
-                ["", "\n", "\r\n"].contains(source.lineEnding),
-                ending.isEmpty ? after.isEmpty : after.starts(with: ending)
+                !before.contains(where: isBreak), !draft[item.range].utf8.contains(where: isBreak),
+                ["", "\n", "\r\n", "\r"].contains(source.lineEnding),
+                validEnding
             else { return nil }
 
             let range = NSRange(item.range, in: draft)
@@ -360,5 +371,27 @@ public enum SaseMachineSlot: Sendable {
             }
         }
         return false
+    }
+}
+
+/// The one-click fix Bob attaches to a refused `- %sase: …` bullet.
+/// Nil unless the current parse carries an `invalid_sase_block` error with
+/// a labeled rewrite, so unrelated diagnostics and older Bob stay plain text.
+public enum CaptureSaseBlockRefusal: Sendable {
+    public static let code = "invalid_sase_block"
+
+    public static func rewrite(
+        in parse: CaptureParseResponse?
+    ) -> CaptureDiagnosticRewrite? {
+        guard
+            let rewrite = parse?.diagnostics.first(where: {
+                $0.code == code && $0.severity == "error"
+            })?.rewrite,
+            !rewrite.label.isEmpty,
+            rewrite.start <= rewrite.end
+        else {
+            return nil
+        }
+        return rewrite
     }
 }

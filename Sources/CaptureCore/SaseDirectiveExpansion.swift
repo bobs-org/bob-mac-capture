@@ -35,27 +35,37 @@ public struct SaseDirectiveExpansion: Equatable, Sendable {
 
     public static let rule = "expand_sase_directive"
     private static let trigger = "%sa"
+    private static let marker = "%sase:"
 
     /// The editor must show exactly this for the next key to count.
     public let draft: String
     public let caretUTF8: Int
-    /// The bytes Bob inserted. A Space the user already had is not included.
+    /// The bytes Bob wrote into `draft` (the replacement range after the edit).
+    /// A Space the user already had is not included.
     public let inserted: CaptureRange
     /// Where Bob left the caret: after `inserted`, or past that older Space.
     public let restUTF8: Int
     /// Bob stopped at the colon, so the next keys belong to its MACHINE menu.
     public let opensMachineMenu: Bool
+    /// The exact bytes Bob replaced in the pre-expansion draft (`""` for an
+    /// older Bob's zero-width insertion, `"%sa"`, or a whole child bullet).
+    private let restoredText: String
+    /// Start of the `"se:"` suffix inside `draft`, so `se!` replaces only the
+    /// marker suffix and preserves any leading line ending and indentation.
+    private let markerSuffixStart: Int
     /// How much of `se:` the user has typed since the expansion.
     private let spelled: String
 
-    /// Accepts Bob's reply only as one insertion right after `%sa` that
-    /// produces exactly Bob's text and leaves one separator at most. At the end
-    /// of the line that is `se: ` or `se:` with the caret after it. Before one
-    /// older Space it is `se:` with the caret on either side of that Space.
+    /// Accepts Bob's reply as either:
+    /// - an older Bob's insertion right after `%sa` (`se: ` or `se:`), or
+    /// - grammar 66's replacement ending at the caret that replaces only `%sa`
+    ///   or a whole child `- %sa` bullet with its indentation, writing at most
+    ///   one line ending, indentation, `%sase:`, and at most one Space.
     ///
-    /// Bob decides whether the shortcut applies and whether the MACHINE menu
-    /// follows. The caret and Bob's cursor can hold any integer, so neither
-    /// takes part in arithmetic until it is known to be in range.
+    /// Both shapes must produce exactly Bob's text and leave one separator at
+    /// most. Bob decides whether the shortcut applies and whether the MACHINE
+    /// menu follows. The caret and Bob's cursor can hold any integer, so
+    /// neither takes part in arithmetic until it is known to be in range.
     public init?(response: CaptureRewriteResponse, draft: String, caretUTF8: Int) {
         guard response.ok, response.changed, response.rule == Self.rule,
             response.input.utf8.elementsEqual(draft.utf8),
@@ -65,26 +75,56 @@ public struct SaseDirectiveExpansion: Equatable, Sendable {
             draft[trigger].utf8.elementsEqual(Self.trigger.utf8),
             let hasOlderSpace = Self.olderSpace(at: caretUTF8, in: draft),
             response.edits.count == 1, let edit = response.edits.first,
-            edit.range.start == caretUTF8, edit.range.end == caretUTF8,
+            edit.range.end == caretUTF8,
             // Rebuilds Bob's text from the edit, byte for byte.
             response.coveringEdit(in: draft) == edit,
             let cursor = response.cursor
         else { return nil }
 
-        let end = caretUTF8 + edit.replacement.utf8.count
+        let end = edit.range.start + edit.replacement.utf8.count
         let opensMachineMenu: Bool
-        switch (edit.replacement, hasOlderSpace) {
-        case ("se: ", false) where cursor == end, ("se:", true) where cursor == end + 1:
-            opensMachineMenu = false
-        case ("se:", _) where cursor == end:
-            opensMachineMenu = true
-        default:
-            return nil
+        let restoredText: String
+        let markerSuffixStart: Int
+
+        if edit.range.start == caretUTF8 {
+            switch (edit.replacement, hasOlderSpace) {
+            case ("se: ", false) where cursor == end, ("se:", true) where cursor == end + 1:
+                opensMachineMenu = false
+            case ("se:", _) where cursor == end:
+                opensMachineMenu = true
+            default:
+                return nil
+            }
+            restoredText = ""
+            markerSuffixStart = caretUTF8
+        } else {
+            let triggerStart = caretUTF8 - Self.trigger.utf8.count
+            guard edit.range.start <= triggerStart,
+                let replacedRange = stringRange(
+                    in: draft, start: edit.range.start, end: caretUTF8),
+                Self.isAllowedReplacedPrefix(
+                    in: draft, start: edit.range.start, triggerStart: triggerStart),
+                let parsed = Self.parseRecipeLineReplacement(edit.replacement)
+            else { return nil }
+
+            switch (parsed.hasTrailingSpace, hasOlderSpace) {
+            case (true, false) where cursor == end, (false, true) where cursor == end + 1:
+                opensMachineMenu = false
+            case (false, _) where cursor == end:
+                opensMachineMenu = true
+            default:
+                return nil
+            }
+            restoredText = String(draft[replacedRange])
+            markerSuffixStart =
+                edit.range.start + parsed.markerOffset + Self.trigger.utf8.count
         }
+
         self.init(
             draft: response.text, caretUTF8: cursor,
-            inserted: CaptureRange(start: caretUTF8, end: end), restUTF8: cursor,
-            opensMachineMenu: opensMachineMenu, spelled: "")
+            inserted: CaptureRange(start: edit.range.start, end: end), restUTF8: cursor,
+            opensMachineMenu: opensMachineMenu, restoredText: restoredText,
+            markerSuffixStart: markerSuffixStart, spelled: "")
     }
 
     public func matches(draft: String, caretUTF8: Int?) -> Bool {
@@ -114,15 +154,16 @@ public struct SaseDirectiveExpansion: Equatable, Sendable {
                     draft: draft, caretUTF8: restUTF8),
                 next: with(draft: draft, caretUTF8: restUTF8, spelled: "se:"))
         case ("se", "!"):
-            // An explicit clear drops Bob's suffix but keeps the user's Space.
+            // An explicit clear swaps just the marker suffix (`se:` -> `se!`),
+            // keeping any line ending, indentation, and the user's Space.
             let replacement = restUTF8 > inserted.end ? "se! " : "se!"
-            guard let draft = replacing(inserted.start, caretUTF8, with: replacement) else {
+            guard let draft = replacing(markerSuffixStart, caretUTF8, with: replacement) else {
                 return .passThrough
             }
             return .reconcile(
                 Edit(
-                    range: CaptureRange(start: inserted.start, end: caretUTF8),
-                    replacement: replacement, draft: draft, caretUTF8: inserted.start + 3),
+                    range: CaptureRange(start: markerSuffixStart, end: caretUTF8),
+                    replacement: replacement, draft: draft, caretUTF8: markerSuffixStart + 3),
                 next: nil)
         default:
             guard !opensMachineMenu, Self.isText(typed),
@@ -133,30 +174,105 @@ public struct SaseDirectiveExpansion: Equatable, Sendable {
         }
     }
 
-    /// Backspace on the untouched expansion removes only Bob's bytes, which
-    /// leaves `%sa` and any older Space as they were.
+    /// Backspace on the untouched expansion restores the exact bytes Bob
+    /// replaced (`%sa`, or a whole child `- %sa` bullet with its indentation),
+    /// leaving any older Space untouched.
     public var backspaceEdit: Edit? {
-        guard spelled.isEmpty, let draft = replacing(inserted.start, inserted.end, with: "")
+        guard spelled.isEmpty,
+            let draft = replacing(inserted.start, inserted.end, with: restoredText)
         else { return nil }
-        return Edit(range: inserted, replacement: "", draft: draft, caretUTF8: inserted.start)
+        return Edit(
+            range: inserted, replacement: restoredText, draft: draft,
+            caretUTF8: inserted.start + restoredText.utf8.count)
     }
 
     private init(
         draft: String, caretUTF8: Int, inserted: CaptureRange, restUTF8: Int,
-        opensMachineMenu: Bool, spelled: String
+        opensMachineMenu: Bool, restoredText: String, markerSuffixStart: Int, spelled: String
     ) {
         self.draft = draft
         self.caretUTF8 = caretUTF8
         self.inserted = inserted
         self.restUTF8 = restUTF8
         self.opensMachineMenu = opensMachineMenu
+        self.restoredText = restoredText
+        self.markerSuffixStart = markerSuffixStart
         self.spelled = spelled
     }
 
     private func with(draft: String, caretUTF8: Int, spelled: String) -> Self {
         Self(
             draft: draft, caretUTF8: caretUTF8, inserted: inserted, restUTF8: restUTF8,
-            opensMachineMenu: opensMachineMenu, spelled: spelled)
+            opensMachineMenu: opensMachineMenu, restoredText: restoredText,
+            markerSuffixStart: markerSuffixStart, spelled: spelled)
+    }
+
+    /// Only `%sa` alone (`start == triggerStart`) or a whole bullet prefix
+    /// (`[spaces/tabs]* [-*+] [spaces/tabs]+`) starting at a physical line
+    /// boundary may be replaced. Task text is never removed.
+    private static func isAllowedReplacedPrefix(
+        in draft: String, start: Int, triggerStart: Int
+    ) -> Bool {
+        if start == triggerStart { return true }
+        let bytes = Array(draft.utf8)
+        guard start == 0 || isLineBreak(bytes[start - 1]) else { return false }
+        var index = start
+        while index < triggerStart,
+            bytes[index] == UInt8(ascii: " ") || bytes[index] == UInt8(ascii: "\t")
+        {
+            index += 1
+        }
+        guard index < triggerStart,
+            bytes[index] == UInt8(ascii: "-") || bytes[index] == UInt8(ascii: "*")
+                || bytes[index] == UInt8(ascii: "+")
+        else { return false }
+        index += 1
+        guard index < triggerStart else { return false }
+        while index < triggerStart {
+            guard bytes[index] == UInt8(ascii: " ") || bytes[index] == UInt8(ascii: "\t") else {
+                return false
+            }
+            index += 1
+        }
+        return true
+    }
+
+    /// Parses optional single line ending (`""`, `"\n"`, `"\r\n"`, `"\r"`),
+    /// spaces/tabs indentation, `"%sase:"`, and at most one `" "` in UTF-8
+    /// bytes. Rejects two line endings or any other text.
+    private static func parseRecipeLineReplacement(
+        _ replacement: String
+    ) -> (markerOffset: Int, hasTrailingSpace: Bool)? {
+        let bytes = Array(replacement.utf8)
+        var index = 0
+        if index < bytes.count {
+            if bytes[index] == UInt8(ascii: "\r") {
+                index += 1
+                if index < bytes.count, bytes[index] == UInt8(ascii: "\n") {
+                    index += 1
+                }
+            } else if bytes[index] == UInt8(ascii: "\n") {
+                index += 1
+            }
+        }
+        while index < bytes.count,
+            bytes[index] == UInt8(ascii: " ") || bytes[index] == UInt8(ascii: "\t")
+        {
+            index += 1
+        }
+        let markerBytes = Array(Self.marker.utf8)
+        let markerOffset = index
+        guard bytes.count >= markerOffset + markerBytes.count,
+            bytes[markerOffset..<(markerOffset + markerBytes.count)].elementsEqual(markerBytes)
+        else { return nil }
+        index = markerOffset + markerBytes.count
+        if index == bytes.count {
+            return (markerOffset: markerOffset, hasTrailingSpace: false)
+        }
+        if index + 1 == bytes.count, bytes[index] == UInt8(ascii: " ") {
+            return (markerOffset: markerOffset, hasTrailingSpace: true)
+        }
+        return nil
     }
 
     private func replacing(_ start: Int, _ end: Int, with replacement: String) -> String? {
