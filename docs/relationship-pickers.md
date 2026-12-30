@@ -162,11 +162,10 @@ caret, so a highlighted filter selection still cuts, and repeats are ignored.
 The toggle keeps the filter and the caret and selects the first row; a `~` / `=`
 direction flip, the relation-label card, and the Add block ID prompt keep the
 scope, and a reopen chip keeps its session's scope while a new token starts
-open. A zero-match miss never fetches history on its own: the empty row names
-the other scope (`No open tasks match “q” · ⌘X Show Closed`, shown only while
-Bob omits closed rows, and `No closed tasks match “q” · ⌘X Show Open`), and
-the ⌘X half toggles without leaving the filter field. Once both lists are
-loaded, the row adds the other scope's count, as in `⌘X Show Closed · 2 matches`.
+open. When no open task matches, the picker
+[counts closed matches](task-pickers.md#finding-a-closed-task) in the background.
+Choose **⌘X Show Closed · 2 matches** to see them without leaving the filter.
+In Links To, a Closed miss offers **⌘X Show Open**.
 Linked From Closed offers editable closed tasks in living notes only, matching
 `bob`'s `~~ -C` pool. Its miss reads `No editable closed tasks match “q”`, then
 `Archived tasks are read-only — ~ flips to Links To`; closed rows wear

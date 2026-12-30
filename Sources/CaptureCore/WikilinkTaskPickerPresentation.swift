@@ -212,6 +212,10 @@ public struct WikilinkTaskPickerIndex: Sendable {
         )
     }
 
+    func closedMatchCount(filter: String) -> Int {
+        entries.closedMatchCount(FuzzyQuery(filter, leadingSigil: "(("))
+    }
+
     private func otherScopeMatchCount(filter: String) -> Int? {
         guard let otherScopeCandidates else {
             return nil
@@ -690,7 +694,7 @@ enum WikilinkTaskGroup: Sendable {
 /// ID-less rows
 /// the block-ID and combined fields use the first suggestion, so the
 /// locator stays searchable.
-final class WikilinkTaskPickerIndexEntry: Sendable {
+final class WikilinkTaskPickerIndexEntry: Sendable, ClosedTaskMatchEntry {
     let candidate: CaptureCompletionCandidate
     let bobIndex: Int
     let title: TaskPickerTitle

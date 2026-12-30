@@ -83,31 +83,37 @@ the picker with the filter intact.
 
 Bulk drafts work: each blank-line-separated item is judged alone.
 
-Task Link Picker keys: Return/Tab Link, Shift-Return Link & Start,
-Command-Return Link & Capture, Control-Return Link, Capture & Open, Escape Clear/Cancel, Backspace on empty filter
-removes `:`. In the link-mode Add block ID prompt, Tab / Shift-Tab cycle
-suggestions.
-
 ## Go To Picker
 
-Control-Shift-F opens the Go To · Tasks picker over the draft from the editor, a
-completion list, or a focused similar row; Control-F does only in an empty draft.
-The card is the same as `:` but its scope capsule reads `⌃F`, and it is not
-capture grammar: the app asks Bob for `capture-complete --goto tasks` with an
-empty query and never edits, sends, or submits the draft. While a capture is in
-flight, the key announces "Wait for the capture to finish". Older Bob shows **Update bob to search tasks**.
+Control-Shift-F opens Go To · Tasks from the editor, a completion list, or
+a focused similar row. Control-F opens it on an empty draft. The card uses
+the `:` layout with a `⌃F` capsule. The app sends an empty query to
+`bob capture-complete --goto tasks` and leaves the draft untouched.
+During capture the key announces "Wait for the capture to finish". Older
+Bob shows **Update bob to search tasks**.
 
-Bob lists the same open tasks as `:`, in the same order. Press Command-X to
-switch between open tasks and closed tasks only for this card.
-With the toggle on, Bob lists closed tasks from the whole vault catalog,
-including done archives, reference notes, and daily notes, done and canceled.
-Grouped newest-close-date first, undated rows last. Filters rank by Bob's
-match score. A closed row shows status glyph, locator, and a `Done Oct 3` /
-`Cancelled Oct 3` capsule, or quiet `Archived` on `done/` rows. Capsule reads
-**Go To · Closed** with an amber archivebox while on. Each new card starts open;
-switching to Notes and back preserves the toggle; a return
-Command-X restores the cached open list. On older Bob, Command-X leaves the
-picker open and shows **Update bob to show closed tasks**.
+Each card starts with the same Open list as `:`. Command-X switches to
+**Go To · Closed** (amber archivebox) and back to cached Open rows.
+Switching to Notes and back preserves scope. Older Bob keeps the picker
+open with **Update bob to show closed tasks**.
+
+Closed includes done and canceled tasks across the vault, including
+archives, references and daily notes. Newest closes come first, undated
+last. Filters rank by match score. Rows show a status glyph, locator and
+`Done Oct 3`, `Cancelled Oct 3` or `Archived` capsule.
+
+### Finding a closed task
+
+In Go To Tasks, `((`, `~` and `~~`, pause for 150 ms on an Open miss.
+**⌘X Show Closed · 1 match** means Command-X will show that result
+with your filter intact. Zero shows **No matches**. Linked From counts
+only editable tasks.
+
+The picker reads Closed once in the background and counts locally.
+Command-X shares that read or retries a failure. Empty filters, draft-only
+searches, partial results and known empty pools skip the lookup.
+
+### Opening a task
 
 Every row is selectable, including ID-less ones: open rows show `note.md:line` with no
 `plus.circle` suggestion and no Add block ID prompt. The detail strip reads

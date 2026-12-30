@@ -225,7 +225,9 @@ public enum FuzzyMatcher: Sendable {
     }
 
     /// Exact: the DP returns nil iff no in-order alignment exists.
-    private static func isSubsequence(_ wanted: [Character], of haystack: [Character]) -> Bool {
+    static func isSubsequence(_ wanted: [Character], of haystack: [Character]) -> Bool {
+        guard !wanted.isEmpty else { return true }
+        guard wanted.count <= haystack.count else { return false }
         var index = 0
         for character in haystack {
             if character == wanted[index] {

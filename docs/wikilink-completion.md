@@ -115,9 +115,10 @@ The card groups an empty filter in `bob`'s order —
 [In this capture](#tasks-in-this-capture) when the draft has other tasks, This
 note, In Progress, Next, then one section per note — and a non-empty filter
 becomes one ranked flat list. It searches the title, the [agent](pickers.md#find-by-agent),
-the note, the block ID, the section, and the status. The open list never holds closed tasks. A zero-match miss never
-fetches closed history on its own: the empty row offers **⌘X Show Closed** when
-Bob omitted closed rows, and Command-X loads the closed list explicitly.
+the note, the block ID, the section, and the status. The open list never holds closed tasks.
+When no open task matches, the picker
+[counts closed matches](task-pickers.md#finding-a-closed-task) in the background.
+Press Command-X to see them.
 
 Rows show the status glyph, the task text (`` `code` `` on a faint fill,
 `[[links]]` and Markdown `[labels](url)` accent-tinted by their label), and a

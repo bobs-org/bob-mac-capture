@@ -260,6 +260,10 @@ public struct DependencyPickerIndex: Sendable {
         )
     }
 
+    func closedMatchCount(filter: String) -> Int {
+        entries.closedMatchCount(FuzzyQuery(filter, leadingSigil: direction.leadingSigil))
+    }
+
     private func otherScopeMatchCount(filter: String) -> Int? {
         guard let otherScopeCandidates else {
             return nil
@@ -843,7 +847,7 @@ private enum DependencyGroup: Sendable {
 /// `locator:block-id` 90%, block ID 90%, locator/note path 80%, section 40%. For ID-less rows
 /// the block-ID and combined fields use the first suggestion, so the
 /// locator stays searchable.
-private final class DependencyPickerIndexEntry: Sendable {
+private final class DependencyPickerIndexEntry: Sendable, ClosedTaskMatchEntry {
     let candidate: CaptureCompletionCandidate
     let bobIndex: Int
     let title: TaskPickerTitle

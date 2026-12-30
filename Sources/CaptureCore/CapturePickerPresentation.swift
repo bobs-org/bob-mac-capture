@@ -1854,7 +1854,7 @@ public struct CapturePickerPresentation: Equatable, Sendable {
     public let matchCount: Int
     /// `"72 tasks"`, `"1 task"`, or `"5 of 72"`.
     public let countText: String
-    public let emptyState: CapturePickerEmptyState?
+    public private(set) var emptyState: CapturePickerEmptyState?
     /// Rows plus headers of the grouped view, clamped to 4...11 (4 when
     /// empty). The panel fixes its height from this once at open; filtering
     /// never resizes it.
@@ -1889,6 +1889,19 @@ public struct CapturePickerPresentation: Equatable, Sendable {
 
     public func row(id: String) -> CapturePickerRow? {
         rowsByID[id]
+    }
+
+    /// Grouped and draft-only results must never trigger a history read.
+    public func isTaskFilterMiss(filter: String) -> Bool {
+        mode == .filtered && matchCount == 0 && emptyState != nil
+            && emptyState != .noDraftTasksMatch(query: filter)
+    }
+
+    public mutating func showClosedMatchCount(_ count: Int, filter: String, isGoto: Bool) {
+        guard isTaskFilterMiss(filter: filter) else { return }
+        emptyState = .closedScopeFilterMiss(
+            query: filter, includesClosedTasks: false, omittedClosedTasks: nil,
+            otherScopeMatchCount: count, openNoun: isGoto ? "tasks to open" : "tasks")
     }
 }
 

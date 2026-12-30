@@ -1671,7 +1671,11 @@ final class CapturePanelModel: ObservableObject {
             let sessionChanged = previous?.source != newValue?.source
                 || previous?.draftSnapshot != newValue?.draftSnapshot
                 || previous?.replacementRange != newValue?.replacementRange
+            if sessionChanged || previous?.filterText != newValue?.filterText {
+                closedMatchTask?.cancel()
+            }
             if sessionChanged {
+                if newValue == nil { cancelClosedTaskLookup() }
                 pickerPreparationRevision &+= 1
                 pendingPickerOpenIntent = nil
                 if newValue == nil {
@@ -1804,6 +1808,10 @@ final class CapturePanelModel: ObservableObject {
             guard oldValue !== processClient else {
                 startCloseAliasProbeIfNeeded()
                 return
+            }
+            cancelClosedTaskLookup()
+            if closedTaskScopeState?.isCachingClosed == true {
+                closedTaskScopeState?.invalidatePendingRequest()
             }
             if let session = gapNote.session, !session.isWriting {
                 gapNoteReceiptDismissTask?.cancel()
@@ -2074,10 +2082,17 @@ final class CapturePanelModel: ObservableObject {
     /// replacement bumps it so a stale peek can never overwrite the
     /// current draft's lines.
     private var gmailPeekGeneration: UInt64 = 0
-    /// Candidate provenance and request ordering for the active Go To Tasks or
-    /// `((` session. Core keeps requested scope separate from the scope of the
-    /// displayed rows.
-    private var closedTaskScopeState: CaptureClosedTaskScopeState?
+    /// The fetch belongs to the session. Only the delay and count belong to a filter.
+    private var closedTaskScopeState: CaptureClosedTaskScopeState? {
+        didSet {
+            if oldValue?.sessionID != closedTaskScopeState?.sessionID {
+                cancelClosedTaskLookup()
+            }
+        }
+    }
+    private var closedMatchTask: Task<Void, Never>?
+    private var closedCacheFetch: Task<Void, Never>?
+    private var closedMatchCounter: CaptureClosedTaskMatchCounter?
     /// Candidate provenance and request ordering for the active Go To Notes
     /// archive session. Sibling of `closedTaskScopeState`.
     private var gotoArchivedNotesState: CaptureNoteGotoScopeState?
@@ -3902,6 +3917,8 @@ final class CapturePanelModel: ObservableObject {
     }
 
     deinit {
+        closedMatchTask?.cancel()
+        closedCacheFetch?.cancel()
         agendaMarkTimerCancel?()
         closeAliasProbeTask?.cancel()
         closeListAssistParseTask?.cancel()
@@ -16999,6 +17016,8 @@ final class CapturePanelModel: ObservableObject {
         for picker: CapturePickerState
     ) -> CapturePickerIndexRequest? {
         let candidates = picker.candidates
+        let other =
+            picker.includesClosedTasks ? closedTaskScopeState?.cachedOpenSnapshot?.candidates : nil
         switch picker.source {
         case .activeTask:
             return .activeTask(candidates)
@@ -17009,9 +17028,7 @@ final class CapturePanelModel: ObservableObject {
                 candidates,
                 includesClosedTasks: picker.includesClosedTasks,
                 omittedClosedTasks: picker.omittedClosedTasks,
-                otherScopeCandidates: closedTaskScopeState?.cachedSnapshot(
-                    includesClosedTasks: !picker.includesClosedTasks
-                )?.candidates
+                otherScopeCandidates: other
             )
         case .noteGoto:
             guard let noteGoto = picker.noteGoto else {
@@ -17033,18 +17050,14 @@ final class CapturePanelModel: ObservableObject {
                 candidates,
                 includesClosedTasks: picker.includesClosedTasks,
                 omittedClosedTasks: picker.omittedClosedTasks,
-                otherScopeCandidates: closedTaskScopeState?.cachedSnapshot(
-                    includesClosedTasks: !picker.includesClosedTasks
-                )?.candidates
+                otherScopeCandidates: other
             )
         case .linkedFrom:
             return .linkedFrom(
                 candidates,
                 includesClosedTasks: picker.includesClosedTasks,
                 omittedClosedTasks: picker.omittedClosedTasks,
-                otherScopeCandidates: closedTaskScopeState?.cachedSnapshot(
-                    includesClosedTasks: !picker.includesClosedTasks
-                )?.candidates
+                otherScopeCandidates: other
             )
         case .taskComplete:
             return .taskComplete(candidates)
@@ -17053,9 +17066,7 @@ final class CapturePanelModel: ObservableObject {
                 candidates,
                 includesClosedTasks: picker.includesClosedTasks,
                 omittedClosedTasks: picker.omittedClosedTasks,
-                otherScopeCandidates: closedTaskScopeState?.cachedSnapshot(
-                    includesClosedTasks: !picker.includesClosedTasks
-                )?.candidates
+                otherScopeCandidates: other
             )
         case .blockID(let context):
             return .blockID(
@@ -17140,9 +17151,8 @@ final class CapturePanelModel: ObservableObject {
                 warnings: warnings
             )
             closedTaskScopeState = state
-            let other = state.cachedSnapshot(
-                includesClosedTasks: !includesClosedTasks
-            )?.candidates
+            // Never rebuild the hidden Closed index on an Open keystroke.
+            let other = includesClosedTasks ? state.cachedOpenSnapshot?.candidates : nil
             pickerIndexBuilder = {
                 Self.taskCatalogIndex(
                     source: source,
@@ -17331,8 +17341,85 @@ final class CapturePanelModel: ObservableObject {
         if emitPaint {
             emitKeystrokePaintedIfPending(kind: "picker")
         }
+        scheduleClosedMatchCount()
     }
 
+    private func cancelClosedTaskLookup() {
+        closedMatchTask?.cancel()
+        closedMatchTask = nil
+        closedCacheFetch?.cancel()
+        closedCacheFetch = nil
+        closedMatchCounter = nil
+    }
+
+    private func scheduleClosedMatchCount() {
+        closedMatchTask?.cancel()
+        guard let sessionID = closedTaskScopeState?.sessionID,
+            let open = picker, !open.includesClosedTasks, !open.snapshotIsPartial,
+            open.omittedClosedTasks != 0, !open.filterText.isEmpty,
+            pickerPresentation?.isTaskFilterMiss(filter: open.filterText) == true
+        else { return }
+        let filter = open.filterText
+        closedMatchTask = Task { [weak self] in
+            do {
+                try await Task.sleep(for: .milliseconds(150))
+            } catch { return }
+            guard !Task.isCancelled, self?.isCurrentOpenMiss(sessionID, filter: filter) == true
+            else { return }
+            // A later key cancels this waiter, never a session's unfiltered read.
+            await self?.startOrJoinClosedCacheFetch()?.value
+            guard !Task.isCancelled,
+                self?.isCurrentOpenMiss(sessionID, filter: filter) == true,
+                let counter = self?.closedCounter()
+            else { return }
+            let count = await counter.count(filter: filter)
+            guard !Task.isCancelled, let self,
+                self.isCurrentOpenMiss(sessionID, filter: filter),
+                var presentation = self.pickerPresentation
+            else { return }
+            presentation.showClosedMatchCount(
+                count, filter: filter, isGoto: self.picker?.source == .taskGoto)
+            self.pickerPresentation = presentation
+        }
+    }
+
+    private func isCurrentOpenMiss(_ sessionID: UUID, filter: String) -> Bool {
+        guard let state = closedTaskScopeState, state.sessionID == sessionID,
+            let key = state.cacheKey, let open = picker, let processClient,
+            !state.desiredIncludesClosedTasks, !state.appliedIncludesClosedTasks,
+            !open.includesClosedTasks, !open.snapshotIsPartial,
+            open.omittedClosedTasks != 0, open.filterText == filter,
+            open.source.closedTaskScopeKind == key.sourceKind,
+            open.draftSnapshot == key.draftSnapshot, plainDraft == key.draftSnapshot,
+            open.replacementRange.start == key.replacementStart,
+            open.replacementRange.end == key.replacementEnd,
+            pickerPresentationAuthorizesActions,
+            pickerPresentation?.isTaskFilterMiss(filter: filter) == true
+        else { return false }
+        return processClient.identityToken == key.bobIdentity
+    }
+
+    private func startOrJoinClosedCacheFetch() -> Task<Void, Never>? {
+        guard let open = picker, let processClient, var state = closedTaskScopeState
+        else { return nil }
+        if state.isCachingClosed { return closedCacheFetch }
+        guard let request = state.requestClosedCache() else { return nil }
+        closedTaskScopeState = state
+        startClosedTaskScopeFetch(
+            request: request, source: open.source, draft: open.draftSnapshot,
+            range: open.replacementRange, processClient: processClient)
+        return closedCacheFetch
+    }
+
+    private func closedCounter() -> CaptureClosedTaskMatchCounter? {
+        if let closedMatchCounter { return closedMatchCounter }
+        guard let state = closedTaskScopeState, let source = state.cacheKey?.sourceKind,
+            let snapshot = state.cachedClosedSnapshot
+        else { return nil }
+        let counter = CaptureClosedTaskMatchCounter(source: source, candidates: snapshot.candidates)
+        closedMatchCounter = counter
+        return counter
+    }
 
     /// The cursor where Bob sees an empty query and returns the source's full
     /// pool: past the whole `((`, or on any other source's sigil.
@@ -17415,10 +17502,14 @@ final class CapturePanelModel: ObservableObject {
         else {
             return
         }
+        closedMatchTask?.cancel()
         closedTaskScopeState = state
         switch outcome {
         case .cached:
             applyClosedTaskScopeFromState(state)
+        case .join:
+            flipPickerClosedScopeChrome(to: true)
+            announceStatus("Loading closed tasks…")
         case .fetch(let request):
             guard let processClient else {
                 if state.fail(request) {
@@ -17448,16 +17539,23 @@ final class CapturePanelModel: ObservableObject {
         range: CaptureRange,
         processClient: BobProcessClient
     ) {
-        announceStatus(
-            request.includesClosedTasks ? "Loading closed tasks…" : "Loading open tasks…"
-        )
+        let caching = closedTaskScopeState?.isCachingClosed == true
+        if !caching {
+            announceStatus(
+                request.includesClosedTasks ? "Loading closed tasks…" : "Loading open tasks…"
+            )
+        }
         let draftCandidates =
             (source.isRelation || source.isWikilinkTask)
             && !request.includesClosedTasks && requestsDraftCandidates
         // Go To sends its scope and an empty query; every other source sends
         // the draft it completes.
         let gotoScope = source.gotoScope
-        Task { [weak self, processClient] in
+        let lane =
+            caching
+            ? BobProcessClient.closedTaskCacheLane
+            : (gotoScope == nil ? BobProcessClient.completionLane : BobProcessClient.gotoLane)
+        let fetch = Task { [weak self, processClient] in
             do {
                 let snapshot = try await processClient.captureComplete(
                     gotoScope == nil ? draft : "",
@@ -17468,8 +17566,7 @@ final class CapturePanelModel: ObservableObject {
                     openFirst: (source.isWikilinkTask || source.isRelation)
                         && !request.includesClosedTasks,
                     draftCandidates: draftCandidates,
-                    lane: gotoScope == nil
-                        ? BobProcessClient.completionLane : BobProcessClient.gotoLane
+                    lane: lane
                 )
                 await MainActor.run {
                     guard let self,
@@ -17498,6 +17595,7 @@ final class CapturePanelModel: ObservableObject {
                         }
                         return
                     }
+                    let cacheOnly = self.closedTaskScopeState?.isCachingClosed == true
                     guard var state = self.closedTaskScopeState,
                         state.apply(
                             candidates: request.includesClosedTasks
@@ -17511,7 +17609,9 @@ final class CapturePanelModel: ObservableObject {
                         return
                     }
                     self.closedTaskScopeState = state
-                    self.applyClosedTaskScopeSnapshot(snapshot, state: state)
+                    if !cacheOnly {
+                        self.applyClosedTaskScopeSnapshot(snapshot, state: state)
+                    }
                 }
             } catch let error as BobClientError {
                 let unsupportedClosedTasks: Bool
@@ -17566,6 +17666,7 @@ final class CapturePanelModel: ObservableObject {
                 }
             }
         }
+        if caching { closedCacheFetch = fetch }
     }
 
     /// Whether Bob answered for this session. Go To checks its scope: a
@@ -17600,7 +17701,8 @@ final class CapturePanelModel: ObservableObject {
         guard let state = closedTaskScopeState else {
             return false
         }
-        return state.isCurrent(request)
+        return !Task.isCancelled && state.isCurrent(request)
+            && (state.cacheKey == nil || state.cacheKey?.bobIdentity == processClient?.identityToken)
             && plainDraft == draft
             && picker?.source == source
             && picker?.draftSnapshot == draft
@@ -17613,6 +17715,7 @@ final class CapturePanelModel: ObservableObject {
         draft: String,
         range: CaptureRange
     ) -> Bool {
+        let cacheOnly = closedTaskScopeState?.isCachingClosed == true
         guard
             isCurrentClosedTaskScopeFetch(
                 request: request,
@@ -17626,6 +17729,7 @@ final class CapturePanelModel: ObservableObject {
             return false
         }
         closedTaskScopeState = state
+        if cacheOnly { return false }
         flipPickerClosedScopeChrome(to: state.appliedIncludesClosedTasks)
         return true
     }
@@ -17669,7 +17773,7 @@ final class CapturePanelModel: ObservableObject {
         }
         let includesClosedTasks = state.appliedIncludesClosedTasks
         let cached = state.cachedSnapshot(includesClosedTasks: includesClosedTasks)
-        let other = state.cachedSnapshot(includesClosedTasks: !includesClosedTasks)?.candidates
+        let other = includesClosedTasks ? state.cachedOpenSnapshot?.candidates : nil
         let countText =
             state.candidates.count == 1
             ? "1 match"
@@ -18315,6 +18419,7 @@ final class CapturePanelModel: ObservableObject {
             announceBlockIDAvailabilityIfChanged(state: &updated, presentation: presentation)
             picker = updated
             completion.publishSettledPickerPresentation(presentation, filter: text)
+            scheduleClosedMatchCount()
             return
         }
         updated.filterText = text

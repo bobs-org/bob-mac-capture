@@ -3911,6 +3911,12 @@ JSON
         source_note="${args[$((i + 1))]:-}"
       fi
     done
+    # Closed-match tests supply the same search rows for all four contexts.
+    if [[ "${closed_tasks}" == "true" && -n "${FAKE_BOB_CLOSED_TASKS_JSON:-}" ]]; then
+      run_goto_markers closed
+      printf '%s\n' "${FAKE_BOB_CLOSED_TASKS_JSON}"
+      exit 0
+    fi
     # Every `--goto` reply is a recorded Bob response; see
     # Scripts/generate-note-goto-fixtures.sh.
     #   FAKE_BOB_GOTO_UNSUPPORTED=1       an older Bob without `--goto`

@@ -677,7 +677,7 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
         XCTAssertEqual(fixture.count(of: GotoPanelFixture.closedTasks), 2)
     }
 
-    func testFilterTypingSpawnsNoBobProcess() async throws {
+    func testTypingStaysLocalUntilAMissSettles() async throws {
         let fixture = try GotoPanelFixture()
         let model = fixture.model
         await fixture.openTasks()
@@ -687,10 +687,15 @@ final class CaptureTaskGotoPanelTests: XCTestCase {
         for filter in ["b", "ba", "bank", "/bank", "//"] {
             await fixture.filter(filter)
         }
-        await waitForLateGotoReply()
         XCTAssertEqual(fixture.requests, requests)
+        await waitForGoto { fixture.count(of: GotoPanelFixture.closedTasks) == 1 }
+        await fixture.filter("unused")
+        await waitForGoto {
+            model.pickerPresentation?.emptyState?.message == "⌘X Show Closed · 1 match"
+        }
         XCTAssertTrue(model.pickerSourceIsTaskGoto)
-        XCTAssertEqual(model.picker?.filterText, "//")
+        XCTAssertEqual(model.picker?.filterText, "unused")
+        XCTAssertEqual(fixture.count(of: GotoPanelFixture.closedTasks), 1)
     }
 
     // MARK: Leaving

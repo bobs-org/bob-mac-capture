@@ -182,6 +182,132 @@ final class CaptureClosedTaskScopeStateTests: XCTestCase {
         XCTAssertEqual(returning.omittedClosedTasks, 2)
     }
 
+    func testBackgroundReadOnlyWarmsTheOtherScope() throws {
+        var state = CaptureClosedTaskScopeState()
+        let open = candidate("live")
+        let closed = candidate("history")
+        state.retainOrBeginSession(
+            key: sessionKey(), candidates: [open], appliedIncludesClosedTasks: false)
+        let initial = state.snapshot
+        let request = try XCTUnwrap(state.requestClosedCache())
+        XCTAssertTrue(state.isCachingClosed)
+        XCTAssertEqual(state.snapshot, initial)
+        XCTAssertNil(state.requestClosedCache())
+        XCTAssertTrue(state.apply(candidates: [closed], for: request, warnings: ["cached"]))
+        XCTAssertEqual(state.snapshot, initial)
+        XCTAssertEqual(state.cachedOpenSnapshot?.candidates, [open])
+        XCTAssertEqual(state.cachedClosedSnapshot?.warnings, ["cached"])
+        XCTAssertFalse(state.hasPendingRequest)
+        XCTAssertNil(state.requestClosedCache())
+        guard case .cached = try XCTUnwrap(state.toggleScope()) else {
+            return XCTFail("expected warmed rows")
+        }
+        XCTAssertEqual(state.candidates, [closed])
+        XCTAssertTrue(state.appliedIncludesClosedTasks)
+    }
+
+    func testToggleJoinsTheReadAndCanStillToggleBack() throws {
+        var state = CaptureClosedTaskScopeState()
+        for toggleBack in [false, true] {
+            let open = candidate("live")
+            state.retainOrBeginSession(
+                key: sessionKey(draft: String(toggleBack)), candidates: [open],
+                appliedIncludesClosedTasks: false)
+            let request = try XCTUnwrap(state.requestClosedCache())
+            XCTAssertEqual(state.toggleScope(), .join)
+            XCTAssertFalse(state.isCachingClosed)
+            XCTAssertTrue(state.desiredIncludesClosedTasks)
+            XCTAssertFalse(state.appliedIncludesClosedTasks)
+            if toggleBack { _ = state.toggleScope() }
+            XCTAssertEqual(state.apply(candidates: [], for: request), !toggleBack)
+            XCTAssertEqual(state.appliedIncludesClosedTasks, !toggleBack)
+            XCTAssertEqual(state.candidates, toggleBack ? [open] : [])
+        }
+    }
+
+    func testSkipEmptyHistoryAndRetryFailedReadOnlyOnDemand() throws {
+        var state = CaptureClosedTaskScopeState()
+        state.retainOrBeginSession(
+            key: sessionKey(), candidates: [], appliedIncludesClosedTasks: false,
+            omittedClosedTasks: 0)
+        XCTAssertNil(state.requestClosedCache())
+        state.retainOrBeginSession(
+            key: sessionKey(), candidates: [], appliedIncludesClosedTasks: false,
+            omittedClosedTasks: 7)
+        let request = try XCTUnwrap(state.requestClosedCache())
+        XCTAssertTrue(state.fail(request))
+        XCTAssertFalse(state.desiredIncludesClosedTasks)
+        XCTAssertNil(state.requestClosedCache())
+        XCTAssertNotNil(state.toggle())
+    }
+
+    func testCacheReadRejectsEverySessionKeyChangeAndIdenticalReopen() throws {
+        for key in [
+            sessionKey(), sessionKey(identity: "other"), sessionKey(draft: "different"),
+            .init(
+                draftSnapshot: "Buy milk", replacementRange: .init(start: 0, end: 2),
+                sourceKind: .taskGoto, bobIdentity: "bob"),
+            .init(
+                draftSnapshot: "Buy milk", replacementRange: .init(start: 0, end: 1),
+                sourceKind: .linkedFrom, bobIdentity: "bob"),
+        ] {
+            var state = CaptureClosedTaskScopeState()
+            state.retainOrBeginSession(
+                key: sessionKey(), candidates: [], appliedIncludesClosedTasks: false)
+            let stale = try XCTUnwrap(state.requestClosedCache())
+            if key == sessionKey() {
+                state.beginSession(candidates: [], appliedIncludesClosedTasks: false)
+            }
+            state.retainOrBeginSession(key: key, candidates: [], appliedIncludesClosedTasks: false)
+            XCTAssertNotNil(state.requestClosedCache())
+            XCTAssertFalse(state.apply(candidates: [candidate("old")], for: stale))
+            XCTAssertFalse(state.fail(stale))
+            XCTAssertNil(state.cachedClosedSnapshot)
+        }
+    }
+
+    func testRepeatedCountsAgreeWithClosedRowsForEverySource() async {
+        let row = CaptureCompletionCandidate(
+            replacement: "", route: "home", taskRef: "1:old", blockID: "first",
+            text: "Café renovation", section: "Work", group: "completed",
+            notePath: "home.md", agentIDs: ["sase-281", "k3"])
+        let other = CaptureCompletionCandidate(
+            replacement: "", taskRef: "2:old", text: "Another job", agentIDs: ["sase-282"])
+        let candidates = [row, row, other]
+        for source: CaptureClosedTaskScopeState.SourceKind in [
+            .wikilinkTask, .taskGoto, .linksTo, .linkedFrom,
+        ] {
+            let counter = CaptureClosedTaskMatchCounter(source: source, candidates: candidates)
+            let present: (String) -> CapturePickerPresentation
+            switch source {
+            case .taskGoto:
+                present =
+                    TaskLinkPickerIndex(
+                        candidates: candidates, mode: .taskGoto, includesClosedTasks: true
+                    ).presentation
+            case .wikilinkTask:
+                present =
+                    WikilinkTaskPickerIndex(
+                        candidates: candidates, includesClosedTasks: true
+                    ).presentation
+            case .linksTo, .linkedFrom:
+                present =
+                    DependencyPickerIndex(
+                        candidates: candidates,
+                        direction: source == .linksTo ? .linksTo : .linkedFrom,
+                        includesClosedTasks: true
+                    ).presentation
+            }
+            for filter in [
+                "🤖 sase-281", "k3 cafe", "sase-28", "sase-281.1", "281", "sase-21",
+                "work", "home:first", "home^first", "((sase-28", "~281", "~~281", "missing",
+            ] {
+                let count = await counter.count(filter: filter)
+                XCTAssertEqual(count, present(filter).matchCount, "\(source) \(filter)")
+            }
+        }
+    }
+
     private func sessionKey(
         draft: String = "Buy milk",
         identity: String = "bob"

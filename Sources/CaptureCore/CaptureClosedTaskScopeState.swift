@@ -59,6 +59,7 @@ public struct CaptureClosedTaskScopeState: Equatable {
 
     public enum ToggleOutcome: Equatable, Sendable {
         case cached(CachedSnapshot)
+        case join
         case fetch(Request)
     }
 
@@ -93,8 +94,13 @@ public struct CaptureClosedTaskScopeState: Equatable {
     public private(set) var cacheKey: SessionKey?
     public private(set) var cachedOpenSnapshot: CachedSnapshot?
     public private(set) var cachedClosedSnapshot: CachedSnapshot?
+    private var attemptedClosedCache = false
 
     public var hasPendingRequest: Bool { pendingRequest != nil }
+    /// Only an explicit toggle can promote a background read to a scope change.
+    public var isCachingClosed: Bool {
+        pendingRequest?.includesClosedTasks == true && !desiredIncludesClosedTasks
+    }
 
     public init() {}
 
@@ -113,6 +119,7 @@ public struct CaptureClosedTaskScopeState: Equatable {
         cacheKey = nil
         cachedOpenSnapshot = nil
         cachedClosedSnapshot = nil
+        attemptedClosedCache = false
     }
 
     public mutating func beginSession(from snapshot: Snapshot) {
@@ -146,7 +153,7 @@ public struct CaptureClosedTaskScopeState: Equatable {
             )
             return
         }
-        guard pendingRequest == nil else {
+        guard pendingRequest == nil || isCachingClosed else {
             return
         }
         self.candidates = candidates
@@ -156,6 +163,20 @@ public struct CaptureClosedTaskScopeState: Equatable {
             omittedClosedTasks: omittedClosedTasks,
             warnings: warnings
         )
+    }
+
+    /// Reserve at most one speculative read per session, including failures.
+    /// A missing omission count (Go To or an older Bob) means unknown.
+    public mutating func requestClosedCache() -> Request? {
+        guard let sessionID, !attemptedClosedCache, pendingRequest == nil,
+            !appliedIncludesClosedTasks, !desiredIncludesClosedTasks,
+            cachedClosedSnapshot == nil, cachedOpenSnapshot?.omittedClosedTasks != 0
+        else { return nil }
+        attemptedClosedCache = true
+        generation &+= 1
+        pendingRequest = Request(
+            sessionID: sessionID, generation: generation, includesClosedTasks: true)
+        return pendingRequest
     }
 
     /// Requests a full replacement snapshot for the requested scope.
@@ -182,7 +203,7 @@ public struct CaptureClosedTaskScopeState: Equatable {
         switch toggleScope() {
         case .fetch(let request):
             return request
-        case .cached, .none:
+        case .cached, .join, .none:
             return nil
         }
     }
@@ -190,6 +211,10 @@ public struct CaptureClosedTaskScopeState: Equatable {
     /// Flips scope: a cache hit applies rows immediately and supersedes any
     /// in-flight fetch; a miss starts one latest-wins request.
     public mutating func toggleScope() -> ToggleOutcome? {
+        if isCachingClosed {
+            desiredIncludesClosedTasks = true
+            return .join
+        }
         let target = !desiredIncludesClosedTasks
         if let cached = cachedSnapshot(includesClosedTasks: target) {
             guard sessionID != nil else {
@@ -242,7 +267,7 @@ public struct CaptureClosedTaskScopeState: Equatable {
             && generation == request.generation
     }
 
-    /// Applies candidates and their scope as one operation for the latest request.
+    /// A speculative read fills only the hidden slot unless Command-X joined it.
     @discardableResult
     public mutating func apply(
         candidates: [CaptureCompletionCandidate],
@@ -252,6 +277,11 @@ public struct CaptureClosedTaskScopeState: Equatable {
     ) -> Bool {
         guard isCurrent(request) else {
             return false
+        }
+        if isCachingClosed {
+            cachedClosedSnapshot = CachedSnapshot(candidates: candidates, warnings: warnings)
+            pendingRequest = nil
+            return true
         }
         self.candidates = candidates
         appliedIncludesClosedTasks = request.includesClosedTasks

@@ -128,6 +128,8 @@ public final class BobProcessClient: @unchecked Sendable {
     /// `completionBackgroundLane` so the two never kill each other.
     public static let completionLane = "completion"
     public static let completionBackgroundLane = "completion-background"
+    /// Speculative history reads must never replace a foreground or warm Open read.
+    public static let closedTaskCacheLane = "completion-closed-cache"
     /// Go To rows. Its own lane, so a slow draft completion neither
     /// delays the card nor replaces its fetch, and the card never cancels
     /// draft work it will need again after Escape.
