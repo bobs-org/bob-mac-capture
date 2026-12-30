@@ -11403,7 +11403,8 @@ final class CapturePanelModel: ObservableObject {
         }
         if pullInLink.isTasks {
             let row = PullInTaskRowContent(
-                candidate: candidate, action: pullInLink.rowAction(for: candidate))
+                candidate: candidate, action: pullInLink.rowAction(for: candidate),
+                query: pullInLink.queryText())
             announceStatus(
                 "Task \(index) of \(pullInLink.candidates.count): \(row.accessibilityLabel)")
             return
@@ -18864,7 +18865,7 @@ final class CapturePanelModel: ObservableObject {
             let spliceOwner = picker.dependencyOwner
             let spliceScopeLine = picker.scopeLineNumber
             let spliceIsRelation = spliceSource.isRelationshipModifier
-            let spliceDisplay = row.displayText
+            let spliceDisplay = row.fullDisplayText
             let spliceInsertion = insertion
             if let edit = Self.nativeEditForBlockIDSplice(
                 id: insertionText,
@@ -18919,7 +18920,7 @@ final class CapturePanelModel: ObservableObject {
             let source = picker.source
             let owner = picker.dependencyOwner
             if source.isRelationshipModifier {
-                rememberRelationshipDisplayName(replacement: insertion, text: row.displayText)
+                rememberRelationshipDisplayName(replacement: insertion, text: row.fullDisplayText)
             }
             closePickerForAccept()
             suppressedCompletionAcceptanceDraft = text
@@ -18963,7 +18964,7 @@ final class CapturePanelModel: ObservableObject {
             let source = picker.source
             let owner = picker.dependencyOwner
             if source.isRelationshipModifier {
-                rememberRelationshipDisplayName(replacement: insertion, text: row.displayText)
+                rememberRelationshipDisplayName(replacement: insertion, text: row.fullDisplayText)
             }
             closePickerForAccept()
             scheduleAnalysis(cursorUTF8Offset: caret, requestCompletion: false, trigger: .edit)
@@ -19003,7 +19004,7 @@ final class CapturePanelModel: ObservableObject {
         let source = picker.source
         let owner = picker.dependencyOwner
         if source.isRelationshipModifier {
-            rememberRelationshipDisplayName(replacement: insertion, text: row.displayText)
+            rememberRelationshipDisplayName(replacement: insertion, text: row.fullDisplayText)
         }
         closePickerForAccept()
         suppressedCompletionAcceptanceDraft = text
@@ -22311,7 +22312,7 @@ final class CapturePanelModel: ObservableObject {
                 labelRange: CaptureRange(start: applied.tokenRange.end, end: applied.caret),
                 direction: direction,
                 ownerText: picker.dependencyOwner?.text ?? "",
-                targetText: row.displayText,
+                targetText: row.fullDisplayText,
                 restoreCursor: applied.caret,
                 returnPicker: picker
             )
@@ -22324,7 +22325,7 @@ final class CapturePanelModel: ObservableObject {
             return
         }
         let ownerText = picker.dependencyOwner?.text ?? ""
-        let targetText = row.displayText
+        let targetText = row.fullDisplayText
         let tokenRange = CaptureRange(start: picker.replacementRange.start, end: tokenEnd)
         let labelRange = CaptureRange(start: tokenEnd, end: caret)
         let returnPicker = picker
@@ -22332,7 +22333,7 @@ final class CapturePanelModel: ObservableObject {
         suppressedCompletionAcceptanceDraft = text
         setPlainDraft(text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true)
         scheduleAnalysis(cursorUTF8Offset: caret, requestCompletion: false, trigger: .edit)
-        rememberRelationshipDisplayName(replacement: insertion, text: row.displayText)
+        rememberRelationshipDisplayName(replacement: insertion, text: row.fullDisplayText)
         openRelationLabelPrompt(
             draftSnapshot: text,
             tokenRange: tokenRange,

@@ -79,6 +79,10 @@ struct CapturePullInChoiceRow: Equatable, Identifiable {
         offerRow?.text ?? blockedRow?.text ?? ""
     }
 
+    var agentIDs: [String] {
+        offerRow?.agentIDs ?? blockedRow?.agentIDs ?? []
+    }
+
     var notePath: String {
         offerRow?.notePath ?? blockedRow?.notePath ?? ""
     }
@@ -291,7 +295,12 @@ struct CapturePullInChoiceRow: Equatable, Identifiable {
     }
 
     var accessibilityLabel: String {
-        var parts = [text]
+        accessibilityLabel(title: text)
+    }
+
+    /// `title` names the agent when the filter matched one.
+    func accessibilityLabel(title: String) -> String {
+        var parts = [title]
         if let offerNumber {
             parts.insert("Offer \(offerNumber)", at: 0)
         }
@@ -650,9 +659,14 @@ struct CapturePullInChoiceState: Equatable {
     let requestID: UUID?
     var pullIn: CapturePullIn
     let planBudget: CapturePlanBudget?
-    var rows: [CapturePullInChoiceRow]
+    var rows: [CapturePullInChoiceRow] {
+        didSet { indexRows() }
+    }
     var outcomes: CapturePullInOutcomes
-    var filterText = ""
+    var filterText = "" {
+        didSet { filterIndex.apply(filter: filterText) }
+    }
+    private var filterIndex = AgentFilterIndex()
     var collapsedGroups: Set<String> = []
     var errorMessage: String?
     var activeReasonKey: String?
@@ -706,6 +720,7 @@ struct CapturePullInChoiceState: Equatable {
         self.filterText = filterText
         self.collapsedGroups = collapsedGroups
         self.errorMessage = errorMessage
+        indexRows()
     }
 
     var highlightedKey: String? {
@@ -840,6 +855,12 @@ struct CapturePullInChoiceState: Equatable {
     }
 
     var visibleSelectableKeys: [String] {
+        visibleSelectableKeys(in: sections[...])
+    }
+
+    private func visibleSelectableKeys(
+        in sections: ArraySlice<CapturePullInChoiceSection>
+    ) -> [String] {
         sections.flatMap { section in
             visibleRows(in: section).compactMap(\.offerKey)
         }
@@ -852,14 +873,18 @@ struct CapturePullInChoiceState: Equatable {
     }
 
     var visibleCombinedKeys: [String] {
-        // Bob order: requirements first by shared numbering.
-        let reqKeys = visibleRequirementKeys
-        let taskKeys = visibleSelectableKeys
+        // Bob order: requirements first by shared numbering. Sections that a
+        // named agent moved to the top come before them, as drawn.
+        let sections = self.sections
+        let agentKeys = visibleSelectableKeys(
+            in: sections.prefix { strongestAgentMatch(in: $0) > 0 })
+        let reqKeys = sections.flatMap { visibleRequirementRows(in: $0).map(\.offer.key) }
+        let taskKeys = visibleSelectableKeys(in: sections[...])
         // When both exist, requirements precede tasks by numbering.
         // Deduplicate to guard against stale keys.
         var seen = Set<String>()
         var combined: [String] = []
-        for key in reqKeys + taskKeys where seen.insert(key).inserted {
+        for key in agentKeys + reqKeys + taskKeys where seen.insert(key).inserted {
             combined.append(key)
         }
         return combined
@@ -1117,21 +1142,25 @@ struct CapturePullInChoiceState: Equatable {
         return "+\(effectivePickCount)"
     }
 
-    /// Character offsets of the first case-insensitive filter match in
-    /// `text`, or nil when the filter is empty or absent.
-    func filterMatchRange(in text: String) -> Range<Int>? {
+    /// Bob's sections. While the filter names an agent, the section that
+    /// holds its row leads.
+    var sections: [CapturePullInChoiceSection] {
+        let sections = bobSections
         guard !filterText.isEmpty else {
-            return nil
+            return sections
         }
-        guard let range = text.range(of: filterText, options: [.caseInsensitive]) else {
-            return nil
+        let ranked = sections.enumerated().map { index, section in
+            (index: index, section: section, strongest: strongestAgentMatch(in: section))
         }
-        let lower = text.distance(from: text.startIndex, to: range.lowerBound)
-        let upper = text.distance(from: text.startIndex, to: range.upperBound)
-        return lower..<upper
+        guard ranked.contains(where: { $0.strongest > 0 }) else {
+            return sections
+        }
+        return ranked.sorted {
+            ($1.strongest, $0.index) < ($0.strongest, $1.index)
+        }.map(\.section)
     }
 
-    var sections: [CapturePullInChoiceSection] {
+    private var bobSections: [CapturePullInChoiceSection] {
         let rowsByIdentity = Dictionary(grouping: rows, by: PullInSectionIdentity.init(row:))
         func sortedRows(_ sectionRows: [CapturePullInChoiceRow]) -> [CapturePullInChoiceRow] {
             sectionRows.sorted { left, right in
@@ -1327,20 +1356,46 @@ struct CapturePullInChoiceState: Equatable {
         guard !filterText.isEmpty else {
             return section.rows
         }
-        let query = filterText.localizedLowercase
-        let headerMatches = section.title.localizedLowercase.contains(query)
-        return section.rows.filter { row in
-            headerMatches
-                || [
-                    row.text,
+        let headerMatches = section.title.localizedLowercase.contains(filterText.localizedLowercase)
+        let matches = section.rows.enumerated().compactMap { index, row in
+            let match = filterRow(for: row)
+            return headerMatches || match.matches
+                ? (index: index, row: row, strongest: match.strongest) : nil
+        }
+        // A row whose agent the filter names leads its section.
+        return matches.sorted {
+            ($1.strongest, $0.index) < ($0.strongest, $1.index)
+        }.map(\.row)
+    }
+
+    /// The row's title and agent under the current filter.
+    func filterRow(for row: CapturePullInChoiceRow) -> AgentFilterRow {
+        filterIndex[row.id, text: row.text]
+    }
+
+    private mutating func indexRows() {
+        filterIndex = AgentFilterIndex()
+        for row in rows {
+            filterIndex.add(
+                key: row.id,
+                text: row.text,
+                agentIDs: row.agentIDs,
+                fields: [
                     row.notePath,
                     row.blockID,
                     row.destinationText ?? "",
                     row.detailText ?? "",
                     row.metaDetails.joined(separator: " "),
-                ]
-                .contains { $0.localizedLowercase.contains(query) }
+                ],
+                styled: true)
         }
+        if !filterText.isEmpty {
+            filterIndex.apply(filter: filterText)
+        }
+    }
+
+    private func strongestAgentMatch(in section: CapturePullInChoiceSection) -> Int {
+        section.rows.map { filterRow(for: $0).strongest }.max() ?? 0
     }
 
     func visibleRequirementRows(in section: CapturePullInChoiceSection) -> [CaptureRequirementRow] {
@@ -1862,6 +1917,14 @@ struct CapturePullInChoiceState: Equatable {
         // Filtering never erases selection state; highlight follows the
         // combined visible keys so a requirement highlight survives.
         let combined = visibleCombinedKeys
+        let leading = sections.first.flatMap { section in
+            strongestAgentMatch(in: section) > 0 ? visibleRows(in: section).first?.offerKey : nil
+        }
+        if let leading {
+            // Naming an agent moves the highlight to its row.
+            highlightedKey = leading
+            return
+        }
         if let highlightedKey, combined.contains(highlightedKey) {
             return
         }

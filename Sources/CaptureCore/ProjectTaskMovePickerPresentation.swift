@@ -61,7 +61,7 @@ public struct ProjectTaskMovePickerIndex: Sendable {
 
         let ranked = rank(tokens: query.tokens)
         let rows = ranked.map { scored in
-            self.filteredRow(for: scored.entry, highlights: scored.highlights)
+            self.filteredRow(for: scored.entry, highlights: scored.highlights, agent: scored.agent)
         }
         let section = CapturePickerSection(
             id: "matches",
@@ -129,27 +129,40 @@ public struct ProjectTaskMovePickerIndex: Sendable {
         let entry: ProjectTaskMovePickerIndexEntry
         let score: Int
         let highlights: ProjectTaskMoveMatchHighlights
+        let agent: AgentMatchTally
     }
 
     private func rank(tokens: [String]) -> [RankedEntry] {
+        let tokens = AgentIDMatcher.terms(tokens)
         var ranked: [RankedEntry] = []
         for entry in entries {
             var total = 0
             var highlights = ProjectTaskMoveMatchHighlights()
             var matchesAll = true
+            var agent = AgentMatchTally()
             for token in tokens {
-                guard let fieldMatch = entry.bestFieldMatch(for: token) else {
+                let fieldMatch = entry.bestFieldMatch(for: token)
+                if let score = agent.take(
+                    token, from: entry.title.agentIDs, against: fieldMatch?.weightedScore)
+                {
+                    total += score
+                } else if let fieldMatch {
+                    total += fieldMatch.weightedScore
+                    highlights.add(fieldMatch)
+                } else {
                     matchesAll = false
                     break
                 }
-                total += fieldMatch.weightedScore
-                highlights.add(fieldMatch)
             }
             if matchesAll {
-                ranked.append(RankedEntry(entry: entry, score: total, highlights: highlights))
+                ranked.append(
+                    RankedEntry(entry: entry, score: total, highlights: highlights, agent: agent))
             }
         }
         return ranked.sorted {
+            if $0.agent.strongest != $1.agent.strongest {
+                return $0.agent.strongest > $1.agent.strongest
+            }
             if $0.score != $1.score {
                 return $0.score > $1.score
             }
@@ -164,14 +177,16 @@ public struct ProjectTaskMovePickerIndex: Sendable {
 
     private func filteredRow(
         for entry: ProjectTaskMovePickerIndexEntry,
-        highlights: ProjectTaskMoveMatchHighlights
+        highlights: ProjectTaskMoveMatchHighlights,
+        agent: AgentMatchTally
     ) -> CapturePickerRow {
         baseRow(
             for: entry,
             chipText: chipText(for: entry),
             textMatchRanges: highlights.textRanges,
             routeMatchRanges: highlights.routeRanges,
-            blockIDMatchRanges: highlights.blockRanges
+            blockIDMatchRanges: highlights.blockRanges,
+            agent: agent
         )
     }
 
@@ -180,8 +195,10 @@ public struct ProjectTaskMovePickerIndex: Sendable {
         chipText: String?,
         textMatchRanges: [Range<Int>] = [],
         routeMatchRanges: [Range<Int>] = [],
-        blockIDMatchRanges: [Range<Int>] = []
+        blockIDMatchRanges: [Range<Int>] = [],
+        agent tally: AgentMatchTally = AgentMatchTally()
     ) -> CapturePickerRow {
+        let agent = entry.title.rowAgent(tally)
         let candidate = entry.candidate
         let pending: CapturePickerPendingBlockID?
         let insertion: String?
@@ -211,6 +228,7 @@ public struct ProjectTaskMovePickerIndex: Sendable {
             displayText: entry.display.text,
             textSegments: entry.display.segments,
             textMatchRanges: textMatchRanges,
+            agent: agent,
             route: candidate.route,
             blockID: entry.effectiveBlockID,
             routeMatchRanges: routeMatchRanges,
@@ -230,7 +248,7 @@ public struct ProjectTaskMovePickerIndex: Sendable {
                 summary: candidate.consequence ?? "",
                 insertionPrefix: ""
             ),
-            accessibilityLabel: accessibilityLabel(for: entry)
+            accessibilityLabel: accessibilityLabel(for: entry, agent: agent)
         )
     }
 
@@ -256,10 +274,12 @@ public struct ProjectTaskMovePickerIndex: Sendable {
         return raw
     }
 
-    private func accessibilityLabel(for entry: ProjectTaskMovePickerIndexEntry) -> String {
+    private func accessibilityLabel(
+        for entry: ProjectTaskMovePickerIndexEntry, agent: CapturePickerRowAgent?
+    ) -> String {
         let name = entry.candidate.statusName.flatMap { $0.isEmpty ? nil : $0 }
         let statusText = name ?? entry.status.displayName
-        var parts = [statusText, entry.display.text]
+        var parts = [statusText] + entry.title.spokenParts(agent)
         if let route = entry.candidate.route, let blockID = entry.effectiveBlockID {
             if entry.candidate.requiresBlockID {
                 parts.append("Note \(route), suggested block \(blockID)")
@@ -276,9 +296,10 @@ public struct ProjectTaskMovePickerIndex: Sendable {
     }
 }
 
-private struct ProjectTaskMovePickerIndexEntry: Sendable {
+private final class ProjectTaskMovePickerIndexEntry: Sendable {
     let candidate: CaptureCompletionCandidate
     let bobIndex: Int
+    let title: TaskPickerTitle
     let display: TaskDisplayText
     let status: CapturePickerTaskStatus
     let pomodoro: ActiveTaskPomodoro?
@@ -295,8 +316,10 @@ private struct ProjectTaskMovePickerIndexEntry: Sendable {
     init(candidate: CaptureCompletionCandidate, bobIndex: Int) {
         self.candidate = candidate
         self.bobIndex = bobIndex
-        let display = TaskDisplayText(parsing: candidate.text ?? candidate.replacement)
-        self.display = display
+        let title = TaskPickerTitle(
+            text: candidate.text ?? candidate.replacement, agentIDs: candidate.agentIDs)
+        self.title = title
+        self.display = title.display
         self.status = CapturePickerTaskStatus(
             symbol: candidate.statusSymbol,
             name: candidate.statusName
@@ -308,7 +331,7 @@ private struct ProjectTaskMovePickerIndexEntry: Sendable {
         } else {
             self.effectiveBlockID = candidate.blockIDSuggestions.first
         }
-        self.textField = FuzzyField(display.text)
+        self.textField = title.field
         if let effectiveBlockID, !effectiveBlockID.isEmpty {
             self.blockField = FuzzyField(effectiveBlockID)
         } else {

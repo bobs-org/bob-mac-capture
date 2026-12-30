@@ -218,6 +218,7 @@ struct CaptureMoveChoiceCard: View {
         let answer = choice.answer(for: row)
         let highlighted = choice.currentRow?.key == row.key
         let selectable = row.choices.contains(where: { $0.sigil == "^" })
+        let title = choice.filterRow(for: row)
         return HStack(spacing: 8) {
             sigilWell(row, answer: answer, highlighted: highlighted, selectable: selectable)
                 .frame(width: 54, alignment: .leading)
@@ -231,10 +232,17 @@ struct CaptureMoveChoiceCard: View {
                         .foregroundStyle(statusColor(for: row.statusSymbol))
                         .frame(width: 16)
                         .accessibilityHidden(true)
-                    highlightedTitle(row.text)
-                        .font(.callout.weight(highlighted ? .semibold : .regular))
-                        .lineLimit(1)
-                        .truncationMode(.tail)
+                    Text(
+                        CapturePickerRichText.displayText(
+                            title.title, segments: [], matches: title.titleRanges)
+                    )
+                    .font(.callout.weight(highlighted ? .semibold : .regular))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    if let agent = title.agent {
+                        CapturePickerAgentView(agent: agent)
+                            .font(.callout)
+                    }
                     if let pomodoro = row.pomodoro {
                         smallChip(pomodoro.name ?? "TODAY", symbol: "timer")
                     }
@@ -255,7 +263,7 @@ struct CaptureMoveChoiceCard: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(row.statusName), \(row.text)")
+            .accessibilityLabel("\(row.statusName), \(title.spokenTitle)")
             .accessibilityAddTraits(highlighted ? .isSelected : [])
 
             if let identity = CaptureMoveChoicePresentation.rowIdentity(for: row) {
@@ -361,15 +369,6 @@ struct CaptureMoveChoiceCard: View {
         .opacity(enabled ? 1 : 0.35)
         .accessibilityLabel(label == "·" ? "Leave" : label == "^" ? "Move" : "Move and link")
         .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    private func highlightedTitle(_ title: String) -> Text {
-        guard !choice.filterText.isEmpty,
-            let range = title.range(of: choice.filterText, options: [.caseInsensitive])
-        else { return Text(title) }
-        return Text(String(title[..<range.lowerBound]))
-            + Text(String(title[range])).bold().foregroundColor(.accentColor)
-            + Text(String(title[range.upperBound...]))
     }
 
     private func smallChip(_ text: String, symbol: String) -> some View {

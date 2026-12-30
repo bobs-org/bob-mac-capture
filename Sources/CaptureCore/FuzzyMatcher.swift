@@ -36,7 +36,7 @@ public struct FuzzyQuery: Equatable, Sendable {
 /// A searchable field with one folded character and one boundary bonus per
 /// `Character` of the original text, so matching stays index-aligned with the
 /// display string and highlight offsets map directly onto it. Only the first
-/// `FuzzyMatcher.maxFieldLength` characters are searchable.
+/// `limit` characters are searchable.
 public struct FuzzyField: Sendable {
     /// Folded characters of the searchable prefix, index-aligned with the
     /// original text.
@@ -44,8 +44,8 @@ public struct FuzzyField: Sendable {
     /// Boundary bonus per character offset (see `FuzzyMatcher` constants).
     let boundaryBonus: [Int]
 
-    public init(_ text: String) {
-        let chars = Array(text.prefix(FuzzyMatcher.maxFieldLength))
+    public init(_ text: String, limit: Int = FuzzyMatcher.maxFieldLength) {
+        let chars = Array(text.prefix(limit))
         self.folded = chars.map { FuzzyMatcher.foldedCharacter($0) }
         self.boundaryBonus = chars.indices.map { index in
             FuzzyMatcher.boundaryBonus(at: index, in: chars)
@@ -93,6 +93,9 @@ public enum FuzzyMatcher: Sendable {
     public static let gapExtendPenalty = 1
     /// Only the first this many characters of a field are searchable.
     public static let maxFieldLength = 256
+    /// The limit for a task picker's title. A task line can run past
+    /// `maxFieldLength`, and an older Bob names its agent only at the end.
+    public static let maxTaskTitleLength = 2_048
 
     /// Returns the optimal alignment of `token` in `field`, or nil when the
     /// token's characters do not appear in order. Runs in O(m*n) time for a
@@ -240,6 +243,11 @@ public enum FuzzyMatcher: Sendable {
     /// produce exactly one character, keeping field indices 1:1 with the
     /// original text.
     static func foldedCharacter(_ c: Character) -> Character {
+        if let ascii = c.asciiValue, (0x20...0x7E).contains(ascii) {
+            // Foundation folding costs far more and only changes A to Z here.
+            return (0x41...0x5A).contains(ascii)
+                ? Character(UnicodeScalar(ascii + 0x20)) : c
+        }
         let folded = String(c).folding(
             options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive],
             locale: nil

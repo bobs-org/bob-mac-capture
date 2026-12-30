@@ -74,7 +74,7 @@ enum RenderFixtureWriter {
             throw XCTSkip("Set BOB_MAC_CAPTURE_RENDER_DIR to render the \(name) images.")
         }
         _ = NSApplication.shared
-        let dark = appearance == .darkAqua
+        let dark = appearance == .darkAqua || appearance == .accessibilityHighContrastDarkAqua
         let host = NSHostingView(
             rootView:
                 view

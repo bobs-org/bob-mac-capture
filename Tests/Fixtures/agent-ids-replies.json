@@ -1,0 +1,4783 @@
+{
+ "active_task": {
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 66,
+  "cursor": 1,
+  "replacement": {
+   "start": 1,
+   "end": 1
+  },
+  "context": "active_task",
+  "candidates": [
+   {
+    "replacement": "sase:adecoy",
+    "ref": "7:d18bf7a7",
+    "route": "sase",
+    "block_id": "adecoy",
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "sase-281 active decoy",
+    "section": "Tasks",
+    "pomodoro": null
+   },
+   {
+    "replacement": "sase:act",
+    "ref": "10:9d060464",
+    "route": "sase",
+    "block_id": "act",
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Active Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep . [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "pomodoro": null
+   }
+  ]
+ },
+ "task_link": {
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 66,
+  "cursor": 1,
+  "replacement": {
+   "start": 0,
+   "end": 1
+  },
+  "context": "task_link",
+  "candidates": [
+   {
+    "replacement": "@sase:decoy",
+    "ref": "6:73c1fd5f",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "decoy",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "sase-281 decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 6,
+    "group": "queued",
+    "scheduled": null,
+    "pomodoro": {
+     "line": 3,
+     "name": null,
+     "time_range": "1200-1230",
+     "is_current": true
+    }
+   },
+   {
+    "replacement": "@sase:adecoy",
+    "ref": "7:d18bf7a7",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "adecoy",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "sase-281 active decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 7,
+    "group": "in_progress",
+    "scheduled": null,
+    "pomodoro": null
+   },
+   {
+    "replacement": "@sase:act",
+    "ref": "10:9d060464",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "act",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Active Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep . [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 10,
+    "group": "in_progress",
+    "scheduled": null,
+    "pomodoro": null
+   },
+   {
+    "replacement": "@sase:cap",
+    "ref": "9:1a09b9c4",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "cap",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep . [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 9,
+    "group": "note",
+    "scheduled": null,
+    "pomodoro": null
+   },
+   {
+    "replacement": "@sase:child",
+    "ref": "11:081f8b42",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "child",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Child work [[agents/2026/sase-281.1|🤖 sase-281.1]]",
+    "agent_ids": [
+     "sase-281.1"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 11,
+    "group": "note",
+    "scheduled": null,
+    "pomodoro": null
+   },
+   {
+    "replacement": "@sase:logged",
+    "ref": "12:090b6a42",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "logged",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Logged run [[agents/2026/m9|🤖 m9]]",
+    "agent_ids": [
+     "m9",
+     "sase-150"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 12,
+    "group": "note",
+    "scheduled": null,
+    "pomodoro": null
+   },
+   {
+    "replacement": "@sase:second",
+    "ref": "13:1b524105",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "second",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Second prerequisite",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 13,
+    "group": "note",
+    "scheduled": null,
+    "pomodoro": null
+   },
+   {
+    "replacement": "@sase:next",
+    "ref": "14:f3c0c33f",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "next",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "?",
+    "status_name": "Blocked",
+    "status_type": "ON_HOLD",
+    "text": "Next step [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 14,
+    "group": "note",
+    "scheduled": null,
+    "pomodoro": null
+   },
+   {
+    "replacement": "@sase:held",
+    "ref": "15:80bc5aea",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "held",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "?",
+    "status_name": "Blocked",
+    "status_type": "ON_HOLD",
+    "text": "Held step [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 15,
+    "group": "note",
+    "scheduled": null,
+    "pomodoro": null
+   },
+   {
+    "replacement": "",
+    "ref": "17:2147a375",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": null,
+    "requires_block_id": true,
+    "block_id_suggestions": [
+     "missing-name"
+    ],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Missing name [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 17,
+    "group": "note",
+    "scheduled": null,
+    "pomodoro": null
+   }
+  ]
+ },
+ "task_goto": {
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 66,
+  "cursor": 0,
+  "replacement": {
+   "start": 0,
+   "end": 0
+  },
+  "context": "task_goto",
+  "candidates": [
+   {
+    "replacement": "",
+    "ref": "6:73c1fd5f",
+    "route": "sase",
+    "note_kind": "area",
+    "note_path": "sase.md",
+    "target": "/tmp/bob-mac-capture-agent-ids-fixture/vault/sase.md",
+    "block_id": "decoy",
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "sase-281 decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 6,
+    "group": "queued",
+    "scheduled": null,
+    "pomodoro": {
+     "line": 3,
+     "name": null,
+     "time_range": "1200-1230",
+     "is_current": true
+    }
+   },
+   {
+    "replacement": "",
+    "ref": "7:d18bf7a7",
+    "route": "sase",
+    "note_kind": "area",
+    "note_path": "sase.md",
+    "target": "/tmp/bob-mac-capture-agent-ids-fixture/vault/sase.md",
+    "block_id": "adecoy",
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "sase-281 active decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 7,
+    "group": "in_progress",
+    "scheduled": null,
+    "pomodoro": null
+   },
+   {
+    "replacement": "",
+    "ref": "10:9d060464",
+    "route": "sase",
+    "note_kind": "area",
+    "note_path": "sase.md",
+    "target": "/tmp/bob-mac-capture-agent-ids-fixture/vault/sase.md",
+    "block_id": "act",
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Active Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep . [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 10,
+    "group": "in_progress",
+    "scheduled": null,
+    "pomodoro": null
+   },
+   {
+    "replacement": "",
+    "ref": "9:1a09b9c4",
+    "route": "sase",
+    "note_kind": "area",
+    "note_path": "sase.md",
+    "target": "/tmp/bob-mac-capture-agent-ids-fixture/vault/sase.md",
+    "block_id": "cap",
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep . [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 9,
+    "group": "note",
+    "scheduled": null,
+    "pomodoro": null
+   },
+   {
+    "replacement": "",
+    "ref": "11:081f8b42",
+    "route": "sase",
+    "note_kind": "area",
+    "note_path": "sase.md",
+    "target": "/tmp/bob-mac-capture-agent-ids-fixture/vault/sase.md",
+    "block_id": "child",
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Child work [[agents/2026/sase-281.1|🤖 sase-281.1]]",
+    "agent_ids": [
+     "sase-281.1"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 11,
+    "group": "note",
+    "scheduled": null,
+    "pomodoro": null
+   },
+   {
+    "replacement": "",
+    "ref": "12:090b6a42",
+    "route": "sase",
+    "note_kind": "area",
+    "note_path": "sase.md",
+    "target": "/tmp/bob-mac-capture-agent-ids-fixture/vault/sase.md",
+    "block_id": "logged",
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Logged run [[agents/2026/m9|🤖 m9]]",
+    "agent_ids": [
+     "m9",
+     "sase-150"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 12,
+    "group": "note",
+    "scheduled": null,
+    "pomodoro": null
+   },
+   {
+    "replacement": "",
+    "ref": "13:1b524105",
+    "route": "sase",
+    "note_kind": "area",
+    "note_path": "sase.md",
+    "target": "/tmp/bob-mac-capture-agent-ids-fixture/vault/sase.md",
+    "block_id": "second",
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Second prerequisite",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 13,
+    "group": "note",
+    "scheduled": null,
+    "pomodoro": null
+   },
+   {
+    "replacement": "",
+    "ref": "14:f3c0c33f",
+    "route": "sase",
+    "note_kind": "area",
+    "note_path": "sase.md",
+    "target": "/tmp/bob-mac-capture-agent-ids-fixture/vault/sase.md",
+    "block_id": "next",
+    "status_symbol": "?",
+    "status_name": "Blocked",
+    "status_type": "ON_HOLD",
+    "text": "Next step [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 14,
+    "group": "note",
+    "scheduled": null,
+    "pomodoro": null
+   },
+   {
+    "replacement": "",
+    "ref": "15:80bc5aea",
+    "route": "sase",
+    "note_kind": "area",
+    "note_path": "sase.md",
+    "target": "/tmp/bob-mac-capture-agent-ids-fixture/vault/sase.md",
+    "block_id": "held",
+    "status_symbol": "?",
+    "status_name": "Blocked",
+    "status_type": "ON_HOLD",
+    "text": "Held step [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 15,
+    "group": "note",
+    "scheduled": null,
+    "pomodoro": null
+   },
+   {
+    "replacement": "",
+    "ref": "17:2147a375",
+    "route": "sase",
+    "note_kind": "area",
+    "note_path": "sase.md",
+    "target": "/tmp/bob-mac-capture-agent-ids-fixture/vault/sase.md",
+    "block_id": null,
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Missing name [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 17,
+    "group": "note",
+    "scheduled": null,
+    "pomodoro": null
+   }
+  ],
+  "picker": {
+   "kind": "task_goto",
+   "scope": "vault",
+   "scope_token": "tasks",
+   "marker_range": {
+    "start": 0,
+    "end": 0
+   },
+   "trigger_removal_range": {
+    "start": 0,
+    "end": 0
+   }
+  }
+ },
+ "task_goto_closed": {
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 66,
+  "cursor": 0,
+  "replacement": {
+   "start": 0,
+   "end": 0
+  },
+  "context": "task_goto",
+  "candidates": [
+   {
+    "replacement": "",
+    "ref": "8:c811533f",
+    "route": "sase",
+    "note_path": "sase.md",
+    "target": "/tmp/bob-mac-capture-agent-ids-fixture/vault/sase.md",
+    "block_id": "cdecoy",
+    "status_symbol": "x",
+    "status_name": "Done",
+    "status_type": "DONE",
+    "text": "sase-281 closed decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 8,
+    "group": "completed",
+    "scheduled": null,
+    "pomodoro": null,
+    "closed": "2026-07-02"
+   },
+   {
+    "replacement": "",
+    "ref": "1:4f6c53e8",
+    "route": "sase_done",
+    "note_path": "done/sase_done.md",
+    "target": "/tmp/bob-mac-capture-agent-ids-fixture/vault/done/sase_done.md",
+    "block_id": "old",
+    "status_symbol": "x",
+    "status_name": "Done",
+    "status_type": "DONE",
+    "text": "Archived step",
+    "agent_ids": [
+     "sase-160"
+    ],
+    "section": null,
+    "depth": 0,
+    "line": 1,
+    "group": "completed",
+    "scheduled": null,
+    "pomodoro": null,
+    "closed": "2026-07-01"
+   },
+   {
+    "replacement": "",
+    "ref": "16:6ac9b10c",
+    "route": "sase",
+    "note_path": "sase.md",
+    "target": "/tmp/bob-mac-capture-agent-ids-fixture/vault/sase.md",
+    "block_id": "closed",
+    "status_symbol": "x",
+    "status_name": "Done",
+    "status_type": "DONE",
+    "text": "Closed step [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 16,
+    "group": "completed",
+    "scheduled": null,
+    "pomodoro": null,
+    "closed": "2026-07-01"
+   }
+  ],
+  "picker": {
+   "kind": "task_goto",
+   "scope": "vault",
+   "scope_token": "tasks",
+   "marker_range": {
+    "start": 0,
+    "end": 0
+   },
+   "trigger_removal_range": {
+    "start": 0,
+    "end": 0
+   }
+  }
+ },
+ "dependency": {
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 66,
+  "cursor": 1,
+  "replacement": {
+   "start": 0,
+   "end": 1
+  },
+  "context": "task_dependency",
+  "candidates": [
+   {
+    "replacement": "&sase:adecoy",
+    "ref": "7:d18bf7a7",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "adecoy",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "sase-281 active decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 7
+   },
+   {
+    "replacement": "&sase:act",
+    "ref": "10:9d060464",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "act",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Active Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep . [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 10
+   },
+   {
+    "replacement": "&sase:decoy",
+    "ref": "6:73c1fd5f",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "decoy",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "sase-281 decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 6
+   },
+   {
+    "replacement": "&sase:cap",
+    "ref": "9:1a09b9c4",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "cap",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep . [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 9
+   },
+   {
+    "replacement": "&sase:child",
+    "ref": "11:081f8b42",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "child",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Child work [[agents/2026/sase-281.1|🤖 sase-281.1]]",
+    "agent_ids": [
+     "sase-281.1"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 11
+   },
+   {
+    "replacement": "&sase:logged",
+    "ref": "12:090b6a42",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "logged",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Logged run [[agents/2026/m9|🤖 m9]]",
+    "agent_ids": [
+     "m9",
+     "sase-150"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 12
+   },
+   {
+    "replacement": "&sase:second",
+    "ref": "13:1b524105",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "second",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Second prerequisite",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 13
+   },
+   {
+    "replacement": "&sase:next",
+    "ref": "14:f3c0c33f",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "next",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "?",
+    "status_name": "Blocked",
+    "status_type": "ON_HOLD",
+    "text": "Next step [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 14
+   },
+   {
+    "replacement": "&sase:held",
+    "ref": "15:80bc5aea",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "held",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "?",
+    "status_name": "Blocked",
+    "status_type": "ON_HOLD",
+    "text": "Held step [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 15
+   },
+   {
+    "replacement": "",
+    "ref": "17:2147a375",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": null,
+    "requires_block_id": true,
+    "block_id_suggestions": [
+     "missing-name"
+    ],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Missing name [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 17
+   },
+   {
+    "replacement": "&sase_done:old",
+    "ref": "1:4f6c53e8",
+    "note_path": "done/sase_done.md",
+    "locator": "sase_done",
+    "group": "completed",
+    "hidden": false,
+    "block_id": "old",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "x",
+    "status_name": "Done",
+    "status_type": "DONE",
+    "text": "Archived step",
+    "agent_ids": [
+     "sase-160"
+    ],
+    "section": null,
+    "depth": 0,
+    "line": 1
+   },
+   {
+    "replacement": "&sase:cdecoy",
+    "ref": "8:c811533f",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "completed",
+    "hidden": false,
+    "block_id": "cdecoy",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "x",
+    "status_name": "Done",
+    "status_type": "DONE",
+    "text": "sase-281 closed decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 8
+   },
+   {
+    "replacement": "&sase:closed",
+    "ref": "16:6ac9b10c",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "completed",
+    "hidden": false,
+    "block_id": "closed",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "x",
+    "status_name": "Done",
+    "status_type": "DONE",
+    "text": "Closed step [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 16
+   }
+  ],
+  "query": ""
+ },
+ "dependency_draft": {
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 66,
+  "cursor": 48,
+  "replacement": {
+   "start": 47,
+   "end": 48
+  },
+  "context": "task_dependency",
+  "candidates": [
+   {
+    "replacement": "&^drafted",
+    "task_ref": "draft:1",
+    "group": "in_draft",
+    "requires_block_id": false,
+    "in_draft": {
+     "item": 1,
+     "relation": "previous"
+    },
+    "text": "sase-281 in the draft",
+    "route": "sase"
+   },
+   {
+    "replacement": "&sase:decoy",
+    "ref": "6:73c1fd5f",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_this_note",
+    "hidden": false,
+    "block_id": "decoy",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "sase-281 decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 6
+   },
+   {
+    "replacement": "&sase:adecoy",
+    "ref": "7:d18bf7a7",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_this_note",
+    "hidden": false,
+    "block_id": "adecoy",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "sase-281 active decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 7
+   },
+   {
+    "replacement": "&sase:cap",
+    "ref": "9:1a09b9c4",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_this_note",
+    "hidden": false,
+    "block_id": "cap",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep . [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 9
+   },
+   {
+    "replacement": "&sase:act",
+    "ref": "10:9d060464",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_this_note",
+    "hidden": false,
+    "block_id": "act",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Active Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep . [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 10
+   },
+   {
+    "replacement": "&sase:child",
+    "ref": "11:081f8b42",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_this_note",
+    "hidden": false,
+    "block_id": "child",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Child work [[agents/2026/sase-281.1|🤖 sase-281.1]]",
+    "agent_ids": [
+     "sase-281.1"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 11
+   },
+   {
+    "replacement": "&sase:logged",
+    "ref": "12:090b6a42",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_this_note",
+    "hidden": false,
+    "block_id": "logged",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Logged run [[agents/2026/m9|🤖 m9]]",
+    "agent_ids": [
+     "m9",
+     "sase-150"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 12
+   },
+   {
+    "replacement": "&sase:second",
+    "ref": "13:1b524105",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_this_note",
+    "hidden": false,
+    "block_id": "second",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Second prerequisite",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 13
+   },
+   {
+    "replacement": "&sase:next",
+    "ref": "14:f3c0c33f",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_this_note",
+    "hidden": false,
+    "block_id": "next",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "?",
+    "status_name": "Blocked",
+    "status_type": "ON_HOLD",
+    "text": "Next step [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 14
+   },
+   {
+    "replacement": "&sase:held",
+    "ref": "15:80bc5aea",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_this_note",
+    "hidden": false,
+    "block_id": "held",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "?",
+    "status_name": "Blocked",
+    "status_type": "ON_HOLD",
+    "text": "Held step [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 15
+   },
+   {
+    "replacement": "",
+    "ref": "17:2147a375",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_this_note",
+    "hidden": false,
+    "block_id": null,
+    "requires_block_id": true,
+    "block_id_suggestions": [
+     "missing-name"
+    ],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Missing name [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 17
+   },
+   {
+    "replacement": "&sase_done:old",
+    "ref": "1:4f6c53e8",
+    "note_path": "done/sase_done.md",
+    "locator": "sase_done",
+    "group": "completed",
+    "hidden": false,
+    "block_id": "old",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "x",
+    "status_name": "Done",
+    "status_type": "DONE",
+    "text": "Archived step",
+    "agent_ids": [
+     "sase-160"
+    ],
+    "section": null,
+    "depth": 0,
+    "line": 1
+   },
+   {
+    "replacement": "&sase:cdecoy",
+    "ref": "8:c811533f",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "completed",
+    "hidden": false,
+    "block_id": "cdecoy",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "x",
+    "status_name": "Done",
+    "status_type": "DONE",
+    "text": "sase-281 closed decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 8
+   },
+   {
+    "replacement": "&sase:closed",
+    "ref": "16:6ac9b10c",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "completed",
+    "hidden": false,
+    "block_id": "closed",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "x",
+    "status_name": "Done",
+    "status_type": "DONE",
+    "text": "Closed step [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 16
+   }
+  ],
+  "query": "",
+  "owner": {
+   "kind": "new_task",
+   "route": "sase",
+   "text": "Other"
+  }
+ },
+ "blocked_task": {
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 66,
+  "cursor": 17,
+  "replacement": {
+   "start": 16,
+   "end": 17
+  },
+  "context": "blocked_task",
+  "candidates": [
+   {
+    "replacement": "*sase:decoy",
+    "ref": "6:73c1fd5f",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "today",
+    "hidden": false,
+    "block_id": "decoy",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "sase-281 decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 6
+   },
+   {
+    "replacement": "*sase:adecoy",
+    "ref": "7:d18bf7a7",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "adecoy",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "sase-281 active decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 7
+   },
+   {
+    "replacement": "*sase:act",
+    "ref": "10:9d060464",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "act",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Active Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep . [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 10
+   },
+   {
+    "replacement": "*sase:cap",
+    "ref": "9:1a09b9c4",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "cap",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep . [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 9
+   },
+   {
+    "replacement": "*sase:child",
+    "ref": "11:081f8b42",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "child",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Child work [[agents/2026/sase-281.1|🤖 sase-281.1]]",
+    "agent_ids": [
+     "sase-281.1"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 11
+   },
+   {
+    "replacement": "*sase:logged",
+    "ref": "12:090b6a42",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "logged",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Logged run [[agents/2026/m9|🤖 m9]]",
+    "agent_ids": [
+     "m9",
+     "sase-150"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 12
+   },
+   {
+    "replacement": "*sase:second",
+    "ref": "13:1b524105",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "second",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Second prerequisite",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 13
+   },
+   {
+    "replacement": "*sase:next",
+    "ref": "14:f3c0c33f",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "next",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "?",
+    "status_name": "Blocked",
+    "status_type": "ON_HOLD",
+    "text": "Next step [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 14
+   },
+   {
+    "replacement": "*sase:held",
+    "ref": "15:80bc5aea",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "held",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "?",
+    "status_name": "Blocked",
+    "status_type": "ON_HOLD",
+    "text": "Held step [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 15
+   },
+   {
+    "replacement": "",
+    "ref": "17:2147a375",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": null,
+    "requires_block_id": true,
+    "block_id_suggestions": [
+     "missing-name"
+    ],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Missing name [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 17
+   }
+  ],
+  "query": "",
+  "owner": {
+   "kind": "new_task",
+   "text": "Create a report"
+  }
+ },
+ "links_to": {
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 66,
+  "cursor": 1,
+  "replacement": {
+   "start": 0,
+   "end": 1
+  },
+  "context": "relation_to",
+  "candidates": [
+   {
+    "replacement": "~sase:adecoy",
+    "ref": "7:d18bf7a7",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "adecoy",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "sase-281 active decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 7
+   },
+   {
+    "replacement": "~sase:act",
+    "ref": "10:9d060464",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "act",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Active Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep . [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 10
+   },
+   {
+    "replacement": "~sase:decoy",
+    "ref": "6:73c1fd5f",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "decoy",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "sase-281 decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 6
+   },
+   {
+    "replacement": "~sase:cap",
+    "ref": "9:1a09b9c4",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "cap",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep . [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 9
+   },
+   {
+    "replacement": "~sase:child",
+    "ref": "11:081f8b42",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "child",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Child work [[agents/2026/sase-281.1|🤖 sase-281.1]]",
+    "agent_ids": [
+     "sase-281.1"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 11
+   },
+   {
+    "replacement": "~sase:logged",
+    "ref": "12:090b6a42",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "logged",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Logged run [[agents/2026/m9|🤖 m9]]",
+    "agent_ids": [
+     "m9",
+     "sase-150"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 12
+   },
+   {
+    "replacement": "~sase:second",
+    "ref": "13:1b524105",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "second",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Second prerequisite",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 13
+   },
+   {
+    "replacement": "~sase:next",
+    "ref": "14:f3c0c33f",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "next",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "?",
+    "status_name": "Blocked",
+    "status_type": "ON_HOLD",
+    "text": "Next step [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 14
+   },
+   {
+    "replacement": "~sase:held",
+    "ref": "15:80bc5aea",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "held",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "?",
+    "status_name": "Blocked",
+    "status_type": "ON_HOLD",
+    "text": "Held step [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 15
+   },
+   {
+    "replacement": "",
+    "ref": "17:2147a375",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": null,
+    "requires_block_id": true,
+    "block_id_suggestions": [
+     "missing-name"
+    ],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Missing name [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 17
+   },
+   {
+    "replacement": "~sase:cdecoy",
+    "ref": "8:c811533f",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "completed",
+    "hidden": false,
+    "block_id": "cdecoy",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "x",
+    "status_name": "Done",
+    "status_type": "DONE",
+    "text": "sase-281 closed decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 8
+   },
+   {
+    "replacement": "~sase:closed",
+    "ref": "16:6ac9b10c",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "completed",
+    "hidden": false,
+    "block_id": "closed",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "x",
+    "status_name": "Done",
+    "status_type": "DONE",
+    "text": "Closed step [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 16
+   },
+   {
+    "replacement": "~sase_done:old",
+    "ref": "1:4f6c53e8",
+    "note_path": "done/sase_done.md",
+    "locator": "sase_done",
+    "group": "completed",
+    "hidden": false,
+    "block_id": "old",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "x",
+    "status_name": "Done",
+    "status_type": "DONE",
+    "text": "Archived step",
+    "agent_ids": [
+     "sase-160"
+    ],
+    "section": null,
+    "depth": 0,
+    "line": 1
+   }
+  ],
+  "query": ""
+ },
+ "links_to_closed": {
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 66,
+  "cursor": 1,
+  "replacement": {
+   "start": 0,
+   "end": 1
+  },
+  "context": "relation_to",
+  "candidates": [
+   {
+    "replacement": "~sase:cdecoy",
+    "ref": "8:c811533f",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "completed",
+    "hidden": false,
+    "block_id": "cdecoy",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "x",
+    "status_name": "Done",
+    "status_type": "DONE",
+    "text": "sase-281 closed decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 8,
+    "closed": "2026-07-02"
+   },
+   {
+    "replacement": "~sase_done:old",
+    "ref": "1:4f6c53e8",
+    "note_path": "done/sase_done.md",
+    "locator": "sase_done",
+    "group": "completed",
+    "hidden": false,
+    "block_id": "old",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "x",
+    "status_name": "Done",
+    "status_type": "DONE",
+    "text": "Archived step",
+    "agent_ids": [
+     "sase-160"
+    ],
+    "section": null,
+    "depth": 0,
+    "line": 1,
+    "closed": "2026-07-01"
+   },
+   {
+    "replacement": "~sase:closed",
+    "ref": "16:6ac9b10c",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "completed",
+    "hidden": false,
+    "block_id": "closed",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "x",
+    "status_name": "Done",
+    "status_type": "DONE",
+    "text": "Closed step [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 16,
+    "closed": "2026-07-01"
+   }
+  ],
+  "query": ""
+ },
+ "linked_from": {
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 66,
+  "cursor": 2,
+  "replacement": {
+   "start": 0,
+   "end": 2
+  },
+  "context": "relation_from",
+  "candidates": [
+   {
+    "replacement": "~~sase:decoy",
+    "ref": "6:73c1fd5f",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "decoy",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "sase-281 decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 6
+   },
+   {
+    "replacement": "~~sase:adecoy",
+    "ref": "7:d18bf7a7",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "adecoy",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "sase-281 active decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 7
+   },
+   {
+    "replacement": "~~sase:act",
+    "ref": "10:9d060464",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "act",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Active Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep . [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 10
+   },
+   {
+    "replacement": "",
+    "ref": "1:4f6c53e8",
+    "note_path": "done/sase_done.md",
+    "locator": "sase_done",
+    "group": "completed",
+    "hidden": false,
+    "block_id": "old",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "disabled_reason": "read-only note",
+    "status_symbol": "x",
+    "status_name": "Done",
+    "status_type": "DONE",
+    "text": "Archived step",
+    "agent_ids": [
+     "sase-160"
+    ],
+    "section": null,
+    "depth": 0,
+    "line": 1
+   },
+   {
+    "replacement": "~~sase:cap",
+    "ref": "9:1a09b9c4",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "cap",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep . [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 9
+   },
+   {
+    "replacement": "~~sase:child",
+    "ref": "11:081f8b42",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "child",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Child work [[agents/2026/sase-281.1|🤖 sase-281.1]]",
+    "agent_ids": [
+     "sase-281.1"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 11
+   },
+   {
+    "replacement": "~~sase:logged",
+    "ref": "12:090b6a42",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "logged",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Logged run [[agents/2026/m9|🤖 m9]]",
+    "agent_ids": [
+     "m9",
+     "sase-150"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 12
+   },
+   {
+    "replacement": "~~sase:second",
+    "ref": "13:1b524105",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "second",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Second prerequisite",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 13
+   },
+   {
+    "replacement": "~~sase:next",
+    "ref": "14:f3c0c33f",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "next",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "?",
+    "status_name": "Blocked",
+    "status_type": "ON_HOLD",
+    "text": "Next step [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 14
+   },
+   {
+    "replacement": "~~sase:held",
+    "ref": "15:80bc5aea",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "held",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "?",
+    "status_name": "Blocked",
+    "status_type": "ON_HOLD",
+    "text": "Held step [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 15
+   },
+   {
+    "replacement": "",
+    "ref": "17:2147a375",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": null,
+    "requires_block_id": true,
+    "block_id_suggestions": [
+     "missing-name"
+    ],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Missing name [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 17
+   }
+  ],
+  "query": ""
+ },
+ "task_complete": {
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 66,
+  "cursor": 1,
+  "replacement": {
+   "start": 0,
+   "end": 1
+  },
+  "context": "task_complete",
+  "candidates": [
+   {
+    "replacement": "!sase:decoy",
+    "ref": "6:73c1fd5f",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "today",
+    "hidden": false,
+    "block_id": "decoy",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "sase-281 decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 6,
+    "today": {
+     "role": "running",
+     "pomodoro": {
+      "line": 3,
+      "time_range": "1200-1230",
+      "status": "running"
+     },
+     "sessions": 1
+    }
+   },
+   {
+    "replacement": "!sase:adecoy",
+    "ref": "7:d18bf7a7",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "adecoy",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "sase-281 active decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 7
+   },
+   {
+    "replacement": "!sase:act",
+    "ref": "10:9d060464",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "act",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Active Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep . [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 10
+   },
+   {
+    "replacement": "!sase:cap",
+    "ref": "9:1a09b9c4",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "cap",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep . [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 9
+   },
+   {
+    "replacement": "!sase:child",
+    "ref": "11:081f8b42",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "child",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Child work [[agents/2026/sase-281.1|🤖 sase-281.1]]",
+    "agent_ids": [
+     "sase-281.1"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 11
+   },
+   {
+    "replacement": "!sase:logged",
+    "ref": "12:090b6a42",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "logged",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Logged run [[agents/2026/m9|🤖 m9]]",
+    "agent_ids": [
+     "m9",
+     "sase-150"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 12
+   },
+   {
+    "replacement": "!sase:second",
+    "ref": "13:1b524105",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "second",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Second prerequisite",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 13
+   },
+   {
+    "replacement": "!sase:next",
+    "ref": "14:f3c0c33f",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "next",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "?",
+    "status_name": "Blocked",
+    "status_type": "ON_HOLD",
+    "text": "Next step [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 14
+   },
+   {
+    "replacement": "!sase:held",
+    "ref": "15:80bc5aea",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "held",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "?",
+    "status_name": "Blocked",
+    "status_type": "ON_HOLD",
+    "text": "Held step [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 15
+   },
+   {
+    "replacement": "",
+    "ref": "17:2147a375",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": null,
+    "requires_block_id": true,
+    "block_id_suggestions": [
+     "missing-name"
+    ],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Missing name [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 17
+   }
+  ],
+  "query": "",
+  "picker": {
+   "kind": "task_complete",
+   "scope": "vault",
+   "scope_token": "!",
+   "marker_range": {
+    "start": 0,
+    "end": 1
+   },
+   "trigger_removal_range": {
+    "start": 0,
+    "end": 1
+   },
+   "action_continuation_keys": [
+    "!",
+    "["
+   ]
+  }
+ },
+ "wikilink": {
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 66,
+  "cursor": 2,
+  "replacement": {
+   "start": 0,
+   "end": 2
+  },
+  "context": "wikilink_task",
+  "candidates": [
+   {
+    "replacement": "[[sase#^adecoy]]",
+    "ref": "7:d18bf7a7",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "adecoy",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "sase-281 active decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 7,
+    "cursor_after": 16,
+    "link_target": "sase"
+   },
+   {
+    "replacement": "[[sase#^act]]",
+    "ref": "10:9d060464",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "act",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Active Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep . [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 10,
+    "cursor_after": 13,
+    "link_target": "sase"
+   },
+   {
+    "replacement": "[[sase#^decoy]]",
+    "ref": "6:73c1fd5f",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "decoy",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "sase-281 decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 6,
+    "cursor_after": 15,
+    "link_target": "sase"
+   },
+   {
+    "replacement": "[[sase#^cap]]",
+    "ref": "9:1a09b9c4",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "cap",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep . [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 9,
+    "cursor_after": 13,
+    "link_target": "sase"
+   },
+   {
+    "replacement": "[[sase#^child]]",
+    "ref": "11:081f8b42",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "child",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Child work [[agents/2026/sase-281.1|🤖 sase-281.1]]",
+    "agent_ids": [
+     "sase-281.1"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 11,
+    "cursor_after": 15,
+    "link_target": "sase"
+   },
+   {
+    "replacement": "[[sase#^logged]]",
+    "ref": "12:090b6a42",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "logged",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Logged run [[agents/2026/m9|🤖 m9]]",
+    "agent_ids": [
+     "m9",
+     "sase-150"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 12,
+    "cursor_after": 16,
+    "link_target": "sase"
+   },
+   {
+    "replacement": "[[sase#^second]]",
+    "ref": "13:1b524105",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "second",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Second prerequisite",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 13,
+    "cursor_after": 16,
+    "link_target": "sase"
+   },
+   {
+    "replacement": "[[sase#^next]]",
+    "ref": "14:f3c0c33f",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "next",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "?",
+    "status_name": "Blocked",
+    "status_type": "ON_HOLD",
+    "text": "Next step [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 14,
+    "cursor_after": 14,
+    "link_target": "sase"
+   },
+   {
+    "replacement": "[[sase#^held]]",
+    "ref": "15:80bc5aea",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "held",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "?",
+    "status_name": "Blocked",
+    "status_type": "ON_HOLD",
+    "text": "Held step [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 15,
+    "cursor_after": 14,
+    "link_target": "sase"
+   },
+   {
+    "replacement": "",
+    "ref": "17:2147a375",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": null,
+    "requires_block_id": true,
+    "block_id_suggestions": [
+     "missing-name"
+    ],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Missing name [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 17,
+    "link_target": "sase"
+   }
+  ],
+  "query": "",
+  "picker": {
+   "kind": "wikilink_task",
+   "scope": "vault",
+   "scope_token": "((",
+   "marker_range": {
+    "start": 0,
+    "end": 2
+   },
+   "trigger_removal_range": {
+    "start": 1,
+    "end": 2
+   }
+  },
+  "omitted_closed_tasks": 3
+ },
+ "wikilink_closed": {
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 66,
+  "cursor": 2,
+  "replacement": {
+   "start": 0,
+   "end": 2
+  },
+  "context": "wikilink_task",
+  "candidates": [
+   {
+    "replacement": "[[sase#^cdecoy]]",
+    "ref": "8:c811533f",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "completed",
+    "hidden": false,
+    "block_id": "cdecoy",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "x",
+    "status_name": "Done",
+    "status_type": "DONE",
+    "text": "sase-281 closed decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 8,
+    "cursor_after": 16,
+    "link_target": "sase",
+    "closed": "2026-07-02"
+   },
+   {
+    "replacement": "[[done/sase_done#^old]]",
+    "ref": "1:4f6c53e8",
+    "note_path": "done/sase_done.md",
+    "locator": "sase_done",
+    "group": "completed",
+    "hidden": false,
+    "block_id": "old",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "x",
+    "status_name": "Done",
+    "status_type": "DONE",
+    "text": "Archived step",
+    "agent_ids": [
+     "sase-160"
+    ],
+    "section": null,
+    "depth": 0,
+    "line": 1,
+    "cursor_after": 23,
+    "link_target": "done/sase_done",
+    "closed": "2026-07-01"
+   },
+   {
+    "replacement": "[[sase#^closed]]",
+    "ref": "16:6ac9b10c",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "completed",
+    "hidden": false,
+    "block_id": "closed",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "x",
+    "status_name": "Done",
+    "status_type": "DONE",
+    "text": "Closed step [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 16,
+    "cursor_after": 16,
+    "link_target": "sase",
+    "closed": "2026-07-01"
+   }
+  ],
+  "query": "",
+  "picker": {
+   "kind": "wikilink_task",
+   "scope": "vault",
+   "scope_token": "((",
+   "marker_range": {
+    "start": 0,
+    "end": 2
+   },
+   "trigger_removal_range": {
+    "start": 1,
+    "end": 2
+   }
+  }
+ },
+ "wikilink_draft": {
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 66,
+  "cursor": 49,
+  "replacement": {
+   "start": 47,
+   "end": 49
+  },
+  "context": "wikilink_task",
+  "candidates": [
+   {
+    "replacement": "[[sase#^drafted]]",
+    "task_ref": "draft:1",
+    "group": "in_draft",
+    "requires_block_id": false,
+    "in_draft": {
+     "item": 1,
+     "relation": "previous"
+    },
+    "text": "sase-281 in the draft",
+    "route": "sase",
+    "link_target": "sase",
+    "block_id": "drafted",
+    "cursor_after": 64
+   },
+   {
+    "replacement": "[[sase#^decoy]]",
+    "ref": "6:73c1fd5f",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_this_note",
+    "hidden": false,
+    "block_id": "decoy",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "sase-281 decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 6,
+    "cursor_after": 62,
+    "link_target": "sase"
+   },
+   {
+    "replacement": "[[sase#^adecoy]]",
+    "ref": "7:d18bf7a7",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_this_note",
+    "hidden": false,
+    "block_id": "adecoy",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "sase-281 active decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 7,
+    "cursor_after": 63,
+    "link_target": "sase"
+   },
+   {
+    "replacement": "[[sase#^cap]]",
+    "ref": "9:1a09b9c4",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_this_note",
+    "hidden": false,
+    "block_id": "cap",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep . [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 9,
+    "cursor_after": 60,
+    "link_target": "sase"
+   },
+   {
+    "replacement": "[[sase#^act]]",
+    "ref": "10:9d060464",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_this_note",
+    "hidden": false,
+    "block_id": "act",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Active Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep . [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 10,
+    "cursor_after": 60,
+    "link_target": "sase"
+   },
+   {
+    "replacement": "[[sase#^child]]",
+    "ref": "11:081f8b42",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_this_note",
+    "hidden": false,
+    "block_id": "child",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Child work [[agents/2026/sase-281.1|🤖 sase-281.1]]",
+    "agent_ids": [
+     "sase-281.1"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 11,
+    "cursor_after": 62,
+    "link_target": "sase"
+   },
+   {
+    "replacement": "[[sase#^logged]]",
+    "ref": "12:090b6a42",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_this_note",
+    "hidden": false,
+    "block_id": "logged",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Logged run [[agents/2026/m9|🤖 m9]]",
+    "agent_ids": [
+     "m9",
+     "sase-150"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 12,
+    "cursor_after": 63,
+    "link_target": "sase"
+   },
+   {
+    "replacement": "[[sase#^second]]",
+    "ref": "13:1b524105",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_this_note",
+    "hidden": false,
+    "block_id": "second",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Second prerequisite",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 13,
+    "cursor_after": 63,
+    "link_target": "sase"
+   },
+   {
+    "replacement": "[[sase#^next]]",
+    "ref": "14:f3c0c33f",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_this_note",
+    "hidden": false,
+    "block_id": "next",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "?",
+    "status_name": "Blocked",
+    "status_type": "ON_HOLD",
+    "text": "Next step [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 14,
+    "cursor_after": 61,
+    "link_target": "sase"
+   },
+   {
+    "replacement": "[[sase#^held]]",
+    "ref": "15:80bc5aea",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_this_note",
+    "hidden": false,
+    "block_id": "held",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "?",
+    "status_name": "Blocked",
+    "status_type": "ON_HOLD",
+    "text": "Held step [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 15,
+    "cursor_after": 61,
+    "link_target": "sase"
+   },
+   {
+    "replacement": "",
+    "ref": "17:2147a375",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_this_note",
+    "hidden": false,
+    "block_id": null,
+    "requires_block_id": true,
+    "block_id_suggestions": [
+     "missing-name"
+    ],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Missing name [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 17,
+    "link_target": "sase"
+   }
+  ],
+  "query": "",
+  "picker": {
+   "kind": "wikilink_task",
+   "scope": "vault",
+   "scope_token": "((",
+   "marker_range": {
+    "start": 47,
+    "end": 49
+   },
+   "trigger_removal_range": {
+    "start": 48,
+    "end": 49
+   }
+  },
+  "omitted_closed_tasks": 3
+ },
+ "block_id_link": {
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 66,
+  "cursor": 6,
+  "replacement": {
+   "start": 6,
+   "end": 6
+  },
+  "context": "pomodoro_block_id",
+  "candidates": [
+   {
+    "replacement": "decoy",
+    "ref": "6:73c1fd5f",
+    "block_id": "decoy",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "sase-281 decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 6,
+    "pomodoro": {
+     "line": 3,
+     "name": null,
+     "time_range": "1200-1230",
+     "is_current": true
+    }
+   },
+   {
+    "replacement": "adecoy",
+    "ref": "7:d18bf7a7",
+    "block_id": "adecoy",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "sase-281 active decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 7,
+    "pomodoro": null
+   },
+   {
+    "replacement": "cap",
+    "ref": "9:1a09b9c4",
+    "block_id": "cap",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep . [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 9,
+    "pomodoro": null
+   },
+   {
+    "replacement": "act",
+    "ref": "10:9d060464",
+    "block_id": "act",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Active Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep . [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 10,
+    "pomodoro": null
+   },
+   {
+    "replacement": "child",
+    "ref": "11:081f8b42",
+    "block_id": "child",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Child work [[agents/2026/sase-281.1|🤖 sase-281.1]]",
+    "agent_ids": [
+     "sase-281.1"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 11,
+    "pomodoro": null
+   },
+   {
+    "replacement": "logged",
+    "ref": "12:090b6a42",
+    "block_id": "logged",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Logged run [[agents/2026/m9|🤖 m9]]",
+    "agent_ids": [
+     "m9",
+     "sase-150"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 12,
+    "pomodoro": null
+   },
+   {
+    "replacement": "second",
+    "ref": "13:1b524105",
+    "block_id": "second",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Second prerequisite",
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 13,
+    "pomodoro": null
+   },
+   {
+    "replacement": "next",
+    "ref": "14:f3c0c33f",
+    "block_id": "next",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": "?",
+    "status_name": "Blocked",
+    "status_type": "ON_HOLD",
+    "text": "Next step [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 14,
+    "pomodoro": null
+   },
+   {
+    "replacement": "held",
+    "ref": "15:80bc5aea",
+    "block_id": "held",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": "?",
+    "status_name": "Blocked",
+    "status_type": "ON_HOLD",
+    "text": "Held step [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 15,
+    "pomodoro": null
+   }
+  ],
+  "block_id": {
+   "route": "sase",
+   "relative_target": "sase.md",
+   "note_exists": true,
+   "marker": ":",
+   "marker_range": {
+    "start": 0,
+    "end": 6
+   },
+   "intent": "link",
+   "body": "",
+   "allowed_character": "[A-Za-z0-9-]",
+   "allowed_description": "A-Z, a-z, 0-9 or '-'",
+   "suggestions": [],
+   "used": [
+    {
+     "id": "decoy",
+     "line": 6,
+     "task": true,
+     "status_symbol": " ",
+     "status_name": "Ready",
+     "text": "sase-281 decoy"
+    },
+    {
+     "id": "adecoy",
+     "line": 7,
+     "task": true,
+     "status_symbol": "/",
+     "status_name": "In Progress",
+     "text": "sase-281 active decoy"
+    },
+    {
+     "id": "cdecoy",
+     "line": 8,
+     "task": true,
+     "status_symbol": "x",
+     "status_name": "Done",
+     "text": "sase-281 closed decoy"
+    },
+    {
+     "id": "cap",
+     "line": 9,
+     "task": true,
+     "status_symbol": " ",
+     "status_name": "Ready",
+     "text": "Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep . [[agents/2026/k3|🤖 sase-281]]"
+    },
+    {
+     "id": "act",
+     "line": 10,
+     "task": true,
+     "status_symbol": "/",
+     "status_name": "In Progress",
+     "text": "Active Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep . [[agents/2026/k3|🤖 sase-281]]"
+    },
+    {
+     "id": "child",
+     "line": 11,
+     "task": true,
+     "status_symbol": " ",
+     "status_name": "Ready",
+     "text": "Child work [[agents/2026/sase-281.1|🤖 sase-281.1]]"
+    },
+    {
+     "id": "logged",
+     "line": 12,
+     "task": true,
+     "status_symbol": " ",
+     "status_name": "Ready",
+     "text": "Logged run [[agents/2026/m9|🤖 m9]]"
+    },
+    {
+     "id": "second",
+     "line": 13,
+     "task": true,
+     "status_symbol": " ",
+     "status_name": "Ready",
+     "text": "Second prerequisite"
+    },
+    {
+     "id": "next",
+     "line": 14,
+     "task": true,
+     "status_symbol": "?",
+     "status_name": "Blocked",
+     "text": "Next step [[agents/2026/k3|🤖 sase-281]]"
+    },
+    {
+     "id": "held",
+     "line": 15,
+     "task": true,
+     "status_symbol": "?",
+     "status_name": "Blocked",
+     "text": "Held step [[agents/2026/k3|🤖 sase-281]]"
+    },
+    {
+     "id": "closed",
+     "line": 16,
+     "task": true,
+     "status_symbol": "x",
+     "status_name": "Done",
+     "text": "Closed step [[agents/2026/k3|🤖 sase-281]]"
+    }
+   ]
+  }
+ },
+ "block_id_goto": {
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 66,
+  "cursor": 6,
+  "replacement": {
+   "start": 6,
+   "end": 6
+  },
+  "context": "task_block_id",
+  "candidates": [],
+  "block_id": {
+   "route": "sase",
+   "relative_target": "sase.md",
+   "note_exists": true,
+   "marker": "^",
+   "marker_range": {
+    "start": 0,
+    "end": 6
+   },
+   "intent": "new",
+   "body": "",
+   "allowed_character": "[A-Za-z0-9-]",
+   "allowed_description": "A-Z, a-z, 0-9 or '-'",
+   "suggestions": [],
+   "used": [
+    {
+     "id": "decoy",
+     "line": 6,
+     "task": true,
+     "status_symbol": " ",
+     "status_name": "Ready",
+     "text": "sase-281 decoy"
+    },
+    {
+     "id": "adecoy",
+     "line": 7,
+     "task": true,
+     "status_symbol": "/",
+     "status_name": "In Progress",
+     "text": "sase-281 active decoy"
+    },
+    {
+     "id": "cdecoy",
+     "line": 8,
+     "task": true,
+     "status_symbol": "x",
+     "status_name": "Done",
+     "text": "sase-281 closed decoy"
+    },
+    {
+     "id": "cap",
+     "line": 9,
+     "task": true,
+     "status_symbol": " ",
+     "status_name": "Ready",
+     "text": "Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep . [[agents/2026/k3|🤖 sase-281]]"
+    },
+    {
+     "id": "act",
+     "line": 10,
+     "task": true,
+     "status_symbol": "/",
+     "status_name": "In Progress",
+     "text": "Active Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep . [[agents/2026/k3|🤖 sase-281]]"
+    },
+    {
+     "id": "child",
+     "line": 11,
+     "task": true,
+     "status_symbol": " ",
+     "status_name": "Ready",
+     "text": "Child work [[agents/2026/sase-281.1|🤖 sase-281.1]]"
+    },
+    {
+     "id": "logged",
+     "line": 12,
+     "task": true,
+     "status_symbol": " ",
+     "status_name": "Ready",
+     "text": "Logged run [[agents/2026/m9|🤖 m9]]"
+    },
+    {
+     "id": "second",
+     "line": 13,
+     "task": true,
+     "status_symbol": " ",
+     "status_name": "Ready",
+     "text": "Second prerequisite"
+    },
+    {
+     "id": "next",
+     "line": 14,
+     "task": true,
+     "status_symbol": "?",
+     "status_name": "Blocked",
+     "text": "Next step [[agents/2026/k3|🤖 sase-281]]"
+    },
+    {
+     "id": "held",
+     "line": 15,
+     "task": true,
+     "status_symbol": "?",
+     "status_name": "Blocked",
+     "text": "Held step [[agents/2026/k3|🤖 sase-281]]"
+    },
+    {
+     "id": "closed",
+     "line": 16,
+     "task": true,
+     "status_symbol": "x",
+     "status_name": "Done",
+     "text": "Closed step [[agents/2026/k3|🤖 sase-281]]"
+    }
+   ],
+   "goto": {
+    "eligible": true,
+    "note_path": "sase.md",
+    "target": "/tmp/bob-mac-capture-agent-ids-fixture/vault/sase.md",
+    "archive_path": "done/sase_done.md",
+    "rows": [
+     {
+      "block_id": "decoy",
+      "note_path": "sase.md",
+      "target": "/tmp/bob-mac-capture-agent-ids-fixture/vault/sase.md",
+      "line": 6,
+      "ref": "6:73c1fd5f",
+      "target_kind": "task",
+      "text": "sase-281 decoy",
+      "status_symbol": " ",
+      "status_name": "Ready",
+      "status_type": "TODO",
+      "section": "Tasks",
+      "closed": null
+     },
+     {
+      "block_id": "adecoy",
+      "note_path": "sase.md",
+      "target": "/tmp/bob-mac-capture-agent-ids-fixture/vault/sase.md",
+      "line": 7,
+      "ref": "7:d18bf7a7",
+      "target_kind": "task",
+      "text": "sase-281 active decoy",
+      "status_symbol": "/",
+      "status_name": "In Progress",
+      "status_type": "IN_PROGRESS",
+      "section": "Tasks",
+      "closed": null
+     },
+     {
+      "block_id": "cdecoy",
+      "note_path": "sase.md",
+      "target": "/tmp/bob-mac-capture-agent-ids-fixture/vault/sase.md",
+      "line": 8,
+      "ref": "8:c811533f",
+      "target_kind": "task",
+      "text": "sase-281 closed decoy",
+      "status_symbol": "x",
+      "status_name": "Done",
+      "status_type": "DONE",
+      "section": "Tasks",
+      "closed": "2026-07-02"
+     },
+     {
+      "block_id": "cap",
+      "note_path": "sase.md",
+      "target": "/tmp/bob-mac-capture-agent-ids-fixture/vault/sase.md",
+      "line": 9,
+      "ref": "9:1a09b9c4",
+      "target_kind": "task",
+      "text": "Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep . [[agents/2026/k3|🤖 sase-281]]",
+      "agent_ids": [
+       "sase-281",
+       "k3",
+       "sase-7"
+      ],
+      "status_symbol": " ",
+      "status_name": "Ready",
+      "status_type": "TODO",
+      "section": "Tasks",
+      "closed": null
+     },
+     {
+      "block_id": "act",
+      "note_path": "sase.md",
+      "target": "/tmp/bob-mac-capture-agent-ids-fixture/vault/sase.md",
+      "line": 10,
+      "ref": "10:9d060464",
+      "target_kind": "task",
+      "text": "Active Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep . [[agents/2026/k3|🤖 sase-281]]",
+      "agent_ids": [
+       "sase-281",
+       "k3",
+       "sase-7"
+      ],
+      "status_symbol": "/",
+      "status_name": "In Progress",
+      "status_type": "IN_PROGRESS",
+      "section": "Tasks",
+      "closed": null
+     },
+     {
+      "block_id": "child",
+      "note_path": "sase.md",
+      "target": "/tmp/bob-mac-capture-agent-ids-fixture/vault/sase.md",
+      "line": 11,
+      "ref": "11:081f8b42",
+      "target_kind": "task",
+      "text": "Child work [[agents/2026/sase-281.1|🤖 sase-281.1]]",
+      "agent_ids": [
+       "sase-281.1"
+      ],
+      "status_symbol": " ",
+      "status_name": "Ready",
+      "status_type": "TODO",
+      "section": "Tasks",
+      "closed": null
+     },
+     {
+      "block_id": "logged",
+      "note_path": "sase.md",
+      "target": "/tmp/bob-mac-capture-agent-ids-fixture/vault/sase.md",
+      "line": 12,
+      "ref": "12:090b6a42",
+      "target_kind": "task",
+      "text": "Logged run [[agents/2026/m9|🤖 m9]]",
+      "agent_ids": [
+       "m9",
+       "sase-150"
+      ],
+      "status_symbol": " ",
+      "status_name": "Ready",
+      "status_type": "TODO",
+      "section": "Tasks",
+      "closed": null
+     },
+     {
+      "block_id": "second",
+      "note_path": "sase.md",
+      "target": "/tmp/bob-mac-capture-agent-ids-fixture/vault/sase.md",
+      "line": 13,
+      "ref": "13:1b524105",
+      "target_kind": "task",
+      "text": "Second prerequisite",
+      "status_symbol": " ",
+      "status_name": "Ready",
+      "status_type": "TODO",
+      "section": "Tasks",
+      "closed": null
+     },
+     {
+      "block_id": "next",
+      "note_path": "sase.md",
+      "target": "/tmp/bob-mac-capture-agent-ids-fixture/vault/sase.md",
+      "line": 14,
+      "ref": "14:f3c0c33f",
+      "target_kind": "task",
+      "text": "Next step [[agents/2026/k3|🤖 sase-281]]",
+      "agent_ids": [
+       "sase-281",
+       "k3",
+       "sase-7"
+      ],
+      "status_symbol": "?",
+      "status_name": "Blocked",
+      "status_type": "ON_HOLD",
+      "section": "Tasks",
+      "closed": null
+     },
+     {
+      "block_id": "held",
+      "note_path": "sase.md",
+      "target": "/tmp/bob-mac-capture-agent-ids-fixture/vault/sase.md",
+      "line": 15,
+      "ref": "15:80bc5aea",
+      "target_kind": "task",
+      "text": "Held step [[agents/2026/k3|🤖 sase-281]]",
+      "agent_ids": [
+       "sase-281",
+       "k3",
+       "sase-7"
+      ],
+      "status_symbol": "?",
+      "status_name": "Blocked",
+      "status_type": "ON_HOLD",
+      "section": "Tasks",
+      "closed": null
+     },
+     {
+      "block_id": "closed",
+      "note_path": "sase.md",
+      "target": "/tmp/bob-mac-capture-agent-ids-fixture/vault/sase.md",
+      "line": 16,
+      "ref": "16:6ac9b10c",
+      "target_kind": "task",
+      "text": "Closed step [[agents/2026/k3|🤖 sase-281]]",
+      "agent_ids": [
+       "sase-281",
+       "k3",
+       "sase-7"
+      ],
+      "status_symbol": "x",
+      "status_name": "Done",
+      "status_type": "DONE",
+      "section": "Tasks",
+      "closed": "2026-07-01"
+     },
+     {
+      "block_id": "old",
+      "note_path": "done/sase_done.md",
+      "target": "/tmp/bob-mac-capture-agent-ids-fixture/vault/done/sase_done.md",
+      "line": 1,
+      "ref": "1:4f6c53e8",
+      "target_kind": "task",
+      "text": "Archived step",
+      "agent_ids": [
+       "sase-160"
+      ],
+      "status_symbol": "x",
+      "status_name": "Done",
+      "status_type": "DONE",
+      "section": null,
+      "closed": "2026-07-01",
+      "archived": true
+     }
+    ]
+   }
+  }
+ },
+ "parent_task": {
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 66,
+  "cursor": 1,
+  "replacement": {
+   "start": 0,
+   "end": 1
+  },
+  "context": "task_parent",
+  "candidates": [
+   {
+    "replacement": "@sase+decoy",
+    "ref": "6:73c1fd5f",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "decoy",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "sase-281 decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 6,
+    "group": "queued",
+    "pomodoro": {
+     "line": 3,
+     "name": null,
+     "time_range": "1200-1230",
+     "is_current": true
+    }
+   },
+   {
+    "replacement": "@sase+adecoy",
+    "ref": "7:d18bf7a7",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "adecoy",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "sase-281 active decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 7,
+    "group": "in_progress",
+    "pomodoro": null
+   },
+   {
+    "replacement": "@sase+act",
+    "ref": "10:9d060464",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "act",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Active Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep . [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 10,
+    "group": "in_progress",
+    "pomodoro": null
+   },
+   {
+    "replacement": "@sase+cap",
+    "ref": "9:1a09b9c4",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "cap",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep . [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 9,
+    "group": "note",
+    "pomodoro": null
+   },
+   {
+    "replacement": "@sase+child",
+    "ref": "11:081f8b42",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "child",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Child work [[agents/2026/sase-281.1|🤖 sase-281.1]]",
+    "agent_ids": [
+     "sase-281.1"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 11,
+    "group": "note",
+    "pomodoro": null
+   },
+   {
+    "replacement": "@sase+logged",
+    "ref": "12:090b6a42",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "logged",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Logged run [[agents/2026/m9|🤖 m9]]",
+    "agent_ids": [
+     "m9",
+     "sase-150"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 12,
+    "group": "note",
+    "pomodoro": null
+   },
+   {
+    "replacement": "@sase+second",
+    "ref": "13:1b524105",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "second",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Second prerequisite",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 13,
+    "group": "note",
+    "pomodoro": null
+   },
+   {
+    "replacement": "@sase+next",
+    "ref": "14:f3c0c33f",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "next",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "?",
+    "status_name": "Blocked",
+    "status_type": "ON_HOLD",
+    "text": "Next step [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 14,
+    "group": "note",
+    "pomodoro": null
+   },
+   {
+    "replacement": "@sase+held",
+    "ref": "15:80bc5aea",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "held",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "?",
+    "status_name": "Blocked",
+    "status_type": "ON_HOLD",
+    "text": "Held step [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 15,
+    "group": "note",
+    "pomodoro": null
+   },
+   {
+    "replacement": "",
+    "ref": "17:2147a375",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": null,
+    "requires_block_id": true,
+    "block_id_suggestions": [
+     "missing-name"
+    ],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Missing name [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 17,
+    "group": "note",
+    "pomodoro": null
+   }
+  ],
+  "query": "",
+  "picker": {
+   "kind": "parent_task",
+   "scope": "vault",
+   "scope_token": "+",
+   "marker_range": {
+    "start": 0,
+    "end": 1
+   },
+   "trigger_removal_range": {
+    "start": 0,
+    "end": 1
+   },
+   "continuation": " +",
+   "action_continuation_keys": [
+    "0",
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "8",
+    "9",
+    "+"
+   ],
+   "action_continuation_aliases": {
+    ",": "+"
+   }
+  }
+ },
+ "parent_task_note": {
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 66,
+  "cursor": 6,
+  "replacement": {
+   "start": 6,
+   "end": 6
+  },
+  "context": "task",
+  "candidates": [
+   {
+    "replacement": "decoy",
+    "ref": "6:73c1fd5f",
+    "block_id": "decoy",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "sase-281 decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 6,
+    "pomodoro": null
+   },
+   {
+    "replacement": "adecoy",
+    "ref": "7:d18bf7a7",
+    "block_id": "adecoy",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "sase-281 active decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 7,
+    "pomodoro": null
+   },
+   {
+    "replacement": "cap",
+    "ref": "9:1a09b9c4",
+    "block_id": "cap",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep . [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 9,
+    "pomodoro": null
+   },
+   {
+    "replacement": "act",
+    "ref": "10:9d060464",
+    "block_id": "act",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Active Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep . [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 10,
+    "pomodoro": null
+   },
+   {
+    "replacement": "child",
+    "ref": "11:081f8b42",
+    "block_id": "child",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Child work [[agents/2026/sase-281.1|🤖 sase-281.1]]",
+    "agent_ids": [
+     "sase-281.1"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 11,
+    "pomodoro": null
+   },
+   {
+    "replacement": "logged",
+    "ref": "12:090b6a42",
+    "block_id": "logged",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Logged run [[agents/2026/m9|🤖 m9]]",
+    "agent_ids": [
+     "m9",
+     "sase-150"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 12,
+    "pomodoro": null
+   },
+   {
+    "replacement": "second",
+    "ref": "13:1b524105",
+    "block_id": "second",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Second prerequisite",
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 13,
+    "pomodoro": null
+   },
+   {
+    "replacement": "next",
+    "ref": "14:f3c0c33f",
+    "block_id": "next",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": "?",
+    "status_name": "Blocked",
+    "status_type": "ON_HOLD",
+    "text": "Next step [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 14,
+    "pomodoro": null
+   },
+   {
+    "replacement": "held",
+    "ref": "15:80bc5aea",
+    "block_id": "held",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": "?",
+    "status_name": "Blocked",
+    "status_type": "ON_HOLD",
+    "text": "Held step [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 15,
+    "pomodoro": null
+   }
+  ],
+  "query": "",
+  "picker": {
+   "kind": "parent_task",
+   "scope": "note",
+   "scope_token": "@sase+",
+   "note_target": "sase.md",
+   "marker_range": {
+    "start": 0,
+    "end": 6
+   },
+   "trigger_removal_range": {
+    "start": 5,
+    "end": 6
+   },
+   "continuation": " +"
+  }
+ },
+ "project_task_move": {
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 66,
+  "cursor": 26,
+  "replacement": {
+   "start": 26,
+   "end": 26
+  },
+  "context": "project_task_move",
+  "candidates": [
+   {
+    "replacement": "decoy",
+    "sigil": "^",
+    "ref": "6:73c1fd5f",
+    "block_id": "decoy",
+    "route": "sase",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "sase-281 decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 6,
+    "pomodoro": {
+     "line": 3,
+     "name": null,
+     "time_range": "1200-1230",
+     "is_current": true
+    },
+    "scheduled": null,
+    "hidden": false,
+    "consequence": "Moves into sase_new.md"
+   },
+   {
+    "replacement": "adecoy",
+    "sigil": "^",
+    "ref": "7:d18bf7a7",
+    "block_id": "adecoy",
+    "route": "sase",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "sase-281 active decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 7,
+    "pomodoro": null,
+    "scheduled": null,
+    "hidden": false,
+    "consequence": "Moves into sase_new.md"
+   },
+   {
+    "replacement": "cap",
+    "sigil": "^",
+    "ref": "9:1a09b9c4",
+    "block_id": "cap",
+    "route": "sase",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep . [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 9,
+    "pomodoro": null,
+    "scheduled": null,
+    "hidden": false,
+    "consequence": "Moves into sase_new.md"
+   },
+   {
+    "replacement": "act",
+    "sigil": "^",
+    "ref": "10:9d060464",
+    "block_id": "act",
+    "route": "sase",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Active Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep . [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 10,
+    "pomodoro": null,
+    "scheduled": null,
+    "hidden": false,
+    "consequence": "Moves into sase_new.md"
+   },
+   {
+    "replacement": "child",
+    "sigil": "^",
+    "ref": "11:081f8b42",
+    "block_id": "child",
+    "route": "sase",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Child work [[agents/2026/sase-281.1|🤖 sase-281.1]]",
+    "agent_ids": [
+     "sase-281.1"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 11,
+    "pomodoro": null,
+    "scheduled": null,
+    "hidden": false,
+    "consequence": "Moves into sase_new.md"
+   },
+   {
+    "replacement": "logged",
+    "sigil": "^",
+    "ref": "12:090b6a42",
+    "block_id": "logged",
+    "route": "sase",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Logged run [[agents/2026/m9|🤖 m9]]",
+    "agent_ids": [
+     "m9",
+     "sase-150"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 12,
+    "pomodoro": null,
+    "scheduled": null,
+    "hidden": false,
+    "consequence": "Moves into sase_new.md"
+   },
+   {
+    "replacement": "second",
+    "sigil": "^",
+    "ref": "13:1b524105",
+    "block_id": "second",
+    "route": "sase",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Second prerequisite",
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 13,
+    "pomodoro": null,
+    "scheduled": null,
+    "hidden": false,
+    "consequence": "Moves into sase_new.md"
+   },
+   {
+    "replacement": "next",
+    "sigil": "^",
+    "ref": "14:f3c0c33f",
+    "block_id": "next",
+    "route": "sase",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "?",
+    "status_name": "Blocked",
+    "status_type": "ON_HOLD",
+    "text": "Next step [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 14,
+    "pomodoro": null,
+    "scheduled": null,
+    "hidden": false,
+    "consequence": "Moves into sase_new.md · stays Blocked"
+   },
+   {
+    "replacement": "held",
+    "sigil": "^",
+    "ref": "15:80bc5aea",
+    "block_id": "held",
+    "route": "sase",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "?",
+    "status_name": "Blocked",
+    "status_type": "ON_HOLD",
+    "text": "Held step [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 15,
+    "pomodoro": null,
+    "scheduled": null,
+    "hidden": false,
+    "consequence": "Moves into sase_new.md · stays Blocked"
+   },
+   {
+    "replacement": "",
+    "sigil": "^",
+    "ref": "17:2147a375",
+    "block_id": null,
+    "route": "sase",
+    "requires_block_id": true,
+    "block_id_suggestions": [
+     "missing-name"
+    ],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Missing name [[agents/2026/k3|🤖 sase-281]]",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 17,
+    "pomodoro": null,
+    "scheduled": null,
+    "hidden": false,
+    "consequence": "Needs an ID first · ⊕ ^missing-name · Moves into sase_new.md"
+   }
+  ],
+  "query": "",
+  "picker": {
+   "kind": "project_task_move",
+   "scope": "note",
+   "scope_token": "^",
+   "note_target": "sase.md",
+   "marker_range": {
+    "start": 25,
+    "end": 26
+   },
+   "trigger_removal_range": {
+    "start": 25,
+    "end": 26
+   },
+   "destination": "sase_new.md",
+   "continuation": "\n- ^",
+   "action_continuation_keys": [
+    "^"
+   ],
+   "action_continuation_aliases": {
+    ".": "^"
+   }
+  },
+  "project_task_move": {
+   "parent": "sase.md",
+   "parent_route": "sase",
+   "destination": "sase_new.md",
+   "sigil": "^",
+   "open_count": 10
+  }
+ },
+ "move_choice": {
+  "move_choice": {
+   "slots": [
+    {
+     "answered": false,
+     "copy": {
+      "band": "Asks about sase.md's 10 open tasks on ↩",
+      "ghost": "choose from sase.md's 10 open tasks on ↩",
+      "leave": "Stays in sase.md",
+      "slot": "Lands first, in sase.md order",
+      "subtitle": "from sase.md · 10 open",
+      "then": null,
+      "title": "Move into sase_new.md"
+     },
+     "destination": "sase_new.md",
+     "draft_range": [
+      25,
+      27
+     ],
+     "item": 1,
+     "item_line": 2,
+     "linked_count": 0,
+     "moved_count": 0,
+     "name_needs_link": false,
+     "open_count": 10,
+     "parent": "sase.md",
+     "rows": [
+      {
+       "answer": null,
+       "block_id": "decoy",
+       "choices": [
+        {
+         "adds_link": false,
+         "consequence": "Moves into sase_new.md · today's link follows",
+         "sigil": "^"
+        },
+        {
+         "adds_link": false,
+         "consequence": "Moves in · keeps today's link",
+         "sigil": ":"
+        }
+       ],
+       "disabled_reason": null,
+       "hidden": false,
+       "key": "sase.md#^decoy",
+       "line": 7,
+       "locked": null,
+       "mint": null,
+       "n": 1,
+       "pomodoro": {
+        "line": 3
+       },
+       "scheduled": null,
+       "section": "Tasks",
+       "status_name": "Ready",
+       "status_symbol": " ",
+       "text": "sase-281 decoy"
+      },
+      {
+       "answer": null,
+       "block_id": "adecoy",
+       "choices": [
+        {
+         "adds_link": false,
+         "consequence": "Moves into sase_new.md",
+         "sigil": "^"
+        },
+        {
+         "adds_link": true,
+         "consequence": "Moves in · links into today's plan",
+         "sigil": ":"
+        }
+       ],
+       "disabled_reason": null,
+       "hidden": false,
+       "key": "sase.md#^adecoy",
+       "line": 22,
+       "locked": null,
+       "mint": null,
+       "n": 2,
+       "pomodoro": null,
+       "scheduled": null,
+       "section": "Tasks",
+       "status_name": "In Progress",
+       "status_symbol": "/",
+       "text": "sase-281 active decoy"
+      },
+      {
+       "agent_ids": [
+        "sase-281",
+        "k3",
+        "sase-7"
+       ],
+       "answer": null,
+       "block_id": "cap",
+       "choices": [
+        {
+         "adds_link": false,
+         "consequence": "Moves into sase_new.md",
+         "sigil": "^"
+        },
+        {
+         "adds_link": true,
+         "consequence": "Moves in · becomes Next · links into today's plan",
+         "sigil": ":"
+        }
+       ],
+       "disabled_reason": null,
+       "hidden": false,
+       "key": "sase.md#^cap",
+       "line": 8,
+       "locked": null,
+       "mint": null,
+       "n": 3,
+       "pomodoro": null,
+       "scheduled": null,
+       "section": "Tasks",
+       "status_name": "Ready",
+       "status_symbol": " ",
+       "text": "Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep . [[agents/2026/k3|🤖 sase-281]]"
+      },
+      {
+       "agent_ids": [
+        "sase-281",
+        "k3",
+        "sase-7"
+       ],
+       "answer": null,
+       "block_id": "act",
+       "choices": [
+        {
+         "adds_link": false,
+         "consequence": "Moves into sase_new.md",
+         "sigil": "^"
+        },
+        {
+         "adds_link": true,
+         "consequence": "Moves in · links into today's plan",
+         "sigil": ":"
+        }
+       ],
+       "disabled_reason": null,
+       "hidden": false,
+       "key": "sase.md#^act",
+       "line": 23,
+       "locked": null,
+       "mint": null,
+       "n": 4,
+       "pomodoro": null,
+       "scheduled": null,
+       "section": "Tasks",
+       "status_name": "In Progress",
+       "status_symbol": "/",
+       "text": "Active Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep . [[agents/2026/k3|🤖 sase-281]]"
+      },
+      {
+       "agent_ids": [
+        "sase-281.1"
+       ],
+       "answer": null,
+       "block_id": "child",
+       "choices": [
+        {
+         "adds_link": false,
+         "consequence": "Moves into sase_new.md",
+         "sigil": "^"
+        },
+        {
+         "adds_link": true,
+         "consequence": "Moves in · becomes Next · links into today's plan",
+         "sigil": ":"
+        }
+       ],
+       "disabled_reason": null,
+       "hidden": false,
+       "key": "sase.md#^child",
+       "line": 9,
+       "locked": null,
+       "mint": null,
+       "n": 5,
+       "pomodoro": null,
+       "scheduled": null,
+       "section": "Tasks",
+       "status_name": "Ready",
+       "status_symbol": " ",
+       "text": "Child work [[agents/2026/sase-281.1|🤖 sase-281.1]]"
+      },
+      {
+       "agent_ids": [
+        "m9",
+        "sase-150"
+       ],
+       "answer": null,
+       "block_id": "logged",
+       "choices": [
+        {
+         "adds_link": false,
+         "consequence": "Moves into sase_new.md",
+         "sigil": "^"
+        },
+        {
+         "adds_link": true,
+         "consequence": "Moves in · becomes Next · links into today's plan",
+         "sigil": ":"
+        }
+       ],
+       "disabled_reason": null,
+       "hidden": false,
+       "key": "sase.md#^logged",
+       "line": 10,
+       "locked": null,
+       "mint": null,
+       "n": 6,
+       "pomodoro": null,
+       "scheduled": null,
+       "section": "Tasks",
+       "status_name": "Ready",
+       "status_symbol": " ",
+       "text": "Logged run [[agents/2026/m9|🤖 m9]]"
+      },
+      {
+       "answer": null,
+       "block_id": "second",
+       "choices": [
+        {
+         "adds_link": false,
+         "consequence": "Moves into sase_new.md",
+         "sigil": "^"
+        },
+        {
+         "adds_link": true,
+         "consequence": "Moves in · becomes Next · links into today's plan",
+         "sigil": ":"
+        }
+       ],
+       "disabled_reason": null,
+       "hidden": false,
+       "key": "sase.md#^second",
+       "line": 11,
+       "locked": null,
+       "mint": null,
+       "n": 7,
+       "pomodoro": null,
+       "scheduled": null,
+       "section": "Tasks",
+       "status_name": "Ready",
+       "status_symbol": " ",
+       "text": "Second prerequisite"
+      },
+      {
+       "agent_ids": [
+        "sase-281",
+        "k3",
+        "sase-7"
+       ],
+       "answer": null,
+       "block_id": "next",
+       "choices": [
+        {
+         "adds_link": false,
+         "consequence": "Moves into sase_new.md · stays Blocked",
+         "sigil": "^"
+        },
+        {
+         "adds_link": true,
+         "consequence": "Moves in · links into today's plan",
+         "sigil": ":"
+        }
+       ],
+       "disabled_reason": null,
+       "hidden": false,
+       "key": "sase.md#^next",
+       "line": 27,
+       "locked": null,
+       "mint": null,
+       "n": 8,
+       "pomodoro": null,
+       "scheduled": null,
+       "section": "Tasks",
+       "status_name": "Blocked",
+       "status_symbol": "?",
+       "text": "Next step [[agents/2026/k3|🤖 sase-281]]"
+      },
+      {
+       "agent_ids": [
+        "sase-281",
+        "k3",
+        "sase-7"
+       ],
+       "answer": null,
+       "block_id": "held",
+       "choices": [
+        {
+         "adds_link": false,
+         "consequence": "Moves into sase_new.md · stays Blocked",
+         "sigil": "^"
+        },
+        {
+         "adds_link": true,
+         "consequence": "Moves in · links into today's plan",
+         "sigil": ":"
+        }
+       ],
+       "disabled_reason": null,
+       "hidden": false,
+       "key": "sase.md#^held",
+       "line": 28,
+       "locked": null,
+       "mint": null,
+       "n": 9,
+       "pomodoro": null,
+       "scheduled": null,
+       "section": "Tasks",
+       "status_name": "Blocked",
+       "status_symbol": "?",
+       "text": "Held step [[agents/2026/k3|🤖 sase-281]]"
+      },
+      {
+       "agent_ids": [
+        "sase-281",
+        "k3",
+        "sase-7"
+       ],
+       "answer": null,
+       "block_id": null,
+       "choices": [
+        {
+         "adds_link": false,
+         "consequence": "Moves into sase_new.md · adds ^missing-name",
+         "sigil": "^"
+        },
+        {
+         "adds_link": true,
+         "consequence": "Moves in · becomes Next · links into today's plan · adds ^missing-name",
+         "sigil": ":"
+        }
+       ],
+       "disabled_reason": null,
+       "hidden": false,
+       "key": "sase.md@eddb7f8a",
+       "line": 12,
+       "locked": null,
+       "mint": "missing-name",
+       "n": 10,
+       "pomodoro": null,
+       "scheduled": null,
+       "section": "Tasks",
+       "status_name": "Ready",
+       "status_symbol": " ",
+       "text": "Missing name [[agents/2026/k3|🤖 sase-281]]"
+      }
+     ]
+    }
+   ],
+   "supported": true
+  }
+ },
+ "close": {
+  "task_complete": {
+   "action": "completed",
+   "block_id": "cap",
+   "completion_date": "2026-07-10",
+   "keep_moving": [],
+   "note": "sase",
+   "note_path": "sase.md",
+   "raw": "!sase:cap",
+   "still_blocked": [
+    {
+     "agent_ids": [
+      "sase-281",
+      "k3",
+      "sase-7"
+     ],
+     "block_id": "held",
+     "line": 21,
+     "note_path": "sase.md",
+     "reason": "waits_on",
+     "status_name": "Blocked",
+     "status_symbol": "?",
+     "text": "Held step [[agents/2026/k3|🤖 sase-281]]",
+     "trigger": "dependency",
+     "waits_on": 1
+    }
+   ],
+   "subtasks": [],
+   "subtasks_left_open": [],
+   "text": "Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep . [[agents/2026/k3|🤖 sase-281]]",
+   "unblocked": [
+    {
+     "agent_ids": [
+      "sase-281",
+      "k3",
+      "sase-7"
+     ],
+     "block_id": "next",
+     "hide_removed": false,
+     "inbox": false,
+     "line": 11,
+     "not_linked": "not_selected",
+     "note_path": "sase.md",
+     "offer": {
+      "block_id_needed": false,
+      "close": {
+       "cancel": true,
+       "cancel_consequence": "⊘ Cancels “Next step [[agents/2026/k3|🤖 sase-281]]” · Ready → Cancelled",
+       "complete": true,
+       "complete_consequence": "✓ Completes “Next step [[agents/2026/k3|🤖 sase-281]]” · Ready → Done",
+       "unblocks": 0
+      },
+      "destination": {
+       "day_file": "2026/20260710.md",
+       "entry_name": "",
+       "entry_role": "implicit",
+       "fallback": true
+      },
+      "group": "hand_off",
+      "key": "sase.md#^next",
+      "n": 1,
+      "selected": false
+     },
+     "previous_status_name": "Blocked",
+     "previous_status_symbol": "?",
+     "status_name": "Ready",
+     "status_symbol": " ",
+     "text": "Next step [[agents/2026/k3|🤖 sase-281]]",
+     "trigger": "dependency",
+     "unblocked_by": [
+      {
+       "block_id": "cap",
+       "note_path": "sase.md",
+       "text": "Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep . [[agents/2026/k3|🤖 sase-281]]"
+      }
+     ]
+    }
+   ],
+   "unblocked_check": "checked"
+  }
+ }
+}

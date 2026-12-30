@@ -1446,6 +1446,8 @@ public struct CapturePickerRow: Equatable, Sendable {
     public let displayText: String
     public let textSegments: [TaskDisplaySegment]
     public let textMatchRanges: [Range<Int>]
+    /// The agent beside the title. Nil when the row has none to show.
+    public let agent: CapturePickerRowAgent?
     public let route: String?
     public let blockID: String?
     public let routeMatchRanges: [Range<Int>]
@@ -1508,6 +1510,7 @@ public struct CapturePickerRow: Equatable, Sendable {
         displayText: String,
         textSegments: [TaskDisplaySegment] = [],
         textMatchRanges: [Range<Int>] = [],
+        agent: CapturePickerRowAgent? = nil,
         route: String? = nil,
         blockID: String? = nil,
         routeMatchRanges: [Range<Int>] = [],
@@ -1537,6 +1540,7 @@ public struct CapturePickerRow: Equatable, Sendable {
         self.displayText = displayText
         self.textSegments = textSegments
         self.textMatchRanges = textMatchRanges
+        self.agent = agent
         self.route = route
         self.blockID = blockID
         self.routeMatchRanges = routeMatchRanges
@@ -1559,6 +1563,12 @@ public struct CapturePickerRow: Equatable, Sendable {
         self.noteGotoSecondaryText = noteGotoSecondaryText
         self.detail = detail
         self.accessibilityLabel = accessibilityLabel
+    }
+
+    /// The title with its agent link in place. Names remembered or announced
+    /// after an accept use it, so the row's layout never changes them.
+    public var fullDisplayText: String {
+        agent?.fullTitle ?? displayText
     }
 
     /// Guarded rows stay selectable so Return announces Bob's reason, but

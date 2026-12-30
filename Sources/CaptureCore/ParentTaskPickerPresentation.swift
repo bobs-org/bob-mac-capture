@@ -309,7 +309,7 @@ public struct ParentTaskPickerIndex: Sendable {
 
         let ranked = rank(tokens: query.tokens)
         let rows = ranked.map { scored in
-            self.filteredRow(for: scored.entry, highlights: scored.highlights)
+            self.filteredRow(for: scored.entry, highlights: scored.highlights, agent: scored.agent)
         }
         let section = CapturePickerSection(
             id: "matches",
@@ -487,27 +487,40 @@ public struct ParentTaskPickerIndex: Sendable {
         let entry: ParentTaskPickerIndexEntry
         let score: Int
         let highlights: ParentTaskMatchHighlights
+        let agent: AgentMatchTally
     }
 
     private func rank(tokens: [String]) -> [RankedEntry] {
+        let tokens = AgentIDMatcher.terms(tokens)
         var ranked: [RankedEntry] = []
         for entry in entries {
             var total = 0
             var highlights = ParentTaskMatchHighlights()
             var matchesAll = true
+            var agent = AgentMatchTally()
             for token in tokens {
-                guard let fieldMatch = entry.bestFieldMatch(for: token) else {
+                let fieldMatch = entry.bestFieldMatch(for: token)
+                if let score = agent.take(
+                    token, from: entry.title.agentIDs, against: fieldMatch?.weightedScore)
+                {
+                    total += score
+                } else if let fieldMatch {
+                    total += fieldMatch.weightedScore
+                    highlights.add(fieldMatch)
+                } else {
                     matchesAll = false
                     break
                 }
-                total += fieldMatch.weightedScore
-                highlights.add(fieldMatch)
             }
             if matchesAll {
-                ranked.append(RankedEntry(entry: entry, score: total, highlights: highlights))
+                ranked.append(
+                    RankedEntry(entry: entry, score: total, highlights: highlights, agent: agent))
             }
         }
         return ranked.sorted {
+            if $0.agent.strongest != $1.agent.strongest {
+                return $0.agent.strongest > $1.agent.strongest
+            }
             if $0.score != $1.score {
                 return $0.score > $1.score
             }
@@ -525,7 +538,8 @@ public struct ParentTaskPickerIndex: Sendable {
 
     private func filteredRow(
         for entry: ParentTaskPickerIndexEntry,
-        highlights: ParentTaskMatchHighlights
+        highlights: ParentTaskMatchHighlights,
+        agent: AgentMatchTally
     ) -> CapturePickerRow {
         baseRow(
             for: entry,
@@ -533,7 +547,8 @@ public struct ParentTaskPickerIndex: Sendable {
             chipText: chipText(for: entry),
             textMatchRanges: highlights.textRanges,
             routeMatchRanges: highlights.routeRanges,
-            blockIDMatchRanges: highlights.blockRanges
+            blockIDMatchRanges: highlights.blockRanges,
+            agent: agent
         )
     }
 
@@ -543,8 +558,10 @@ public struct ParentTaskPickerIndex: Sendable {
         chipText: String?,
         textMatchRanges: [Range<Int>] = [],
         routeMatchRanges: [Range<Int>] = [],
-        blockIDMatchRanges: [Range<Int>] = []
+        blockIDMatchRanges: [Range<Int>] = [],
+        agent tally: AgentMatchTally = AgentMatchTally()
     ) -> CapturePickerRow {
+        let agent = entry.title.rowAgent(tally)
         let candidate = entry.candidate
         let pending: CapturePickerPendingBlockID?
         let insertion: String?
@@ -573,6 +590,7 @@ public struct ParentTaskPickerIndex: Sendable {
             displayText: entry.display.text,
             textSegments: entry.display.segments,
             textMatchRanges: textMatchRanges,
+            agent: agent,
             route: candidate.route,
             blockID: entry.effectiveBlockID,
             routeMatchRanges: routeMatchRanges,
@@ -591,7 +609,7 @@ public struct ParentTaskPickerIndex: Sendable {
                 summary: summary(for: entry),
                 insertionPrefix: "@"
             ),
-            accessibilityLabel: accessibilityLabel(for: entry)
+            accessibilityLabel: accessibilityLabel(for: entry, agent: agent)
         )
     }
 
@@ -645,7 +663,9 @@ public struct ParentTaskPickerIndex: Sendable {
         return "Queued in \(name) (#\(ordinal))"
     }
 
-    private func accessibilityLabel(for entry: ParentTaskPickerIndexEntry) -> String {
+    private func accessibilityLabel(
+        for entry: ParentTaskPickerIndexEntry, agent: CapturePickerRowAgent?
+    ) -> String {
         if entry.candidate.itemKind == "note" {
             var parts = [entry.display.text]
             if let route = entry.candidate.route, entry.candidate.requiresBlockID {
@@ -665,7 +685,7 @@ public struct ParentTaskPickerIndex: Sendable {
         }
         let name = entry.candidate.statusName.flatMap { $0.isEmpty ? nil : $0 }
         let statusText = name ?? entry.status.displayName
-        var parts = [statusText, entry.display.text]
+        var parts = [statusText] + entry.title.spokenParts(agent)
         if let route = entry.candidate.route, let blockID = entry.effectiveBlockID {
             if entry.candidate.requiresBlockID {
                 parts.append("Note \(route), suggested block \(blockID)")
@@ -707,9 +727,10 @@ private enum ParentTaskGroup: Sendable {
     }
 }
 
-private struct ParentTaskPickerIndexEntry: Sendable {
+private final class ParentTaskPickerIndexEntry: Sendable {
     let candidate: CaptureCompletionCandidate
     let bobIndex: Int
+    let title: TaskPickerTitle
     let display: TaskDisplayText
     let status: CapturePickerTaskStatus
     let group: ParentTaskGroup
@@ -729,8 +750,10 @@ private struct ParentTaskPickerIndexEntry: Sendable {
     init(candidate: CaptureCompletionCandidate, bobIndex: Int) {
         self.candidate = candidate
         self.bobIndex = bobIndex
-        let display = TaskDisplayText(parsing: candidate.text ?? candidate.replacement)
-        self.display = display
+        let title = TaskPickerTitle(
+            text: candidate.text ?? candidate.replacement, agentIDs: candidate.agentIDs)
+        self.title = title
+        self.display = title.display
         self.status = CapturePickerTaskStatus(
             symbol: candidate.statusSymbol,
             name: candidate.statusName
@@ -746,7 +769,7 @@ private struct ParentTaskPickerIndexEntry: Sendable {
         } else {
             self.effectiveBlockID = candidate.blockIDSuggestions.first
         }
-        self.textField = FuzzyField(display.text)
+        self.textField = title.field
         if let effectiveBlockID, !effectiveBlockID.isEmpty {
             self.blockField = FuzzyField(effectiveBlockID)
         } else {

@@ -252,6 +252,9 @@ struct CapturePullInLinkBand: View {
             .lineLimit(1)
             .truncationMode(.tail)
             .layoutPriority(1)
+            if let agent = content.agent {
+                CapturePickerAgentView(agent: agent)
+            }
             if let capsule = content.badge ?? content.groupCapsule {
                 Text(capsule)
                     .font(.caption2)
@@ -460,7 +463,8 @@ struct CapturePullInLinkBand: View {
             let candidate = link.selectedCandidate
         {
             let row = PullInTaskRowContent(
-                candidate: candidate, action: link.rowAction(for: candidate))
+                candidate: candidate, action: link.rowAction(for: candidate),
+                query: link.queryText())
             return "Task \(index) of \(link.candidates.count): \(row.accessibilityLabel)"
         }
         if let index = link.selectedIndex,

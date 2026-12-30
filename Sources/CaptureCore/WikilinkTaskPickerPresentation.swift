@@ -171,7 +171,7 @@ public struct WikilinkTaskPickerIndex: Sendable {
         emptyState: @autoclosure () -> CapturePickerEmptyState
     ) -> CapturePickerPresentation {
         let rows = ranked.map { scored in
-            self.filteredRow(for: scored.entry, highlights: scored.highlights)
+            self.filteredRow(for: scored.entry, highlights: scored.highlights, agent: scored.agent)
         }
         let section = CapturePickerSection(
             id: "matches",
@@ -342,30 +342,43 @@ public struct WikilinkTaskPickerIndex: Sendable {
         let entry: WikilinkTaskPickerIndexEntry
         let score: Int
         let highlights: WikilinkMatchHighlights
+        let agent: AgentMatchTally
     }
 
     private func rank(
         tokens: [String],
         in entries: [WikilinkTaskPickerIndexEntry]
     ) -> [RankedEntry] {
+        let tokens = AgentIDMatcher.terms(tokens)
         var ranked: [RankedEntry] = []
         for entry in entries {
             var total = 0
             var highlights = WikilinkMatchHighlights()
             var matchesAll = true
+            var agent = AgentMatchTally()
             for token in tokens {
-                guard let fieldMatch = entry.bestFieldMatch(for: token) else {
+                let fieldMatch = entry.bestFieldMatch(for: token)
+                if let score = agent.take(
+                    token, from: entry.title.agentIDs, against: fieldMatch?.weightedScore)
+                {
+                    total += score
+                } else if let fieldMatch {
+                    total += fieldMatch.weightedScore
+                    highlights.add(fieldMatch)
+                } else {
                     matchesAll = false
                     break
                 }
-                total += fieldMatch.weightedScore
-                highlights.add(fieldMatch)
             }
             if matchesAll {
-                ranked.append(RankedEntry(entry: entry, score: total, highlights: highlights))
+                ranked.append(
+                    RankedEntry(entry: entry, score: total, highlights: highlights, agent: agent))
             }
         }
         return ranked.sorted {
+            if $0.agent.strongest != $1.agent.strongest {
+                return $0.agent.strongest > $1.agent.strongest
+            }
             if $0.score != $1.score {
                 return $0.score > $1.score
             }
@@ -398,7 +411,8 @@ public struct WikilinkTaskPickerIndex: Sendable {
 
     private func filteredRow(
         for entry: WikilinkTaskPickerIndexEntry,
-        highlights: WikilinkMatchHighlights
+        highlights: WikilinkMatchHighlights,
+        agent: AgentMatchTally
     ) -> CapturePickerRow {
         baseRow(
             for: entry,
@@ -406,7 +420,8 @@ public struct WikilinkTaskPickerIndex: Sendable {
             chipText: chipText(for: entry),
             textMatchRanges: highlights.textRanges,
             routeMatchRanges: highlights.routeRanges,
-            blockIDMatchRanges: highlights.blockRanges
+            blockIDMatchRanges: highlights.blockRanges,
+            agent: agent
         )
     }
 
@@ -416,8 +431,10 @@ public struct WikilinkTaskPickerIndex: Sendable {
         chipText: String?,
         textMatchRanges: [Range<Int>] = [],
         routeMatchRanges: [Range<Int>] = [],
-        blockIDMatchRanges: [Range<Int>] = []
+        blockIDMatchRanges: [Range<Int>] = [],
+        agent tally: AgentMatchTally = AgentMatchTally()
     ) -> CapturePickerRow {
+        let agent = entry.title.rowAgent(tally)
         let candidate = entry.candidate
         let pending: CapturePickerPendingBlockID?
         let insertion: String?
@@ -466,6 +483,7 @@ public struct WikilinkTaskPickerIndex: Sendable {
             displayText: entry.display.text,
             textSegments: entry.display.segments,
             textMatchRanges: textMatchRanges,
+            agent: agent,
             route: candidate.linkTarget ?? candidate.locator ?? candidate.route,
             blockID: entry.effectiveBlockID,
             routeMatchRanges: routeMatchRanges,
@@ -488,7 +506,7 @@ public struct WikilinkTaskPickerIndex: Sendable {
                 summary: summary(for: entry),
                 insertionPrefix: "(("
             ),
-            accessibilityLabel: accessibilityLabel(for: entry)
+            accessibilityLabel: accessibilityLabel(for: entry, agent: agent)
         )
     }
 
@@ -572,13 +590,15 @@ public struct WikilinkTaskPickerIndex: Sendable {
         }
     }
 
-    private func accessibilityLabel(for entry: WikilinkTaskPickerIndexEntry) -> String {
+    private func accessibilityLabel(
+        for entry: WikilinkTaskPickerIndexEntry, agent: CapturePickerRowAgent?
+    ) -> String {
         if let position = CaptureDraftTaskRows.positionDetail(for: entry.candidate) {
             return draftAccessibilityLabel(for: entry, position: position)
         }
         let name = entry.candidate.statusName.flatMap { $0.isEmpty ? nil : $0 }
         let statusText = name ?? entry.status.displayName
-        var parts = [statusText, entry.display.text]
+        var parts = [statusText] + entry.title.spokenParts(agent)
         let note = entry.candidate.notePath ?? entry.candidate.route ?? ""
         if !note.isEmpty {
             if let blockID = entry.effectiveBlockID, !blockID.isEmpty {
@@ -665,13 +685,15 @@ enum WikilinkTaskGroup: Sendable {
 }
 
 /// One deduped candidate with its display text and weighted search fields.
-/// Weights mirror the `:` picker: display text 100%, `link_target:block-id`
-/// 90%, block ID 90%, link target/note path 80%, section 40%. For ID-less rows
+/// Weights mirror the `:` picker: display text 100%, agent ID 90%,
+/// `link_target:block-id` 90%, block ID 90%, link target/note path 80%, section 40%. For
+/// ID-less rows
 /// the block-ID and combined fields use the first suggestion, so the
 /// locator stays searchable.
-struct WikilinkTaskPickerIndexEntry: Sendable {
+final class WikilinkTaskPickerIndexEntry: Sendable {
     let candidate: CaptureCompletionCandidate
     let bobIndex: Int
+    let title: TaskPickerTitle
     let display: TaskDisplayText
     let status: CapturePickerTaskStatus
     let group: WikilinkTaskGroup
@@ -691,8 +713,10 @@ struct WikilinkTaskPickerIndexEntry: Sendable {
     init(candidate: CaptureCompletionCandidate, bobIndex: Int) {
         self.candidate = candidate
         self.bobIndex = bobIndex
-        let display = TaskDisplayText(parsing: candidate.text ?? candidate.replacement)
-        self.display = display
+        let title = TaskPickerTitle(
+            text: candidate.text ?? candidate.replacement, agentIDs: candidate.agentIDs)
+        self.title = title
+        self.display = title.display
         self.status = CapturePickerTaskStatus(
             symbol: candidate.statusSymbol,
             name: candidate.statusName
@@ -713,7 +737,7 @@ struct WikilinkTaskPickerIndexEntry: Sendable {
             self.noteTitle =
                 "\(candidate.locator ?? candidate.linkTarget ?? candidate.route ?? "Unknown").md"
         }
-        self.textField = FuzzyField(display.text)
+        self.textField = title.field
         if let effectiveBlockID, !effectiveBlockID.isEmpty {
             self.blockField = FuzzyField(effectiveBlockID)
         } else {

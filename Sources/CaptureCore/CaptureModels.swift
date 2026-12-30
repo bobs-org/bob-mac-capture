@@ -646,6 +646,8 @@ public struct CaptureGotoRow: Codable, Equatable, Sendable {
     public let archived: Bool
     public let draft: String?
     public let reason: String?
+    /// Bob's agent IDs for this task, best first; empty on older Bob.
+    public let agentIDs: [String]
 
     public init(
         blockID: String,
@@ -662,7 +664,8 @@ public struct CaptureGotoRow: Codable, Equatable, Sendable {
         closed: String? = nil,
         archived: Bool = false,
         draft: String? = nil,
-        reason: String? = nil
+        reason: String? = nil,
+        agentIDs: [String] = []
     ) {
         self.blockID = blockID
         self.notePath = notePath
@@ -679,6 +682,7 @@ public struct CaptureGotoRow: Codable, Equatable, Sendable {
         self.archived = archived
         self.draft = draft
         self.reason = reason
+        self.agentIDs = agentIDs
     }
 
     public init(from decoder: Decoder) throws {
@@ -698,6 +702,7 @@ public struct CaptureGotoRow: Codable, Equatable, Sendable {
         archived = try container.decodeIfPresent(Bool.self, forKey: .archived) ?? false
         draft = try container.decodeIfPresent(String.self, forKey: .draft)
         reason = try container.decodeIfPresent(String.self, forKey: .reason)
+        agentIDs = (try? container.decodeIfPresent([String].self, forKey: .agentIDs)) ?? []
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -716,6 +721,7 @@ public struct CaptureGotoRow: Codable, Equatable, Sendable {
         case archived
         case draft
         case reason
+        case agentIDs = "agent_ids"
     }
 }
 
@@ -9273,6 +9279,8 @@ public struct TaskCompleteUnblocked: Codable, Equatable, Sendable {
     public let hideRemoved: Bool
     /// Bob's relation reason, either the winning group or a secondary reason.
     public let relation: CaptureRelationMetadata?
+    /// Bob's agent IDs for this task, best first; empty on older Bob.
+    public let agentIDs: [String]
 
     public init(
         notePath: String = "",
@@ -9290,7 +9298,8 @@ public struct TaskCompleteUnblocked: Codable, Equatable, Sendable {
         offer: TaskCompleteOffer? = nil,
         trigger: String? = nil,
         hideRemoved: Bool = false,
-        relation: CaptureRelationMetadata? = nil
+        relation: CaptureRelationMetadata? = nil,
+        agentIDs: [String] = []
     ) {
         self.notePath = notePath
         self.blockID = blockID
@@ -9308,6 +9317,7 @@ public struct TaskCompleteUnblocked: Codable, Equatable, Sendable {
         self.trigger = trigger
         self.hideRemoved = hideRemoved
         self.relation = relation
+        self.agentIDs = agentIDs
     }
 
     public init(from decoder: Decoder) throws {
@@ -9344,6 +9354,7 @@ public struct TaskCompleteUnblocked: Codable, Equatable, Sendable {
         trigger = try? container.decodeIfPresent(String.self, forKey: .trigger)
         hideRemoved = (try? container.decodeIfPresent(Bool.self, forKey: .hideRemoved)) ?? false
         relation = try? container.decodeIfPresent(CaptureRelationMetadata.self, forKey: .relation)
+        agentIDs = (try? container.decodeIfPresent([String].self, forKey: .agentIDs)) ?? []
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -9363,6 +9374,7 @@ public struct TaskCompleteUnblocked: Codable, Equatable, Sendable {
         case trigger
         case hideRemoved = "hide_removed"
         case relation
+        case agentIDs = "agent_ids"
     }
 }
 
@@ -9382,6 +9394,8 @@ public struct TaskCompleteStillBlocked: Codable, Equatable, Sendable {
     public let scheduled: String?
     public let project: String?
     public let trigger: String?
+    /// Bob's agent IDs for this task, best first; empty on older Bob.
+    public let agentIDs: [String]
 
     public init(
         notePath: String = "",
@@ -9394,7 +9408,8 @@ public struct TaskCompleteStillBlocked: Codable, Equatable, Sendable {
         waitsOn: Int = 0,
         scheduled: String? = nil,
         project: String? = nil,
-        trigger: String? = nil
+        trigger: String? = nil,
+        agentIDs: [String] = []
     ) {
         self.notePath = notePath
         self.blockID = blockID
@@ -9407,6 +9422,7 @@ public struct TaskCompleteStillBlocked: Codable, Equatable, Sendable {
         self.scheduled = scheduled
         self.project = project
         self.trigger = trigger
+        self.agentIDs = agentIDs
     }
 
     public init(from decoder: Decoder) throws {
@@ -9422,6 +9438,7 @@ public struct TaskCompleteStillBlocked: Codable, Equatable, Sendable {
         scheduled = (try? container.decodeIfPresent(String.self, forKey: .scheduled)) ?? nil
         project = try? container.decodeIfPresent(String.self, forKey: .project)
         trigger = try? container.decodeIfPresent(String.self, forKey: .trigger)
+        agentIDs = (try? container.decodeIfPresent([String].self, forKey: .agentIDs)) ?? []
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -9436,6 +9453,7 @@ public struct TaskCompleteStillBlocked: Codable, Equatable, Sendable {
         case scheduled
         case project
         case trigger
+        case agentIDs = "agent_ids"
     }
 }
 
@@ -12796,6 +12814,9 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
     // candidates whose line is a `#task #ref` reading task. Omitted
     // otherwise, so older Bob decodes as nil and rows render as before.
     public let taskKind: String?
+    /// Bob's agent IDs for this task, best first. Every task picker searches
+    /// them. Empty on tasks without an agent and on older Bob.
+    public let agentIDs: [String]
     /// Additive `relation_label` suggestion count: how many LINKS lines use
     /// this label. Bob sends `count`; older payloads omit it.
     public let count: Int?
@@ -13041,6 +13062,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         alreadySelected: Bool = false,
         today: TaskCompleteToday? = nil,
         taskKind: String? = nil,
+        agentIDs: [String] = [],
         count: Int? = nil,
         typed: Bool = false,
         key: String? = nil,
@@ -13171,6 +13193,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         self.alreadySelected = alreadySelected
         self.today = today
         self.taskKind = taskKind
+        self.agentIDs = agentIDs
         self.count = count
         self.typed = typed
         self.key = key
@@ -13324,6 +13347,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         alreadySelected = try container.decodeIfPresent(Bool.self, forKey: .alreadySelected) ?? false
         today = try container.decodeIfPresent(TaskCompleteToday.self, forKey: .today)
         taskKind = try container.decodeIfPresent(String.self, forKey: .taskKind)
+        agentIDs = (try? container.decodeIfPresent([String].self, forKey: .agentIDs)) ?? []
         count = (try? container.decodeIfPresent(Int.self, forKey: .count)) ?? nil
         typed = (try? container.decodeIfPresent(Bool.self, forKey: .typed)) ?? false
         key = (try? container.decodeIfPresent(String.self, forKey: .key)) ?? nil
@@ -13476,6 +13500,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         case alreadySelected = "already_selected"
         case today
         case taskKind = "task_kind"
+        case agentIDs = "agent_ids"
         case count
         case typed
         case key
@@ -14446,6 +14471,8 @@ public struct CaptureMoveChoiceRow: Codable, Equatable, Sendable {
     public let disabledReason: String?
     /// `^`, `:`, or nil after Bob has resolved a submitted answer.
     public let answer: String?
+    /// Bob's agent IDs for this task, best first; empty on older Bob.
+    public let agentIDs: [String]
 
     public init(
         key: String = "",
@@ -14463,7 +14490,8 @@ public struct CaptureMoveChoiceRow: Codable, Equatable, Sendable {
         choices: [CaptureMoveChoiceOption] = [],
         locked: CaptureMoveChoiceLock? = nil,
         disabledReason: String? = nil,
-        answer: String? = nil
+        answer: String? = nil,
+        agentIDs: [String] = []
     ) {
         self.key = key
         self.n = n
@@ -14481,6 +14509,7 @@ public struct CaptureMoveChoiceRow: Codable, Equatable, Sendable {
         self.locked = locked
         self.disabledReason = disabledReason
         self.answer = answer
+        self.agentIDs = agentIDs
     }
 
     public init(from decoder: Decoder) throws {
@@ -14502,6 +14531,7 @@ public struct CaptureMoveChoiceRow: Codable, Equatable, Sendable {
         locked = try? container.decodeIfPresent(CaptureMoveChoiceLock.self, forKey: .locked)
         disabledReason = try? container.decodeIfPresent(String.self, forKey: .disabledReason)
         answer = try? container.decodeIfPresent(String.self, forKey: .answer)
+        agentIDs = (try? container.decodeIfPresent([String].self, forKey: .agentIDs)) ?? []
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -14521,6 +14551,7 @@ public struct CaptureMoveChoiceRow: Codable, Equatable, Sendable {
         case locked
         case disabledReason = "disabled_reason"
         case answer
+        case agentIDs = "agent_ids"
     }
 }
 

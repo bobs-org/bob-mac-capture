@@ -149,6 +149,44 @@ enum CapturePickerRichText {
     }
 }
 
+/// The agent beside a task row's title. At rest it is the link's own words
+/// and gives way to the title. While a filter matches one of the task's agent
+/// IDs, it is that ID at its full width, and the title gives way instead.
+@available(macOS 26.0, *)
+struct CapturePickerAgentView: View {
+    let agent: CapturePickerRowAgent
+
+    var body: some View {
+        if let match = agent.match {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                RobotMarkGlyphView(
+                    badge: nil,
+                    robotColor: .secondary,
+                    pipColor: .clear,
+                    em: TaskMarksMetrics.defaultEm)
+                Text(
+                    CapturePickerRichText.displayText(
+                        match.id, segments: [], matches: match.ranges)
+                )
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            }
+            .fixedSize()
+            .layoutPriority(2)
+        } else if let label = agent.label {
+            // Hidden, not cut to a sliver, when the title needs the room.
+            ViewThatFits(in: .horizontal) {
+                Text(label)
+                    .foregroundStyle(Color.accentColor)
+                    .lineLimit(1)
+                    .fixedSize()
+                Color.clear.frame(width: 0, height: 0)
+            }
+        }
+    }
+}
+
 /// The final capture picker card: filter bar, pinned section headers, rich
 /// rows, detail strip, and warning states in one large elevated card that
 /// spans the full auxiliary width. Renders any `CapturePickerPresentation`;
@@ -986,6 +1024,9 @@ private struct CapturePickerRowView: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .layoutPriority(1)
+                if let agent = row.agent {
+                    CapturePickerAgentView(agent: agent)
+                }
                 if showsChip, let chip = row.chipText {
                     // Hidden, Done, Cancelled, and Archived capsules are
                     // context, never a warning.
@@ -1409,17 +1450,38 @@ private struct CapturePickerDetailStrip: View {
     }
 
     private func detailRichText(for row: CapturePickerRow) -> AttributedString {
-        CapturePickerRichText.displayText(
+        var text = CapturePickerRichText.displayText(
             row.displayText,
             segments: row.textSegments,
             matches: row.textMatchRanges
         )
+        if row.agent?.match == nil, let label = row.agent?.label {
+            var link = AttributedString(" \(label)")
+            link.foregroundColor = .accentColor
+            text += link
+        }
+        return text
     }
 
     private func metadataText(for row: CapturePickerRow) -> Text {
         let (label, icon) = noteLabel(for: row.detail.route)
-        var result = Text(row.detail.statusText)
-        var hasContent = !row.detail.statusText.isEmpty
+        var result = Text("")
+        var hasContent = false
+        if let match = row.agent?.match {
+            // First, so a long note or section never cuts it off.
+            result = Text(
+                AttributedString("🤖 ")
+                    + CapturePickerRichText.displayText(
+                        match.id, segments: [], matches: match.ranges))
+            hasContent = true
+        }
+        if !row.detail.statusText.isEmpty {
+            if hasContent {
+                result = result + Text(" · ")
+            }
+            result = result + Text(row.detail.statusText)
+            hasContent = true
+        }
         if !label.isEmpty {
             if hasContent {
                 result = result + Text(" · ")

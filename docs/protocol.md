@@ -317,17 +317,18 @@ Missing fields hide dependent UI.
 | Feature or field | Expectation | When absent | Reader action |
 | --- | --- | --- | --- |
 | `@@route` declaration | Unmarked items route to the declaration; marked items keep overrides | Ordinary draft capture; bare markers report Bob's local error or an empty list | Upgrade `bob` |
-| `capture-rewrite`, `switch_block_id_separator`, `attach_relation_label`, `expand_sigil_alias`, `toggle_relation_direction` | Rewrites markers, relations, `.` → `@`/`&`, `/` → `#`, `\` → `%`, `;` → `:`/`*`, Parent Task commas, `x`/`s` outcomes | Older Bob leaves these literal; old apps lack fast escapes | Upgrade `bob` |
+| `capture-rewrite`, `switch_block_id_separator`, `attach_relation_label`, `expand_sigil_alias`, `toggle_relation_direction` | Rewrites markers, relations, `.` → `@`/`&`, `/` → `#`, `\` → `%`, `;` → `:`/`*`, Parent Task commas, `x`/`s` outcomes | Older Bob leaves these literal; old apps lack escapes | Upgrade `bob` |
 | `project_note` span modifier, `project_note_separator` and `project_note_offer_marker` spans, the `@` seal | Chip behind the sealed marker (brown name/seal; green `:`/`@` on offers) | Older Bob omits the modifier; an older app shows a yellow seal and neutral separator, without wash | Upgrade `bob` for the chip; upgrade the app to paint it |
 | `capture-rewrite --expand-clip` (grammar 57) | `%c*` expands | Star stays; update hint | Upgrade `bob` |
 | `capture-complete --all-tasks` | Full candidate lists | Empty list or local error | Upgrade `bob` |
-| `--open-first` on dependencies, relations, wikilinks | Open only | Unflagged retry, mixed results | Upgrade `bob` |
+| `--open-first` on dependencies, relations, wikilinks | Open only | Mixed results | Upgrade `bob` |
 | `--draft-candidates` (grammar 53; newer for `((`) | [In this capture](relationship-pickers.md#in-this-capture) rows | Omitted | Upgrade `bob` |
+| Task-row `agent_ids` | [Agent search](pickers.md#find-by-agent) | Agent links match as title text | Upgrade `bob` |
 | `--closed-tasks` in Go To Tasks, draft `((`, `~`, `~~` | Command-X shows Closed | Open with update hint | Upgrade `bob` |
-| [Pull-In](wikilink-completion.md#pull-in-reason-link-band) `--links-only --task-links` | `((` uses `-O`, Command-X requests `-C` | Unscoped retry without toggle | Upgrade `bob` |
-| `--archived-notes` in Go To Notes | Command-X switches to archived notes (`note_goto.archived`) | Older Bob keeps living notes and shows the update hint | Upgrade `bob` |
-| `task_link` / `task_parent` / `task_block_id` contexts | Picker rows with replacements and intents | No rows; calm browse hint instead of a dry-run error | Upgrade `bob` |
-| `--goto tasks` / `--goto notes`, `task_goto` / `note_goto` contexts and picker descriptors, and the `note_goto` object (`vault_root`, `listed`, `archived`) | Control-Shift-F opens Go To Tasks over the draft; Control-F switches to Notes | The card says **Update bob to search tasks** (or **notes**); remembered per executable | Upgrade `bob` |
+| [Pull-In](wikilink-completion.md#pull-in-reason-link-band) `--links-only --task-links` | `((` uses `-O`, Command-X requests `-C` | Unscoped, no toggle | Upgrade `bob` |
+| `--archived-notes` in Go To Notes | Command-X switches to archived notes (`note_goto.archived`) | Living notes with update hint | Upgrade `bob` |
+| `task_link` / `task_parent` / `task_block_id` contexts | Picker rows with replacements and intents | No rows; browse hint | Upgrade `bob` |
+| `--goto tasks` / `--goto notes`, `task_goto` / `note_goto` contexts and picker descriptors, and the `note_goto` object (`vault_root`, `listed`, `archived`) | Control-Shift-F opens Go To Tasks over the draft; Control-F switches to Notes | Card says **Update bob to search tasks** (or **notes**), per executable | Upgrade `bob` |
 | `picker` descriptor, `parent_replacement`, Parent Task continuation metadata | Vault-wide `+` picks, ID-less splice, comma alias, and accept-and-continue | Inline list only; comma filters and Shift-Return stays consumed | Upgrade `bob` |
 | `pomodoro_name` completion | `#` completion after resolved markers | No rows | Upgrade `bob` |
 | `creates_pomodoro` | Explicit Create row | Captures without it | Upgrade `bob` |

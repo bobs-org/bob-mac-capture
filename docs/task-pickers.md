@@ -5,6 +5,10 @@ description: "Task Link, Go To Notes and Tasks, Parent Task, Active Task, and Bl
 
 Task pickers browse open tasks and insert exactly what `bob` returns; Go To pickers open a task or note in Obsidian without capturing. `bob` supplies one snapshot per context (rows, ranges, replacements, intents); the app filters locally, applies the server-provided byte range and `cursor_after`, and never synthesizes grammar. Return (or Tab) inserts, Command-Return inserts and captures, Control-Return inserts, captures, and opens the reported notes. Escape clears a non-empty filter first, then cancels to a reopen chip; Backspace on an empty filter removes the trigger token. While `capture-parse` reports a picker need, the app skips the doomed live dry run and shows a calm browse hint instead of a red error. What each insert previews and captures is in [Capture previews](capture-previews.md); the card is shared with the [relationship pickers](relationship-pickers.md).
 
+Task filters search the title (its first 2,048 characters), the
+[agent](pickers.md#find-by-agent), the note, the block ID, the section, and, where a picker
+shows them, the status and Pomodoro.
+
 ## Active Task Picker
 
   Typing `^` as the whole capture item opens the Active Task Picker (`active_task`
@@ -32,8 +36,6 @@ Task pickers browse open tasks and insert exactly what `bob` returns; Go To pick
   incomplete-marker errors. Cached route completion never intercepts `^`, and the
   `active_task_route`/`active_task_block_id` spans reuse the route and block-ID
   highlight colors. The inline completion list is unchanged for every other context.
-  Active Task Picker keys: Return/Tab Insert, Command-Return Insert & Capture,
-  Control-Return Insert, Capture & Open.
 - While the Active Task Picker is open, printable keys edit the filter field natively
   (as do Cmd-A/C/V/X/Z, Ctrl-A/E, and Left/Right). Return/Tab inserts the selected
   task and returns to the editor; Command-Return inserts and captures; Control-Return
@@ -45,8 +47,6 @@ Task pickers browse open tasks and insert exactly what `bob` returns; Go To pick
   filter removes the `^` trigger and its fragment. Ctrl-S is consumed; Ctrl-C still
   stashes the draft and closes. While the chip is visible, Tab, Down, and Ctrl-N reopen
   the picker and Escape hides the chip.
-
-## Task Link Picker
 
 ## Task Link Picker
 
@@ -134,8 +134,6 @@ selected text still cuts.
 Press Control-F in Go To · Tasks. Bob's `note_goto` results open
 read-only. See [Go To Notes](go-to-notes.md) for keys, switching, snapshot, and
 compatibility.
-
-## Parent Task Picker
 
 ## Parent Task Picker
 
@@ -271,6 +269,7 @@ The card includes ID-less tasks: marking one shows Bob's proposed ID, which is
 created only with the final capture. Explicit `- ^id` / `- :id` rows are locked
 and show their sigil and draft line. Disabled rows show Bob's reason. Filtering
 keeps parent order and retains marks outside the filter, with a visible count.
+A task whose [agent you name](pickers.md#find-by-agent) moves to the top, under **Agent match**.
 Command-A marks only visible Leave rows; repeating it undoes only its own marks.
 
 Return applies the marks; Shift-Return explicitly answers none. Cancel returns

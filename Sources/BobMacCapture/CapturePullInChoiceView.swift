@@ -1062,16 +1062,20 @@ struct CapturePullInOfferRow: View {
     }
 
     var body: some View {
+        let title = choice.filterRow(for: row)
         HStack(alignment: .center, spacing: 8) {
             verdictMarkSlot
             VStack(alignment: .leading, spacing: 1) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(titleRichText)
+                    Text(titleRichText(title))
                         .font(.body)
                         .foregroundStyle(verdict == nil ? .primary : .secondary)
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .layoutPriority(1)
+                    if let agent = title.agent {
+                        CapturePickerAgentView(agent: agent)
+                    }
                     Spacer(minLength: 6)
                     trailingCapsule
                 }
@@ -1097,7 +1101,7 @@ struct CapturePullInOfferRow: View {
         .contentShape(Rectangle())
         .onHover { isHovered = $0 }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(accessibilityLabel)
+        .accessibilityLabel(accessibilityLabel(title: title.spokenTitle))
         .accessibilityAddTraits(isHighlighted ? [.isButton, .isSelected] : .isButton)
     }
 
@@ -1169,18 +1173,11 @@ struct CapturePullInOfferRow: View {
         return ("“\(trimmed)”", false)
     }
 
-    private var titleRichText: AttributedString {
-        let display = TaskDisplayText(parsing: row.text)
-        let matches: [Range<Int>]
-        if let match = choice.filterMatchRange(in: display.text) {
-            matches = [match]
-        } else {
-            matches = []
-        }
-        return CapturePickerRichText.displayText(
-            display.text,
-            segments: display.segments,
-            matches: matches
+    private func titleRichText(_ title: AgentFilterRow) -> AttributedString {
+        CapturePickerRichText.displayText(
+            title.title,
+            segments: title.segments,
+            matches: title.titleRanges
         )
     }
 
@@ -1240,8 +1237,8 @@ struct CapturePullInOfferRow: View {
         return .clear
     }
 
-    private var accessibilityLabel: String {
-        var label = row.accessibilityLabel
+    private func accessibilityLabel(title: String) -> String {
+        var label = row.accessibilityLabel(title: title)
         if let key = row.offerKey {
             if case .done = verdict {
                 label += ", will be completed"

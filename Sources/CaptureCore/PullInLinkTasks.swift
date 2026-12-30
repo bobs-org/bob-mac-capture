@@ -297,6 +297,8 @@ public struct PullInTaskRowContent: Equatable, Sendable {
     /// Character ranges of `text` the query terms matched, for restrained
     /// emphasis. Bob ranks; this only marks what the user typed.
     public var matchRanges: [Range<Int>] = []
+    /// The agent beside the title, with the ID the query named.
+    public let agent: CapturePickerRowAgent?
     /// `Hidden`, `Done`, `Cancelled`, or a guard's short badge.
     public let badge: String?
     /// Only a guard dims a row. Closed tasks remain selectable.
@@ -305,9 +307,23 @@ public struct PullInTaskRowContent: Equatable, Sendable {
 
     public init(
         candidate: CaptureCompletionCandidate,
-        action: PullInLinkRowAction
+        action: PullInLinkRowAction,
+        query: String = ""
     ) {
-        let display = TaskDisplayText(parsing: candidate.text ?? candidate.replacement)
+        let title = TaskPickerTitle(
+            text: candidate.text ?? candidate.replacement, agentIDs: candidate.agentIDs)
+        let display = title.display
+        // Bob already ranked the row; this only finds what to show for it.
+        var tally = AgentMatchTally()
+        let fields = [
+            display.text, candidate.blockID, candidate.linkTarget, candidate.locator,
+            candidate.notePath, candidate.section,
+        ].compactMap { $0 }
+        for term in AgentIDMatcher.terms(FuzzyQuery(query, leadingSigil: "").tokens) {
+            let inField = fields.contains { FuzzyMatcher.folded($0).contains(term) }
+            _ = tally.take(term, from: title.agentIDs, against: inField ? Int.max : nil)
+        }
+        self.agent = title.rowAgent(tally)
         let status = CapturePickerTaskStatus(
             symbol: candidate.statusSymbol, name: candidate.statusName)
         self.status = status
@@ -339,7 +355,7 @@ public struct PullInTaskRowContent: Equatable, Sendable {
             self.isDimmed = false
         }
         var parts = [candidate.statusName.flatMap { $0.isEmpty ? nil : $0 } ?? status.displayName]
-        parts.append(display.text)
+        parts += title.spokenParts(agent)
         if let target = locatorTarget, let id = locatorID {
             parts.append(
                 locatorIsSuggestion
@@ -404,7 +420,7 @@ public struct PullInTaskRowContent: Equatable, Sendable {
         var result: [PullInTaskRowContent] = []
         for candidate in visible {
             var row = PullInTaskRowContent(
-                candidate: candidate, action: state.rowAction(for: candidate))
+                candidate: candidate, action: state.rowAction(for: candidate), query: query)
             let key = Self.capsule(forGroup: candidate.group)
             if query.isEmpty, previousGroup != key, !state.includesClosedTasks {
                 row.groupCapsule = key

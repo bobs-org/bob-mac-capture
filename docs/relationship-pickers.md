@@ -31,7 +31,8 @@ in Bob's order: [In this capture](#in-this-capture) when the draft has other
 tasks, **This note** (`in_this_note`), then In Progress, Next, and one section
 per note (`note_path`); `#hide` rows render subdued and sort last within their
 section. A non-empty filter replaces the groups with one ranked
-flat list. Already-added rows show Already added and accepting one changes
+flat list. It searches the title, the [agent](pickers.md#find-by-agent), the note, the
+block ID, and the section, as the relation and Complete filters do. Already-added rows show Already added and accepting one changes
 nothing; guarded rows carry Bob's explanation and neither insert nor open the
 ID flow. The Dependency picker stays open-only: it never offers the closed
 scope and never merges history on a zero-match miss. Only an older Bob without
@@ -354,7 +355,9 @@ today Pomodoro (the running entry with the pink NOW pill, completed entries
 recent-first with 🍅, their time range, and a Done capsule, queued entries
 with UP NEXT), then "In today's note", In Progress, Next, and one section
 per note (`note_path` with a `doc` icon). While filtering, two ranked
-sections appear with their headers: Today then All open tasks. Rows show the
+sections appear with their headers: Today then All open tasks. A task whose
+[agent you name](pickers.md#find-by-agent) goes above both, under **Agent
+match**, and is not repeated below. Rows show the
 status glyph (Blocked is `pause.circle`), text, and locator (note in accent,
 `:` , ID in indigo), a `🍅 N` capsule when the task was in two or more
 Pomodoros today, and a schedule capsule when present. Disabled rows stay

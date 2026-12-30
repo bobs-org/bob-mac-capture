@@ -1458,17 +1458,54 @@ final class CapturePullInChoiceTests: XCTestCase {
         return state
     }
 
-    func testFilterMatchRangeIsCaseInsensitiveAndNilWhenEmpty() {
-        var state = choiceState(offers: offers(count: 1))
-        XCTAssertNil(state.filterMatchRange(in: "Task 1"))
-        state.updateFilter("book")
-        XCTAssertEqual(state.filterMatchRange(in: "Book flights"), 0..<4)
-        state.updateFilter("BOOK")
-        XCTAssertEqual(state.filterMatchRange(in: "Book flights"), 0..<4)
-        state.updateFilter("flights")
-        XCTAssertEqual(state.filterMatchRange(in: "Book flights"), 5..<12)
-        state.updateFilter("zzz")
-        XCTAssertNil(state.filterMatchRange(in: "Book flights"))
+    func testFilterHighlightIsCaseInsensitiveAndEmptyWithoutAMatch() {
+        var state = choiceState(offers: [
+            offer(n: 1, group: "project", text: "Book flights")
+        ])
+        XCTAssertEqual(state.filterRow(for: state.rows[0]).titleRanges, [])
+        for (filter, ranges) in [
+            ("book", [0..<4]), ("BOOK", [0..<4]), ("flights", [5..<12]), ("zzz", []), ("", []),
+        ] {
+            state.updateFilter(filter)
+            XCTAssertEqual(state.filterRow(for: state.rows[0]).titleRanges, ranges, filter)
+        }
+    }
+
+    func testANamedAgentLeadsThePullInCardAndTakesTheHighlight() {
+        let link = "[[agents/2026/k3|🤖 sase-281]]"
+        var state = choiceState(offers: [
+            offer(n: 1, group: "project", project: "projects/sase_foo.md", text: "sase-281 notes"),
+            offer(n: 2, group: "project", project: "projects/sase_foo.md"),
+            offer(
+                n: 3, group: "hand_off", text: "Next step \(link)",
+                agentIDs: ["sase-281", "k3", "sase-7"]),
+            // The line links another agent; sase-150 is an earlier run.
+            offer(n: 4, group: "hand_off", text: "Logged run", agentIDs: ["m9", "sase-150"]),
+        ])
+        let atRest = state.sections.map(\.id)
+        XCTAssertEqual(state.filterRow(for: state.rows[2]).title, "Next step")
+        XCTAssertEqual(state.filterRow(for: state.rows[2]).agent?.label, "🤖 sase-281")
+
+        for filter in ["sase-281", "sase-281--review next"] {
+            state.updateFilter(filter)
+            XCTAssertEqual(state.highlightedKey, "opaque#3^suffix", filter)
+            XCTAssertEqual(state.visibleCombinedKeys.first, "opaque#3^suffix", filter)
+            XCTAssertEqual(state.sections.first?.group, "hand_off", filter)
+            let shown = state.filterRow(for: state.rows[2])
+            XCTAssertEqual(shown.agent?.match?.id, "sase-281", filter)
+            XCTAssertEqual(shown.spokenTitle, "Next step, agent sase-281", filter)
+        }
+        state.updateFilter("sase-281")
+        XCTAssertEqual(state.visibleSelectableKeys, ["opaque#3^suffix", "opaque#1^suffix"])
+        state.updateFilter("sase-150")
+        XCTAssertEqual(state.visibleSelectableKeys, ["opaque#4^suffix"])
+
+        // A bare number is an ordinary match, so Bob's sections stay put.
+        state.updateFilter("281")
+        XCTAssertEqual(state.sections.map(\.id), atRest)
+        XCTAssertEqual(state.visibleSelectableKeys.count, 2)
+        state.updateFilter("")
+        XCTAssertEqual(state.sections.map(\.id), atRest)
     }
 
     func testRouterOwnsJumpKeyConsumesItInTheReasonField() {
@@ -1727,13 +1764,15 @@ final class CapturePullInChoiceTests: XCTestCase {
     private func offer(
         n: Int,
         group: String,
-        project: String? = nil
+        project: String? = nil,
+        text: String? = nil,
+        agentIDs: [String] = []
     ) -> TaskCompleteUnblocked {
         TaskCompleteUnblocked(
             notePath: project ?? "sase.md",
             blockID: "task-\(n)",
             line: n,
-            text: "Task \(n)",
+            text: text ?? "Task \(n)",
             previousStatusSymbol: "?",
             previousStatusName: "Blocked",
             statusSymbol: " ",
@@ -1749,7 +1788,8 @@ final class CapturePullInChoiceTests: XCTestCase {
                     entryName: "FOCUS",
                     entryRole: "current"
                 )
-            )
+            ),
+            agentIDs: agentIDs
         )
     }
 

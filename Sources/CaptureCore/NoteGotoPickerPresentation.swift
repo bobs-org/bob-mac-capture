@@ -493,7 +493,7 @@ private struct NoteGotoPickerEntry: Sendable {
         self.title = candidate.title.flatMap { $0.isEmpty ? nil : $0 } ?? fileStem
         let keys = candidate.matchKeys?.filter { !$0.isEmpty } ?? []
         self.matchKeys = keys.isEmpty ? [title] : keys
-        self.matchFields = self.matchKeys.map(FuzzyField.init)
+        self.matchFields = self.matchKeys.map { FuzzyField($0) }
         let fileExtension = URL(fileURLWithPath: path).pathExtension
         let pathWithoutExtension =
             fileExtension.isEmpty

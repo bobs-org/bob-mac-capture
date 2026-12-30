@@ -83,17 +83,30 @@ public struct TaskCompletePickerIndex: Sendable {
         }
 
         let ranked = rank(tokens: query.tokens)
+        var agentRows: [CapturePickerRow] = []
         var todayRows: [CapturePickerRow] = []
         var allRows: [CapturePickerRow] = []
         for scored in ranked {
-            let row = filteredRow(for: scored.entry, highlights: scored.highlights)
-            if scored.entry.group == .today {
+            let row = filteredRow(
+                for: scored.entry, highlights: scored.highlights, agent: scored.agent)
+            if scored.agent.strongest > 0 {
+                agentRows.append(row)
+            } else if scored.entry.group == .today {
                 todayRows.append(row)
             } else {
                 allRows.append(row)
             }
         }
         var sections: [CapturePickerSection] = []
+        if !agentRows.isEmpty {
+            // The task whose agent was named leads Today, so Return takes it.
+            sections.append(CapturePickerSection(
+                id: "task-complete-agent",
+                kind: .taskCompleteFiltered,
+                title: "Agent match",
+                rows: agentRows
+            ))
+        }
         if !todayRows.isEmpty {
             sections.append(CapturePickerSection(
                 id: "task-complete-today",
@@ -110,7 +123,7 @@ public struct TaskCompletePickerIndex: Sendable {
                 rows: allRows
             ))
         }
-        let allPresented = todayRows + allRows
+        let allPresented = agentRows + todayRows + allRows
         let ids = allPresented.map { $0.id }
         let byID = Dictionary(uniqueKeysWithValues: allPresented.map { ($0.id, $0) })
         return CapturePickerPresentation(
@@ -253,39 +266,50 @@ public struct TaskCompletePickerIndex: Sendable {
         let entry: TaskCompletePickerIndexEntry
         let score: Int
         let highlights: TaskCompleteMatchHighlights
+        let agent: AgentMatchTally
     }
 
     private func rank(tokens: [String]) -> [RankedEntry] {
-        var todayRanked: [RankedEntry] = []
-        var otherRanked: [RankedEntry] = []
+        let tokens = AgentIDMatcher.terms(tokens)
+        var ranked: [RankedEntry] = []
         for entry in entries {
             var total = 0
             var highlights = TaskCompleteMatchHighlights()
             var matchesAll = true
+            var agent = AgentMatchTally()
             for token in tokens {
-                guard let fieldMatch = entry.bestFieldMatch(for: token) else {
+                let fieldMatch = entry.bestFieldMatch(for: token)
+                if let score = agent.take(
+                    token, from: entry.title.agentIDs, against: fieldMatch?.weightedScore)
+                {
+                    total += score
+                } else if let fieldMatch {
+                    total += fieldMatch.weightedScore
+                    highlights.add(fieldMatch)
+                } else {
                     matchesAll = false
                     break
                 }
-                total += fieldMatch.weightedScore
-                highlights.add(fieldMatch)
             }
             if matchesAll {
-                let ranked = RankedEntry(entry: entry, score: total, highlights: highlights)
-                if entry.group == .today {
-                    todayRanked.append(ranked)
-                } else {
-                    otherRanked.append(ranked)
-                }
+                ranked.append(
+                    RankedEntry(entry: entry, score: total, highlights: highlights, agent: agent))
             }
         }
-        let sort: (RankedEntry, RankedEntry) -> Bool = {
+        return ranked.sorted {
+            if $0.agent.strongest != $1.agent.strongest {
+                return $0.agent.strongest > $1.agent.strongest
+            }
+            let lhsToday = $0.entry.group == .today
+            let rhsToday = $1.entry.group == .today
+            if lhsToday != rhsToday {
+                return lhsToday
+            }
             if $0.score != $1.score {
                 return $0.score > $1.score
             }
             return $0.entry.bobIndex < $1.entry.bobIndex
         }
-        return todayRanked.sorted(by: sort) + otherRanked.sorted(by: sort)
     }
 
     // MARK: - Rows
@@ -300,7 +324,8 @@ public struct TaskCompletePickerIndex: Sendable {
 
     private func filteredRow(
         for entry: TaskCompletePickerIndexEntry,
-        highlights: TaskCompleteMatchHighlights
+        highlights: TaskCompleteMatchHighlights,
+        agent: AgentMatchTally
     ) -> CapturePickerRow {
         baseRow(
             for: entry,
@@ -308,7 +333,8 @@ public struct TaskCompletePickerIndex: Sendable {
             chipText: nil,
             textMatchRanges: highlights.textRanges,
             routeMatchRanges: highlights.routeRanges,
-            blockIDMatchRanges: highlights.blockRanges
+            blockIDMatchRanges: highlights.blockRanges,
+            agent: agent
         )
     }
 
@@ -318,8 +344,10 @@ public struct TaskCompletePickerIndex: Sendable {
         chipText: String?,
         textMatchRanges: [Range<Int>] = [],
         routeMatchRanges: [Range<Int>] = [],
-        blockIDMatchRanges: [Range<Int>] = []
+        blockIDMatchRanges: [Range<Int>] = [],
+        agent tally: AgentMatchTally = AgentMatchTally()
     ) -> CapturePickerRow {
+        let agent = entry.title.rowAgent(tally)
         let candidate = entry.candidate
         let pending: CapturePickerPendingBlockID?
         let insertion: String?
@@ -352,6 +380,7 @@ public struct TaskCompletePickerIndex: Sendable {
             displayText: entry.display.text,
             textSegments: entry.display.segments,
             textMatchRanges: textMatchRanges,
+            agent: agent,
             route: candidate.locator ?? candidate.route,
             blockID: entry.effectiveBlockID,
             routeMatchRanges: routeMatchRanges,
@@ -371,7 +400,7 @@ public struct TaskCompletePickerIndex: Sendable {
                 summary: summary(for: entry),
                 insertionPrefix: "!"
             ),
-            accessibilityLabel: accessibilityLabel(for: entry)
+            accessibilityLabel: accessibilityLabel(for: entry, agent: agent)
         )
     }
 
@@ -458,10 +487,12 @@ public struct TaskCompletePickerIndex: Sendable {
         }
     }
 
-    private func accessibilityLabel(for entry: TaskCompletePickerIndexEntry) -> String {
+    private func accessibilityLabel(
+        for entry: TaskCompletePickerIndexEntry, agent: CapturePickerRowAgent?
+    ) -> String {
         let name = entry.candidate.statusName.flatMap { $0.isEmpty ? nil : $0 }
         let statusText = name ?? entry.status.displayName
-        var parts = [statusText, entry.display.text]
+        var parts = [statusText] + entry.title.spokenParts(agent)
         let note = entry.candidate.notePath ?? entry.candidate.locator ?? entry.candidate.route ?? ""
         if !note.isEmpty {
             if let blockID = entry.effectiveBlockID, !blockID.isEmpty {
@@ -526,13 +557,14 @@ enum TaskCompleteRole: Sendable {
 }
 
 /// One deduped candidate with its display text and weighted search fields.
-/// Weights mirror the `:` picker: display text 100%, `locator:block-id`
-/// 90%, block ID 90%, locator/note path 80%, Pomodoro name 70%, section
+/// Weights mirror the `:` picker: display text 100%, agent ID 90%,
+/// `locator:block-id` 90%, block ID 90%, locator/note path 80%, Pomodoro name 70%, section
 /// 40%. For ID-less rows the block-ID and combined fields use the first
 /// suggestion, so the locator stays searchable.
-struct TaskCompletePickerIndexEntry: Sendable {
+final class TaskCompletePickerIndexEntry: Sendable {
     let candidate: CaptureCompletionCandidate
     let bobIndex: Int
+    let title: TaskPickerTitle
     let display: TaskDisplayText
     let status: CapturePickerTaskStatus
     let group: TaskCompleteGroup
@@ -556,8 +588,10 @@ struct TaskCompletePickerIndexEntry: Sendable {
     init(candidate: CaptureCompletionCandidate, bobIndex: Int) {
         self.candidate = candidate
         self.bobIndex = bobIndex
-        let display = TaskDisplayText(parsing: candidate.text ?? candidate.replacement)
-        self.display = display
+        let title = TaskPickerTitle(
+            text: candidate.text ?? candidate.replacement, agentIDs: candidate.agentIDs)
+        self.title = title
+        self.display = title.display
         self.status = CapturePickerTaskStatus(
             symbol: candidate.statusSymbol,
             name: candidate.statusName
@@ -578,7 +612,7 @@ struct TaskCompletePickerIndexEntry: Sendable {
             self.effectiveBlockID = candidate.blockIDSuggestions.first
         }
         self.sessions = candidate.today?.sessions ?? 0
-        self.textField = FuzzyField(display.text)
+        self.textField = title.field
         if let effectiveBlockID, !effectiveBlockID.isEmpty {
             self.blockField = FuzzyField(effectiveBlockID)
         } else {

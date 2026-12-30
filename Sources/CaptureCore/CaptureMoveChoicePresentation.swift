@@ -30,6 +30,7 @@ public struct CaptureMoveChoiceSection: Equatable, Sendable, Identifiable {
 public struct CaptureMoveChoiceState: Equatable, Sendable {
     public private(set) var slot: CaptureMoveChoiceSlot
     public private(set) var filterText = ""
+    private var filterIndex = AgentFilterIndex()
     private var selectAllKeys: Set<String> = []
     public private(set) var cursor: Int
     public private(set) var answers: [String: CaptureMoveChoiceAnswer]
@@ -54,6 +55,14 @@ public struct CaptureMoveChoiceState: Equatable, Sendable {
                 return false
             }
             return row.choices.contains(where: { $0.sigil == answer.sigil })
+        }
+        for row in slot.rows {
+            filterIndex.add(
+                key: row.key,
+                text: row.text,
+                agentIDs: row.agentIDs,
+                fields: [row.section ?? "", row.blockID ?? "", row.mint ?? ""],
+                styled: false)
         }
     }
 
@@ -106,12 +115,28 @@ public struct CaptureMoveChoiceState: Equatable, Sendable {
         return keys.isEmpty ? "none" : keys.joined(separator: ",")
     }
 
+    /// The rows the filter keeps, in the order the card draws them. A row
+    /// whose agent the filter names leads.
     public var visibleRows: [CaptureMoveChoiceRow] {
-        guard !filterText.isEmpty else { return rows }
-        return rows.filter { row in
-            [row.text, row.section ?? "", row.blockID ?? "", row.mint ?? ""]
-                .contains { $0.localizedCaseInsensitiveContains(filterText) }
+        let (named, rest) = filteredRows
+        return named + rest
+    }
+
+    private var filteredRows: (named: [CaptureMoveChoiceRow], rest: [CaptureMoveChoiceRow]) {
+        guard !filterText.isEmpty else { return ([], rows) }
+        let matches = rows.enumerated().compactMap { index, row in
+            let match = filterRow(for: row)
+            return match.matches ? (index: index, row: row, strongest: match.strongest) : nil
         }
+        let named = matches.filter { $0.strongest > 0 }.sorted {
+            ($1.strongest, $0.index) < ($0.strongest, $1.index)
+        }
+        return (named.map(\.row), matches.filter { $0.strongest == 0 }.map(\.row))
+    }
+
+    /// The row's title and agent under the current filter.
+    public func filterRow(for row: CaptureMoveChoiceRow) -> AgentFilterRow {
+        filterIndex[row.key, text: row.text]
     }
 
     public var outsideFilterCount: Int {
@@ -121,9 +146,11 @@ public struct CaptureMoveChoiceState: Equatable, Sendable {
 
     public mutating func updateFilter(_ text: String) {
         filterText = text
-        if !visibleRows.contains(where: { $0.key == currentRow?.key }),
-            let row = visibleRows.first
-        {
+        filterIndex.apply(filter: text)
+        let named = filteredRows.named
+        let visible = visibleRows
+        let kept = named.isEmpty ? visible : Array(named.prefix(1))
+        if !kept.contains(where: { $0.key == currentRow?.key }), let row = visible.first {
             highlight(rowKey: row.key)
         }
     }
@@ -167,7 +194,8 @@ public struct CaptureMoveChoiceState: Equatable, Sendable {
     public var sections: [CaptureMoveChoiceSection] {
         var order: [String] = []
         var rowsBySection: [String: [CaptureMoveChoiceRow]] = [:]
-        for row in visibleRows {
+        let (named, rest) = filteredRows
+        for row in rest {
             let section = row.section?.isEmpty == false ? row.section! : "Tasks"
             if rowsBySection[section] == nil {
                 order.append(section)
@@ -175,13 +203,16 @@ public struct CaptureMoveChoiceState: Equatable, Sendable {
             }
             rowsBySection[section, default: []].append(row)
         }
-        return order.map { section in
+        let sections = order.map { section in
             CaptureMoveChoiceSection(
                 id: section,
                 title: section,
                 rows: rowsBySection[section] ?? []
             )
         }
+        guard !named.isEmpty else { return sections }
+        return [CaptureMoveChoiceSection(id: "agent-match", title: "Agent match", rows: named)]
+            + sections
     }
 
     public func answer(for row: CaptureMoveChoiceRow) -> CaptureMoveChoiceAnswer? {
@@ -205,7 +236,7 @@ public struct CaptureMoveChoiceState: Equatable, Sendable {
         guard let row = currentRow, setAnswer(answer, for: row.key) else {
             return false
         }
-        advanceToNextSelectable(after: cursor)
+        advanceToNextSelectable(after: row.key)
         return true
     }
 
@@ -278,16 +309,15 @@ public struct CaptureMoveChoiceState: Equatable, Sendable {
         selectAllKeys.removeAll()
     }
 
-    private mutating func advanceToNextSelectable(after index: Int) {
-        guard rows.count > 1 else {
+    private mutating func advanceToNextSelectable(after key: String) {
+        let visible = visibleRows
+        guard let index = visible.firstIndex(where: { $0.key == key }), visible.count > 1 else {
             return
         }
-        for offset in 1..<rows.count {
-            let candidate = (index + offset) % rows.count
-            if visibleRows.contains(where: { $0.key == rows[candidate].key }),
-                rows[candidate].choices.contains(where: { $0.sigil == "^" })
-            {
-                cursor = candidate
+        for offset in 1..<visible.count {
+            let candidate = visible[(index + offset) % visible.count]
+            if candidate.choices.contains(where: { $0.sigil == "^" }) {
+                highlight(rowKey: candidate.key)
                 return
             }
         }
