@@ -228,30 +228,11 @@ final class SaseLspConnection: @unchecked Sendable {
         let frame = Data("Content-Length: \(body.count)\r\n\r\n".utf8) + body
         writer.async { [weak self, input] in
             do {
-                try Self.write(frame, to: input.fileHandleForWriting)
+                try input.fileHandleForWriting.writeToPipe(frame)
             } catch {
                 self?.disconnect()
             }
         }
-    }
-
-    // A server can exit between any two writes. Don't change SIGPIPE policy app-wide.
-    private static func write(_ frame: Data, to handle: FileHandle) throws {
-        #if canImport(Darwin)
-            _ = fcntl(handle.fileDescriptor, F_SETNOSIGPIPE, 1)
-        #elseif canImport(Glibc)
-            var signals = sigset_t()
-            var previous = sigset_t()
-            sigemptyset(&signals)
-            sigaddset(&signals, SIGPIPE)
-            pthread_sigmask(SIG_BLOCK, &signals, &previous)
-            defer {
-                var timeout = timespec()
-                _ = sigtimedwait(&signals, nil, &timeout)
-                pthread_sigmask(SIG_SETMASK, &previous, nil)
-            }
-        #endif
-        try handle.write(contentsOf: frame)
     }
 
     func shutdown() async {

@@ -5771,8 +5771,9 @@ final class CapturePanelModelTests: XCTestCase {
         }
 
         let record = try String(contentsOf: recordURL)
-        XCTAssertTrue(record.contains("argv=capture-parse --format json -- Restored café @Cash\n- child"))
-        XCTAssertTrue(record.contains("argv=capture --dry-run --no-clip --format json -- Restored café @Cash\n- child"))
+        let input = "\nstdin=Restored café @Cash\n- child"
+        XCTAssertTrue(record.contains("argv=capture-parse --format json" + input))
+        XCTAssertTrue(record.contains("argv=capture --dry-run --no-clip --format json" + input))
     }
 
     func testRestoreStashEntryRefusesToOverwriteLiveDraftAndLeavesEntry() throws {
@@ -7585,9 +7586,9 @@ final class CapturePanelModelTests: XCTestCase {
             ).count - 1,
             1
         )
-        XCTAssertTrue(record.contains("argv=capture-parse --format json -- "))
+        XCTAssertTrue(record.contains("argv=capture-parse --format json\nstdin="))
         XCTAssertTrue(
-            record.contains("argv=capture --dry-run --no-clip --format json -- ")
+            record.contains("argv=capture --dry-run --no-clip --format json\nstdin=")
         )
         XCTAssertTrue(record.contains(assignedSuffix))
 
@@ -7603,11 +7604,15 @@ final class CapturePanelModelTests: XCTestCase {
 
         record = try String(contentsOf: recordURL)
         XCTAssertEqual(
-            record.components(separatedBy: "argv=capture --format json --dry-run -- ").count - 1,
+            record.components(
+                separatedBy: "argv=capture --format json --dry-run\nstdin="
+            ).count - 1,
             1
         )
         XCTAssertEqual(
-            record.components(separatedBy: "argv=capture --format json --refuse-override -- ").count - 1,
+            record.components(
+                separatedBy: "argv=capture --format json --refuse-override\nstdin="
+            ).count - 1,
             1
         )
         XCTAssertTrue(record.contains(assignedSuffix))

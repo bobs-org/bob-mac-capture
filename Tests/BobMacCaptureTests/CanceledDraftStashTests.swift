@@ -21,6 +21,40 @@ final class CanceledDraftStashTests: XCTestCase {
         )
     }
 
+    func testIsolatedPairSurvivesCapacityOneAndRelaunch() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = FileCanceledDraftStashStore(fileURL: directory.appendingPathComponent("stash"))
+        let stash = CanceledDraftStash(capacity: 1, store: store)
+        stash.push("evict me")
+        let json = #"""
+            {"grammar":66,"count":2,
+             "item":{"index":1,"range":{"start":5,"end":8},
+                     "context":5,"text":"@abc\n- a","cursor":8},
+             "rest":{"text":"@abc\n- b","cursor":8,"count":1}}
+            """#
+        let split = try JSONDecoder().decode(CaptureSplit.self, from: Data(json.utf8))
+        let held = try XCTUnwrap(
+            HeldCaptureDraft(
+                original: "@abc\n- a\n- b", selection: NSRange(location: 8, length: 0),
+                templateOrigin: nil, split: split
+            )
+        )
+        let edited = "@other\n- café 🧭"
+        let entry = try XCTUnwrap(stash.push(edited, heldDraft: held))
+        let relaunched = CanceledDraftStash(capacity: 1, store: store)
+        XCTAssertEqual(relaunched.count, 1)
+        let restored = try XCTUnwrap(relaunched.remove(id: entry.id))
+        guard case .isolated(let text, let pair, _) = restored.recovery else {
+            return XCTFail("An edited pair must reopen isolated")
+        }
+        XCTAssertTrue(text.utf8.elementsEqual(edited.utf8))
+        XCTAssertEqual(pair, held)
+        XCTAssertEqual(pair.rest.text, "@abc\n- b")
+        XCTAssertTrue(store.load().isEmpty)
+    }
+
     func testOverflowEvictsOldestEntries() {
         let stash = CanceledDraftStash(capacity: 2)
 

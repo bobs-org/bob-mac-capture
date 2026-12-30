@@ -171,6 +171,7 @@ public final class BobProcessClient: @unchecked Sendable {
     private var unsupportedGuardIdentity: String?
     private var unsupportedGuardFlags: Set<String> = []
     private var unsupportedRelatedIdentity: String?
+    private var unsupportedSplitIdentity: String?
     private var unsupportedGmailPeekIdentity: String?
     private var unsupportedGcalNoteIdentity: String?
     private var unsupportedMeetingNotesIdentity: String?
@@ -521,12 +522,36 @@ public final class BobProcessClient: @unchecked Sendable {
         _ draft: String,
         lane: String = "parse"
     ) async throws -> CaptureParseResponse {
-        let response: CaptureParseResponse = try await decode(
-            arguments: ["capture-parse", "--format", "json", "--", draft],
-            expectedSchema: 1,
-            lane: lane
+        let result = try await runProcess(
+            arguments: ["capture-parse", "--format", "json"], draft: draft, lane: lane
         )
-        return response
+        return try decodeResult(result, expectedSchema: 1)
+    }
+
+    public var captureSplitKnownUnsupported: Bool {
+        let identity = identityToken
+        return stateQueue.sync { unsupportedSplitIdentity == identity }
+    }
+
+    /// Only an explicit gesture or a rejoin proof asks Bob for this read.
+    public func captureSplit(_ draft: String, cursor: Int) async throws -> CaptureSplitResponse {
+        let identity = identityToken
+        if stateQueue.sync(execute: { unsupportedSplitIdentity == identity }) {
+            throw BobClientError.unsupportedCommand("capture-split")
+        }
+        let result = try await runProcess(
+            arguments: ["capture-split", "--cursor", String(cursor), "--format", "json"],
+            draft: draft,
+            lane: "split"
+        )
+        if Self.isUnsupportedCommandFailure(
+            "capture-split", exitStatus: result.exitStatus,
+            stderr: boundedProcessText(result.stderr)
+        ) {
+            stateQueue.sync { unsupportedSplitIdentity = identity }
+            throw BobClientError.unsupportedCommand("capture-split")
+        }
+        return try CaptureSplitResponse.decode(result, input: draft, cursor: cursor, using: decoder)
     }
 
     /// Reads the draft-mode similar-task contract. It uses an independent
@@ -2455,16 +2480,12 @@ public final class BobProcessClient: @unchecked Sendable {
         if !readClipboard {
             arguments.append("--no-clip")
         }
-        arguments += [
-            "--format",
-            "json",
-            "--",
-            draft,
-        ]
+        arguments += ["--format", "json"]
         Self.preconditionLivePreviewArguments(arguments, clipAuthorized: readClipboard)
 
         let response = try await decodeCaptureResult(
             arguments: arguments,
+            draft: draft,
             environmentOverrides: ["BOB_PRIORITY_ROLL_SEED": priorityRollSeed],
             lane: lane
         )
@@ -2733,12 +2754,11 @@ public final class BobProcessClient: @unchecked Sendable {
         if copyTaskText {
             arguments.append("--copy-text")
         }
-        arguments.append("--")
-        arguments.append(draft)
         let environmentOverrides = priorityRollSeed.map { ["BOB_PRIORITY_ROLL_SEED": $0] } ?? [:]
         let lane = dryRun ? "preview-explicit" : "submit"
         return try await decodeCaptureResult(
             arguments: arguments,
+            draft: draft,
             environmentOverrides: environmentOverrides,
             lane: lane,
             allowsGuardFallback: tookAnswer == nil && (sendRefuseOverride || requireInboxGuard),
@@ -2856,6 +2876,7 @@ public final class BobProcessClient: @unchecked Sendable {
 
     private func runProcess(
         arguments: [String],
+        draft: String? = nil,
         environmentOverrides: [String: String] = [:],
         lane: String = "default",
         cancelsPreviousInLane: Bool = true,
@@ -2883,6 +2904,21 @@ public final class BobProcessClient: @unchecked Sendable {
         }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executablePath)
+        // Split always sees stdin. Keep the usual short, byte-stable argv path for
+        // parse and capture, including previews. A guard retry repeats this choice.
+        var arguments = arguments
+        var input: (pipe: Pipe, bytes: Data)?
+        if let draft {
+            if arguments.first != "capture-split", draft.utf8.count < 65_536,
+                !draft.utf8.contains(0), Self.argumentKeepsItsBytes(draft)
+            {
+                arguments += ["--", draft]
+            } else {
+                let pipe = Pipe()
+                process.standardInput = pipe
+                input = (pipe, Data(draft.utf8))
+            }
+        }
         process.arguments = arguments
         process.environment = environment.merging(environmentOverrides) { _, override in override }
 
@@ -2910,6 +2946,7 @@ public final class BobProcessClient: @unchecked Sendable {
                 // hundreds of KiB, so stdout and stderr must drain concurrently
                 // while the child runs — never only after it exits.
                 let drain = ProcessOutputDrain(
+                    input: input,
                     stdout: stdoutPipe.fileHandleForReading,
                     stderr: stderrPipe.fileHandleForReading
                 )
@@ -2921,8 +2958,8 @@ public final class BobProcessClient: @unchecked Sendable {
                 // share this across the termination handler's `@Sendable` closure even
                 // though the type itself isn't `Sendable`.
                 //
-                // The timeout covers the whole span (exit plus both drains reaching
-                // EOF) and is cancelled only when all three are done. A grandchild
+                // The timeout covers exit, stdin and both output drains.
+                // It is cancelled only when all are done. A grandchild
                 // that inherits a pipe then times out instead of hanging forever.
                 nonisolated(unsafe) let timeoutWorkItem = DispatchWorkItem { [weak self] in
                     guard resumeGuard.markResumed() else { return }
@@ -2939,7 +2976,8 @@ public final class BobProcessClient: @unchecked Sendable {
 
                 process.terminationHandler = { [weak self] completedProcess in
                     let exitStatus = completedProcess.terminationStatus
-                    drain.notifyComplete(on: completionQueue) { [weak self] stdout, stderr in
+                    drain.notifyComplete(on: completionQueue) {
+                        [weak self] stdout, stderr, inputError in
                         timeoutWorkItem.cancel()
                         guard resumeGuard.markResumed() else { return }
                         // Already on `stateQueue` (see `notifyComplete` call site),
@@ -2951,6 +2989,12 @@ public final class BobProcessClient: @unchecked Sendable {
                                 generation: generation,
                                 lane: lane
                             )
+                        }
+                        // An older Bob can reject an option before reading stdin.
+                        // Keep that diagnostic, but never accept a short write as success.
+                        if let inputError, exitStatus == 0 {
+                            unsafeContinuation.resume(throwing: inputError)
+                            return
                         }
                         unsafeContinuation.resume(
                             returning: BobProcessResult(
@@ -3066,6 +3110,12 @@ public final class BobProcessClient: @unchecked Sendable {
             lane: lane,
             timeout: timeout
         )
+        return try decodeResult(result, expectedSchema: expectedSchema)
+    }
+
+    private func decodeResult<T: Decodable & SchemaVersioned>(
+        _ result: BobProcessResult, expectedSchema: Int
+    ) throws -> T {
         let stderr = boundedProcessText(result.stderr)
 
         guard result.exitStatus == 0 else {
@@ -3286,6 +3336,7 @@ public final class BobProcessClient: @unchecked Sendable {
     // which would discard the real, actionable `error` message bob already produced.
     private func decodeCaptureResult(
         arguments: [String],
+        draft: String,
         environmentOverrides: [String: String] = [:],
         lane: String = "default",
         allowsGuardFallback: Bool = false,
@@ -3294,6 +3345,7 @@ public final class BobProcessClient: @unchecked Sendable {
         let requestedIdentity = identityToken
         let result = try await runProcess(
             arguments: arguments,
+            draft: draft,
             environmentOverrides: environmentOverrides,
             lane: lane,
             requiredExecutableIdentity: requiredTookIdentity
@@ -3312,6 +3364,7 @@ public final class BobProcessClient: @unchecked Sendable {
             retryArguments.remove(at: flagIndex)
             return try await decodeCaptureResult(
                 arguments: retryArguments,
+                draft: draft,
                 environmentOverrides: environmentOverrides,
                 lane: lane,
                 allowsGuardFallback: true,
@@ -3755,7 +3808,12 @@ private final class ProcessOutputDrain: @unchecked Sendable {
     private let stdoutHandle: FileHandle
     private let stderrHandle: FileHandle
 
-    init(stdout: FileHandle, stderr: FileHandle) {
+    private let input: (pipe: Pipe, bytes: Data)?
+    private var inputError: Error?
+
+    init(input: (pipe: Pipe, bytes: Data)?, stdout: FileHandle, stderr: FileHandle) {
+        self.input = input
+        if input != nil { group.enter() }
         stdoutHandle = stdout
         stderrHandle = stderr
         // Enter before launch so an instant exit cannot race ahead of the readers.
@@ -3764,6 +3822,20 @@ private final class ProcessOutputDrain: @unchecked Sendable {
     }
 
     func start() {
+        if let input {
+            DispatchQueue.global(qos: .userInitiated).async { [self] in
+                let handle = input.pipe.fileHandleForWriting
+                do {
+                    try handle.writeToPipe(input.bytes)
+                } catch {
+                    lock.lock()
+                    inputError = error
+                    lock.unlock()
+                }
+                try? handle.close()
+                group.leave()
+            }
+        }
         DispatchQueue.global(qos: .userInitiated).async { [self] in
             let data = stdoutHandle.readDataToEndOfFile()
             lock.lock()
@@ -3781,22 +3853,25 @@ private final class ProcessOutputDrain: @unchecked Sendable {
     }
 
     func cancelForLaunchFailure() {
+        if input != nil { group.leave() }
         group.leave()
         group.leave()
     }
 
     func notifyComplete(
-        on queue: DispatchQueue, handler: @escaping @Sendable (String, String) -> Void
+        on queue: DispatchQueue, handler: @escaping @Sendable (String, String, Error?) -> Void
     ) {
         group.notify(queue: queue) { [self] in
             // Buffers are read only here, after both readers reached EOF.
             lock.lock()
             let stdout = stdoutData
             let stderr = stderrData
+            let error = inputError
             lock.unlock()
             handler(
                 String(data: stdout, encoding: .utf8) ?? "",
-                String(data: stderr, encoding: .utf8) ?? ""
+                String(data: stderr, encoding: .utf8) ?? "",
+                error
             )
         }
     }

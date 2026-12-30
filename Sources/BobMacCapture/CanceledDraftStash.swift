@@ -2,11 +2,7 @@ import CaptureCore
 import Combine
 import Foundation
 
-struct CanceledDraftEntry: Identifiable, Equatable {
-    let id: UUID
-    let text: String
-    let createdAt: Date
-}
+typealias CanceledDraftEntry = PersistedCanceledDraft
 
 @MainActor
 final class CanceledDraftStash: ObservableObject {
@@ -40,7 +36,7 @@ final class CanceledDraftStash: ObservableObject {
             return
         }
 
-        entries = store.load().map(Self.entry(from:))
+        entries = store.load()
         let loadedCount = entries.count
         trimToCapacity()
         if entries.count != loadedCount {
@@ -57,12 +53,14 @@ final class CanceledDraftStash: ObservableObject {
     }
 
     @discardableResult
-    func push(_ text: String) -> CanceledDraftEntry? {
+    func push(_ text: String, heldDraft: HeldCaptureDraft? = nil) -> CanceledDraftEntry? {
         guard capacity > 0 else {
             return nil
         }
 
-        let entry = CanceledDraftEntry(id: idGenerator(), text: text, createdAt: now())
+        let entry = CanceledDraftEntry(
+            id: idGenerator(), text: text, createdAt: now(), heldDraft: heldDraft
+        )
         entries.insert(entry, at: 0)
         trimToCapacity()
         persist()
@@ -186,7 +184,7 @@ final class CanceledDraftStash: ObservableObject {
     }
 
     private func persist() {
-        store?.save(entries.map(Self.persisted(from:)))
+        store?.save(entries)
     }
 
     private func trimToCapacity() {
@@ -198,13 +196,4 @@ final class CanceledDraftStash: ObservableObject {
             entries.removeLast(entries.count - capacity)
         }
     }
-
-    private static func entry(from draft: PersistedCanceledDraft) -> CanceledDraftEntry {
-        CanceledDraftEntry(id: draft.id, text: draft.text, createdAt: draft.createdAt)
-    }
-
-    private static func persisted(from entry: CanceledDraftEntry) -> PersistedCanceledDraft {
-        PersistedCanceledDraft(id: entry.id, text: entry.text, createdAt: entry.createdAt)
-    }
-
 }

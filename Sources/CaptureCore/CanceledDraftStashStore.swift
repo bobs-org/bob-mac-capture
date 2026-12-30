@@ -1,14 +1,31 @@
 import Foundation
 
-public struct PersistedCanceledDraft: Codable, Equatable, Sendable {
+public struct PersistedCanceledDraft: Codable, Equatable, Identifiable, Sendable {
     public let id: UUID
     public let text: String
     public let createdAt: Date
 
-    public init(id: UUID, text: String, createdAt: Date) {
+    /// When present, text is the live isolated item. Both parts occupy one slot.
+    public let heldDraft: HeldCaptureDraft?
+
+    public init(id: UUID, text: String, createdAt: Date, heldDraft: HeldCaptureDraft? = nil) {
         self.id = id
         self.text = text
         self.createdAt = createdAt
+        self.heldDraft = heldDraft
+    }
+
+    /// The live text of an unproved pair must reopen in isolation. Restoring
+    /// never retries a split or silently reverts an edited header.
+    public var recovery: HeldCaptureDraft.Recovery {
+        if let heldDraft {
+            return .isolated(
+                text: text, held: heldDraft,
+                message: "Other captures are waiting. Fix this item or revert it to go back."
+            )
+        }
+        let end = NSRange(location: text.utf16.count, length: 0)
+        return .joined(text: text, selection: end, templateOrigin: nil)
     }
 }
 

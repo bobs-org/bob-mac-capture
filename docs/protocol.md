@@ -138,56 +138,36 @@ Caret Go To decodes `task_goto`, `goto`, and `block_id.goto`; unknowns stay neut
   `interactive_placeholder` span instead of an error. A start summary
   missing `drop`, `dropped`, `index`, or `nested_lines` still previews as
   an unnumbered card: no drop, no badges, and no drop hint or summary.
-  `toggle_direction` is `link` or `unlink` with `status_changed` on every
-  result: linking shows the added link with `set Next`, `stays Next`, or
-  `stays In Progress`, and unlinking shows the removed-link count with
-  `stays <status>`. Older Bob builds that send `next`/`open` still decode to
-  the same Set Next/Open footers. The app labels
-  actions and notifications from Bob's behavior metadata; a response
-  that omits `toggle_behavior` still shows the two-way Set Next/Open footer,
-  never Ensure Next. Captures that change today's `## Pomodoros` section
-  report a top-level `plan_budget` object with a before/after link meter and
-  link-cap warnings that fire only while the batch grows the meter past its cap;
-  the same destination carries a `role` of `current`, `next_up`, `named`, or
-  `created`. The daily plan caps Task Links only, so the app shows no type
-  meter, delta, or type-cap badge or hint; an older Bob's `themes` meter,
+- Toggles report `toggle_direction` and `status_changed`. `link` shows the link
+  with `set Next`, `stays Next` or `stays In Progress`. `unlink` shows the removal
+  count and `stays <status>`. Actions and notifications follow Bob's behavior
+  metadata. Legacy `next`/`open` and missing `toggle_behavior` retain the two-way
+  Set Next/Open footer.
+- Changes to today's `## Pomodoros` return `plan_budget` with before/after Task
+  Link counts. Warnings require growth beyond the cap. Destination `role` is
+  `current`, `next_up`, `named` or `created`. Ignore obsolete theme meters,
   `added_themes`, `plan_themes_after`/`plan_themes_cap`, `plan_theme_cap_exceeded`
-  warnings, and refusals are decoded as absent or ignored. `plan_budget`
-  carries `added_theme_refs`, the hue refs for the added names: created
-  destination, start, toggle, and project-note rows wear theme pills.
-  `pomodoro_name` and `task_toggle_pomodoro_name` spans, agenda entries,
-  and Refs Today rows carry `themes` refs for the same tints; unknown and
-  exempt names stay neutral and home dots are untouched. The shared
-  catalog, hue, and menu rules are defined in the [Pomodoro themes
-  contract](https://bobs-org.github.io/pomodoro-themes/). An older Bob
-  that omits `plan_budget`, `role`, `added_theme_refs`, span or entry
-  `themes`, or `code` still previews and captures; the Mac app decodes each
-  as absent and renders the destination row as `→ NAME`, omitting the
-  TODAY badge and theme tints. A trailing `#now` tag is a trailing-tag error; `#now`
-  before the route is plain body text. The `^` picker lists In Progress and
-  Next tasks only. An older Bob that sends the `now` flag, `now_tag`
-  span or context, or `now` group still previews and captures; the app
-  decodes unknown spans neutrally, unknown contexts as generic rows, and
-  unknown groups as `note`. Saving links to the reading queue needs a Bob that
-  emits the `ref` capture kind with the additive `ref` object, `ref` parse
-  mode, and the `ref_url` span. An older Bob keeps capturing a bare link as
-  an inbox task. Filing a link needs a Bob that resolves the canonical
-  parent: additive `ref.parent` (`route`, `label`, `kind`, `source`,
-  `alias`) on capture results, `ref_parent` (`token`, `source`) on
-  `capture-parse` `ref` items, `is_inbox` on `capture-targets` rows, and a
-  `ref_parent_required` refusal with UTF-8 `insert_at` offsets. Return
-  opens the **File under** card for that refusal or an older Bob's
-  single-item queued default. The card lists area and project rows with
-  `is_inbox != true` (older Bob drops only `kind == "inbox"`), last-used
-  non-inbox parent first. Filter typing never edits the draft. Return
-  splices ` @<route>` at `insert_at` (or the end of the draft on older Bob)
-  and submits; Esc dismisses and the next Return reopens. Inbox rows are
-  never offered or remembered. Library hits and routed drafts never open
-  it. An older Bob that omits those fields still previews and captures; Mac
-  never auto-opens File under. Inbox routing needs a Bob reporting the additive `inbox_route` object on every
-  capture JSON and accepting `--inbox-route KEY=<relative_path>` (or `KEY=` to
-  keep) plus the hidden `--require-inbox-route-choice` guard; without it the app
-  captures without asking.
+  warnings and refusals. `added_theme_refs` supplies [theme
+  hues](https://bobs-org.github.io/pomodoro-themes/) for created destinations,
+  starts, toggles and project notes. `pomodoro_name` and
+  `task_toggle_pomodoro_name` spans, agenda entries and Refs Today use `themes`.
+  Unknown and exempt names stay neutral. Home dots keep their colors. Missing
+  metadata (including `code`) falls back to `→ NAME` without TODAY or tints.
+- Trailing `#now` is an error. Before a route it's prose. The `^` picker lists
+  In Progress and Next. Ignore legacy `now` flags, render unknown spans
+  (`now_tag`) neutrally, contexts generically and groups as `note`.
+- Reading queue links use `ref` kind, object and parse mode plus `ref_url`.
+  Older Bob files bare links as inbox tasks. Filing uses result `ref.parent`
+  (`route`, `label`, `kind`, `source`, `alias`), parse `ref_parent` (`token`,
+  `source`), target `is_inbox` and refusal `ref_parent_required` with UTF-8
+  `insert_at`. Return opens **File under** on refusal or a legacy single-item
+  queued default, excluding library hits and routed drafts. List areas and
+  projects, last-used first. Exclude inboxes (`is_inbox`, legacy `kind`) from
+  choices and history. Filtering preserves the draft. Return inserts
+  ` @<route>` at `insert_at` (legacy end) and submits. Esc dismisses until Return.
+- Inbox routing requires `inbox_route` on every capture response,
+  `--inbox-route KEY=<relative_path>` (or `KEY=` to keep) and hidden
+  `--require-inbox-route-choice`. Otherwise capture proceeds without asking.
 
 ## Copy task text
 
@@ -265,6 +245,7 @@ Missing commands hide or disable features.
 
 ## Optional commands
 
+- [`capture-split --cursor BYTE --format json`](#splitting-a-draft) (schema 1)
 - `capture-related --format json -- DRAFT` (matches and draft anchors, schema 1)
 - `capture-lexicon --format json` ([Spelling](spelling.md))
 - `gcal note` JSON: list/show/preview/save/clear; [Event notes](event-notes.md)
@@ -279,6 +260,24 @@ Missing commands hide or disable features.
 - `bob __catalog --protocol 1` gates `ref reparent` (preview/apply); `undo.argv` feeds ⌘Z.
 - `--version`: first line `bob <version>` naming the commit; 5 s lane;
   unreadable output shows `unknown` in the title.
+
+### Splitting a draft
+
+`capture-split` reads exact UTF-8 from stdin on its own `split` lane. Parse,
+previews and writes also use stdin for drafts macOS would decompose, NULs
+or drafts ≥64 KiB. Replies include `grammar`, source `count` and `schema_version: 1`.
+
+- Exit 0 returns `ok: true`. After `context` lead bytes, `item.text` equals
+  `input[item.range.start..<item.range.end]`. `item.index` starts at one.
+  `rest` contains `text` and one fewer item (`count`). Both cursors address
+  their own text. All offsets are zero-based UTF-8 scalar boundaries.
+  A singleton preserves input and caret with `rest: null`.
+- Exit 1 returns `ok: false`, `code`, `message` and `item` (index and range,
+  or null). Exit 2 for an unknown subcommand is cached per executable.
+
+Back replaces only the source range. A changed prefix or failure to reproduce
+both drafts byte-for-byte on a second split keeps edits isolated. One stash
+slot holds edited text and optional `heldDraft` alongside it.
 
 ## Optional fields
 

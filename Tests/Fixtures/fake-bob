@@ -554,6 +554,19 @@ handle_record_signal() {
 
 trap handle_record_signal TERM INT
 
+# Preserve trailing newlines and record the transport before matching the same
+# fixtures as an argv draft. Split always reads stdin, including ASCII drafts.
+recorded_args="$*"
+case "${1:-}" in
+  capture-parse|capture|capture-split)
+    if [[ " $* " != *" -- "* ]]; then
+      IFS= read -r -d '' piped_draft || true
+      recorded_args+=$'\n'"stdin=$piped_draft"
+      set -- "$@" -- "$piped_draft"
+    fi
+    ;;
+esac
+
 if [[ -n "${FAKE_BOB_RECORD_PATH:-}" ]]; then
   # Live preview and completion overlap, so concurrent appends can splice one
   # block inside another's multiline argv and break substring assertions.
@@ -561,7 +574,7 @@ if [[ -n "${FAKE_BOB_RECORD_PATH:-}" ]]; then
   # acquisition so cancellation cannot leak a lock or wedge later appends.
   acquire_lock "${FAKE_BOB_RECORD_PATH}.lock"
   printf 'argv=%s\nHOME=%s\nPATH=%s\nBOB_DIR=%s\nBOB_PRIORITY_ROLL_SEED=%s\n' \
-    "$*" \
+    "$recorded_args" \
     "${HOME:-}" \
     "${PATH:-}" \
     "${BOB_DIR:-}" \
