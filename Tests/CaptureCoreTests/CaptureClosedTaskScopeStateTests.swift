@@ -273,7 +273,13 @@ final class CaptureClosedTaskScopeStateTests: XCTestCase {
             notePath: "home.md", agentIDs: ["sase-281", "k3"])
         let other = CaptureCompletionCandidate(
             replacement: "", taskRef: "2:old", text: "Another job", agentIDs: ["sase-282"])
-        let candidates = [row, row, other]
+        let markOnly = CaptureCompletionCandidate(
+            replacement: "", taskRef: "3:old", text: "Mark fallback",
+            marks: [
+                CaptureTaskMark(
+                    kind: .agent, place: .after, order: 20, text: "@apollo", label: "Agent @apollo")
+            ])
+        let candidates = [row, row, other, markOnly]
         for source: CaptureClosedTaskScopeState.SourceKind in [
             .wikilinkTask, .taskGoto, .linksTo, .linkedFrom,
         ] {
@@ -281,26 +287,24 @@ final class CaptureClosedTaskScopeStateTests: XCTestCase {
             let present: (String) -> CapturePickerPresentation
             switch source {
             case .taskGoto:
-                present =
-                    TaskLinkPickerIndex(
-                        candidates: candidates, mode: .taskGoto, includesClosedTasks: true
-                    ).presentation
+                let index = TaskLinkPickerIndex(
+                    candidates: candidates, mode: .taskGoto, includesClosedTasks: true)
+                present = { index.presentation(filter: $0) }
             case .wikilinkTask:
-                present =
-                    WikilinkTaskPickerIndex(
-                        candidates: candidates, includesClosedTasks: true
-                    ).presentation
+                let index = WikilinkTaskPickerIndex(
+                    candidates: candidates, includesClosedTasks: true)
+                present = { index.presentation(filter: $0) }
             case .linksTo, .linkedFrom:
-                present =
-                    DependencyPickerIndex(
-                        candidates: candidates,
-                        direction: source == .linksTo ? .linksTo : .linkedFrom,
-                        includesClosedTasks: true
-                    ).presentation
+                let index = DependencyPickerIndex(
+                    candidates: candidates,
+                    direction: source == .linksTo ? .linksTo : .linkedFrom,
+                    includesClosedTasks: true)
+                present = { index.presentation(filter: $0) }
             }
             for filter in [
                 "🤖 sase-281", "k3 cafe", "sase-28", "sase-281.1", "281", "sase-21",
-                "work", "home:first", "home^first", "((sase-28", "~281", "~~281", "missing",
+                "work", "home:first", "home^first", "((sase-28", "~281", "~~281", "@apollo",
+                "missing",
             ] {
                 let count = await counter.count(filter: filter)
                 XCTAssertEqual(count, present(filter).matchCount, "\(source) \(filter)")

@@ -130,32 +130,32 @@ enum CapturePickerIndex: Sendable {
         }
     }
 
-    func presentation(filter: String) -> CapturePickerPresentation {
+    func presentation(filter: String, at now: Date? = nil) -> CapturePickerPresentation {
         switch self {
         case .activeTask(let index):
-            return index.presentation(filter: filter)
+            return index.presentation(filter: filter, at: now)
         case .taskLink(let index):
-            return index.presentation(filter: filter)
+            return index.presentation(filter: filter, at: now)
         case .taskGoto(let index):
-            return index.presentation(filter: filter)
+            return index.presentation(filter: filter, at: now)
         case .noteGoto(let index):
             return index.presentation(filter: filter)
         case .dependency(let index):
-            return index.presentation(filter: filter)
+            return index.presentation(filter: filter, at: now)
         case .blockedTask(let index):
-            return index.presentation(filter: filter)
+            return index.presentation(filter: filter, at: now)
         case .linksTo(let index), .linkedFrom(let index):
-            return index.presentation(filter: filter)
+            return index.presentation(filter: filter, at: now)
         case .taskComplete(let index):
-            return index.presentation(filter: filter)
+            return index.presentation(filter: filter, at: now)
         case .wikilinkTask(let index):
-            return index.presentation(filter: filter)
+            return index.presentation(filter: filter, at: now)
         case .blockID(let index):
-            return index.presentation(filter: filter)
+            return index.presentation(filter: filter, at: now)
         case .parentTask(let index):
-            return index.presentation(filter: filter)
+            return index.presentation(filter: filter, at: now)
         case .projectTaskMove(let index):
-            return index.presentation(filter: filter)
+            return index.presentation(filter: filter, at: now)
         }
     }
 

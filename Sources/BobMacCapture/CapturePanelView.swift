@@ -8754,6 +8754,7 @@ struct PreviewPane: View {
                 folded: model.similarTasksFolded,
                 focusedRowID: model.similarTasks.focusedRowID,
                 chosenAction: model.similarChosenAction,
+                now: model.taskMarksNow,
                 onFocusRow: { row in
                     model.focusSimilarRow(id: row.id)
                 },

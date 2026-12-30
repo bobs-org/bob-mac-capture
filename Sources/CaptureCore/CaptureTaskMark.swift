@@ -488,7 +488,16 @@ public struct CaptureTaskMark: Hashable, Equatable, Sendable, Codable {
         _ marks: [CaptureTaskMark],
         at now: Date?
     ) -> [CaptureTaskMark] {
-        marks
+        guard !marks.isEmpty else {
+            return []
+        }
+        if marks.count == 1 {
+            let only = marks[0]
+            return only.isDrawable
+                ? [only.resolved(at: now)]
+                : []
+        }
+        return marks
             .filter(\.isDrawable)
             .map { $0.resolved(at: now) }
             .enumerated()

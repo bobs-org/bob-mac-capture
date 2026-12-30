@@ -10,6 +10,7 @@ struct SimilarTasksBandView: View {
     var folded: Bool = false
     var focusedRowID: String? = nil
     var chosenAction: CaptureRelatedAction? = nil
+    var now: Date? = nil
     var onFocusRow: ((SimilarTasksBandRow) -> Void)? = nil
     var onApplyAction: ((SimilarTasksBandRow, CaptureRelatedAction) -> Void)? = nil
 
@@ -69,6 +70,7 @@ struct SimilarTasksBandView: View {
                             bulkLeadIn: !item.showsHeader,
                             contrast: contrast,
                             isFocused: false,
+                            now: now,
                             onFocus: onFocusRow,
                             onApply: onApplyAction
                         )
@@ -96,6 +98,7 @@ struct SimilarTasksBandView: View {
             bulkLeadIn: !item.showsHeader,
             contrast: contrast,
             isFocused: true,
+            now: now,
             onFocus: onFocusRow,
             onApply: onApplyAction
         )
@@ -103,6 +106,7 @@ struct SimilarTasksBandView: View {
             row: row,
             chosenAction: chosenAction ?? row.match.defaultAction,
             contrast: contrast,
+            now: now,
             onApply: { action in onApplyAction?(row, action) }
         )
     }
@@ -153,6 +157,7 @@ struct SimilarTasksActionStrip: View {
     let row: SimilarTasksBandRow
     var chosenAction: CaptureRelatedAction? = nil
     let contrast: ColorSchemeContrast
+    var now: Date? = nil
     var onApply: ((CaptureRelatedAction) -> Void)? = nil
 
     private var actions: [CaptureRelatedAction] {
@@ -178,7 +183,8 @@ struct SimilarTasksActionStrip: View {
         .accessibilityLabel(
             SimilarTasksBandPresentation.stripAccessibilityLabel(
                 row: row,
-                defaultAction: chosenAction
+                defaultAction: chosenAction,
+                at: now
             )
         )
     }
@@ -222,10 +228,15 @@ private struct SimilarTasksBandRowView: View {
     let bulkLeadIn: Bool
     let contrast: ColorSchemeContrast
     var isFocused: Bool = false
+    var now: Date? = nil
     var onFocus: ((SimilarTasksBandRow) -> Void)? = nil
     var onApply: ((SimilarTasksBandRow, CaptureRelatedAction) -> Void)? = nil
 
     @State private var hovering = false
+
+    private var displayMarks: [CaptureTaskMark] {
+        SimilarTasksBandPresentation.displayMarks(for: row, at: now)
+    }
 
     private var closed: Bool { row.match.closed != nil }
     private var status: CapturePickerTaskStatus {
@@ -258,11 +269,17 @@ private struct SimilarTasksBandRowView: View {
             Image(systemName: statusStyle.symbol)
                 .foregroundStyle(statusStyle.color)
                 .accessibilityHidden(true)
-            titleText
-                .foregroundStyle(closed ? Color.secondary : Color.primary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .layoutPriority(1)
+            TaskTitleMarksRow(
+                marks: displayMarks,
+                em: TaskMarksMetrics.defaultEm,
+                gap: TaskMarksMetrics.titleGap
+            ) {
+                titleText
+                    .foregroundStyle(closed ? Color.secondary : Color.primary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            .layoutPriority(1)
             if let symbol = SimilarTasksBandPresentation.kindSymbolName(row.match.kind) {
                 Image(systemName: symbol)
                     .font(.caption)
@@ -304,7 +321,7 @@ private struct SimilarTasksBandRowView: View {
         .onHover { hovering = $0 }
         .help(SimilarTasksBandPresentation.rowHelp(row))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(SimilarTasksBandPresentation.rowAccessibilityLabel(row))
+        .accessibilityLabel(SimilarTasksBandPresentation.rowAccessibilityLabel(row, at: now))
         .onTapGesture {
             onFocus?(row)
         }

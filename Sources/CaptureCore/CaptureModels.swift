@@ -648,6 +648,8 @@ public struct CaptureGotoRow: Codable, Equatable, Sendable {
     public let reason: String?
     /// Bob's agent IDs for this task, best first; empty on older Bob.
     public let agentIDs: [String]
+    /// Bob's Obsidian task marks for this open task row; omitted when empty.
+    public let marks: [CaptureTaskMark]
 
     public init(
         blockID: String,
@@ -665,7 +667,8 @@ public struct CaptureGotoRow: Codable, Equatable, Sendable {
         archived: Bool = false,
         draft: String? = nil,
         reason: String? = nil,
-        agentIDs: [String] = []
+        agentIDs: [String] = [],
+        marks: [CaptureTaskMark] = []
     ) {
         self.blockID = blockID
         self.notePath = notePath
@@ -683,6 +686,7 @@ public struct CaptureGotoRow: Codable, Equatable, Sendable {
         self.draft = draft
         self.reason = reason
         self.agentIDs = agentIDs
+        self.marks = marks
     }
 
     public init(from decoder: Decoder) throws {
@@ -703,6 +707,7 @@ public struct CaptureGotoRow: Codable, Equatable, Sendable {
         draft = try container.decodeIfPresent(String.self, forKey: .draft)
         reason = try container.decodeIfPresent(String.self, forKey: .reason)
         agentIDs = (try? container.decodeIfPresent([String].self, forKey: .agentIDs)) ?? []
+        marks = container.taskMarks(forKey: .marks)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -722,6 +727,7 @@ public struct CaptureGotoRow: Codable, Equatable, Sendable {
         case draft
         case reason
         case agentIDs = "agent_ids"
+        case marks
     }
 }
 
@@ -12817,6 +12823,8 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
     /// Bob's agent IDs for this task, best first. Every task picker searches
     /// them. Empty on tasks without an agent and on older Bob.
     public let agentIDs: [String]
+    /// Bob's Obsidian task marks for this open task row; omitted when empty.
+    public let marks: [CaptureTaskMark]
     /// Additive `relation_label` suggestion count: how many LINKS lines use
     /// this label. Bob sends `count`; older payloads omit it.
     public let count: Int?
@@ -13063,6 +13071,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         today: TaskCompleteToday? = nil,
         taskKind: String? = nil,
         agentIDs: [String] = [],
+        marks: [CaptureTaskMark] = [],
         count: Int? = nil,
         typed: Bool = false,
         key: String? = nil,
@@ -13194,6 +13203,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         self.today = today
         self.taskKind = taskKind
         self.agentIDs = agentIDs
+        self.marks = marks
         self.count = count
         self.typed = typed
         self.key = key
@@ -13348,6 +13358,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         today = try container.decodeIfPresent(TaskCompleteToday.self, forKey: .today)
         taskKind = try container.decodeIfPresent(String.self, forKey: .taskKind)
         agentIDs = (try? container.decodeIfPresent([String].self, forKey: .agentIDs)) ?? []
+        marks = container.taskMarks(forKey: .marks)
         count = (try? container.decodeIfPresent(Int.self, forKey: .count)) ?? nil
         typed = (try? container.decodeIfPresent(Bool.self, forKey: .typed)) ?? false
         key = (try? container.decodeIfPresent(String.self, forKey: .key)) ?? nil
@@ -13501,6 +13512,7 @@ public struct CaptureCompletionCandidate: Codable, Equatable, Sendable, Identifi
         case today
         case taskKind = "task_kind"
         case agentIDs = "agent_ids"
+        case marks
         case count
         case typed
         case key

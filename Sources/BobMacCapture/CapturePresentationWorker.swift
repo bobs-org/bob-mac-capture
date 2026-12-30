@@ -95,11 +95,13 @@ actor CapturePresentationWorker {
     func preparePicker(
         request: CapturePickerIndexRequest,
         filter: String,
+        at now: Date? = nil,
         revision: UInt64 = 0
     ) async -> PreparedCapturePicker? {
         await preparePicker(
             makeIndex: { request.makeIndex() },
             filter: filter,
+            at: now,
             revision: revision
         )
     }
@@ -107,6 +109,7 @@ actor CapturePresentationWorker {
     func preparePicker(
         makeIndex: @escaping @Sendable () -> CapturePickerIndex,
         filter: String,
+        at now: Date? = nil,
         revision: UInt64 = 0
     ) async -> PreparedCapturePicker? {
         await submit(lane: .picker, revision: revision) {
@@ -115,7 +118,7 @@ actor CapturePresentationWorker {
             let index = makeIndex()
             return PreparedCapturePicker(
                 index: index,
-                presentation: index.presentation(filter: filter)
+                presentation: index.presentation(filter: filter, at: now)
             )
         }
     }
@@ -123,6 +126,7 @@ actor CapturePresentationWorker {
     func preparePicker(
         index: CapturePickerIndex,
         filter: String,
+        at now: Date? = nil,
         revision: UInt64 = 0
     ) async -> PreparedCapturePicker? {
         await submit(lane: .picker, revision: revision) {
@@ -130,7 +134,7 @@ actor CapturePresentationWorker {
             defer { CaptureSignpost.end(token) }
             return PreparedCapturePicker(
                 index: index,
-                presentation: index.presentation(filter: filter)
+                presentation: index.presentation(filter: filter, at: now)
             )
         }
     }

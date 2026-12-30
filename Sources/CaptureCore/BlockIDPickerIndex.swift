@@ -141,11 +141,11 @@ public struct BlockIDPickerIndex: Sendable {
     /// Presents the snapshot for `filter`: grouped sections for an empty
     /// query, one ranked flat section otherwise (Link), or the composer rows
     /// (New ID).
-    public func presentation(filter: String) -> CapturePickerPresentation {
+    public func presentation(filter: String, at now: Date? = nil) -> CapturePickerPresentation {
         if isNewIDMode {
-            return newIDPresentation(filter: filter)
+            return newIDPresentation(filter: filter, at: now)
         }
-        return linkPresentation(filter: filter)
+        return linkPresentation(filter: filter, at: now)
     }
 
     /// Badge/detail-strip status for the current field text. Nil without a
@@ -233,8 +233,9 @@ public struct BlockIDPickerIndex: Sendable {
 
     // MARK: - Link presentation
 
-    private func linkPresentation(filter: String) -> CapturePickerPresentation {
-        let groupedSections = linkGroupedSections()
+    private func linkPresentation(filter: String, at now: Date?) -> CapturePickerPresentation {
+        let query = FuzzyQuery(filter)
+        let groupedSections = linkGroupedSections(at: query.isEmpty ? now : nil)
         let groupedRowCount = groupedSections.reduce(0) { $0 + $1.rows.count }
         let budget: Int
         if entries.isEmpty {
@@ -244,7 +245,6 @@ public struct BlockIDPickerIndex: Sendable {
         }
         let target = noteTarget()
 
-        let query = FuzzyQuery(filter)
         if query.isEmpty {
             let rows = groupedSections.flatMap { $0.rows }
             let ids = rows.map { $0.id }
@@ -266,7 +266,7 @@ public struct BlockIDPickerIndex: Sendable {
 
         let ranked = rankLinkEntries(tokens: query.tokens)
         var rows = ranked.map {
-            linkFilteredRow(for: $0.entry, highlights: $0.highlights, agent: $0.agent)
+            linkFilteredRow(for: $0.entry, highlights: $0.highlights, agent: $0.agent, at: now)
         }
         if query.tokens.count == 1, let token = query.tokens.first {
             rows = pinExactBlockID(token: token, in: rows, ranked: ranked)
@@ -302,7 +302,7 @@ public struct BlockIDPickerIndex: Sendable {
         return .blockIDNoLinkable(target: target, route: route)
     }
 
-    private func linkGroupedSections() -> [CapturePickerSection] {
+    private func linkGroupedSections(at now: Date?) -> [CapturePickerSection] {
         var order: [String] = []
         var rowsBySection: [String: [CapturePickerRow]] = [:]
         for entry in entries {
@@ -311,7 +311,7 @@ public struct BlockIDPickerIndex: Sendable {
                 order.append(key)
                 rowsBySection[key] = []
             }
-            rowsBySection[key]!.append(linkGroupedRow(for: entry))
+            rowsBySection[key]!.append(linkGroupedRow(for: entry, at: now))
         }
         return order.enumerated().map { index, key in
             let rows = rowsBySection[key] ?? []
@@ -425,12 +425,12 @@ public struct BlockIDPickerIndex: Sendable {
 
     // MARK: - New ID presentation
 
-    private func newIDPresentation(filter: String) -> CapturePickerPresentation {
+    private func newIDPresentation(filter: String, at now: Date?) -> CapturePickerPresentation {
         guard let field else {
-            return linkPresentation(filter: filter)
+            return linkPresentation(filter: filter, at: now)
         }
         if let goto = field.goto, goto.eligible {
-            return gotoPresentation(filter: filter, goto: goto)
+            return gotoPresentation(filter: filter, goto: goto, at: now)
         }
         let target = noteTarget()
         var sections: [CapturePickerSection] = []
@@ -553,7 +553,8 @@ public struct BlockIDPickerIndex: Sendable {
     /// info row teaching the mint form.
     private func gotoPresentation(
         filter: String,
-        goto: CaptureBlockIDGoto
+        goto: CaptureBlockIDGoto,
+        at now: Date?
     ) -> CapturePickerPresentation {
         let tokens = AgentIDMatcher.terms(FuzzyQuery(filter).tokens)
         // An exact ID, then a row whose agent the filter names, then a prefix.
@@ -583,13 +584,15 @@ public struct BlockIDPickerIndex: Sendable {
         let archived = filter.isEmpty ? [] : matches.filter { $0.entry.row.archived }
         var sections: [CapturePickerSection] = []
         if !living.isEmpty {
-            sections.append(CapturePickerSection(
-                id: "goto-living",
-                kind: .noteGotoGroup,
-                title: "Go To · \(goto.notePath)",
-                countText: gotoCountText(living.count),
-                rows: living.map(gotoRow)
-            ))
+            sections.append(
+                CapturePickerSection(
+                    id: "goto-living",
+                    kind: .noteGotoGroup,
+                    title: "Go To · \(goto.notePath)",
+                    countText: gotoCountText(living.count),
+                    rows: living.map { gotoRow(for: $0, at: now) }
+                )
+            )
         }
         if let best = archived.first {
             let section = CapturePickerSection(
@@ -597,7 +600,7 @@ public struct BlockIDPickerIndex: Sendable {
                 kind: .noteGotoGroup,
                 title: "Archived · \(goto.archivePath ?? "archive")",
                 countText: gotoCountText(archived.count),
-                rows: archived.map(gotoRow)
+                rows: archived.map { gotoRow(for: $0, at: now) }
             )
             // The archive leads only when it holds the better agent match.
             let leads = best.agent.strongest > 0 && best.tier < (living.first?.tier ?? 0)
@@ -683,10 +686,11 @@ public struct BlockIDPickerIndex: Sendable {
     /// indigo with `line N` quiet, and the read-only destination Return and
     /// click land on. Tab completes through `insertion`, which the missing
     /// info row deliberately omits.
-    private func gotoRow(for match: RankedGotoEntry) -> CapturePickerRow {
+    private func gotoRow(for match: RankedGotoEntry, at now: Date?) -> CapturePickerRow {
         let row = match.entry.row
         let title = match.entry.title
-        let agent = title.rowAgent(match.agent)
+        let marks = title.displayMarks(at: now)
+        let agent = title.rowAgent(match.agent, marks: marks)
         let isTask = row.targetKind == "task"
         let glyph: CapturePickerGlyph = isTask
             ? .task(CapturePickerTaskStatus(symbol: row.statusSymbol, name: row.statusName))
@@ -707,6 +711,7 @@ public struct BlockIDPickerIndex: Sendable {
             textSegments: title.display.segments,
             textMatchRanges: [],
             agent: agent,
+            marks: marks,
             route: nil,
             blockID: row.blockID,
             routeMatchRanges: [],
@@ -725,7 +730,7 @@ public struct BlockIDPickerIndex: Sendable {
             ),
             detail: detail,
             accessibilityLabel:
-                "\(detail.statusText). \(spoken(title, agent: agent)). Block \(row.blockID). "
+                "\(detail.statusText). \(spoken(title, agent: agent, marks: marks)). Block \(row.blockID). "
                 + "Line \(row.line)."
         )
     }
@@ -843,20 +848,22 @@ public struct BlockIDPickerIndex: Sendable {
 
     // MARK: - Link rows
 
-    private func linkGroupedRow(for entry: BlockIDLinkEntry) -> CapturePickerRow {
-        linkRow(for: entry, textRanges: [], blockRanges: [])
+    private func linkGroupedRow(for entry: BlockIDLinkEntry, at now: Date?) -> CapturePickerRow {
+        linkRow(for: entry, textRanges: [], blockRanges: [], at: now)
     }
 
     private func linkFilteredRow(
         for entry: BlockIDLinkEntry,
         highlights: BlockIDMatchHighlights,
-        agent: AgentMatchTally
+        agent: AgentMatchTally,
+        at now: Date?
     ) -> CapturePickerRow {
         linkRow(
             for: entry,
             textRanges: highlights.textRanges,
             blockRanges: highlights.blockRanges,
-            agent: agent
+            agent: agent,
+            at: now
         )
     }
 
@@ -864,10 +871,12 @@ public struct BlockIDPickerIndex: Sendable {
         for entry: BlockIDLinkEntry,
         textRanges: [Range<Int>],
         blockRanges: [Range<Int>],
-        agent tally: AgentMatchTally = AgentMatchTally()
+        agent tally: AgentMatchTally = AgentMatchTally(),
+        at now: Date? = nil
     ) -> CapturePickerRow {
-        let agent = entry.title.rowAgent(tally)
-        let spokenTitle = spoken(entry.title, agent: agent)
+        let marks = entry.title.displayMarks(at: now)
+        let agent = entry.title.rowAgent(tally, marks: marks)
+        let spokenTitle = spoken(entry.title, agent: agent, marks: marks)
         let candidate = entry.candidate
         let statusLabel = nonEmpty(candidate.statusName) ?? entry.status.displayName
         let rowRoute = nonEmpty(candidate.route) ?? route
@@ -880,6 +889,7 @@ public struct BlockIDPickerIndex: Sendable {
             textSegments: entry.display.segments,
             textMatchRanges: textRanges,
             agent: agent,
+            marks: marks,
             route: rowRoute,
             blockID: candidate.blockID,
             blockIDMatchRanges: blockRanges,
@@ -1142,9 +1152,14 @@ public struct BlockIDPickerIndex: Sendable {
 
     // MARK: - Shared presentation helpers
 
-    /// A long title is cut for VoiceOver, but the agent that matched never is.
-    private func spoken(_ title: TaskPickerTitle, agent: CapturePickerRowAgent?) -> String {
-        let parts = title.spokenParts(agent)
+    /// A long title is cut for VoiceOver, but the agent that matched and
+    /// drawable mark labels never are.
+    private func spoken(
+        _ title: TaskPickerTitle,
+        agent: CapturePickerRowAgent?,
+        marks: [CaptureTaskMark]
+    ) -> String {
+        let parts = title.spokenParts(agent, marks: marks)
         return ([truncated(parts[0])] + parts.dropFirst()).joined(separator: ". ")
     }
 
@@ -1264,8 +1279,12 @@ private final class BlockIDGotoEntry: Sendable {
     init(row: CaptureGotoRow, bobIndex: Int) {
         self.row = row
         self.bobIndex = bobIndex
+        let isTask = row.targetKind == "task"
         self.title = TaskPickerTitle(
-            text: row.text, agentIDs: row.targetKind == "task" ? row.agentIDs : [])
+            text: row.text,
+            agentIDs: isTask ? row.agentIDs : [],
+            marks: isTask ? row.marks : []
+        )
         self.blockField = FuzzyField(row.blockID)
     }
 
@@ -1278,10 +1297,16 @@ private final class BlockIDGotoEntry: Sendable {
             if agent.take(token, from: title.agentIDs, against: field?.score) != nil {
                 continue
             }
-            guard let field else {
-                return nil
+            if let field {
+                positions += field.positions
+                continue
             }
-            positions += field.positions
+            if let labelField = title.agentLabelField,
+                FuzzyMatcher.matchPreFolded(token: token, in: labelField) != nil
+            {
+                continue
+            }
+            return nil
         }
         return (ActiveTaskMatchHighlights.coalesced(positions), agent)
     }
@@ -1317,7 +1342,10 @@ private final class BlockIDLinkEntry: Sendable {
         self.candidate = candidate
         self.bobIndex = bobIndex
         let title = TaskPickerTitle(
-            text: candidate.text ?? candidate.replacement, agentIDs: candidate.agentIDs)
+            text: candidate.text ?? candidate.replacement,
+            agentIDs: candidate.agentIDs,
+            marks: candidate.marks
+        )
         self.title = title
         self.display = title.display
         self.status = CapturePickerTaskStatus(
@@ -1375,6 +1403,11 @@ private final class BlockIDLinkEntry: Sendable {
         consider(weight: 50, field: pomodoroField, target: .pomodoroName)
         consider(weight: 40, field: sectionField, target: .section)
         consider(weight: 30, field: statusField, target: .statusName)
+        consider(
+            weight: TaskPickerTitle.agentLabelWeight,
+            field: title.agentLabelField,
+            target: .agentLabel
+        )
         return best
     }
 }
@@ -1385,6 +1418,7 @@ private enum BlockIDMatchTarget: Sendable {
     case pomodoroName
     case section
     case statusName
+    case agentLabel
 }
 
 private struct BlockIDFieldMatch: Sendable {
@@ -1406,7 +1440,7 @@ private struct BlockIDMatchHighlights: Sendable {
             textPositions += match.positions
         case .blockID:
             blockPositions += match.positions
-        case .pomodoroName, .section, .statusName:
+        case .pomodoroName, .section, .statusName, .agentLabel:
             break
         }
     }

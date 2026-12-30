@@ -96,7 +96,7 @@ struct CapturePullInLinkBand: View {
                 nameStage(stage)
             } else if link.isTasks {
                 let contents = PullInTaskRowContent.rows(
-                    for: rows, state: link, query: query)
+                    for: rows, state: link, query: query, at: model.taskMarksNow)
                 ForEach(Array(zip(rows, contents)), id: \.0.id) { candidate, content in
                     taskRow(
                         candidate, content: content,
@@ -244,16 +244,43 @@ struct CapturePullInLinkBand: View {
                 .foregroundStyle(style.color)
                 .frame(width: 16)
                 .accessibilityHidden(true)
-            Text(
-                CapturePickerRichText.displayText(
-                    content.text, segments: content.segments,
-                    matches: content.matchRanges)
-            )
-            .lineLimit(1)
-            .truncationMode(.tail)
-            .layoutPriority(1)
-            if let agent = content.agent {
-                CapturePickerAgentView(agent: agent)
+            if let agent = content.agent, agent.match != nil {
+                Text(
+                    CapturePickerRichText.displayText(
+                        content.text, segments: content.segments,
+                        matches: content.matchRanges)
+                )
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .layoutPriority(1)
+                CapturePickerAgentView(agent: agent, marks: content.marks)
+            } else if content.marks.contains(where: \.isDrawable) {
+                TaskTitleMarksRow(
+                    marks: content.marks,
+                    em: TaskMarksMetrics.defaultEm,
+                    gap: TaskMarksMetrics.titleGap
+                ) {
+                    Text(
+                        CapturePickerRichText.displayText(
+                            content.text, segments: content.segments,
+                            matches: content.matchRanges)
+                    )
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                }
+                .layoutPriority(1)
+            } else {
+                Text(
+                    CapturePickerRichText.displayText(
+                        content.text, segments: content.segments,
+                        matches: content.matchRanges)
+                )
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .layoutPriority(1)
+                if let agent = content.agent {
+                    CapturePickerAgentView(agent: agent)
+                }
             }
             if let capsule = content.badge ?? content.groupCapsule {
                 Text(capsule)
@@ -268,11 +295,12 @@ struct CapturePullInLinkBand: View {
                     .accessibilityHidden(true)
             }
             Spacer(minLength: 8)
-            locatorText(content)
-                .font(.caption.monospacedDigit())
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .layoutPriority(0)
+            CapturePickerLinkWidth {
+                locatorText(content)
+                    .font(.caption.monospacedDigit())
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
         }
         .font(.callout)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -464,7 +492,7 @@ struct CapturePullInLinkBand: View {
         {
             let row = PullInTaskRowContent(
                 candidate: candidate, action: link.rowAction(for: candidate),
-                query: link.queryText())
+                query: link.queryText(), at: model.taskMarksNow)
             return "Task \(index) of \(link.candidates.count): \(row.accessibilityLabel)"
         }
         if let index = link.selectedIndex,

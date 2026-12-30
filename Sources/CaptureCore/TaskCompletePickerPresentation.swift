@@ -54,8 +54,9 @@ public struct TaskCompletePickerIndex: Sendable {
     /// Presents the snapshot for `filter`: grouped sections for an empty
     /// query, Today plus All sections otherwise. The filter may carry the
     /// `!` seed from the draft; it is stripped before matching.
-    public func presentation(filter: String) -> CapturePickerPresentation {
-        let groupedSections = groupedRows()
+    public func presentation(filter: String, at now: Date? = nil) -> CapturePickerPresentation {
+        let query = FuzzyQuery(filter, leadingSigil: "!")
+        let groupedSections = groupedRows(at: query.isEmpty ? now : nil)
         let groupedRowCount = groupedSections.reduce(0) { $0 + $1.rows.count }
         let budget: Int
         if entries.isEmpty {
@@ -64,7 +65,6 @@ public struct TaskCompletePickerIndex: Sendable {
             budget = min(max(groupedRowCount + groupedSections.count, 4), 11)
         }
 
-        let query = FuzzyQuery(filter, leadingSigil: "!")
         if query.isEmpty {
             let ids = groupedSections.flatMap { $0.rows.map { $0.id } }
             let byID = Dictionary(uniqueKeysWithValues: groupedSections.flatMap { $0.rows }.map { ($0.id, $0) })
@@ -88,7 +88,11 @@ public struct TaskCompletePickerIndex: Sendable {
         var allRows: [CapturePickerRow] = []
         for scored in ranked {
             let row = filteredRow(
-                for: scored.entry, highlights: scored.highlights, agent: scored.agent)
+                for: scored.entry,
+                highlights: scored.highlights,
+                agent: scored.agent,
+                at: now
+            )
             if scored.agent.strongest > 0 {
                 agentRows.append(row)
             } else if scored.entry.group == .today {
@@ -141,7 +145,7 @@ public struct TaskCompletePickerIndex: Sendable {
 
     // MARK: - Grouped view
 
-    private func groupedRows() -> [CapturePickerSection] {
+    private func groupedRows(at now: Date?) -> [CapturePickerSection] {
         var pomodoroOrder: [Int] = []
         var pomodoroRows: [Int: [TaskCompletePickerIndexEntry]] = [:]
         var todayNote: [TaskCompletePickerIndexEntry] = []
@@ -202,7 +206,9 @@ public struct TaskCompletePickerIndex: Sendable {
                 }
                 isCurrent = false
             }
-            let rows = Self.orderedWithinSection(pomodoroRows[line] ?? []).map { groupedRow(for: $0) }
+            let rows = Self.orderedWithinSection(pomodoroRows[line] ?? []).map {
+                groupedRow(for: $0, at: now)
+            }
             sections.append(CapturePickerSection(
                 id: "task-complete-today-\(line)",
                 kind: .pomodoro,
@@ -215,36 +221,46 @@ public struct TaskCompletePickerIndex: Sendable {
             ))
         }
         if !todayNote.isEmpty {
-            sections.append(CapturePickerSection(
-                id: "task-complete-today-note",
-                kind: .other,
-                title: "In today's note",
-                rows: Self.orderedWithinSection(todayNote).map { groupedRow(for: $0) }
-            ))
+            sections.append(
+                CapturePickerSection(
+                    id: "task-complete-today-note",
+                    kind: .other,
+                    title: "In today's note",
+                    rows: Self.orderedWithinSection(todayNote).map { groupedRow(for: $0, at: now) }
+                )
+            )
         }
         if !inProgress.isEmpty {
-            sections.append(CapturePickerSection(
-                id: "task-complete-in-progress",
-                kind: .unqueuedInProgress,
-                title: "In Progress",
-                rows: Self.orderedWithinSection(inProgress).map { groupedRow(for: $0) }
-            ))
+            sections.append(
+                CapturePickerSection(
+                    id: "task-complete-in-progress",
+                    kind: .unqueuedInProgress,
+                    title: "In Progress",
+                    rows: Self.orderedWithinSection(inProgress).map { groupedRow(for: $0, at: now) }
+                )
+            )
         }
         if !next.isEmpty {
-            sections.append(CapturePickerSection(
-                id: "task-complete-next",
-                kind: .unqueuedNext,
-                title: "Next",
-                rows: Self.orderedWithinSection(next).map { groupedRow(for: $0) }
-            ))
+            sections.append(
+                CapturePickerSection(
+                    id: "task-complete-next",
+                    kind: .unqueuedNext,
+                    title: "Next",
+                    rows: Self.orderedWithinSection(next).map { groupedRow(for: $0, at: now) }
+                )
+            )
         }
         for note in noteOrder {
-            sections.append(CapturePickerSection(
-                id: "task-complete-note-\(note)",
-                kind: .note,
-                title: note,
-                rows: Self.orderedWithinSection(noteRows[note] ?? []).map { groupedNoteRow(for: $0) }
-            ))
+            sections.append(
+                CapturePickerSection(
+                    id: "task-complete-note-\(note)",
+                    kind: .note,
+                    title: note,
+                    rows: Self.orderedWithinSection(noteRows[note] ?? []).map {
+                        groupedNoteRow(for: $0, at: now)
+                    }
+                )
+            )
         }
         return sections
     }
@@ -314,18 +330,25 @@ public struct TaskCompletePickerIndex: Sendable {
 
     // MARK: - Rows
 
-    private func groupedRow(for entry: TaskCompletePickerIndexEntry) -> CapturePickerRow {
-        baseRow(for: entry, depth: 0, chipText: nil)
+    private func groupedRow(
+        for entry: TaskCompletePickerIndexEntry,
+        at now: Date?
+    ) -> CapturePickerRow {
+        baseRow(for: entry, depth: 0, chipText: nil, at: now)
     }
 
-    private func groupedNoteRow(for entry: TaskCompletePickerIndexEntry) -> CapturePickerRow {
-        baseRow(for: entry, depth: entry.candidate.depth ?? 0, chipText: nil)
+    private func groupedNoteRow(
+        for entry: TaskCompletePickerIndexEntry,
+        at now: Date?
+    ) -> CapturePickerRow {
+        baseRow(for: entry, depth: entry.candidate.depth ?? 0, chipText: nil, at: now)
     }
 
     private func filteredRow(
         for entry: TaskCompletePickerIndexEntry,
         highlights: TaskCompleteMatchHighlights,
-        agent: AgentMatchTally
+        agent: AgentMatchTally,
+        at now: Date?
     ) -> CapturePickerRow {
         baseRow(
             for: entry,
@@ -334,7 +357,8 @@ public struct TaskCompletePickerIndex: Sendable {
             textMatchRanges: highlights.textRanges,
             routeMatchRanges: highlights.routeRanges,
             blockIDMatchRanges: highlights.blockRanges,
-            agent: agent
+            agent: agent,
+            at: now
         )
     }
 
@@ -345,9 +369,11 @@ public struct TaskCompletePickerIndex: Sendable {
         textMatchRanges: [Range<Int>] = [],
         routeMatchRanges: [Range<Int>] = [],
         blockIDMatchRanges: [Range<Int>] = [],
-        agent tally: AgentMatchTally = AgentMatchTally()
+        agent tally: AgentMatchTally = AgentMatchTally(),
+        at now: Date? = nil
     ) -> CapturePickerRow {
-        let agent = entry.title.rowAgent(tally)
+        let marks = entry.title.displayMarks(at: now)
+        let agent = entry.title.rowAgent(tally, marks: marks)
         let candidate = entry.candidate
         let pending: CapturePickerPendingBlockID?
         let insertion: String?
@@ -381,6 +407,7 @@ public struct TaskCompletePickerIndex: Sendable {
             textSegments: entry.display.segments,
             textMatchRanges: textMatchRanges,
             agent: agent,
+            marks: marks,
             route: candidate.locator ?? candidate.route,
             blockID: entry.effectiveBlockID,
             routeMatchRanges: routeMatchRanges,
@@ -400,7 +427,7 @@ public struct TaskCompletePickerIndex: Sendable {
                 summary: summary(for: entry),
                 insertionPrefix: "!"
             ),
-            accessibilityLabel: accessibilityLabel(for: entry, agent: agent)
+            accessibilityLabel: accessibilityLabel(for: entry, agent: agent, marks: marks)
         )
     }
 
@@ -488,11 +515,13 @@ public struct TaskCompletePickerIndex: Sendable {
     }
 
     private func accessibilityLabel(
-        for entry: TaskCompletePickerIndexEntry, agent: CapturePickerRowAgent?
+        for entry: TaskCompletePickerIndexEntry,
+        agent: CapturePickerRowAgent?,
+        marks: [CaptureTaskMark]
     ) -> String {
         let name = entry.candidate.statusName.flatMap { $0.isEmpty ? nil : $0 }
         let statusText = name ?? entry.status.displayName
-        var parts = [statusText] + entry.title.spokenParts(agent)
+        var parts = [statusText] + entry.title.spokenParts(agent, marks: marks)
         let note = entry.candidate.notePath ?? entry.candidate.locator ?? entry.candidate.route ?? ""
         if !note.isEmpty {
             if let blockID = entry.effectiveBlockID, !blockID.isEmpty {
@@ -589,7 +618,10 @@ final class TaskCompletePickerIndexEntry: Sendable {
         self.candidate = candidate
         self.bobIndex = bobIndex
         let title = TaskPickerTitle(
-            text: candidate.text ?? candidate.replacement, agentIDs: candidate.agentIDs)
+            text: candidate.text ?? candidate.replacement,
+            agentIDs: candidate.agentIDs,
+            marks: candidate.marks
+        )
         self.title = title
         self.display = title.display
         self.status = CapturePickerTaskStatus(
@@ -673,6 +705,11 @@ final class TaskCompletePickerIndexEntry: Sendable {
         consider(weight: 80, field: routeField, target: .route)
         consider(weight: 70, field: pomodoroField, target: .pomodoroName)
         consider(weight: 40, field: sectionField, target: .section)
+        consider(
+            weight: TaskPickerTitle.agentLabelWeight,
+            field: title.agentLabelField,
+            target: .agentLabel
+        )
         return best
     }
 }
@@ -684,6 +721,7 @@ enum TaskCompleteMatchTarget: Sendable {
     case route
     case pomodoroName
     case section
+    case agentLabel
 }
 
 struct TaskCompleteFieldMatch: Sendable {
@@ -716,7 +754,7 @@ struct TaskCompleteMatchHighlights: Sendable {
             blockPositions += match.positions
         case .route:
             routePositions += match.positions
-        case .pomodoroName, .section:
+        case .pomodoroName, .section, .agentLabel:
             break
         }
     }

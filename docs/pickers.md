@@ -22,9 +22,10 @@ long its title is. `bob` sends each row's `agent_ids`, and the app ranks them by
 follows its parent. A bare number (`281`) or a project (`sase`) is an ordinary match.
 The title is searched without its agent link, because the ID has its own field.
 
-While an ID matches, the row shows a robot and that ID after the title, and the title gives
-way to it. The detail strip starts with the ID as well. What a row inserts never changes, and
-rows with no ID match look as they always do.
+While an ID matches, the row shows that ID after the live robot in place of `@machine` — or
+after a plain robot when the row has no live robot, such as closed or logged-only history —
+and the title gives way to it. The detail strip starts with the ID as well. What a row
+inserts never changes.
 
 These rules stay as they were:
 
@@ -36,3 +37,19 @@ The [Move card](task-pickers.md#move-card), the Pull-In card, and the scoped `@r
 follow the same rules. The Move and Pull-In cards otherwise read the filter as one phrase.
 Once a word in it names one of a task's agents, each word may match its own field. With a
 `bob` that sends no `agent_ids`, the words of the agent link stay searchable in the title.
+
+## Agent marks {#agent-marks}
+
+At rest, open task rows in every task picker, the scoped `@route^` Go To browse, Pull-In
+`((` task rows, and the Similar Tasks band (`bob capture-related`) show `bob`'s Obsidian
+[agent mark](https://bobs-org.github.io/task-link-marks/#capture-panel) right after the
+title — a robot with its state pip and `@machine`, or `@machine` alone on an armed `#agent`
+task — keeping row heights at 34 pt in pickers and 22 pt in the Similar Tasks band.
+Hovering a mark shows `bob`'s status tooltip, VoiceOver speaks it after the title, and
+timed Working → Checking transitions advance on the single visible-panel timer without
+spawning `bob`. Titles truncate before the mark; when space is still short, a robot mark
+drops `@machine` and keeps the robot, while an armed task keeps `@machine`. When a filter
+matches an agent ID, the highlighted ID replaces `@machine` after the live robot (or follows
+a plain robot with no live run) so the row never draws two robots. When `bob` sends `marks`
+without `agent_ids`, the mark's label is indexed once per snapshot below title matches
+without supplying IDs; whenever `agent_ids` is present it supersedes that fallback.

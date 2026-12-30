@@ -7,7 +7,8 @@ Task pickers browse open tasks and insert exactly what `bob` returns; Go To pick
 
 Task filters search the title (its first 2,048 characters), the
 [agent](pickers.md#find-by-agent), the note, the block ID, the section, and, where a picker
-shows them, the status and Pomodoro.
+shows them, the status and Pomodoro. Open task rows and the Similar Tasks band also show
+`bob`'s [agent mark](pickers.md#agent-marks) after the title without changing row height.
 
 ## Active Task Picker
 

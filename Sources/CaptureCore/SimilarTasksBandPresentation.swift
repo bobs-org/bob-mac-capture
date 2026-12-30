@@ -180,8 +180,23 @@ public enum SimilarTasksBandPresentation {
         closed.status == "canceled" ? "Canceled" : "Done"
     }
 
-    public static func rowAccessibilityLabel(_ row: SimilarTasksBandRow) -> String {
+    /// Drawable task marks resolved at `now`, in catalog order. Closed and
+    /// record rows receive no marks from Bob.
+    public static func displayMarks(
+        for row: SimilarTasksBandRow,
+        at now: Date? = nil
+    ) -> [CaptureTaskMark] {
+        CaptureTaskMark.resolveForDisplay(row.match.marks, at: now)
+    }
+
+    public static func rowAccessibilityLabel(
+        _ row: SimilarTasksBandRow,
+        at now: Date? = nil
+    ) -> String {
         var parts = [row.match.title]
+        for mark in displayMarks(for: row, at: now) {
+            parts.append(mark.label)
+        }
         if let capsule = capsuleLabel(for: row) {
             parts.append(capsule)
         }
@@ -279,11 +294,12 @@ public enum SimilarTasksBandPresentation {
     /// Accessibility label for the focused strip.
     public static func stripAccessibilityLabel(
         row: SimilarTasksBandRow,
-        defaultAction: CaptureRelatedAction?
+        defaultAction: CaptureRelatedAction?,
+        at now: Date? = nil
     ) -> String {
         let actions = SimilarTasksBandEdits.orderedAvailableActions(for: row.match)
         let names = actions.map { SimilarTasksBandEdits.label(for: $0) }.joined(separator: ", ")
-        let base = rowAccessibilityLabel(row)
+        let base = rowAccessibilityLabel(row, at: now)
         if let action = defaultAction {
             return "\(base). Default: \(SimilarTasksBandEdits.label(for: action)). Actions: \(names)"
         }

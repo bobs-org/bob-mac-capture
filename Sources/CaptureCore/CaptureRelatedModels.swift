@@ -379,6 +379,9 @@ public struct CaptureRelatedMatch: Decodable, Equatable, Sendable {
     public let recordStatus: String?
     public let recordFields: [CaptureRecordRelatedField]
     public let addTo: CaptureRecordAddTo?
+    /// Bob's Obsidian task marks for this open match; omitted when empty, on
+    /// closed matches, and on record rows.
+    public let marks: [CaptureTaskMark]
 
     public init(
         key: String = "",
@@ -407,7 +410,8 @@ public struct CaptureRelatedMatch: Decodable, Equatable, Sendable {
         stem: String? = nil,
         recordStatus: String? = nil,
         recordFields: [CaptureRecordRelatedField] = [],
-        addTo: CaptureRecordAddTo? = nil
+        addTo: CaptureRecordAddTo? = nil,
+        marks: [CaptureTaskMark] = []
     ) {
         self.key = key
         self.band = band
@@ -436,6 +440,7 @@ public struct CaptureRelatedMatch: Decodable, Equatable, Sendable {
         self.recordStatus = recordStatus
         self.recordFields = recordFields
         self.addTo = addTo
+        self.marks = marks
     }
 
     public init(from decoder: Decoder) throws {
@@ -480,6 +485,7 @@ public struct CaptureRelatedMatch: Decodable, Equatable, Sendable {
             )) ?? []
         addTo =
             (try? container.decodeIfPresent(CaptureRecordAddTo.self, forKey: .addTo)) ?? nil
+        marks = container.taskMarks(forKey: .marks)
     }
 
     /// True for same-folder near-title record rows Bob reports with
@@ -532,5 +538,6 @@ public struct CaptureRelatedMatch: Decodable, Equatable, Sendable {
         case recordStatus = "status"
         case recordFields = "fields"
         case addTo = "add_to"
+        case marks
     }
 }

@@ -33,10 +33,10 @@ public struct ProjectTaskMovePickerIndex: Sendable {
         entries.count
     }
 
-    public func presentation(filter: String) -> CapturePickerPresentation {
+    public func presentation(filter: String, at now: Date? = nil) -> CapturePickerPresentation {
         let query = FuzzyQuery(filter, leadingSigil: context.scopeToken)
         if query.isEmpty {
-            let sections = groupedSections()
+            let sections = groupedSections(at: now)
             let ids = sections.flatMap { $0.rows.map(\.id) }
             let byID = Dictionary(
                 uniqueKeysWithValues: sections.flatMap(\.rows).map { ($0.id, $0) }
@@ -61,7 +61,12 @@ public struct ProjectTaskMovePickerIndex: Sendable {
 
         let ranked = rank(tokens: query.tokens)
         let rows = ranked.map { scored in
-            self.filteredRow(for: scored.entry, highlights: scored.highlights, agent: scored.agent)
+            self.filteredRow(
+                for: scored.entry,
+                highlights: scored.highlights,
+                agent: scored.agent,
+                at: now
+            )
         }
         let section = CapturePickerSection(
             id: "matches",
@@ -102,7 +107,7 @@ public struct ProjectTaskMovePickerIndex: Sendable {
         return "↩ names this task, then inserts its ID"
     }
 
-    private func groupedSections() -> [CapturePickerSection] {
+    private func groupedSections(at now: Date?) -> [CapturePickerSection] {
         var order: [String] = []
         var rowsBySection: [String: [CapturePickerRow]] = [:]
         for entry in entries {
@@ -111,7 +116,7 @@ public struct ProjectTaskMovePickerIndex: Sendable {
                 order.append(section)
                 rowsBySection[section] = []
             }
-            rowsBySection[section]!.append(baseRow(for: entry, chipText: nil))
+            rowsBySection[section]!.append(baseRow(for: entry, chipText: nil, at: now))
         }
         return order.map { section in
             let rows = rowsBySection[section] ?? []
@@ -178,7 +183,8 @@ public struct ProjectTaskMovePickerIndex: Sendable {
     private func filteredRow(
         for entry: ProjectTaskMovePickerIndexEntry,
         highlights: ProjectTaskMoveMatchHighlights,
-        agent: AgentMatchTally
+        agent: AgentMatchTally,
+        at now: Date?
     ) -> CapturePickerRow {
         baseRow(
             for: entry,
@@ -186,7 +192,8 @@ public struct ProjectTaskMovePickerIndex: Sendable {
             textMatchRanges: highlights.textRanges,
             routeMatchRanges: highlights.routeRanges,
             blockIDMatchRanges: highlights.blockRanges,
-            agent: agent
+            agent: agent,
+            at: now
         )
     }
 
@@ -196,9 +203,11 @@ public struct ProjectTaskMovePickerIndex: Sendable {
         textMatchRanges: [Range<Int>] = [],
         routeMatchRanges: [Range<Int>] = [],
         blockIDMatchRanges: [Range<Int>] = [],
-        agent tally: AgentMatchTally = AgentMatchTally()
+        agent tally: AgentMatchTally = AgentMatchTally(),
+        at now: Date? = nil
     ) -> CapturePickerRow {
-        let agent = entry.title.rowAgent(tally)
+        let marks = entry.title.displayMarks(at: now)
+        let agent = entry.title.rowAgent(tally, marks: marks)
         let candidate = entry.candidate
         let pending: CapturePickerPendingBlockID?
         let insertion: String?
@@ -229,6 +238,7 @@ public struct ProjectTaskMovePickerIndex: Sendable {
             textSegments: entry.display.segments,
             textMatchRanges: textMatchRanges,
             agent: agent,
+            marks: marks,
             route: candidate.route,
             blockID: entry.effectiveBlockID,
             routeMatchRanges: routeMatchRanges,
@@ -248,7 +258,7 @@ public struct ProjectTaskMovePickerIndex: Sendable {
                 summary: candidate.consequence ?? "",
                 insertionPrefix: ""
             ),
-            accessibilityLabel: accessibilityLabel(for: entry, agent: agent)
+            accessibilityLabel: accessibilityLabel(for: entry, agent: agent, marks: marks)
         )
     }
 
@@ -275,11 +285,13 @@ public struct ProjectTaskMovePickerIndex: Sendable {
     }
 
     private func accessibilityLabel(
-        for entry: ProjectTaskMovePickerIndexEntry, agent: CapturePickerRowAgent?
+        for entry: ProjectTaskMovePickerIndexEntry,
+        agent: CapturePickerRowAgent?,
+        marks: [CaptureTaskMark]
     ) -> String {
         let name = entry.candidate.statusName.flatMap { $0.isEmpty ? nil : $0 }
         let statusText = name ?? entry.status.displayName
-        var parts = [statusText] + entry.title.spokenParts(agent)
+        var parts = [statusText] + entry.title.spokenParts(agent, marks: marks)
         if let route = entry.candidate.route, let blockID = entry.effectiveBlockID {
             if entry.candidate.requiresBlockID {
                 parts.append("Note \(route), suggested block \(blockID)")
@@ -317,7 +329,10 @@ private final class ProjectTaskMovePickerIndexEntry: Sendable {
         self.candidate = candidate
         self.bobIndex = bobIndex
         let title = TaskPickerTitle(
-            text: candidate.text ?? candidate.replacement, agentIDs: candidate.agentIDs)
+            text: candidate.text ?? candidate.replacement,
+            agentIDs: candidate.agentIDs,
+            marks: candidate.marks
+        )
         self.title = title
         self.display = title.display
         self.status = CapturePickerTaskStatus(
@@ -387,6 +402,11 @@ private final class ProjectTaskMovePickerIndexEntry: Sendable {
         consider(weight: 80, field: routeField, target: .route)
         consider(weight: 50, field: statusField, target: .status)
         consider(weight: 40, field: sectionField, target: .section)
+        consider(
+            weight: TaskPickerTitle.agentLabelWeight,
+            field: title.agentLabelField,
+            target: .agentLabel
+        )
         return best
     }
 }
@@ -398,6 +418,7 @@ private enum ProjectTaskMoveMatchTarget: Sendable {
     case route
     case section
     case status
+    case agentLabel
 }
 
 private struct ProjectTaskMoveFieldMatch: Sendable {
@@ -428,7 +449,7 @@ private struct ProjectTaskMoveMatchHighlights: Sendable {
             blockPositions += match.positions
         case .route:
             routePositions += match.positions
-        case .section, .status:
+        case .section, .status, .agentLabel:
             break
         }
     }

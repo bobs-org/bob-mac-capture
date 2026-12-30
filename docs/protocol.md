@@ -322,7 +322,7 @@ Missing fields hide dependent UI.
 | `capture-complete --all-tasks` | Full candidate lists | Empty list or local error | Upgrade `bob` |
 | `--open-first` on dependencies, relations, wikilinks | Open only | Mixed results | Upgrade `bob` |
 | `--draft-candidates` (grammar 53; newer for `((`) | [In this capture](relationship-pickers.md#in-this-capture) rows | Omitted | Upgrade `bob` |
-| Task-row `agent_ids` | [Agent search](pickers.md#find-by-agent) | Agent links match as title text | Upgrade `bob` |
+| Task-row `agent_ids`, `marks` | [Agent search](pickers.md#find-by-agent) and [marks](pickers.md#agent-marks) | Text fallback, no marks | Upgrade `bob` |
 | `--closed-tasks` in Go To Tasks, draft `((`, `~`, `~~` | Command-X shows Closed | Open with update hint | Upgrade `bob` |
 | [Pull-In](wikilink-completion.md#pull-in-reason-link-band) `--links-only --task-links` | `((` uses `-O`, Command-X requests `-C` | Unscoped, no toggle | Upgrade `bob` |
 | `--archived-notes` in Go To Notes | Command-X switches to archived notes (`note_goto.archived`) | Living notes with update hint | Upgrade `bob` |

@@ -215,39 +215,85 @@ public struct CapturePickerRowAgent: Equatable, Sendable {
 
 /// A task title as every task picker shows and searches it: the agent links
 /// Bob named in `agent_ids` come out, and the IDs get a field of their own.
-/// An older Bob sends no IDs, so its links stay searchable in the title.
+/// An older Bob sends no IDs, so its links stay searchable in the title; when
+/// `marks` are present without `agent_ids`, agent mark labels are indexed once
+/// per snapshot as a low-priority fallback below title matches.
 struct TaskPickerTitle: Sendable {
+    /// Weight for the agent-mark label fallback (used only when `agent_ids` is
+    /// empty), strictly below title, block ID, route, and section matches.
+    static let agentLabelWeight = 35
+
     let display: TaskDisplayText
     let field: FuzzyField
     let agentIDs: AgentIDIndex
+    /// Indexed once per snapshot from drawable `.agent` mark labels only when
+    /// `agent_ids` is empty. Never supplies `CaptureAgentIDMatch` IDs.
+    let agentLabelField: FuzzyField?
+    let rawMarks: [CaptureTaskMark]
     private let label: String?
     private let fullTitle: String?
 
-    init(text: String, agentIDs: [String]) {
+    init(text: String, agentIDs: [String], marks: [CaptureTaskMark] = []) {
         let split = AgentLinkSplit(text, agentIDs: agentIDs)
         let display = TaskDisplayText(parsing: split.title)
         self.display = display
         self.field = FuzzyField(display.text, limit: FuzzyMatcher.maxTaskTitleLength)
         self.agentIDs = AgentIDIndex(agentIDs)
+        self.rawMarks = marks
         self.label = split.label
         self.fullTitle = split.label == nil ? nil : TaskDisplayText(parsing: text).text
+        if agentIDs.isEmpty {
+            let labels = marks.compactMap { mark -> String? in
+                guard mark.kind == .agent, mark.isDrawable, !mark.label.isEmpty else {
+                    return nil
+                }
+                return mark.label
+            }
+            self.agentLabelField = labels.isEmpty ? nil : FuzzyField(labels.joined(separator: " "))
+        } else {
+            self.agentLabelField = nil
+        }
+    }
+
+    /// Drawable marks resolved at `now`, sorted stably by catalog `order`.
+    func displayMarks(at now: Date?) -> [CaptureTaskMark] {
+        CaptureTaskMark.resolveForDisplay(rawMarks, at: now)
     }
 
     /// The row's agent, or nil when the row has nothing to show for one.
-    func rowAgent(_ tally: AgentMatchTally) -> CapturePickerRowAgent? {
+    /// When a drawable `.agent` mark is present, it takes the place of a raw
+    /// text link label while preserving any matched ID.
+    func rowAgent(
+        _ tally: AgentMatchTally,
+        marks: [CaptureTaskMark] = []
+    ) -> CapturePickerRowAgent? {
         let match = tally.shownMatch(in: agentIDs)
-        guard label != nil || match != nil else {
+        let hasAgentMark = marks.contains { $0.kind == .agent && $0.isDrawable }
+        let effectiveLabel = hasAgentMark ? nil : label
+        let effectiveFullTitle = hasAgentMark ? nil : fullTitle
+        guard effectiveLabel != nil || match != nil else {
             return nil
         }
-        return CapturePickerRowAgent(label: label, fullTitle: fullTitle, match: match)
+        return CapturePickerRowAgent(
+            label: effectiveLabel, fullTitle: effectiveFullTitle, match: match)
     }
 
-    /// The title for VoiceOver, then the agent that matched.
-    func spokenParts(_ agent: CapturePickerRowAgent?) -> [String] {
-        guard let match = agent?.match else {
-            return [fullTitle ?? display.text]
+    /// The title for VoiceOver, then any matched agent ID, then each drawable
+    /// mark's label in display order.
+    func spokenParts(
+        _ agent: CapturePickerRowAgent?,
+        marks: [CaptureTaskMark] = []
+    ) -> [String] {
+        var parts: [String]
+        if let match = agent?.match {
+            parts = [display.text, match.spokenText]
+        } else {
+            parts = [agent?.fullTitle ?? display.text]
         }
-        return [display.text, match.spokenText]
+        for mark in marks where mark.isDrawable {
+            parts.append(mark.label)
+        }
+        return parts
     }
 }
 

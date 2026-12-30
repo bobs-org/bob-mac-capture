@@ -74,7 +74,7 @@ extension Array where Element: ClosedTaskMatchEntry {
                     || matches(entry.title.field) || matches(entry.combinedField)
                     || matches(entry.blockField) || matches(entry.routeField)
                     || matches(entry.sectionField) || matches(entry.combinedCaretField)
-                    || matches(entry.pomodoroField)
+                    || matches(entry.pomodoroField) || matches(entry.title.agentLabelField)
             }
         }
     }

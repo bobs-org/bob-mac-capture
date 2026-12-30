@@ -168,6 +168,33 @@ extension PullInLinkState {
     /// Whether the NAME stage is open.
     public var isNaming: Bool { name != nil }
 
+    /// Earliest future `then.at` instant among drawable marks on visible task
+    /// rows, or nil when none remains or the band is not showing tasks.
+    public func nextMarkTransition(after now: Date) -> Date? {
+        guard isTasks && !isNaming else {
+            return nil
+        }
+        var earliest: Date?
+        for candidate in visibleCandidates where !candidate.marks.isEmpty {
+            guard
+                let candidateTime = CaptureTaskMark.nextTransition(
+                    in: candidate.marks,
+                    after: now
+                )
+            else {
+                continue
+            }
+            if let current = earliest {
+                if candidateTime < current {
+                    earliest = candidateTime
+                }
+            } else {
+                earliest = candidateTime
+            }
+        }
+        return earliest
+    }
+
     /// What Return does on `candidate`. The prompt's own task and every
     /// guarded row are disabled; an ID-less row names; anything else
     /// inserts bob's link.
@@ -299,6 +326,8 @@ public struct PullInTaskRowContent: Equatable, Sendable {
     public var matchRanges: [Range<Int>] = []
     /// The agent beside the title, with the ID the query named.
     public let agent: CapturePickerRowAgent?
+    /// Bob's drawable task marks resolved for display, in catalog order.
+    public let marks: [CaptureTaskMark]
     /// `Hidden`, `Done`, `Cancelled`, or a guard's short badge.
     public let badge: String?
     /// Only a guard dims a row. Closed tasks remain selectable.
@@ -308,11 +337,16 @@ public struct PullInTaskRowContent: Equatable, Sendable {
     public init(
         candidate: CaptureCompletionCandidate,
         action: PullInLinkRowAction,
-        query: String = ""
+        query: String = "",
+        at now: Date? = nil
     ) {
         let title = TaskPickerTitle(
-            text: candidate.text ?? candidate.replacement, agentIDs: candidate.agentIDs)
+            text: candidate.text ?? candidate.replacement,
+            agentIDs: candidate.agentIDs,
+            marks: candidate.marks
+        )
         let display = title.display
+        let marks = title.displayMarks(at: now)
         // Bob already ranked the row; this only finds what to show for it.
         var tally = AgentMatchTally()
         let fields = [
@@ -323,7 +357,8 @@ public struct PullInTaskRowContent: Equatable, Sendable {
             let inField = fields.contains { FuzzyMatcher.folded($0).contains(term) }
             _ = tally.take(term, from: title.agentIDs, against: inField ? Int.max : nil)
         }
-        self.agent = title.rowAgent(tally)
+        self.marks = marks
+        self.agent = title.rowAgent(tally, marks: marks)
         let status = CapturePickerTaskStatus(
             symbol: candidate.statusSymbol, name: candidate.statusName)
         self.status = status
@@ -355,7 +390,7 @@ public struct PullInTaskRowContent: Equatable, Sendable {
             self.isDimmed = false
         }
         var parts = [candidate.statusName.flatMap { $0.isEmpty ? nil : $0 } ?? status.displayName]
-        parts += title.spokenParts(agent)
+        parts += title.spokenParts(agent, marks: marks)
         if let target = locatorTarget, let id = locatorID {
             parts.append(
                 locatorIsSuggestion
@@ -414,13 +449,18 @@ public struct PullInTaskRowContent: Equatable, Sendable {
     public static func rows(
         for visible: [CaptureCompletionCandidate],
         state: PullInLinkState,
-        query: String
+        query: String,
+        at now: Date? = nil
     ) -> [PullInTaskRowContent] {
         var previousGroup: String?
         var result: [PullInTaskRowContent] = []
         for candidate in visible {
             var row = PullInTaskRowContent(
-                candidate: candidate, action: state.rowAction(for: candidate), query: query)
+                candidate: candidate,
+                action: state.rowAction(for: candidate),
+                query: query,
+                at: now
+            )
             let key = Self.capsule(forGroup: candidate.group)
             if query.isEmpty, previousGroup != key, !state.includesClosedTasks {
                 row.groupCapsule = key

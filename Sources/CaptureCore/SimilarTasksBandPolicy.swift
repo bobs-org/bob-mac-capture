@@ -100,6 +100,32 @@ public struct SimilarTasksBandState: Equatable, Sendable {
     public var rows: [SimilarTasksBandRow] {
         items.flatMap(\.rows)
     }
+
+    /// Earliest future `then.at` instant among drawable marks on rows in this
+    /// snapshot, or nil when none remains.
+    public func nextMarkTransition(after now: Date) -> Date? {
+        var earliest: Date?
+        for item in items {
+            for row in item.rows where !row.match.marks.isEmpty {
+                guard
+                    let candidate = CaptureTaskMark.nextTransition(
+                        in: row.match.marks,
+                        after: now
+                    )
+                else {
+                    continue
+                }
+                if let current = earliest {
+                    if candidate < current {
+                        earliest = candidate
+                    }
+                } else {
+                    earliest = candidate
+                }
+            }
+        }
+        return earliest
+    }
 }
 
 /// Pure display policy for Bob's related-task response. It applies only

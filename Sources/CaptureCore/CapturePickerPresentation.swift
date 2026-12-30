@@ -1448,6 +1448,8 @@ public struct CapturePickerRow: Equatable, Sendable {
     public let textMatchRanges: [Range<Int>]
     /// The agent beside the title. Nil when the row has none to show.
     public let agent: CapturePickerRowAgent?
+    /// Bob's drawable task marks resolved for display, in catalog order.
+    public let marks: [CaptureTaskMark]
     public let route: String?
     public let blockID: String?
     public let routeMatchRanges: [Range<Int>]
@@ -1511,6 +1513,7 @@ public struct CapturePickerRow: Equatable, Sendable {
         textSegments: [TaskDisplaySegment] = [],
         textMatchRanges: [Range<Int>] = [],
         agent: CapturePickerRowAgent? = nil,
+        marks: [CaptureTaskMark] = [],
         route: String? = nil,
         blockID: String? = nil,
         routeMatchRanges: [Range<Int>] = [],
@@ -1541,6 +1544,7 @@ public struct CapturePickerRow: Equatable, Sendable {
         self.textSegments = textSegments
         self.textMatchRanges = textMatchRanges
         self.agent = agent
+        self.marks = marks
         self.route = route
         self.blockID = blockID
         self.routeMatchRanges = routeMatchRanges
@@ -1902,6 +1906,25 @@ public struct CapturePickerPresentation: Equatable, Sendable {
         emptyState = .closedScopeFilterMiss(
             query: filter, includesClosedTasks: false, omittedClosedTasks: nil,
             otherScopeMatchCount: count, openNoun: isGoto ? "tasks to open" : "tasks")
+    }
+
+    /// Earliest future `then.at` instant among drawable marks on rows in this
+    /// presentation, or nil when none remains.
+    public func nextMarkTransition(after now: Date) -> Date? {
+        var earliest: Date?
+        for row in rowsByID.values where !row.marks.isEmpty {
+            guard let candidate = CaptureTaskMark.nextTransition(in: row.marks, after: now) else {
+                continue
+            }
+            if let current = earliest {
+                if candidate < current {
+                    earliest = candidate
+                }
+            } else {
+                earliest = candidate
+            }
+        }
+        return earliest
     }
 }
 

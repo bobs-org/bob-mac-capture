@@ -35,8 +35,9 @@ public struct ActiveTaskPickerIndex: Sendable {
 
     /// Presents the snapshot for `filter`: grouped sections for an empty
     /// query, one ranked flat section otherwise.
-    public func presentation(filter: String) -> CapturePickerPresentation {
-        let groupedSections = groupedRows()
+    public func presentation(filter: String, at now: Date? = nil) -> CapturePickerPresentation {
+        let query = FuzzyQuery(filter)
+        let groupedSections = groupedRows(at: query.isEmpty ? now : nil)
         let groupedRowCount = groupedSections.reduce(0) { $0 + $1.rows.count }
         let budget: Int
         if entries.isEmpty {
@@ -45,7 +46,6 @@ public struct ActiveTaskPickerIndex: Sendable {
             budget = min(max(groupedRowCount + groupedSections.count, 4), 11)
         }
 
-        let query = FuzzyQuery(filter)
         if query.isEmpty {
             let ids = groupedSections.flatMap { $0.rows.map { $0.id } }
             let byID = Dictionary(uniqueKeysWithValues: groupedSections.flatMap { $0.rows }.map { ($0.id, $0) })
@@ -65,7 +65,12 @@ public struct ActiveTaskPickerIndex: Sendable {
 
         let ranked = rank(tokens: query.tokens)
         let rows = ranked.map { scored in
-            self.filteredRow(for: scored.entry, highlights: scored.highlights, agent: scored.agent)
+            self.filteredRow(
+                for: scored.entry,
+                highlights: scored.highlights,
+                agent: scored.agent,
+                at: now
+            )
         }
         let section = CapturePickerSection(
             id: "matches",
@@ -90,14 +95,14 @@ public struct ActiveTaskPickerIndex: Sendable {
 
     // MARK: - Grouped view
 
-    private func groupedRows() -> [CapturePickerSection] {
+    private func groupedRows(at now: Date?) -> [CapturePickerSection] {
         var pomodoroOrder: [Int] = []
         var pomodoroRows: [Int: [CapturePickerRow]] = [:]
         var inProgress: [CapturePickerRow] = []
         var next: [CapturePickerRow] = []
         var other: [CapturePickerRow] = []
         for entry in entries {
-            let row = baseRow(for: entry)
+            let row = baseRow(for: entry, at: now)
             if entry.pomodoroLine != nil {
                 let line = entry.pomodoroLine!
                 if pomodoroRows[line] == nil {
@@ -207,14 +212,17 @@ public struct ActiveTaskPickerIndex: Sendable {
 
     // MARK: - Rows
 
-    private func baseRow(for entry: ActiveTaskPickerIndexEntry) -> CapturePickerRow {
-        CapturePickerRow(
+    private func baseRow(for entry: ActiveTaskPickerIndexEntry, at now: Date?) -> CapturePickerRow {
+        let marks = entry.title.displayMarks(at: now)
+        let agent = entry.title.rowAgent(AgentMatchTally(), marks: marks)
+        return CapturePickerRow(
             id: entry.candidate.replacement,
             bobIndex: entry.bobIndex,
             glyph: .task(entry.status),
             displayText: entry.display.text,
             textSegments: entry.display.segments,
-            agent: entry.title.rowAgent(AgentMatchTally()),
+            agent: agent,
+            marks: marks,
             route: entry.candidate.route,
             blockID: entry.candidate.blockID,
             badgeText: nil,
@@ -226,16 +234,18 @@ public struct ActiveTaskPickerIndex: Sendable {
                 summary: pomodoroSummary(for: entry),
                 insertionPrefix: "^"
             ),
-            accessibilityLabel: accessibilityLabel(for: entry, agent: nil)
+            accessibilityLabel: accessibilityLabel(for: entry, agent: agent, marks: marks)
         )
     }
 
     private func filteredRow(
         for entry: ActiveTaskPickerIndexEntry,
         highlights: ActiveTaskMatchHighlights,
-        agent tally: AgentMatchTally
+        agent tally: AgentMatchTally,
+        at now: Date?
     ) -> CapturePickerRow {
-        let agent = entry.title.rowAgent(tally)
+        let marks = entry.title.displayMarks(at: now)
+        let agent = entry.title.rowAgent(tally, marks: marks)
         return CapturePickerRow(
             id: entry.candidate.replacement,
             bobIndex: entry.bobIndex,
@@ -244,6 +254,7 @@ public struct ActiveTaskPickerIndex: Sendable {
             textSegments: entry.display.segments,
             textMatchRanges: highlights.textRanges,
             agent: agent,
+            marks: marks,
             route: entry.candidate.route,
             blockID: entry.candidate.blockID,
             routeMatchRanges: highlights.routeRanges,
@@ -258,7 +269,7 @@ public struct ActiveTaskPickerIndex: Sendable {
                 summary: pomodoroSummary(for: entry),
                 insertionPrefix: "^"
             ),
-            accessibilityLabel: accessibilityLabel(for: entry, agent: agent)
+            accessibilityLabel: accessibilityLabel(for: entry, agent: agent, marks: marks)
         )
     }
 
@@ -297,11 +308,13 @@ public struct ActiveTaskPickerIndex: Sendable {
     }
 
     private func accessibilityLabel(
-        for entry: ActiveTaskPickerIndexEntry, agent: CapturePickerRowAgent?
+        for entry: ActiveTaskPickerIndexEntry,
+        agent: CapturePickerRowAgent?,
+        marks: [CaptureTaskMark]
     ) -> String {
         let name = entry.candidate.statusName.flatMap { $0.isEmpty ? nil : $0 }
         let statusText = name ?? entry.status.displayName
-        var parts = [statusText] + entry.title.spokenParts(agent)
+        var parts = [statusText] + entry.title.spokenParts(agent, marks: marks)
         if let route = entry.candidate.route, let blockID = entry.candidate.blockID {
             parts.append("Note \(route), block \(blockID)")
         } else if let route = entry.candidate.route {
@@ -380,7 +393,10 @@ private final class ActiveTaskPickerIndexEntry: Sendable {
         self.candidate = candidate
         self.bobIndex = bobIndex
         let title = TaskPickerTitle(
-            text: candidate.text ?? candidate.replacement, agentIDs: candidate.agentIDs)
+            text: candidate.text ?? candidate.replacement,
+            agentIDs: candidate.agentIDs,
+            marks: candidate.marks
+        )
         self.title = title
         self.display = title.display
         self.status = CapturePickerTaskStatus(
@@ -448,6 +464,11 @@ private final class ActiveTaskPickerIndexEntry: Sendable {
         consider(weight: 70, field: pomodoroField, target: .pomodoroName)
         consider(weight: 60, field: routeField, target: .route)
         consider(weight: 40, field: sectionField, target: .section)
+        consider(
+            weight: TaskPickerTitle.agentLabelWeight,
+            field: title.agentLabelField,
+            target: .agentLabel
+        )
         return best
     }
 }
@@ -459,6 +480,7 @@ private enum ActiveTaskMatchTarget: Sendable {
     case route
     case pomodoroName
     case section
+    case agentLabel
 }
 
 private struct ActiveTaskFieldMatch: Sendable {
@@ -491,7 +513,7 @@ struct ActiveTaskMatchHighlights: Sendable {
             blockPositions += match.positions
         case .route:
             routePositions += match.positions
-        case .pomodoroName, .section:
+        case .pomodoroName, .section, .agentLabel:
             break
         }
     }

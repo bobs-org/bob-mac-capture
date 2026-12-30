@@ -277,8 +277,12 @@ public struct ParentTaskPickerIndex: Sendable {
         entries.count
     }
 
-    public func presentation(filter: String) -> CapturePickerPresentation {
-        let groupedSections = context.isVault ? groupedRows() : documentOrderRows()
+    public func presentation(filter: String, at now: Date? = nil) -> CapturePickerPresentation {
+        let query = FuzzyQuery(filter, leadingSigil: "+")
+        let groupedSections =
+            context.isVault
+            ? groupedRows(at: query.isEmpty ? now : nil)
+            : documentOrderRows(at: query.isEmpty ? now : nil)
         let groupedRowCount = groupedSections.reduce(0) { $0 + $1.rows.count }
         let budget: Int
         if entries.isEmpty {
@@ -287,7 +291,6 @@ public struct ParentTaskPickerIndex: Sendable {
             budget = min(max(groupedRowCount + groupedSections.count, 4), 11)
         }
 
-        let query = FuzzyQuery(filter, leadingSigil: "+")
         if query.isEmpty {
             let ids = groupedSections.flatMap { $0.rows.map(\.id) }
             let byID = Dictionary(
@@ -309,7 +312,12 @@ public struct ParentTaskPickerIndex: Sendable {
 
         let ranked = rank(tokens: query.tokens)
         let rows = ranked.map { scored in
-            self.filteredRow(for: scored.entry, highlights: scored.highlights, agent: scored.agent)
+            self.filteredRow(
+                for: scored.entry,
+                highlights: scored.highlights,
+                agent: scored.agent,
+                at: now
+            )
         }
         let section = CapturePickerSection(
             id: "matches",
@@ -369,8 +377,8 @@ public struct ParentTaskPickerIndex: Sendable {
         return .noTasksInNote(context.noteFileName)
     }
 
-    private func documentOrderRows() -> [CapturePickerSection] {
-        let rows = entries.map { groupedNoteRow(for: $0) }
+    private func documentOrderRows(at now: Date?) -> [CapturePickerSection] {
+        let rows = entries.map { groupedNoteRow(for: $0, at: now) }
         return [
             CapturePickerSection(
                 id: "document",
@@ -381,7 +389,7 @@ public struct ParentTaskPickerIndex: Sendable {
         ]
     }
 
-    private func groupedRows() -> [CapturePickerSection] {
+    private func groupedRows(at now: Date?) -> [CapturePickerSection] {
         var pomodoroOrder: [Int] = []
         var pomodoroRows: [Int: [CapturePickerRow]] = [:]
         var inProgress: [CapturePickerRow] = []
@@ -398,11 +406,11 @@ public struct ParentTaskPickerIndex: Sendable {
                     pomodoroOrder.append(line)
                     pomodoroRows[line] = []
                 }
-                pomodoroRows[line]!.append(groupedRow(for: entry))
+                pomodoroRows[line]!.append(groupedRow(for: entry, at: now))
             case .inProgress:
-                inProgress.append(groupedRow(for: entry))
+                inProgress.append(groupedRow(for: entry, at: now))
             case .next:
-                next.append(groupedRow(for: entry))
+                next.append(groupedRow(for: entry, at: now))
             case .queued, .note:
                 let route = entry.route ?? "Unknown"
                 noteEntries[route, default: []].append(entry)
@@ -411,7 +419,7 @@ public struct ParentTaskPickerIndex: Sendable {
                     noteRows[route] = []
                     noteKinds[route] = entry.candidate.noteKind
                 }
-                noteRows[route]!.append(groupedNoteRow(for: entry))
+                noteRows[route]!.append(groupedNoteRow(for: entry, at: now))
             }
         }
         var sections: [CapturePickerSection] = []
@@ -528,18 +536,25 @@ public struct ParentTaskPickerIndex: Sendable {
         }
     }
 
-    private func groupedRow(for entry: ParentTaskPickerIndexEntry) -> CapturePickerRow {
-        baseRow(for: entry, depth: 0, chipText: nil)
+    private func groupedRow(
+        for entry: ParentTaskPickerIndexEntry,
+        at now: Date?
+    ) -> CapturePickerRow {
+        baseRow(for: entry, depth: 0, chipText: nil, at: now)
     }
 
-    private func groupedNoteRow(for entry: ParentTaskPickerIndexEntry) -> CapturePickerRow {
-        baseRow(for: entry, depth: entry.candidate.depth ?? 0, chipText: nil)
+    private func groupedNoteRow(
+        for entry: ParentTaskPickerIndexEntry,
+        at now: Date?
+    ) -> CapturePickerRow {
+        baseRow(for: entry, depth: entry.candidate.depth ?? 0, chipText: nil, at: now)
     }
 
     private func filteredRow(
         for entry: ParentTaskPickerIndexEntry,
         highlights: ParentTaskMatchHighlights,
-        agent: AgentMatchTally
+        agent: AgentMatchTally,
+        at now: Date?
     ) -> CapturePickerRow {
         baseRow(
             for: entry,
@@ -548,7 +563,8 @@ public struct ParentTaskPickerIndex: Sendable {
             textMatchRanges: highlights.textRanges,
             routeMatchRanges: highlights.routeRanges,
             blockIDMatchRanges: highlights.blockRanges,
-            agent: agent
+            agent: agent,
+            at: now
         )
     }
 
@@ -559,9 +575,11 @@ public struct ParentTaskPickerIndex: Sendable {
         textMatchRanges: [Range<Int>] = [],
         routeMatchRanges: [Range<Int>] = [],
         blockIDMatchRanges: [Range<Int>] = [],
-        agent tally: AgentMatchTally = AgentMatchTally()
+        agent tally: AgentMatchTally = AgentMatchTally(),
+        at now: Date? = nil
     ) -> CapturePickerRow {
-        let agent = entry.title.rowAgent(tally)
+        let marks = entry.title.displayMarks(at: now)
+        let agent = entry.title.rowAgent(tally, marks: marks)
         let candidate = entry.candidate
         let pending: CapturePickerPendingBlockID?
         let insertion: String?
@@ -591,6 +609,7 @@ public struct ParentTaskPickerIndex: Sendable {
             textSegments: entry.display.segments,
             textMatchRanges: textMatchRanges,
             agent: agent,
+            marks: marks,
             route: candidate.route,
             blockID: entry.effectiveBlockID,
             routeMatchRanges: routeMatchRanges,
@@ -609,7 +628,7 @@ public struct ParentTaskPickerIndex: Sendable {
                 summary: summary(for: entry),
                 insertionPrefix: "@"
             ),
-            accessibilityLabel: accessibilityLabel(for: entry, agent: agent)
+            accessibilityLabel: accessibilityLabel(for: entry, agent: agent, marks: marks)
         )
     }
 
@@ -664,7 +683,9 @@ public struct ParentTaskPickerIndex: Sendable {
     }
 
     private func accessibilityLabel(
-        for entry: ParentTaskPickerIndexEntry, agent: CapturePickerRowAgent?
+        for entry: ParentTaskPickerIndexEntry,
+        agent: CapturePickerRowAgent?,
+        marks: [CaptureTaskMark]
     ) -> String {
         if entry.candidate.itemKind == "note" {
             var parts = [entry.display.text]
@@ -685,7 +706,7 @@ public struct ParentTaskPickerIndex: Sendable {
         }
         let name = entry.candidate.statusName.flatMap { $0.isEmpty ? nil : $0 }
         let statusText = name ?? entry.status.displayName
-        var parts = [statusText] + entry.title.spokenParts(agent)
+        var parts = [statusText] + entry.title.spokenParts(agent, marks: marks)
         if let route = entry.candidate.route, let blockID = entry.effectiveBlockID {
             if entry.candidate.requiresBlockID {
                 parts.append("Note \(route), suggested block \(blockID)")
@@ -751,7 +772,10 @@ private final class ParentTaskPickerIndexEntry: Sendable {
         self.candidate = candidate
         self.bobIndex = bobIndex
         let title = TaskPickerTitle(
-            text: candidate.text ?? candidate.replacement, agentIDs: candidate.agentIDs)
+            text: candidate.text ?? candidate.replacement,
+            agentIDs: candidate.agentIDs,
+            marks: candidate.itemKind == "note" ? [] : candidate.marks
+        )
         self.title = title
         self.display = title.display
         self.status = CapturePickerTaskStatus(
@@ -833,6 +857,11 @@ private final class ParentTaskPickerIndexEntry: Sendable {
         consider(weight: 70, field: pomodoroField, target: .pomodoroName)
         consider(weight: 50, field: statusField, target: .status)
         consider(weight: 40, field: sectionField, target: .section)
+        consider(
+            weight: TaskPickerTitle.agentLabelWeight,
+            field: title.agentLabelField,
+            target: .agentLabel
+        )
         return best
     }
 }
@@ -845,6 +874,7 @@ private enum ParentTaskMatchTarget: Sendable {
     case pomodoroName
     case section
     case status
+    case agentLabel
 }
 
 private struct ParentTaskFieldMatch: Sendable {
@@ -875,7 +905,7 @@ private struct ParentTaskMatchHighlights: Sendable {
             blockPositions += match.positions
         case .route:
             routePositions += match.positions
-        case .pomodoroName, .section, .status:
+        case .pomodoroName, .section, .status, .agentLabel:
             break
         }
     }

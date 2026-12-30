@@ -91,8 +91,12 @@ public struct WikilinkTaskPickerIndex: Sendable {
     /// Presents the snapshot for `filter`: grouped sections for an empty
     /// query, one ranked flat section otherwise. The filter may carry the
     /// `((` seed from the draft; it is stripped before matching.
-    public func presentation(filter: String) -> CapturePickerPresentation {
-        let groupedSections = groupedRows()
+    public func presentation(filter: String, at now: Date? = nil) -> CapturePickerPresentation {
+        let query = FuzzyQuery(filter, leadingSigil: "((")
+        let draftTokens = CaptureDraftTaskRows.narrowedTokens(
+            for: query, hasDraftRows: entries.contains { $0.group == .inDraft })
+        let usesGrouped = query.isEmpty || draftTokens?.isEmpty == true
+        let groupedSections = groupedRows(at: usesGrouped ? now : nil)
         let groupedRowCount = groupedSections.reduce(0) { $0 + $1.rows.count }
         let budget: Int
         if entries.isEmpty {
@@ -101,15 +105,13 @@ public struct WikilinkTaskPickerIndex: Sendable {
             budget = min(max(groupedRowCount + groupedSections.count, 4), 11)
         }
 
-        let query = FuzzyQuery(filter, leadingSigil: "((")
-        if let draftTokens = CaptureDraftTaskRows.narrowedTokens(
-            for: query, hasDraftRows: entries.contains { $0.group == .inDraft })
-        {
+        if let draftTokens {
             return draftPresentation(
                 tokens: draftTokens,
                 filter: filter,
                 groupedSections: groupedSections,
-                budget: budget
+                budget: budget,
+                at: now
             )
         }
         if query.isEmpty {
@@ -133,7 +135,8 @@ public struct WikilinkTaskPickerIndex: Sendable {
         return filteredPresentation(
             rows: rank(tokens: query.tokens, in: entries),
             budget: budget,
-            emptyState: missEmptyState(query: filter)
+            emptyState: missEmptyState(query: filter),
+            at: now
         )
     }
 
@@ -141,13 +144,15 @@ public struct WikilinkTaskPickerIndex: Sendable {
         tokens: [String],
         filter: String,
         groupedSections: [CapturePickerSection],
-        budget: Int
+        budget: Int,
+        at now: Date?
     ) -> CapturePickerPresentation {
         guard tokens.isEmpty else {
             return filteredPresentation(
                 rows: rank(tokens: tokens, in: entries.filter { $0.group == .inDraft }),
                 budget: budget,
-                emptyState: .noDraftTasksMatch(query: filter)
+                emptyState: .noDraftTasksMatch(query: filter),
+                at: now
             )
         }
         let sections = groupedSections.filter { $0.kind == .inDraft }
@@ -168,10 +173,16 @@ public struct WikilinkTaskPickerIndex: Sendable {
     private func filteredPresentation(
         rows ranked: [RankedEntry],
         budget: Int,
-        emptyState: @autoclosure () -> CapturePickerEmptyState
+        emptyState: @autoclosure () -> CapturePickerEmptyState,
+        at now: Date?
     ) -> CapturePickerPresentation {
         let rows = ranked.map { scored in
-            self.filteredRow(for: scored.entry, highlights: scored.highlights, agent: scored.agent)
+            self.filteredRow(
+                for: scored.entry,
+                highlights: scored.highlights,
+                agent: scored.agent,
+                at: now
+            )
         }
         let section = CapturePickerSection(
             id: "matches",
@@ -228,14 +239,14 @@ public struct WikilinkTaskPickerIndex: Sendable {
 
     // MARK: - Grouped view
 
-    private func groupedRows() -> [CapturePickerSection] {
+    private func groupedRows(at now: Date?) -> [CapturePickerSection] {
         if includesClosedTasks {
             return [
                 CapturePickerSection(
                     id: "closed",
                     kind: .matches,
                     title: "",
-                    rows: entries.map { groupedRow(for: $0) }
+                    rows: entries.map { groupedRow(for: $0, at: now) }
                 )
             ]
         }
@@ -249,22 +260,22 @@ public struct WikilinkTaskPickerIndex: Sendable {
         for entry in entries {
             switch entry.group {
             case .inDraft:
-                inDraft.append(groupedRow(for: entry))
+                inDraft.append(groupedRow(for: entry, at: now))
             case .thisNote:
-                thisNote.append(groupedNoteRow(for: entry))
+                thisNote.append(groupedNoteRow(for: entry, at: now))
             case .inProgress:
-                inProgress.append(groupedRow(for: entry))
+                inProgress.append(groupedRow(for: entry, at: now))
             case .next:
-                next.append(groupedRow(for: entry))
+                next.append(groupedRow(for: entry, at: now))
             case .completed:
-                completed.append(groupedRow(for: entry))
+                completed.append(groupedRow(for: entry, at: now))
             case .open:
                 let note = entry.noteTitle
                 if noteRows[note] == nil {
                     noteOrder.append(note)
                     noteRows[note] = []
                 }
-                noteRows[note]!.append(groupedNoteRow(for: entry))
+                noteRows[note]!.append(groupedNoteRow(for: entry, at: now))
             }
         }
         // Hidden rows render subdued and sort last within their section.
@@ -405,18 +416,30 @@ public struct WikilinkTaskPickerIndex: Sendable {
 
     // MARK: - Rows
 
-    private func groupedRow(for entry: WikilinkTaskPickerIndexEntry) -> CapturePickerRow {
-        baseRow(for: entry, depth: 0, chipText: chipText(for: entry))
+    private func groupedRow(
+        for entry: WikilinkTaskPickerIndexEntry,
+        at now: Date?
+    ) -> CapturePickerRow {
+        baseRow(for: entry, depth: 0, chipText: chipText(for: entry), at: now)
     }
 
-    private func groupedNoteRow(for entry: WikilinkTaskPickerIndexEntry) -> CapturePickerRow {
-        baseRow(for: entry, depth: entry.candidate.depth ?? 0, chipText: chipText(for: entry))
+    private func groupedNoteRow(
+        for entry: WikilinkTaskPickerIndexEntry,
+        at now: Date?
+    ) -> CapturePickerRow {
+        baseRow(
+            for: entry,
+            depth: entry.candidate.depth ?? 0,
+            chipText: chipText(for: entry),
+            at: now
+        )
     }
 
     private func filteredRow(
         for entry: WikilinkTaskPickerIndexEntry,
         highlights: WikilinkMatchHighlights,
-        agent: AgentMatchTally
+        agent: AgentMatchTally,
+        at now: Date?
     ) -> CapturePickerRow {
         baseRow(
             for: entry,
@@ -425,7 +448,8 @@ public struct WikilinkTaskPickerIndex: Sendable {
             textMatchRanges: highlights.textRanges,
             routeMatchRanges: highlights.routeRanges,
             blockIDMatchRanges: highlights.blockRanges,
-            agent: agent
+            agent: agent,
+            at: now
         )
     }
 
@@ -436,9 +460,11 @@ public struct WikilinkTaskPickerIndex: Sendable {
         textMatchRanges: [Range<Int>] = [],
         routeMatchRanges: [Range<Int>] = [],
         blockIDMatchRanges: [Range<Int>] = [],
-        agent tally: AgentMatchTally = AgentMatchTally()
+        agent tally: AgentMatchTally = AgentMatchTally(),
+        at now: Date? = nil
     ) -> CapturePickerRow {
-        let agent = entry.title.rowAgent(tally)
+        let marks = entry.title.displayMarks(at: now)
+        let agent = entry.title.rowAgent(tally, marks: marks)
         let candidate = entry.candidate
         let pending: CapturePickerPendingBlockID?
         let insertion: String?
@@ -488,6 +514,7 @@ public struct WikilinkTaskPickerIndex: Sendable {
             textSegments: entry.display.segments,
             textMatchRanges: textMatchRanges,
             agent: agent,
+            marks: marks,
             route: candidate.linkTarget ?? candidate.locator ?? candidate.route,
             blockID: entry.effectiveBlockID,
             routeMatchRanges: routeMatchRanges,
@@ -510,7 +537,7 @@ public struct WikilinkTaskPickerIndex: Sendable {
                 summary: summary(for: entry),
                 insertionPrefix: "(("
             ),
-            accessibilityLabel: accessibilityLabel(for: entry, agent: agent)
+            accessibilityLabel: accessibilityLabel(for: entry, agent: agent, marks: marks)
         )
     }
 
@@ -595,14 +622,16 @@ public struct WikilinkTaskPickerIndex: Sendable {
     }
 
     private func accessibilityLabel(
-        for entry: WikilinkTaskPickerIndexEntry, agent: CapturePickerRowAgent?
+        for entry: WikilinkTaskPickerIndexEntry,
+        agent: CapturePickerRowAgent?,
+        marks: [CaptureTaskMark]
     ) -> String {
         if let position = CaptureDraftTaskRows.positionDetail(for: entry.candidate) {
             return draftAccessibilityLabel(for: entry, position: position)
         }
         let name = entry.candidate.statusName.flatMap { $0.isEmpty ? nil : $0 }
         let statusText = name ?? entry.status.displayName
-        var parts = [statusText] + entry.title.spokenParts(agent)
+        var parts = [statusText] + entry.title.spokenParts(agent, marks: marks)
         let note = entry.candidate.notePath ?? entry.candidate.route ?? ""
         if !note.isEmpty {
             if let blockID = entry.effectiveBlockID, !blockID.isEmpty {
@@ -718,7 +747,10 @@ final class WikilinkTaskPickerIndexEntry: Sendable, ClosedTaskMatchEntry {
         self.candidate = candidate
         self.bobIndex = bobIndex
         let title = TaskPickerTitle(
-            text: candidate.text ?? candidate.replacement, agentIDs: candidate.agentIDs)
+            text: candidate.text ?? candidate.replacement,
+            agentIDs: candidate.agentIDs,
+            marks: candidate.marks
+        )
         self.title = title
         self.display = title.display
         self.status = CapturePickerTaskStatus(
@@ -812,6 +844,11 @@ final class WikilinkTaskPickerIndexEntry: Sendable, ClosedTaskMatchEntry {
         consider(weight: 90, field: blockField, target: .blockID)
         consider(weight: 80, field: routeField, target: .route)
         consider(weight: 40, field: sectionField, target: .section)
+        consider(
+            weight: TaskPickerTitle.agentLabelWeight,
+            field: title.agentLabelField,
+            target: .agentLabel
+        )
         return best
     }
 }
@@ -822,6 +859,7 @@ enum WikilinkMatchTarget: Sendable {
     case blockID
     case route
     case section
+    case agentLabel
 }
 
 struct WikilinkFieldMatch: Sendable {
@@ -854,7 +892,7 @@ struct WikilinkMatchHighlights: Sendable {
             blockPositions += match.positions
         case .route:
             routePositions += match.positions
-        case .section:
+        case .section, .agentLabel:
             break
         }
     }

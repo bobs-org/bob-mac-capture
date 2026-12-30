@@ -1,0 +1,7831 @@
+{
+ "active_task": {
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 66,
+  "cursor": 1,
+  "replacement": {
+   "start": 1,
+   "end": 1
+  },
+  "context": "active_task",
+  "candidates": [
+   {
+    "replacement": "sase:running",
+    "ref": "14:ec4312ee",
+    "route": "sase",
+    "block_id": "running",
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep .",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "pomodoro": {
+     "line": 3,
+     "name": null,
+     "time_range": "0900-0930",
+     "is_current": true
+    },
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dot",
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "k3 · Running on apollo · since 09:10",
+      "then": {
+       "at": "2026-11-02T09:45:00.001+00:00",
+       "badge": "dashed",
+       "label": "k3 · Checking apollo · last seen 09:20"
+      }
+     }
+    ]
+   },
+   {
+    "replacement": "sase:needs-you",
+    "ref": "8:95f536bf",
+    "route": "sase",
+    "block_id": "needs-you",
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Answer agent review question",
+    "agent_ids": [
+     "sase-ask"
+    ],
+    "section": "Tasks",
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "ask",
+      "text": "@apollo",
+      "hue": "orange",
+      "tone": "accent",
+      "style": "pill",
+      "label": "sase-ask · Needs you · apollo · Confirm deployment target"
+     }
+    ]
+   },
+   {
+    "replacement": "sase:failed",
+    "ref": "9:763f58e4",
+    "route": "sase",
+    "block_id": "failed",
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Fix broken release pipeline",
+    "agent_ids": [
+     "sase-fail"
+    ],
+    "section": "Tasks",
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "cross",
+      "text": "@athena",
+      "hue": "blue",
+      "tone": "bad",
+      "label": "sase-fail · Failed · athena · Build exited 1"
+     }
+    ]
+   },
+   {
+    "replacement": "sase:review",
+    "ref": "10:b67c57a4",
+    "route": "sase",
+    "block_id": "review",
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Review clean picker refactor",
+    "agent_ids": [
+     "sase-rev"
+    ],
+    "section": "Tasks",
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "check",
+      "text": "@athena",
+      "hue": "blue",
+      "tone": "good",
+      "label": "sase-rev · Ready for review · athena · 2 evidence items"
+     }
+    ]
+   },
+   {
+    "replacement": "sase:review-thin",
+    "ref": "11:cb3624fe",
+    "route": "sase",
+    "block_id": "review-thin",
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Review thin picker patch",
+    "agent_ids": [
+     "sase-thin"
+    ],
+    "section": "Tasks",
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "check",
+      "text": "@apollo",
+      "hue": "orange",
+      "tone": "good",
+      "badge_tone": "warn",
+      "label": "sase-thin · Ready for review · apollo · no evidence"
+     }
+    ]
+   },
+   {
+    "replacement": "sase:held",
+    "ref": "12:1b830201",
+    "route": "sase",
+    "block_id": "held",
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Wait on dependency gate",
+    "agent_ids": [
+     "sase-held"
+    ],
+    "section": "Tasks",
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "ring",
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "sase-held · Held · apollo"
+     }
+    ]
+   },
+   {
+    "replacement": "sase:checking",
+    "ref": "15:c740ec05",
+    "route": "sase",
+    "block_id": "checking",
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Inspect stale heartbeat worker",
+    "agent_ids": [
+     "sase-stale"
+    ],
+    "section": "Tasks",
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dashed",
+      "text": "@athena",
+      "hue": "blue",
+      "label": "sase-stale · Checking athena · last seen 08:50"
+     }
+    ]
+   },
+   {
+    "replacement": "sase:unknown-machine",
+    "ref": "17:91c0013e",
+    "route": "sase",
+    "block_id": "unknown-machine",
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Run on unknown cluster",
+    "agent_ids": [
+     "sase-mars"
+    ],
+    "section": "Tasks",
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dot",
+      "text": "@mars",
+      "text_warning": true,
+      "label": "sase-mars · Running on mars · since 09:15 · mars is not a configured machine",
+      "then": {
+       "at": "2026-11-02T09:50:00.001+00:00",
+       "badge": "dashed",
+       "label": "sase-mars · Checking mars · last seen 09:25 · mars is not a configured machine"
+      }
+     }
+    ]
+   },
+   {
+    "replacement": "sase:logged-live",
+    "ref": "18:8d4ebbce",
+    "route": "sase",
+    "block_id": "logged-live",
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Logged run with live agent",
+    "agent_ids": [
+     "m9",
+     "sase-150"
+    ],
+    "section": "Tasks",
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dot",
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "m9 · Running on apollo · since 09:12",
+      "then": {
+       "at": "2026-11-02T09:49:00.001+00:00",
+       "badge": "dashed",
+       "label": "m9 · Checking apollo · last seen 09:24"
+      }
+     }
+    ]
+   },
+   {
+    "replacement": "sase:queued",
+    "ref": "13:88b4ea95",
+    "route": "sase",
+    "block_id": "queued",
+    "status_symbol": "*",
+    "status_name": "Next",
+    "status_type": "ON_HOLD",
+    "text": "Queue background worker",
+    "agent_ids": [
+     "sase-queue"
+    ],
+    "section": "Tasks",
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "ring",
+      "text": "@athena",
+      "hue": "blue",
+      "label": "sase-queue · Queued for athena"
+     }
+    ]
+   }
+  ]
+ },
+ "task_link": {
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 66,
+  "cursor": 1,
+  "replacement": {
+   "start": 0,
+   "end": 1
+  },
+  "context": "task_link",
+  "candidates": [
+   {
+    "replacement": "@sase:decoy",
+    "ref": "7:73c1fd5f",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "decoy",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "sase-281 decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 7,
+    "group": "queued",
+    "scheduled": null,
+    "pomodoro": {
+     "line": 3,
+     "name": null,
+     "time_range": "0900-0930",
+     "is_current": true
+    }
+   },
+   {
+    "replacement": "@sase:running",
+    "ref": "14:ec4312ee",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "running",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep .",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 14,
+    "group": "queued",
+    "scheduled": null,
+    "pomodoro": {
+     "line": 3,
+     "name": null,
+     "time_range": "0900-0930",
+     "is_current": true
+    },
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dot",
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "k3 · Running on apollo · since 09:10",
+      "then": {
+       "at": "2026-11-02T09:45:00.001+00:00",
+       "badge": "dashed",
+       "label": "k3 · Checking apollo · last seen 09:20"
+      }
+     }
+    ]
+   },
+   {
+    "replacement": "@sase:needs-you",
+    "ref": "8:95f536bf",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "needs-you",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Answer agent review question",
+    "agent_ids": [
+     "sase-ask"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 8,
+    "group": "in_progress",
+    "scheduled": null,
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "ask",
+      "text": "@apollo",
+      "hue": "orange",
+      "tone": "accent",
+      "style": "pill",
+      "label": "sase-ask · Needs you · apollo · Confirm deployment target"
+     }
+    ]
+   },
+   {
+    "replacement": "@sase:failed",
+    "ref": "9:763f58e4",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "failed",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Fix broken release pipeline",
+    "agent_ids": [
+     "sase-fail"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 9,
+    "group": "in_progress",
+    "scheduled": null,
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "cross",
+      "text": "@athena",
+      "hue": "blue",
+      "tone": "bad",
+      "label": "sase-fail · Failed · athena · Build exited 1"
+     }
+    ]
+   },
+   {
+    "replacement": "@sase:review",
+    "ref": "10:b67c57a4",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "review",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Review clean picker refactor",
+    "agent_ids": [
+     "sase-rev"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 10,
+    "group": "in_progress",
+    "scheduled": null,
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "check",
+      "text": "@athena",
+      "hue": "blue",
+      "tone": "good",
+      "label": "sase-rev · Ready for review · athena · 2 evidence items"
+     }
+    ]
+   },
+   {
+    "replacement": "@sase:review-thin",
+    "ref": "11:cb3624fe",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "review-thin",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Review thin picker patch",
+    "agent_ids": [
+     "sase-thin"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 11,
+    "group": "in_progress",
+    "scheduled": null,
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "check",
+      "text": "@apollo",
+      "hue": "orange",
+      "tone": "good",
+      "badge_tone": "warn",
+      "label": "sase-thin · Ready for review · apollo · no evidence"
+     }
+    ]
+   },
+   {
+    "replacement": "@sase:held",
+    "ref": "12:1b830201",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "held",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Wait on dependency gate",
+    "agent_ids": [
+     "sase-held"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 12,
+    "group": "in_progress",
+    "scheduled": null,
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "ring",
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "sase-held · Held · apollo"
+     }
+    ]
+   },
+   {
+    "replacement": "@sase:checking",
+    "ref": "15:c740ec05",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "checking",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Inspect stale heartbeat worker",
+    "agent_ids": [
+     "sase-stale"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 15,
+    "group": "in_progress",
+    "scheduled": null,
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dashed",
+      "text": "@athena",
+      "hue": "blue",
+      "label": "sase-stale · Checking athena · last seen 08:50"
+     }
+    ]
+   },
+   {
+    "replacement": "@sase:unknown-machine",
+    "ref": "17:91c0013e",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "unknown-machine",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Run on unknown cluster",
+    "agent_ids": [
+     "sase-mars"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 17,
+    "group": "in_progress",
+    "scheduled": null,
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dot",
+      "text": "@mars",
+      "text_warning": true,
+      "label": "sase-mars · Running on mars · since 09:15 · mars is not a configured machine",
+      "then": {
+       "at": "2026-11-02T09:50:00.001+00:00",
+       "badge": "dashed",
+       "label": "sase-mars · Checking mars · last seen 09:25 · mars is not a configured machine"
+      }
+     }
+    ]
+   },
+   {
+    "replacement": "@sase:logged-live",
+    "ref": "18:8d4ebbce",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "logged-live",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Logged run with live agent",
+    "agent_ids": [
+     "m9",
+     "sase-150"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 18,
+    "group": "in_progress",
+    "scheduled": null,
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dot",
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "m9 · Running on apollo · since 09:12",
+      "then": {
+       "at": "2026-11-02T09:49:00.001+00:00",
+       "badge": "dashed",
+       "label": "m9 · Checking apollo · last seen 09:24"
+      }
+     }
+    ]
+   },
+   {
+    "replacement": "@sase:queued",
+    "ref": "13:88b4ea95",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "queued",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "*",
+    "status_name": "Next",
+    "status_type": "ON_HOLD",
+    "text": "Queue background worker",
+    "agent_ids": [
+     "sase-queue"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 13,
+    "group": "next",
+    "scheduled": null,
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "ring",
+      "text": "@athena",
+      "hue": "blue",
+      "label": "sase-queue · Queued for athena"
+     }
+    ]
+   },
+   {
+    "replacement": "@sase:armed",
+    "ref": "16:20a70344",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "armed",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Armed dispatch task #agent",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 16,
+    "group": "note",
+    "scheduled": null,
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "Armed for SASE dispatch · will run on apollo (default machine)"
+     }
+    ]
+   },
+   {
+    "replacement": "@sase:logged-only",
+    "ref": "19:e983844f",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "logged-only",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Historical logged run only",
+    "agent_ids": [
+     "sase-155"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 19,
+    "group": "note",
+    "scheduled": null,
+    "pomodoro": null
+   },
+   {
+    "replacement": "@sase:plain",
+    "ref": "20:320e66f7",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "plain",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Plain unmarked task",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 20,
+    "group": "note",
+    "scheduled": null,
+    "pomodoro": null
+   }
+  ]
+ },
+ "task_goto": {
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 66,
+  "cursor": 0,
+  "replacement": {
+   "start": 0,
+   "end": 0
+  },
+  "context": "task_goto",
+  "candidates": [
+   {
+    "replacement": "",
+    "ref": "7:73c1fd5f",
+    "route": "sase",
+    "note_kind": "area",
+    "note_path": "sase.md",
+    "target": "/tmp/bob-mac-capture-picker-marks-fixture/vault/sase.md",
+    "block_id": "decoy",
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "sase-281 decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 7,
+    "group": "queued",
+    "scheduled": null,
+    "pomodoro": {
+     "line": 3,
+     "name": null,
+     "time_range": "0900-0930",
+     "is_current": true
+    }
+   },
+   {
+    "replacement": "",
+    "ref": "14:ec4312ee",
+    "route": "sase",
+    "note_kind": "area",
+    "note_path": "sase.md",
+    "target": "/tmp/bob-mac-capture-picker-marks-fixture/vault/sase.md",
+    "block_id": "running",
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep .",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 14,
+    "group": "queued",
+    "scheduled": null,
+    "pomodoro": {
+     "line": 3,
+     "name": null,
+     "time_range": "0900-0930",
+     "is_current": true
+    },
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dot",
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "k3 · Running on apollo · since 09:10",
+      "then": {
+       "at": "2026-11-02T09:45:00.001+00:00",
+       "badge": "dashed",
+       "label": "k3 · Checking apollo · last seen 09:20"
+      }
+     }
+    ]
+   },
+   {
+    "replacement": "",
+    "ref": "8:95f536bf",
+    "route": "sase",
+    "note_kind": "area",
+    "note_path": "sase.md",
+    "target": "/tmp/bob-mac-capture-picker-marks-fixture/vault/sase.md",
+    "block_id": "needs-you",
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Answer agent review question",
+    "agent_ids": [
+     "sase-ask"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 8,
+    "group": "in_progress",
+    "scheduled": null,
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "ask",
+      "text": "@apollo",
+      "hue": "orange",
+      "tone": "accent",
+      "style": "pill",
+      "label": "sase-ask · Needs you · apollo · Confirm deployment target"
+     }
+    ]
+   },
+   {
+    "replacement": "",
+    "ref": "9:763f58e4",
+    "route": "sase",
+    "note_kind": "area",
+    "note_path": "sase.md",
+    "target": "/tmp/bob-mac-capture-picker-marks-fixture/vault/sase.md",
+    "block_id": "failed",
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Fix broken release pipeline",
+    "agent_ids": [
+     "sase-fail"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 9,
+    "group": "in_progress",
+    "scheduled": null,
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "cross",
+      "text": "@athena",
+      "hue": "blue",
+      "tone": "bad",
+      "label": "sase-fail · Failed · athena · Build exited 1"
+     }
+    ]
+   },
+   {
+    "replacement": "",
+    "ref": "10:b67c57a4",
+    "route": "sase",
+    "note_kind": "area",
+    "note_path": "sase.md",
+    "target": "/tmp/bob-mac-capture-picker-marks-fixture/vault/sase.md",
+    "block_id": "review",
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Review clean picker refactor",
+    "agent_ids": [
+     "sase-rev"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 10,
+    "group": "in_progress",
+    "scheduled": null,
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "check",
+      "text": "@athena",
+      "hue": "blue",
+      "tone": "good",
+      "label": "sase-rev · Ready for review · athena · 2 evidence items"
+     }
+    ]
+   },
+   {
+    "replacement": "",
+    "ref": "11:cb3624fe",
+    "route": "sase",
+    "note_kind": "area",
+    "note_path": "sase.md",
+    "target": "/tmp/bob-mac-capture-picker-marks-fixture/vault/sase.md",
+    "block_id": "review-thin",
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Review thin picker patch",
+    "agent_ids": [
+     "sase-thin"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 11,
+    "group": "in_progress",
+    "scheduled": null,
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "check",
+      "text": "@apollo",
+      "hue": "orange",
+      "tone": "good",
+      "badge_tone": "warn",
+      "label": "sase-thin · Ready for review · apollo · no evidence"
+     }
+    ]
+   },
+   {
+    "replacement": "",
+    "ref": "12:1b830201",
+    "route": "sase",
+    "note_kind": "area",
+    "note_path": "sase.md",
+    "target": "/tmp/bob-mac-capture-picker-marks-fixture/vault/sase.md",
+    "block_id": "held",
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Wait on dependency gate",
+    "agent_ids": [
+     "sase-held"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 12,
+    "group": "in_progress",
+    "scheduled": null,
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "ring",
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "sase-held · Held · apollo"
+     }
+    ]
+   },
+   {
+    "replacement": "",
+    "ref": "15:c740ec05",
+    "route": "sase",
+    "note_kind": "area",
+    "note_path": "sase.md",
+    "target": "/tmp/bob-mac-capture-picker-marks-fixture/vault/sase.md",
+    "block_id": "checking",
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Inspect stale heartbeat worker",
+    "agent_ids": [
+     "sase-stale"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 15,
+    "group": "in_progress",
+    "scheduled": null,
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dashed",
+      "text": "@athena",
+      "hue": "blue",
+      "label": "sase-stale · Checking athena · last seen 08:50"
+     }
+    ]
+   },
+   {
+    "replacement": "",
+    "ref": "17:91c0013e",
+    "route": "sase",
+    "note_kind": "area",
+    "note_path": "sase.md",
+    "target": "/tmp/bob-mac-capture-picker-marks-fixture/vault/sase.md",
+    "block_id": "unknown-machine",
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Run on unknown cluster",
+    "agent_ids": [
+     "sase-mars"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 17,
+    "group": "in_progress",
+    "scheduled": null,
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dot",
+      "text": "@mars",
+      "text_warning": true,
+      "label": "sase-mars · Running on mars · since 09:15 · mars is not a configured machine",
+      "then": {
+       "at": "2026-11-02T09:50:00.001+00:00",
+       "badge": "dashed",
+       "label": "sase-mars · Checking mars · last seen 09:25 · mars is not a configured machine"
+      }
+     }
+    ]
+   },
+   {
+    "replacement": "",
+    "ref": "18:8d4ebbce",
+    "route": "sase",
+    "note_kind": "area",
+    "note_path": "sase.md",
+    "target": "/tmp/bob-mac-capture-picker-marks-fixture/vault/sase.md",
+    "block_id": "logged-live",
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Logged run with live agent",
+    "agent_ids": [
+     "m9",
+     "sase-150"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 18,
+    "group": "in_progress",
+    "scheduled": null,
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dot",
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "m9 · Running on apollo · since 09:12",
+      "then": {
+       "at": "2026-11-02T09:49:00.001+00:00",
+       "badge": "dashed",
+       "label": "m9 · Checking apollo · last seen 09:24"
+      }
+     }
+    ]
+   },
+   {
+    "replacement": "",
+    "ref": "13:88b4ea95",
+    "route": "sase",
+    "note_kind": "area",
+    "note_path": "sase.md",
+    "target": "/tmp/bob-mac-capture-picker-marks-fixture/vault/sase.md",
+    "block_id": "queued",
+    "status_symbol": "*",
+    "status_name": "Next",
+    "status_type": "ON_HOLD",
+    "text": "Queue background worker",
+    "agent_ids": [
+     "sase-queue"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 13,
+    "group": "next",
+    "scheduled": null,
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "ring",
+      "text": "@athena",
+      "hue": "blue",
+      "label": "sase-queue · Queued for athena"
+     }
+    ]
+   },
+   {
+    "replacement": "",
+    "ref": "16:20a70344",
+    "route": "sase",
+    "note_kind": "area",
+    "note_path": "sase.md",
+    "target": "/tmp/bob-mac-capture-picker-marks-fixture/vault/sase.md",
+    "block_id": "armed",
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Armed dispatch task #agent",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 16,
+    "group": "note",
+    "scheduled": null,
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "Armed for SASE dispatch · will run on apollo (default machine)"
+     }
+    ]
+   },
+   {
+    "replacement": "",
+    "ref": "19:e983844f",
+    "route": "sase",
+    "note_kind": "area",
+    "note_path": "sase.md",
+    "target": "/tmp/bob-mac-capture-picker-marks-fixture/vault/sase.md",
+    "block_id": "logged-only",
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Historical logged run only",
+    "agent_ids": [
+     "sase-155"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 19,
+    "group": "note",
+    "scheduled": null,
+    "pomodoro": null
+   },
+   {
+    "replacement": "",
+    "ref": "20:320e66f7",
+    "route": "sase",
+    "note_kind": "area",
+    "note_path": "sase.md",
+    "target": "/tmp/bob-mac-capture-picker-marks-fixture/vault/sase.md",
+    "block_id": "plain",
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Plain unmarked task",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 20,
+    "group": "note",
+    "scheduled": null,
+    "pomodoro": null
+   }
+  ],
+  "picker": {
+   "kind": "task_goto",
+   "scope": "vault",
+   "scope_token": "tasks",
+   "marker_range": {
+    "start": 0,
+    "end": 0
+   },
+   "trigger_removal_range": {
+    "start": 0,
+    "end": 0
+   }
+  }
+ },
+ "task_goto_closed": {
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 66,
+  "cursor": 0,
+  "replacement": {
+   "start": 0,
+   "end": 0
+  },
+  "context": "task_goto",
+  "candidates": [
+   {
+    "replacement": "",
+    "ref": "21:61a7b4dc",
+    "route": "sase",
+    "note_path": "sase.md",
+    "target": "/tmp/bob-mac-capture-picker-marks-fixture/vault/sase.md",
+    "block_id": "closed",
+    "status_symbol": "x",
+    "status_name": "Done",
+    "status_type": "DONE",
+    "text": "Closed task with agent",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 21,
+    "group": "completed",
+    "scheduled": null,
+    "pomodoro": null,
+    "closed": "2026-11-01"
+   },
+   {
+    "replacement": "",
+    "ref": "4:eb25d736",
+    "route": "sase_done",
+    "note_path": "done/sase_done.md",
+    "target": "/tmp/bob-mac-capture-picker-marks-fixture/vault/done/sase_done.md",
+    "block_id": "archived",
+    "status_symbol": "x",
+    "status_name": "Done",
+    "status_type": "DONE",
+    "text": "Archived step",
+    "agent_ids": [
+     "sase-160"
+    ],
+    "section": null,
+    "depth": 0,
+    "line": 4,
+    "group": "completed",
+    "scheduled": null,
+    "pomodoro": null,
+    "closed": "2026-10-20"
+   }
+  ],
+  "picker": {
+   "kind": "task_goto",
+   "scope": "vault",
+   "scope_token": "tasks",
+   "marker_range": {
+    "start": 0,
+    "end": 0
+   },
+   "trigger_removal_range": {
+    "start": 0,
+    "end": 0
+   }
+  }
+ },
+ "dependency": {
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 66,
+  "cursor": 1,
+  "replacement": {
+   "start": 0,
+   "end": 1
+  },
+  "context": "task_dependency",
+  "candidates": [
+   {
+    "replacement": "&sase:needs-you",
+    "ref": "8:95f536bf",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "needs-you",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Answer agent review question",
+    "agent_ids": [
+     "sase-ask"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 8,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "ask",
+      "text": "@apollo",
+      "hue": "orange",
+      "tone": "accent",
+      "style": "pill",
+      "label": "sase-ask · Needs you · apollo · Confirm deployment target"
+     }
+    ]
+   },
+   {
+    "replacement": "&sase:failed",
+    "ref": "9:763f58e4",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "failed",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Fix broken release pipeline",
+    "agent_ids": [
+     "sase-fail"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 9,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "cross",
+      "text": "@athena",
+      "hue": "blue",
+      "tone": "bad",
+      "label": "sase-fail · Failed · athena · Build exited 1"
+     }
+    ]
+   },
+   {
+    "replacement": "&sase:review",
+    "ref": "10:b67c57a4",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "review",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Review clean picker refactor",
+    "agent_ids": [
+     "sase-rev"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 10,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "check",
+      "text": "@athena",
+      "hue": "blue",
+      "tone": "good",
+      "label": "sase-rev · Ready for review · athena · 2 evidence items"
+     }
+    ]
+   },
+   {
+    "replacement": "&sase:review-thin",
+    "ref": "11:cb3624fe",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "review-thin",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Review thin picker patch",
+    "agent_ids": [
+     "sase-thin"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 11,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "check",
+      "text": "@apollo",
+      "hue": "orange",
+      "tone": "good",
+      "badge_tone": "warn",
+      "label": "sase-thin · Ready for review · apollo · no evidence"
+     }
+    ]
+   },
+   {
+    "replacement": "&sase:held",
+    "ref": "12:1b830201",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "held",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Wait on dependency gate",
+    "agent_ids": [
+     "sase-held"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 12,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "ring",
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "sase-held · Held · apollo"
+     }
+    ]
+   },
+   {
+    "replacement": "&sase:running",
+    "ref": "14:ec4312ee",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "running",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep .",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 14,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dot",
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "k3 · Running on apollo · since 09:10",
+      "then": {
+       "at": "2026-11-02T09:45:00.001+00:00",
+       "badge": "dashed",
+       "label": "k3 · Checking apollo · last seen 09:20"
+      }
+     }
+    ]
+   },
+   {
+    "replacement": "&sase:checking",
+    "ref": "15:c740ec05",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "checking",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Inspect stale heartbeat worker",
+    "agent_ids": [
+     "sase-stale"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 15,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dashed",
+      "text": "@athena",
+      "hue": "blue",
+      "label": "sase-stale · Checking athena · last seen 08:50"
+     }
+    ]
+   },
+   {
+    "replacement": "&sase:unknown-machine",
+    "ref": "17:91c0013e",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "unknown-machine",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Run on unknown cluster",
+    "agent_ids": [
+     "sase-mars"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 17,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dot",
+      "text": "@mars",
+      "text_warning": true,
+      "label": "sase-mars · Running on mars · since 09:15 · mars is not a configured machine",
+      "then": {
+       "at": "2026-11-02T09:50:00.001+00:00",
+       "badge": "dashed",
+       "label": "sase-mars · Checking mars · last seen 09:25 · mars is not a configured machine"
+      }
+     }
+    ]
+   },
+   {
+    "replacement": "&sase:logged-live",
+    "ref": "18:8d4ebbce",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "logged-live",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Logged run with live agent",
+    "agent_ids": [
+     "m9",
+     "sase-150"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 18,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dot",
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "m9 · Running on apollo · since 09:12",
+      "then": {
+       "at": "2026-11-02T09:49:00.001+00:00",
+       "badge": "dashed",
+       "label": "m9 · Checking apollo · last seen 09:24"
+      }
+     }
+    ]
+   },
+   {
+    "replacement": "&sase:queued",
+    "ref": "13:88b4ea95",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "next",
+    "hidden": false,
+    "block_id": "queued",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "*",
+    "status_name": "Next",
+    "status_type": "ON_HOLD",
+    "text": "Queue background worker",
+    "agent_ids": [
+     "sase-queue"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 13,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "ring",
+      "text": "@athena",
+      "hue": "blue",
+      "label": "sase-queue · Queued for athena"
+     }
+    ]
+   },
+   {
+    "replacement": "&sase:decoy",
+    "ref": "7:73c1fd5f",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "decoy",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "sase-281 decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 7
+   },
+   {
+    "replacement": "&sase:armed",
+    "ref": "16:20a70344",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "armed",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Armed dispatch task #agent",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 16,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "Armed for SASE dispatch · will run on apollo (default machine)"
+     }
+    ]
+   },
+   {
+    "replacement": "&sase:logged-only",
+    "ref": "19:e983844f",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "logged-only",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Historical logged run only",
+    "agent_ids": [
+     "sase-155"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 19
+   },
+   {
+    "replacement": "&sase:plain",
+    "ref": "20:320e66f7",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "plain",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Plain unmarked task",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 20
+   },
+   {
+    "replacement": "&sase_done:archived",
+    "ref": "4:eb25d736",
+    "note_path": "done/sase_done.md",
+    "locator": "sase_done",
+    "group": "completed",
+    "hidden": false,
+    "block_id": "archived",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "x",
+    "status_name": "Done",
+    "status_type": "DONE",
+    "text": "Archived step",
+    "agent_ids": [
+     "sase-160"
+    ],
+    "section": null,
+    "depth": 0,
+    "line": 4
+   },
+   {
+    "replacement": "&sase:closed",
+    "ref": "21:61a7b4dc",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "completed",
+    "hidden": false,
+    "block_id": "closed",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "x",
+    "status_name": "Done",
+    "status_type": "DONE",
+    "text": "Closed task with agent",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 21
+   }
+  ],
+  "query": ""
+ },
+ "blocked_task": {
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 66,
+  "cursor": 17,
+  "replacement": {
+   "start": 16,
+   "end": 17
+  },
+  "context": "blocked_task",
+  "candidates": [
+   {
+    "replacement": "*sase:decoy",
+    "ref": "7:73c1fd5f",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "today",
+    "hidden": false,
+    "block_id": "decoy",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "sase-281 decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 7
+   },
+   {
+    "replacement": "*sase:running",
+    "ref": "14:ec4312ee",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "today",
+    "hidden": false,
+    "block_id": "running",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep .",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 14,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dot",
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "k3 · Running on apollo · since 09:10",
+      "then": {
+       "at": "2026-11-02T09:45:00.001+00:00",
+       "badge": "dashed",
+       "label": "k3 · Checking apollo · last seen 09:20"
+      }
+     }
+    ]
+   },
+   {
+    "replacement": "*sase:needs-you",
+    "ref": "8:95f536bf",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "needs-you",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Answer agent review question",
+    "agent_ids": [
+     "sase-ask"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 8,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "ask",
+      "text": "@apollo",
+      "hue": "orange",
+      "tone": "accent",
+      "style": "pill",
+      "label": "sase-ask · Needs you · apollo · Confirm deployment target"
+     }
+    ]
+   },
+   {
+    "replacement": "*sase:failed",
+    "ref": "9:763f58e4",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "failed",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Fix broken release pipeline",
+    "agent_ids": [
+     "sase-fail"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 9,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "cross",
+      "text": "@athena",
+      "hue": "blue",
+      "tone": "bad",
+      "label": "sase-fail · Failed · athena · Build exited 1"
+     }
+    ]
+   },
+   {
+    "replacement": "*sase:review",
+    "ref": "10:b67c57a4",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "review",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Review clean picker refactor",
+    "agent_ids": [
+     "sase-rev"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 10,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "check",
+      "text": "@athena",
+      "hue": "blue",
+      "tone": "good",
+      "label": "sase-rev · Ready for review · athena · 2 evidence items"
+     }
+    ]
+   },
+   {
+    "replacement": "*sase:review-thin",
+    "ref": "11:cb3624fe",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "review-thin",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Review thin picker patch",
+    "agent_ids": [
+     "sase-thin"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 11,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "check",
+      "text": "@apollo",
+      "hue": "orange",
+      "tone": "good",
+      "badge_tone": "warn",
+      "label": "sase-thin · Ready for review · apollo · no evidence"
+     }
+    ]
+   },
+   {
+    "replacement": "*sase:held",
+    "ref": "12:1b830201",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "held",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Wait on dependency gate",
+    "agent_ids": [
+     "sase-held"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 12,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "ring",
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "sase-held · Held · apollo"
+     }
+    ]
+   },
+   {
+    "replacement": "*sase:checking",
+    "ref": "15:c740ec05",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "checking",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Inspect stale heartbeat worker",
+    "agent_ids": [
+     "sase-stale"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 15,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dashed",
+      "text": "@athena",
+      "hue": "blue",
+      "label": "sase-stale · Checking athena · last seen 08:50"
+     }
+    ]
+   },
+   {
+    "replacement": "*sase:unknown-machine",
+    "ref": "17:91c0013e",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "unknown-machine",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Run on unknown cluster",
+    "agent_ids": [
+     "sase-mars"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 17,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dot",
+      "text": "@mars",
+      "text_warning": true,
+      "label": "sase-mars · Running on mars · since 09:15 · mars is not a configured machine",
+      "then": {
+       "at": "2026-11-02T09:50:00.001+00:00",
+       "badge": "dashed",
+       "label": "sase-mars · Checking mars · last seen 09:25 · mars is not a configured machine"
+      }
+     }
+    ]
+   },
+   {
+    "replacement": "*sase:logged-live",
+    "ref": "18:8d4ebbce",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "logged-live",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Logged run with live agent",
+    "agent_ids": [
+     "m9",
+     "sase-150"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 18,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dot",
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "m9 · Running on apollo · since 09:12",
+      "then": {
+       "at": "2026-11-02T09:49:00.001+00:00",
+       "badge": "dashed",
+       "label": "m9 · Checking apollo · last seen 09:24"
+      }
+     }
+    ]
+   },
+   {
+    "replacement": "*sase:queued",
+    "ref": "13:88b4ea95",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "next",
+    "hidden": false,
+    "block_id": "queued",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "*",
+    "status_name": "Next",
+    "status_type": "ON_HOLD",
+    "text": "Queue background worker",
+    "agent_ids": [
+     "sase-queue"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 13,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "ring",
+      "text": "@athena",
+      "hue": "blue",
+      "label": "sase-queue · Queued for athena"
+     }
+    ]
+   },
+   {
+    "replacement": "*sase:armed",
+    "ref": "16:20a70344",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "armed",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Armed dispatch task #agent",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 16,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "Armed for SASE dispatch · will run on apollo (default machine)"
+     }
+    ]
+   },
+   {
+    "replacement": "*sase:logged-only",
+    "ref": "19:e983844f",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "logged-only",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Historical logged run only",
+    "agent_ids": [
+     "sase-155"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 19
+   },
+   {
+    "replacement": "*sase:plain",
+    "ref": "20:320e66f7",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "plain",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Plain unmarked task",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 20
+   }
+  ],
+  "query": "",
+  "owner": {
+   "kind": "new_task",
+   "text": "Create a report"
+  }
+ },
+ "links_to": {
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 66,
+  "cursor": 1,
+  "replacement": {
+   "start": 0,
+   "end": 1
+  },
+  "context": "relation_to",
+  "candidates": [
+   {
+    "replacement": "~sase:needs-you",
+    "ref": "8:95f536bf",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "needs-you",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Answer agent review question",
+    "agent_ids": [
+     "sase-ask"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 8,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "ask",
+      "text": "@apollo",
+      "hue": "orange",
+      "tone": "accent",
+      "style": "pill",
+      "label": "sase-ask · Needs you · apollo · Confirm deployment target"
+     }
+    ]
+   },
+   {
+    "replacement": "~sase:failed",
+    "ref": "9:763f58e4",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "failed",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Fix broken release pipeline",
+    "agent_ids": [
+     "sase-fail"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 9,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "cross",
+      "text": "@athena",
+      "hue": "blue",
+      "tone": "bad",
+      "label": "sase-fail · Failed · athena · Build exited 1"
+     }
+    ]
+   },
+   {
+    "replacement": "~sase:review",
+    "ref": "10:b67c57a4",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "review",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Review clean picker refactor",
+    "agent_ids": [
+     "sase-rev"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 10,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "check",
+      "text": "@athena",
+      "hue": "blue",
+      "tone": "good",
+      "label": "sase-rev · Ready for review · athena · 2 evidence items"
+     }
+    ]
+   },
+   {
+    "replacement": "~sase:review-thin",
+    "ref": "11:cb3624fe",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "review-thin",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Review thin picker patch",
+    "agent_ids": [
+     "sase-thin"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 11,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "check",
+      "text": "@apollo",
+      "hue": "orange",
+      "tone": "good",
+      "badge_tone": "warn",
+      "label": "sase-thin · Ready for review · apollo · no evidence"
+     }
+    ]
+   },
+   {
+    "replacement": "~sase:held",
+    "ref": "12:1b830201",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "held",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Wait on dependency gate",
+    "agent_ids": [
+     "sase-held"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 12,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "ring",
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "sase-held · Held · apollo"
+     }
+    ]
+   },
+   {
+    "replacement": "~sase:running",
+    "ref": "14:ec4312ee",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "running",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep .",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 14,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dot",
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "k3 · Running on apollo · since 09:10",
+      "then": {
+       "at": "2026-11-02T09:45:00.001+00:00",
+       "badge": "dashed",
+       "label": "k3 · Checking apollo · last seen 09:20"
+      }
+     }
+    ]
+   },
+   {
+    "replacement": "~sase:checking",
+    "ref": "15:c740ec05",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "checking",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Inspect stale heartbeat worker",
+    "agent_ids": [
+     "sase-stale"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 15,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dashed",
+      "text": "@athena",
+      "hue": "blue",
+      "label": "sase-stale · Checking athena · last seen 08:50"
+     }
+    ]
+   },
+   {
+    "replacement": "~sase:unknown-machine",
+    "ref": "17:91c0013e",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "unknown-machine",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Run on unknown cluster",
+    "agent_ids": [
+     "sase-mars"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 17,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dot",
+      "text": "@mars",
+      "text_warning": true,
+      "label": "sase-mars · Running on mars · since 09:15 · mars is not a configured machine",
+      "then": {
+       "at": "2026-11-02T09:50:00.001+00:00",
+       "badge": "dashed",
+       "label": "sase-mars · Checking mars · last seen 09:25 · mars is not a configured machine"
+      }
+     }
+    ]
+   },
+   {
+    "replacement": "~sase:logged-live",
+    "ref": "18:8d4ebbce",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "logged-live",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Logged run with live agent",
+    "agent_ids": [
+     "m9",
+     "sase-150"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 18,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dot",
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "m9 · Running on apollo · since 09:12",
+      "then": {
+       "at": "2026-11-02T09:49:00.001+00:00",
+       "badge": "dashed",
+       "label": "m9 · Checking apollo · last seen 09:24"
+      }
+     }
+    ]
+   },
+   {
+    "replacement": "~sase:queued",
+    "ref": "13:88b4ea95",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "next",
+    "hidden": false,
+    "block_id": "queued",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "*",
+    "status_name": "Next",
+    "status_type": "ON_HOLD",
+    "text": "Queue background worker",
+    "agent_ids": [
+     "sase-queue"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 13,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "ring",
+      "text": "@athena",
+      "hue": "blue",
+      "label": "sase-queue · Queued for athena"
+     }
+    ]
+   },
+   {
+    "replacement": "~sase:decoy",
+    "ref": "7:73c1fd5f",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "decoy",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "sase-281 decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 7
+   },
+   {
+    "replacement": "~sase:armed",
+    "ref": "16:20a70344",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "armed",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Armed dispatch task #agent",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 16,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "Armed for SASE dispatch · will run on apollo (default machine)"
+     }
+    ]
+   },
+   {
+    "replacement": "~sase:logged-only",
+    "ref": "19:e983844f",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "logged-only",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Historical logged run only",
+    "agent_ids": [
+     "sase-155"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 19
+   },
+   {
+    "replacement": "~sase:plain",
+    "ref": "20:320e66f7",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "plain",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Plain unmarked task",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 20
+   },
+   {
+    "replacement": "~sase:closed",
+    "ref": "21:61a7b4dc",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "completed",
+    "hidden": false,
+    "block_id": "closed",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "x",
+    "status_name": "Done",
+    "status_type": "DONE",
+    "text": "Closed task with agent",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 21
+   },
+   {
+    "replacement": "~sase_done:archived",
+    "ref": "4:eb25d736",
+    "note_path": "done/sase_done.md",
+    "locator": "sase_done",
+    "group": "completed",
+    "hidden": false,
+    "block_id": "archived",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "x",
+    "status_name": "Done",
+    "status_type": "DONE",
+    "text": "Archived step",
+    "agent_ids": [
+     "sase-160"
+    ],
+    "section": null,
+    "depth": 0,
+    "line": 4
+   }
+  ],
+  "query": ""
+ },
+ "links_to_closed": {
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 66,
+  "cursor": 1,
+  "replacement": {
+   "start": 0,
+   "end": 1
+  },
+  "context": "relation_to",
+  "candidates": [
+   {
+    "replacement": "~sase:closed",
+    "ref": "21:61a7b4dc",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "completed",
+    "hidden": false,
+    "block_id": "closed",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "x",
+    "status_name": "Done",
+    "status_type": "DONE",
+    "text": "Closed task with agent",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 21,
+    "closed": "2026-11-01"
+   },
+   {
+    "replacement": "~sase_done:archived",
+    "ref": "4:eb25d736",
+    "note_path": "done/sase_done.md",
+    "locator": "sase_done",
+    "group": "completed",
+    "hidden": false,
+    "block_id": "archived",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "x",
+    "status_name": "Done",
+    "status_type": "DONE",
+    "text": "Archived step",
+    "agent_ids": [
+     "sase-160"
+    ],
+    "section": null,
+    "depth": 0,
+    "line": 4,
+    "closed": "2026-10-20"
+   }
+  ],
+  "query": ""
+ },
+ "linked_from": {
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 66,
+  "cursor": 2,
+  "replacement": {
+   "start": 0,
+   "end": 2
+  },
+  "context": "relation_from",
+  "candidates": [
+   {
+    "replacement": "~~sase:decoy",
+    "ref": "7:73c1fd5f",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "decoy",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "sase-281 decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 7
+   },
+   {
+    "replacement": "~~sase:running",
+    "ref": "14:ec4312ee",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "running",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep .",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 14,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dot",
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "k3 · Running on apollo · since 09:10",
+      "then": {
+       "at": "2026-11-02T09:45:00.001+00:00",
+       "badge": "dashed",
+       "label": "k3 · Checking apollo · last seen 09:20"
+      }
+     }
+    ]
+   },
+   {
+    "replacement": "~~sase:needs-you",
+    "ref": "8:95f536bf",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "needs-you",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Answer agent review question",
+    "agent_ids": [
+     "sase-ask"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 8,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "ask",
+      "text": "@apollo",
+      "hue": "orange",
+      "tone": "accent",
+      "style": "pill",
+      "label": "sase-ask · Needs you · apollo · Confirm deployment target"
+     }
+    ]
+   },
+   {
+    "replacement": "~~sase:failed",
+    "ref": "9:763f58e4",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "failed",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Fix broken release pipeline",
+    "agent_ids": [
+     "sase-fail"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 9,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "cross",
+      "text": "@athena",
+      "hue": "blue",
+      "tone": "bad",
+      "label": "sase-fail · Failed · athena · Build exited 1"
+     }
+    ]
+   },
+   {
+    "replacement": "~~sase:review",
+    "ref": "10:b67c57a4",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "review",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Review clean picker refactor",
+    "agent_ids": [
+     "sase-rev"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 10,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "check",
+      "text": "@athena",
+      "hue": "blue",
+      "tone": "good",
+      "label": "sase-rev · Ready for review · athena · 2 evidence items"
+     }
+    ]
+   },
+   {
+    "replacement": "~~sase:review-thin",
+    "ref": "11:cb3624fe",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "review-thin",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Review thin picker patch",
+    "agent_ids": [
+     "sase-thin"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 11,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "check",
+      "text": "@apollo",
+      "hue": "orange",
+      "tone": "good",
+      "badge_tone": "warn",
+      "label": "sase-thin · Ready for review · apollo · no evidence"
+     }
+    ]
+   },
+   {
+    "replacement": "~~sase:held",
+    "ref": "12:1b830201",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "held",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Wait on dependency gate",
+    "agent_ids": [
+     "sase-held"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 12,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "ring",
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "sase-held · Held · apollo"
+     }
+    ]
+   },
+   {
+    "replacement": "~~sase:checking",
+    "ref": "15:c740ec05",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "checking",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Inspect stale heartbeat worker",
+    "agent_ids": [
+     "sase-stale"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 15,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dashed",
+      "text": "@athena",
+      "hue": "blue",
+      "label": "sase-stale · Checking athena · last seen 08:50"
+     }
+    ]
+   },
+   {
+    "replacement": "~~sase:unknown-machine",
+    "ref": "17:91c0013e",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "unknown-machine",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Run on unknown cluster",
+    "agent_ids": [
+     "sase-mars"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 17,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dot",
+      "text": "@mars",
+      "text_warning": true,
+      "label": "sase-mars · Running on mars · since 09:15 · mars is not a configured machine",
+      "then": {
+       "at": "2026-11-02T09:50:00.001+00:00",
+       "badge": "dashed",
+       "label": "sase-mars · Checking mars · last seen 09:25 · mars is not a configured machine"
+      }
+     }
+    ]
+   },
+   {
+    "replacement": "~~sase:logged-live",
+    "ref": "18:8d4ebbce",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "logged-live",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Logged run with live agent",
+    "agent_ids": [
+     "m9",
+     "sase-150"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 18,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dot",
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "m9 · Running on apollo · since 09:12",
+      "then": {
+       "at": "2026-11-02T09:49:00.001+00:00",
+       "badge": "dashed",
+       "label": "m9 · Checking apollo · last seen 09:24"
+      }
+     }
+    ]
+   },
+   {
+    "replacement": "~~sase:queued",
+    "ref": "13:88b4ea95",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "next",
+    "hidden": false,
+    "block_id": "queued",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "*",
+    "status_name": "Next",
+    "status_type": "ON_HOLD",
+    "text": "Queue background worker",
+    "agent_ids": [
+     "sase-queue"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 13,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "ring",
+      "text": "@athena",
+      "hue": "blue",
+      "label": "sase-queue · Queued for athena"
+     }
+    ]
+   },
+   {
+    "replacement": "",
+    "ref": "4:eb25d736",
+    "note_path": "done/sase_done.md",
+    "locator": "sase_done",
+    "group": "completed",
+    "hidden": false,
+    "block_id": "archived",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "disabled_reason": "read-only note",
+    "status_symbol": "x",
+    "status_name": "Done",
+    "status_type": "DONE",
+    "text": "Archived step",
+    "agent_ids": [
+     "sase-160"
+    ],
+    "section": null,
+    "depth": 0,
+    "line": 4
+   },
+   {
+    "replacement": "~~sase:armed",
+    "ref": "16:20a70344",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "armed",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Armed dispatch task #agent",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 16,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "Armed for SASE dispatch · will run on apollo (default machine)"
+     }
+    ]
+   },
+   {
+    "replacement": "~~sase:logged-only",
+    "ref": "19:e983844f",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "logged-only",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Historical logged run only",
+    "agent_ids": [
+     "sase-155"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 19
+   },
+   {
+    "replacement": "~~sase:plain",
+    "ref": "20:320e66f7",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "plain",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Plain unmarked task",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 20
+   }
+  ],
+  "query": ""
+ },
+ "task_complete": {
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 66,
+  "cursor": 1,
+  "replacement": {
+   "start": 0,
+   "end": 1
+  },
+  "context": "task_complete",
+  "candidates": [
+   {
+    "replacement": "!sase:decoy",
+    "ref": "7:73c1fd5f",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "today",
+    "hidden": false,
+    "block_id": "decoy",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "sase-281 decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 7,
+    "today": {
+     "role": "running",
+     "pomodoro": {
+      "line": 3,
+      "time_range": "0900-0930",
+      "status": "running"
+     },
+     "sessions": 1
+    }
+   },
+   {
+    "replacement": "!sase:running",
+    "ref": "14:ec4312ee",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "today",
+    "hidden": false,
+    "block_id": "running",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep .",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 14,
+    "today": {
+     "role": "running",
+     "pomodoro": {
+      "line": 3,
+      "time_range": "0900-0930",
+      "status": "running"
+     },
+     "sessions": 1
+    },
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dot",
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "k3 · Running on apollo · since 09:10",
+      "then": {
+       "at": "2026-11-02T09:45:00.001+00:00",
+       "badge": "dashed",
+       "label": "k3 · Checking apollo · last seen 09:20"
+      }
+     }
+    ]
+   },
+   {
+    "replacement": "!sase:needs-you",
+    "ref": "8:95f536bf",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "needs-you",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Answer agent review question",
+    "agent_ids": [
+     "sase-ask"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 8,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "ask",
+      "text": "@apollo",
+      "hue": "orange",
+      "tone": "accent",
+      "style": "pill",
+      "label": "sase-ask · Needs you · apollo · Confirm deployment target"
+     }
+    ]
+   },
+   {
+    "replacement": "!sase:failed",
+    "ref": "9:763f58e4",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "failed",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Fix broken release pipeline",
+    "agent_ids": [
+     "sase-fail"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 9,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "cross",
+      "text": "@athena",
+      "hue": "blue",
+      "tone": "bad",
+      "label": "sase-fail · Failed · athena · Build exited 1"
+     }
+    ]
+   },
+   {
+    "replacement": "!sase:review",
+    "ref": "10:b67c57a4",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "review",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Review clean picker refactor",
+    "agent_ids": [
+     "sase-rev"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 10,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "check",
+      "text": "@athena",
+      "hue": "blue",
+      "tone": "good",
+      "label": "sase-rev · Ready for review · athena · 2 evidence items"
+     }
+    ]
+   },
+   {
+    "replacement": "!sase:review-thin",
+    "ref": "11:cb3624fe",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "review-thin",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Review thin picker patch",
+    "agent_ids": [
+     "sase-thin"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 11,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "check",
+      "text": "@apollo",
+      "hue": "orange",
+      "tone": "good",
+      "badge_tone": "warn",
+      "label": "sase-thin · Ready for review · apollo · no evidence"
+     }
+    ]
+   },
+   {
+    "replacement": "!sase:held",
+    "ref": "12:1b830201",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "held",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Wait on dependency gate",
+    "agent_ids": [
+     "sase-held"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 12,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "ring",
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "sase-held · Held · apollo"
+     }
+    ]
+   },
+   {
+    "replacement": "!sase:checking",
+    "ref": "15:c740ec05",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "checking",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Inspect stale heartbeat worker",
+    "agent_ids": [
+     "sase-stale"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 15,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dashed",
+      "text": "@athena",
+      "hue": "blue",
+      "label": "sase-stale · Checking athena · last seen 08:50"
+     }
+    ]
+   },
+   {
+    "replacement": "!sase:unknown-machine",
+    "ref": "17:91c0013e",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "unknown-machine",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Run on unknown cluster",
+    "agent_ids": [
+     "sase-mars"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 17,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dot",
+      "text": "@mars",
+      "text_warning": true,
+      "label": "sase-mars · Running on mars · since 09:15 · mars is not a configured machine",
+      "then": {
+       "at": "2026-11-02T09:50:00.001+00:00",
+       "badge": "dashed",
+       "label": "sase-mars · Checking mars · last seen 09:25 · mars is not a configured machine"
+      }
+     }
+    ]
+   },
+   {
+    "replacement": "!sase:logged-live",
+    "ref": "18:8d4ebbce",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "logged-live",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Logged run with live agent",
+    "agent_ids": [
+     "m9",
+     "sase-150"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 18,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dot",
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "m9 · Running on apollo · since 09:12",
+      "then": {
+       "at": "2026-11-02T09:49:00.001+00:00",
+       "badge": "dashed",
+       "label": "m9 · Checking apollo · last seen 09:24"
+      }
+     }
+    ]
+   },
+   {
+    "replacement": "!sase:queued",
+    "ref": "13:88b4ea95",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "next",
+    "hidden": false,
+    "block_id": "queued",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "*",
+    "status_name": "Next",
+    "status_type": "ON_HOLD",
+    "text": "Queue background worker",
+    "agent_ids": [
+     "sase-queue"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 13,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "ring",
+      "text": "@athena",
+      "hue": "blue",
+      "label": "sase-queue · Queued for athena"
+     }
+    ]
+   },
+   {
+    "replacement": "!sase:armed",
+    "ref": "16:20a70344",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "armed",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Armed dispatch task #agent",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 16,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "Armed for SASE dispatch · will run on apollo (default machine)"
+     }
+    ]
+   },
+   {
+    "replacement": "!sase:logged-only",
+    "ref": "19:e983844f",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "logged-only",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Historical logged run only",
+    "agent_ids": [
+     "sase-155"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 19
+   },
+   {
+    "replacement": "!sase:plain",
+    "ref": "20:320e66f7",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "plain",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Plain unmarked task",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 20
+   }
+  ],
+  "query": "",
+  "picker": {
+   "kind": "task_complete",
+   "scope": "vault",
+   "scope_token": "!",
+   "marker_range": {
+    "start": 0,
+    "end": 1
+   },
+   "trigger_removal_range": {
+    "start": 0,
+    "end": 1
+   },
+   "action_continuation_keys": [
+    "!",
+    "["
+   ]
+  }
+ },
+ "wikilink": {
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 66,
+  "cursor": 2,
+  "replacement": {
+   "start": 0,
+   "end": 2
+  },
+  "context": "wikilink_task",
+  "candidates": [
+   {
+    "replacement": "[[sase#^needs-you]]",
+    "ref": "8:95f536bf",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "needs-you",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Answer agent review question",
+    "agent_ids": [
+     "sase-ask"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 8,
+    "cursor_after": 19,
+    "link_target": "sase",
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "ask",
+      "text": "@apollo",
+      "hue": "orange",
+      "tone": "accent",
+      "style": "pill",
+      "label": "sase-ask · Needs you · apollo · Confirm deployment target"
+     }
+    ]
+   },
+   {
+    "replacement": "[[sase#^failed]]",
+    "ref": "9:763f58e4",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "failed",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Fix broken release pipeline",
+    "agent_ids": [
+     "sase-fail"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 9,
+    "cursor_after": 16,
+    "link_target": "sase",
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "cross",
+      "text": "@athena",
+      "hue": "blue",
+      "tone": "bad",
+      "label": "sase-fail · Failed · athena · Build exited 1"
+     }
+    ]
+   },
+   {
+    "replacement": "[[sase#^review]]",
+    "ref": "10:b67c57a4",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "review",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Review clean picker refactor",
+    "agent_ids": [
+     "sase-rev"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 10,
+    "cursor_after": 16,
+    "link_target": "sase",
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "check",
+      "text": "@athena",
+      "hue": "blue",
+      "tone": "good",
+      "label": "sase-rev · Ready for review · athena · 2 evidence items"
+     }
+    ]
+   },
+   {
+    "replacement": "[[sase#^review-thin]]",
+    "ref": "11:cb3624fe",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "review-thin",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Review thin picker patch",
+    "agent_ids": [
+     "sase-thin"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 11,
+    "cursor_after": 21,
+    "link_target": "sase",
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "check",
+      "text": "@apollo",
+      "hue": "orange",
+      "tone": "good",
+      "badge_tone": "warn",
+      "label": "sase-thin · Ready for review · apollo · no evidence"
+     }
+    ]
+   },
+   {
+    "replacement": "[[sase#^held]]",
+    "ref": "12:1b830201",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "held",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Wait on dependency gate",
+    "agent_ids": [
+     "sase-held"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 12,
+    "cursor_after": 14,
+    "link_target": "sase",
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "ring",
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "sase-held · Held · apollo"
+     }
+    ]
+   },
+   {
+    "replacement": "[[sase#^running]]",
+    "ref": "14:ec4312ee",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "running",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep .",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 14,
+    "cursor_after": 17,
+    "link_target": "sase",
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dot",
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "k3 · Running on apollo · since 09:10",
+      "then": {
+       "at": "2026-11-02T09:45:00.001+00:00",
+       "badge": "dashed",
+       "label": "k3 · Checking apollo · last seen 09:20"
+      }
+     }
+    ]
+   },
+   {
+    "replacement": "[[sase#^checking]]",
+    "ref": "15:c740ec05",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "checking",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Inspect stale heartbeat worker",
+    "agent_ids": [
+     "sase-stale"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 15,
+    "cursor_after": 18,
+    "link_target": "sase",
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dashed",
+      "text": "@athena",
+      "hue": "blue",
+      "label": "sase-stale · Checking athena · last seen 08:50"
+     }
+    ]
+   },
+   {
+    "replacement": "[[sase#^unknown-machine]]",
+    "ref": "17:91c0013e",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "unknown-machine",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Run on unknown cluster",
+    "agent_ids": [
+     "sase-mars"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 17,
+    "cursor_after": 25,
+    "link_target": "sase",
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dot",
+      "text": "@mars",
+      "text_warning": true,
+      "label": "sase-mars · Running on mars · since 09:15 · mars is not a configured machine",
+      "then": {
+       "at": "2026-11-02T09:50:00.001+00:00",
+       "badge": "dashed",
+       "label": "sase-mars · Checking mars · last seen 09:25 · mars is not a configured machine"
+      }
+     }
+    ]
+   },
+   {
+    "replacement": "[[sase#^logged-live]]",
+    "ref": "18:8d4ebbce",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "logged-live",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Logged run with live agent",
+    "agent_ids": [
+     "m9",
+     "sase-150"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 18,
+    "cursor_after": 21,
+    "link_target": "sase",
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dot",
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "m9 · Running on apollo · since 09:12",
+      "then": {
+       "at": "2026-11-02T09:49:00.001+00:00",
+       "badge": "dashed",
+       "label": "m9 · Checking apollo · last seen 09:24"
+      }
+     }
+    ]
+   },
+   {
+    "replacement": "[[sase#^queued]]",
+    "ref": "13:88b4ea95",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "next",
+    "hidden": false,
+    "block_id": "queued",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "*",
+    "status_name": "Next",
+    "status_type": "ON_HOLD",
+    "text": "Queue background worker",
+    "agent_ids": [
+     "sase-queue"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 13,
+    "cursor_after": 16,
+    "link_target": "sase",
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "ring",
+      "text": "@athena",
+      "hue": "blue",
+      "label": "sase-queue · Queued for athena"
+     }
+    ]
+   },
+   {
+    "replacement": "[[sase#^decoy]]",
+    "ref": "7:73c1fd5f",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "decoy",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "sase-281 decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 7,
+    "cursor_after": 15,
+    "link_target": "sase"
+   },
+   {
+    "replacement": "[[sase#^armed]]",
+    "ref": "16:20a70344",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "armed",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Armed dispatch task #agent",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 16,
+    "cursor_after": 15,
+    "link_target": "sase",
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "Armed for SASE dispatch · will run on apollo (default machine)"
+     }
+    ]
+   },
+   {
+    "replacement": "[[sase#^logged-only]]",
+    "ref": "19:e983844f",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "logged-only",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Historical logged run only",
+    "agent_ids": [
+     "sase-155"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 19,
+    "cursor_after": 21,
+    "link_target": "sase"
+   },
+   {
+    "replacement": "[[sase#^plain]]",
+    "ref": "20:320e66f7",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "plain",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Plain unmarked task",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 20,
+    "cursor_after": 15,
+    "link_target": "sase"
+   }
+  ],
+  "query": "",
+  "picker": {
+   "kind": "wikilink_task",
+   "scope": "vault",
+   "scope_token": "((",
+   "marker_range": {
+    "start": 0,
+    "end": 2
+   },
+   "trigger_removal_range": {
+    "start": 1,
+    "end": 2
+   }
+  },
+  "omitted_closed_tasks": 2
+ },
+ "wikilink_closed": {
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 66,
+  "cursor": 2,
+  "replacement": {
+   "start": 0,
+   "end": 2
+  },
+  "context": "wikilink_task",
+  "candidates": [
+   {
+    "replacement": "[[sase#^closed]]",
+    "ref": "21:61a7b4dc",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "completed",
+    "hidden": false,
+    "block_id": "closed",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "x",
+    "status_name": "Done",
+    "status_type": "DONE",
+    "text": "Closed task with agent",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 21,
+    "cursor_after": 16,
+    "link_target": "sase",
+    "closed": "2026-11-01"
+   },
+   {
+    "replacement": "[[done/sase_done#^archived]]",
+    "ref": "4:eb25d736",
+    "note_path": "done/sase_done.md",
+    "locator": "sase_done",
+    "group": "completed",
+    "hidden": false,
+    "block_id": "archived",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "x",
+    "status_name": "Done",
+    "status_type": "DONE",
+    "text": "Archived step",
+    "agent_ids": [
+     "sase-160"
+    ],
+    "section": null,
+    "depth": 0,
+    "line": 4,
+    "cursor_after": 28,
+    "link_target": "done/sase_done",
+    "closed": "2026-10-20"
+   }
+  ],
+  "query": "",
+  "picker": {
+   "kind": "wikilink_task",
+   "scope": "vault",
+   "scope_token": "((",
+   "marker_range": {
+    "start": 0,
+    "end": 2
+   },
+   "trigger_removal_range": {
+    "start": 1,
+    "end": 2
+   }
+  }
+ },
+ "pull_in_tasks": {
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 66,
+  "cursor": 2,
+  "replacement": {
+   "start": 0,
+   "end": 2
+  },
+  "context": "wikilink_task",
+  "candidates": [
+   {
+    "replacement": "[[sase#^needs-you]]",
+    "ref": "8:95f536bf",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "needs-you",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Answer agent review question",
+    "agent_ids": [
+     "sase-ask"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 8,
+    "cursor_after": 19,
+    "link_target": "sase",
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "ask",
+      "text": "@apollo",
+      "hue": "orange",
+      "tone": "accent",
+      "style": "pill",
+      "label": "sase-ask · Needs you · apollo · Confirm deployment target"
+     }
+    ]
+   },
+   {
+    "replacement": "[[sase#^failed]]",
+    "ref": "9:763f58e4",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "failed",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Fix broken release pipeline",
+    "agent_ids": [
+     "sase-fail"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 9,
+    "cursor_after": 16,
+    "link_target": "sase",
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "cross",
+      "text": "@athena",
+      "hue": "blue",
+      "tone": "bad",
+      "label": "sase-fail · Failed · athena · Build exited 1"
+     }
+    ]
+   },
+   {
+    "replacement": "[[sase#^review]]",
+    "ref": "10:b67c57a4",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "review",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Review clean picker refactor",
+    "agent_ids": [
+     "sase-rev"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 10,
+    "cursor_after": 16,
+    "link_target": "sase",
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "check",
+      "text": "@athena",
+      "hue": "blue",
+      "tone": "good",
+      "label": "sase-rev · Ready for review · athena · 2 evidence items"
+     }
+    ]
+   },
+   {
+    "replacement": "[[sase#^review-thin]]",
+    "ref": "11:cb3624fe",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "review-thin",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Review thin picker patch",
+    "agent_ids": [
+     "sase-thin"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 11,
+    "cursor_after": 21,
+    "link_target": "sase",
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "check",
+      "text": "@apollo",
+      "hue": "orange",
+      "tone": "good",
+      "badge_tone": "warn",
+      "label": "sase-thin · Ready for review · apollo · no evidence"
+     }
+    ]
+   },
+   {
+    "replacement": "[[sase#^held]]",
+    "ref": "12:1b830201",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "held",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Wait on dependency gate",
+    "agent_ids": [
+     "sase-held"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 12,
+    "cursor_after": 14,
+    "link_target": "sase",
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "ring",
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "sase-held · Held · apollo"
+     }
+    ]
+   },
+   {
+    "replacement": "[[sase#^running]]",
+    "ref": "14:ec4312ee",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "running",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep .",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 14,
+    "cursor_after": 17,
+    "link_target": "sase",
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dot",
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "k3 · Running on apollo · since 09:10",
+      "then": {
+       "at": "2026-11-02T09:45:00.001+00:00",
+       "badge": "dashed",
+       "label": "k3 · Checking apollo · last seen 09:20"
+      }
+     }
+    ]
+   },
+   {
+    "replacement": "[[sase#^checking]]",
+    "ref": "15:c740ec05",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "checking",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Inspect stale heartbeat worker",
+    "agent_ids": [
+     "sase-stale"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 15,
+    "cursor_after": 18,
+    "link_target": "sase",
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dashed",
+      "text": "@athena",
+      "hue": "blue",
+      "label": "sase-stale · Checking athena · last seen 08:50"
+     }
+    ]
+   },
+   {
+    "replacement": "[[sase#^unknown-machine]]",
+    "ref": "17:91c0013e",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "unknown-machine",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Run on unknown cluster",
+    "agent_ids": [
+     "sase-mars"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 17,
+    "cursor_after": 25,
+    "link_target": "sase",
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dot",
+      "text": "@mars",
+      "text_warning": true,
+      "label": "sase-mars · Running on mars · since 09:15 · mars is not a configured machine",
+      "then": {
+       "at": "2026-11-02T09:50:00.001+00:00",
+       "badge": "dashed",
+       "label": "sase-mars · Checking mars · last seen 09:25 · mars is not a configured machine"
+      }
+     }
+    ]
+   },
+   {
+    "replacement": "[[sase#^logged-live]]",
+    "ref": "18:8d4ebbce",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "in_progress",
+    "hidden": false,
+    "block_id": "logged-live",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Logged run with live agent",
+    "agent_ids": [
+     "m9",
+     "sase-150"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 18,
+    "cursor_after": 21,
+    "link_target": "sase",
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dot",
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "m9 · Running on apollo · since 09:12",
+      "then": {
+       "at": "2026-11-02T09:49:00.001+00:00",
+       "badge": "dashed",
+       "label": "m9 · Checking apollo · last seen 09:24"
+      }
+     }
+    ]
+   },
+   {
+    "replacement": "[[sase#^queued]]",
+    "ref": "13:88b4ea95",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "next",
+    "hidden": false,
+    "block_id": "queued",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "*",
+    "status_name": "Next",
+    "status_type": "ON_HOLD",
+    "text": "Queue background worker",
+    "agent_ids": [
+     "sase-queue"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 13,
+    "cursor_after": 16,
+    "link_target": "sase",
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "ring",
+      "text": "@athena",
+      "hue": "blue",
+      "label": "sase-queue · Queued for athena"
+     }
+    ]
+   },
+   {
+    "replacement": "[[sase#^decoy]]",
+    "ref": "7:73c1fd5f",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "decoy",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "sase-281 decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 7,
+    "cursor_after": 15,
+    "link_target": "sase"
+   },
+   {
+    "replacement": "[[sase#^armed]]",
+    "ref": "16:20a70344",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "armed",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Armed dispatch task #agent",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 16,
+    "cursor_after": 15,
+    "link_target": "sase",
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "Armed for SASE dispatch · will run on apollo (default machine)"
+     }
+    ]
+   },
+   {
+    "replacement": "[[sase#^logged-only]]",
+    "ref": "19:e983844f",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "logged-only",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Historical logged run only",
+    "agent_ids": [
+     "sase-155"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 19,
+    "cursor_after": 21,
+    "link_target": "sase"
+   },
+   {
+    "replacement": "[[sase#^plain]]",
+    "ref": "20:320e66f7",
+    "note_path": "sase.md",
+    "locator": "sase",
+    "group": "open",
+    "hidden": false,
+    "block_id": "plain",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Plain unmarked task",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 20,
+    "cursor_after": 15,
+    "link_target": "sase"
+   }
+  ],
+  "query": "",
+  "picker": {
+   "kind": "wikilink_task",
+   "scope": "vault",
+   "scope_token": "((",
+   "marker_range": {
+    "start": 0,
+    "end": 2
+   },
+   "trigger_removal_range": {
+    "start": 1,
+    "end": 2
+   }
+  },
+  "omitted_closed_tasks": 2
+ },
+ "block_id_link": {
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 66,
+  "cursor": 6,
+  "replacement": {
+   "start": 6,
+   "end": 6
+  },
+  "context": "pomodoro_block_id",
+  "candidates": [
+   {
+    "replacement": "decoy",
+    "ref": "7:73c1fd5f",
+    "block_id": "decoy",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "sase-281 decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 7,
+    "pomodoro": {
+     "line": 3,
+     "name": null,
+     "time_range": "0900-0930",
+     "is_current": true
+    }
+   },
+   {
+    "replacement": "needs-you",
+    "ref": "8:95f536bf",
+    "block_id": "needs-you",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Answer agent review question",
+    "agent_ids": [
+     "sase-ask"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 8,
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "ask",
+      "text": "@apollo",
+      "hue": "orange",
+      "tone": "accent",
+      "style": "pill",
+      "label": "sase-ask · Needs you · apollo · Confirm deployment target"
+     }
+    ]
+   },
+   {
+    "replacement": "failed",
+    "ref": "9:763f58e4",
+    "block_id": "failed",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Fix broken release pipeline",
+    "agent_ids": [
+     "sase-fail"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 9,
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "cross",
+      "text": "@athena",
+      "hue": "blue",
+      "tone": "bad",
+      "label": "sase-fail · Failed · athena · Build exited 1"
+     }
+    ]
+   },
+   {
+    "replacement": "review",
+    "ref": "10:b67c57a4",
+    "block_id": "review",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Review clean picker refactor",
+    "agent_ids": [
+     "sase-rev"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 10,
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "check",
+      "text": "@athena",
+      "hue": "blue",
+      "tone": "good",
+      "label": "sase-rev · Ready for review · athena · 2 evidence items"
+     }
+    ]
+   },
+   {
+    "replacement": "review-thin",
+    "ref": "11:cb3624fe",
+    "block_id": "review-thin",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Review thin picker patch",
+    "agent_ids": [
+     "sase-thin"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 11,
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "check",
+      "text": "@apollo",
+      "hue": "orange",
+      "tone": "good",
+      "badge_tone": "warn",
+      "label": "sase-thin · Ready for review · apollo · no evidence"
+     }
+    ]
+   },
+   {
+    "replacement": "held",
+    "ref": "12:1b830201",
+    "block_id": "held",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Wait on dependency gate",
+    "agent_ids": [
+     "sase-held"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 12,
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "ring",
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "sase-held · Held · apollo"
+     }
+    ]
+   },
+   {
+    "replacement": "queued",
+    "ref": "13:88b4ea95",
+    "block_id": "queued",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": "*",
+    "status_name": "Next",
+    "status_type": "ON_HOLD",
+    "text": "Queue background worker",
+    "agent_ids": [
+     "sase-queue"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 13,
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "ring",
+      "text": "@athena",
+      "hue": "blue",
+      "label": "sase-queue · Queued for athena"
+     }
+    ]
+   },
+   {
+    "replacement": "running",
+    "ref": "14:ec4312ee",
+    "block_id": "running",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep .",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 14,
+    "pomodoro": {
+     "line": 3,
+     "name": null,
+     "time_range": "0900-0930",
+     "is_current": true
+    },
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dot",
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "k3 · Running on apollo · since 09:10",
+      "then": {
+       "at": "2026-11-02T09:45:00.001+00:00",
+       "badge": "dashed",
+       "label": "k3 · Checking apollo · last seen 09:20"
+      }
+     }
+    ]
+   },
+   {
+    "replacement": "checking",
+    "ref": "15:c740ec05",
+    "block_id": "checking",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Inspect stale heartbeat worker",
+    "agent_ids": [
+     "sase-stale"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 15,
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dashed",
+      "text": "@athena",
+      "hue": "blue",
+      "label": "sase-stale · Checking athena · last seen 08:50"
+     }
+    ]
+   },
+   {
+    "replacement": "armed",
+    "ref": "16:20a70344",
+    "block_id": "armed",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Armed dispatch task #agent",
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 16,
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "Armed for SASE dispatch · will run on apollo (default machine)"
+     }
+    ]
+   },
+   {
+    "replacement": "unknown-machine",
+    "ref": "17:91c0013e",
+    "block_id": "unknown-machine",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Run on unknown cluster",
+    "agent_ids": [
+     "sase-mars"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 17,
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dot",
+      "text": "@mars",
+      "text_warning": true,
+      "label": "sase-mars · Running on mars · since 09:15 · mars is not a configured machine",
+      "then": {
+       "at": "2026-11-02T09:50:00.001+00:00",
+       "badge": "dashed",
+       "label": "sase-mars · Checking mars · last seen 09:25 · mars is not a configured machine"
+      }
+     }
+    ]
+   },
+   {
+    "replacement": "logged-live",
+    "ref": "18:8d4ebbce",
+    "block_id": "logged-live",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Logged run with live agent",
+    "agent_ids": [
+     "m9",
+     "sase-150"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 18,
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dot",
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "m9 · Running on apollo · since 09:12",
+      "then": {
+       "at": "2026-11-02T09:49:00.001+00:00",
+       "badge": "dashed",
+       "label": "m9 · Checking apollo · last seen 09:24"
+      }
+     }
+    ]
+   },
+   {
+    "replacement": "logged-only",
+    "ref": "19:e983844f",
+    "block_id": "logged-only",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Historical logged run only",
+    "agent_ids": [
+     "sase-155"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 19,
+    "pomodoro": null
+   },
+   {
+    "replacement": "plain",
+    "ref": "20:320e66f7",
+    "block_id": "plain",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Plain unmarked task",
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 20,
+    "pomodoro": null
+   }
+  ],
+  "block_id": {
+   "route": "sase",
+   "relative_target": "sase.md",
+   "note_exists": true,
+   "marker": ":",
+   "marker_range": {
+    "start": 0,
+    "end": 6
+   },
+   "intent": "link",
+   "body": "",
+   "allowed_character": "[A-Za-z0-9-]",
+   "allowed_description": "A-Z, a-z, 0-9 or '-'",
+   "suggestions": [],
+   "used": [
+    {
+     "id": "decoy",
+     "line": 7,
+     "task": true,
+     "status_symbol": " ",
+     "status_name": "Ready",
+     "text": "sase-281 decoy"
+    },
+    {
+     "id": "needs-you",
+     "line": 8,
+     "task": true,
+     "status_symbol": "/",
+     "status_name": "In Progress",
+     "text": "Answer agent review question [[agents/2026/sase-ask|🤖 sase-ask]]"
+    },
+    {
+     "id": "failed",
+     "line": 9,
+     "task": true,
+     "status_symbol": "/",
+     "status_name": "In Progress",
+     "text": "Fix broken release pipeline [[agents/2026/sase-fail|🤖 sase-fail]]"
+    },
+    {
+     "id": "review",
+     "line": 10,
+     "task": true,
+     "status_symbol": "/",
+     "status_name": "In Progress",
+     "text": "Review clean picker refactor [[agents/2026/sase-rev|🤖 sase-rev]]"
+    },
+    {
+     "id": "review-thin",
+     "line": 11,
+     "task": true,
+     "status_symbol": "/",
+     "status_name": "In Progress",
+     "text": "Review thin picker patch [[agents/2026/sase-thin|🤖 sase-thin]]"
+    },
+    {
+     "id": "held",
+     "line": 12,
+     "task": true,
+     "status_symbol": "/",
+     "status_name": "In Progress",
+     "text": "Wait on dependency gate [[agents/2026/sase-held|🤖 sase-held]]"
+    },
+    {
+     "id": "queued",
+     "line": 13,
+     "task": true,
+     "status_symbol": "*",
+     "status_name": "Next",
+     "text": "Queue background worker [[agents/2026/sase-queue|🤖 sase-queue]]"
+    },
+    {
+     "id": "running",
+     "line": 14,
+     "task": true,
+     "status_symbol": "/",
+     "status_name": "In Progress",
+     "text": "Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep . [[agents/2026/k3|🤖 sase-281]]"
+    },
+    {
+     "id": "checking",
+     "line": 15,
+     "task": true,
+     "status_symbol": "/",
+     "status_name": "In Progress",
+     "text": "Inspect stale heartbeat worker [[agents/2026/sase-stale|🤖 sase-stale]]"
+    },
+    {
+     "id": "armed",
+     "line": 16,
+     "task": true,
+     "status_symbol": " ",
+     "status_name": "Ready",
+     "text": "Armed dispatch task #agent"
+    },
+    {
+     "id": "unknown-machine",
+     "line": 17,
+     "task": true,
+     "status_symbol": "/",
+     "status_name": "In Progress",
+     "text": "Run on unknown cluster [[agents/2026/sase-mars|🤖 sase-mars]]"
+    },
+    {
+     "id": "logged-live",
+     "line": 18,
+     "task": true,
+     "status_symbol": "/",
+     "status_name": "In Progress",
+     "text": "Logged run with live agent [[agents/2026/m9|🤖 m9]]"
+    },
+    {
+     "id": "logged-only",
+     "line": 19,
+     "task": true,
+     "status_symbol": " ",
+     "status_name": "Ready",
+     "text": "Historical logged run only"
+    },
+    {
+     "id": "plain",
+     "line": 20,
+     "task": true,
+     "status_symbol": " ",
+     "status_name": "Ready",
+     "text": "Plain unmarked task"
+    },
+    {
+     "id": "closed",
+     "line": 21,
+     "task": true,
+     "status_symbol": "x",
+     "status_name": "Done",
+     "text": "Closed task with agent [[agents/2026/k3|🤖 sase-281]]"
+    }
+   ]
+  }
+ },
+ "block_id_goto": {
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 66,
+  "cursor": 6,
+  "replacement": {
+   "start": 6,
+   "end": 6
+  },
+  "context": "task_block_id",
+  "candidates": [],
+  "block_id": {
+   "route": "sase",
+   "relative_target": "sase.md",
+   "note_exists": true,
+   "marker": "^",
+   "marker_range": {
+    "start": 0,
+    "end": 6
+   },
+   "intent": "new",
+   "body": "",
+   "allowed_character": "[A-Za-z0-9-]",
+   "allowed_description": "A-Z, a-z, 0-9 or '-'",
+   "suggestions": [],
+   "used": [
+    {
+     "id": "decoy",
+     "line": 7,
+     "task": true,
+     "status_symbol": " ",
+     "status_name": "Ready",
+     "text": "sase-281 decoy"
+    },
+    {
+     "id": "needs-you",
+     "line": 8,
+     "task": true,
+     "status_symbol": "/",
+     "status_name": "In Progress",
+     "text": "Answer agent review question [[agents/2026/sase-ask|🤖 sase-ask]]"
+    },
+    {
+     "id": "failed",
+     "line": 9,
+     "task": true,
+     "status_symbol": "/",
+     "status_name": "In Progress",
+     "text": "Fix broken release pipeline [[agents/2026/sase-fail|🤖 sase-fail]]"
+    },
+    {
+     "id": "review",
+     "line": 10,
+     "task": true,
+     "status_symbol": "/",
+     "status_name": "In Progress",
+     "text": "Review clean picker refactor [[agents/2026/sase-rev|🤖 sase-rev]]"
+    },
+    {
+     "id": "review-thin",
+     "line": 11,
+     "task": true,
+     "status_symbol": "/",
+     "status_name": "In Progress",
+     "text": "Review thin picker patch [[agents/2026/sase-thin|🤖 sase-thin]]"
+    },
+    {
+     "id": "held",
+     "line": 12,
+     "task": true,
+     "status_symbol": "/",
+     "status_name": "In Progress",
+     "text": "Wait on dependency gate [[agents/2026/sase-held|🤖 sase-held]]"
+    },
+    {
+     "id": "queued",
+     "line": 13,
+     "task": true,
+     "status_symbol": "*",
+     "status_name": "Next",
+     "text": "Queue background worker [[agents/2026/sase-queue|🤖 sase-queue]]"
+    },
+    {
+     "id": "running",
+     "line": 14,
+     "task": true,
+     "status_symbol": "/",
+     "status_name": "In Progress",
+     "text": "Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep . [[agents/2026/k3|🤖 sase-281]]"
+    },
+    {
+     "id": "checking",
+     "line": 15,
+     "task": true,
+     "status_symbol": "/",
+     "status_name": "In Progress",
+     "text": "Inspect stale heartbeat worker [[agents/2026/sase-stale|🤖 sase-stale]]"
+    },
+    {
+     "id": "armed",
+     "line": 16,
+     "task": true,
+     "status_symbol": " ",
+     "status_name": "Ready",
+     "text": "Armed dispatch task #agent"
+    },
+    {
+     "id": "unknown-machine",
+     "line": 17,
+     "task": true,
+     "status_symbol": "/",
+     "status_name": "In Progress",
+     "text": "Run on unknown cluster [[agents/2026/sase-mars|🤖 sase-mars]]"
+    },
+    {
+     "id": "logged-live",
+     "line": 18,
+     "task": true,
+     "status_symbol": "/",
+     "status_name": "In Progress",
+     "text": "Logged run with live agent [[agents/2026/m9|🤖 m9]]"
+    },
+    {
+     "id": "logged-only",
+     "line": 19,
+     "task": true,
+     "status_symbol": " ",
+     "status_name": "Ready",
+     "text": "Historical logged run only"
+    },
+    {
+     "id": "plain",
+     "line": 20,
+     "task": true,
+     "status_symbol": " ",
+     "status_name": "Ready",
+     "text": "Plain unmarked task"
+    },
+    {
+     "id": "closed",
+     "line": 21,
+     "task": true,
+     "status_symbol": "x",
+     "status_name": "Done",
+     "text": "Closed task with agent [[agents/2026/k3|🤖 sase-281]]"
+    }
+   ],
+   "goto": {
+    "eligible": true,
+    "note_path": "sase.md",
+    "target": "/tmp/bob-mac-capture-picker-marks-fixture/vault/sase.md",
+    "archive_path": "done/sase_done.md",
+    "rows": [
+     {
+      "block_id": "decoy",
+      "note_path": "sase.md",
+      "target": "/tmp/bob-mac-capture-picker-marks-fixture/vault/sase.md",
+      "line": 7,
+      "ref": "7:73c1fd5f",
+      "target_kind": "task",
+      "text": "sase-281 decoy",
+      "status_symbol": " ",
+      "status_name": "Ready",
+      "status_type": "TODO",
+      "section": "Tasks",
+      "closed": null
+     },
+     {
+      "block_id": "needs-you",
+      "note_path": "sase.md",
+      "target": "/tmp/bob-mac-capture-picker-marks-fixture/vault/sase.md",
+      "line": 8,
+      "ref": "8:95f536bf",
+      "target_kind": "task",
+      "text": "Answer agent review question",
+      "agent_ids": [
+       "sase-ask"
+      ],
+      "status_symbol": "/",
+      "status_name": "In Progress",
+      "status_type": "IN_PROGRESS",
+      "section": "Tasks",
+      "closed": null,
+      "marks": [
+       {
+        "kind": "agent",
+        "place": "after",
+        "order": 40,
+        "glyph": "robot",
+        "badge": "ask",
+        "text": "@apollo",
+        "hue": "orange",
+        "tone": "accent",
+        "style": "pill",
+        "label": "sase-ask · Needs you · apollo · Confirm deployment target"
+       }
+      ]
+     },
+     {
+      "block_id": "failed",
+      "note_path": "sase.md",
+      "target": "/tmp/bob-mac-capture-picker-marks-fixture/vault/sase.md",
+      "line": 9,
+      "ref": "9:763f58e4",
+      "target_kind": "task",
+      "text": "Fix broken release pipeline",
+      "agent_ids": [
+       "sase-fail"
+      ],
+      "status_symbol": "/",
+      "status_name": "In Progress",
+      "status_type": "IN_PROGRESS",
+      "section": "Tasks",
+      "closed": null,
+      "marks": [
+       {
+        "kind": "agent",
+        "place": "after",
+        "order": 40,
+        "glyph": "robot",
+        "badge": "cross",
+        "text": "@athena",
+        "hue": "blue",
+        "tone": "bad",
+        "label": "sase-fail · Failed · athena · Build exited 1"
+       }
+      ]
+     },
+     {
+      "block_id": "review",
+      "note_path": "sase.md",
+      "target": "/tmp/bob-mac-capture-picker-marks-fixture/vault/sase.md",
+      "line": 10,
+      "ref": "10:b67c57a4",
+      "target_kind": "task",
+      "text": "Review clean picker refactor",
+      "agent_ids": [
+       "sase-rev"
+      ],
+      "status_symbol": "/",
+      "status_name": "In Progress",
+      "status_type": "IN_PROGRESS",
+      "section": "Tasks",
+      "closed": null,
+      "marks": [
+       {
+        "kind": "agent",
+        "place": "after",
+        "order": 40,
+        "glyph": "robot",
+        "badge": "check",
+        "text": "@athena",
+        "hue": "blue",
+        "tone": "good",
+        "label": "sase-rev · Ready for review · athena · 2 evidence items"
+       }
+      ]
+     },
+     {
+      "block_id": "review-thin",
+      "note_path": "sase.md",
+      "target": "/tmp/bob-mac-capture-picker-marks-fixture/vault/sase.md",
+      "line": 11,
+      "ref": "11:cb3624fe",
+      "target_kind": "task",
+      "text": "Review thin picker patch",
+      "agent_ids": [
+       "sase-thin"
+      ],
+      "status_symbol": "/",
+      "status_name": "In Progress",
+      "status_type": "IN_PROGRESS",
+      "section": "Tasks",
+      "closed": null,
+      "marks": [
+       {
+        "kind": "agent",
+        "place": "after",
+        "order": 40,
+        "glyph": "robot",
+        "badge": "check",
+        "text": "@apollo",
+        "hue": "orange",
+        "tone": "good",
+        "badge_tone": "warn",
+        "label": "sase-thin · Ready for review · apollo · no evidence"
+       }
+      ]
+     },
+     {
+      "block_id": "held",
+      "note_path": "sase.md",
+      "target": "/tmp/bob-mac-capture-picker-marks-fixture/vault/sase.md",
+      "line": 12,
+      "ref": "12:1b830201",
+      "target_kind": "task",
+      "text": "Wait on dependency gate",
+      "agent_ids": [
+       "sase-held"
+      ],
+      "status_symbol": "/",
+      "status_name": "In Progress",
+      "status_type": "IN_PROGRESS",
+      "section": "Tasks",
+      "closed": null,
+      "marks": [
+       {
+        "kind": "agent",
+        "place": "after",
+        "order": 40,
+        "glyph": "robot",
+        "badge": "ring",
+        "text": "@apollo",
+        "hue": "orange",
+        "label": "sase-held · Held · apollo"
+       }
+      ]
+     },
+     {
+      "block_id": "queued",
+      "note_path": "sase.md",
+      "target": "/tmp/bob-mac-capture-picker-marks-fixture/vault/sase.md",
+      "line": 13,
+      "ref": "13:88b4ea95",
+      "target_kind": "task",
+      "text": "Queue background worker",
+      "agent_ids": [
+       "sase-queue"
+      ],
+      "status_symbol": "*",
+      "status_name": "Next",
+      "status_type": "ON_HOLD",
+      "section": "Tasks",
+      "closed": null,
+      "marks": [
+       {
+        "kind": "agent",
+        "place": "after",
+        "order": 40,
+        "glyph": "robot",
+        "badge": "ring",
+        "text": "@athena",
+        "hue": "blue",
+        "label": "sase-queue · Queued for athena"
+       }
+      ]
+     },
+     {
+      "block_id": "running",
+      "note_path": "sase.md",
+      "target": "/tmp/bob-mac-capture-picker-marks-fixture/vault/sase.md",
+      "line": 14,
+      "ref": "14:ec4312ee",
+      "target_kind": "task",
+      "text": "Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep .",
+      "agent_ids": [
+       "sase-281",
+       "k3",
+       "sase-7"
+      ],
+      "status_symbol": "/",
+      "status_name": "In Progress",
+      "status_type": "IN_PROGRESS",
+      "section": "Tasks",
+      "closed": null,
+      "marks": [
+       {
+        "kind": "agent",
+        "place": "after",
+        "order": 40,
+        "glyph": "robot",
+        "badge": "dot",
+        "text": "@apollo",
+        "hue": "orange",
+        "label": "k3 · Running on apollo · since 09:10",
+        "then": {
+         "at": "2026-11-02T09:45:00.001+00:00",
+         "badge": "dashed",
+         "label": "k3 · Checking apollo · last seen 09:20"
+        }
+       }
+      ]
+     },
+     {
+      "block_id": "checking",
+      "note_path": "sase.md",
+      "target": "/tmp/bob-mac-capture-picker-marks-fixture/vault/sase.md",
+      "line": 15,
+      "ref": "15:c740ec05",
+      "target_kind": "task",
+      "text": "Inspect stale heartbeat worker",
+      "agent_ids": [
+       "sase-stale"
+      ],
+      "status_symbol": "/",
+      "status_name": "In Progress",
+      "status_type": "IN_PROGRESS",
+      "section": "Tasks",
+      "closed": null,
+      "marks": [
+       {
+        "kind": "agent",
+        "place": "after",
+        "order": 40,
+        "glyph": "robot",
+        "badge": "dashed",
+        "text": "@athena",
+        "hue": "blue",
+        "label": "sase-stale · Checking athena · last seen 08:50"
+       }
+      ]
+     },
+     {
+      "block_id": "armed",
+      "note_path": "sase.md",
+      "target": "/tmp/bob-mac-capture-picker-marks-fixture/vault/sase.md",
+      "line": 16,
+      "ref": "16:20a70344",
+      "target_kind": "task",
+      "text": "Armed dispatch task #agent",
+      "status_symbol": " ",
+      "status_name": "Ready",
+      "status_type": "TODO",
+      "section": "Tasks",
+      "closed": null,
+      "marks": [
+       {
+        "kind": "agent",
+        "place": "after",
+        "order": 40,
+        "text": "@apollo",
+        "hue": "orange",
+        "label": "Armed for SASE dispatch · will run on apollo (default machine)"
+       }
+      ]
+     },
+     {
+      "block_id": "unknown-machine",
+      "note_path": "sase.md",
+      "target": "/tmp/bob-mac-capture-picker-marks-fixture/vault/sase.md",
+      "line": 17,
+      "ref": "17:91c0013e",
+      "target_kind": "task",
+      "text": "Run on unknown cluster",
+      "agent_ids": [
+       "sase-mars"
+      ],
+      "status_symbol": "/",
+      "status_name": "In Progress",
+      "status_type": "IN_PROGRESS",
+      "section": "Tasks",
+      "closed": null,
+      "marks": [
+       {
+        "kind": "agent",
+        "place": "after",
+        "order": 40,
+        "glyph": "robot",
+        "badge": "dot",
+        "text": "@mars",
+        "text_warning": true,
+        "label": "sase-mars · Running on mars · since 09:15 · mars is not a configured machine",
+        "then": {
+         "at": "2026-11-02T09:50:00.001+00:00",
+         "badge": "dashed",
+         "label": "sase-mars · Checking mars · last seen 09:25 · mars is not a configured machine"
+        }
+       }
+      ]
+     },
+     {
+      "block_id": "logged-live",
+      "note_path": "sase.md",
+      "target": "/tmp/bob-mac-capture-picker-marks-fixture/vault/sase.md",
+      "line": 18,
+      "ref": "18:8d4ebbce",
+      "target_kind": "task",
+      "text": "Logged run with live agent",
+      "agent_ids": [
+       "m9",
+       "sase-150"
+      ],
+      "status_symbol": "/",
+      "status_name": "In Progress",
+      "status_type": "IN_PROGRESS",
+      "section": "Tasks",
+      "closed": null,
+      "marks": [
+       {
+        "kind": "agent",
+        "place": "after",
+        "order": 40,
+        "glyph": "robot",
+        "badge": "dot",
+        "text": "@apollo",
+        "hue": "orange",
+        "label": "m9 · Running on apollo · since 09:12",
+        "then": {
+         "at": "2026-11-02T09:49:00.001+00:00",
+         "badge": "dashed",
+         "label": "m9 · Checking apollo · last seen 09:24"
+        }
+       }
+      ]
+     },
+     {
+      "block_id": "logged-only",
+      "note_path": "sase.md",
+      "target": "/tmp/bob-mac-capture-picker-marks-fixture/vault/sase.md",
+      "line": 19,
+      "ref": "19:e983844f",
+      "target_kind": "task",
+      "text": "Historical logged run only",
+      "agent_ids": [
+       "sase-155"
+      ],
+      "status_symbol": " ",
+      "status_name": "Ready",
+      "status_type": "TODO",
+      "section": "Tasks",
+      "closed": null
+     },
+     {
+      "block_id": "plain",
+      "note_path": "sase.md",
+      "target": "/tmp/bob-mac-capture-picker-marks-fixture/vault/sase.md",
+      "line": 20,
+      "ref": "20:320e66f7",
+      "target_kind": "task",
+      "text": "Plain unmarked task",
+      "status_symbol": " ",
+      "status_name": "Ready",
+      "status_type": "TODO",
+      "section": "Tasks",
+      "closed": null
+     },
+     {
+      "block_id": "closed",
+      "note_path": "sase.md",
+      "target": "/tmp/bob-mac-capture-picker-marks-fixture/vault/sase.md",
+      "line": 21,
+      "ref": "21:61a7b4dc",
+      "target_kind": "task",
+      "text": "Closed task with agent",
+      "agent_ids": [
+       "sase-281",
+       "k3",
+       "sase-7"
+      ],
+      "status_symbol": "x",
+      "status_name": "Done",
+      "status_type": "DONE",
+      "section": "Tasks",
+      "closed": "2026-11-01"
+     },
+     {
+      "block_id": "archived",
+      "note_path": "done/sase_done.md",
+      "target": "/tmp/bob-mac-capture-picker-marks-fixture/vault/done/sase_done.md",
+      "line": 4,
+      "ref": "4:eb25d736",
+      "target_kind": "task",
+      "text": "Archived step",
+      "agent_ids": [
+       "sase-160"
+      ],
+      "status_symbol": "x",
+      "status_name": "Done",
+      "status_type": "DONE",
+      "section": null,
+      "closed": "2026-10-20",
+      "archived": true
+     }
+    ]
+   }
+  }
+ },
+ "parent_task": {
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 66,
+  "cursor": 1,
+  "replacement": {
+   "start": 0,
+   "end": 1
+  },
+  "context": "task_parent",
+  "candidates": [
+   {
+    "replacement": "@sase+decoy",
+    "ref": "7:73c1fd5f",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "decoy",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "sase-281 decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 7,
+    "group": "queued",
+    "pomodoro": {
+     "line": 3,
+     "name": null,
+     "time_range": "0900-0930",
+     "is_current": true
+    }
+   },
+   {
+    "replacement": "@sase+running",
+    "ref": "14:ec4312ee",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "running",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep .",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 14,
+    "group": "queued",
+    "pomodoro": {
+     "line": 3,
+     "name": null,
+     "time_range": "0900-0930",
+     "is_current": true
+    },
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dot",
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "k3 · Running on apollo · since 09:10",
+      "then": {
+       "at": "2026-11-02T09:45:00.001+00:00",
+       "badge": "dashed",
+       "label": "k3 · Checking apollo · last seen 09:20"
+      }
+     }
+    ]
+   },
+   {
+    "replacement": "@sase+needs-you",
+    "ref": "8:95f536bf",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "needs-you",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Answer agent review question",
+    "agent_ids": [
+     "sase-ask"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 8,
+    "group": "in_progress",
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "ask",
+      "text": "@apollo",
+      "hue": "orange",
+      "tone": "accent",
+      "style": "pill",
+      "label": "sase-ask · Needs you · apollo · Confirm deployment target"
+     }
+    ]
+   },
+   {
+    "replacement": "@sase+failed",
+    "ref": "9:763f58e4",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "failed",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Fix broken release pipeline",
+    "agent_ids": [
+     "sase-fail"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 9,
+    "group": "in_progress",
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "cross",
+      "text": "@athena",
+      "hue": "blue",
+      "tone": "bad",
+      "label": "sase-fail · Failed · athena · Build exited 1"
+     }
+    ]
+   },
+   {
+    "replacement": "@sase+review",
+    "ref": "10:b67c57a4",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "review",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Review clean picker refactor",
+    "agent_ids": [
+     "sase-rev"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 10,
+    "group": "in_progress",
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "check",
+      "text": "@athena",
+      "hue": "blue",
+      "tone": "good",
+      "label": "sase-rev · Ready for review · athena · 2 evidence items"
+     }
+    ]
+   },
+   {
+    "replacement": "@sase+review-thin",
+    "ref": "11:cb3624fe",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "review-thin",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Review thin picker patch",
+    "agent_ids": [
+     "sase-thin"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 11,
+    "group": "in_progress",
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "check",
+      "text": "@apollo",
+      "hue": "orange",
+      "tone": "good",
+      "badge_tone": "warn",
+      "label": "sase-thin · Ready for review · apollo · no evidence"
+     }
+    ]
+   },
+   {
+    "replacement": "@sase+held",
+    "ref": "12:1b830201",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "held",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Wait on dependency gate",
+    "agent_ids": [
+     "sase-held"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 12,
+    "group": "in_progress",
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "ring",
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "sase-held · Held · apollo"
+     }
+    ]
+   },
+   {
+    "replacement": "@sase+checking",
+    "ref": "15:c740ec05",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "checking",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Inspect stale heartbeat worker",
+    "agent_ids": [
+     "sase-stale"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 15,
+    "group": "in_progress",
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dashed",
+      "text": "@athena",
+      "hue": "blue",
+      "label": "sase-stale · Checking athena · last seen 08:50"
+     }
+    ]
+   },
+   {
+    "replacement": "@sase+unknown-machine",
+    "ref": "17:91c0013e",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "unknown-machine",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Run on unknown cluster",
+    "agent_ids": [
+     "sase-mars"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 17,
+    "group": "in_progress",
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dot",
+      "text": "@mars",
+      "text_warning": true,
+      "label": "sase-mars · Running on mars · since 09:15 · mars is not a configured machine",
+      "then": {
+       "at": "2026-11-02T09:50:00.001+00:00",
+       "badge": "dashed",
+       "label": "sase-mars · Checking mars · last seen 09:25 · mars is not a configured machine"
+      }
+     }
+    ]
+   },
+   {
+    "replacement": "@sase+logged-live",
+    "ref": "18:8d4ebbce",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "logged-live",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Logged run with live agent",
+    "agent_ids": [
+     "m9",
+     "sase-150"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 18,
+    "group": "in_progress",
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dot",
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "m9 · Running on apollo · since 09:12",
+      "then": {
+       "at": "2026-11-02T09:49:00.001+00:00",
+       "badge": "dashed",
+       "label": "m9 · Checking apollo · last seen 09:24"
+      }
+     }
+    ]
+   },
+   {
+    "replacement": "@sase+queued",
+    "ref": "13:88b4ea95",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "queued",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "*",
+    "status_name": "Next",
+    "status_type": "ON_HOLD",
+    "text": "Queue background worker",
+    "agent_ids": [
+     "sase-queue"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 13,
+    "group": "next",
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "ring",
+      "text": "@athena",
+      "hue": "blue",
+      "label": "sase-queue · Queued for athena"
+     }
+    ]
+   },
+   {
+    "replacement": "@sase+armed",
+    "ref": "16:20a70344",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "armed",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Armed dispatch task #agent",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 16,
+    "group": "note",
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "Armed for SASE dispatch · will run on apollo (default machine)"
+     }
+    ]
+   },
+   {
+    "replacement": "@sase+logged-only",
+    "ref": "19:e983844f",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "logged-only",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Historical logged run only",
+    "agent_ids": [
+     "sase-155"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "line": 19,
+    "group": "note",
+    "pomodoro": null
+   },
+   {
+    "replacement": "@sase+plain",
+    "ref": "20:320e66f7",
+    "route": "sase",
+    "note_kind": "area",
+    "block_id": "plain",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Plain unmarked task",
+    "section": "Tasks",
+    "depth": 0,
+    "line": 20,
+    "group": "note",
+    "pomodoro": null
+   }
+  ],
+  "query": "",
+  "picker": {
+   "kind": "parent_task",
+   "scope": "vault",
+   "scope_token": "+",
+   "marker_range": {
+    "start": 0,
+    "end": 1
+   },
+   "trigger_removal_range": {
+    "start": 0,
+    "end": 1
+   },
+   "continuation": " +",
+   "action_continuation_keys": [
+    "0",
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "8",
+    "9",
+    "+"
+   ],
+   "action_continuation_aliases": {
+    ",": "+"
+   }
+  }
+ },
+ "parent_task_note": {
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 66,
+  "cursor": 6,
+  "replacement": {
+   "start": 6,
+   "end": 6
+  },
+  "context": "task",
+  "candidates": [
+   {
+    "replacement": "decoy",
+    "ref": "7:73c1fd5f",
+    "block_id": "decoy",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "sase-281 decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 7,
+    "pomodoro": null
+   },
+   {
+    "replacement": "needs-you",
+    "ref": "8:95f536bf",
+    "block_id": "needs-you",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Answer agent review question",
+    "agent_ids": [
+     "sase-ask"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 8,
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "ask",
+      "text": "@apollo",
+      "hue": "orange",
+      "tone": "accent",
+      "style": "pill",
+      "label": "sase-ask · Needs you · apollo · Confirm deployment target"
+     }
+    ]
+   },
+   {
+    "replacement": "failed",
+    "ref": "9:763f58e4",
+    "block_id": "failed",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Fix broken release pipeline",
+    "agent_ids": [
+     "sase-fail"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 9,
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "cross",
+      "text": "@athena",
+      "hue": "blue",
+      "tone": "bad",
+      "label": "sase-fail · Failed · athena · Build exited 1"
+     }
+    ]
+   },
+   {
+    "replacement": "review",
+    "ref": "10:b67c57a4",
+    "block_id": "review",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Review clean picker refactor",
+    "agent_ids": [
+     "sase-rev"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 10,
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "check",
+      "text": "@athena",
+      "hue": "blue",
+      "tone": "good",
+      "label": "sase-rev · Ready for review · athena · 2 evidence items"
+     }
+    ]
+   },
+   {
+    "replacement": "review-thin",
+    "ref": "11:cb3624fe",
+    "block_id": "review-thin",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Review thin picker patch",
+    "agent_ids": [
+     "sase-thin"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 11,
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "check",
+      "text": "@apollo",
+      "hue": "orange",
+      "tone": "good",
+      "badge_tone": "warn",
+      "label": "sase-thin · Ready for review · apollo · no evidence"
+     }
+    ]
+   },
+   {
+    "replacement": "held",
+    "ref": "12:1b830201",
+    "block_id": "held",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Wait on dependency gate",
+    "agent_ids": [
+     "sase-held"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 12,
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "ring",
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "sase-held · Held · apollo"
+     }
+    ]
+   },
+   {
+    "replacement": "queued",
+    "ref": "13:88b4ea95",
+    "block_id": "queued",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": "*",
+    "status_name": "Next",
+    "status_type": "ON_HOLD",
+    "text": "Queue background worker",
+    "agent_ids": [
+     "sase-queue"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 13,
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "ring",
+      "text": "@athena",
+      "hue": "blue",
+      "label": "sase-queue · Queued for athena"
+     }
+    ]
+   },
+   {
+    "replacement": "running",
+    "ref": "14:ec4312ee",
+    "block_id": "running",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep .",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 14,
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dot",
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "k3 · Running on apollo · since 09:10",
+      "then": {
+       "at": "2026-11-02T09:45:00.001+00:00",
+       "badge": "dashed",
+       "label": "k3 · Checking apollo · last seen 09:20"
+      }
+     }
+    ]
+   },
+   {
+    "replacement": "checking",
+    "ref": "15:c740ec05",
+    "block_id": "checking",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Inspect stale heartbeat worker",
+    "agent_ids": [
+     "sase-stale"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 15,
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dashed",
+      "text": "@athena",
+      "hue": "blue",
+      "label": "sase-stale · Checking athena · last seen 08:50"
+     }
+    ]
+   },
+   {
+    "replacement": "armed",
+    "ref": "16:20a70344",
+    "block_id": "armed",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Armed dispatch task #agent",
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 16,
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "Armed for SASE dispatch · will run on apollo (default machine)"
+     }
+    ]
+   },
+   {
+    "replacement": "unknown-machine",
+    "ref": "17:91c0013e",
+    "block_id": "unknown-machine",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Run on unknown cluster",
+    "agent_ids": [
+     "sase-mars"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 17,
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dot",
+      "text": "@mars",
+      "text_warning": true,
+      "label": "sase-mars · Running on mars · since 09:15 · mars is not a configured machine",
+      "then": {
+       "at": "2026-11-02T09:50:00.001+00:00",
+       "badge": "dashed",
+       "label": "sase-mars · Checking mars · last seen 09:25 · mars is not a configured machine"
+      }
+     }
+    ]
+   },
+   {
+    "replacement": "logged-live",
+    "ref": "18:8d4ebbce",
+    "block_id": "logged-live",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Logged run with live agent",
+    "agent_ids": [
+     "m9",
+     "sase-150"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 18,
+    "pomodoro": null,
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dot",
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "m9 · Running on apollo · since 09:12",
+      "then": {
+       "at": "2026-11-02T09:49:00.001+00:00",
+       "badge": "dashed",
+       "label": "m9 · Checking apollo · last seen 09:24"
+      }
+     }
+    ]
+   },
+   {
+    "replacement": "logged-only",
+    "ref": "19:e983844f",
+    "block_id": "logged-only",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Historical logged run only",
+    "agent_ids": [
+     "sase-155"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 19,
+    "pomodoro": null
+   },
+   {
+    "replacement": "plain",
+    "ref": "20:320e66f7",
+    "block_id": "plain",
+    "route": "sase",
+    "requires_block_id": false,
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Plain unmarked task",
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 20,
+    "pomodoro": null
+   }
+  ],
+  "query": "",
+  "picker": {
+   "kind": "parent_task",
+   "scope": "note",
+   "scope_token": "@sase+",
+   "note_target": "sase.md",
+   "marker_range": {
+    "start": 0,
+    "end": 6
+   },
+   "trigger_removal_range": {
+    "start": 5,
+    "end": 6
+   },
+   "continuation": " +"
+  }
+ },
+ "project_task_move": {
+  "ok": true,
+  "schema_version": 1,
+  "grammar": 66,
+  "cursor": 26,
+  "replacement": {
+   "start": 26,
+   "end": 26
+  },
+  "context": "project_task_move",
+  "candidates": [
+   {
+    "replacement": "decoy",
+    "sigil": "^",
+    "ref": "7:73c1fd5f",
+    "block_id": "decoy",
+    "route": "sase",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "sase-281 decoy",
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 7,
+    "pomodoro": {
+     "line": 3,
+     "name": null,
+     "time_range": "0900-0930",
+     "is_current": true
+    },
+    "scheduled": null,
+    "hidden": false,
+    "consequence": "Moves into sase_new.md"
+   },
+   {
+    "replacement": "needs-you",
+    "sigil": "^",
+    "ref": "8:95f536bf",
+    "block_id": "needs-you",
+    "route": "sase",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Answer agent review question",
+    "agent_ids": [
+     "sase-ask"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 8,
+    "pomodoro": null,
+    "scheduled": null,
+    "hidden": false,
+    "consequence": "Moves into sase_new.md",
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "ask",
+      "text": "@apollo",
+      "hue": "orange",
+      "tone": "accent",
+      "style": "pill",
+      "label": "sase-ask · Needs you · apollo · Confirm deployment target"
+     }
+    ]
+   },
+   {
+    "replacement": "failed",
+    "sigil": "^",
+    "ref": "9:763f58e4",
+    "block_id": "failed",
+    "route": "sase",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Fix broken release pipeline",
+    "agent_ids": [
+     "sase-fail"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 9,
+    "pomodoro": null,
+    "scheduled": null,
+    "hidden": false,
+    "consequence": "Moves into sase_new.md",
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "cross",
+      "text": "@athena",
+      "hue": "blue",
+      "tone": "bad",
+      "label": "sase-fail · Failed · athena · Build exited 1"
+     }
+    ]
+   },
+   {
+    "replacement": "review",
+    "sigil": "^",
+    "ref": "10:b67c57a4",
+    "block_id": "review",
+    "route": "sase",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Review clean picker refactor",
+    "agent_ids": [
+     "sase-rev"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 10,
+    "pomodoro": null,
+    "scheduled": null,
+    "hidden": false,
+    "consequence": "Moves into sase_new.md",
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "check",
+      "text": "@athena",
+      "hue": "blue",
+      "tone": "good",
+      "label": "sase-rev · Ready for review · athena · 2 evidence items"
+     }
+    ]
+   },
+   {
+    "replacement": "review-thin",
+    "sigil": "^",
+    "ref": "11:cb3624fe",
+    "block_id": "review-thin",
+    "route": "sase",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Review thin picker patch",
+    "agent_ids": [
+     "sase-thin"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 11,
+    "pomodoro": null,
+    "scheduled": null,
+    "hidden": false,
+    "consequence": "Moves into sase_new.md",
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "check",
+      "text": "@apollo",
+      "hue": "orange",
+      "tone": "good",
+      "badge_tone": "warn",
+      "label": "sase-thin · Ready for review · apollo · no evidence"
+     }
+    ]
+   },
+   {
+    "replacement": "held",
+    "sigil": "^",
+    "ref": "12:1b830201",
+    "block_id": "held",
+    "route": "sase",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Wait on dependency gate",
+    "agent_ids": [
+     "sase-held"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 12,
+    "pomodoro": null,
+    "scheduled": null,
+    "hidden": false,
+    "consequence": "Moves into sase_new.md",
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "ring",
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "sase-held · Held · apollo"
+     }
+    ]
+   },
+   {
+    "replacement": "queued",
+    "sigil": "^",
+    "ref": "13:88b4ea95",
+    "block_id": "queued",
+    "route": "sase",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "*",
+    "status_name": "Next",
+    "status_type": "ON_HOLD",
+    "text": "Queue background worker",
+    "agent_ids": [
+     "sase-queue"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 13,
+    "pomodoro": null,
+    "scheduled": null,
+    "hidden": false,
+    "consequence": "Moves into sase_new.md",
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "ring",
+      "text": "@athena",
+      "hue": "blue",
+      "label": "sase-queue · Queued for athena"
+     }
+    ]
+   },
+   {
+    "replacement": "running",
+    "sigil": "^",
+    "ref": "14:ec4312ee",
+    "block_id": "running",
+    "route": "sase",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep every word of a task title that runs past the old limit Keep .",
+    "agent_ids": [
+     "sase-281",
+     "k3",
+     "sase-7"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 14,
+    "pomodoro": {
+     "line": 3,
+     "name": null,
+     "time_range": "0900-0930",
+     "is_current": true
+    },
+    "scheduled": null,
+    "hidden": false,
+    "consequence": "Moves into sase_new.md",
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dot",
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "k3 · Running on apollo · since 09:10",
+      "then": {
+       "at": "2026-11-02T09:45:00.001+00:00",
+       "badge": "dashed",
+       "label": "k3 · Checking apollo · last seen 09:20"
+      }
+     }
+    ]
+   },
+   {
+    "replacement": "checking",
+    "sigil": "^",
+    "ref": "15:c740ec05",
+    "block_id": "checking",
+    "route": "sase",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Inspect stale heartbeat worker",
+    "agent_ids": [
+     "sase-stale"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 15,
+    "pomodoro": null,
+    "scheduled": null,
+    "hidden": false,
+    "consequence": "Moves into sase_new.md",
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dashed",
+      "text": "@athena",
+      "hue": "blue",
+      "label": "sase-stale · Checking athena · last seen 08:50"
+     }
+    ]
+   },
+   {
+    "replacement": "armed",
+    "sigil": "^",
+    "ref": "16:20a70344",
+    "block_id": "armed",
+    "route": "sase",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Armed dispatch task #agent",
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 16,
+    "pomodoro": null,
+    "scheduled": null,
+    "hidden": false,
+    "consequence": "Moves into sase_new.md",
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "Armed for SASE dispatch · will run on apollo (default machine)"
+     }
+    ]
+   },
+   {
+    "replacement": "unknown-machine",
+    "sigil": "^",
+    "ref": "17:91c0013e",
+    "block_id": "unknown-machine",
+    "route": "sase",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Run on unknown cluster",
+    "agent_ids": [
+     "sase-mars"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 17,
+    "pomodoro": null,
+    "scheduled": null,
+    "hidden": false,
+    "consequence": "Moves into sase_new.md",
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dot",
+      "text": "@mars",
+      "text_warning": true,
+      "label": "sase-mars · Running on mars · since 09:15 · mars is not a configured machine",
+      "then": {
+       "at": "2026-11-02T09:50:00.001+00:00",
+       "badge": "dashed",
+       "label": "sase-mars · Checking mars · last seen 09:25 · mars is not a configured machine"
+      }
+     }
+    ]
+   },
+   {
+    "replacement": "logged-live",
+    "sigil": "^",
+    "ref": "18:8d4ebbce",
+    "block_id": "logged-live",
+    "route": "sase",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": "/",
+    "status_name": "In Progress",
+    "status_type": "IN_PROGRESS",
+    "text": "Logged run with live agent",
+    "agent_ids": [
+     "m9",
+     "sase-150"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 18,
+    "pomodoro": null,
+    "scheduled": null,
+    "hidden": false,
+    "consequence": "Moves into sase_new.md",
+    "marks": [
+     {
+      "kind": "agent",
+      "place": "after",
+      "order": 40,
+      "glyph": "robot",
+      "badge": "dot",
+      "text": "@apollo",
+      "hue": "orange",
+      "label": "m9 · Running on apollo · since 09:12",
+      "then": {
+       "at": "2026-11-02T09:49:00.001+00:00",
+       "badge": "dashed",
+       "label": "m9 · Checking apollo · last seen 09:24"
+      }
+     }
+    ]
+   },
+   {
+    "replacement": "logged-only",
+    "sigil": "^",
+    "ref": "19:e983844f",
+    "block_id": "logged-only",
+    "route": "sase",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Historical logged run only",
+    "agent_ids": [
+     "sase-155"
+    ],
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 19,
+    "pomodoro": null,
+    "scheduled": null,
+    "hidden": false,
+    "consequence": "Moves into sase_new.md"
+   },
+   {
+    "replacement": "plain",
+    "sigil": "^",
+    "ref": "20:320e66f7",
+    "block_id": "plain",
+    "route": "sase",
+    "requires_block_id": false,
+    "block_id_suggestions": [],
+    "status_symbol": " ",
+    "status_name": "Ready",
+    "status_type": "TODO",
+    "text": "Plain unmarked task",
+    "section": "Tasks",
+    "depth": 0,
+    "child_count": 0,
+    "line": 20,
+    "pomodoro": null,
+    "scheduled": null,
+    "hidden": false,
+    "consequence": "Moves into sase_new.md"
+   }
+  ],
+  "query": "",
+  "picker": {
+   "kind": "project_task_move",
+   "scope": "note",
+   "scope_token": "^",
+   "note_target": "sase.md",
+   "marker_range": {
+    "start": 25,
+    "end": 26
+   },
+   "trigger_removal_range": {
+    "start": 25,
+    "end": 26
+   },
+   "destination": "sase_new.md",
+   "continuation": "\n- ^",
+   "action_continuation_keys": [
+    "^"
+   ],
+   "action_continuation_aliases": {
+    ".": "^"
+   }
+  },
+  "project_task_move": {
+   "parent": "sase.md",
+   "parent_route": "sase",
+   "destination": "sase_new.md",
+   "sigil": "^",
+   "open_count": 14
+  }
+ },
+ "related_marked": {
+  "ok": true,
+  "schema_version": 1,
+  "warnings": [],
+  "items": [
+   {
+    "index": 0,
+    "mode": "task",
+    "range": {
+     "start": 0,
+     "end": 34
+    },
+    "marker_at": 34,
+    "route_range": {
+     "start": 29,
+     "end": 34
+    },
+    "discard_range": {
+     "start": 0,
+     "end": 36
+    },
+    "matches": [
+     {
+      "key": "sase.md#needs-you",
+      "band": "same_title",
+      "title": "Answer agent review question",
+      "matched_ranges": [
+       [
+        0,
+        6
+       ],
+       [
+        7,
+        12
+       ],
+       [
+        13,
+        19
+       ],
+       [
+        20,
+        28
+       ]
+      ],
+      "kind": "task",
+      "status_symbol": "/",
+      "status_name": "In Progress",
+      "status_type": "IN_PROGRESS",
+      "closed": null,
+      "route": "sase",
+      "locator": "sase",
+      "note_path": "sase.md",
+      "target": "/tmp/bob-mac-capture-picker-marks-fixture/vault/sase.md",
+      "line": 8,
+      "ref": "8:95f536bf",
+      "block_id": "needs-you",
+      "requires_block_id": false,
+      "block_id_suggestions": [],
+      "replacements": {
+       "relation_to": "~sase:needs-you",
+       "parent": "@sase+needs-you",
+       "dependency": "&sase:needs-you",
+       "blocked_task": "*sase:needs-you"
+      },
+      "actions": [
+       "relate",
+       "note",
+       "needs",
+       "blocks",
+       "open",
+       "discard"
+      ],
+      "default_action": "discard",
+      "marks": [
+       {
+        "kind": "agent",
+        "place": "after",
+        "order": 40,
+        "glyph": "robot",
+        "badge": "ask",
+        "text": "@apollo",
+        "hue": "orange",
+        "tone": "accent",
+        "style": "pill",
+        "label": "sase-ask · Needs you · apollo · Confirm deployment target"
+       }
+      ]
+     }
+    ],
+    "linked": []
+   },
+   {
+    "index": 1,
+    "mode": "task",
+    "range": {
+     "start": 36,
+     "end": 70
+    },
+    "marker_at": 70,
+    "route_range": {
+     "start": 65,
+     "end": 70
+    },
+    "discard_range": {
+     "start": 36,
+     "end": 72
+    },
+    "matches": [
+     {
+      "key": "sase.md#review",
+      "band": "same_title",
+      "title": "Review clean picker refactor",
+      "matched_ranges": [
+       [
+        0,
+        6
+       ],
+       [
+        7,
+        12
+       ],
+       [
+        13,
+        19
+       ],
+       [
+        20,
+        28
+       ]
+      ],
+      "kind": "task",
+      "status_symbol": "/",
+      "status_name": "In Progress",
+      "status_type": "IN_PROGRESS",
+      "closed": null,
+      "route": "sase",
+      "locator": "sase",
+      "note_path": "sase.md",
+      "target": "/tmp/bob-mac-capture-picker-marks-fixture/vault/sase.md",
+      "line": 10,
+      "ref": "10:b67c57a4",
+      "block_id": "review",
+      "requires_block_id": false,
+      "block_id_suggestions": [],
+      "replacements": {
+       "relation_to": "~sase:review",
+       "parent": "@sase+review",
+       "dependency": "&sase:review",
+       "blocked_task": "*sase:review"
+      },
+      "actions": [
+       "relate",
+       "note",
+       "needs",
+       "blocks",
+       "open",
+       "discard"
+      ],
+      "default_action": "discard",
+      "marks": [
+       {
+        "kind": "agent",
+        "place": "after",
+        "order": 40,
+        "glyph": "robot",
+        "badge": "check",
+        "text": "@athena",
+        "hue": "blue",
+        "tone": "good",
+        "label": "sase-rev · Ready for review · athena · 2 evidence items"
+       }
+      ]
+     }
+    ],
+    "linked": []
+   },
+   {
+    "index": 2,
+    "mode": "task",
+    "range": {
+     "start": 72,
+     "end": 97
+    },
+    "marker_at": 97,
+    "route_range": {
+     "start": 92,
+     "end": 97
+    },
+    "discard_range": {
+     "start": 72,
+     "end": 99
+    },
+    "matches": [
+     {
+      "key": "sase.md#armed",
+      "band": "same_title",
+      "title": "Armed dispatch task #agent",
+      "matched_ranges": [
+       [
+        0,
+        5
+       ],
+       [
+        6,
+        14
+       ],
+       [
+        15,
+        19
+       ]
+      ],
+      "kind": "task",
+      "status_symbol": " ",
+      "status_name": "Ready",
+      "status_type": "TODO",
+      "closed": null,
+      "route": "sase",
+      "locator": "sase",
+      "note_path": "sase.md",
+      "target": "/tmp/bob-mac-capture-picker-marks-fixture/vault/sase.md",
+      "line": 16,
+      "ref": "16:20a70344",
+      "block_id": "armed",
+      "requires_block_id": false,
+      "block_id_suggestions": [],
+      "replacements": {
+       "relation_to": "~sase:armed",
+       "parent": "@sase+armed",
+       "dependency": "&sase:armed",
+       "blocked_task": "*sase:armed"
+      },
+      "actions": [
+       "relate",
+       "note",
+       "needs",
+       "blocks",
+       "open",
+       "discard"
+      ],
+      "default_action": "discard",
+      "marks": [
+       {
+        "kind": "agent",
+        "place": "after",
+        "order": 40,
+        "text": "@apollo",
+        "hue": "orange",
+        "label": "Armed for SASE dispatch · will run on apollo (default machine)"
+       }
+      ]
+     }
+    ],
+    "linked": []
+   },
+   {
+    "index": 3,
+    "mode": "task",
+    "range": {
+     "start": 99,
+     "end": 127
+    },
+    "marker_at": 127,
+    "route_range": {
+     "start": 122,
+     "end": 127
+    },
+    "discard_range": {
+     "start": 97,
+     "end": 127
+    },
+    "matches": [
+     {
+      "key": "sase.md#closed",
+      "band": "closed_duplicate",
+      "title": "Closed task with agent",
+      "matched_ranges": [
+       [
+        0,
+        6
+       ],
+       [
+        7,
+        11
+       ],
+       [
+        17,
+        22
+       ]
+      ],
+      "kind": "task",
+      "status_symbol": "x",
+      "status_name": "Done",
+      "status_type": "DONE",
+      "closed": {
+       "status": "done",
+       "date": "2026-11-01",
+       "days_ago": 1
+      },
+      "route": "sase",
+      "locator": "sase",
+      "note_path": "sase.md",
+      "target": "/tmp/bob-mac-capture-picker-marks-fixture/vault/sase.md",
+      "line": 21,
+      "ref": "21:61a7b4dc",
+      "block_id": "closed",
+      "requires_block_id": false,
+      "block_id_suggestions": [],
+      "replacements": {
+       "relation_to": "~sase:closed",
+       "parent": "@sase+closed",
+       "dependency": "&sase:closed",
+       "blocked_task": "*sase:closed"
+      },
+      "actions": [
+       "open",
+       "discard"
+      ],
+      "default_action": "discard"
+     }
+    ],
+    "linked": []
+   }
+  ]
+ }
+}

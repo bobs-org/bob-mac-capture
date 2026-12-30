@@ -1486,7 +1486,17 @@ final class CapturePanelModel: ObservableObject {
     }
     /// The latest settled related-task response, shaped for the band renderer.
     /// Pending edits retain these rows until Bob returns for the new draft.
-    @Published var similarTasks = SimilarTasksBandState.empty
+    @Published var similarTasks = SimilarTasksBandState.empty {
+        didSet {
+            if !similarTasks.items.isEmpty {
+                taskMarksNow = agendaNow()
+            }
+            scheduleAgendaMarkTimer(now: agendaNow())
+        }
+    }
+    /// Clock instant used to resolve timed `then.at` transitions on visible
+    /// non-agenda task marks (pickers, similar tasks, Pull-In task band).
+    @Published private(set) var taskMarksNow: Date?
     /// Latest parse index/mode pairs, used by the band render gate.
     @Published var similarTasksParseItems: [SimilarTasksParseItem] = []
     /// True when every band folds to one line so the auxiliary region
@@ -1629,7 +1639,14 @@ final class CapturePanelModel: ObservableObject {
     /// Cancel `LINK` wikilink completion for the pull-in reason field,
     /// answered by `bob capture-complete --links-only`. The band never owns
     /// focus; the field stays first responder throughout.
-    @Published var pullInLink = PullInLinkState()
+    @Published var pullInLink = PullInLinkState() {
+        didSet {
+            if pullInLink.isTasks && !pullInLink.visibleCandidates.isEmpty {
+                taskMarksNow = agendaNow()
+            }
+            scheduleAgendaMarkTimer(now: agendaNow())
+        }
+    }
     /// Last caret (UTF-16) reported by the reason field. Every text or caret
     /// change refetches with this caret, so bob's byte ranges always match
     /// the live field.
@@ -1699,6 +1716,9 @@ final class CapturePanelModel: ObservableObject {
             // The Go To session lives exactly as long as its card.
             if gotoSession != nil, newValue?.source.isGoto != true {
                 gotoSession = nil
+            }
+            if newValue == nil {
+                scheduleAgendaMarkTimer(now: agendaNow())
             }
         }
     }
@@ -2638,9 +2658,15 @@ final class CapturePanelModel: ObservableObject {
                     conflictStatusStore?.refresh(reason: .show)
                     machineCapacityStore?.refresh(reason: .show)
                     spellingStore?.panelDidShow()
+                    let now = agendaNow()
+                    taskMarksNow = now
                     if agendaSourceSnapshot != nil {
                         refreshAgendaPlan()
                     }
+                    if pickerVisible {
+                        refreshPickerTaskMarks(now: now)
+                    }
+                    scheduleAgendaMarkTimer(now: now)
                 }
                 noteGotoSnapshotRefreshIfNeeded()
                 captureCompletionSnapshotsRefreshIfNeeded()
@@ -2773,7 +2799,7 @@ final class CapturePanelModel: ObservableObject {
     /// preview's settled height resets structurally there, because the
     /// preview pane remounts fresh at the 92 pt floor.
     func noteAgendaStoppedShowing() {
-        cancelAgendaMarkTimer()
+        scheduleAgendaMarkTimer(now: agendaNow())
         if previewState == .idle {
             releaseAgendaHold(event: .regionTaken)
         } else {
@@ -2898,13 +2924,45 @@ final class CapturePanelModel: ObservableObject {
         return { task.cancel() }
     }
 
+    /// Earliest future `then.at` across whichever task-mark surface is
+    /// currently visible in the panel.
+    private func nextVisibleTaskMarkTransition(after now: Date) -> Date? {
+        guard panelVisible else {
+            return nil
+        }
+        var earliest: Date?
+        func consider(_ date: Date?) {
+            guard let date, date > now else {
+                return
+            }
+            if let current = earliest {
+                if date < current {
+                    earliest = date
+                }
+            } else {
+                earliest = date
+            }
+        }
+        if agendaVisible {
+            consider(agendaPresentation?.nextMarkTransition)
+        }
+        if pickerVisible {
+            consider(pickerPresentation?.nextMarkTransition(after: now))
+        }
+        if !pickerVisible && !agendaVisible && caretGoto == nil && !similarTasks.items.isEmpty {
+            consider(similarTasks.nextMarkTransition(after: now))
+        }
+        if pullInChoiceVisible && pullInLink.isTasks {
+            consider(pullInLink.nextMarkTransition(after: now))
+        }
+        return earliest
+    }
+
     /// Arms one visible-panel timer for the earliest future `then.at` on the
-    /// current agenda presentation. Cancels whenever the panel or agenda is
-    /// hidden, or when no future transition remains.
+    /// currently visible task-mark surface (agenda, picker, or similar tasks).
+    /// Cancels whenever the panel is hidden or no future transition remains.
     private func scheduleAgendaMarkTimer(now: Date) {
-        guard panelVisible, agendaVisible,
-            let fireAt = agendaPresentation?.nextMarkTransition
-        else {
+        guard let fireAt = nextVisibleTaskMarkTransition(after: now) else {
             cancelAgendaMarkTimer()
             return
         }
@@ -2929,10 +2987,45 @@ final class CapturePanelModel: ObservableObject {
         }
         agendaMarkTimerCancel = nil
         agendaMarkScheduledAt = nil
-        guard panelVisible, agendaVisible else {
+        guard panelVisible else {
             return
         }
-        refreshAgendaPlan()
+        refreshVisibleTaskMarksForClockChange()
+    }
+
+    /// Re-evaluates timed `then.at` transitions on whichever surface is
+    /// visible without spawning Bob, then reschedules the single panel timer.
+    private func refreshVisibleTaskMarksForClockChange() {
+        let now = agendaNow()
+        taskMarksNow = now
+        if agendaVisible && agendaSourceSnapshot != nil {
+            refreshAgendaPlan()
+        }
+        if pickerVisible {
+            refreshPickerTaskMarks(now: now)
+        }
+        scheduleAgendaMarkTimer(now: now)
+    }
+
+    /// Rebuilds the visible picker presentation from its cached index at `now`
+    /// without re-indexing or spawning Bob, preserving filter and selection.
+    private func refreshPickerTaskMarks(now: Date) {
+        guard var current = picker,
+            let index = pickerIndex,
+            pickerPresentationAuthorizesActions
+        else {
+            return
+        }
+        if let existing = pickerPresentation, existing.matchCount == 0 {
+            return
+        }
+        let presentation = index.presentation(filter: current.filterText, at: now)
+        current.selectedRowID = CapturePickerNavigation.resolvedSelection(
+            preferred: current.selectedRowID,
+            in: presentation.orderedRowIDs
+        )
+        picker = current
+        completion.publishSettledPickerPresentation(presentation, filter: current.filterText)
     }
 
     private func cancelAgendaMarkTimer() {
@@ -3185,6 +3278,7 @@ final class CapturePanelModel: ObservableObject {
             CapturePanelModel.liveAgendaMarkTimerScheduler
     ) {
         self.agendaNow = agendaNow
+        self.taskMarksNow = agendaNow()
         self.agendaToday = agendaToday
         self.agendaWorkspaceCenter =
             agendaWorkspaceCenter ?? NSWorkspace.shared.notificationCenter
@@ -5687,6 +5781,8 @@ final class CapturePanelModel: ObservableObject {
         resetCalendarBoundaryRefresh()
         cancelPastBoundaryRefresh()
         cancelAgendaMarkTimer()
+        let now = agendaNow()
+        taskMarksNow = now
         let today = agendaToday()
         if agendaSourceSnapshot?.date == today {
             agendaPlanningDay = today
@@ -5695,16 +5791,20 @@ final class CapturePanelModel: ObservableObject {
             agendaPlanningDay = nil
             publishAgendaLoading(today: today)
         }
+        if pickerVisible {
+            refreshPickerTaskMarks(now: now)
+        }
+        scheduleAgendaMarkTimer(now: now)
     }
 
     /// Wake cancels any pre-sleep timer and rechecks timed task marks on the
     /// visible panel without adding a Bob call.
     private func noteAgendaWake() {
         cancelAgendaMarkTimer()
-        guard panelVisible, agendaSourceSnapshot != nil else {
+        guard panelVisible else {
             return
         }
-        refreshAgendaPlan()
+        refreshVisibleTaskMarksForClockChange()
     }
 
     func setProcessClient(_ processClient: BobProcessClient?) {
@@ -14830,7 +14930,8 @@ final class CapturePanelModel: ObservableObject {
         filter: String = "",
         draft: String = "Follow up ((",
         replacement: CaptureRange = CaptureRange(start: 10, end: 12),
-        includesClosedTasks: Bool = false
+        includesClosedTasks: Bool = false,
+        at now: Date? = nil
     ) {
         let context = WikilinkTaskPickerContext(
             markerRange: replacement,
@@ -14853,7 +14954,8 @@ final class CapturePanelModel: ObservableObject {
             restoreCursor: replacement.end,
             filter: filter,
             snapshotIsPartial: false,
-            includesClosedTasks: includesClosedTasks
+            includesClosedTasks: includesClosedTasks,
+            at: now
         )
     }
 
@@ -14926,12 +15028,13 @@ final class CapturePanelModel: ObservableObject {
         dependencyOwner: DependencyOwner? = nil,
         taskCompleteContinuationKeys: [String] = [],
         noteGoto: CaptureCompletionNoteGoto? = nil,
-        includesClosedTasks: Bool = false
+        includesClosedTasks: Bool = false,
+        at now: Date? = nil
     ) {
         if !draftSnapshot.isEmpty {
             plainDraft = draftSnapshot
         }
-        let presentation = index.presentation(filter: filter)
+        let presentation = index.presentation(filter: filter, at: now)
         pickerIndex = index
         picker = CapturePickerState(
             source: source,
@@ -14954,6 +15057,7 @@ final class CapturePanelModel: ObservableObject {
         // Authorized filter is picker.filterText; publish after the session
         // is mounted so a nonempty preview filter can accept immediately.
         completion.publishSettledPickerPresentation(presentation, filter: filter)
+        scheduleAgendaMarkTimer(now: now ?? agendaNow())
         if source.supportsClosedTaskScope {
             var scopeState = CaptureClosedTaskScopeState()
             scopeState.beginSession(
@@ -17244,10 +17348,12 @@ final class CapturePanelModel: ObservableObject {
             requestFocus(.pickerFilter)
         }
         let makeIndex = pickerIndexBuilder ?? index
+        let now = agendaNow()
         Task { [weak self, presentationWorker] in
             let result = await presentationWorker.preparePicker(
                 makeIndex: makeIndex,
                 filter: query,
+                at: now,
                 revision: workerRevision
             )
             guard let self,
@@ -17293,6 +17399,7 @@ final class CapturePanelModel: ObservableObject {
         let presentation = result.presentation
         pickerIndex = result.index
         completion.publishSettledPickerPresentation(presentation, filter: filter)
+        scheduleAgendaMarkTimer(now: agendaNow())
         pickerIndexBuilder = nil
 
         let intent = applyOpenIntent ? pendingPickerOpenIntent : nil
@@ -18412,13 +18519,15 @@ final class CapturePanelModel: ObservableObject {
            index.count <= Self.localPickerFilterCandidateLimit
         {
             updated.filterText = text
-            let presentation = index.presentation(filter: text)
+            let now = agendaNow()
+            let presentation = index.presentation(filter: text, at: now)
             updated.selectedRowID = CapturePickerNavigation.first(
                 in: presentation.orderedRowIDs
             )
             announceBlockIDAvailabilityIfChanged(state: &updated, presentation: presentation)
             picker = updated
             completion.publishSettledPickerPresentation(presentation, filter: text)
+            scheduleAgendaMarkTimer(now: now)
             scheduleClosedMatchCount()
             return
         }
@@ -18440,18 +18549,21 @@ final class CapturePanelModel: ObservableObject {
         guard index != nil || makeIndex != nil else {
             return
         }
+        let now = agendaNow()
         Task { [weak self, presentationWorker] in
             let result: PreparedCapturePicker?
             if let index {
                 result = await presentationWorker.preparePicker(
                     index: index,
                     filter: text,
+                    at: now,
                     revision: workerRevision
                 )
             } else if let makeIndex {
                 result = await presentationWorker.preparePicker(
                     makeIndex: makeIndex,
                     filter: text,
+                    at: now,
                     revision: workerRevision
                 )
             } else {

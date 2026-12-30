@@ -81,8 +81,10 @@ public struct TaskLinkPickerIndex: Sendable {
     /// query, one ranked flat section otherwise. The filter may carry the
     /// `:` seed from the draft, which is stripped before matching; a Go To
     /// filter is typed text only, so `/` stays searchable.
-    public func presentation(filter: String) -> CapturePickerPresentation {
-        let groupedSections = groupedRows()
+    public func presentation(filter: String, at now: Date? = nil) -> CapturePickerPresentation {
+        let leadingSigil = mode == .taskGoto ? "" : ":"
+        let query = FuzzyQuery(filter, leadingSigil: leadingSigil)
+        let groupedSections = groupedRows(at: query.isEmpty ? now : nil)
         let groupedRowCount = groupedSections.reduce(0) { $0 + $1.rows.count }
         let budget: Int
         if entries.isEmpty {
@@ -91,8 +93,6 @@ public struct TaskLinkPickerIndex: Sendable {
             budget = min(max(groupedRowCount + groupedSections.count, 4), 11)
         }
 
-        let leadingSigil = mode == .taskGoto ? "" : ":"
-        let query = FuzzyQuery(filter, leadingSigil: leadingSigil)
         if query.isEmpty {
             let ids = groupedSections.flatMap { $0.rows.map { $0.id } }
             let byID = Dictionary(uniqueKeysWithValues: groupedSections.flatMap { $0.rows }.map { ($0.id, $0) })
@@ -112,7 +112,12 @@ public struct TaskLinkPickerIndex: Sendable {
 
         let ranked = rank(tokens: query.tokens)
         let rows = ranked.map { scored in
-            self.filteredRow(for: scored.entry, highlights: scored.highlights, agent: scored.agent)
+            self.filteredRow(
+                for: scored.entry,
+                highlights: scored.highlights,
+                agent: scored.agent,
+                at: now
+            )
         }
         let section = CapturePickerSection(
             id: "matches",
@@ -179,14 +184,14 @@ public struct TaskLinkPickerIndex: Sendable {
 
     // MARK: - Grouped view
 
-    private func groupedRows() -> [CapturePickerSection] {
+    private func groupedRows(at now: Date?) -> [CapturePickerSection] {
         if includesClosedTasks {
             return [
                 CapturePickerSection(
                     id: "closed",
                     kind: .matches,
                     title: "",
-                    rows: entries.map { groupedRow(for: $0) }
+                    rows: entries.map { groupedRow(for: $0, at: now) }
                 )
             ]
         }
@@ -206,13 +211,13 @@ public struct TaskLinkPickerIndex: Sendable {
                     pomodoroOrder.append(line)
                     pomodoroRows[line] = []
                 }
-                pomodoroRows[line]!.append(groupedRow(for: entry))
+                pomodoroRows[line]!.append(groupedRow(for: entry, at: now))
             case .inProgress:
-                inProgress.append(groupedRow(for: entry))
+                inProgress.append(groupedRow(for: entry, at: now))
             case .next:
-                next.append(groupedRow(for: entry))
+                next.append(groupedRow(for: entry, at: now))
             case .completed where mode == .taskGoto:
-                completed.append(groupedRow(for: entry))
+                completed.append(groupedRow(for: entry, at: now))
             case .completed:
                 let route = entry.route ?? "Unknown"
                 if noteRows[route] == nil {
@@ -220,7 +225,7 @@ public struct TaskLinkPickerIndex: Sendable {
                     noteRows[route] = []
                     noteKinds[route] = entry.candidate.noteKind
                 }
-                noteRows[route]!.append(groupedNoteRow(for: entry))
+                noteRows[route]!.append(groupedNoteRow(for: entry, at: now))
             case .queued, .note:
                 // A queued row without a Pomodoro line cannot happen per the
                 // contract; bucket it with its note rather than dropping it.
@@ -230,7 +235,7 @@ public struct TaskLinkPickerIndex: Sendable {
                     noteRows[route] = []
                     noteKinds[route] = entry.candidate.noteKind
                 }
-                noteRows[route]!.append(groupedNoteRow(for: entry))
+                noteRows[route]!.append(groupedNoteRow(for: entry, at: now))
             }
         }
         var sections: [CapturePickerSection] = []
@@ -355,22 +360,30 @@ public struct TaskLinkPickerIndex: Sendable {
 
     // MARK: - Rows
 
-    private func groupedRow(for entry: TaskLinkPickerIndexEntry) -> CapturePickerRow {
-        baseRow(for: entry, depth: 0, chipText: closedChipText(for: entry))
+    private func groupedRow(
+        for entry: TaskLinkPickerIndexEntry,
+        at now: Date?
+    ) -> CapturePickerRow {
+        baseRow(for: entry, depth: 0, chipText: closedChipText(for: entry), at: now)
     }
 
-    private func groupedNoteRow(for entry: TaskLinkPickerIndexEntry) -> CapturePickerRow {
+    private func groupedNoteRow(
+        for entry: TaskLinkPickerIndexEntry,
+        at now: Date?
+    ) -> CapturePickerRow {
         baseRow(
             for: entry,
             depth: entry.candidate.depth ?? 0,
-            chipText: closedChipText(for: entry)
+            chipText: closedChipText(for: entry),
+            at: now
         )
     }
 
     private func filteredRow(
         for entry: TaskLinkPickerIndexEntry,
         highlights: TaskLinkMatchHighlights,
-        agent: AgentMatchTally
+        agent: AgentMatchTally,
+        at now: Date?
     ) -> CapturePickerRow {
         baseRow(
             for: entry,
@@ -379,7 +392,8 @@ public struct TaskLinkPickerIndex: Sendable {
             textMatchRanges: highlights.textRanges,
             routeMatchRanges: highlights.routeRanges,
             blockIDMatchRanges: highlights.blockRanges,
-            agent: agent
+            agent: agent,
+            at: now
         )
     }
 
@@ -390,9 +404,11 @@ public struct TaskLinkPickerIndex: Sendable {
         textMatchRanges: [Range<Int>] = [],
         routeMatchRanges: [Range<Int>] = [],
         blockIDMatchRanges: [Range<Int>] = [],
-        agent tally: AgentMatchTally = AgentMatchTally()
+        agent tally: AgentMatchTally = AgentMatchTally(),
+        at now: Date? = nil
     ) -> CapturePickerRow {
-        let agent = entry.title.rowAgent(tally)
+        let marks = entry.title.displayMarks(at: now)
+        let agent = entry.title.rowAgent(tally, marks: marks)
         let candidate = entry.candidate
         let pending: CapturePickerPendingBlockID?
         let insertion: String?
@@ -418,6 +434,7 @@ public struct TaskLinkPickerIndex: Sendable {
             textSegments: entry.display.segments,
             textMatchRanges: textMatchRanges,
             agent: agent,
+            marks: marks,
             route: candidate.route,
             blockID: entry.effectiveBlockID,
             routeMatchRanges: routeMatchRanges,
@@ -439,7 +456,7 @@ public struct TaskLinkPickerIndex: Sendable {
                 summary: pomodoroSummary(for: entry),
                 insertionPrefix: "@"
             ),
-            accessibilityLabel: accessibilityLabel(for: entry, agent: agent)
+            accessibilityLabel: accessibilityLabel(for: entry, agent: agent, marks: marks)
         )
     }
 
@@ -567,11 +584,13 @@ public struct TaskLinkPickerIndex: Sendable {
     }
 
     private func accessibilityLabel(
-        for entry: TaskLinkPickerIndexEntry, agent: CapturePickerRowAgent?
+        for entry: TaskLinkPickerIndexEntry,
+        agent: CapturePickerRowAgent?,
+        marks: [CaptureTaskMark]
     ) -> String {
         let name = entry.candidate.statusName.flatMap { $0.isEmpty ? nil : $0 }
         let statusText = name ?? entry.status.displayName
-        var parts = [statusText] + entry.title.spokenParts(agent)
+        var parts = [statusText] + entry.title.spokenParts(agent, marks: marks)
         if let route = entry.candidate.route, let blockID = entry.effectiveBlockID {
             if entry.candidate.requiresBlockID {
                 parts.append("Note \(route), suggested block \(blockID)")
@@ -650,7 +669,10 @@ private final class TaskLinkPickerIndexEntry: Sendable, ClosedTaskMatchEntry {
         self.candidate = candidate
         self.bobIndex = bobIndex
         let title = TaskPickerTitle(
-            text: candidate.text ?? candidate.replacement, agentIDs: candidate.agentIDs)
+            text: candidate.text ?? candidate.replacement,
+            agentIDs: candidate.agentIDs,
+            marks: candidate.marks
+        )
         self.title = title
         self.display = title.display
         self.status = CapturePickerTaskStatus(
@@ -730,6 +752,11 @@ private final class TaskLinkPickerIndexEntry: Sendable, ClosedTaskMatchEntry {
         consider(weight: 80, field: routeField, target: .route)
         consider(weight: 70, field: pomodoroField, target: .pomodoroName)
         consider(weight: 40, field: sectionField, target: .section)
+        consider(
+            weight: TaskPickerTitle.agentLabelWeight,
+            field: title.agentLabelField,
+            target: .agentLabel
+        )
         return best
     }
 }
@@ -742,6 +769,7 @@ private enum TaskLinkMatchTarget: Sendable {
     case route
     case pomodoroName
     case section
+    case agentLabel
 }
 
 private struct TaskLinkFieldMatch: Sendable {
@@ -776,7 +804,7 @@ private struct TaskLinkMatchHighlights: Sendable {
             blockPositions += match.positions
         case .route:
             routePositions += match.positions
-        case .pomodoroName, .section:
+        case .pomodoroName, .section, .agentLabel:
             break
         }
     }

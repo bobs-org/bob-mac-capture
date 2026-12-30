@@ -149,30 +149,46 @@ enum CapturePickerRichText {
     }
 }
 
-/// The agent beside a task row's title. At rest it is the link's own words
-/// and gives way to the title. While a filter matches one of the task's agent
-/// IDs, it is that ID at its full width, and the title gives way instead.
+/// The agent beside a task row's title. At rest, live Bob marks draw through
+/// `TaskMarksView` (or an older Bob's link words yield to the title). While a
+/// filter matches one of the task's agent IDs, the ID follows the live robot
+/// in place of `@machine` (or a plain robot when no live robot exists) at full
+/// width, and the title gives way first.
 @available(macOS 26.0, *)
 struct CapturePickerAgentView: View {
     let agent: CapturePickerRowAgent
+    var marks: [CaptureTaskMark] = []
+    var em: CGFloat = TaskMarksMetrics.defaultEm
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    private var liveRobotMark: CaptureTaskMark? {
+        marks.first { $0.kind == .agent && $0.glyph == .robot && $0.isDrawable }
+    }
+
+    private var armedAgentMark: CaptureTaskMark? {
+        guard liveRobotMark == nil else { return nil }
+        return marks.first { $0.kind == .agent && $0.isDrawable }
+    }
+
+    private var nonAgentMarks: [CaptureTaskMark] {
+        marks.filter { $0.kind != .agent && $0.isDrawable }
+    }
 
     var body: some View {
         if let match = agent.match {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                RobotMarkGlyphView(
-                    badge: nil,
-                    robotColor: .secondary,
-                    pipColor: .clear,
-                    em: TaskMarksMetrics.defaultEm)
-                Text(
-                    CapturePickerRichText.displayText(
-                        match.id, segments: [], matches: match.ranges)
-                )
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+            HStack(alignment: .firstTextBaseline, spacing: TaskMarksMetrics.markSpacing) {
+                matchedIDChip(match)
+                if !nonAgentMarks.isEmpty {
+                    TaskMarksView(marks: nonAgentMarks, em: em)
+                }
             }
             .fixedSize()
+            .textSelection(.disabled)
+            .transaction { transaction in
+                transaction.animation = nil
+            }
             .layoutPriority(2)
         } else if let label = agent.label {
             // Hidden, not cut to a sliver, when the title needs the room.
@@ -182,6 +198,80 @@ struct CapturePickerAgentView: View {
                     .lineLimit(1)
                     .fixedSize()
                 Color.clear.frame(width: 0, height: 0)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func matchedIDChip(_ match: CaptureAgentIDMatch) -> some View {
+        let idText = Text(
+            CapturePickerRichText.displayText(
+                match.id, segments: [], matches: match.ranges)
+        )
+        .font(.callout)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+
+        if let mark = liveRobotMark {
+            let glyphInk = CaptureEditorPalette.taskMarkGlyphColor(
+                tone: mark.tone,
+                scheme: colorScheme,
+                contrast: contrast
+            )
+            let badgeInk = CaptureEditorPalette.taskMarkGlyphColor(
+                tone: mark.badgeTone ?? mark.tone,
+                scheme: colorScheme,
+                contrast: contrast
+            )
+            let content = HStack(alignment: .firstTextBaseline, spacing: 4) {
+                RobotMarkGlyphView(
+                    badge: mark.badge,
+                    robotColor: glyphInk,
+                    pipColor: badgeInk,
+                    em: em
+                )
+                idText
+            }
+            if mark.style == .pill {
+                let fillOpacity =
+                    contrast == .increased
+                    ? TaskMarkTone.pillFillOpacityIncreasedContrast
+                    : TaskMarkTone.pillFillOpacity
+                let fillColor: Color = mark.tone != nil ? glyphInk : Color.secondary
+                content
+                    .padding(.horizontal, 4)
+                    .background {
+                        Capsule()
+                            .fill(fillColor.opacity(fillOpacity))
+                            .padding(.vertical, -1)
+                    }
+                    .overlay {
+                        if contrast == .increased {
+                            Capsule()
+                                .stroke(fillColor, lineWidth: 1)
+                                .padding(.vertical, -1)
+                        }
+                    }
+                    .help(mark.label)
+            } else {
+                content
+                    .help(mark.label)
+            }
+        } else {
+            let content = HStack(alignment: .firstTextBaseline, spacing: 4) {
+                RobotMarkGlyphView(
+                    badge: nil,
+                    robotColor: .secondary,
+                    pipColor: .clear,
+                    em: em
+                )
+                idText
+            }
+            if let armed = armedAgentMark {
+                content
+                    .help(armed.label)
+            } else {
+                content
             }
         }
     }
@@ -1019,13 +1109,34 @@ private struct CapturePickerRowView: View {
                 Image(systemName: statusStyle.symbol)
                     .foregroundStyle(statusStyle.color)
                     .frame(width: 16)
-                Text(displayRichText)
-                    .font(.body)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                if let agent = row.agent, agent.match != nil {
+                    Text(displayRichText)
+                        .font(.body)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .layoutPriority(1)
+                    CapturePickerAgentView(agent: agent, marks: row.marks)
+                } else if row.marks.contains(where: \.isDrawable) {
+                    TaskTitleMarksRow(
+                        marks: row.marks,
+                        em: TaskMarksMetrics.defaultEm,
+                        gap: TaskMarksMetrics.titleGap
+                    ) {
+                        Text(displayRichText)
+                            .font(.body)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
                     .layoutPriority(1)
-                if let agent = row.agent {
-                    CapturePickerAgentView(agent: agent)
+                } else {
+                    Text(displayRichText)
+                        .font(.body)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .layoutPriority(1)
+                    if let agent = row.agent {
+                        CapturePickerAgentView(agent: agent)
+                    }
                 }
                 if showsChip, let chip = row.chipText {
                     // Hidden, Done, Cancelled, and Archived capsules are
@@ -1455,7 +1566,8 @@ private struct CapturePickerDetailStrip: View {
             segments: row.textSegments,
             matches: row.textMatchRanges
         )
-        if row.agent?.match == nil, let label = row.agent?.label {
+        let hasAgentMark = row.marks.contains { $0.kind == .agent && $0.isDrawable }
+        if !hasAgentMark, row.agent?.match == nil, let label = row.agent?.label {
             var link = AttributedString(" \(label)")
             link.foregroundColor = .accentColor
             text += link
