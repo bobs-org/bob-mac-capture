@@ -4,10 +4,10 @@ import XCTest
 
 @testable import BobMacCapture
 
-/// Hosted geometry for the capture-panel title overlay: alignment with the
-/// traffic lights, centering at both widths, and zero layout change across
-/// every title state, including a dirty build, a longer future version, and
-/// the widest capacity.
+/// Hosted geometry for the capture-panel title bar: alignment with the traffic
+/// lights, the capacity at the right, the version centered or shifted beside it at
+/// both widths, and zero layout change across every state, including a dirty build,
+/// a full hash, and the widest capacity.
 @available(macOS 26.0, *)
 @MainActor
 final class CapturePanelTitleLayoutTests: XCTestCase {
@@ -126,6 +126,17 @@ final class CapturePanelTitleLayoutTests: XCTestCase {
                 expectedCliText: "0.10.12+1234.g9b60a31.dirty",
                 expectCliUpdated: false,
                 capacity: .wideName
+            ),
+            TitleCase(
+                name: "longHash",
+                versionOutput: "bob \(CapturePanelTitleCapacity.longHashVersion)",
+                versionExit: nil,
+                delaySeconds: nil,
+                acknowledgedCli: nil,
+                usesNilClient: false,
+                expectedCliText: CapturePanelTitleCapacity.longHashVersion,
+                expectCliUpdated: false,
+                capacity: .widest
             ),
         ]
     }
@@ -261,33 +272,59 @@ final class CapturePanelTitleLayoutTests: XCTestCase {
         }
     }
 
-    private func titleAnchor(in view: NSView?) -> CapturePanelTitleAnchorView? {
+    private func anchor(
+        _ part: CapturePanelTitleAnchorView.Part, in view: NSView?
+    ) -> CapturePanelTitleAnchorView? {
         guard let view else {
             return nil
         }
-        if let title = view as? CapturePanelTitleAnchorView {
-            return title
+        if let found = view as? CapturePanelTitleAnchorView, found.part == part {
+            return found
         }
         for subview in view.subviews {
-            if let found = titleAnchor(in: subview) {
+            if let found = anchor(part, in: subview) {
                 return found
             }
         }
         return nil
     }
 
-    private func waitForTitle(
+    private func waitForVersion(
         _ panel: NSPanel,
         timeout: TimeInterval = 5
     ) -> CapturePanelTitleAnchorView? {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
             settlePanel(panel, timeout: 0.3)
-            if let title = titleAnchor(in: panel.contentView), title.bounds.width > 1 {
-                return title
+            if let version = anchor(.version, in: panel.contentView), version.bounds.width > 1 {
+                return version
             }
         }
-        return titleAnchor(in: panel.contentView)
+        return anchor(.version, in: panel.contentView)
+    }
+
+    /// The capacity ends at the editor's right edge. The version is centered whenever
+    /// that leaves 12 points before the capacity, and otherwise ends exactly there.
+    private func assertPlacement(
+        version: NSRect, capacity: NSRect?, content: NSRect, _ message: String
+    ) {
+        guard let capacity else {
+            XCTAssertEqual(
+                version.midX, content.midX, accuracy: 1, "version midX without capacity \(message)")
+            return
+        }
+        XCTAssertEqual(
+            capacity.maxX, content.maxX - CapturePanelLayout.rootPadding, accuracy: 1,
+            "capacity maxX \(message)")
+        let limit = capacity.minX - 12
+        if content.midX + version.width / 2 <= limit {
+            XCTAssertEqual(
+                version.midX, content.midX, accuracy: 1, "version midX \(message)")
+        } else {
+            XCTAssertEqual(version.maxX, limit, accuracy: 1, "version maxX \(message)")
+        }
+        XCTAssertGreaterThanOrEqual(
+            version.minX, content.minX + 79, "version minX \(message)")
     }
 
     private func editableTextViews(in view: NSView?) -> [NSTextView] {
@@ -312,15 +349,15 @@ final class CapturePanelTitleLayoutTests: XCTestCase {
         let footerHeight: CGFloat
     }
 
-    /// One panel per title state, measured at both widths: the title shares
-    /// the traffic-lights line, stays centred, and clears the zoom button,
-    /// while the eye line and content metrics never move across states.
+    /// One panel per title state, measured at both widths: the version and the
+    /// capacity share the traffic-lights line, keep their places, and clear the zoom
+    /// button, while the eye line and content metrics never move across states.
     func testTitleGeometryAndMetricsInEveryState() async throws {
-        var stores: [(String, BobVersionStore, MachineCapacityStore)] = []
+        var stores: [(TitleCase, BobVersionStore, MachineCapacityStore)] = []
         for titleCase in titleCases {
             stores.append(
                 (
-                    titleCase.name, try await makeStore(titleCase),
+                    titleCase, try await makeStore(titleCase),
                     try await titleCase.capacity.makeStore()
                 ))
         }
@@ -329,7 +366,8 @@ final class CapturePanelTitleLayoutTests: XCTestCase {
             CapturePanelLayout.panelMinimumContentWidth,
         ]
         var snapshotsByWidth: [CGFloat: [TitleSnapshot]] = [:]
-        for (name, store, capacityStore) in stores {
+        for (titleCase, store, capacityStore) in stores {
+            let name = titleCase.name
             let (model, controller, panel) = try makeHostedPanel(
                 store: store, capacityStore: capacityStore)
             defer { panel.orderOut(nil) }
@@ -337,9 +375,9 @@ final class CapturePanelTitleLayoutTests: XCTestCase {
                 panel.setContentSize(
                     NSSize(width: width, height: panel.contentLayoutRect.height)
                 )
-                guard let title = waitForTitle(panel) else {
+                guard let version = waitForVersion(panel) else {
                     XCTFail(
-                        "Expected capture-panel title anchor "
+                        "Expected capture-panel version anchor "
                             + "at width \(width) (\(name))"
                     )
                     return
@@ -353,31 +391,42 @@ final class CapturePanelTitleLayoutTests: XCTestCase {
                     XCTFail("Expected content view (\(name))")
                     return
                 }
-                let titleInWindow = title.convert(title.bounds, to: nil)
+                let capacity = anchor(.capacity, in: contentView)
+                XCTAssertEqual(
+                    capacity != nil, titleCase.capacity.fraction != nil,
+                    "capacity at width \(width) (\(name))"
+                )
+                let versionInWindow = version.convert(version.bounds, to: nil)
+                let capacityInWindow = capacity.map { $0.convert($0.bounds, to: nil) }
                 let closeInWindow = closeButton.convert(closeButton.bounds, to: nil)
-                XCTAssertEqual(
-                    titleInWindow.midY,
-                    closeInWindow.midY,
-                    accuracy: 1,
-                    "title midY at width \(width) (\(name))"
-                )
-                let contentInWindow = contentView.convert(
-                    contentView.bounds,
-                    to: nil
-                )
-                XCTAssertEqual(
-                    titleInWindow.midX,
-                    contentInWindow.midX,
-                    accuracy: 1,
-                    "title midX at width \(width) (\(name))"
-                )
-                if let zoom = panel.standardWindowButton(.zoomButton) {
-                    let zoomInWindow = zoom.convert(zoom.bounds, to: nil)
-                    XCTAssertFalse(
-                        titleInWindow.intersects(zoomInWindow),
-                        "title intersects zoom at width \(width) (\(name))"
-                    )
+                let zoomInWindow = panel.standardWindowButton(.zoomButton).map {
+                    $0.convert($0.bounds, to: nil)
                 }
+                for (part, frame) in [
+                    ("version", versionInWindow), ("capacity", capacityInWindow),
+                ] as [(String, NSRect?)] {
+                    guard let frame else {
+                        continue
+                    }
+                    XCTAssertEqual(
+                        frame.midY,
+                        closeInWindow.midY,
+                        accuracy: 1,
+                        "\(part) midY at width \(width) (\(name))"
+                    )
+                    if let zoomInWindow {
+                        XCTAssertFalse(
+                            frame.intersects(zoomInWindow),
+                            "\(part) intersects zoom at width \(width) (\(name))"
+                        )
+                    }
+                }
+                assertPlacement(
+                    version: versionInWindow,
+                    capacity: capacityInWindow,
+                    content: contentView.convert(contentView.bounds, to: nil),
+                    "at width \(width) (\(name))"
+                )
                 settlePanel(panel)
                 let editors = editableTextViews(in: panel.contentView)
                 let editorMaxY =

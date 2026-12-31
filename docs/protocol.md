@@ -260,7 +260,7 @@ Missing commands hide or disable features.
 - Wake: latest-only file, Darwin event, live claim; `auto` picks Mac or desktop. [Details](snooze-wake-notices.md).
 - `bob __catalog --protocol 1` gates `ref reparent` (preview/apply); `undo.argv` feeds ⌘Z.
 - `--version`: first line `bob <version>` naming the commit; 5 s lane;
-  unreadable output shows `unknown` in the title.
+  unreadable output shows `unknown` in the title bar.
 
 ### Splitting a draft
 
@@ -338,7 +338,7 @@ Missing fields hide dependent UI.
 | `pomodoro_close.closed_name`, `next_pomodoro.shed` | Close card names the narrowed session and its shed types | Older Bob omits these details | Upgrade `bob` |
 | `gkeep status` | Keep indicator | No Keep mark | Upgrade `bob` |
 | `conflicts` | [Conflict badge](diagnostics.md#sync-conflict-badge) | No badge | Upgrade `bob` |
-| `agents capacity` | [Machine rows](diagnostics.md#machine-capacity) and the [total in the panel's title](diagnostics.md#the-fleets-total) | No rows and no `CAP` | Upgrade `bob` |
+| `agents capacity` | [Machine rows](diagnostics.md#machine-capacity) and the [gauge in the panel's title bar](diagnostics.md#the-fleets-total) | No rows and no `CAP` | Upgrade `bob` |
 | `toggle_behavior` | Ensure Next vs Set Next / Open labels | Two-way labels; status and relocation still exact | Upgrade `bob` for exact labels |
 | `plan_budget`, `role` | TODAY badge and link-cap warnings | Destination row only (`-> NAME`) | Upgrade `bob` for the TODAY badge |
 | `added_theme_refs`, span/entry/row `themes` | Pill and swatch tints in the editor, agenda, previews, and Refs Today | Plain names; neutral pills only where a budget exists | Upgrade `bob` |

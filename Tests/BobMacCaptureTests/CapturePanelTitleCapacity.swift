@@ -40,12 +40,16 @@ struct CapturePanelTitleCapacity: Sendable {
     static let unknown = CapturePanelTitleCapacity(
         machines: [.missing("athena")], fraction: "–", percentage: nil, note: nil)
 
-    /// The widest title that Bryan's fleet could plausibly show.
+    /// The widest capacity that Bryan's fleet could plausibly show.
     static let widest = fleet(
         136.25, of: 156, missing: ["apollo", "hypnos"], shows: "136.25/156", "87%",
         note: "without 2 machines")
 
-    /// Twelve of the widest letters, which the title is too narrow to name.
+    /// The longest version that bob can print: a full hash with uncommitted changes.
+    static let longHashVersion =
+        "0.10.12+1234.g" + String(repeating: "a", count: 40) + ".dirty"
+
+    /// Twelve of the widest letters, a name too wide for the title bar.
     static let wideName = fleet(
         136.25, of: 156, missing: ["WWWWWWWWWWWW"], shows: "136.25/156", "87%",
         note: "without 1 machine")
@@ -92,7 +96,8 @@ struct CapturePanelTitleCapacity: Sendable {
         store.processClient = nil
         XCTAssertEqual(store.fleetLoad?.fraction, fraction)
         XCTAssertEqual(store.fleetLoad?.percentage, percentage)
-        XCTAssertEqual(store.fleetLoad.flatMap { CapturePanelTitleView.fittingNote($0) }, note)
+        XCTAssertEqual(
+            store.fleetLoad.flatMap { CapturePanelCapacityView.fittingNote($0) }, note)
         return store
     }
 }

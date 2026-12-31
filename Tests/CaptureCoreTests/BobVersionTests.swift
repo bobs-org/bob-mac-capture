@@ -236,15 +236,13 @@ final class CapturePanelTitlePresentationTests: XCTestCase {
         XCTAssertEqual(presentation.windowTitle, "Bob · CLI not found")
     }
 
-    func testTheHeadingAddsAnyCapacity() {
-        let presentation = title(version: "0.8.0")
-        XCTAssertEqual(presentation.heading(with: nil), "Bob, CLI 0.8.0")
+    func testTheCapacityIsSpokenApartFromTheHeading() {
+        XCTAssertEqual(title(version: "0.8.0").accessibilityLabel, "Bob, CLI 0.8.0")
         let face = MachineCapacityFace(
             tone: .room, glance: "4", used: 10, limit: 32, queued: 0, headline: "4 free")
         XCTAssertEqual(
-            presentation.heading(
-                with: MachineFleetLoad(rows: [MachineCapacityRow(name: "athena", face: face)])),
-            "Bob, CLI 0.8.0; fleet capacity 10 of 32 in use, 31 percent")
+            MachineFleetLoad(rows: [MachineCapacityRow(name: "athena", face: face)])?.spoken,
+            "fleet capacity 10 of 32 in use, 31 percent")
     }
 }
 

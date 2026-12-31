@@ -387,10 +387,8 @@ final class BobVersionStoreTests: XCTestCase {
         store.refresh(reason: .launch)
         await waitUntil { store.presentation.cli.fullText == "0.8.0" }
 
-        func heading() -> String {
-            store.presentation.heading(with: capacityStore.fleetLoad)
-        }
         func assertVersionsStay(line: UInt = #line) {
+            XCTAssertEqual(store.presentation.accessibilityLabel, "Bob, CLI 0.8.0", line: line)
             XCTAssertEqual(panel.title, "Bob · CLI 0.8.0", line: line)
             XCTAssertEqual(
                 CaptureSettingsVersions.copyText(
@@ -407,7 +405,7 @@ final class BobVersionStoreTests: XCTestCase {
                 line: line
             )
         }
-        XCTAssertEqual(heading(), "Bob, CLI 0.8.0")
+        XCTAssertNil(capacityStore.fleetLoad)
         assertVersionsStay()
         XCTAssertEqual(store.settingsLabel, "0.8.0")
         XCTAssertEqual(
@@ -418,15 +416,15 @@ final class BobVersionStoreTests: XCTestCase {
         capacityStore.refresh(reason: .launch)
         await waitUntil { capacityStore.fleetLoad != nil }
         XCTAssertEqual(
-            heading(),
-            "Bob, CLI 0.8.0; fleet capacity 10.5 of 15 in use, 70 percent, 2 queued"
+            capacityStore.fleetLoad?.spoken,
+            "fleet capacity 10.5 of 15 in use, 70 percent, 2 queued"
         )
         assertVersionsStay()
 
         now = now.addingTimeInterval(600)
         capacityStore.processClient = nil
         capacityStore.refresh(reason: .show)
-        XCTAssertEqual(heading(), "Bob, CLI 0.8.0; fleet capacity unknown")
+        XCTAssertEqual(capacityStore.fleetLoad?.spoken, "fleet capacity unknown")
         assertVersionsStay()
     }
 }

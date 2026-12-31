@@ -1,20 +1,23 @@
 import Foundation
 
-/// How much of the whole fleet is in use, for the capture panel's title.
+/// How much of the whole fleet is in use, for the capture panel's title bar.
 ///
 /// The app adds the numbers up because each machine's reading expires at its own
 /// time, even while Bob is silent. A machine without a current, valid count is in
-/// neither number, and the title then says that it is missing.
+/// neither number, and the title bar then says that it is missing.
 public struct MachineFleetLoad: Equatable, Sendable {
     /// `29/56`, or `–` when there is no usable total. It never stands for zero.
     public let fraction: String
     /// `52%`, or nil without a total.
     public let percentage: String?
+    /// The part of the gauge to fill, from 0 to 1, or nil without a total. It agrees
+    /// with the fraction: 0 only for a load shown as zero, 1 only for a full fleet.
+    public let share: Double?
     public let ink: MachineCapacityInk
     /// The one note beside the badge: `without hypnos` for a partial total, or else
     /// `1 queued`.
     public let note: String?
-    /// `note` without the machine's name, for a name too wide for the title.
+    /// `note` without the machine's name, for a name too wide for the title bar.
     public let compactNote: String?
     public let spoken: String
 
@@ -31,6 +34,7 @@ public struct MachineFleetLoad: Equatable, Sendable {
         guard let percent = Self.percent(used: used, limit: limit) else {
             fraction = "–"
             percentage = nil
+            share = nil
             ink = .neutral
             note = nil
             compactNote = nil
@@ -42,6 +46,11 @@ public struct MachineFleetLoad: Equatable, Sendable {
         fraction = "\(usedText)/\(limitText)"
         percentage = "\(percent)%"
         ink = MachineCapacityInk(tone: .room, used: used, limit: limit)
+        if ink == .exhausted {
+            share = 1
+        } else {
+            share = MachineCapacityInk.rounded(used, places: 2) == 0 ? 0 : used / limit
+        }
 
         let queue = Self.queued(counted).flatMap { $0 > 0 ? "\($0) queued" : nil }
         let absent = rows.filter { Reading($0) == nil }.map(\.name)

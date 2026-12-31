@@ -88,30 +88,34 @@ in place. After a failure the last answer stays until its deadline.
 
 ### The fleet's total
 
-The [capture panel's title](capture-panel.md) shows how much of the whole fleet is in
+The [capture panel's title bar](capture-panel.md) shows how much of the whole fleet is in
 use: the machines' used capacity and their limits, each added up. The menu bar shows free
-room for each machine, and the title shows used capacity for all of them.
+room for each machine, and this gauge shows used capacity for all of them. The badge
+fills from the left by the share in use, so `73%` is 73% filled.
 
-| Title | Meaning |
+| Gauge | Meaning |
 | --- | --- |
-| `CAP 16/56 29%` | 10 of 32, 5 of 20, and 1 of 4 are in use |
-| `CAP 29/56 52%` `1 queued` | One agent is waiting to start |
-| `CAP 56/56 100%` on solid red | The fleet is full, or over its limit with more than 100% |
-| `CAP 30/52 58%` `without hypnos` | `hypnos` has no usable count, so it is in neither number |
-| `CAP –` in gray | No machine has a usable count. It never means zero |
-| No `CAP` | Bob lists no machines, lacks the command, or has not answered yet |
+| `CAP 16/56 29%`, partly filled teal | 10 of 32, 5 of 20, and 1 of 4 are in use |
+| `5 queued` `CAP 41/56 73%`, orange | Five agents are waiting to start |
+| `CAP 56/56 100%`, solid red | The fleet is full |
+| `CAP 58.24/56 104%`, solid red | The fleet is over its limit. Only the fill stops at 100% |
+| `without hypnos` `CAP 30/52 58%` | `hypnos` has no usable count, so it is in neither number |
+| `CAP –` in a dashed outline | No machine has a usable count. It never means zero |
+| No gauge | Bob lists no machines, lacks the command, or has not answered yet |
 
-The badge has the menu bar's ten colors, by the share of the fleet that is free. A machine
-counts while its reading is current and its load is valid, so a blocked machine does not
-count. A missing machine takes the place of the queue in the title, and VoiceOver says
-both. Two or more missing machines, or one with a long name, are counted instead of named:
-`without 2 machines`. The title adds no check of its own. It uses the answers described
-above, and each reading leaves the total at its own deadline.
+The gauge has the menu bar's ten steps of color, from blue when almost all of the fleet
+is free to red when almost none is. The filled part is bright and the rest is a tint of
+the same color. A machine counts while its reading is current and its load is valid, so
+a blocked machine does not count. A missing machine takes the place of the queue in the
+note, and VoiceOver says both. Two or more missing machines, or one with a long name,
+are counted instead of named: `without 2 machines`. The gauge adds no check of its own.
+It uses the answers described above, and each reading leaves the total at its own
+deadline.
 
 ### Without machines
 
 With no machines, or with a bob that lacks the command, there are no badges, no rows, and
-no `CAP` in the title. Settings › Agents then says why, and it also has the
+no `CAP` in the title bar. Settings › Agents then says why, and it also has the
 [switch that removes the badges and stops the timer](settings.md#agents).
 
 ## Settings diagnostics and Recent Activity

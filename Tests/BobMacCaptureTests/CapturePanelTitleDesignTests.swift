@@ -5,7 +5,7 @@ import XCTest
 
 @testable import BobMacCapture
 
-/// Rendered-image review for the capture-panel title: every honest state at
+/// Rendered-image review for the capture-panel title bar: every honest state at
 /// both panel widths, in both appearances. Download the CI
 /// `render-fixtures` artifact and look at these before landing.
 ///
@@ -105,19 +105,32 @@ final class CapturePanelTitleDesignTests: XCTestCase {
                 expectedCliText: "0.10.12+1234.g9b60a31.dirty",
                 capacity: .widest
             ),
+            TitleState(
+                name: "long-hash",
+                versionOutput: "bob \(CapturePanelTitleCapacity.longHashVersion)",
+                versionExit: nil,
+                acknowledgedCli: nil,
+                usesNilClient: false,
+                refreshes: true,
+                expectedCliText: CapturePanelTitleCapacity.longHashVersion,
+                capacity: .widest
+            ),
         ]
     }
 
     /// The same clean build beside every form of the fleet's total.
     private var capacityStates: [TitleState] {
         let fleets: [(String, CapturePanelTitleCapacity)] = [
+            ("empty", .fleet(0, of: 56, shows: "0/56", "0%")),
             ("idle", .fleet(16, of: 56, shows: "16/56", "29%")),
             ("queued", .fleet(29, of: 56, queued: 1, shows: "29/56", "52%", note: "1 queued")),
+            ("busy", Self.busy),
             (
                 "nearly-full",
                 .fleet(54, of: 56, queued: 3, shows: "54/56", "96%", note: "3 queued")
             ),
             ("full", .fleet(56, of: 56, queued: 4, shows: "56/56", "100%", note: "4 queued")),
+            ("over", .fleet(58.24, of: 56, shows: "58.24/56", "104%")),
             (
                 "partial",
                 .fleet(
@@ -127,17 +140,24 @@ final class CapturePanelTitleDesignTests: XCTestCase {
             ("wide-name", .wideName),
         ]
         return fleets.map { name, capacity in
-            TitleState(
-                name: "cap-\(name)",
-                versionOutput: "bob 0.10.0+391.g896af0d",
-                versionExit: nil,
-                acknowledgedCli: nil,
-                usesNilClient: false,
-                refreshes: true,
-                expectedCliText: "0.10.0+391.g896af0d",
-                capacity: capacity
-            )
+            cleanBuild(name: "cap-\(name)", capacity: capacity)
         }
+    }
+
+    private static let busy = CapturePanelTitleCapacity.fleet(
+        41, of: 56, queued: 5, shows: "41/56", "73%", note: "5 queued")
+
+    private func cleanBuild(name: String, capacity: CapturePanelTitleCapacity) -> TitleState {
+        TitleState(
+            name: name,
+            versionOutput: "bob 0.10.0+391.g896af0d",
+            versionExit: nil,
+            acknowledgedCli: nil,
+            usesNilClient: false,
+            refreshes: true,
+            expectedCliText: "0.10.0+391.g896af0d",
+            capacity: capacity
+        )
     }
 
     private func fakeBobPath() throws -> String {
@@ -227,8 +247,8 @@ final class CapturePanelTitleDesignTests: XCTestCase {
             let store = try await makeStore(state)
             let capacityStore = try await state.capacity.makeStore()
             for width in [760, 620] as [CGFloat] {
-                let view = CapturePanelTitleView(
-                    store: store, capacityStore: capacityStore, showsAnchor: false
+                let view = CapturePanelTitleBarView(
+                    store: store, capacityStore: capacityStore, showsAnchors: false
                 )
                 .padding(.vertical, 6)
                 .environment(\.controlActiveState, .key)
@@ -243,6 +263,30 @@ final class CapturePanelTitleDesignTests: XCTestCase {
                     name: "panel-title-\(state.name)-\(Int(width))",
                     width: width,
                     appearance: .darkAqua
+                )
+            }
+        }
+    }
+
+    /// Increase Contrast outlines the gauge and darkens the note.
+    func testRenderIncreasedContrast() async throws {
+        let state = cleanBuild(name: "contrast", capacity: Self.busy)
+        let store = try await makeStore(state)
+        let capacityStore = try await state.capacity.makeStore()
+        for width in [760, 620] as [CGFloat] {
+            for appearance in [
+                .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua,
+            ] as [NSAppearance.Name] {
+                try RenderFixtureWriter.writeHosted(
+                    CapturePanelTitleBarView(
+                        store: store, capacityStore: capacityStore, showsAnchors: false
+                    )
+                    .padding(.vertical, 6)
+                    .environment(\.controlActiveState, .key)
+                    .environment(\._colorSchemeContrast, .increased),
+                    name: "panel-title-cap-busy-contrast-\(Int(width))",
+                    size: CGSize(width: width, height: 32),
+                    appearance: appearance
                 )
             }
         }

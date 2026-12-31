@@ -2,7 +2,7 @@ import XCTest
 
 @testable import CaptureCore
 
-/// The fleet's total in the capture panel's title: which machines count, and what it
+/// The fleet's total in the capture panel's title bar: which machines count, and what it
 /// says when some do not.
 final class MachineFleetLoadTests: XCTestCase {
     /// When Bob wrote the fixtures.
@@ -97,6 +97,26 @@ final class MachineFleetLoadTests: XCTestCase {
         assert(try load(machine("a", 54, of: 56)), "54/56", "96%", .step(0))
         assert(try load(machine("a", 56, of: 56)), "56/56", "100%", .exhausted)
         assert(try load(machine("a", 58.24, of: 56)), "58.24/56", "104%", .exhausted)
+    }
+
+    func testTheGaugeFillsByTheShareInUse() throws {
+        func share(_ rows: MachineCapacityRow...) throws -> Double? {
+            try XCTUnwrap(MachineFleetLoad(rows: rows)).share
+        }
+        // The unrounded totals, not the whole percentage.
+        XCTAssertEqual(try share(machine("a", 41, of: 56)), 41.0 / 56)
+        XCTAssertEqual(try share(machine("a", 6.25, of: 8), machine("b", 4.25, of: 7)), 0.7)
+        XCTAssertEqual(try share(machine("a", 55.9, of: 56)), 55.9 / 56)
+        XCTAssertEqual(
+            try share(machine("a", 30, of: 52), machine("b", nil, of: 4)), 30.0 / 52)
+        // Empty and full agree with the fraction.
+        XCTAssertEqual(try share(machine("a", 0, of: 56)), 0)
+        XCTAssertEqual(try share(machine("a", 0.004, of: 56)), 0)
+        XCTAssertEqual(try share(machine("a", 31.996, of: 32)), 1)
+        XCTAssertEqual(try share(machine("a", 56, of: 56)), 1)
+        XCTAssertEqual(try share(machine("a", 58.24, of: 56)), 1)
+        // No total is no gauge, which is not an empty one.
+        XCTAssertNil(try share(machine("a", nil, of: 56)))
     }
 
     func testAPartlyFreeZeroStillHasALoad() throws {

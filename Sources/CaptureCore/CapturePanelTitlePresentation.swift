@@ -2,7 +2,7 @@ import Foundation
 
 /// Value type for the capture-panel title's version: the bullet-b glyph plus the
 /// bob-cli build with its state, warning token, and updated flag. The fleet's
-/// capacity beside it is `MachineFleetLoad`, which changes on its own schedule.
+/// capacity at the right of the title bar is `MachineFleetLoad`, which changes on its own schedule.
 ///
 /// Title: `CLI 0.8.0+130.g9b60a31`. The wordmark is gone. The warning rule lives here so it is testable
 /// without a Mac: anything that does not name one clean commit — dirty,
@@ -129,14 +129,6 @@ public struct CapturePanelTitlePresentation: Equatable, Sendable {
         let cliSpoken = cli.updated ? "\(cli.spoken), updated" : cli.spoken
         accessibilityLabel = "Bob, \(cliSpoken)"
         windowTitle = "Bob · \(cli.label) \(cli.fullText)"
-    }
-
-    /// The title's one spoken heading: the version, then the fleet's capacity.
-    public func heading(with load: MachineFleetLoad?) -> String {
-        guard let load else {
-            return accessibilityLabel
-        }
-        return "\(accessibilityLabel); \(load.spoken)"
     }
 
     public static func cliHalf(

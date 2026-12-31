@@ -83,12 +83,60 @@ final class MachineCapacityInkTests: XCTestCase {
         }
     }
 
+    func testTheGaugeIsBrightAndSolidWhenFull() throws {
+        for dark in [true, false] {
+            for step in MachineCapacityInk.steps {
+                let ink = MachineCapacityInk.step(step)
+                let gauge = try XCTUnwrap(ink.gauge(dark: dark))
+                XCTAssertEqual(gauge.fill, ink.colors(dark: true).text, "\(ink)")
+                XCTAssertEqual(gauge.trackOpacity, dark ? 0.26 : 0.3)
+            }
+            let full = try XCTUnwrap(MachineCapacityInk.exhausted.gauge(dark: dark))
+            XCTAssertEqual(full.fill, MachineCapacityInk.step(0).colors(dark: dark).text)
+            XCTAssertEqual(full.trackOpacity, 1)
+            XCTAssertEqual(full.onTrack, full.onFill)
+            XCTAssertNil(MachineCapacityInk.neutral.gauge(dark: dark))
+        }
+    }
+
+    func testEveryLoadReadsOnItsGauge() throws {
+        let inks = MachineCapacityInk.steps.map(MachineCapacityInk.step) + [.exhausted]
+        for ink in inks {
+            for (dark, panel) in [(true, "#1E1E1E"), (false, "#FFFFFF")] {
+                let gauge = try XCTUnwrap(ink.gauge(dark: dark))
+                let fill = channels(gauge.fill)
+                let track = blend(fill, over: channels(panel), opacity: gauge.trackOpacity)
+                for (text, surface) in [(gauge.onFill, fill), (gauge.onTrack, track)] {
+                    let number = channels(text)
+                    let label = blend(
+                        number, over: surface, opacity: MachineCapacityInk.Gauge.labelOpacity)
+                    for shown in [number, label] {
+                        XCTAssertGreaterThanOrEqual(
+                            contrast(shown, surface), 4.5, "\(ink), dark: \(dark), \(text)")
+                    }
+                }
+            }
+        }
+    }
+
+    /// Red, green, and blue from 0 to 1.
+    private func channels(_ hex: String) -> [Double] {
+        let value = UInt32(hex.dropFirst(), radix: 16) ?? 0
+        return [16, 8, 0].map { Double((value >> UInt32($0)) & 0xff) / 255 }
+    }
+
+    private func blend(_ top: [Double], over bottom: [Double], opacity: Double) -> [Double] {
+        zip(top, bottom).map { $0 * opacity + $1 * (1 - opacity) }
+    }
+
     private func contrast(_ one: String, _ other: String) -> Double {
-        func luminance(_ hex: String) -> Double {
-            let value = UInt32(hex.dropFirst(), radix: 16) ?? 0
-            let channels = [16, 8, 0].map { shift -> Double in
-                let channel = Double((value >> UInt32(shift)) & 0xff) / 255
-                return channel <= 0.03928
+        contrast(channels(one), channels(other))
+    }
+
+    private func contrast(_ one: [Double], _ other: [Double]) -> Double {
+        func luminance(_ color: [Double]) -> Double {
+            let channels = color.map { channel -> Double in
+                channel <= 0.03928
                     ? channel / 12.92 : pow((channel + 0.055) / 1.055, 2.4)
             }
             return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]

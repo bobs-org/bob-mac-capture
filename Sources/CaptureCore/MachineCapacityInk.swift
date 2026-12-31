@@ -69,6 +69,42 @@ public enum MachineCapacityInk: Equatable, Sendable {
         }
     }
 
+    /// The capture panel's gauge: a bright fill over a tint of the same color.
+    public struct Gauge: Equatable, Sendable {
+        /// How strongly the small `CAP` is drawn in `onFill` and `onTrack`.
+        public static let labelOpacity = 0.85
+
+        public let fill: String
+        public let onFill: String
+        /// The unfilled part is `fill` at this opacity over the panel.
+        public let trackOpacity: Double
+        public let onTrack: String
+    }
+
+    /// The gauge for a dark or a light panel, or nil when nothing is known.
+    ///
+    /// Both appearances fill with SASE's dark-theme steps. SASE uses them as text on a
+    /// dark surface, but as a fill they are bright enough for near-black text. Only a
+    /// full fleet in light mode takes the light theme's deep red, with white text. A full
+    /// fleet is one solid color, so its track is the fill itself.
+    public func gauge(dark: Bool) -> Gauge? {
+        let ink = "#1D1D1F"
+        let paper = "#FFFFFF"
+        switch self {
+        case .step(let step):
+            return Gauge(
+                fill: Self.darkSteps[step], onFill: ink,
+                trackOpacity: dark ? 0.26 : 0.3, onTrack: dark ? paper : ink)
+        case .exhausted:
+            let text = dark ? ink : paper
+            return Gauge(
+                fill: dark ? Self.darkSteps[0] : Self.lightSteps[0], onFill: text,
+                trackOpacity: 1, onTrack: text)
+        case .neutral:
+            return nil
+        }
+    }
+
     private static let darkSteps = [
         "#FF5F6D", "#FF805F", "#FFA552", "#EBC04F", "#CED44C",
         "#AADC64", "#78DB8D", "#4CD4B0", "#48CCD0", "#65C3ED",

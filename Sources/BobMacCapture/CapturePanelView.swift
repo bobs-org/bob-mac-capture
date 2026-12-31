@@ -12,16 +12,18 @@ enum CapturePanelLayout {
     static let titleLabelFontSize: CGFloat = 9.5
     static let titleGlyphSpacing: CGFloat = 5
     static let titleLabelSpacing: CGFloat = 3
-    static let titleSeparatorSpacing: CGFloat = 6
-    /// The capacity badge, sized like the menu bar's.
-    static let titleBadgeHeight: CGFloat = 15
-    static let titleBadgeRadius: CGFloat = 4
-    static let titleBadgePadding: CGFloat = 4
-    static let titleBadgeTextSpacing: CGFloat = 5
-    static let titleNoteSpacing: CGFloat = 6
-    /// A wider note loses the machine's name, so that the longest title stays clear
-    /// of the window buttons at `panelMinimumContentWidth`.
-    static let titleNoteMaximumWidth: CGFloat = 100
+    /// The capacity gauge at the right end of the title bar.
+    static let titleGaugeHeight: CGFloat = 20
+    static let titleGaugePadding: CGFloat = 9
+    static let titleGaugeSpacing: CGFloat = 6
+    static let titleGaugeFontSize: CGFloat = 12
+    static let titleGaugeLabelFontSize: CGFloat = 8.5
+    static let titleGaugeLabelTracking: CGFloat = 0.5
+    static let titleNoteFontSize: CGFloat = 10.5
+    static let titleNoteSpacing: CGFloat = 7
+    /// A wider note loses the machine's name, which leaves the version more room at
+    /// `panelMinimumContentWidth`.
+    static let titleNoteMaximumWidth: CGFloat = 120
 
     static let panelInitialContentWidth: CGFloat = 760
     static let panelMinimumContentWidth: CGFloat = 620
@@ -887,7 +889,8 @@ struct CapturePanelView: View {
     private var panelTitleOverlay: some View {
         if let store = model.bobVersionStore, let capacityStore = model.machineCapacityStore {
             GeometryReader { geo in
-                CapturePanelTitleView(store: store, capacityStore: capacityStore)
+                CapturePanelTitleBarView(store: store, capacityStore: capacityStore)
+                    .frame(width: geo.size.width)
                     .position(x: geo.size.width / 2, y: titleOverlayCenterY)
             }
             .ignoresSafeArea(edges: .top)
