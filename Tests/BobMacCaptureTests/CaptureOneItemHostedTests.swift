@@ -256,6 +256,54 @@ final class CaptureOneItemHostedTests: XCTestCase {
         XCTAssertEqual(hosted.writes, ["@cash\n- b"])
     }
 
+    func testASavedTemplateKeepsItsLinkWhileRowsRemain() async throws {
+        let hosted = try await hosted()
+        defer { hosted.tearDown() }
+        let rest = "Buy {0} %t\n- soon\n\nmilk\ntea"
+        await hosted.place("Buy {0} %t\n- soon\n\nmilk\ne|ggs\ntea")
+        hosted.model.templateOrigin = "saved-template-id"
+
+        await hosted.captureItem()
+        await hosted.settled(rest)
+        await hosted.wait("Bob read the rest") {
+            hosted.model.latestParse?.input == rest
+        }
+        await hosted.wait("the caret is in the next row") {
+            hosted.shown == rest + "|"
+        }
+        XCTAssertEqual(hosted.writes, ["Buy {0} %t\n- soon\n\neggs"])
+        XCTAssertNotNil(hosted.model.latestParse?.template)
+        XCTAssertEqual(hosted.model.templateOrigin, "saved-template-id")
+        XCTAssertTrue(hosted.controller.isVisible)
+
+        let last = "Buy {0} %t\n- soon\n\nmilk"
+        await hosted.captureItem()
+        await hosted.settled(last)
+        await hosted.wait("Bob read the last row") {
+            hosted.model.latestParse?.input == last
+        }
+        await hosted.wait("the caret is in the last row") {
+            hosted.shown == last + "|"
+        }
+        XCTAssertEqual(
+            hosted.writes, ["Buy {0} %t\n- soon\n\neggs", "Buy {0} %t\n- soon\n\ntea"])
+        XCTAssertNotNil(hosted.model.latestParse?.template)
+        XCTAssertEqual(hosted.model.templateOrigin, "saved-template-id")
+
+        await hosted.captureItem()
+        await hosted.settled("")
+        XCTAssertEqual(
+            hosted.writes,
+            [
+                "Buy {0} %t\n- soon\n\neggs",
+                "Buy {0} %t\n- soon\n\ntea",
+                "Buy {0} %t\n- soon\n\nmilk",
+            ]
+        )
+        XCTAssertNil(hosted.model.templateOrigin)
+        XCTAssertFalse(hosted.controller.isVisible)
+    }
+
     func testHeldKeysAskOnceAndSendOnce() async throws {
         let hosted = try await hosted()
         defer { hosted.tearDown() }
@@ -814,6 +862,36 @@ final class CaptureOneItemHostedTests: XCTestCase {
         XCTAssertNil(hosted.model.stashDraftForTermination())
         XCTAssertEqual(hosted.stash.entries.map(\.text), ["Fix one\n\nFix three"])
         XCTAssertEqual(hosted.model.plainDraft, "")
+        XCTAssertEqual(hosted.writes, ["Fix two"])
+    }
+
+    func testRestartWaitsForTheWrite() async throws {
+        let hosted = try await writeInFlight()
+        defer { hosted.tearDown() }
+        var callOrder: [String] = []
+        let delegate = AppDelegate()
+        delegate.panelModel = hosted.model
+        delegate.relauncher = AppRelauncher(
+            bundleURL: URL(fileURLWithPath: "/Applications/Bob Mac Capture.app"),
+            processIdentifier: 4242,
+            fileExists: { _ in true },
+            spawn: { _, _ in callOrder.append("spawn") },
+            terminate: { callOrder.append("terminate") }
+        )
+        defer { delegate.panelModel = nil }
+
+        _ = delegate.perform(Selector(("restartApp")))
+        try await Task.sleep(nanoseconds: 150_000_000)
+        XCTAssertEqual(callOrder, [])
+        XCTAssertTrue(hosted.model.oneItemWriteInFlight)
+
+        hosted.release("write")
+        await hosted.wait("restart spawns and terminates") {
+            callOrder == ["spawn", "terminate"]
+        }
+        XCTAssertEqual(callOrder, ["spawn", "terminate"])
+        XCTAssertEqual(hosted.model.stashDraftForTermination()?.text, "Fix one\n\nFix three")
+        XCTAssertEqual(hosted.stash.entries.map(\.text), ["Fix one\n\nFix three"])
         XCTAssertEqual(hosted.writes, ["Fix two"])
     }
 

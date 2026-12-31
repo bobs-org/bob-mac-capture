@@ -544,9 +544,10 @@ wait_while_held() {
   done
 }
 
-# Items sit between blank lines. Bullets under an `@route` line are items that share
-# that line, and `%t` templates are out of reach. `parse` prints the same items as
-# `capture-parse` would, with `@route` and `%p1` colors when FAKE_BOB_ONE_ITEM_SPANS is 1.
+# Items sit between blank lines. Bullets under an `@route` line share that line,
+# and rows of a `%t` template share its template block. `parse` prints the same
+# items (and `template` metadata) as `capture-parse` would, with `@route` and
+# `%p1` colors when FAKE_BOB_ONE_ITEM_SPANS is 1.
 one_item() {
   python3 -I - "$1" "$2" "$3" <<'ONE_ITEM_PY'
 import json, os, re, sys
@@ -554,26 +555,148 @@ import json, os, re, sys
 mode, draft, cursor = sys.argv[1], sys.argv[2].encode(), int(sys.argv[3])
 blocks = [m.span() for m in re.finditer(rb"[^\r\n]+(?:\r?\n[^\r\n]+)*", draft)]
 items = [(start, end, b"") for start, end in blocks]
-if len(blocks) == 1:
+template = None
+if blocks:
+    head = draft[blocks[0][0] : blocks[0][1]]
+    directive = re.search(rb"(?<!\S)%t(?!\S)", head)
+    if directive:
+        tpl_start, tpl_end = blocks[0]
+        dir_start = tpl_start + directive.start()
+        dir_end = tpl_start + directive.end()
+        lead = draft[: blocks[1][0]] if len(blocks) > 1 else draft
+        rows = [
+            (b_start + m.start(), b_start + m.end())
+            for b_start, b_end in blocks[1:]
+            for m in re.finditer(rb"[^\r\n]+", draft[b_start:b_end])
+        ]
+        items = [(start, end, lead) for start, end in rows]
+        template = (tpl_start, tpl_end, dir_start, dir_end, rows)
+if template is None and len(blocks) == 1:
     lead = re.match(rb"@[^\r\n]*\r?\n", draft)
     bullets = [m.span() for m in re.finditer(rb"^- [^\r\n]*", draft, re.M)]
     if lead and len(bullets) > 1:
         items = [(start, end, lead[0]) for start, end in bullets]
 if mode == "parse":
     text = draft.decode()
-    parsed = [
-        dict(index=i, range=dict(start=start, end=end), line_start=1, line_end=1,
-             body=draft[start:end].decode(), mode="task", route=None, section=None,
-             block_id=None, needs=[])
-        for i, (start, end, _) in enumerate(items, 1)
-    ]
-    spans = [
-        dict(start=m.start(), end=m.end(), kind="route" if m[0][:1] == b"@" else "priority")
-        for m in re.finditer(rb"@[+\w]+|%p\d", draft)
-    ] if os.environ.get("FAKE_BOB_ONE_ITEM_SPANS") == "1" else []
-    reply = dict(ok=True, schema_version=1, input=text, body=text, mode="task", needs=[],
-                 spans=spans, diagnostics=[], items=parsed if len(parsed) > 1 else [])
+    if template is not None:
+        tpl_start, tpl_end, dir_start, dir_end, rows = template
+        head_lines = draft[tpl_start:tpl_end].splitlines()
+        body = re.sub(rb"\s*%t\b", b"", head_lines[0]).strip().decode()
+        sub_bullets = [line[2:].decode() for line in head_lines[1:] if line.startswith(b"- ")]
+        placeholders = list(re.finditer(rb"\{(\d+)\}", draft[tpl_start:tpl_end]))
+        field_count = max((int(m.group(1)) + 1 for m in placeholders), default=0)
+        tpl_line_start = draft[:tpl_start].count(b"\n") + 1
+        tpl_line_end = draft[:tpl_end].count(b"\n") + 1
+        dir_line = draft[:dir_start].count(b"\n") + 1
+        spans = [
+            dict(
+                start=tpl_start + m.start(),
+                end=tpl_start + m.end(),
+                kind="template_placeholder",
+                field=int(m.group(1)),
+            )
+            for m in placeholders
+        ]
+        spans.append(dict(start=dir_start, end=dir_end, kind="directive", directive="template"))
+        tpl_item = dict(
+            index=1,
+            range=dict(start=tpl_start, end=tpl_end),
+            line_start=tpl_line_start,
+            line_end=tpl_line_end,
+            body=body,
+            mode="task",
+            route=None,
+            section=None,
+            block_id=None,
+            needs=[],
+        )
+        if sub_bullets:
+            tpl_item["sub_bullets"] = sub_bullets
+            tpl_item["sub_bullet_depths"] = [1] * len(sub_bullets)
+        parsed = [tpl_item]
+        tpl_rows = []
+        for row_num, (start, end) in enumerate(rows, 1):
+            value = draft[start:end].decode()
+            line = draft[:start].count(b"\n") + 1
+            expanded = body.replace("{0}", value)
+            row_range = dict(start=start, end=end)
+            spans.append(dict(start=start, end=end, kind="template_field", field=0))
+            row_obj = dict(
+                row=row_num,
+                line=line,
+                range=row_range,
+                mode="task",
+                body=expanded,
+                fields=[dict(field=0, value=value, range=row_range)],
+            )
+            tpl_rows.append(row_obj)
+            parsed.append(
+                dict(
+                    index=row_num + 1,
+                    range=row_range,
+                    line_start=line,
+                    line_end=line,
+                    body=expanded,
+                    mode="template_row",
+                    route=None,
+                    section=None,
+                    block_id=None,
+                    needs=[],
+                    template_row=row_obj,
+                )
+            )
+        reply = dict(
+            ok=True,
+            schema_version=1,
+            input=text,
+            body=body,
+            mode="task",
+            route=None,
+            section=None,
+            block_id=None,
+            needs=[] if rows else ["template_row"],
+            spans=spans,
+            diagnostics=[],
+            items=parsed,
+            template=dict(
+                directive=dict(range=dict(start=dir_start, end=dir_end), line=dir_line),
+                range=dict(start=tpl_start, end=tpl_end),
+                line_start=tpl_line_start,
+                line_end=tpl_line_end,
+                field_count=field_count,
+                rows=tpl_rows,
+            ),
+        )
+        if sub_bullets:
+            reply["sub_bullets"] = sub_bullets
+            reply["sub_bullet_depths"] = [1] * len(sub_bullets)
+    else:
+        parsed = [
+            dict(index=i, range=dict(start=start, end=end), line_start=1, line_end=1,
+                 body=draft[start:end].decode(), mode="task", route=None, section=None,
+                 block_id=None, needs=[])
+            for i, (start, end, _) in enumerate(items, 1)
+        ]
+        spans = [
+            dict(start=m.start(), end=m.end(), kind="route" if m[0][:1] == b"@" else "priority")
+            for m in re.finditer(rb"@[+\w]+|%p\d", draft)
+        ] if os.environ.get("FAKE_BOB_ONE_ITEM_SPANS") == "1" else []
+        reply = dict(ok=True, schema_version=1, input=text, body=text, mode="task", needs=[],
+                     spans=spans, diagnostics=[], items=parsed if len(parsed) > 1 else [])
 else:
+    if template is not None and not items:
+        reply = dict(
+            ok=False, schema_version=1, grammar=66, count=0, item=None,
+            code="split_no_item", message="This template has no rows to capture yet.")
+        print(json.dumps(reply, separators=(",", ":")))
+        sys.exit(1)
+    if template is not None and len(items) > 1 and cursor < items[0][0]:
+        reply = dict(
+            ok=False, schema_version=1, grammar=66, count=len(items), item=None,
+            code="split_no_item",
+            message="That is the template. Move the caret to one of its rows.")
+        print(json.dumps(reply, separators=(",", ":")))
+        sys.exit(1)
     reply = dict(ok=True, schema_version=1, grammar=66, count=len(items))
     if len(items) == 1:
         reply["item"] = dict(index=1, range=dict(start=items[0][0], end=items[0][1]),
