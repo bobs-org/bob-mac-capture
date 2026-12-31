@@ -367,7 +367,8 @@ fold notes under expandable titles. Below grammar 15:
 One `Record past work` card renders per past stack: total minutes, a timeline
   (`09:00 ── BUILD 10m ── 09:10`, midnight as `0000`),
   per-member ranges with close task rows, and amber `(calendar)`
-  trim rows for MEET rows.
+  trim rows for MEET rows. `x=question0` shows
+  `2215 ── QUESTION 0m`, with no end clock.
 
 ### Pomodoro and task blocks
 

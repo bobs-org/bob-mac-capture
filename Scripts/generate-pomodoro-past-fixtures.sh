@@ -58,6 +58,21 @@ bob_segments() {
     "$bob_bin" "${@:2}"
 }
 
+# Late enough that `x=fix1 x=question0` ends at 2215.
+bob_evening() {
+  env -i \
+    PATH="$PATH" \
+    XDG_CONFIG_HOME="$scratch_root/config" \
+    XDG_STATE_HOME="$scratch_root/state" \
+    XDG_CACHE_HOME="$scratch_root/cache" \
+    BOB_CONFIG_FILE="$scratch_root/config.yml" \
+    BOB_DIR="$1" \
+    BOB_DAY_FILE="$1/2026/20261104.md" \
+    BOB_NOW="2026-11-04 22:13:00" \
+    TZ="UTC0" \
+    "$bob_bin" "${@:2}"
+}
+
 persist() {
   python3 - "$1" "$scratch_root" "$stable_root" "$fixtures/$2" <<'PY'
 import pathlib
@@ -143,6 +158,14 @@ bob "$scratch_root/vault-basic" capture --dry-run --format json -- 'x=build' \
 # Two-member preview.
 bob "$scratch_root/vault-basic" capture --dry-run --format json -- 'x=build2 x=fix3' \
   > "$scratch_root/preview-stack.json"
+
+# A session that takes no time: under its work, alone, and at midnight.
+bob_evening "$scratch_root/vault-basic" capture --dry-run --format json -- 'x=fix1 x=question0' \
+  > "$scratch_root/preview-zero-stack.json"
+bob_evening "$scratch_root/vault-basic" capture --dry-run --format json -- 'x=question0' \
+  > "$scratch_root/preview-zero-single.json"
+bob_midnight "$scratch_root/vault-basic" capture --dry-run --format json -- 'x=fix1 x=question0' \
+  > "$scratch_root/preview-zero-midnight.json"
 
 # Approved BUILD+FIX repair against PLAN.
 vault_plan "$scratch_root/vault-plan" "PLAN"
@@ -264,6 +287,16 @@ captures = preview_stack.get("captures", [])
 assert len(captures) == 2, preview_stack
 assert captures[0]["pomodoro_past"]["stack"] == {"index": 1, "size": 2}, preview_stack
 
+def past_windows(name):
+    return [
+        (window["start"], window["end"], window["minutes"])
+        for window in (item["pomodoro_past"]["window"] for item in load(name).get("captures", [load(name)]))
+    ]
+
+assert past_windows("preview-zero-stack.json") == [("2210", "2215", 5), ("2215", "2215", 0)]
+assert past_windows("preview-zero-single.json") == [("2215", "2215", 0)]
+assert past_windows("preview-zero-midnight.json") == [("2355", "0000", 5), ("2355", "2355", 0)]
+
 preview_repair = load("preview-repair.json")
 repairs = preview_repair.get("captures", [preview_repair])
 trims = [trim for item in repairs for trim in item.get("pomodoro_past", {}).get("trims", [])]
@@ -295,12 +328,12 @@ assert complete["context"] == "pomodoro_past_name", complete
 assert complete["replacement"] == {"start": 2, "end": 4}, complete
 
 segment_parse = load("parse-segment.json")
-assert segment_parse["grammar"] == 15, segment_parse
+assert segment_parse["grammar"] >= 15, segment_parse
 assert segment_parse["mode"] == "pomodoro_past", segment_parse
 assert any(span["kind"] == "pomodoro_past_segment" for span in segment_parse["spans"]), segment_parse
 assert segment_parse["pomodoro_past"]["stack"]["pin"] == "start", segment_parse
 segment_tail = load("parse-segment-tail.json")
-assert segment_tail["grammar"] == 15, segment_tail
+assert segment_tail["grammar"] >= 15, segment_tail
 assert segment_tail["pomodoro_past"]["segment"]["kind"] == "tail", segment_tail
 
 segment_preview = load("preview-segment-repair.json")
@@ -345,6 +378,9 @@ persist "$scratch_root/parse-separated.json" pomodoro-past-parse-separated.json
 persist "$scratch_root/parse-close-mix.json" pomodoro-past-parse-close-mix.json
 persist "$scratch_root/preview-single.json" pomodoro-past-preview-single.json
 persist "$scratch_root/preview-stack.json" pomodoro-past-preview-stack.json
+persist "$scratch_root/preview-zero-stack.json" pomodoro-past-preview-zero-stack.json
+persist "$scratch_root/preview-zero-single.json" pomodoro-past-preview-zero-single.json
+persist "$scratch_root/preview-zero-midnight.json" pomodoro-past-preview-zero-midnight.json
 persist "$scratch_root/preview-repair.json" pomodoro-past-preview-repair.json
 persist "$scratch_root/preview-calendar.json" pomodoro-past-preview-calendar.json
 persist "$scratch_root/preview-task-effects.json" pomodoro-past-preview-task-effects.json

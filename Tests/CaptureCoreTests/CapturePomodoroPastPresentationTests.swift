@@ -263,6 +263,48 @@ final class CapturePomodoroPastPresentationTests: XCTestCase {
         XCTAssertTrue(groups[0].timelineText.hasSuffix("0000"))
     }
 
+    // MARK: - Sessions that take no time
+
+    private func zeroGroup(_ fixture: String) throws -> CapturePomodoroPastPresentation.Group {
+        let success = try decodeSuccess(fixture)
+        let groups = CapturePomodoroPastPresentation.groups(for: success.normalizedCaptures)
+        XCTAssertEqual(groups.count, 1)
+        return try XCTUnwrap(groups.first)
+    }
+
+    func testZeroLengthMemberAddsNoTimeOrRepeatedClock() throws {
+        let group = try zeroGroup("pomodoro-past-preview-zero-stack.json")
+        XCTAssertEqual(group.totalMinutes, 5)
+        XCTAssertEqual(group.members.map(\.displayName), ["FIX", "QUESTION"])
+        XCTAssertEqual(group.members.last?.durationMinutes, 0)
+        XCTAssertEqual(group.members.last?.windowText, "2215-2215 · 0m")
+        XCTAssertEqual(group.timelineText, "2210 ── FIX 5m ── 2215 ── QUESTION 0m")
+    }
+
+    func testLoneZeroLengthMemberShowsItsMinuteOnce() throws {
+        let group = try zeroGroup("pomodoro-past-preview-zero-single.json")
+        XCTAssertEqual(group.totalMinutes, 0)
+        XCTAssertEqual(group.headingText, "Record past work · 0m")
+        XCTAssertEqual(group.timelineText, "2215 ── QUESTION 0m")
+    }
+
+    func testRepeatedZeroLengthMembersStayInTypedOrder() throws {
+        let stack = try decodeSuccess("pomodoro-past-preview-zero-stack.json").normalizedCaptures
+        let zero = try XCTUnwrap(stack.last)
+        let groups = CapturePomodoroPastPresentation.groups(for: stack + [zero])
+        XCTAssertEqual(groups.count, 1)
+        XCTAssertEqual(
+            groups.first?.timelineText,
+            "2210 ── FIX 5m ── 2215 ── QUESTION 0m ── QUESTION 0m"
+        )
+    }
+
+    func testZeroLengthMemberNamesItsMinuteWhenItIsNotTheLastClock() throws {
+        let group = try zeroGroup("pomodoro-past-preview-zero-midnight.json")
+        XCTAssertEqual(group.totalMinutes, 5)
+        XCTAssertEqual(group.timelineText, "2355 ── FIX 5m ── 0000 ── QUESTION 0m at 2355")
+    }
+
     // MARK: - Presentation
 
     func testRepairStackShowsOneDedupedTrim() throws {

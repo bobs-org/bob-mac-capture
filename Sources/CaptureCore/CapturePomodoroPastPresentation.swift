@@ -232,19 +232,29 @@ public struct CapturePomodoroPastPresentation: Equatable, Sendable {
         )
     }
 
+    /// Clocks and sessions in typed order. A session that took no time adds no
+    /// clock of its own; when its minute isn't the last clock shown, that minute
+    /// sits beside its name instead.
     private static func timelineText(for members: [Member]) -> String {
         guard let first = members.first else {
             return ""
         }
         var parts: [String] = []
-        let start = first.past.window.start
-        if !start.isEmpty {
-            parts.append(start)
+        var lastClock = first.past.window.start
+        if !lastClock.isEmpty {
+            parts.append(lastClock)
         }
         for member in members {
-            parts.append("\(member.displayName) \(member.durationMinutes)m")
-            if !member.past.window.end.isEmpty {
-                parts.append(member.past.window.end)
+            let text = "\(member.displayName) \(member.durationMinutes)m"
+            let end = member.past.window.end
+            if member.durationMinutes == 0 {
+                parts.append(end.isEmpty || end == lastClock ? text : "\(text) at \(end)")
+                continue
+            }
+            parts.append(text)
+            if !end.isEmpty {
+                parts.append(end)
+                lastClock = end
             }
         }
         return parts.joined(separator: " ── ")
