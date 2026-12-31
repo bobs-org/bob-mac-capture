@@ -708,7 +708,8 @@ private struct CapturePickerFilterBar: View {
                 placeholder: source.filterPlaceholder,
                 accessibilityLabel: source.filterAccessibilityLabel,
                 focusRequest: model.focusRequest,
-                onTextChange: { model.updatePickerFilter($0) }
+                onTextChange: { model.updatePickerFilter($0) },
+                makeField: { CaptureCaretAtEndNSTextField() }
             )
             .frame(maxWidth: .infinity)
 

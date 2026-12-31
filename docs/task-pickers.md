@@ -335,7 +335,8 @@ After `@route`, typing `.` or `;` inserts `^` or `:`. Both `@route:` and `@route
   composer with text-based suggestions, live availability, a "next free" alternative,
   and similar IDs. Bob supplies one snapshot (intent, candidates, used IDs,
   suggestions, ranges, grammar); the app only filters locally. The picker auto-opens only when an edit writes the `:` / `^`
-  separator byte just before Bob's ID part, so bursts and pastes count. Backspace, Delete, and typing inside an existing ID never open it; other
+  separator byte just before Bob's ID part, so bursts and pastes count. The filter opens
+  with what you already typed and the caret after it, so you can keep typing. Backspace, Delete, and typing inside an existing ID never open it; other
   non-opening edits show the reopen chip. Link keeps its exact-candidate and Escape
   rules; New ID still needs an empty part or the caret at its end. Tab on the chip
   reopens after a reshow. A `task_block_id`

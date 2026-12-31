@@ -26,6 +26,23 @@ final class BlockIDFieldFocusTests: XCTestCase {
         XCTAssertTrue(field.holdsFirstResponder)
     }
 
+    func testSuggestionOpensFullySelected() throws {
+        let window = makeWindow()
+        let field = makeBlockIDField()
+        field.stringValue = "fix-gkeep"
+        window.contentView?.addSubview(field)
+
+        field.requestFirstResponder()
+
+        XCTAssertTrue(field.holdsFirstResponder)
+        let editor = try XCTUnwrap(field.currentEditor())
+        XCTAssertEqual(editor.string, "fix-gkeep")
+        XCTAssertEqual(
+            editor.selectedRange,
+            NSRange(location: 0, length: ("fix-gkeep" as NSString).length)
+        )
+    }
+
     func testTakesFocusAwayFromAnotherResponder() {
         let window = makeWindow()
         let other = NSTextField(frame: NSRect(x: 0, y: 0, width: 120, height: 24))

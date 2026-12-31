@@ -61,6 +61,27 @@ class CapturePickerFilterNSTextField: NSTextField {
     }
 }
 
+/// A filter field for text that was there first: the caret goes after it when the field
+/// takes the keyboard, and asking again leaves an active caret where it is.
+@available(macOS 26.0, *)
+class CaptureCaretAtEndNSTextField: CapturePickerFilterNSTextField {
+    override func requestFirstResponder() {
+        // Asking again would move the caret.
+        guard !holdsFirstResponder else { return }
+        super.requestFirstResponder()
+    }
+
+    override func claimFirstResponderIfPending() {
+        let wasFirstResponder = holdsFirstResponder
+        super.claimFirstResponderIfPending()
+        // AppKit selects the whole text, and the next key would replace it.
+        guard !wasFirstResponder, holdsFirstResponder, let editor = currentEditor() else {
+            return
+        }
+        editor.selectedRange = NSRange(location: (stringValue as NSString).length, length: 0)
+    }
+}
+
 @available(macOS 26.0, *)
 struct CapturePickerFilterField: NSViewRepresentable {
     var text: String

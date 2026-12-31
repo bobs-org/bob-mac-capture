@@ -250,7 +250,7 @@ struct CaptureSnippetPickerView: View {
                 onTextChange: { model.updateSnippetPickerQuery($0) },
                 fieldIdentifier: snippetPickerFilterFieldAccessibilityIdentifier,
                 focusTarget: .snippetPickerFilter,
-                makeField: { CaptureSnippetNSTextField() }
+                makeField: { CaptureCaretAtEndNSTextField() }
             )
             .frame(maxWidth: .infinity)
             Text(countLabel)

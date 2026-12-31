@@ -17947,8 +17947,8 @@ final class CapturePanelModel: ObservableObject {
         pickerChip = nil
         editorInputLocked = true
         applyOwnerModeParentStatus(source: source)
-        // A mounted Go To filter already has the keyboard. Focusing it again
-        // would select its text, so the next key would replace the filter.
+        // A mounted Go To filter already has the keyboard, so switching Go To
+        // scopes does not need another focus request.
         if !(source.isGoto && pickerWasVisible) {
             requestFocus(.pickerFilter)
         }
