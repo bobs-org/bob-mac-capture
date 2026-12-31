@@ -100,6 +100,8 @@ notes and intrinsics are ready; a hidden panel hydrates when shown.
   them like Ctrl-C. The preview also keeps its scroll position across shows
   and while the Copy, Rename, or Link to Today card is open. Page labels
   show as bob writes them (`Page 1` stays `Page 1`).
+- In [Daily](refs.md#daily), the chips show that row's own pill and the
+  why-here line names the Pomodoro, wake time, or linked task behind it.
 - Chats name consolidated reports and researcher drafts in the
   byline from the stem (`__final`, `__x`).
 - The byline appends the synthesis agent as `Agent <name>` whenever

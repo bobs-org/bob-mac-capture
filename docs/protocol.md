@@ -237,7 +237,7 @@ Missing commands hide or disable features.
 - `capture-task-id` / `capture-pomodoro-name` (Add block ID / Name Pomodoro prompts)
 - `capture-targets` (route list), `capture-templates list` / `save`, `templates list` / `show` ([template shelf](saved-templates.md#required-bob-commands))
 - `ref list -R all -A -f json` (Refs snapshot, schema 1; add `-g` while any row lacks an `added` date or git instant)
-- `plan -f json` (Refs Today join, schema 2)
+- `plan -f json` (Refs Today join and Daily rows, schema 2 or 3)
 - `ref scan -a -w -f json` (panel) or `-n -w -f json -p` (Highlights save, 150 s)
 - `ref show <note-path> -f json` (inspector hydration)
 - `ref rename` (Rename card)
@@ -376,7 +376,8 @@ Missing fields hide dependent UI.
 | `blocked` on a Refs row | Blocked rows sort last in Next/Ready | Decoded as not blocked | Upgrade `bob` |
 | `task` on a Refs row | Today joins on `(path, block_id)`; ⌃↵ opens the reading task | Note-path join; two tasks on one parent can both light up; ⌃↵ beeps | Upgrade `bob` |
 | `added_at` | Timed Newest groups and captions | Nil; day-only or undated ranking | Upgrade `bob` |
-| `plan -f json` schema 2 | Today pills from the ledger | Last good Today; footer can say Update failed | Upgrade `bob` |
+| `plan -f json` schema 2 or 3 | Today pills from the ledger | Last good Today; footer can say Update failed | Upgrade `bob` |
+| `daily_refs`, `day_timezone` on `plan -f json` | ⌘D shows today's PDFs until midnight in that zone | ⌘D keeps the current view: "Daily needs a newer bob"; no zone means the Mac's | Upgrade `bob` for Daily |
 | `ref scan -w -f json` schema 1 | Scan report, Just scanned, notifications | Banner or "This bob can't report scans yet" | Upgrade `bob`; retry ⌘S |
 | `ref scan -a` / `-p` | Panel `-a` skips editor holds; Highlights `-n -w -p` scans one PDF | Retry without the flag; `-p` becomes `-n -w` | Upgrade `bob` |
 | Scan `generated_at`, `summary.held`, `held[]`, `notes[].marker_write` | Open-PDF footer clauses, busy banner, grouped notifications | Decoded empty; scan still lists created notes | Upgrade `bob` for coordinated PDF writes |

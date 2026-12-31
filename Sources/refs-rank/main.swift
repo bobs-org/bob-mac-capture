@@ -9,7 +9,7 @@ import RefsCore
 ///   swift run refs-rank [--plan plan.json] [--opens open-log.json]
 ///     [--new-marks refs-new-marks.json] [--scope chats] [--project ROUTE]
 ///     [--now 2026-10-08T09:00:00] [--tz America/New_York]
-///     [--newest] [query...] < ref-list.json
+///     [--newest | --daily] [query...] < ref-list.json
 ///
 /// `--now` accepts a full ISO 8601 time with an offset
 /// (`2026-10-08T09:00:00-04:00`, `2026-10-08T13:00:00Z`) or a local
@@ -22,6 +22,11 @@ import RefsCore
 /// as `added_at  state  kind  title`, where `added_at` is the instant in
 /// `--tz` (or the bare `added` day when only the day is known, `undated`
 /// when neither).
+///
+/// `--daily` prints the Daily view instead: only the PDFs behind the Task
+/// Links in the `--plan` file's daily note, which must carry `daily_refs`.
+/// Each row also prints its note path, so equally titled PDFs can be told
+/// apart. It cannot be combined with `--newest`.
 ///
 /// Browse mode prints sections; search mode prints ranked rows as
 /// `rank  tier  score (m P W L F R)  state  kind  title`, each followed
@@ -40,6 +45,7 @@ var projectRoute: String?
 var nowOverride: String?
 var tzName: String?
 var newest = false
+var daily = false
 var queryWords: [String] = []
 
 var arguments = CommandLine.arguments.dropFirst()
@@ -71,6 +77,8 @@ while let argument = arguments.first {
         tzName = arguments.first
     case "--newest":
         newest = true
+    case "--daily":
+        daily = true
     default:
         if argument.hasPrefix("--") {
             fail("unknown flag \(argument)")
@@ -78,6 +86,13 @@ while let argument = arguments.first {
         queryWords.append(argument)
     }
     arguments = arguments.dropFirst()
+}
+
+if daily, newest {
+    fail("--daily cannot be combined with --newest")
+}
+if daily, planPath == nil {
+    fail("--daily requires --plan")
 }
 
 let timeZone: TimeZone = {
@@ -162,6 +177,9 @@ if let planPath {
         fail("cannot decode plan \(planPath): \(error)")
     }
 }
+if daily, today.daily == nil {
+    fail("--daily requires a plan with daily_refs; this one came from an older bob")
+}
 
 var opens = RefsOpenStats(events: [], now: now)
 if let opensPath {
@@ -205,7 +223,7 @@ let listing = RefsRanker.listing(
     query: query,
     scope: scope,
     scopeFilter: scopeFilter,
-    order: newest ? .newest : .ranked,
+    order: daily ? .daily : newest ? .newest : .ranked,
     signals: signals
 )
 let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
@@ -284,7 +302,13 @@ case .browse:
                 continue
             }
             print("  \(item.title.text)")
-            print("    \(RefsCaption.caption(for: item, in: section.kind, signals: signals))")
+            if daily {
+                print("    \(id)")
+            }
+            let caption = RefsCaption.caption(
+                for: item, in: section.kind, signals: signals, daily: listing.dailyRows[id]
+            )
+            print("    \(caption)")
             print(
                 "    \(RefsExplanation.whyHere(item, listing: listing, signals: signals))"
             )
@@ -307,6 +331,9 @@ case .search:
                 + "\(score)  \(padRight(stateName(item), 8))  "
                 + "\(padRight(item.kind.label, 7))  \(item.title.text)"
         )
+        if daily {
+            print("    \(id)")
+        }
         print("    \(RefsExplanation.whyHere(item, listing: listing, signals: signals))")
     }
 }

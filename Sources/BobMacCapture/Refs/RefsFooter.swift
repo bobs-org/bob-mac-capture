@@ -42,7 +42,8 @@ struct RefsFooter: View {
                         Self.hintVariants(
                             openHint: openHint,
                             tabsFilter: model.tabsFilter,
-                            newestOn: model.listOrder == .newest
+                            newestOn: model.listOrder == .newest,
+                            dailyOn: model.listOrder == .daily
                         ),
                         id: \.self
                     ) {
@@ -60,19 +61,22 @@ struct RefsFooter: View {
     static func hintsText(
         openHint: String,
         tabsFilter: Bool = false,
-        newestOn: Bool = false
+        newestOn: Bool = false,
+        dailyOn: Bool = false
     ) -> String {
         hintVariants(
             openHint: openHint,
             tabsFilter: tabsFilter,
-            newestOn: newestOn
+            newestOn: newestOn,
+            dailyOn: dailyOn
         )[0]
     }
 
     static func hintVariants(
         openHint: String,
         tabsFilter: Bool = false,
-        newestOn: Bool = false
+        newestOn: Bool = false,
+        dailyOn: Bool = false
     ) -> [String] {
         if tabsFilter {
             let core =
@@ -96,9 +100,16 @@ struct RefsFooter: View {
                 "\(core)  ⌘0 Library",
             ]
         }
+        if dailyOn {
+            return [
+                "\(core)  ⌘S Scan  ⌘D Library  ⌘0 Newest  ⌘1–5 Scope  ⌘P Scope  ⌘T Tabs  esc Close",
+                "\(core)  ⌘D Library  esc Close",
+                "\(core)  ⌘D Library",
+            ]
+        }
         return [
-            "\(core)  ⌘S Scan  ⌘0 Newest  ⌘1–5 Scope  ⌘P Scope  ⌘T Tabs  esc Close",
-            "\(core)  ⌘S Scan  ⌘0 Newest  esc Close",
+            "\(core)  ⌘S Scan  ⌘0 Newest  ⌘D Daily  ⌘1–5 Scope  ⌘P Scope  ⌘T Tabs  esc Close",
+            "\(core)  ⌘S Scan  ⌘0 Newest  ⌘D Daily  esc Close",
             "\(core)  esc Close",
         ]
     }

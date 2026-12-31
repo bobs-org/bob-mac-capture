@@ -129,7 +129,7 @@ public enum RefsLibraryError: Error, Sendable {
 }
 
 /// The Refs library refresh service: the cached snapshot, the git-date
-/// backfill pass, Today, the Spotlight sweep, missing-PDF checks, and the
+/// backfill pass, Today and Daily, the Spotlight sweep, missing-PDF checks, and the
 /// open log. The app filters, ranks, and presents what this service
 /// publishes; it never parses frontmatter or note bodies, and opening a
 /// reference never writes the vault — the open history lives only in the
@@ -155,6 +155,10 @@ public final class RefsLibrary: ObservableObject {
     /// Increments after each successful Today refresh, so optimistic
     /// Today pills can yield to the refreshed Bob snapshot.
     @Published public private(set) var todayRefreshGeneration: UInt64 = 0
+    /// What the latest `bob plan` reply said about the Daily view, kept
+    /// apart from `refreshState`. Set at the end of every pass, so a
+    /// failed one also reaches the panel.
+    @Published public private(set) var dailySupport: RefsDailySupport = .unknown
     /// Increments after each successful reference snapshot refresh.
     @Published public private(set) var snapshotRefreshGeneration: UInt64 = 0
 
@@ -191,6 +195,15 @@ public final class RefsLibrary: ObservableObject {
     private var todayTask: Task<Bool, Never>?
     private var todayFollowUp = false
     private var lastPanelOpenTodayStartedAt: Date?
+    /// Renames Bob confirmed while a plan was on its way, whose reply may
+    /// still name the old paths.
+    private var renamesDuringTodayPass: [(from: String, to: String)] = []
+    /// The day ended with Daily rows loaded, so the next panel request
+    /// skips the show window.
+    private var needsNewDay = false
+    private var dayEndTimer: Timer?
+    /// The zone a daily note's day ends in when Bob names none.
+    var localTimeZone: () -> TimeZone = { .current }
     private var gitTask: Task<Void, Never>?
     private var gitFollowUp = false
     private var scanTask: Task<Void, Never>?
@@ -274,6 +287,8 @@ public final class RefsLibrary: ObservableObject {
         }
         openEvents = openLogStore.load()
         signals.today = today
+        dropEndedDay()
+        scheduleDayEnd()
         signals.newMarks = newMarkStore.load()
         publishOpenSignals()
         startWatcher()
@@ -290,6 +305,8 @@ public final class RefsLibrary: ObservableObject {
         watcher = nil
         todayTimer?.invalidate()
         todayTimer = nil
+        dayEndTimer?.invalidate()
+        dayEndTimer = nil
         if let wakeObserver {
             wakeCenter.removeObserver(wakeObserver)
             self.wakeObserver = nil
@@ -299,6 +316,10 @@ public final class RefsLibrary: ObservableObject {
     /// Re-points the fetcher (Recheck Bob) without refreshing.
     public func setFetcher(_ fetcher: RefsFetching?) {
         self.fetcher = fetcher
+        // Another Bob may know Daily.
+        if dailySupport == .unsupported {
+            dailySupport = .unknown
+        }
     }
 
     /// Returns the first matching item, preserving the old
@@ -380,9 +401,11 @@ public final class RefsLibrary: ObservableObject {
 
     /// Requests the panel-open Today refresh within the shared five-second
     /// show window. Other Today triggers remain unthrottled.
+    /// A day that ended since the last reply skips the window.
     public func requestTodayForPanelOpen() {
         let current = now()
-        if let lastPanelOpenTodayStartedAt,
+        dropEndedDay()
+        if !needsNewDay, let lastPanelOpenTodayStartedAt,
             current.timeIntervalSince(lastPanelOpenTodayStartedAt) < Self.pullThrottleInterval
         {
             CaptureSignpost.event("refs-today-skipped")
@@ -390,6 +413,52 @@ public final class RefsLibrary: ObservableObject {
         }
         lastPanelOpenTodayStartedAt = current
         refreshToday(reason: .panelOpen)
+    }
+
+    /// Whether a `bob plan` pass is running or queued.
+    public var isRefreshingToday: Bool {
+        todayTask != nil
+    }
+
+    /// Drops Daily rows whose day has ended in Bob's zone. Today's own
+    /// entries keep their last value until the next reply.
+    public func dropEndedDay() {
+        guard let daily = today.daily,
+            daily.isExpired(at: now(), localTimeZone: localTimeZone())
+        else {
+            return
+        }
+        needsNewDay = true
+        today.daily = nil
+        signals.today = today
+    }
+
+    /// Ends the day at midnight. A visible panel clears its rows and asks
+    /// Bob for the new note at once; a hidden one does so on its next show.
+    func dayDidEnd() {
+        guard panelVisible else {
+            return
+        }
+        dropEndedDay()
+        if needsNewDay {
+            refreshToday(reason: .timer)
+        }
+    }
+
+    private func scheduleDayEnd() {
+        dayEndTimer?.invalidate()
+        dayEndTimer = nil
+        guard let expiry = today.daily?.expiry(localTimeZone: localTimeZone()) else {
+            return
+        }
+        // A second past midnight, so a timer that fires early still finds
+        // the day over.
+        dayEndTimer = Timer.scheduledTimer(
+            withTimeInterval: max(expiry.timeIntervalSince(now()), 0) + 1,
+            repeats: false
+        ) { [weak self] _ in
+            Task { await self?.dayDidEnd() }
+        }
     }
 
     /// Refreshes Today and waits through a queued follow-up if another
@@ -774,6 +843,7 @@ public final class RefsLibrary: ObservableObject {
             let succeeded = response.error == nil && response.ok != false
             if succeeded {
                 if let destination = response.to?.path {
+                    renameInToday(from: notePath, to: destination)
                     openLogStore.rename(from: notePath, to: destination)
                     openEvents = openLogStore.load()
                     publishOpenSignals()
@@ -792,6 +862,19 @@ public final class RefsLibrary: ObservableObject {
             }
             throw error
         }
+    }
+
+    /// Daily joins on the note path, so it follows Bob's `to.path` at once
+    /// instead of losing the row until the next plan.
+    private func renameInToday(from: String, to: String) {
+        if todayTask != nil {
+            renamesDuringTodayPass.append((from, to))
+        }
+        guard today.daily != nil else {
+            return
+        }
+        today.daily?.rename(from: from, to: to)
+        signals.today = today
     }
 
     /// The vault root path, scoping Change Parent last-used routes and
@@ -940,9 +1023,11 @@ public final class RefsLibrary: ObservableObject {
     func installSnapshotForPreviews(
         items: [RefItem],
         signals: RefsSignals,
-        refreshState: RefsRefreshState
+        refreshState: RefsRefreshState,
+        dailySupport: RefsDailySupport = .supported
     ) {
         self.items = items
+        self.dailySupport = dailySupport
         self.signals = signals
         self.refreshState = refreshState
         hasSnapshot = !items.isEmpty
@@ -1101,11 +1186,31 @@ public final class RefsLibrary: ObservableObject {
             }
         }
         guard let fetcher else {
+            dailySupport = .failed
             return false
         }
+        renamesDuringTodayPass = []
         do {
-            let plan = try await fetcher.plan()
-            let refreshedToday = RefsToday(plan: plan)
+            var plan = try await fetcher.plan()
+            // A reply that crossed midnight describes yesterday. Ask once
+            // more before giving up on today's rows.
+            if isFromEndedDay(plan) {
+                plan = try await fetcher.plan()
+            }
+            var refreshedToday = RefsToday(plan: plan)
+            for rename in renamesDuringTodayPass {
+                refreshedToday.daily?.rename(from: rename.from, to: rename.to)
+            }
+            let support: RefsDailySupport
+            if isFromEndedDay(plan) {
+                refreshedToday.daily = nil
+                support = .failed
+            } else if plan.dailyRefs == nil {
+                support = .unsupported
+            } else {
+                needsNewDay = false
+                support = refreshedToday.daily == nil ? .failed : .supported
+            }
             let todayChanged = today != refreshedToday
             if todayChanged {
                 today = refreshedToday
@@ -1114,13 +1219,21 @@ public final class RefsLibrary: ObservableObject {
                     snapshotStore.save(snapshot: snapshot, today: refreshedToday)
                 }
             }
+            scheduleDayEnd()
             todayRefreshGeneration &+= 1
+            dailySupport = support
             return true
         } catch {
             // A failed Today refresh — including a schema mismatch — keeps
             // the last Today value instead of clearing it.
+            dropEndedDay()
+            dailySupport = .failed
             return false
         }
+    }
+
+    private func isFromEndedDay(_ plan: RefsPlanResponse) -> Bool {
+        RefsDaily(plan: plan)?.isExpired(at: now(), localTimeZone: localTimeZone()) ?? false
     }
 
     private func runScanPass() async {

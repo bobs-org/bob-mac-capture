@@ -639,7 +639,9 @@ struct RefsInspectorView: View {
                 newChip
                     .transition(.opacity)
             }
-            if let name = todayName(for: item) {
+            if let dailyRow = content.dailyRow {
+                RefsDailyPillView(row: dailyRow)
+            } else if let name = todayName(for: item) {
                 RefsTodayPill(pomodoroName: name)
             }
         }
@@ -1520,6 +1522,8 @@ struct RefsInspectorView: View {
             Text(content.whyHere)
                 .font(.caption)
                 .foregroundStyle(.tertiary)
+                // Daily quotes a whole task title, which can be a paragraph.
+                .lineLimit(content.dailyRow == nil ? nil : 3)
             Text(item.pdfPath)
                 .font(.caption.monospaced())
                 .foregroundStyle(.tertiary)

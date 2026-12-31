@@ -42,6 +42,8 @@ final class RefsPanel: NSPanel {
 public final class RefsPanelController: NSObject {
     private let model: RefsPanelModel
     private var panel: RefsPanel?
+    /// Test seam: headless runs cannot make the panel the key window.
+    var panelIsKey: (() -> Bool)?
     private weak var cachedFilterField: CapturePickerFilterNSTextField?
     private var localMonitor: Any?
     private let glassToast = RefsGlassToastController()
@@ -434,7 +436,7 @@ public final class RefsPanelController: NSObject {
     /// pass-through when Refs is not key call this; tests that drive
     /// routed commands call `processKeyEvent`.
     func handleKeyDown(_ event: NSEvent) -> NSEvent? {
-        guard panel?.isKeyWindow == true else {
+        guard panelIsKey?() ?? (panel?.isKeyWindow == true) else {
             return event
         }
         return processKeyEvent(event)
@@ -561,6 +563,11 @@ public final class RefsPanelController: NSObject {
         guard let command = command(for: event) else {
             return event
         }
+        // Holding ⌘D toggles once. The repeats are consumed here, before
+        // menu dispatch can offer the same key to Capture's Edit menu.
+        if command == .toggleDaily, event.isARepeat {
+            return nil
+        }
         if command == .resetView {
             cancelPendingViewRestores()
         }
@@ -608,6 +615,7 @@ public final class RefsPanelController: NSObject {
                 scopeFilterOn: model.scopeFilter != .all,
                 tabsFilterOn: model.tabsFilter,
                 newestOn: model.listOrder == .newest,
+                dailyOn: model.listOrder == .daily,
                 markedTextPresent: markedTextInFilterField(),
                 selectionIsOpenTab: model.canCloseSelectedTab,
                 sectionJumps: {

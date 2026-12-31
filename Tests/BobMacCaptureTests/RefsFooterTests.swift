@@ -10,12 +10,12 @@ final class RefsFooterTests: XCTestCase {
         XCTAssertEqual(
             RefsFooter.hintsText(openHint: "↵ Open in Highlights"),
             "↵ Open in Highlights  ⌘↵ Note  ⌥↵ Reveal  ⌘Y Copy  ⌘N Today  ⌘K Actions  "
-                + "⌘S Scan  ⌘0 Newest  ⌘1–5 Scope  ⌘P Scope  ⌘T Tabs  esc Close"
+                + "⌘S Scan  ⌘0 Newest  ⌘D Daily  ⌘1–5 Scope  ⌘P Scope  ⌘T Tabs  esc Close"
         )
         XCTAssertEqual(
             RefsFooter.hintsText(openHint: "↵ Open note"),
             "↵ Open note  ⌘↵ Note  ⌥↵ Reveal  ⌘Y Copy  ⌘N Today  ⌘K Actions  ⌘S Scan  "
-                + "⌘0 Newest  ⌘1–5 Scope  ⌘P Scope  ⌘T Tabs  esc Close"
+                + "⌘0 Newest  ⌘D Daily  ⌘1–5 Scope  ⌘P Scope  ⌘T Tabs  esc Close"
         )
         // Only the widest variant names the ⌘P scope filter.
         XCTAssertEqual(
@@ -34,6 +34,25 @@ final class RefsFooterTests: XCTestCase {
             RefsFooter.hintVariants(openHint: "↵ Open note")[2]
                 .contains("⌘S Scan")
         )
+    }
+
+    func testDailyHintsNameTheLibraryInEveryVariant() {
+        let openHint = "↵ Open in Highlights"
+        let library = RefsFooter.hintVariants(openHint: openHint)
+        XCTAssertEqual(library.map { $0.contains("⌘0 Newest  ⌘D Daily") }, [true, true, false])
+
+        let daily = RefsFooter.hintVariants(openHint: openHint, dailyOn: true)
+        XCTAssertEqual(daily.count, 3)
+        XCTAssertTrue(daily.allSatisfy { $0.contains("⌘D Library") })
+        XCTAssertFalse(daily.joined().contains("⌘D Daily"))
+        XCTAssertTrue(daily[0].contains("⌘0 Newest"))
+        XCTAssertTrue(daily[2].hasSuffix("⌘D Library"))
+        for other in [
+            RefsFooter.hintVariants(openHint: openHint, newestOn: true),
+            RefsFooter.hintVariants(openHint: openHint, tabsFilter: true),
+        ] {
+            XCTAssertFalse(other.joined().contains("⌘D"))
+        }
     }
 
     func testStatusPriorityOrder() {

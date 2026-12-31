@@ -94,7 +94,7 @@ final class RefsFetchingTests: XCTestCase {
     func testSchemaMismatchSurfaces() async throws {
         let fetcher = BobRefsFetcher(
             client: try client(environment: [
-                "FAKE_BOB_PLAN_FIXTURE": "refs-plan-schema3.json"
+                "FAKE_BOB_PLAN_FIXTURE": "refs-plan-schema4.json"
             ]))
 
         do {
@@ -104,9 +104,30 @@ final class RefsFetchingTests: XCTestCase {
             guard case .schemaMismatch(_, let expected, let actual) = error else {
                 return XCTFail("expected schemaMismatch, got \(error)")
             }
-            XCTAssertEqual(expected, 2)
-            XCTAssertEqual(actual, 3)
+            XCTAssertEqual(expected, 3)
+            XCTAssertEqual(actual, 4)
         }
+    }
+
+    func testPlanAcceptsSchemas2And3InOneFetch() async throws {
+        let recordURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        for (fixture, tasks, daily) in [
+            ("refs-plan.json", 4, nil),
+            ("refs-plan-schema3.json", 4, nil),
+            ("refs-daily-plan.json", 2, 5),
+        ] as [(String, Int, Int?)] {
+            let fetcher = BobRefsFetcher(
+                client: try client(environment: [
+                    "FAKE_BOB_PLAN_FIXTURE": fixture,
+                    "FAKE_BOB_RECORD_PATH": recordURL.path,
+                ]))
+            let plan = try await fetcher.plan()
+            XCTAssertEqual(plan.todayTasks.count, tasks, fixture)
+            XCTAssertEqual(plan.dailyRefs?.count, daily, fixture)
+        }
+        let record = try String(contentsOf: recordURL)
+        XCTAssertEqual(record.components(separatedBy: "argv=plan -f json").count - 1, 3)
     }
 
     func testSameLaneReplacementWaitsForTheInFlightFetch() async throws {

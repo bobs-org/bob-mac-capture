@@ -102,6 +102,48 @@ struct RefsTodayPill: View {
     }
 }
 
+/// The pill for a Daily row's winning link. An open Pomodoro looks like
+/// the Now pill; a closed one is quiet grey; a snoozed row adds a moon
+/// and its wake time.
+@available(macOS 26.0, *)
+struct RefsDailyPillView: View {
+    let row: RefsDailyRef
+
+    var body: some View {
+        let pill = RefsDailyPresentation.pill(row)
+        HStack(spacing: 4) {
+            if let symbol {
+                Image(systemName: symbol)
+                    .font(.system(size: 11, weight: .bold))
+            }
+            Text(pill.label)
+                .font(.caption2.weight(.bold))
+                .monospacedDigit()
+                .lineLimit(1)
+        }
+        .foregroundStyle(isOpen ? Color.white : Color.secondary)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(isOpen ? Color.pink : Color.secondary.opacity(0.14), in: Capsule())
+        .accessibilityLabel(pill.accessibilityLabel)
+    }
+
+    private var isOpen: Bool {
+        row.place == .open
+    }
+
+    private var symbol: String? {
+        switch row.place {
+        case .open:
+            return "timer"
+        case .snoozed:
+            return "moon.fill"
+        case .closed:
+            return nil
+        }
+    }
+}
+
 /// The "Current · p. 5/25" pill marking the frontmost Highlights
 /// tab in Tabs mode: an accent capsule in the trailing pill slot,
 /// next to the pink Today pill when a row has both.
@@ -156,7 +198,7 @@ struct RefsTabDocTile: View {
 }
 
 /// One 44 pt two-line row: the unopened gutter, the kind tile, the
-/// rich title plus caption, and the trailing Today pill, annotation
+/// rich title plus caption, and the trailing Today or Daily pill, annotation
 /// and narration marks, and state glyph. Single click selects;
 /// double-click opens. An unavailable row dims and never opens
 /// whatever slid into its index.
@@ -213,7 +255,9 @@ struct RefsRowView: View {
             }
             textColumn
             Spacer(minLength: 8)
-            if let pomodoroName {
+            if let dailyRow = content.dailyRow {
+                RefsDailyPillView(row: dailyRow)
+            } else if let pomodoroName {
                 RefsTodayPill(pomodoroName: pomodoroName)
             }
             if let openTab = content.openTab, openTab.isCurrent {
@@ -438,7 +482,9 @@ struct RefsRowView: View {
             RefsCaption.stateLabel(item),
             content.caption.replacingOccurrences(of: " pp", with: " pages"),
         ]
-        if let pomodoroName {
+        if let dailyRow = content.dailyRow {
+            parts.append(RefsDailyPresentation.pill(dailyRow).accessibilityLabel)
+        } else if let pomodoroName {
             let name = pomodoroName.isEmpty ? "NOW" : pomodoroName
             parts.append("Now in \(name) Pomodoro")
         }

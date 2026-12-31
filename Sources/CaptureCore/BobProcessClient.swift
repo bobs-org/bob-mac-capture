@@ -533,7 +533,7 @@ public final class BobProcessClient: @unchecked Sendable {
         let result = try await runProcess(
             arguments: ["capture-parse", "--format", "json"], draft: draft, lane: lane
         )
-        return try decodeResult(result, expectedSchema: 1)
+        return try decodeResult(result, acceptedSchemas: 1...1)
     }
 
     public var captureSplitKnownUnsupported: Bool {
@@ -3151,17 +3151,35 @@ public final class BobProcessClient: @unchecked Sendable {
         lane: String = "default",
         timeout: TimeInterval = BobProcessClient.defaultTimeout
     ) async throws -> T {
+        try await decode(
+            arguments: arguments,
+            acceptedSchemas: expectedSchema...expectedSchema,
+            environmentOverrides: environmentOverrides,
+            lane: lane,
+            timeout: timeout
+        )
+    }
+
+    /// The same decode for an envelope whose newer schemas still carry
+    /// every field the caller reads. A mismatch names the newest one.
+    public func decode<T: Decodable & SchemaVersioned>(
+        arguments: [String],
+        acceptedSchemas: ClosedRange<Int>,
+        environmentOverrides: [String: String] = [:],
+        lane: String = "default",
+        timeout: TimeInterval = BobProcessClient.defaultTimeout
+    ) async throws -> T {
         let result = try await run(
             arguments: arguments,
             environmentOverrides: environmentOverrides,
             lane: lane,
             timeout: timeout
         )
-        return try decodeResult(result, expectedSchema: expectedSchema)
+        return try decodeResult(result, acceptedSchemas: acceptedSchemas)
     }
 
     private func decodeResult<T: Decodable & SchemaVersioned>(
-        _ result: BobProcessResult, expectedSchema: Int
+        _ result: BobProcessResult, acceptedSchemas: ClosedRange<Int>
     ) throws -> T {
         let stderr = boundedProcessText(result.stderr)
 
@@ -3184,10 +3202,10 @@ public final class BobProcessClient: @unchecked Sendable {
 
         do {
             let value = try decoder.decode(T.self, from: Data(trimmedStdout.utf8))
-            guard value.schemaVersion == expectedSchema else {
+            guard acceptedSchemas.contains(value.schemaVersion) else {
                 throw BobClientError.schemaMismatch(
                     command: result.command,
-                    expected: expectedSchema,
+                    expected: acceptedSchemas.upperBound,
                     actual: value.schemaVersion
                 )
             }

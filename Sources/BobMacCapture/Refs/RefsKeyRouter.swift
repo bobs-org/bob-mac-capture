@@ -3,8 +3,8 @@ import Foundation
 
 /// What the panel knows about the key event's context: whether the
 /// query is empty, whether the scope is All, whether a ⌘P scope filter
-/// is on, whether the Highlights Tabs filter is on, whether Newest is
-/// on, whether the field editor
+/// is on, whether the Highlights Tabs filter, Newest, or Daily is on,
+/// whether the field editor
 /// holds marked (IME-composing) text, whether the selection is an open
 /// tab, and whether Option-↑/↓ may jump sections. A banner in flight
 /// needs no router flag: the model's Esc ladder dismisses it first.
@@ -15,6 +15,7 @@ public struct RefsKeyContext: Equatable, Sendable {
     public var scopeFilterOn: Bool
     public var tabsFilterOn: Bool
     public var newestOn: Bool
+    public var dailyOn: Bool
     public var markedTextPresent: Bool
     public var selectionIsOpenTab: Bool
     /// True in browse mode, and in Newest even while a query is typed.
@@ -26,6 +27,7 @@ public struct RefsKeyContext: Equatable, Sendable {
         scopeFilterOn: Bool = false,
         tabsFilterOn: Bool = false,
         newestOn: Bool = false,
+        dailyOn: Bool = false,
         markedTextPresent: Bool = false,
         selectionIsOpenTab: Bool = false,
         sectionJumps: Bool = true
@@ -35,6 +37,7 @@ public struct RefsKeyContext: Equatable, Sendable {
         self.scopeFilterOn = scopeFilterOn
         self.tabsFilterOn = tabsFilterOn
         self.newestOn = newestOn
+        self.dailyOn = dailyOn
         self.markedTextPresent = markedTextPresent
         self.selectionIsOpenTab = selectionIsOpenTab
         self.sectionJumps = sectionJumps
@@ -204,6 +207,11 @@ public enum RefsKeyRouter {
             if flags == .control {
                 return context.markedTextPresent ? nil : .scrollInspector(.down)
             }
+            // ⌘D toggles Daily. Caps Lock never blocks it; while
+            // IME-composing it belongs to the text system.
+            if flags.subtracting(.capsLock) == .command, !context.markedTextPresent {
+                return .toggleDaily
+            }
             return nil
         case KeyCode.x:
             // Control-X closes only a closable Tabs row; elsewhere it
@@ -273,13 +281,13 @@ public enum RefsKeyRouter {
             return commandFlags == .command ? .toggleTabs : nil
         case KeyCode.delete:
             // Only unmodified Backspace on an empty query removes a
-            // token: the Tabs or Newest token first (even under scope
-            // All), then the ⌘P scope filter, then the kind scope.
+            // token: the Tabs, Newest, or Daily token first (even under
+            // scope All), then the ⌘P scope filter, then the kind scope.
             // `perform` re-checks, so a token must be on for a non-nil
             // result here too.
             if flags.isEmpty, context.queryIsEmpty,
-                context.tabsFilterOn || context.newestOn || context.scopeFilterOn
-                    || !context.scopeIsAll
+                context.tabsFilterOn || context.newestOn || context.dailyOn
+                    || context.scopeFilterOn || !context.scopeIsAll
             {
                 return .deleteBackwardOnEmpty
             }

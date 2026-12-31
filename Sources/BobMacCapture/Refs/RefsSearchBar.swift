@@ -58,7 +58,7 @@ struct RefsFilterField: NSViewRepresentable {
 }
 
 /// The 52 pt search bar drawn directly on the glass: a magnifying
-/// glass, the search field, the Newest or Tabs token, the ⌘P scope
+/// glass, the search field, the Newest, Tabs, or Daily token, the ⌘P scope
 /// filter token (the bare route), the kind scope token when the scope is
 /// not All, and the trailing count plus a refresh spinner.
 @available(macOS 26.0, *)
@@ -97,10 +97,15 @@ struct RefsSearchBar: View {
                 makeFilterField()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            if model.listOrder == .newest {
+            switch model.viewMode {
+            case .library:
+                EmptyView()
+            case .newest:
                 newestToken
-            } else if model.tabsFilter {
+            case .tabs:
                 tabsToken
+            case .daily:
+                dailyToken
             }
             if case .route(let route) = model.scopeFilter {
                 scopeFilterToken(route)
@@ -166,8 +171,31 @@ struct RefsSearchBar: View {
         .accessibilityLabel("Tabs filter. Activate to clear.")
     }
 
+    /// The Daily token, in the same slot and capsule as Newest and Tabs.
+    /// Activating it goes back to the library.
+    private var dailyToken: some View {
+        Button {
+            model.perform(.setDaily(false))
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: RefsDailyPresentation.tokenSymbol)
+                    .font(.system(size: 12, weight: .semibold))
+                Text(RefsDailyPresentation.tokenTitle)
+                    .font(.callout.weight(.semibold))
+                Image(systemName: "xmark")
+                    .font(.system(size: 11, weight: .bold))
+            }
+            .foregroundStyle(Color.accentColor)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(Color.accentColor.opacity(0.16), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(RefsDailyPresentation.tokenAccessibilityLabel)
+    }
+
     /// The ⌘P scope filter token: the bare route in an accent capsule,
-    /// between the Newest or Tabs token and the kind capsule. Activating
+    /// between the view token and the kind capsule. Activating
     /// it clears the filter.
     private func scopeFilterToken(_ route: String) -> some View {
         Button {

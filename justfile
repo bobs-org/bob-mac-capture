@@ -88,7 +88,7 @@ docs-test:
       Scripts/generate-agent-todo-fixtures.sh Scripts/generate-agent-home-fixtures.sh \
       Scripts/generate-agent-ids-fixtures.sh Scripts/generate-picker-task-marks-fixtures.sh \
       Scripts/generate-agenda-todo-fixture.sh Scripts/generate-agenda-task-marks-fixture.sh \
-      Scripts/generate-preview-task-marks-fixtures.sh \
+      Scripts/generate-preview-task-marks-fixtures.sh Scripts/generate-refs-daily-fixtures.sh \
       Scripts/generate-live-todo-fixtures.sh Scripts/generate-spelling-fixtures.sh \
       Scripts/generate-question-fixtures.sh \
       Scripts/generate-snippet-authoring-fixtures.sh \

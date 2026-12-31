@@ -266,11 +266,14 @@ falling back to the controller handler only if that fails, and reports which pat
 swift run refs-rank [--plan plan.json] [--opens open-log.json]
 [--new-marks refs-new-marks.json] [--scope chats]
 [--now 2026-10-08T09:00:00] [--tz America/New_York]
-[--newest] [query...] < ref-list.json
+[--newest | --daily] [query...] < ref-list.json
 ```
 
-`--now` accepts a full ISO 8601 time with an offset or a local date-time without one, interpreted in `--tz` (default: the current time zone). Browse mode prints the sections; search mode prints `rank  tier  score (m P W L F R)  state  kind  title` with padded columns (rank 4, tier 9, state 8, kind 7), each followed by its why-here line. `--newest` prints the Newest timeline. `--new-marks` loads Mac-local NEW marks.
+`--now` accepts a full ISO 8601 time with an offset or a local date-time without one, interpreted in `--tz` (default: the current time zone). Browse mode prints the sections; search mode prints `rank  tier  score (m P W L F R)  state  kind  title` with padded columns (rank 4, tier 9, state 8, kind 7), each followed by its why-here line. `--newest` prints the Newest timeline as `## TITLE (count)  detail`, then `added_at  state  kind  title` rows. `--daily` prints today's PDFs by section and needs `--plan` with a reply that has `daily_refs`. `--new-marks` loads Mac-local NEW marks.
 
 ```bash
 bob ref list -R all -A -f json -g | swift run refs-rank --newest
+
+bob plan -f json > plan.json
+bob ref list -R all -A -f json | swift run refs-rank --daily --plan plan.json
 ```

@@ -109,6 +109,37 @@ struct RefsEmptyStateView: View {
     }
 }
 
+/// Daily with nothing to show: why, and what ⌘D does about it.
+@available(macOS 26.0, *)
+struct RefsDailyEmptyView: View {
+    let content: RefsDailyPresentation.EmptyState
+    let isFailure: Bool
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(
+                systemName: isFailure
+                    ? "exclamationmark.triangle" : RefsDailyPresentation.tokenSymbol
+            )
+            .font(.system(size: 28))
+            .foregroundStyle(.tertiary)
+            Text(content.title)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            if let hint = content.hint {
+                Text(hint)
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+                    .multilineTextAlignment(.center)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(content.accessibilityLabel)
+    }
+}
+
 /// Eight skeleton rows while the first snapshot loads. The field stays
 /// interactive, and the first real snapshot replaces this in place.
 @available(macOS 26.0, *)

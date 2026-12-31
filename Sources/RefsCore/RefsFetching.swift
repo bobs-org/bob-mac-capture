@@ -189,10 +189,12 @@ public final class BobRefsFetcher: RefsFetching, @unchecked Sendable {
         )
     }
 
+    /// Schemas 2 and 3 both carry `today_tasks`, so one fetch accepts
+    /// either; `daily_refs` is an additive field of schema 3.
     public func plan() async throws -> RefsPlanResponse {
         try await client.decode(
             arguments: ["plan", "-f", "json"],
-            expectedSchema: 2,
+            acceptedSchemas: 2...3,
             lane: "refs-plan"
         )
     }

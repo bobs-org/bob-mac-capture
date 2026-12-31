@@ -60,9 +60,9 @@ final class RefsLibraryTests: XCTestCase {
     }
 
     func testSchemaMismatchTreatedAsFailure() async throws {
-        let schema3 = try fixtureURL("refs-plan-schema3.json").path
+        let schema4 = try fixtureURL("refs-plan-schema4.json").path
         let context = try makeContext(environment: [
-            "FAKE_BOB_REFS_LIST_FIXTURE": schema3
+            "FAKE_BOB_REFS_LIST_FIXTURE": schema4
         ])
         let seeded = try seedSnapshot(context: context, fixture: "refs-list.json")
         let before = seeded.records.map(\.path).sorted()
@@ -393,11 +393,11 @@ final class RefsLibraryTests: XCTestCase {
         }
         XCTAssertEqual(context.library.signals.today.taskEntries.count, 4)
 
-        let schema3 = try fixtureURL("refs-plan-schema3.json").path
+        let schema4 = try fixtureURL("refs-plan-schema4.json").path
         context.library.setFetcher(
             try planClient(
                 recordURL: recordURL,
-                environment: ["FAKE_BOB_PLAN_FIXTURE": schema3]
+                environment: ["FAKE_BOB_PLAN_FIXTURE": schema4]
             ))
         context.library.refreshToday(reason: .manual)
         await waitUntil(timeout: 15) {

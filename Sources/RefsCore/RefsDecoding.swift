@@ -424,20 +424,49 @@ private struct LossyRefRecord: Decodable {
     }
 }
 
-/// The `bob plan` envelope the panel reads Today from. Only `today_tasks`
-/// matters here; every other key is ignored.
+/// One lossily decoded `daily_refs[]` row: an unknown place or a missing
+/// path skips that row and leaves Today and the other rows alone.
+private struct LossyRefsDailyRef: Decodable {
+    let row: RefsDailyRef?
+
+    init(from decoder: Decoder) throws {
+        row = try? decoder.singleValueContainer().decode(RefsDailyRef.self)
+    }
+}
+
+/// The `bob plan` envelope the panel reads Today and Daily from. Only the
+/// keys below matter here; every other key is ignored.
 public struct RefsPlanResponse: Decodable, Equatable, Sendable, SchemaVersioned {
     public let schemaVersion: Int
     public let todayTasks: [RefsPlanTodayTask]
+    /// The daily note's `YYYY-MM-DD`.
+    public let date: String?
+    /// Bob's configured IANA time zone, when it has one.
+    public let dayTimeZone: String?
+    /// The PDFs behind today's Task Links, in Bob's order. Nil when Bob is
+    /// too old to send them, which an empty list never means.
+    public let dailyRefs: [RefsDailyRef]?
 
-    public init(schemaVersion: Int, todayTasks: [RefsPlanTodayTask] = []) {
+    public init(
+        schemaVersion: Int,
+        todayTasks: [RefsPlanTodayTask] = [],
+        date: String? = nil,
+        dayTimeZone: String? = nil,
+        dailyRefs: [RefsDailyRef]? = nil
+    ) {
         self.schemaVersion = schemaVersion
         self.todayTasks = todayTasks
+        self.date = date
+        self.dayTimeZone = dayTimeZone
+        self.dailyRefs = dailyRefs
     }
 
     private enum CodingKeys: String, CodingKey {
         case schemaVersion = "schema_version"
         case todayTasks = "today_tasks"
+        case date
+        case dayTimeZone = "day_timezone"
+        case dailyRefs = "daily_refs"
     }
 
     public init(from decoder: Decoder) throws {
@@ -447,6 +476,12 @@ public struct RefsPlanResponse: Decodable, Equatable, Sendable, SchemaVersioned 
             [RefsPlanTodayTask].self,
             forKey: .todayTasks
         ) ?? []
+        date = try? container.decodeIfPresent(String.self, forKey: .date)
+        dayTimeZone = try? container.decodeIfPresent(String.self, forKey: .dayTimeZone)
+        let rows = try? container.decodeIfPresent(
+            [LossyRefsDailyRef].self, forKey: .dailyRefs
+        )
+        dailyRefs = rows.map { $0.compactMap(\.row) }
     }
 }
 

@@ -14,20 +14,25 @@ public enum RefsCaption {
         for item: RefItem,
         in section: RefsSectionKind?,
         signals: RefsSignals,
-        match: RefsMatch? = nil
+        match: RefsMatch? = nil,
+        daily: RefsDailyRef? = nil
     ) -> String {
-        captionWithMatch(for: item, in: section, signals: signals, match: match).text
+        captionWithMatch(
+            for: item, in: section, signals: signals, match: match, daily: daily
+        ).text
     }
 
     /// The caption plus the character range of its matched stem or
     /// secondary part, when search mode appended one. The row renders
     /// that range in the accent color. Ranges are `Character` offsets
-    /// into the returned text.
+    /// into the returned text. A Daily row that came through another task
+    /// names that task in place of the date phrase.
     public static func captionWithMatch(
         for item: RefItem,
         in section: RefsSectionKind?,
         signals: RefsSignals,
-        match: RefsMatch? = nil
+        match: RefsMatch? = nil,
+        daily: RefsDailyRef? = nil
     ) -> (text: String, matchRange: Range<Int>?) {
         // Each part carries the highlight ranges inside its own text,
         // when it is the matched stem or secondary field.
@@ -43,7 +48,9 @@ public enum RefsCaption {
         case .chat, .book, .slides, .other:
             break
         }
-        let phrase = datePhrase(for: item, in: section, signals: signals)
+        let phrase =
+            daily.flatMap(RefsDailyPresentation.captionPhrase)
+            ?? datePhrase(for: item, in: section, signals: signals)
         if !phrase.isEmpty {
             parts.append((phrase, []))
         }
@@ -112,7 +119,7 @@ public enum RefsCaption {
                 return "opened \(when)"
             }
             return addedPhrase(item, signals: signals)
-        case .today, .library, .inHighlights:
+        case .today, .library, .inHighlights, .daily:
             if item.state == .read, let finished = item.finished {
                 return "read \(absoluteDay(finished, now: signals.now, calendar: signals.calendar))"
             }
@@ -374,6 +381,9 @@ public enum RefsExplanation {
                 ? "Current tab in Highlights"
                 : "Open in Highlights"
         }
+        if let daily = listing.dailyRows[item.id] {
+            return RefsDailyPresentation.explanation(daily)
+        }
         if case let .search(query) = listing.mode {
             return searchWhyHere(item, query: query, listing: listing, signals: signals)
         }
@@ -446,7 +456,7 @@ public enum RefsExplanation {
                 : "Open in Highlights"
         case .added:
             return newestWhyHere(item, signals: signals)
-        case .library, nil:
+        case .library, .daily, nil:
             if let activity = latestActivityDay(item, signals: signals) {
                 let day = RefsCaption.absoluteMonthDay(
                     activity, now: signals.now, calendar: signals.calendar

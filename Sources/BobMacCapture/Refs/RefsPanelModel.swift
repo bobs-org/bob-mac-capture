@@ -130,6 +130,10 @@ public enum RefsCommand: Equatable, Sendable {
     case toggleNewest
     /// Sets Newest on or off, used by the token.
     case setNewest(Bool)
+    /// Toggles Daily, today's PDFs, while keeping query and scopes.
+    case toggleDaily
+    /// Sets Daily on or off, used by the token.
+    case setDaily(Bool)
     /// Requests Accessibility access after an explicit card action.
     case requestTabsPermission
     /// Closes the selected Highlights tab. A stale dispatch with no
@@ -162,6 +166,14 @@ public enum RefsCommand: Equatable, Sendable {
     case scrollInspector(RefsInspectorScrollDirection)
     /// Swallows the key without acting (Shift-Tab while the panel is up).
     case consume
+}
+
+/// The one view the list shows. Query and scopes apply to all four.
+public enum RefsViewMode: Equatable, Sendable {
+    case library
+    case newest
+    case tabs
+    case daily
 }
 
 /// A banner above the list: orange card, callout text, action buttons. A
@@ -210,6 +222,8 @@ public struct RefsRowContent: Equatable, Sendable {
     public var whyHere: String
     public var match: RefsMatch?
     public var section: RefsSectionKind?
+    /// The daily-note link behind this row, in Daily only.
+    public var dailyRow: RefsDailyRef?
     public var isNew: Bool
     public var isMissingPDF: Bool
     public var isUnavailable: Bool
@@ -224,6 +238,7 @@ public struct RefsRowContent: Equatable, Sendable {
         whyHere: String,
         match: RefsMatch?,
         section: RefsSectionKind?,
+        dailyRow: RefsDailyRef? = nil,
         isNew: Bool,
         isMissingPDF: Bool,
         isUnavailable: Bool
@@ -237,6 +252,7 @@ public struct RefsRowContent: Equatable, Sendable {
         self.whyHere = whyHere
         self.match = match
         self.section = section
+        self.dailyRow = dailyRow
         self.isNew = isNew
         self.isMissingPDF = isMissingPDF
         self.isUnavailable = isUnavailable
@@ -522,8 +538,9 @@ private func runReparentPreviewDrain(
 /// The Refs panel model: the query, the scope, the frozen listing, the
 /// id-based selection, commands, open dispatch, and banners. Library
 /// publications refresh row content in place and never re-rank: re-ranking
-/// happens on `queryDidChange`, `setScope`, `setNewest`, `refresh`, and
-/// presentation restoration.
+/// happens on `queryDidChange`, `setScope`, `switchView`, `refresh`, and
+/// presentation restoration. Daily is the exception: it re-joins whenever
+/// today's links or the library change, keeping the selected reference.
 @MainActor
 public final class RefsPanelModel: ObservableObject {
     @Published public var query: String = ""
@@ -532,10 +549,27 @@ public final class RefsPanelModel: ObservableObject {
     /// kind scope, in memory only and never persisted.
     @Published public private(set) var scopeFilter: RefsScopeFilter = .all
     @Published public private(set) var listing: RefsListing
-    /// Library vs Newest order. Tabs is exclusive with Newest.
+    /// Library, Newest, or Daily. Tabs is exclusive with all but the first;
+    /// `switchView` is the only way between them.
     @Published public private(set) var listOrder: RefsListOrder = .ranked
     /// Whether the listing is filtered to the open Highlights tabs.
     @Published public private(set) var tabsFilter = false
+    /// The view the token slot names.
+    public var viewMode: RefsViewMode {
+        if tabsFilter {
+            return .tabs
+        }
+        switch listOrder {
+        case .ranked:
+            return .library
+        case .newest:
+            return .newest
+        case .daily:
+            return .daily
+        }
+    }
+    /// Whether an empty Daily list is loading, unreadable, or truly empty.
+    @Published public private(set) var dailyState: RefsDailyLoadState = .ready
     /// The current Tabs read state.
     @Published public private(set) var tabsState: RefsTabsState = .off
     /// The latest ranked tab rows, keyed by listing row id.
@@ -936,7 +970,24 @@ public final class RefsPanelModel: ObservableObject {
         let switchedFileName: String?
     }
 
-    private var pendingOpen: PendingOpen?
+    private var pendingOpen: PendingOpen? {
+        didSet { retryDeferredDailyJoin() }
+    }
+    /// The view ⌘D replaced, restored when the reply to it turns out to
+    /// come from a Bob without Daily. Any other view switch drops it.
+    private struct DailyEntry {
+        let view: RefsViewMode
+        let selectedID: String?
+        let replyGeneration: UInt64
+    }
+    private var dailyEntry: DailyEntry?
+    /// The selected reference left Daily. The selection stays empty until
+    /// the user moves it, so Return cannot open a neighbour.
+    private var dailySelectionLeft = false
+    /// A Daily change arrived under a card, write, or pending open.
+    private var dailyJoinDeferred = false
+    /// What the listing was last built from.
+    private var dailyInputs: (daily: RefsDaily?, items: [RefItem])?
     /// Set by ⌘R (and Retry) so the next completed refresh builds a fresh
     /// listing instead of a content-only update.
     private var pendingRefreshRerank = false
@@ -1082,6 +1133,19 @@ public final class RefsPanelModel: ObservableObject {
         signalsSubscription.store(in: &subscriptions)
         library.$todayRefreshGeneration.sink { [weak self] _ in
             self?.scheduleLibraryDidPublish()
+        }.store(in: &subscriptions)
+        library.$dailySupport.dropFirst().sink { [weak self] _ in
+            self?.scheduleLibraryDidPublish()
+        }.store(in: &subscriptions)
+        Publishers.MergeMany([
+            $copyCard.map { _ in () }.eraseToAnyPublisher(),
+            $renameCard.map { _ in () }.eraseToAnyPublisher(),
+            $todayLinkCard.map { _ in () }.eraseToAnyPublisher(),
+            $reparentCard.map { _ in () }.eraseToAnyPublisher(),
+            $scopeFilterCard.map { _ in () }.eraseToAnyPublisher(),
+            $moveBackOffer.map { _ in () }.eraseToAnyPublisher(),
+        ]).sink { [weak self] in
+            self?.retryDeferredDailyJoin()
         }.store(in: &subscriptions)
         library.$snapshotRefreshGeneration.dropFirst().sink { [weak self] _ in
             Task { @MainActor in self?.refreshInspectorAfterLibraryRefresh() }
@@ -1250,6 +1314,7 @@ public final class RefsPanelModel: ObservableObject {
         if isMutationBusy {
             return
         }
+        library.dropEndedDay()
         closeCopyCard()
         if !source.isHighlightsCopySession {
             clearPendingHighlightsCopy()
@@ -1348,7 +1413,9 @@ public final class RefsPanelModel: ObservableObject {
     private func restoreLastViewForPresentation() {
         guard tabsFilter else {
             tabsState = .off
-            freshListingKeepingSelection()
+            if !leaveUnsupportedDaily() {
+                freshListingKeepingSelection(fallsBackToFirst: true)
+            }
             return
         }
         restoreTabsForPresentation()
@@ -1471,6 +1538,8 @@ public final class RefsPanelModel: ObservableObject {
         scope = .all
         scopeFilter = .all
         listOrder = .ranked
+        dailyEntry = nil
+        dailySelectionLeft = false
         heldTabsOpen = false
         pendingClosedTab = nil
         preserveTabsSelectionOnNextSnapshot = false
@@ -1561,10 +1630,10 @@ public final class RefsPanelModel: ObservableObject {
             rerankSelectingFirst()
             return true
         case .toggleTabs:
-            setTabsFilter(!tabsFilter)
+            setView(.tabs, on: viewMode != .tabs)
             return true
         case .setTabsFilter(let enabled):
-            setTabsFilter(enabled)
+            setView(.tabs, on: enabled)
             return true
         case .resetView:
             if isMutationBusy {
@@ -1573,10 +1642,16 @@ public final class RefsPanelModel: ObservableObject {
             resetToDefaults(tabs: false)
             return true
         case .toggleNewest:
-            setNewest(listOrder != .newest)
+            setView(.newest, on: viewMode != .newest)
             return true
         case .setNewest(let enabled):
-            setNewest(enabled)
+            setView(.newest, on: enabled)
+            return true
+        case .toggleDaily:
+            setView(.daily, on: viewMode != .daily)
+            return true
+        case .setDaily(let enabled):
+            setView(.daily, on: enabled)
             return true
         case .requestTabsPermission:
             tabsSession.reader.requestTrust()
@@ -1653,12 +1728,8 @@ public final class RefsPanelModel: ObservableObject {
             guard query.isEmpty else {
                 return false
             }
-            if tabsFilter {
-                setTabsFilter(false)
-                return true
-            }
-            if listOrder == .newest {
-                setNewest(false)
+            if viewMode != .library {
+                switchView(to: .library)
                 return true
             }
             if scopeFilter != .all {
@@ -1684,6 +1755,7 @@ public final class RefsPanelModel: ObservableObject {
                 await self?.library.pullAndWait()
                 self?.pendingRefreshRerank = true
                 self?.library.refresh(reason: .manual)
+                self?.refreshDailyState()
             }
             return true
         case .select(let id):
@@ -1834,52 +1906,127 @@ public final class RefsPanelModel: ObservableObject {
         library.panelVisibilityDidChange(true)
     }
 
-    private func setTabsFilter(_ enabled: Bool) {
-        guard tabsFilter != enabled else { return }
-        heldTabsOpen = false
-        banner = nil
-        if enabled {
-            enterTabsFilter(preservingSelection: false)
+    /// Turns one view on, or back to the library when it is the one on.
+    private func setView(_ view: RefsViewMode, on enabled: Bool) {
+        if !enabled {
+            if viewMode == view {
+                switchView(to: .library)
+            }
+        } else if view == .daily {
+            enterDaily()
         } else {
-            leaveTabsFilter()
-            rerankSelectingFirst()
+            switchView(to: view)
         }
     }
 
-    private func enterTabsFilter(preservingSelection: Bool) {
+    /// The only switch between library, Newest, Tabs, and Daily, so two can
+    /// never be on together. Query and scopes stay, and the first row is
+    /// selected.
+    private func switchView(to next: RefsViewMode) {
+        let previous = viewMode
+        guard next != previous else { return }
         heldTabsOpen = false
-        listOrder = .ranked
-        tabsFilter = true
-        tabsState = .loading
-        preserveTabsSelectionOnNextSnapshot = false
-        rebuildTabsListing(preservingSelection: preservingSelection)
-        beginTabsRefresh(preservingSelection: preservingSelection)
+        banner = nil
+        dailyEntry = nil
+        dailySelectionLeft = false
+        if previous == .tabs {
+            leaveTabsFilter()
+        }
+        switch next {
+        case .library:
+            listOrder = .ranked
+        case .newest:
+            listOrder = .newest
+        case .daily:
+            listOrder = .daily
+        case .tabs:
+            listOrder = .ranked
+            tabsFilter = true
+            tabsState = .loading
+            preserveTabsSelectionOnNextSnapshot = false
+            rebuildTabsListing(preservingSelection: false)
+            beginTabsRefresh(preservingSelection: false)
+            return
+        }
+        rerankSelectingFirst()
+        switch next {
+        case .newest:
+            AccessibilityNotification.Announcement("Newest first").post()
+        case .daily:
+            AccessibilityNotification.Announcement(
+                RefsDailyPresentation.onAnnouncement
+            ).post()
+        case .library where previous != .tabs:
+            AccessibilityNotification.Announcement("Library sections").post()
+        case .library, .tabs:
+            break
+        }
     }
 
-    /// Drops the Tabs filter without re-ranking, so a following Newest
-    /// re-rank is the only one.
+    /// Shows today's saved rows at once, or loading rows while Bob answers.
+    /// A Bob already known to lack Daily keeps the current view; the same
+    /// press asks again, so an updated Bob works on the next one.
+    private func enterDaily() {
+        guard viewMode != .daily else { return }
+        let isSettled = !library.isRefreshingToday
+        let entry = DailyEntry(
+            view: viewMode,
+            selectedID: selectedID,
+            replyGeneration: library.todayRefreshGeneration
+        )
+        library.requestTodayForPanelOpen()
+        if library.dailySupport == .unsupported, isSettled {
+            banner = Self.olderBobDailyBanner
+            return
+        }
+        switchView(to: .daily)
+        dailyEntry = entry
+    }
+
+    /// Returns to the view ⌘D replaced once a reply shows this Bob has no
+    /// Daily. A reply from before the press never counts.
+    private func leaveUnsupportedDaily() -> Bool {
+        guard viewMode == .daily, library.dailySupport == .unsupported,
+            dailyEntry?.replyGeneration != library.todayRefreshGeneration
+        else {
+            return false
+        }
+        let entry = dailyEntry
+        switchView(to: entry?.view ?? .library)
+        if let previous = entry?.selectedID, listing.contains(id: previous) {
+            selectedID = previous
+            preserveTabsSelectionOnNextSnapshot = tabsFilter
+        }
+        banner = Self.olderBobDailyBanner
+        return true
+    }
+
+    private static let olderBobDailyBanner = RefsBanner(
+        kind: .warning, message: RefsDailyPresentation.olderBobBanner, actions: []
+    )
+
+    /// What the empty Daily list says.
+    public var dailyEmptyState: RefsDailyPresentation.EmptyState {
+        let links = library.signals.today.daily?.rowsByRef ?? [:]
+        let route: String? =
+            if case .route(let route) = scopeFilter { route } else { nil }
+        return RefsDailyPresentation.emptyState(
+            state: dailyState,
+            query: query,
+            kindLabel: scope == .all ? nil : scope.label,
+            route: route,
+            totalCount: listing.totalCount,
+            hiddenByScope: library.items.contains { links[$0.id] != nil }
+        )
+    }
+
+    /// Drops the Tabs filter without re-ranking, so the caller's re-rank is
+    /// the only one.
     private func leaveTabsFilter() {
         tabsFilter = false
         tabsRefreshGeneration &+= 1
         tabsState = .off
         preserveTabsSelectionOnNextSnapshot = false
-    }
-
-    private func setNewest(_ enabled: Bool) {
-        let next: RefsListOrder = enabled ? .newest : .ranked
-        if listOrder == next, !(enabled && tabsFilter) {
-            return
-        }
-        heldTabsOpen = false
-        banner = nil
-        if enabled, tabsFilter {
-            leaveTabsFilter()
-        }
-        listOrder = next
-        rerankSelectingFirst()
-        AccessibilityNotification.Announcement(
-            enabled ? "Newest first" : "Library sections"
-        ).post()
     }
 
     /// Starts a trusted, one-shot tab read. The reader itself never prompts.
@@ -2317,8 +2464,9 @@ public final class RefsPanelModel: ObservableObject {
                 isUnavailable: true
             )
         }
+        let dailyRow = listing.dailyRows[id]
         let captioned = RefsCaption.captionWithMatch(
-            for: item, in: section, signals: signals, match: match
+            for: item, in: section, signals: signals, match: match, daily: dailyRow
         )
         return RefsRowContent(
             item: item,
@@ -2329,6 +2477,7 @@ public final class RefsPanelModel: ObservableObject {
             whyHere: RefsExplanation.whyHere(item, listing: listing, signals: signals),
             match: match,
             section: section,
+            dailyRow: dailyRow,
             isNew: RefsRanker.isNew(item, signals: signals),
             isMissingPDF: signals.missingPDFs.contains(id),
             isUnavailable: unavailableIDs.contains(id)
@@ -2474,6 +2623,7 @@ public final class RefsPanelModel: ObservableObject {
         banner: RefsBanner?,
         refreshState: RefsRefreshState,
         listOrder: RefsListOrder = .ranked,
+        dailySupport: RefsDailySupport = .supported,
         scanState: RefsScanState = .idle,
         scanNotice: RefsScanOutcome? = nil,
         inspector: [String: RefsInspectorContent]? = nil,
@@ -2484,16 +2634,19 @@ public final class RefsPanelModel: ObservableObject {
         library.installSnapshotForPreviews(
             items: items,
             signals: signals,
-            refreshState: refreshState
+            refreshState: refreshState,
+            dailySupport: dailySupport
         )
         library.installScanStateForPreviews(scanState)
         self.query = query
         self.scope = scope
         self.scopeFilter = scopeFilter
         self.listOrder = listOrder
-        if listOrder == .newest, tabsFilter {
+        if listOrder != .ranked, tabsFilter {
             leaveTabsFilter()
         }
+        dailyInputs = (signals.today.daily, items)
+        refreshDailyState()
         self.banner = banner
         self.scanNotice = scanNotice
         scanNoticeSeen = scanNotice != nil
@@ -3980,7 +4133,7 @@ public final class RefsPanelModel: ObservableObject {
         heldTabsOpen = false
         banner = nil
         scopeFilter = next
-        freshListingKeepingSelection()
+        freshListingKeepingSelection(fallsBackToFirst: true)
         switch next {
         case .all:
             scopeFilterAnnouncer(RefsScopeFilterPresentation.clearedAnnouncement)
@@ -4685,12 +4838,15 @@ public final class RefsPanelModel: ObservableObject {
         }
         listing = libraryListing()
         unavailableIDs = []
+        dailySelectionLeft = false
         selectedID = RefsSelectionPolicy.initial(in: listing)
     }
 
     /// A fresh listing from the latest data that keeps the selected id
-    /// when it still exists, for a completed ⌘R or Retry.
-    private func freshListingKeepingSelection() {
+    /// when it still exists, for a completed ⌘R or Retry. Otherwise the
+    /// first row is selected, except that Daily clears the selection when
+    /// a refresh, and not the user, took the row away.
+    private func freshListingKeepingSelection(fallsBackToFirst: Bool = false) {
         pendingRefreshRerank = false
         pruneKnownItems()
         let keep = selectedID
@@ -4702,7 +4858,11 @@ public final class RefsPanelModel: ObservableObject {
         unavailableIDs = []
         if let keep, listing.contains(id: keep) {
             selectedID = keep
+        } else if viewMode == .daily, !fallsBackToFirst, keep != nil || dailySelectionLeft {
+            dailySelectionLeft = true
+            selectedID = nil
         } else {
+            dailySelectionLeft = false
             selectedID = RefsSelectionPolicy.initial(in: listing)
         }
     }
@@ -4731,14 +4891,20 @@ public final class RefsPanelModel: ObservableObject {
         }
         listing = fresh
         unavailableIDs = []
-        selectedID =
-            listing.contains(id: id)
-            ? id
-            : RefsSelectionPolicy.initial(in: listing)
+        if listing.contains(id: id) {
+            selectedID = id
+        } else if viewMode == .daily {
+            dailySelectionLeft = true
+            selectedID = nil
+        } else {
+            selectedID = RefsSelectionPolicy.initial(in: listing)
+        }
     }
 
     private func libraryListing(query: String? = nil) -> RefsListing {
         rankedItemIDs = Set(library.items.map(\.id))
+        dailyInputs = (library.signals.today.daily, library.items)
+        refreshDailyState()
         return RefsRanker.listing(
             library.items,
             query: query ?? self.query,
@@ -4805,6 +4971,19 @@ public final class RefsPanelModel: ObservableObject {
         // still missing from the library instead.
         unavailableIDs = unavailable.union(unavailableIDs.subtracting(available))
         let departed = reconcileScopeEligibility()
+        if viewMode == .daily {
+            // Arrivals and scans never move Daily: only today's links and
+            // the library rows behind them do.
+            if departed != nil {
+                dailySelectionLeft = true
+            }
+            refreshDailyState()
+            joinDailyChanges()
+            if let departed {
+                presentScopeExit(departed, destination: nil)
+            }
+            return
+        }
         // Under a scope filter, only arrivals the filter admits join the
         // open listing and are announced.
         let joinedIDs = Set(library.items.map(\.id)).subtracting(rankedItemIDs).filter { id in
@@ -4812,10 +4991,7 @@ public final class RefsPanelModel: ObservableObject {
         }
         let returnedIDs = scopeReturnedIDs()
         let rowsCanJoin =
-            !tabsFilter && copyCard == nil && renameCard == nil
-            && todayLinkCard == nil && reparentCard == nil && scopeFilterCard == nil
-            && !isMutationBusy
-            && pendingOpen == nil
+            !tabsFilter && rowsAreFree
             && (selectedID == nil || available.contains(selectedID!))
         let arrivalsCanJoin = !joinedIDs.isEmpty && rowsCanJoin
         let returnsCanJoin = !returnedIDs.isEmpty && rowsCanJoin
@@ -4842,6 +5018,63 @@ public final class RefsPanelModel: ObservableObject {
         }
         if let departed {
             presentScopeExit(departed, destination: nil)
+        }
+    }
+
+    /// No card, vault write, or pending open depends on the listed rows.
+    private var rowsAreFree: Bool {
+        copyCard == nil && renameCard == nil && todayLinkCard == nil
+            && reparentCard == nil && scopeFilterCard == nil
+            && !isMutationBusy && pendingOpen == nil
+    }
+
+    /// Rebuilds Daily when today's links or the library changed, even if
+    /// only the order or a time did. Under a card, write, or pending open
+    /// the change waits for `retryDeferredDailyJoin`.
+    private func joinDailyChanges() {
+        guard viewMode == .daily else {
+            dailyJoinDeferred = false
+            return
+        }
+        guard rowsAreFree else {
+            dailyJoinDeferred = true
+            return
+        }
+        dailyJoinDeferred = false
+        if leaveUnsupportedDaily() {
+            return
+        }
+        let isRefreshed = pendingRefreshRerank && library.refreshState != .refreshing
+        if isRefreshed || dailyInputs?.daily != library.signals.today.daily
+            || dailyInputs?.items != library.items
+        {
+            freshListingKeepingSelection()
+        }
+    }
+
+    /// A card closing, a write settling, or an open finishing may let a
+    /// deferred change in. `@Published` reports before the value lands, so
+    /// the check runs on a later turn.
+    private func retryDeferredDailyJoin() {
+        guard dailyJoinDeferred else { return }
+        Task { @MainActor [weak self] in
+            await Task.yield()
+            guard let self, self.dailyJoinDeferred else { return }
+            self.joinDailyChanges()
+        }
+    }
+
+    private func refreshDailyState() {
+        let next: RefsDailyLoadState =
+            viewMode != .daily
+            ? .ready
+            : .resolve(
+                hasRowsForToday: library.signals.today.daily != nil,
+                isRefreshing: library.isRefreshingToday,
+                support: library.dailySupport
+            )
+        if dailyState != next {
+            dailyState = next
         }
     }
 
@@ -4952,13 +5185,7 @@ public final class RefsPanelModel: ObservableObject {
             let deadline = visibleArrivalDeadline,
             now() <= deadline,
             !tabsFilter,
-            copyCard == nil,
-            renameCard == nil,
-            todayLinkCard == nil,
-            reparentCard == nil,
-            scopeFilterCard == nil,
-            !isMutationBusy,
-            pendingOpen == nil
+            rowsAreFree
         else {
             return false
         }
@@ -4974,6 +5201,7 @@ public final class RefsPanelModel: ObservableObject {
         if case .refreshing = library.refreshState {
             renameStatus = nil
         }
+        refreshDailyState()
     }
 
     /// A finished scan installs its notice or banner; a scan that just
@@ -5051,6 +5279,10 @@ public final class RefsPanelModel: ObservableObject {
         arrivals.markSeen(outcome.created.map(\.path))
         if tabsFilter {
             freshListingKeepingSelection()
+            return
+        }
+        if viewMode == .daily {
+            joinDailyChanges()
             return
         }
         if case .search = listing.mode {

@@ -25,13 +25,18 @@ public struct RefsTodayEntry: Codable, Equatable, Sendable {
 public struct RefsToday: Equatable, Sendable {
     public var entries: [String: RefsTodayEntry]
     public var taskEntries: [String: RefsTodayEntry]
+    /// The Daily view's rows from the same reply, or nil when Bob sent
+    /// none or their day has ended. Today itself never reads them.
+    public var daily: RefsDaily?
 
     public init(
         entries: [String: RefsTodayEntry] = [:],
-        taskEntries: [String: RefsTodayEntry] = [:]
+        taskEntries: [String: RefsTodayEntry] = [:],
+        daily: RefsDaily? = nil
     ) {
         self.entries = entries
         self.taskEntries = taskEntries
+        self.daily = daily
     }
 
     public init(plan: RefsPlanResponse) {
@@ -57,6 +62,7 @@ public struct RefsToday: Equatable, Sendable {
         }
         self.entries = entries
         self.taskEntries = taskEntries
+        daily = RefsDaily(plan: plan)
     }
 
     /// The composite key for one located task.
@@ -89,6 +95,7 @@ extension RefsToday: Codable {
     private enum CodingKeys: String, CodingKey {
         case entries
         case taskEntries = "task_entries"
+        case daily
     }
 
     public init(from decoder: Decoder) throws {
@@ -101,11 +108,15 @@ extension RefsToday: Codable {
             [String: RefsTodayEntry].self,
             forKey: .taskEntries
         ) ?? [:]
+        // Optional and lenient: an older cache has no Daily rows, and a
+        // damaged one must not cost the whole snapshot.
+        daily = try? container.decodeIfPresent(RefsDaily.self, forKey: .daily)
     }
 
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(entries, forKey: .entries)
         try container.encode(taskEntries, forKey: .taskEntries)
+        try container.encodeIfPresent(daily, forKey: .daily)
     }
 }

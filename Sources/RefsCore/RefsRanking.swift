@@ -107,10 +107,13 @@ public struct RefsScanMark: Equatable, Sendable {
 
 /// How a listing orders its rows: the ranked browse sections and search
 /// relevance, or Newest, a date-grouped timeline by capture date. Newest
-/// changes order and grouping, never membership.
+/// changes order and grouping, never membership. Daily narrows the rows to
+/// the PDFs behind today's Task Links: browse groups them by where the link
+/// sits, and search ranks them like the library.
 public enum RefsListOrder: Equatable, Sendable {
     case ranked
     case newest
+    case daily
 }
 
 /// One date group of the Newest timeline. Everything the header needs is
@@ -164,6 +167,8 @@ public enum RefsSectionKind: Equatable, Hashable, Sendable {
     case inHighlights
     /// A date group of the Newest timeline, in browse and search alike.
     case added(RefsAddedGroup)
+    /// A Daily group: where today's daily note links its rows.
+    case daily(RefsDailyPlace)
 
     /// The pinned uppercase header title. Panel NEW is presentation
     /// state on this Mac only. It never runs `bob`, never writes the
@@ -192,6 +197,12 @@ public enum RefsSectionKind: Equatable, Hashable, Sendable {
             return "In Highlights"
         case .added(let group):
             return group.title
+        case .daily(.open):
+            return "Now"
+        case .daily(.snoozed):
+            return "Later today"
+        case .daily(.closed):
+            return "Earlier today"
         }
     }
 }
@@ -334,9 +345,12 @@ public struct RefsListing: Equatable, Sendable {
     public let highlightsCurrentIDs: Set<String>
     /// Rows in a Highlights Tabs listing, including search mode's nil-kind section.
     public let highlightsTabIDs: Set<String>
-    /// Ranked sections and relevance, or the Newest timeline. Section
+    /// Ranked sections and relevance, the Newest timeline, or Daily. Section
     /// jumps work in a Newest listing whether or not a query is typed.
     public let order: RefsListOrder
+    /// The winning daily-note link behind each Daily row, in browse and
+    /// search alike. Empty in every other listing.
+    public let dailyRows: [String: RefsDailyRef]
 
     private let orderedIDSet: Set<String>
     private let sectionIndicesByID: [String: Int]
@@ -353,7 +367,8 @@ public struct RefsListing: Equatable, Sendable {
         unavailableItems: [String: RefItem] = [:],
         highlightsCurrentIDs: Set<String> = [],
         highlightsTabIDs: Set<String> = [],
-        order: RefsListOrder = .ranked
+        order: RefsListOrder = .ranked,
+        dailyRows: [String: RefsDailyRef] = [:]
     ) {
         self.mode = mode
         self.scope = scope
@@ -375,6 +390,7 @@ public struct RefsListing: Equatable, Sendable {
         self.highlightsCurrentIDs = highlightsCurrentIDs
         self.highlightsTabIDs = highlightsTabIDs
         self.order = order
+        self.dailyRows = dailyRows
     }
 
     /// Whether an id is present in the frozen row order.
@@ -412,6 +428,7 @@ public struct RefsListing: Equatable, Sendable {
             && lhs.highlightsCurrentIDs == rhs.highlightsCurrentIDs
             && lhs.highlightsTabIDs == rhs.highlightsTabIDs
             && lhs.order == rhs.order
+            && lhs.dailyRows == rhs.dailyRows
     }
 
     /// A content-only refresh of a frozen listing: late data changes row
@@ -443,7 +460,8 @@ public struct RefsListing: Equatable, Sendable {
                 unavailableItems: mergedUnavailableItems,
                 highlightsCurrentIDs: highlightsCurrentIDs,
                 highlightsTabIDs: highlightsTabIDs,
-                order: order
+                order: order,
+                dailyRows: dailyRows
             ),
             unavailable
         )
@@ -477,7 +495,8 @@ public struct RefsListing: Equatable, Sendable {
             unavailableItems: unavailableItems.filter { !removed.contains($0.key) },
             highlightsCurrentIDs: highlightsCurrentIDs.subtracting(removed),
             highlightsTabIDs: highlightsTabIDs.subtracting(removed),
-            order: order
+            order: order,
+            dailyRows: dailyRows.filter { !removed.contains($0.key) }
         )
     }
 }
@@ -665,7 +684,9 @@ public enum RefsRanker {
     /// Ranks items for a query and scope. An empty or whitespace-only
     /// query yields browse sections; anything else yields one ranked list.
     /// With `order: .newest`, the same rows (the whole scope, or the
-    /// query's matches) are re-ordered into the date-grouped timeline.
+    /// query's matches) are re-ordered into the date-grouped timeline. With
+    /// `order: .daily`, only the rows of `signals.today.daily` remain, before
+    /// anything is counted or searched.
     public static func listing(
         _ items: [RefItem],
         query: String,
@@ -674,17 +695,27 @@ public enum RefsRanker {
         order: RefsListOrder = .ranked,
         signals: RefsSignals
     ) -> RefsListing {
+        let daily = order == .daily ? signals.today.daily : nil
+        let dailyLinks = daily?.rowsByRef ?? [:]
         let scoped = items.filter {
             scope.contains($0.kind) && scopeFilter.admits($0)
+                && (order != .daily || dailyLinks[$0.id] != nil)
         }
+        let scopedIDs = daily == nil ? [] : Set(scoped.map(\.id))
+        let dailyRows = dailyLinks.filter { scopedIDs.contains($0.key) }
         let openStates: Set<RefState> = [.reading, .next, .ready]
         let openCount = scoped.filter { openStates.contains($0.state) }.count
         let tokens = RefsText.queryTokens(query)
         if tokens.isEmpty {
-            let sections =
-                order == .newest
-                ? newestSections(scoped, signals: signals)
-                : browseSections(scoped, signals: signals)
+            let sections: [RefsSection]
+            switch order {
+            case .ranked:
+                sections = browseSections(scoped, signals: signals)
+            case .newest:
+                sections = newestSections(scoped, signals: signals)
+            case .daily:
+                sections = dailySections(daily, rows: dailyRows)
+            }
             return RefsListing(
                 mode: .browse,
                 scope: scope,
@@ -693,7 +724,8 @@ public enum RefsRanker {
                 matches: [:],
                 totalCount: scoped.count,
                 openCount: openCount,
-                order: order
+                order: order,
+                dailyRows: dailyRows
             )
         }
         let ranked = searchRows(scoped, tokens: tokens, rawQuery: query, signals: signals)
@@ -720,8 +752,25 @@ public enum RefsRanker {
             orderedIDs: ids,
             matches: matches,
             totalCount: scoped.count,
-            openCount: openCount
+            openCount: openCount,
+            order: order,
+            dailyRows: dailyRows
         )
+    }
+
+    /// Daily's groups in panel order, each in Bob's order. An empty group
+    /// has no header.
+    static func dailySections(
+        _ daily: RefsDaily?, rows: [String: RefsDailyRef]
+    ) -> [RefsSection] {
+        var seen: Set<String> = []
+        let shown = (daily?.refs ?? []).filter {
+            rows[$0.ref] != nil && seen.insert($0.ref).inserted
+        }
+        return RefsDailyPlace.allCases.compactMap { place in
+            let ids = shown.filter { $0.place == place }.map(\.ref)
+            return ids.isEmpty ? nil : RefsSection(kind: .daily(place), ids: ids)
+        }
     }
 
     /// True when the item is unopened: ready or next (blocked included),

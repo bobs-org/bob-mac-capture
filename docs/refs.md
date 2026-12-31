@@ -3,7 +3,7 @@ title: "Bob Refs"
 description: "Bob Refs library panel: snapshot, Today, scan, sorting, NEW, ranking, cards, opening, and Tabs."
 ---
 
-Bob Refs is a thin client of `bob`: it filters, ranks, sections, and presents what `bob` returns, never parses frontmatter or note bodies, and never writes the vault itself. Keyboard rows also appear in [Keyboard](keyboard.md). The inspector column is in [Bob Refs inspector](refs-inspector.md). Ranking invocation is in [Diagnostics](diagnostics.md#refs-rank). Disk, memory, and Accessibility rules are in [Permissions](permissions.md). Scan, load, and tab-close recovery are in [Recover Bob Refs](https://bobs-org.github.io/guides/recover-bob-refs/).
+Bob Refs is a thin client of `bob`: it filters, ranks, sections, and presents what `bob` returns, never parses frontmatter or note bodies, and never writes the vault itself. Keyboard rows also appear in [Keyboard](keyboard.md). The inspector column is in [Bob Refs inspector](refs-inspector.md). Disk, memory, and Accessibility rules are in [Permissions](permissions.md). Scan, load, and tab-close recovery are in [Recover Bob Refs](https://bobs-org.github.io/guides/recover-bob-refs/).
 
 ## Bob Refs
 
@@ -42,10 +42,12 @@ without `-a`. An older `bob` that rejects `-a` is retried without it.
   drops the URL, never the row); older `bob` omits both.
   `parent_chain` drives the [scope filter](#scope-filter-card); with it
   on no row, ⌘P shows "Scope filter needs a newer bob".
-- Today: `bob plan -f json` (schema version 2). Today entries join on
+- Today: `bob plan -f json` (schema version 2 or 3). Today entries join on
   `(task.path, task.block_id)`, so two references whose tasks share one
   parent note no longer both light up when only one is linked; rows
   without a task fall back to the note-path join.
+- [Daily](#daily): `daily_refs` in the same reply, joined on the note path in
+  `bob`'s order. A missing field means an older `bob`; `[]` means no PDFs.
 - Scan: `bob ref scan -a -w -f json` (schema version 1) names every created
   and updated note, the intake moves, held PDFs, and per-PDF failures or a
   coded hard failure. Additive fields (`generated_at`, `summary.held`,
@@ -75,8 +77,8 @@ without `-a`. An older `bob` that rejects `-a` is retried without it.
 
 ### Updates
 
-Bob Refs remembers its query, kind scope, scope filter, Newest and Tabs
-filters, selected reference, revealed highlight pages, and list and
+Bob Refs remembers its query, kind scope, scope filter, Newest, Tabs, or Daily
+view, selected reference, revealed highlight pages, and list and
 preview positions in memory for the app's lifetime. Every ordinary show restores that view using fresh
 library or Tabs data, except when a reference was added since the panel was
 last shown and its `added` day is within the 3-day NEW window (renames and
@@ -189,7 +191,7 @@ read/unknown 0), frecency weight 0.25 (half-life
 `frecencyHalfLifeDays`), and added-date recency weight 0.10; ties break
 on shorter title, newer added, then path.
 
-**Newest** (`RefsListOrder.newest`) sorts every scoped item (same T0–T3 search when queried) by `added` day desc, `added_at` desc (timed before untimed), then path; undated rows trail by path. Groups use the panel calendar (`signals.now`, `signals.calendar`), never shifting in US evenings:
+**Newest** (`RefsListOrder.newest`) sorts every scoped item (same T0–T3 search when queried) by `added` day desc, `added_at` desc (timed before untimed), then path; undated rows trail by path. Groups use the panel calendar:
 
 | Group               | Rule                                  | Header          | Trailing detail |
 | ------------------- | ------------------------------------- | --------------- | --------------- |
@@ -202,19 +204,37 @@ on shorter title, newer added, then path.
 
 Each `RefsSectionKind.added(RefsAddedGroup)` carries a stable id (`day-2026-10-16`, `month-2026-09`, `undated`), title/detail, and VoiceOver label (`"Added today, October 18"`). Captions use `added 9:41 AM` in day groups (omitted if untimed), `added Oct 7` in month groups, omitted if undated, with `≈` on git dates (`added ≈ 3:12 PM`). Why-here shows exact capture dates (`Added Oct 16 at 9:41 AM`, `Added ≈ Sep 27 at 3:12 PM · from vault history`, `Undated · bob has no added date for this note`); section jumps step between date groups.
 
+### Daily
+
+Command-D shows only the PDFs today's daily note links. Query and scopes stay; Newest, Tabs, and Daily replace each other.
+
+| Header          | Rows, in ledger order                 | Pill                    |
+| --------------- | ------------------------------------- | ----------------------- |
+| `NOW`           | Links under an open Pomodoro          | Pink, its name or `NOW` |
+| `LATER TODAY`   | Tasks snoozed until later today       | Grey moon and wake time |
+| `EARLIER TODAY` | Links under closed ones, latest first | Grey, its name          |
+
+A PDF qualifies through its own reading task or book chapter, or through a linked task's relation or dependency (caption `for “Task title”`). Its first place wins, and the inspector says why.
+
+- If `bob` is too old, the previous view returns with "Daily needs a newer bob".
+- Changes join live, but wait for open cards, writes, and pending opens. Arrivals and scans never move Daily.
+- If the selected PDF leaves, nothing is selected.
+- The day ends at midnight in `bob`'s time zone.
+- A failed read keeps today's rows or offers ⌘R.
+
 ### NEW
 
 A Ready/Next row (blocked included) is NEW while an ⌥N `new` mark holds (no newer open-log event or Spotlight last-used date) or while unmarked, within 3 local `added` days, and unopened/unannotated. A `seen` mark hides NEW. Exits: opening the PDF, ⌥N, leaving Ready/Next, aging past 3 days (unmarked), or Link to Today from Bob Refs (links in Obsidian/Capture stay NEW). NEW never runs `bob` or changes vault/review state; ⌥N stores the minimal mark so toggling again restores arrival aging.
 
 ### Tuning
 
-`swift run refs-rank [--plan plan.json] [--opens open-log.json] [--new-marks refs-new-marks.json] [--scope chats] [--now 2026-10-08T09:00:00] [--tz America/New_York] [--newest] [query...] < ref-list.json` runs the live ranker on Mac or athena (`--now` uses `--tz`, default local). Browse prints sections; search prints `rank  tier  score (m P W L F R)  state  kind  title` + why-here; `--newest` prints `## TITLE (count)  detail` + `added_at  state  kind  title`. `Scripts/bundle.sh` bundles only `BobMacCapture`.
+`swift run refs-rank` runs the live ranker over a saved `bob ref list` reply. Flags and output are in [Diagnostics](diagnostics.md#refs-rank).
 
 ### The panel
 
 `RefsPanelController` owns a borderless non-activating glass panel (`RefsPanel`: `min(1440, visible width − 96)` × `min(1000, visible height − 72)`, centered — 1344 × 798 pt on 1440 × 870 pt; Copy card covers the list below 760 pt) inside `NSGlassEffectView` (radius 20; opaque under Reduce Transparency). It prewarms at launch, recomputes its frame per show without resizing during filtering, fades in over 0.12 s (0.98→1.0 scale; fade only under Reduce Motion), hides at once on dismiss or resigning key, and never calls `NSApp.activate` so Highlights stays frontmost.
 
-Layout: 52 pt search bar (magnifier, 20 pt field, Newest/Tabs and scope tokens, "`N open · M`" / "`k of M`", spinner), optional banner, content well (list `min(round(width × 0.52), 560)` + inspector above 760 pt on `.regularMaterial`, radius 12, hairline stroke; inspector switches between wide ≥ 568 pt at 24 pt padding / 720 pt max column and compact 18 pt padding), and 30 pt footer ("⌘S Scan" plus status: "Scanning library…", "Update failed · ⌘R to retry", scan outcomes `"Added N references"` / `"No new references"` / `"Scan failed · ⌘S to retry"`, open-PDF clauses `"1 PDF refreshed in Highlights"` / `"1 PDF waiting while you read"`, `"Updating…"`, `"Updated …"`).
+Layout: 52 pt search bar (magnifier, 20 pt field, Newest/Tabs/Daily and scope tokens, "`N open · M`" / "`k of M`", spinner), optional banner, content well (list `min(round(width × 0.52), 560)` + inspector above 760 pt on `.regularMaterial`, radius 12, hairline stroke; inspector switches between wide ≥ 568 pt at 24 pt padding / 720 pt max column and compact 18 pt padding), and 30 pt footer ("⌘S Scan" plus status: "Scanning library…", "Update failed · ⌘R to retry", scan outcomes `"Added N references"` / `"No new references"` / `"Scan failed · ⌘S to retry"`, open-PDF clauses `"1 PDF refreshed in Highlights"` / `"1 PDF waiting while you read"`, `"Updating…"`, `"Updated …"`).
 
 Rows are 44 pt, two-line: New dot (when NEW), kind tile, rich title (semibold when NEW; accent matches, code spans styled) with caption (stem/secondary matches in accent; already-shown author omitted), pink Now pill (Pomodoro name or `NOW`), annotation/narration marks, and state glyph. Pinned 26 pt headers (`NEW`, `NOW`, `READING`, …; Newest: `TODAY`, `YESTERDAY`, …) keep the selected row visible below them; NEW leads with its dot and trails `"⌥N Mark Seen"` / `"⌥N Mark New"`, Newest headers append counts, and filter tokens have `xmark` close buttons. VoiceOver reads one element per row (`"Title, Paper, Ready, added today, 22 pages, Now in BLOG Pomodoro, new"`) with `.isSelected`.
 
@@ -235,8 +255,9 @@ The inspector fills immediately (hero, chips, title, byline, Added/Finished/Page
 | Ctrl-C | Reset query, scope, filters, selection, revealed pages, and list and preview positions to fresh-launch defaults |
 | Shift-Command-T | Reopen the most recently closed Highlights tab |
 | Command-Up/Command-Down, Home/End | First, last |
-| Option-Up/Option-Down | First row of the previous/next section (browse and Newest) |
-| Command-0 | Toggle Newest: every reference by date added, newest first, grouped by day then month; typing still filters |
+| Option-Up/Option-Down | First row of the previous/next section (browse, Newest, and Daily) |
+| Command-0 | Toggle [Newest](#sorting): by date added, newest first |
+| Command-D | Toggle [Daily](#daily) |
 | Command-1 … Command-6 | Scope All, Chats, Papers, Articles, Docs, Meetings |
 | Command-P | Filter to one project or area ([Scope filter card](#scope-filter-card)) |
 | Command-R | Refresh library, Today, and git dates now; re-rank |
@@ -245,13 +266,13 @@ The inspector fills immediately (hero, chips, title, byline, Added/Finished/Page
 | Command-Y | Open the Copy card for the selected row |
 | Command-B / Command-L | Open the Copy card for the selected row with its code / link picker pressed |
 | Command-N | Open the Link to Today card for the selected reference |
-| Option-N | Mark the selected Ready or Next reference Seen, or New again; the row stays put until the next re-rank; other rows beep |
+| Option-N | Mark the selected Ready or Next row Seen, or [New](#new) again; other rows beep |
 | Command-Shift-R | Open the Rename card for the selected row |
-| Backspace on an empty query | Remove the Tabs or Newest, scope filter, then kind scope token |
+| Backspace on an empty query | Remove the Tabs, Newest, or Daily, scope filter, then kind scope token |
 | Esc, Ctrl-[ | Open card, then banner, then close while keeping the view |
 | Shift-Tab | Consumed (no-op) |
 
-While IME-composing, Return, Command-P, Command-Y, Command-B, Command-L, Ctrl-D, Ctrl-U, Ctrl-C, Ctrl-X, and Shift-Command-T pass to the text system. Ctrl-C always resets; Ctrl-D/Ctrl-U consume even at edges or when the preview is empty (in Tabs, Ctrl-D always scrolls; at `+N more` or preview bottom, Ctrl-D / clicking loads the next page of highlights). Printable keys filter search; result counts announce 600 ms after typing stops.
+While IME-composing, Return, Command-D, Command-P, Command-Y, Command-B, Command-L, Ctrl-D, Ctrl-U, Ctrl-C, Ctrl-X, and Shift-Command-T pass to the text system. Ctrl-C always resets; Ctrl-D/Ctrl-U consume even at edges or when the preview is empty (in Tabs, Ctrl-D always scrolls; at `+N more` or preview bottom, Ctrl-D / clicking loads the next page of highlights). Printable keys filter search; result counts announce 600 ms after typing stops.
 
 ### Open PDFs in Highlights
 

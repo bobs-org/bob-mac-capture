@@ -254,11 +254,28 @@ final class RefsKeyRouterTests: XCTestCase {
         XCTAssertNil(route(KeyCode.z, .control, context: tabsRow))
     }
 
+    func testCommandDTogglesDailyAndNothingElseDoes() {
+        XCTAssertEqual(route(KeyCode.d, .command), .toggleDaily)
+        XCTAssertEqual(route(KeyCode.d, [.command, .capsLock]), .toggleDaily)
+        for modifiers: NSEvent.ModifierFlags in [
+            [], .shift, .option, [.command, .shift], [.command, .option], [.command, .control],
+        ] {
+            XCTAssertNil(route(KeyCode.d, modifiers))
+        }
+        XCTAssertEqual(route(KeyCode.d, .control), .scrollInspector(.down))
+
+        let composing = RefsKeyContext(queryIsEmpty: false, markedTextPresent: true)
+        XCTAssertNil(route(KeyCode.d, .command, context: composing))
+
+        let daily = RefsKeyContext(dailyOn: true)
+        XCTAssertEqual(route(KeyCode.delete, [], context: daily), .deleteBackwardOnEmpty)
+        XCTAssertEqual(route(KeyCode.d, .command, context: daily), .toggleDaily)
+    }
+
     func testControlScrollAndResetRequireExactModifiers() {
         XCTAssertNil(route(KeyCode.d))
         XCTAssertNil(route(KeyCode.u))
         XCTAssertNil(route(KeyCode.x))
-        XCTAssertNil(route(KeyCode.d, .command))
         XCTAssertNil(route(KeyCode.u, .option))
         XCTAssertNil(route(KeyCode.x, .command))
         XCTAssertNil(route(KeyCode.d, [.control, .shift]))

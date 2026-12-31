@@ -38,11 +38,12 @@ These keys act in [Bob Refs](refs.md) and its [inspector](refs-inspector.md). Co
 | Command-S (in Highlights) | Scan the saved library PDF after it settles when the setting is on; the key reaches Highlights unchanged |
 | Option-N | Mark the selected Ready or Next reference Seen, or New again; the row stays put until the next re-rank; other rows beep |
 | Command-T | Toggle the Tabs filter, keeping the query and scopes |
+| Command-D | Toggle [Daily](refs.md#daily) |
 | Command-T (in Highlights) | While Bob Refs is hidden, open Bob Refs in Tabs from fresh defaults with the focused PDF selected; configurable to Shift-Command-O, Command-E, or Off |
 | Command-Y | Open the Copy card for the selected row |
 | Command-Y (in Highlights) | While Bob Refs is hidden, open the Copy card on the focused PDF, replaying keys typed first; configurable to Off |
-| Command-B | Open the Copy card for the selected row with the code picker pressed |
-| Command-L | Open the Copy card for the selected row with the link picker pressed |
+| Command-B | Open the Copy card with the code picker pressed |
+| Command-L | Open the Copy card with the link picker pressed |
 | Command-B / Command-L (in Highlights) | Open the code or link picker on the focused PDF; yields while Bob Refs is visible |
 | Control-Return (in Highlights) | While no Bob panel is visible, open the focused PDF's reading task in Obsidian at the task line; falls back to Tabs |
 | `f` (in Highlights) | With PDF reading focused and no Bob panel visible, hint all openable visible links (`http`/`https`, app schemes, internal `GoTo`, local `GoToR`) |

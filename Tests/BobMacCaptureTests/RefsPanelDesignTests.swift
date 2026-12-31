@@ -125,6 +125,8 @@ final class RefsPanelDesignTests: XCTestCase {
         try renderNewestTimeline(model: model, now: now)
         try renderNewestSearchScoped(model: model, now: now)
         try renderNewestNarrow(model: model, now: now)
+        try renderDaily(model: model, now: now)
+        try renderDailyStates(model: model, now: now)
         try renderTabsLoaded(model: model, now: now)
         try renderTabsCollisionSelected(model: model, now: now)
         try renderTabsSearch(model: model, now: now)
@@ -1825,6 +1827,99 @@ final class RefsPanelDesignTests: XCTestCase {
         XCTAssertFalse(RefsVisualTokens.showsInspector(width: 700))
         XCTAssertEqual(model.listOrder, .newest)
         try write(model: model, name: "refs-newest-700", width: 700)
+    }
+
+    // MARK: - Daily
+
+    /// A read chat under the open Pomodoro, another still snoozed, a paper
+    /// behind a task as long as real ones get, and an article read this morning.
+    private func dailyRefs() -> [RefsDailyRef] {
+        [
+            RefsDailyRef(
+                ref: "ref/chat/morning_notes.md", place: .open, pomodoro: "READ",
+                timeRange: "1500-1525", ledgerLine: 8,
+                task: RefsDailyTask(path: "ref/chat/morning_notes.md", blockID: "ref")
+            ),
+            RefsDailyRef(
+                ref: "ref/chat/teacher_notes.md", place: .snoozed, wakeAt: "1900",
+                ledgerLine: 12,
+                task: RefsDailyTask(path: "ref/chat/teacher_notes.md", blockID: "ref")
+            ),
+            RefsDailyRef(
+                ref: "ref/papers/harness_engineering_paper.md", via: .relation, place: .closed,
+                pomodoro: "INFRASTRUCTURE", timeRange: "1135-1210", ledgerLine: 6,
+                task: RefsDailyTask(
+                    path: "sase_bob.md", blockID: "harness",
+                    title: "Compare the long-running harness designs and pick one for agents. "
+                        + "I know we changed some of this the last time I looked, but I can't "
+                        + "remember what, so refresh my memory and say what work is left to do"
+                )
+            ),
+            RefsDailyRef(
+                ref: "ref/blogs/harness_engineering_article.md", place: .closed,
+                pomodoro: "READ", timeRange: "0900-0925", ledgerLine: 4,
+                task: RefsDailyTask(
+                    path: "ref/blogs/harness_engineering_article.md", blockID: "ref")
+            ),
+        ]
+    }
+
+    private func installDaily(
+        model: RefsPanelModel, now: Date, refs: [RefsDailyRef]?, query: String = "",
+        scope: RefScope = .all, selectedID: String? = nil,
+        support: RefsDailySupport = .supported
+    ) {
+        let fixture = makeFixture(now: now)
+        var signals = fixture.signals
+        signals.today.daily = refs.map { RefsDaily(day: "2026-10-08", refs: $0) }
+        model.installForPreviews(
+            items: fixture.items,
+            signals: signals,
+            query: query,
+            scope: scope,
+            selectedID: selectedID,
+            banner: nil,
+            refreshState: .idle,
+            listOrder: .daily,
+            dailySupport: support
+        )
+    }
+
+    private func renderDaily(model: RefsPanelModel, now: Date) throws {
+        installDaily(
+            model: model, now: now, refs: dailyRefs(), selectedID: "ref/chat/morning_notes.md")
+        XCTAssertEqual(
+            model.listing.sections.map(\.kind), [.daily(.open), .daily(.snoozed), .daily(.closed)])
+        XCTAssertNotNil(
+            NSImage(
+                systemSymbolName: RefsDailyPresentation.tokenSymbol, accessibilityDescription: nil))
+        try write(model: model, name: "refs-daily-880", width: 880)
+        try write(model: model, name: "refs-daily-700", width: 700)
+
+        // A long task name in the caption, and a long Pomodoro in the pill.
+        installDaily(
+            model: model, now: now, refs: dailyRefs(),
+            selectedID: "ref/papers/harness_engineering_paper.md")
+        try write(model: model, name: "refs-daily-relation-880", width: 880)
+        try write(model: model, name: "refs-daily-relation-1344", width: 1344)
+
+        installDaily(
+            model: model, now: now, refs: dailyRefs(), query: "harness", scope: .papers,
+            selectedID: "ref/papers/harness_engineering_paper.md")
+        XCTAssertEqual(
+            model.listing.orderedIDs, ["ref/papers/harness_engineering_paper.md"])
+        try write(model: model, name: "refs-daily-search-880", width: 880)
+    }
+
+    private func renderDailyStates(model: RefsPanelModel, now: Date) throws {
+        installDaily(model: model, now: now, refs: [])
+        XCTAssertEqual(model.dailyEmptyState.title, "No PDFs in today's daily note")
+        try write(model: model, name: "refs-daily-empty-880", width: 880)
+        try write(model: model, name: "refs-daily-empty-700", width: 700)
+
+        installDaily(model: model, now: now, refs: nil, support: .failed)
+        XCTAssertEqual(model.dailyState, .failed)
+        try write(model: model, name: "refs-daily-failed-880", width: 880)
     }
 
     // MARK: - Tabs

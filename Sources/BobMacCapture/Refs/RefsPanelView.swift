@@ -134,7 +134,14 @@ public struct RefsPanelView: View {
                 RefsSkeletonList()
             }
         } else if model.listing.orderedIDs.isEmpty {
-            RefsEmptyStateView(model: model)
+            if model.viewMode != .daily {
+                RefsEmptyStateView(model: model)
+            } else if model.dailyState == .loading {
+                RefsSkeletonList()
+            } else {
+                RefsDailyEmptyView(
+                    content: model.dailyEmptyState, isFailure: model.dailyState == .failed)
+            }
         } else {
             listContent()
         }
