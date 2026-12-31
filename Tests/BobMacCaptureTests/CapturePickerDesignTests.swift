@@ -343,11 +343,11 @@ final class CapturePickerDesignTests: XCTestCase {
         )
         XCTAssertEqual(
             CapturePickerKeyHints.items(for: .taskGoto).map { $0.keys },
-            ["↑↓", "↩", "⌃F", "⌘X", "esc"]
+            ["↑↓", "↩", "⌃F", "⌘X", "⌘D", "esc"]
         )
         XCTAssertEqual(
             CapturePickerKeyHints.items(for: .taskGoto).map { $0.action },
-            ["Move", "Open", "Notes", "Show Closed", "Clear / Cancel"]
+            ["Move", "Open", "Notes", "Show Closed", "Duplicate", "Clear / Cancel"]
         )
         XCTAssertEqual(
             CapturePickerKeyHints.items(for: .taskGoto, includesClosedTasks: true)

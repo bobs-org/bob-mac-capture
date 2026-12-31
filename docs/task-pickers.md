@@ -105,7 +105,7 @@ last. Filters rank by match score. Rows show a status glyph, locator and
 
 ### Finding a closed task
 
-In Go To Tasks, `((`, `~` and `~~`, pause for 150 ms on an Open miss.
+In Go To Tasks, Duplicate, `((`, `~` and `~~`, pause for 150 ms on an Open miss.
 **⌘X Show Closed · 1 match** means Command-X will show that result
 with your filter intact. Zero shows **No matches**. Linked From counts
 only editable tasks.
@@ -126,12 +126,13 @@ is minted, stamped, linked, walked, or captured. A failed dispatch keeps the
 picker open with "Couldn't open Obsidian".
 
 Go To Picker keys: Return/Tab/click/Command-Return/Control-Return Go To,
-Control-F Notes, Command-X Show Closed / Show Open. Other Return chords, and
+Control-F Notes, Command-X Show Closed / Show Open, Command-D
+[Duplicate](duplicate-task.md). Other Return chords, and
 every one of them without a selected row, are consumed, so the draft is never
 captured. Escape clears a non-empty filter, then closes and restores the caret
 or selection; Backspace on an empty filter closes too, and no reopen chip is
 left. `/` and `\` type into the filter. Control-C stashes the draft behind the
-card. Command-X replaces native Cut only in Go To,
+card. Command-X replaces native Cut only in Go To, Duplicate,
 [Go To Notes](go-to-notes.md), [Task Wikilink](wikilink-completion.md#task-wikilinks),
 and [relations](relationship-pickers.md#relation-picker); outside Go To Notes,
 selected text still cuts.

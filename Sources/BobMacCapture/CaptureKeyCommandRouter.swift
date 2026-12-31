@@ -162,6 +162,8 @@ enum CaptureKeyCommand: Equatable {
     /// other scope. Control-Shift-F always does this. Control-F does it in the
     /// card and over an empty draft; anywhere else it moves the caret.
     case openOrSwitchGoto
+    case openTaskDuplicate
+    case cancelTaskDuplicate
     case nextPickerRow
     case previousPickerRow
     case pagePickerRowsDown
@@ -316,6 +318,12 @@ struct CaptureKeyRoutingContext: Equatable {
     var pickerSourceIsTaskLink = false
     var pickerSourceIsTaskComplete = false
     var pickerSourceIsTaskGoto = false
+    /// The Go To card with its Duplicate verb.
+    var pickerSourceIsTaskDuplicate = false
+    /// Bob is copying the picked task. Only an Escape key does anything.
+    var taskDuplicateInFlight = false
+    /// `q` stands in for Escape while no text field has the keyboard.
+    var taskDuplicateEscapesOnQ = false
     var pickerSourceIsWikilinkTask = false
     var pickerSourceIsBlockIDGoto = false
     var pickerSourceIsNoteGoto = false
@@ -410,6 +418,13 @@ struct CaptureKeyCommandRouter {
         }
         return event.keyCode == KeyCode.f
             && modifiers.subtracting(.capsLock) == [.control, .shift]
+    }
+
+    /// Exactly Command-D. Caps Lock is ignored.
+    static func isDuplicateChord(_ event: NSEvent) -> Bool {
+        event.type == .keyDown && event.keyCode == KeyCode.d
+            && event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+                .subtracting(.capsLock) == .command
     }
 
     private static func strippedReturnModifiers(
@@ -550,6 +565,21 @@ struct CaptureKeyCommandRouter {
                 }
                 return .switchPanel
             }
+        }
+
+        // Before every card, so that none hands the chord to AppKit. Only the
+        // draft and an idle Go To card act on it; the model leaves every other
+        // card as it is.
+        if Self.isDuplicateChord(event) {
+            if context.editorHasMarkedText {
+                return nil
+            }
+            let sourceIsGoto = context.pickerSourceIsTaskGoto || context.pickerSourceIsNoteGoto
+            let covered =
+                context.stashPickerVisible
+                || (context.pickerVisible && (!sourceIsGoto || context.pickerDispatchInFlight))
+            return covered || context.keyIsRepeat || event.isARepeat
+                ? .consumeKey : .openTaskDuplicate
         }
 
         if context.gcalNoteModeVisible {
@@ -876,6 +906,14 @@ struct CaptureKeyCommandRouter {
         if context.pickerVisible {
             if context.pickerDispatchInFlight {
                 return .consumeKey
+            }
+            if context.taskDuplicateInFlight {
+                let isEscape =
+                    event.keyCode == KeyCode.escape
+                    || (event.keyCode == KeyCode.leftBracket && modifiers == .control)
+                    || (context.taskDuplicateEscapesOnQ && event.keyCode == KeyCode.q
+                        && modifiers.subtracting([.capsLock, .shift]).isEmpty)
+                return isEscape ? .cancelTaskDuplicate : .consumeKey
             }
             return pickerCommand(for: event, modifiers: modifiers, context: context)
         }
@@ -2031,7 +2069,9 @@ struct CaptureKeyCommandRouter {
         ) {
             return command
         }
-        let sourceIsGoto = context.pickerSourceIsTaskGoto || context.pickerSourceIsNoteGoto
+        let sourceIsGoto =
+            context.pickerSourceIsTaskGoto || context.pickerSourceIsNoteGoto
+            || context.pickerSourceIsTaskDuplicate
         if sourceIsGoto, Self.isGotoChord(event, modifiers: modifiers, controlFCounts: true) {
             if context.editorHasMarkedText {
                 return nil
@@ -2045,8 +2085,8 @@ struct CaptureKeyCommandRouter {
                     ? .consumeKey : .toggleGotoArchivedNotes
             }
             guard modifiers == .command,
-                context.pickerSourceIsTaskGoto || context.pickerSourceIsWikilinkTask
-                    || context.pickerSourceIsRelation
+                context.pickerSourceIsTaskGoto || context.pickerSourceIsTaskDuplicate
+                    || context.pickerSourceIsWikilinkTask || context.pickerSourceIsRelation
             else {
                 // Every other picker keeps native Cut in its filter field.
                 return nil
@@ -2056,6 +2096,11 @@ struct CaptureKeyCommandRouter {
             let keys = Self.strippedReturnModifiers(modifiers)
             if keys == Self.retiredCopyReturnModifiers {
                 return .consumeKey
+            }
+            if context.pickerSourceIsTaskDuplicate {
+                // One plain Return makes one copy. No Return here may capture.
+                return keys.isEmpty && context.pickerHasSelection && !context.keyIsRepeat
+                    && !event.isARepeat ? .acceptPickerRow : .consumeKey
             }
             if sourceIsGoto {
                 // Go To floats over an unrelated draft, so no submit key may
@@ -2110,6 +2155,9 @@ struct CaptureKeyCommandRouter {
                     return .completeBlockIDGotoRow
                 }
                 if sourceIsGoto, !context.pickerHasSelection {
+                    return .consumeKey
+                }
+                if context.pickerSourceIsTaskDuplicate, context.keyIsRepeat || event.isARepeat {
                     return .consumeKey
                 }
                 return .acceptPickerRow

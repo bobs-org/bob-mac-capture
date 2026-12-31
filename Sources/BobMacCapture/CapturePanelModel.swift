@@ -772,9 +772,10 @@ struct CapturePanelFocusRequest: Equatable {
 
 /// One Go To card over the untouched draft.
 ///
-/// The session never edits, sends, or submits the draft: `draft` is only a
+/// The Go To verb never edits, sends, or submits the draft: `draft` is only a
 /// staleness key, `anchor` is an empty range at the caret that keys the shared
-/// picker machinery, and `selection` is put back on every way out.
+/// picker machinery, and `selection` is put back on every way out. The
+/// Duplicate verb sends the draft with one Return, and may add a copy to it.
 private struct GotoSession {
     /// What one scope showed when the card switched away from it, so its
     /// Closed or Archive setting and its row lists survive until the card
@@ -787,12 +788,18 @@ private struct GotoSession {
 
     let id = UUID()
     let draft: String
+    /// `draft` as the text view spells it. Swift calls two spellings of one
+    /// letter equal, but an insertion must land in exactly this text.
+    let editorDraft: String
     /// Editor selection at open, in UTF-16 units. It may be a range.
     let selection: NSRange
     let anchor: CaptureRange
     /// The reopen chip that stood beside the editor, put back on close.
     let chip: CapturePickerChipState?
     var scope: CaptureGotoScope = .tasks
+    /// True while Return copies the picked task into the draft instead of
+    /// opening it. Only the Tasks scope has this verb.
+    var duplicates = false
     var retained: [CaptureGotoScope: RetainedScope] = [:]
     /// Scopes whose open or living pool Bob has answered in this session.
     var revalidated: Set<CaptureGotoScope> = []
@@ -807,6 +814,19 @@ private struct GotoSession {
     /// An analysis reply for the draft was set aside while the card was open;
     /// closing asks again.
     var setAsideDraftAnalysis: Bool
+
+    /// What the card shows now: its scope, and the verb for Return.
+    var source: CapturePickerSource {
+        scope == .tasks && duplicates ? .taskDuplicate : scope.pickerSource
+    }
+}
+
+/// The one copy that Return asked for on the Duplicate card.
+private struct TaskDuplicateRequest {
+    let id: UUID
+    let sessionID: UUID
+    let rowID: String
+    let task: Task<Void, Never>
 }
 
 private struct CapturePullInPreviewSnapshot {
@@ -1691,7 +1711,14 @@ final class CapturePanelModel: ObservableObject {
     var picker: CapturePickerState? {
         get { completion.picker }
         set {
+            var newValue = newValue
             let previous = completion.picker
+            if let refusal = previous?.duplicateRefusal, newValue?.duplicateRefusal == refusal,
+                previous?.selectedRowID != newValue?.selectedRowID
+                    || previous?.filterText != newValue?.filterText
+            {
+                newValue?.duplicateRefusal = nil
+            }
             let sessionChanged = previous?.source != newValue?.source
                 || previous?.draftSnapshot != newValue?.draftSnapshot
                 || previous?.replacementRange != newValue?.replacementRange
@@ -1999,6 +2026,10 @@ final class CapturePanelModel: ObservableObject {
     /// and restore focus + saved `NSRange` anchor on `Escape` / `Ctrl-[`.
     var applySnippetPickerInsert: ((CaptureSnippetEdit) -> Bool)?
     var restoreDraftEditorFocus: ((NSRange) -> Bool)?
+    /// Narrow controller bridge: one undoable edit in the draft editor, whatever
+    /// has the keyboard. It changes nothing unless the editor holds exactly
+    /// `expectedDraft`, byte for byte. Nil in tests that wire no text view.
+    var applyDraftEditorEdit: ((CaptureNativeRewriteEdit) -> Bool)?
     let canceledDraftStash: CanceledDraftStash
     let savedTemplateShelf: SavedTemplateShelf
 
@@ -2145,7 +2176,22 @@ final class CapturePanelModel: ObservableObject {
     private var gotoArchivedNotesState: CaptureNoteGotoScopeState?
     /// The open Go To card, or nil. Set exactly while `picker` shows
     /// a Go To source.
-    private var gotoSession: GotoSession?
+    private var gotoSession: GotoSession? {
+        didSet {
+            if let taskDuplicate, gotoSession?.id != taskDuplicate.sessionID {
+                cancelTaskDuplicate()
+            }
+        }
+    }
+    private var taskDuplicate: TaskDuplicateRequest?
+    /// True while Bob copies the picked task. Escape stops it; every other
+    /// picker key is swallowed.
+    var taskDuplicateInFlight: Bool { taskDuplicate != nil }
+    /// The text view's own change callback must not read a copy as typing.
+    private var isInsertingDuplicate = false
+    private var duplicateExclusions = CaptureDuplicateExclusions()
+    /// What the last copy left out or moved, shown until the draft changes.
+    @Published private var duplicateNotice: (draft: String, text: String)?
     /// Warm `note_goto` rows. Rendered immediately when Go To switches to
     /// Notes while a `--goto notes` fetch revalidates; filled only from
     /// validated `note_goto` responses, never persisted, never logged.
@@ -4539,6 +4585,11 @@ final class CapturePanelModel: ObservableObject {
     /// True when the open picker is Go To Tasks.
     var pickerSourceIsTaskGoto: Bool {
         picker?.source == .taskGoto
+    }
+
+    /// True when the open picker is the Go To card with its Duplicate verb.
+    var pickerSourceIsTaskDuplicate: Bool {
+        picker?.source == .taskDuplicate
     }
 
     /// True when the open picker is a block-ID card browsing Go To rows
@@ -7864,7 +7915,7 @@ final class CapturePanelModel: ObservableObject {
     }
 
     func editorTextDidChange(cursorUTF8Offset: Int? = nil) {
-        guard !isApplyingProgrammaticDraft else {
+        guard !isApplyingProgrammaticDraft, !isInsertingDuplicate else {
             return
         }
         if setAsideDraftEchoForGoto() {
@@ -7875,6 +7926,7 @@ final class CapturePanelModel: ObservableObject {
         copyTextSequence.cancel()
 
         let draft = plainDraft
+        followDuplicates(draft)
         dropSpellingStrip(unlessFor: draft)
         syncSaseInput(caretUTF8: cursorUTF8Offset ?? collapsedSelectionUTF8Offset())
         saseHandledDraft = draft
@@ -12245,6 +12297,7 @@ final class CapturePanelModel: ObservableObject {
         clearInlinePrompts()
         templateOrigin = nil
         setPlainDraft("")
+        forgetDuplicates()
         suppressedCompletionAcceptanceDraft = nil
         priorityRollSeed = nil
         resetAnalysisState()
@@ -13738,15 +13791,31 @@ final class CapturePanelModel: ObservableObject {
     /// True while the Go To card floats over the draft.
     var gotoCardIsOpen: Bool { gotoSession != nil }
 
+    /// Whether Edit → Duplicate Task… can act: the draft is free, or an idle
+    /// Go To card can turn into Duplicate.
+    var canOpenTaskDuplicate: Bool {
+        if gotoSession != nil {
+            return !pickerSourceIsTaskDuplicate && !taskGotoDispatchInFlight
+                && !taskDuplicateInFlight
+        }
+        return canOpenSnippetPicker && !isStashPickerPresented && !isTemplateShelfPresented
+    }
+
     /// Opens Go To Tasks over the untouched draft, or switches the open card to
-    /// its other scope. The key router decides which key asks.
-    /// `anchorSelection` is the live editor selection in UTF-16 units.
-    func openOrSwitchGoto(anchorSelection: NSRange? = nil) {
-        guard !taskGotoDispatchInFlight, !todayPomodoroGotoInFlight else {
+    /// its other scope. With `duplicates` it opens or becomes the Duplicate card
+    /// instead, whose Go To key leads back to Tasks. The key router decides which
+    /// key asks. `anchorSelection` is the live editor selection in UTF-16 units.
+    func openOrSwitchGoto(anchorSelection: NSRange? = nil, duplicates: Bool = false) {
+        guard !taskGotoDispatchInFlight, !todayPomodoroGotoInFlight, !taskDuplicateInFlight
+        else {
             return
         }
         if let session = gotoSession {
-            showGotoScope(session.scope.other)
+            if duplicates || session.duplicates {
+                showGotoVerb(duplicates: duplicates)
+            } else {
+                showGotoScope(session.scope.other)
+            }
             return
         }
         guard !captureSubmitIsPending else {
@@ -13777,16 +13846,19 @@ final class CapturePanelModel: ObservableObject {
         retireAliasTipDisplayEligibility()
 
         let draft = plainDraft
+        let editorDraft = readSaseEditor?().flatMap { $0.text == draft ? $0.text : nil } ?? draft
         let selection = clampedUTF16Selection(
             anchorSelection ?? currentEditorUTF16Selection(in: draft),
-            in: draft
+            in: editorDraft
         )
         let caret = utf8Offset(in: draft, utf16Offset: selection.location) ?? draft.utf8.count
         gotoSession = GotoSession(
             draft: draft,
+            editorDraft: editorDraft,
             selection: selection,
             anchor: CaptureRange(start: caret, end: caret),
             chip: pickerChip,
+            duplicates: duplicates,
             setAsideDraftAnalysis: rewriteWasPending
         )
         showGotoScope(.tasks)
@@ -13808,6 +13880,40 @@ final class CapturePanelModel: ObservableObject {
             || heldTypeExpansionReturn != nil
             || (pendingRewriteSubmitIntent != nil
                 && (rewriteTask != nil || analysisTask != nil || pendingAnalysis != nil))
+    }
+
+    /// Turns the open card into Duplicate, or Duplicate back into Go To Tasks.
+    /// Both show one list, so from Tasks the rows, the selected row, the Closed
+    /// setting, and a running fetch all stay.
+    private func showGotoVerb(duplicates: Bool) {
+        guard var session = gotoSession, session.duplicates != duplicates else {
+            return
+        }
+        session.duplicates = duplicates
+        guard session.scope == .tasks, session.placeholder == nil, let mounted = picker else {
+            gotoSession = session
+            showGotoScope(.tasks)
+            return
+        }
+        session.announcesPresentation = true
+        gotoSession = session
+        let applied = closedTaskScopeState?.appliedIncludesClosedTasks ?? false
+        presentPicker(
+            source: session.source,
+            index: Self.taskCatalogIndex(source: session.source, candidates: mounted.candidates),
+            candidates: mounted.candidates,
+            warnings: mounted.warnings,
+            draft: session.draft,
+            range: session.anchor,
+            restoreCursor: session.anchor.start,
+            query: mounted.filterText,
+            snapshotIsPartial: false,
+            includesClosedTasks: applied,
+            desiredIncludesClosedTasks: closedTaskScopeState?.desiredIncludesClosedTasks,
+            omittedClosedTasks: mounted.omittedClosedTasks,
+            preservingBudget: session.budget,
+            preservingSelection: true
+        )
     }
 
     /// Paints `scope` in the mounted card, or mounts the card: the scope's own
@@ -13843,11 +13949,13 @@ final class CapturePanelModel: ObservableObject {
         if let pool = warmGotoPool(scope, processClient: processClient) {
             presentGotoPool(pool, filter: filter)
         } else if processClient.gotoKnownUnsupported {
-            mountGotoPlaceholder(.gotoUnsupported(scope), scope: scope, filter: filter)
-            announceStatus(scope.unsupportedText)
+            let unsupported = CapturePickerEmptyState.gotoUnsupported(
+                scope, duplicates: session.duplicates)
+            mountGotoPlaceholder(unsupported, filter: filter)
+            announceStatus(unsupported.title)
             return
         } else {
-            mountGotoPlaceholder(.loadingGoto(scope), scope: scope, filter: filter)
+            mountGotoPlaceholder(.loadingGoto(scope), filter: filter)
         }
         startGotoFetch(scope)
     }
@@ -13907,8 +14015,9 @@ final class CapturePanelModel: ObservableObject {
         switch pool.scope {
         case .tasks:
             presentPicker(
-                source: .taskGoto,
-                index: Self.taskCatalogIndex(source: .taskGoto, candidates: pool.candidates),
+                source: session.source,
+                index: Self.taskCatalogIndex(
+                    source: session.source, candidates: pool.candidates),
                 candidates: pool.candidates,
                 warnings: pool.warnings,
                 draft: session.draft,
@@ -13970,8 +14079,9 @@ final class CapturePanelModel: ObservableObject {
             let applied = retained.closedTasks?.appliedIncludesClosedTasks ?? false
             let desired = retained.closedTasks?.desiredIncludesClosedTasks ?? applied
             presentPicker(
-                source: .taskGoto,
-                index: Self.taskCatalogIndex(source: .taskGoto, candidates: shown.candidates),
+                source: session.source,
+                index: Self.taskCatalogIndex(
+                    source: session.source, candidates: shown.candidates),
                 candidates: shown.candidates,
                 warnings: shown.warnings,
                 draft: session.draft,
@@ -13992,7 +14102,7 @@ final class CapturePanelModel: ObservableObject {
                 closedTaskScopeState = state
                 startClosedTaskScopeFetch(
                     request: request,
-                    source: .taskGoto,
+                    source: session.source,
                     draft: session.draft,
                     range: session.anchor,
                     processClient: processClient
@@ -14125,7 +14235,10 @@ final class CapturePanelModel: ObservableObject {
             if case .unsupportedOption(let option)? = error as? BobClientError,
                 option == "--goto"
             {
-                failGotoFetch(scope, hint: scope.unsupportedText, unsupported: true)
+                let hint = CapturePickerEmptyState.gotoUnsupported(
+                    scope, duplicates: gotoSession?.duplicates == true
+                ).title
+                failGotoFetch(scope, hint: hint, unsupported: true)
             } else {
                 let verb = gotoSession?.placeholder == nil ? "refresh" : "load"
                 failGotoFetch(scope, hint: "Couldn't \(verb) \(scope.rawValue)")
@@ -14240,8 +14353,9 @@ final class CapturePanelModel: ObservableObject {
         }
         if session.placeholder != nil {
             mountGotoPlaceholder(
-                unsupported ? .gotoUnsupported(scope) : .gotoUnavailable(scope),
-                scope: scope,
+                unsupported
+                    ? .gotoUnsupported(scope, duplicates: session.duplicates)
+                    : .gotoUnavailable(scope, duplicates: session.duplicates),
                 filter: mounted.filterText
             )
         } else if !mounted.warnings.contains(hint) {
@@ -14255,7 +14369,6 @@ final class CapturePanelModel: ObservableObject {
     /// older Bob. Typing still edits the filter and applies when rows arrive.
     private func mountGotoPlaceholder(
         _ emptyState: CapturePickerEmptyState,
-        scope: CaptureGotoScope,
         filter: String
     ) {
         guard var session = gotoSession else {
@@ -14281,7 +14394,7 @@ final class CapturePanelModel: ObservableObject {
         pickerIndex = nil
         pickerIndexBuilder = nil
         picker = CapturePickerState(
-            source: scope.pickerSource,
+            source: session.source,
             draftSnapshot: session.draft,
             replacementRange: session.anchor,
             restoreCursor: session.anchor.start,
@@ -14311,7 +14424,7 @@ final class CapturePanelModel: ObservableObject {
         session.budget = picker?.visibleRowBudget
         gotoSession = session
         if announces {
-            let prefix = session.scope.pickerSource.appearedAnnouncementPrefix
+            let prefix = session.source.appearedAnnouncementPrefix
             announceStatus("\(prefix), \(presentation.countText)")
         }
     }
@@ -14338,6 +14451,198 @@ final class CapturePanelModel: ObservableObject {
         }
         return setAsideDraftAnalysisForGoto()
     }
+
+    // MARK: Duplicate (Command-D)
+
+    /// Asks Bob for a copy of the picked task, placed for the end of the
+    /// selection the card opened over. The draft stays as it is until a checked
+    /// reply arrives, and nothing here can capture.
+    private func duplicateTask(rowID: String) {
+        guard taskDuplicate == nil, let processClient, let session = gotoSession,
+            var open = picker, open.source == .taskDuplicate,
+            let row = pickerPresentation?.row(id: rowID)
+        else {
+            return
+        }
+        open.selectedRowID = rowID
+        open.duplicateRefusal = nil
+        guard let destination = row.taskGotoDestination else {
+            picker = open
+            refuseDuplicate("Bob sent no location for this task. Update bob.")
+            return
+        }
+        open.busyRowID = rowID
+        picker = open
+        let draft = session.editorDraft
+        let line = CaptureDraftLines.number(at: NSMaxRange(session.selection), in: draft)
+        let identity = processClient.identityToken
+        let id = UUID()
+        let task = Task { [weak self, processClient] in
+            let outcome: Result<CaptureTaskDuplicateResponse, Error>
+            do {
+                outcome = .success(
+                    try await processClient.taskDuplicate(
+                        notePath: destination.notePath, ref: destination.ref, draft: draft,
+                        line: line))
+            } catch {
+                outcome = .failure(error)
+            }
+            guard !Task.isCancelled, let self, self.processClient === processClient else {
+                return
+            }
+            self.finishTaskDuplicate(
+                id, outcome: outcome, sameBob: processClient.identityToken == identity)
+        }
+        taskDuplicate = TaskDuplicateRequest(
+            id: id, sessionID: session.id, rowID: rowID, task: task)
+    }
+
+    /// Escape while Bob copies: the card stays, and the late reply is dropped.
+    func cancelTaskDuplicate() {
+        guard let request = taskDuplicate else { return }
+        taskDuplicate = nil
+        request.task.cancel()
+        if picker?.busyRowID != nil { picker?.busyRowID = nil }
+    }
+
+    private func finishTaskDuplicate(
+        _ id: UUID, outcome: Result<CaptureTaskDuplicateResponse, Error>, sameBob: Bool
+    ) {
+        guard let request = taskDuplicate, request.id == id, let session = gotoSession,
+            session.id == request.sessionID, picker?.source == .taskDuplicate
+        else {
+            return
+        }
+        taskDuplicate = nil
+        picker?.busyRowID = nil
+        // A refresh can take the row away while Bob reads its note.
+        guard picker?.selectedRowID == request.rowID,
+            pickerPresentation?.row(id: request.rowID) != nil
+        else {
+            return
+        }
+        switch outcome {
+        case .success(.success(let copy)) where sameBob:
+            guard insertDuplicate(copy, over: session) else {
+                refuseDuplicate("Couldn't add the copy. Your draft is unchanged.")
+                return
+            }
+        case .success(.refusal(let refusal)):
+            refuseDuplicate(
+                refusal.message, reloads: refusal.code == CaptureTaskDuplicate.taskChangedCode)
+        case .success:
+            refuseDuplicate("Bob was updated. Try again.")
+        case .failure(let error):
+            NSLog("%@", String(describing: error))
+            refuseDuplicate(CaptureTaskDuplicate.failureText(for: error))
+        }
+    }
+
+    /// One undoable insertion in the draft editor, which closes the card. It
+    /// replaces nothing, and it changes nothing unless the editor still holds the
+    /// very text that Bob placed the copy in.
+    private func insertDuplicate(
+        _ copy: CaptureTaskDuplicate, over session: GotoSession
+    ) -> Bool {
+        let draft = session.editorDraft
+        guard plainDraft == session.draft, copy.location <= draft.utf16.count else {
+            return false
+        }
+        let placed = NSMutableString(string: draft)
+        placed.insert(copy.insertion, at: copy.location)
+        let result = placed as String
+        guard let caret = utf8Offset(in: result, utf16Offset: copy.caret) else { return false }
+        let edit = CaptureNativeRewriteEdit(
+            replacementRange: NSRange(location: copy.location, length: 0),
+            replacementText: copy.insertion,
+            resultingSelection: NSRange(location: copy.caret, length: 0),
+            expectedDraft: draft,
+            resultingDraft: result,
+            restoresCaretOnUndo: true,
+            undoSelection: session.selection
+        )
+        // Known before the edit, so the Similar tasks read that follows it
+        // already leaves the original out.
+        duplicateExclusions.record(copy.original, before: draft, after: result)
+        suppressedCompletionAcceptanceDraft = result
+        if let applyDraftEditorEdit {
+            isInsertingDuplicate = true
+            let applied = applyDraftEditorEdit(edit)
+            isInsertingDuplicate = false
+            guard applied else {
+                suppressedCompletionAcceptanceDraft = nil
+                duplicateExclusions.forgetLast()
+                return false
+            }
+            closePickerForAccept()
+            adoptEditorPlainTextIfChanged(result)
+            restoreSelection(cursorUTF8Offset: caret, suppressEditorCallbacks: true)
+        } else {
+            closePickerForAccept()
+            setPlainDraft(result, cursorUTF8Offset: caret, suppressSelectionCallbacks: true)
+        }
+        scheduleAnalysis(cursorUTF8Offset: caret, requestCompletion: false, trigger: .edit)
+        let left = copy.notices.joined(separator: " · ")
+        duplicateNotice = left.isEmpty ? nil : (result, left)
+        AccessibilityNotification.Announcement(left.isEmpty ? "Copy added" : left).post()
+        return true
+    }
+
+    /// Keeps the card and the draft, and says why in the strip. A task that
+    /// changed is read again, and nothing is selected until the user picks.
+    private func refuseDuplicate(_ message: String, reloads: Bool = false) {
+        guard var open = picker, open.source == .taskDuplicate else { return }
+        open.duplicateRefusal = message
+        if reloads { open.selectedRowID = nil }
+        picker = open
+        if reloads { refetchGotoTasks() }
+        AccessibilityNotification.Announcement(message).post()
+    }
+
+    /// Reads the task list on screen again, although this session already has it.
+    private func refetchGotoTasks() {
+        guard let processClient, let session = gotoSession, session.scope == .tasks else {
+            return
+        }
+        if var state = closedTaskScopeState,
+            state.appliedIncludesClosedTasks || state.desiredIncludesClosedTasks,
+            let request = state.request(
+                includesClosedTasks: state.desiredIncludesClosedTasks)
+        {
+            closedTaskScopeState = state
+            closedMatchCounter = nil
+            startClosedTaskScopeFetch(
+                request: request,
+                source: session.source,
+                draft: session.draft,
+                range: session.anchor,
+                processClient: processClient
+            )
+            return
+        }
+        gotoSession?.revalidated.remove(.tasks)
+        gotoSession?.fetching.remove(.tasks)
+        startGotoFetch(.tasks)
+    }
+
+    /// Follows the draft for the copies in it: Similar tasks leaves their
+    /// originals out, and the last copy's notice ends with the next edit.
+    private func followDuplicates(_ draft: String) {
+        duplicateExclusions.follow(draft)
+        if let duplicateNotice, !duplicateNotice.draft.utf8.elementsEqual(draft.utf8) {
+            self.duplicateNotice = nil
+        }
+    }
+
+    private func forgetDuplicates() {
+        duplicateExclusions.reset()
+        if duplicateNotice != nil { duplicateNotice = nil }
+    }
+
+    /// What the status line says about the last copy, until the next edit.
+    var duplicateStatus: String? { duplicateNotice?.text }
+
+    // MARK: Closing Go To
 
     /// Closes the Go To card and puts the editor back as it was: same draft,
     /// same caret or selection. No reopen chip, because the draft holds no
@@ -15276,21 +15581,36 @@ final class CapturePanelModel: ObservableObject {
         candidates: [CaptureCompletionCandidate],
         warnings: [String] = [],
         filter: String = "",
-        draft: String = ""
+        draft: String = "",
+        duplicates: Bool = false,
+        includesClosedTasks: Bool = false
     ) {
-        installGotoSessionForPreviews(scope: .tasks, draft: draft)
+        installGotoSessionForPreviews(scope: .tasks, draft: draft, duplicates: duplicates)
+        let source: CapturePickerSource = duplicates ? .taskDuplicate : .taskGoto
         let caret = CaptureRange(start: draft.utf8.count, end: draft.utf8.count)
         installPickerSessionForPreviews(
-            source: .taskGoto,
-            index: .taskGoto(TaskLinkPickerIndex(candidates: candidates, mode: .taskGoto)),
+            source: source,
+            index: Self.taskCatalogIndex(
+                source: source, candidates: candidates, includesClosedTasks: includesClosedTasks),
             candidates: candidates,
             warnings: warnings,
             draftSnapshot: draft,
             replacementRange: caret,
             restoreCursor: caret.start,
             filter: filter,
-            snapshotIsPartial: false
+            snapshotIsPartial: false,
+            includesClosedTasks: includesClosedTasks
         )
+    }
+
+    /// Duplicate preview hook: the strip's answer for the selected row.
+    func installDuplicateRefusalForPreviews(_ refusal: String) {
+        refuseDuplicate(refusal)
+    }
+
+    /// Duplicate preview hook: the footer's line after a copy.
+    func installDuplicateNoticeForPreviews(_ notice: String) {
+        duplicateNotice = (plainDraft, notice)
     }
 
     /// Go To Notes preview hook: mounts the read-only catalog presentation
@@ -15323,14 +15643,18 @@ final class CapturePanelModel: ObservableObject {
         )
     }
 
-    private func installGotoSessionForPreviews(scope: CaptureGotoScope, draft: String) {
+    private func installGotoSessionForPreviews(
+        scope: CaptureGotoScope, draft: String, duplicates: Bool = false
+    ) {
         let end = draft.utf8.count
         gotoSession = GotoSession(
             draft: draft,
+            editorDraft: draft,
             selection: NSRange(location: (draft as NSString).length, length: 0),
             anchor: CaptureRange(start: end, end: end),
             chip: nil,
             scope: scope,
+            duplicates: duplicates,
             setAsideDraftAnalysis: false
         )
     }
@@ -16608,11 +16932,11 @@ final class CapturePanelModel: ObservableObject {
         omittedClosedTasks: Int? = nil,
         otherScopeCandidates: [CaptureCompletionCandidate]? = nil
     ) -> CapturePickerIndex {
-        if source == .taskGoto {
+        if source.gotoScope == .tasks {
             return .taskGoto(
                 TaskLinkPickerIndex(
                     candidates: candidates,
-                    mode: .taskGoto,
+                    mode: source == .taskDuplicate ? .taskDuplicate : .taskGoto,
                     includesClosedTasks: includesClosedTasks,
                     omittedClosedTasks: omittedClosedTasks,
                     otherScopeCandidates: otherScopeCandidates
@@ -17752,9 +18076,10 @@ final class CapturePanelModel: ObservableObject {
             return .activeTask(candidates)
         case .taskLink:
             return .taskLink(candidates)
-        case .taskGoto:
+        case .taskGoto, .taskDuplicate:
             return .taskGoto(
                 candidates,
+                mode: picker.source == .taskDuplicate ? .taskDuplicate : .taskGoto,
                 includesClosedTasks: picker.includesClosedTasks,
                 omittedClosedTasks: picker.omittedClosedTasks,
                 otherScopeCandidates: other
@@ -17854,6 +18179,10 @@ final class CapturePanelModel: ObservableObject {
             && picker?.draftSnapshot == draft
             && picker?.replacementRange == range
             && pickerPresentation != nil
+        // Bob could not match the picked task. The new rows must not pick another
+        // one for the user, or the next Return would copy it.
+        let needsNewChoice =
+            sameSession && picker?.duplicateRefusal != nil && picker?.selectedRowID == nil
         // Switching Go To scopes keeps the card mounted: the old rows hold,
         // without authority to act, until the new ones are ready.
         let switchesGotoScope = !sameSession && source.isGoto && pickerPresentation != nil
@@ -17915,7 +18244,7 @@ final class CapturePanelModel: ObservableObject {
         if case .blockID = source, let marker = markerRange {
             scopeLine = Self.scopeLineNumber(draft: draft, markerStart: marker.start)
         }
-        let presented = CapturePickerState(
+        var presented = CapturePickerState(
             source: source,
             draftSnapshot: draft,
             replacementRange: range,
@@ -17934,6 +18263,10 @@ final class CapturePanelModel: ObservableObject {
             noteGoto: noteGoto,
             omittedClosedTasks: omittedClosedTasks
         )
+        if sameSession {
+            presented.busyRowID = picker?.busyRowID
+            presented.duplicateRefusal = picker?.duplicateRefusal
+        }
         if switchesGotoScope {
             // The `picker` setter drops the rows of a different source; this
             // switch is holding them.
@@ -17942,7 +18275,7 @@ final class CapturePanelModel: ObservableObject {
             picker = presented
         }
         pendingPickerOpenIntent = PendingPickerOpenIntent(
-            opensWithoutSelection: opensWithoutSelection,
+            opensWithoutSelection: opensWithoutSelection || needsNewChoice,
             preservingSelection: preservingSelection,
             preservingBudget: preservingBudget,
             mountedSelection: mountedSelection,
@@ -18110,7 +18443,7 @@ final class CapturePanelModel: ObservableObject {
                 var presentation = self.pickerPresentation
             else { return }
             presentation.showClosedMatchCount(
-                count, filter: filter, isGoto: self.picker?.source == .taskGoto)
+                count, filter: filter, openNoun: self.picker?.source.openTaskNoun ?? "tasks")
             self.pickerPresentation = presentation
         }
     }
@@ -18165,7 +18498,7 @@ final class CapturePanelModel: ObservableObject {
     /// The completion context Bob answers a `--closed-tasks` request with.
     private static func closedTaskContext(for source: CapturePickerSource) -> String? {
         switch source {
-        case .taskGoto:
+        case .taskGoto, .taskDuplicate:
             return "task_goto"
         case .dependency:
             return "task_dependency"
@@ -18221,12 +18554,12 @@ final class CapturePanelModel: ObservableObject {
     }
 
     /// Toggle closed rows for the current closed-scope session (Go To Tasks,
-    /// `((`, `~`, `~~`). A cache hit swaps rows with no subprocess. A miss
+    /// Duplicate, `((`, `~`, `~~`). A cache hit swaps rows with no subprocess. A miss
     /// makes one latest-wins fetch; only the latest response for the
     /// unchanged draft and session can replace the rows, which stay up
     /// until then.
     func togglePickerClosedTasks() {
-        guard let openPicker = picker,
+        guard let openPicker = picker, !taskDuplicateInFlight,
             openPicker.source.supportsClosedTaskScope,
             plainDraft == openPicker.draftSnapshot,
             var state = closedTaskScopeState,
@@ -18234,6 +18567,7 @@ final class CapturePanelModel: ObservableObject {
         else {
             return
         }
+        if openPicker.duplicateRefusal != nil { picker?.duplicateRefusal = nil }
         closedMatchTask?.cancel()
         closedTaskScopeState = state
         switch outcome {
@@ -18436,7 +18770,9 @@ final class CapturePanelModel: ObservableObject {
         return !Task.isCancelled && state.isCurrent(request)
             && (state.cacheKey == nil || state.cacheKey?.bobIdentity == processClient?.identityToken)
             && plainDraft == draft
-            && picker?.source == source
+            // Go To and Duplicate can trade places while one list loads.
+            && (picker?.source == source
+                || (source.gotoScope == .tasks && picker?.source.gotoScope == .tasks))
             && picker?.draftSnapshot == draft
             && picker?.replacementRange == range
     }
@@ -18533,7 +18869,9 @@ final class CapturePanelModel: ObservableObject {
             omittedClosedTasks: cached?.omittedClosedTasks,
             preservingBudget: openPicker.visibleRowBudget,
             preservingSelection: true,
-            preparedStatusText: "Showing \(scope) tasks, \(countText)"
+            // The strip has just said why this list was read again.
+            preparedStatusText: openPicker.duplicateRefusal == nil
+                ? "Showing \(scope) tasks, \(countText)" : nil
         )
     }
 
@@ -18787,7 +19125,7 @@ final class CapturePanelModel: ObservableObject {
         case .taskLink:
             // Bob's `task_link` replacement already includes the `:` sigil.
             return replacementRange
-        case .taskGoto, .noteGoto:
+        case .taskGoto, .taskDuplicate, .noteGoto:
             // The Go To card edits no token, so it paints none.
             return nil
         case .dependency, .blockedTask, .linksTo, .linkedFrom:
@@ -19118,6 +19456,10 @@ final class CapturePanelModel: ObservableObject {
         }
         if updated.filterText != text {
             clearEqualsGestureArm()
+            if taskDuplicateInFlight {
+                cancelTaskDuplicate()
+                updated.busyRowID = nil
+            }
         }
         // Type-through (New ID source only, rules present): the field only
         // ever holds ID characters. When the appended text contains a
@@ -19411,7 +19753,7 @@ final class CapturePanelModel: ObservableObject {
     }
 
     func selectPickerRow(id: String) {
-        guard pickerPresentationAuthorizesActions,
+        guard pickerPresentationAuthorizesActions, !taskDuplicateInFlight,
               let presentation = pickerPresentation,
               presentation.orderedRowIDs.contains(id)
         else {
@@ -19497,9 +19839,11 @@ final class CapturePanelModel: ObservableObject {
     }
 
     private func acceptSelectedPickerRow(followUp: CaptureTaskLinkFollowUp) {
-        let selectedRowID = picker?.selectedRowID
-            ?? CapturePickerNavigation.first(in: pickerPresentation?.orderedRowIDs ?? [])
-        guard let selectedRowID else {
+        // Duplicate never picks for the user: a changed task clears the choice.
+        let fallback =
+            pickerSourceIsTaskDuplicate
+            ? nil : CapturePickerNavigation.first(in: pickerPresentation?.orderedRowIDs ?? [])
+        guard let selectedRowID = picker?.selectedRowID ?? fallback else {
             return
         }
         acceptPickerRow(id: selectedRowID, followUp: followUp)
@@ -19529,6 +19873,11 @@ final class CapturePanelModel: ObservableObject {
         }
         if picker?.source == .taskGoto {
             acceptTaskGotoRow(id: id)
+            return
+        }
+        if picker?.source == .taskDuplicate {
+            // Only a plain accept copies. This card never captures.
+            if followUp == .none { duplicateTask(rowID: id) }
             return
         }
         if picker?.source == .noteGoto {
@@ -20867,7 +21216,7 @@ final class CapturePanelModel: ObservableObject {
                     case .wikilinkTask(_):
                         // Scope pickers reopened above.
                         return
-                    case .taskGoto, .noteGoto:
+                    case .taskGoto, .taskDuplicate, .noteGoto:
                         // The Go To card never leaves a chip.
                         return
                     case .dependency, .blockedTask, .linksTo, .linkedFrom:
@@ -20978,7 +21327,7 @@ final class CapturePanelModel: ObservableObject {
                 query: query,
                 snapshotIsPartial: false
             )
-        case .taskGoto, .noteGoto, .wikilinkTask(_):
+        case .taskGoto, .taskDuplicate, .noteGoto, .wikilinkTask(_):
             return
         case .dependency, .blockedTask, .linksTo, .linkedFrom:
             let direction = chip.source.dependencyDirection ?? .prerequisite
@@ -27447,6 +27796,7 @@ final class CapturePanelModel: ObservableObject {
             errorMessage = nil
             errorCode = nil
             setPlainDraft("")
+            forgetDuplicates()
             suppressedCompletionAcceptanceDraft = nil
             priorityRollSeed = nil
             parseDiagnostics = []
@@ -29057,6 +29407,7 @@ final class CapturePanelModel: ObservableObject {
         suppressSelectionCallbacks: Bool = false
     ) {
         let previousDraft = plainDraft
+        followDuplicates(text)
         dropSpellingStrip(unlessFor: text)
         noteProgrammaticSaseDraft(text, caretUTF8: cursorUTF8Offset ?? text.utf8.count)
         clearSnippetSession()
@@ -29113,6 +29464,7 @@ final class CapturePanelModel: ObservableObject {
         guard editor.plainDraft != text else {
             return
         }
+        followDuplicates(text)
         dropSpellingStrip(unlessFor: text)
         if let painted = paintedSpellingMarks, !painted.draft.utf8.elementsEqual(text.utf8) {
             paintedSpellingMarks = nil
@@ -32072,6 +32424,7 @@ final class CapturePanelModel: ObservableObject {
     }
 
     private func scheduleSimilarTasks(draft: String, immediate: Bool = false) {
+        followDuplicates(draft)
         similarTasksGeneration &+= 1
         let generation = similarTasksGeneration
         similarTasksTask?.cancel()
@@ -32121,8 +32474,9 @@ final class CapturePanelModel: ObservableObject {
                     return
                 }
 
+                let originals = self.duplicateExclusions.active
                 let response = try await CaptureSignpost.measure(CaptureSignpost.related) {
-                    try await processClient.captureRelated(draft)
+                    try await processClient.captureRelated(draft, excluding: originals)
                 }
                 try Task.checkCancellation()
                 guard self.isCurrentSimilarTasksRequest(

@@ -91,6 +91,9 @@ public enum CapturePickerSource: Equatable, Sendable {
     case activeTask
     case taskLink
     case taskGoto
+    /// The Go To card's other verb: the same task list, but Return puts a copy
+    /// of the task in the draft.
+    case taskDuplicate
     case noteGoto
     case dependency
     case blockedTask
@@ -156,17 +159,18 @@ public enum CapturePickerSource: Equatable, Sendable {
     }
 
     /// True when Command-X switches this picker between open and closed
-    /// tasks: Go To Tasks, Link to Task (`((`), and the `~` / `~~`
+    /// tasks: Go To Tasks, Duplicate, Link to Task (`((`), and the `~` / `~~`
     /// relation pickers. `&` Depends On and `*` Blocked stay open-only: a
     /// closed prerequisite never blocks.
     public var supportsClosedTaskScope: Bool {
-        self == .taskGoto || isWikilinkTask || isRelation
+        gotoScope == .tasks || isWikilinkTask || isRelation
     }
 
-    /// Session-cache source for the four closed-scope pickers.
+    /// Session-cache source for the closed-scope pickers. Go To Tasks and
+    /// Duplicate show one list, so they share its caches.
     public var closedTaskScopeKind: CaptureClosedTaskScopeState.SourceKind? {
         switch self {
-        case .taskGoto:
+        case .taskGoto, .taskDuplicate:
             return .taskGoto
         case .wikilinkTask:
             return .wikilinkTask
@@ -176,6 +180,15 @@ public enum CapturePickerSource: Equatable, Sendable {
             return .linkedFrom
         default:
             return nil
+        }
+    }
+
+    /// What a filter miss calls the open tasks of a closed-scope picker.
+    public var openTaskNoun: String {
+        switch self {
+        case .taskGoto: "tasks to open"
+        case .taskDuplicate: "tasks to duplicate"
+        default: "tasks"
         }
     }
 
@@ -214,7 +227,7 @@ public enum CapturePickerSource: Equatable, Sendable {
             return 94 // `^`
         case .taskLink:
             return 58 // `:`
-        case .taskGoto, .noteGoto:
+        case .taskGoto, .taskDuplicate, .noteGoto:
             return nil
         case .dependency:
             return 38 // `&`
@@ -244,6 +257,8 @@ public enum CapturePickerSource: Equatable, Sendable {
             return "Search tasks by text, note, or ^id"
         case .taskGoto:
             return "Search tasks to open by text, note, or ^id"
+        case .taskDuplicate:
+            return "Search tasks to duplicate by text, note, or ^id"
         case .noteGoto:
             return "Search notes by title, alias, or path"
         case .dependency:
@@ -281,6 +296,8 @@ public enum CapturePickerSource: Equatable, Sendable {
             return "Search open tasks"
         case .taskGoto:
             return "Search tasks to open"
+        case .taskDuplicate:
+            return "Search tasks to duplicate"
         case .noteGoto:
             return "Search notes to open"
         case .dependency:
@@ -320,6 +337,8 @@ public enum CapturePickerSource: Equatable, Sendable {
             return ":"
         case .taskGoto, .noteGoto:
             return "⌃F"
+        case .taskDuplicate:
+            return "⌘D"
         case .dependency:
             return "&"
         case .blockedTask:
@@ -363,6 +382,9 @@ public enum CapturePickerSource: Equatable, Sendable {
         if self == .taskGoto, includesClosedTasks {
             return "Go To · Closed"
         }
+        if self == .taskDuplicate, includesClosedTasks {
+            return "Duplicate · Closed"
+        }
         if isWikilinkTask, includesClosedTasks {
             return "Link to Task · Closed"
         }
@@ -382,6 +404,8 @@ public enum CapturePickerSource: Equatable, Sendable {
             return "Open Tasks"
         case .taskGoto:
             return "Go To · Tasks"
+        case .taskDuplicate:
+            return "Duplicate"
         case .noteGoto:
             return "Go To · Notes"
         case .dependency:
@@ -420,6 +444,8 @@ public enum CapturePickerSource: Equatable, Sendable {
             return "Browse open tasks"
         case .taskGoto:
             return "Go to a task"
+        case .taskDuplicate:
+            return "Duplicate a task"
         case .noteGoto:
             return "Go to a note"
         case .dependency:
@@ -461,6 +487,8 @@ public enum CapturePickerSource: Equatable, Sendable {
             return "magnifyingglass"
         case .taskGoto:
             return "arrow.up.forward.square"
+        case .taskDuplicate:
+            return "plus.square.on.square"
         case .noteGoto:
             return "doc.text"
         case .dependency:
@@ -491,6 +519,8 @@ public enum CapturePickerSource: Equatable, Sendable {
             return "Reopen the Task Link Picker for the : item (Tab)."
         case .taskGoto:
             return "Search tasks to open (Control-Shift-F)."
+        case .taskDuplicate:
+            return "Search tasks to duplicate (Command-D)."
         case .noteGoto:
             return "Search notes to open (Control-Shift-F then Control-F)."
         case .dependency:
@@ -523,6 +553,8 @@ public enum CapturePickerSource: Equatable, Sendable {
             return "Browse open tasks"
         case .taskGoto:
             return "Go to a task"
+        case .taskDuplicate:
+            return "Duplicate a task"
         case .noteGoto:
             return "Go to a note"
         case .dependency:
@@ -555,6 +587,8 @@ public enum CapturePickerSource: Equatable, Sendable {
             return "Opens the Task Link Picker for the current item."
         case .taskGoto:
             return "Opens the Go To picker for the current draft."
+        case .taskDuplicate:
+            return "Opens the Duplicate picker for the current draft."
         case .noteGoto:
             return "Opens the Go To Notes picker for the current draft."
         case .dependency:
@@ -587,6 +621,8 @@ public enum CapturePickerSource: Equatable, Sendable {
             return "Task link picker"
         case .taskGoto:
             return "Go To Tasks picker"
+        case .taskDuplicate:
+            return "Duplicate Task picker"
         case .noteGoto:
             return "Go To Notes picker"
         case .dependency:
@@ -625,7 +661,10 @@ public enum CapturePickerSource: Equatable, Sendable {
             return "Arrow keys move, Return inserts the task link, Shift-Return inserts it and starts its session, Control-Return inserts, captures, and opens, Escape cancels."
         case .taskGoto:
             return
-                "Arrow keys move, Return, Tab, Command-Return, or Control-Return opens the task in Obsidian without writing, Control-F switches to notes, Escape cancels."
+                "Arrow keys move, Return, Tab, Command-Return, or Control-Return opens the task in Obsidian without writing, Control-F switches to notes, Command-D switches to Duplicate, Escape cancels."
+        case .taskDuplicate:
+            return
+                "Arrow keys move, Return or Tab inserts a copy into your draft, Control-F switches to Go To, Escape cancels."
         case .noteGoto:
             return
                 "Arrow keys move, Return, Tab, Command-Return, or Control-Return opens the note in Obsidian without writing, Control-F switches to tasks, Escape cancels."
@@ -660,6 +699,8 @@ public enum CapturePickerSource: Equatable, Sendable {
             return "Open tasks"
         case .taskGoto:
             return "Go To Tasks"
+        case .taskDuplicate:
+            return "Tasks to duplicate"
         case .noteGoto:
             return "Go To Notes"
         case .dependency:
@@ -700,8 +741,8 @@ public enum CapturePickerSource: Equatable, Sendable {
         )
     }
 
-    /// Full hints, then the same list without the Control-Return *open* hint.
-    /// Relation pickers keep their `⌃↩` link-with-a-relation hint in every
+    /// Full hints, then the same list without the hint that goes first when
+    /// space is tight: Control-Return *open*, or Go To's `⌘D`. Relation pickers keep their `⌃↩` link-with-a-relation hint in every
     /// variant, including narrow layouts.
     public func keyHintVariants(
         includesClosedTasks: Bool = false,
@@ -713,11 +754,11 @@ public enum CapturePickerSource: Equatable, Sendable {
             includesClosedTasks: includesClosedTasks,
             includesArchivedNotes: includesArchivedNotes
         )
-        guard let openHint = controlReturnHint else {
+        guard let expendable = self == .taskGoto ? Self.duplicateHint : controlReturnHint else {
             return [items]
         }
         let compact = items.filter {
-            $0.keys != openHint.keys || $0.action != openHint.action
+            $0.keys != expendable.keys || $0.action != expendable.action
         }
         if compact.count == items.count {
             return [items]
@@ -725,9 +766,11 @@ public enum CapturePickerSource: Equatable, Sendable {
         return [items, compact]
     }
 
+    private static let duplicateHint = (keys: "⌘D", action: "Duplicate")
+
     private var controlReturnHint: (keys: String, action: String)? {
         switch self {
-        case .taskGoto, .noteGoto, .linksTo, .linkedFrom:
+        case .taskGoto, .taskDuplicate, .noteGoto, .linksTo, .linkedFrom:
             return nil
         case .blockID(let context) where context.field?.goto?.eligible == true:
             // Control-Return lands exactly like Return in the Go To browse:
@@ -781,7 +824,16 @@ public enum CapturePickerSource: Equatable, Sendable {
             ]
             let toggleHint = ("⌘X", includesClosedTasks ? "Show Open" : "Show Closed")
             items.insert(toggleHint, at: items.count - 1)
+            items.insert(Self.duplicateHint, at: items.count - 1)
             return items
+        case .taskDuplicate:
+            return [
+                ("↑↓", "Move"),
+                ("↩", "Insert Copy"),
+                ("⌘X", includesClosedTasks ? "Show Open" : "Show Closed"),
+                ("⌃F", "Go To"),
+                ("esc", "Clear / Cancel"),
+            ]
         case .noteGoto:
             var items: [(keys: String, action: String)] = [
                 ("↑↓", "Move"),
@@ -901,7 +953,14 @@ public enum CapturePickerSource: Equatable, Sendable {
                 ? "Command X to show open tasks"
                 : "Command X to show closed tasks"
             return
-                "Picker keys: up and down to move, Return, Tab, Command Return, or Control Return to open the task in Obsidian without writing, Control F to switch to notes, \(toggle), Escape to clear or cancel."
+                "Picker keys: up and down to move, Return, Tab, Command Return, or Control Return to open the task in Obsidian without writing, Control F to switch to notes, \(toggle), Command D to duplicate a task, Escape to clear or cancel."
+        case .taskDuplicate:
+            let toggle =
+                includesClosedTasks
+                ? "Command X to show open tasks"
+                : "Command X to show closed tasks"
+            return
+                "Picker keys: up and down to move, Return or Tab to insert a copy, \(toggle), Control F to switch to Go To, Escape to clear or cancel."
         case .noteGoto:
             let toggle =
                 includesArchivedNotes
@@ -954,6 +1013,8 @@ public enum CapturePickerSource: Equatable, Sendable {
             return "org.bobs.bob-mac-capture.task-link-picker-used"
         case .taskGoto:
             return "org.bobs.bob-mac-capture.task-goto-picker-used"
+        case .taskDuplicate:
+            return "org.bobs.bob-mac-capture.task-duplicate-picker-used"
         case .noteGoto:
             return "org.bobs.bob-mac-capture.note-goto-picker-used"
         case .dependency:
@@ -1003,8 +1064,8 @@ public enum CapturePickerSource: Equatable, Sendable {
             return context.marker
         case .wikilinkTask(_):
             return "#^"
-        case .activeTask, .taskLink, .taskGoto, .noteGoto, .dependency, .blockedTask, .linksTo,
-            .linkedFrom,
+        case .activeTask, .taskLink, .taskGoto, .taskDuplicate, .noteGoto, .dependency,
+            .blockedTask, .linksTo, .linkedFrom,
             .taskComplete:
             return ":"
         }
@@ -1619,6 +1680,13 @@ public struct CapturePickerEmptyState: Equatable, Sendable {
         )
     }
 
+    public static var noTasksToDuplicate: Self {
+        Self(
+            title: "No tasks to duplicate",
+            message: "No open tasks in your capture notes."
+        )
+    }
+
     public static var noNotesToOpen: Self {
         Self(
             title: "No notes to open",
@@ -1663,10 +1731,14 @@ public struct CapturePickerEmptyState: Equatable, Sendable {
     /// Bob could not list the scope. Kept distinct from "No matches" (a
     /// successful empty search) so a failure never reads as an empty vault.
     /// Every new card starts in Tasks, so trying Notes again takes both keys.
-    public static func gotoUnavailable(_ scope: CaptureGotoScope) -> Self {
+    public static func gotoUnavailable(
+        _ scope: CaptureGotoScope, duplicates: Bool = false
+    ) -> Self {
         let retry =
-            "Bob couldn't list \(scope.rawValue) — press Escape until Go To closes, "
-            + "then Control-Shift-F to try again."
+            "Bob couldn't list \(scope.rawValue) — press Escape until "
+            + (duplicates
+                ? "Duplicate closes, then Command-D to try again."
+                : "Go To closes, then Control-Shift-F to try again.")
         return Self(
             title: "Couldn't load \(scope.rawValue)",
             message: scope == .notes
@@ -1675,8 +1747,16 @@ public struct CapturePickerEmptyState: Equatable, Sendable {
     }
 
     /// The resolved Bob is older than `capture-complete --goto`.
-    public static func gotoUnsupported(_ scope: CaptureGotoScope) -> Self {
-        Self(
+    public static func gotoUnsupported(
+        _ scope: CaptureGotoScope, duplicates: Bool = false
+    ) -> Self {
+        if duplicates {
+            return Self(
+                title: CaptureTaskDuplicate.unsupportedText,
+                message: "This bob is too old to copy a task. Your draft is safe."
+            )
+        }
+        return Self(
             title: scope.unsupportedText,
             message: "This bob is too old for Go To search. Your draft is safe."
         )
@@ -1738,7 +1818,7 @@ public struct CapturePickerEmptyState: Equatable, Sendable {
         )
     }
 
-    /// Filter miss for Go To Tasks, `((`, `~`, and `~~`. Exact other-scope counts
+    /// Filter miss for Go To Tasks, Duplicate, `((`, `~`, and `~~`. Exact other-scope counts
     /// appear only from a cached snapshot; an open miss offers ⌘X only
     /// while Bob omitted closed rows or that cache has matches. A closed
     /// miss always names Closed and offers Show Open — a zero open-cache
@@ -1901,11 +1981,11 @@ public struct CapturePickerPresentation: Equatable, Sendable {
             && emptyState != .noDraftTasksMatch(query: filter)
     }
 
-    public mutating func showClosedMatchCount(_ count: Int, filter: String, isGoto: Bool) {
+    public mutating func showClosedMatchCount(_ count: Int, filter: String, openNoun: String) {
         guard isTaskFilterMiss(filter: filter) else { return }
         emptyState = .closedScopeFilterMiss(
             query: filter, includesClosedTasks: false, omittedClosedTasks: nil,
-            otherScopeMatchCount: count, openNoun: isGoto ? "tasks to open" : "tasks")
+            otherScopeMatchCount: count, openNoun: openNoun)
     }
 
     /// Earliest future `then.at` instant among drawable marks on rows in this

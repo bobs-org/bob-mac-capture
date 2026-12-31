@@ -698,8 +698,8 @@ private struct CapturePickerFilterBar: View {
     var body: some View {
         HStack(spacing: 8) {
             scopeCapsule
-            // The scope capsule morphs across Tasks ⇄ Notes with the card's
-            // swap animation (instant under Reduce Motion).
+            // The scope capsule morphs across Tasks ⇄ Notes and Go To ⇄
+            // Duplicate with the card's swap animation (instant under Reduce Motion).
             .id("goto-scope-capsule-\(source)-\(includesClosedTasks)")
             .transition(.opacity)
 
@@ -1096,7 +1096,16 @@ private struct CapturePickerRowView: View {
         .opacity(row.isHidden ? 0.55 : (isInfoRow || row.isGuarded ? 0.8 : 1.0))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(row.accessibilityLabel)
-        .accessibilityHint(row.noteGotoDestination == nil ? "" : "Opens in Obsidian")
+        .accessibilityHint(accessibilityHint)
+    }
+
+    private var isDuplicate: Bool { completion.picker?.source == .taskDuplicate }
+
+    private var isBusy: Bool { completion.picker?.busyRowID == row.id }
+
+    private var accessibilityHint: String {
+        if isDuplicate { return isBusy ? "Copying" : CaptureTaskDuplicate.actionLine }
+        return row.noteGotoDestination == nil ? "" : "Opens in Obsidian"
     }
 
     @ViewBuilder
@@ -1107,9 +1116,15 @@ private struct CapturePickerRowView: View {
             noteGotoHintRowContent
         } else {
             HStack(spacing: 8) {
-                Image(systemName: statusStyle.symbol)
-                    .foregroundStyle(statusStyle.color)
-                    .frame(width: 16)
+                if isBusy {
+                    ProgressView()
+                        .controlSize(.mini)
+                        .frame(width: 16)
+                } else {
+                    Image(systemName: statusStyle.symbol)
+                        .foregroundStyle(statusStyle.color)
+                        .frame(width: 16)
+                }
                 if let agent = row.agent, agent.match != nil {
                     Text(displayRichText)
                         .font(.body)
@@ -1502,7 +1517,21 @@ private struct CapturePickerDetailStrip: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            if let row = model.selectedPickerRow {
+            if source == .taskDuplicate, let refusal = completion.picker?.duplicateRefusal {
+                // Bob's reason must never truncate behind the metadata.
+                if let row = model.selectedPickerRow {
+                    Text(detailRichText(for: row))
+                        .font(.callout)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+                Label(refusal, systemImage: "exclamationmark.triangle")
+                    .font(.callout)
+                    .foregroundStyle(.orange)
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .layoutPriority(1)
+            } else if let row = model.selectedPickerRow {
                 Text(detailRichText(for: row))
                     .font(.callout)
                     .lineLimit(2)
@@ -1655,6 +1684,8 @@ private struct CapturePickerDetailStrip: View {
             return nil
         case .taskGoto:
             return "Pick a task to open it in Obsidian — nothing is written"
+        case .taskDuplicate:
+            return "⌘Z takes the whole copy back out"
         case .noteGoto:
             return "Pick a note to open it in Obsidian — nothing is written"
         case .dependency, .blockedTask, .linksTo, .linkedFrom:
@@ -1677,6 +1708,16 @@ private struct CapturePickerDetailStrip: View {
         if source == .taskGoto {
             let line = row.taskGotoDestination?.actionLine ?? "Task location unavailable"
             return Text(line).foregroundColor(.secondary)
+        }
+        if source == .taskDuplicate {
+            if completion.picker?.busyRowID == row.id {
+                return Text("Copying…").foregroundColor(.secondary)
+            }
+            let line =
+                row.taskGotoDestination == nil
+                ? "Task location unavailable" : CaptureTaskDuplicate.actionLine
+            return Text("\(Image(systemName: source.chipIcon)) \(line)")
+                .foregroundColor(.secondary)
         }
         // A block-ID Go To browse row lands read-only like a Go To row; Tab
         // (not Return) is the path that inserts, so the strip names opening.

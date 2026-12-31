@@ -65,8 +65,8 @@ one line, grows to its screen budget, then scrolls.
 Control-Shift-F (or Control-F in an empty draft) floats
 [Go To](keyboard.md#go-to-picker) over the draft and never changes it: closing the
 card restores the caret or selection, and late analysis replies wait for the
-close. Switching Tasks ⇄ Notes never unmounts the card; the old rows hold until
-the new ones replace them in place, with height unchanged.
+close. Switching Tasks ⇄ Notes keeps the card mounted; old rows hold until new ones
+replace them, with height unchanged. Command-D [duplicates a task](duplicate-task.md).
 
 ## Editor
 

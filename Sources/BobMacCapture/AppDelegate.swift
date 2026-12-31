@@ -628,6 +628,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(.separator())
         menu.addItem(
             NSMenuItem(
+                title: "Duplicate Task…",
+                action: #selector(AppDelegate.duplicateTask(_:)),
+                keyEquivalent: "d"
+            )
+        )
+        menu.addItem(
+            NSMenuItem(
                 title: "Insert Snippet…",
                 action: #selector(AppDelegate.insertSnippet(_:)),
                 keyEquivalent: ""
@@ -1695,7 +1702,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// The panel's key monitor sees Command-D first, so this is the click.
+    @objc func duplicateTask(_ sender: Any?) {
+        guard canDuplicateTaskFromMenu else {
+            return
+        }
+        if let panelController {
+            panelController.openTaskDuplicate()
+        } else {
+            panelModel?.openOrSwitchGoto(duplicates: true)
+        }
+    }
+
+    private var canDuplicateTaskFromMenu: Bool {
+        capturePanelTakesMenuCommands && panelController?.takesDuplicateFromMenu != false
+            && panelModel?.canOpenTaskDuplicate == true
+    }
+
     private var canOpenSnippetSurfaceFromMenu: Bool {
+        capturePanelTakesMenuCommands && panelModel?.canOpenSnippetPicker == true
+    }
+
+    private var capturePanelTakesMenuCommands: Bool {
         guard let panelModel else {
             return false
         }
@@ -1716,7 +1744,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return false
             }
         }
-        return panelModel.canOpenSnippetPicker
+        return true
     }
 
     @objc func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
@@ -1734,6 +1762,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             || menuItem.action == #selector(AppDelegate.newSnippet(_:))
         {
             return canOpenSnippetSurfaceFromMenu
+        }
+        if menuItem.action == #selector(AppDelegate.duplicateTask(_:)) {
+            return canDuplicateTaskFromMenu
         }
         guard menuItem.action == #selector(AppDelegate.pastePlainText(_:)) else {
             return true

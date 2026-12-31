@@ -148,15 +148,16 @@ Other `Command`/`Control`/`Option` chords (`⌘Q`, `⌘H`, `⌘F`) dismiss and a
 | Tab | Type expansion: consume on an untouched lead, re-insert a removed one, or consume. Else, after modal surfaces, expand a prose-safe snippet or advance its field; then indent continuation bullets two spaces (max two deeper) or traverse focus. Bare `--` / `--3` stay ASCII. In recipes, advance fields, preload empty tails, then try snippets | Accept the selected Bob or SASE row, defaulting to the first | In link mode cycle suggestions; in the `@route+` prompt consume the key | Consume the key; do not expand, indent, or capture |
 | Ctrl-Space | Open the [recipe](sase-recipes.md#complete-text-and-expand-snippets) menu | Refresh SASE; ignore Bob's list | Native text-field behavior | Same |
 | Shift-Tab | When a snippet field is active, retreat and consume at field 1 without outdenting. Else outdent the current continuation bullet by two spaces from any even depth ≥ 2 | Same outdent, then close completion | In link mode cycle suggestions backward; in the `@route+` prompt consume the key | Consume the key; do not outdent or capture |
-| Ctrl-F | Move the caret forward. With no characters in the draft, open Go To · Tasks | Move the caret | Native text-field behavior | Same |
-| Ctrl-Shift-F | Open [Go To · Tasks](#go-to-picker) over any draft, also from a focused similar row. During a capture, announce `Wait for the capture to finish` | Same, closing completion | Native text-field behavior | Same |
+| Ctrl-F | Move the caret forward, or open Go To · Tasks on an empty draft | Move the caret | Native text-field behavior | Same |
+| Ctrl-Shift-F | Open [Go To · Tasks](#go-to-picker) over any draft or focused similar row. During a capture, announce `Wait for the capture to finish` | Same, closing completion | Native text-field behavior | Same |
+| Command-D | Open [Duplicate](duplicate-task.md#keys) | Same, closing completion | Consume the key | Same |
 | Down / Ctrl-N | (normal focus traversal) | Select the next completion; with no selected row, select the first | Consume the key; do not move completion selection | Same |
 | Up / Ctrl-P | (normal focus traversal) | Select the previous completion; with no selected row, select the last | Consume the key; do not move completion selection | Same |
 | Ctrl-D | (no editor binding) | Hide or show the selected type in a `task_type` menu, or the selected history row in a `pomodoro_name`/`pomodoro_start_name` menu, via `bob themes hide`/`unhide`. Typed rows never write; the ghost row stays until the draft changes | Native text-field behavior | Same |
 | Escape / Ctrl-[ | Close the panel, retaining a nonempty draft without confirmation. While others wait, bring them back instead (also `q` outside the editor) | Restore `.` on an empty route list, or `\` on an empty type menu, and keep the panel open; remove [machine leads](sase-recipes.md#choose-a-machine); otherwise close completion | Cancel back to the task list | Cancel back to the Pomodoro list |
 | Ctrl-Tab / Ctrl-Shift-Tab | Switch to Bob Refs, retaining the draft and caret | Same switch, closing completion | Same switch; the prompt closes and the draft is retained | Same as Add block ID |
-| Control-S | Open the canceled-draft stash picker | Open the canceled-draft stash picker | Consume the key; finish or cancel the prompt first | Same |
-| Control-T | Open the [template shelf](saved-templates.md) | Open the shelf and close completion | Consume the key; finish or cancel the prompt first | Same |
+| Control-S | Open the canceled-draft stash picker | Same | Consume the key; finish or cancel the prompt first | Same |
+| Control-T | Open the [template shelf](saved-templates.md) | Same, closing completion | Consume the key; finish or cancel the prompt first | Same |
 | Command-\ | Open today's daily note in Obsidian with the caret on the running Pomodoro, hide the panel, and retain a nonempty draft. See [Going to a task from any app](#going-to-a-task-from-any-app) | Same, and close completion | Consume the key; finish or cancel the prompt first | Same |
 | Shift-Command-E | Preload a saved recipe from a bare target or empty `%sase:` tail. Command-E opens Event notes | Same preload, closing completion | Same | Same |
 | Shift-Command-C | Open [sync conflicts](idle-agenda.md#sync-conflicts) in Obsidian; keep the draft | Same | Unconsumed | Unconsumed |
@@ -182,7 +183,7 @@ First-level `#` opens Bob's section menu (Return accepts replacement and continu
 ## Capture picker keys
 
 Return accepts, Escape cancels, Backspace in an empty filter removes the
-trigger. Command-X toggles Open/Closed in Go To Tasks, `((`, `~`, and `~~`.
+trigger. Command-X toggles Open/Closed in Go To Tasks, Duplicate, `((`, `~`, and `~~`.
 Selected text still cuts. In `((` and relationship pickers, `^` keeps only
 this capture's tasks. See [Pickers](pickers.md),
 [Relationship pickers](relationship-pickers.md), [Go To Notes](go-to-notes.md).
@@ -193,14 +194,13 @@ this capture's tasks. See [Pickers](pickers.md),
 | --- | --- |
 | Control-F / Control-Shift-F | Switch Tasks ⇄ Notes, keeping the filter; ignore repeats |
 | Return / Tab / click / Command-Return / Control-Return | Open the row in Obsidian, hide the panel, keep the draft |
-| Any submit key without a selected row; Control-Shift-, Shift-, or Option-Return | Consume; never capture the draft |
+| Any submit key without a selected row; Control-Shift-, Shift-, or Option-Return | Consume |
 | Escape / Ctrl-[ | Clear the filter, then close and restore the caret or selection |
-| Backspace on an empty filter | Close, like the second Escape |
+| Backspace on an empty filter | Close |
 | Command-X | Toggle Open ⇄ Closed tasks, or Notes ⇄ Archive; ignore repeats |
+| Command-D | Switch to [Duplicate](duplicate-task.md#keys) |
 | `/` or `\` | Type into the filter |
 | Control-C | Stash a nonempty draft, then clear and close |
-
-With older Bob the card asks for an update.
 
 Control-Shift-Return copies task text in capture pickers; Go To consumes
 it ([copy behavior](copy-task-text.md)).

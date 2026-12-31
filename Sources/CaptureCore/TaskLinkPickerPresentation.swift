@@ -1,17 +1,23 @@
 import Foundation
 
 /// Presentation contract for the shared open-task catalog: `:` links the
-/// selected task, while `/` opens its note without creating a link.
+/// selected task, Go To opens its note without creating a link, and Duplicate
+/// copies it into the draft.
 public enum TaskLinkPickerMode: Equatable, Sendable {
     case taskLink
     case taskGoto
+    case taskDuplicate
+
+    /// True for the two verbs of the Go To card. They show the same rows.
+    var isGoto: Bool { self != .taskLink }
 }
 
 /// One fetched `task_link` or `task_goto` snapshot in Bob order, with display text and
 /// weighted search fields precomputed so every keystroke filters locally.
 /// Presents `CapturePickerPresentation` values for the source-agnostic card.
 /// Rows are keyed by `"route|ref"` for links and `"note_path|ref"` for Go To
-/// (never by `replacement`, which Bob sends as `""` for ID-less tasks). The
+/// and Duplicate (never by `replacement`, which Bob sends as `""` for ID-less
+/// tasks). The
 /// grouped view follows Bob's order and `group` instead of the `^` buckets.
 public struct TaskLinkPickerIndex: Sendable {
     private let entries: [TaskLinkPickerIndexEntry]
@@ -67,7 +73,7 @@ public struct TaskLinkPickerIndex: Sendable {
     /// share Bob's empty replacement, so keying on it would collapse them.
     static func key(for candidate: CaptureCompletionCandidate, mode: TaskLinkPickerMode) -> String {
         let locator =
-            mode == .taskGoto
+            mode.isGoto
             ? candidate.notePath ?? candidate.route ?? ""
             : candidate.route ?? ""
         return "\(locator)|\(candidate.taskRef ?? "")"
@@ -82,7 +88,7 @@ public struct TaskLinkPickerIndex: Sendable {
     /// `:` seed from the draft, which is stripped before matching; a Go To
     /// filter is typed text only, so `/` stays searchable.
     public func presentation(filter: String, at now: Date? = nil) -> CapturePickerPresentation {
-        let leadingSigil = mode == .taskGoto ? "" : ":"
+        let leadingSigil = mode.isGoto ? "" : ":"
         let query = FuzzyQuery(filter, leadingSigil: leadingSigil)
         let groupedSections = groupedRows(at: query.isEmpty ? now : nil)
         let groupedRowCount = groupedSections.reduce(0) { $0 + $1.rows.count }
@@ -141,21 +147,29 @@ public struct TaskLinkPickerIndex: Sendable {
     }
 
     private var emptyState: CapturePickerEmptyState {
-        if mode == .taskGoto, includesClosedTasks {
+        if mode.isGoto, includesClosedTasks {
             return .noClosedTasks
         }
-        return mode == .taskGoto ? .noTasksToOpen : .noOpenTasks
+        switch mode {
+        case .taskLink: return .noOpenTasks
+        case .taskGoto: return .noTasksToOpen
+        case .taskDuplicate: return .noTasksToDuplicate
+        }
     }
 
     private var emptyNoun: String {
-        if mode == .taskGoto, includesClosedTasks {
+        if mode.isGoto, includesClosedTasks {
             return "closed tasks"
         }
-        return mode == .taskGoto ? "tasks to open" : "open tasks"
+        switch mode {
+        case .taskLink: return "open tasks"
+        case .taskGoto: return CapturePickerSource.taskGoto.openTaskNoun
+        case .taskDuplicate: return CapturePickerSource.taskDuplicate.openTaskNoun
+        }
     }
 
     private func missEmptyState(query filter: String) -> CapturePickerEmptyState {
-        guard mode == .taskGoto else {
+        guard mode.isGoto else {
             return .noMatches(query: filter, noun: emptyNoun)
         }
         return .closedScopeFilterMiss(
@@ -216,7 +230,7 @@ public struct TaskLinkPickerIndex: Sendable {
                 inProgress.append(groupedRow(for: entry, at: now))
             case .next:
                 next.append(groupedRow(for: entry, at: now))
-            case .completed where mode == .taskGoto:
+            case .completed where mode.isGoto:
                 completed.append(groupedRow(for: entry, at: now))
             case .completed:
                 let route = entry.route ?? "Unknown"
@@ -340,7 +354,7 @@ public struct TaskLinkPickerIndex: Sendable {
             }
         }
         return ranked.sorted {
-            if mode == .taskGoto, $0.entry.group != $1.entry.group {
+            if mode.isGoto, $0.entry.group != $1.entry.group {
                 if $0.entry.group == .completed {
                     return false
                 }
@@ -412,7 +426,7 @@ public struct TaskLinkPickerIndex: Sendable {
         let candidate = entry.candidate
         let pending: CapturePickerPendingBlockID?
         let insertion: String?
-        if mode == .taskGoto {
+        if mode.isGoto {
             pending = nil
             insertion = nil
         } else if candidate.requiresBlockID {
@@ -465,11 +479,12 @@ public struct TaskLinkPickerIndex: Sendable {
     /// The detail-strip action line for `row`: a Go To destination, a link
     /// insertion, or the Add block ID outcome for an ID-less link row.
     public func actionLine(for row: CapturePickerRow) -> String {
-        if mode == .taskGoto {
+        if mode.isGoto {
             guard let destination = row.taskGotoDestination else {
                 return "Task location unavailable"
             }
-            return destination.actionLine
+            return mode == .taskDuplicate
+                ? CaptureTaskDuplicate.actionLine : destination.actionLine
         }
         if let insertion = row.insertion {
             return "↩ inserts \(insertion) · ⇧↩ adds = to start it"
@@ -495,7 +510,7 @@ public struct TaskLinkPickerIndex: Sendable {
     private func destination(
         for candidate: CaptureCompletionCandidate
     ) -> CaptureTaskGotoDestination? {
-        guard mode == .taskGoto,
+        guard mode.isGoto,
               let target = candidate.target, !target.isEmpty,
               let notePath = candidate.notePath, !notePath.isEmpty,
               let line = candidate.line, line > 0,
@@ -685,7 +700,7 @@ private final class TaskLinkPickerIndexEntry: Sendable, ClosedTaskMatchEntry {
         self.route = candidate.route
         if let blockID = candidate.blockID, !blockID.isEmpty {
             self.effectiveBlockID = blockID
-        } else if mode == .taskGoto {
+        } else if mode.isGoto {
             self.effectiveBlockID = nil
         } else {
             self.effectiveBlockID = candidate.blockIDSuggestions.first

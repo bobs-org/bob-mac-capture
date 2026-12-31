@@ -256,6 +256,60 @@ final class TaskGotoPickerPresentationTests: XCTestCase {
         XCTAssertTrue(content.accessibilityHint.contains("without changing the vault"))
     }
 
+    func testDuplicateShowsGoToRowsWithItsOwnWords() throws {
+        let source = CapturePickerSource.taskDuplicate
+        XCTAssertEqual(source.gotoScope, .tasks)
+        XCTAssertTrue(source.isGoto)
+        XCTAssertNil(source.triggerByte)
+        XCTAssertEqual(source.closedTaskScopeKind, .taskGoto)
+        XCTAssertTrue(source.supportsClosedTaskScope)
+        XCTAssertEqual(source.scopeSymbolText, "⌘D")
+        XCTAssertEqual(source.scopeCaption, "Duplicate")
+        XCTAssertEqual(source.scopeCaption(includesClosedTasks: true), "Duplicate · Closed")
+        XCTAssertEqual(source.appearedAnnouncementPrefix, "Tasks to duplicate")
+        XCTAssertEqual(source.chipIcon, "plus.square.on.square")
+        XCTAssertEqual(
+            source.keyHintVariants().map { $0.map(\.keys) }, [["↑↓", "↩", "⌘X", "⌃F", "esc"]])
+        XCTAssertEqual(
+            source.keyHintItems(includesClosedTasks: true).map(\.action),
+            ["Move", "Insert Copy", "Show Open", "Go To", "Clear / Cancel"])
+        // Go To names the other verb, and drops it first in a narrow panel.
+        XCTAssertEqual(
+            CapturePickerSource.taskGoto.keyHintVariants().map { $0.map(\.keys) },
+            [["↑↓", "↩", "⌃F", "⌘X", "⌘D", "esc"], ["↑↓", "↩", "⌃F", "⌘X", "esc"]])
+
+        let candidates = try candidates()
+        for filter in ["", "e"] {
+            let goto = TaskLinkPickerIndex(candidates: candidates, mode: .taskGoto)
+                .presentation(filter: filter)
+            let index = TaskLinkPickerIndex(candidates: candidates, mode: .taskDuplicate)
+            let duplicate = index.presentation(filter: filter)
+            XCTAssertFalse(goto.orderedRowIDs.isEmpty)
+            XCTAssertEqual(duplicate, goto)
+            let row = try XCTUnwrap(duplicate.orderedRowIDs.first.flatMap(duplicate.row(id:)))
+            XCTAssertNil(row.insertion)
+            XCTAssertNil(row.pendingBlockID)
+            XCTAssertEqual(index.actionLine(for: row), "Inserts a copy into your draft")
+        }
+
+        func empty(_ closed: Bool, _ filter: String = "") -> CapturePickerEmptyState? {
+            TaskLinkPickerIndex(
+                candidates: filter.isEmpty ? [] : candidates, mode: .taskDuplicate,
+                includesClosedTasks: closed
+            ).presentation(filter: filter).emptyState
+        }
+        XCTAssertEqual(empty(false), .noTasksToDuplicate)
+        XCTAssertEqual(empty(true), .noClosedTasks)
+        XCTAssertEqual(
+            empty(false, "zzzz"), .noMatches(query: "zzzz", noun: "tasks to duplicate"))
+        XCTAssertEqual(
+            CapturePickerEmptyState.gotoUnsupported(.tasks, duplicates: true).title,
+            "Update bob to duplicate tasks")
+        XCTAssertTrue(
+            CapturePickerEmptyState.gotoUnavailable(.tasks, duplicates: true).message
+                .contains("then Command-D to try again"))
+    }
+
     func testTaskGotoURLStrictlyEncodesAndValidatesProtocolParameters() throws {
         let url = try XCTUnwrap(
             ObsidianOpenURL.taskGotoURL(

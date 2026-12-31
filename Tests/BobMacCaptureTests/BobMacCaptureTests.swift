@@ -1491,8 +1491,10 @@ final class BobMacCaptureTests: XCTestCase {
             router.command(for: keyEvent(keyCode: 2, modifiers: .option, characters: "d"), context: shortContext),
             .consumeKey
         )
-        XCTAssertNil(
-            router.command(for: keyEvent(keyCode: 2, modifiers: .command, characters: "d"), context: shortContext)
+        // Command-D is Duplicate, which does nothing over this card.
+        XCTAssertEqual(
+            router.command(for: keyEvent(keyCode: 2, modifiers: .command, characters: "d"), context: shortContext),
+            .consumeKey
         )
         XCTAssertNil(
             router.command(
@@ -5400,16 +5402,17 @@ final class BobMacCaptureTests: XCTestCase {
             editSelectors,
             [
                 "undo:", "redo:", nil, "cut:", "copy:", "pastePlainText:", "selectAll:", nil,
-                "insertSnippet:", "newSnippet:",
+                "duplicateTask:", "insertSnippet:", "newSnippet:",
             ]
         )
         XCTAssertEqual(
             editMenu.items.map(\.keyEquivalent),
-            ["z", "z", "", "x", "c", "v", "a", "", "", ""]
+            ["z", "z", "", "x", "c", "v", "a", "", "d", "", ""]
         )
         XCTAssertEqual(editMenu.items[1].keyEquivalentModifierMask, [.command, .shift])
         XCTAssertEqual(
-            editMenu.items.suffix(2).map(\.title), ["Insert Snippet…", "New Snippet…"])
+            editMenu.items.suffix(3).map(\.title),
+            ["Duplicate Task…", "Insert Snippet…", "New Snippet…"])
 
         let appMenu = try XCTUnwrap(mainMenu.items[0].submenu)
         let quitItem = try XCTUnwrap(appMenu.items.last)

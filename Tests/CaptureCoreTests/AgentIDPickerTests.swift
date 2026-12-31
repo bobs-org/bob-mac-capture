@@ -18,7 +18,8 @@ final class AgentIDPickerTests: XCTestCase {
         case nil: return .activeTask
         case .activeTask: return .taskLink
         case .taskLink: return .taskGoto
-        case .taskGoto: return .noteGoto
+        case .taskGoto: return .taskDuplicate
+        case .taskDuplicate: return .noteGoto
         case .noteGoto: return .dependency
         case .dependency: return .blockedTask
         case .blockedTask: return .linksTo
@@ -61,6 +62,14 @@ final class AgentIDPickerTests: XCTestCase {
             return (
                 ["task_goto", "task_goto_closed"],
                 { TaskLinkPickerIndex(candidates: $0, mode: .taskGoto).presentation(filter: $1) }
+            )
+        case .taskDuplicate:
+            return (
+                ["task_goto", "task_goto_closed"],
+                {
+                    TaskLinkPickerIndex(candidates: $0, mode: .taskDuplicate)
+                        .presentation(filter: $1)
+                }
             )
         case .noteGoto:
             return nil
@@ -141,7 +150,7 @@ final class AgentIDPickerTests: XCTestCase {
             }
             source = self.source(after: current)
         }
-        XCTAssertEqual(count, 18)
+        XCTAssertEqual(count, 20)
     }
 
     func testTheExactIDLeadsEveryPickerAndReturnTakesIt() throws {

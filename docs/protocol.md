@@ -246,7 +246,8 @@ Missing commands hide or disable features.
 ## Optional commands
 
 - [`capture-split --cursor BYTE --format json`](#splitting-a-draft) (schema 1)
-- `capture-related --format json -- DRAFT` (matches and draft anchors, schema 1)
+- `capture-related --format json [--exclude NOTE:LINE:DIGEST]... -- DRAFT` (matches and draft anchors, schema 1)
+- [`capture-draft --note NOTE --task-ref REF --at LINE`](duplicate-task.md#contract) (schema 1)
 - `capture-lexicon --format json` ([Spelling](spelling.md))
 - `gcal note` JSON: list/show/preview/save/clear; [Event notes](event-notes.md)
 - [Gap Notes](gap-notes.md)
@@ -323,11 +324,12 @@ Missing fields hide dependent UI.
 | `--open-first` on dependencies, relations, wikilinks | Open only | Mixed results | Upgrade `bob` |
 | `--draft-candidates` (grammar 53; newer for `((`) | [In this capture](relationship-pickers.md#in-this-capture) rows | Omitted | Upgrade `bob` |
 | Task-row `agent_ids`, `marks` | [Agent search](pickers.md#find-by-agent) and [marks](pickers.md#agent-marks) | Text fallback, no marks | Upgrade `bob` |
-| `--closed-tasks` in Go To Tasks, draft `((`, `~`, `~~` | Command-X shows Closed | Open with update hint | Upgrade `bob` |
+| `--closed-tasks` in Go To Tasks, Duplicate, draft `((`, `~`, `~~` | Command-X shows Closed | Open with update hint | Upgrade `bob` |
 | [Pull-In](wikilink-completion.md#pull-in-reason-link-band) `--links-only --task-links` | `((` uses `-O`, Command-X requests `-C` | Unscoped, no toggle | Upgrade `bob` |
 | `--archived-notes` in Go To Notes | Command-X switches to archived notes (`note_goto.archived`) | Living notes with update hint | Upgrade `bob` |
 | `task_link` / `task_parent` / `task_block_id` contexts | Picker rows with replacements and intents | No rows; browse hint | Upgrade `bob` |
 | `--goto tasks` / `--goto notes`, `task_goto` / `note_goto` contexts and picker descriptors, and the `note_goto` object (`vault_root`, `listed`, `archived`) | Control-Shift-F opens Go To Tasks over the draft; Control-F switches to Notes | Card says **Update bob to search tasks** (or **notes**), per executable | Upgrade `bob` |
+| `capture-draft --task-ref --at` | [Duplicate](duplicate-task.md) | Update hint | Upgrade `bob` |
 | `picker` descriptor, `parent_replacement`, Parent Task continuation metadata | Vault-wide `+` picks, ID-less splice, comma alias, and accept-and-continue | Inline list only; comma filters and Shift-Return stays consumed | Upgrade `bob` |
 | `pomodoro_name` completion | `#` completion after resolved markers | No rows | Upgrade `bob` |
 | `creates_pomodoro` | Explicit Create row | Captures without it | Upgrade `bob` |

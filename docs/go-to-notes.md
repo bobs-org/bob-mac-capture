@@ -10,7 +10,8 @@ Go To · Notes. In an empty draft Control-F opens it too; over any other draft
 Control-F moves the caret. In the card, each further press of either key switches
 scope and keeps the filter text, the card height, and each scope's Closed or
 Archive setting. Holding the keys does nothing extra, and an input method that is
-composing keeps both chords. `/` and `\` are ordinary filter text.
+composing keeps both chords. `/` and `\` are ordinary filter text. Command-D leaves
+for [Duplicate](duplicate-task.md) with the same filter.
 
 The card floats over whatever you were typing. It never edits, sends, or
 submits the draft. A `bob` without `capture-complete --goto` shows **Update bob

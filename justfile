@@ -91,7 +91,8 @@ docs-test:
       Scripts/generate-preview-task-marks-fixtures.sh \
       Scripts/generate-live-todo-fixtures.sh Scripts/generate-spelling-fixtures.sh \
       Scripts/generate-question-fixtures.sh \
-      Scripts/generate-snippet-authoring-fixtures.sh
+      Scripts/generate-snippet-authoring-fixtures.sh \
+      Scripts/generate-task-duplicate-fixtures.sh
     python3 -B Scripts/test_docs_scripts.py
 
 # Offline script tests, including the macOS CI precommit gate.

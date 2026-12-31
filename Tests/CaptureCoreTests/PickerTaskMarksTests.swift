@@ -142,7 +142,8 @@ final class PickerTaskMarksTests: XCTestCase {
         case nil: return .activeTask
         case .activeTask: return .taskLink
         case .taskLink: return .taskGoto
-        case .taskGoto: return .noteGoto
+        case .taskGoto: return .taskDuplicate
+        case .taskDuplicate: return .noteGoto
         case .noteGoto: return .dependency
         case .dependency: return .blockedTask
         case .blockedTask: return .linksTo
@@ -188,6 +189,14 @@ final class PickerTaskMarksTests: XCTestCase {
                 ["task_goto"],
                 {
                     TaskLinkPickerIndex(candidates: $0, mode: .taskGoto)
+                        .presentation(filter: $1, at: $2)
+                }
+            )
+        case .taskDuplicate:
+            return (
+                ["task_goto"],
+                {
+                    TaskLinkPickerIndex(candidates: $0, mode: .taskDuplicate)
                         .presentation(filter: $1, at: $2)
                 }
             )
@@ -273,7 +282,7 @@ final class PickerTaskMarksTests: XCTestCase {
             }
             current = source(after: src)
         }
-        XCTAssertEqual(count, 13)
+        XCTAssertEqual(count, 14)
     }
 
     func testEveryOpenPickerCarriesAgentMarksAndCleanTitles() throws {

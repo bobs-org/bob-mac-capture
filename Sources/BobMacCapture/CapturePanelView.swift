@@ -2266,6 +2266,9 @@ private struct CapturePanelFooter: View {
         if let spelling = model.spellingStatus {
             return spelling
         }
+        if let duplicate = model.duplicateStatus {
+            return duplicate
+        }
         if !model.statusIsRefusal, let receipt = publisher.receipt, receipt.fades {
             return receipt.line
         }

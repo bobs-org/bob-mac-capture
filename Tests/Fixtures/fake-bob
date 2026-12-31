@@ -1082,6 +1082,47 @@ PY
     related_fixture="${FAKE_BOB_RELATED_FIXTURE:-capture-related-empty.json}"
     cat "${fixtures_dir}/${related_fixture}"
     ;;
+  # Recorded replies; see Scripts/generate-task-duplicate-fixtures.sh.
+  #   FAKE_BOB_DUPLICATE_UNSUPPORTED=command|option  an older Bob
+  #   FAKE_BOB_DUPLICATE_STDOUT   any other reply, with exit 0
+  #   FAKE_BOB_DUPLICATE_CHANGED=1  every picked task has changed
+  #   <record>.hold-duplicate     holds the reply back
+  capture-draft)
+    case "${FAKE_BOB_DUPLICATE_UNSUPPORTED:-}" in
+      command)
+        printf "error: unrecognized subcommand 'capture-draft'\n\nUsage: bob [COMMAND]\n" >&2
+        exit 2
+        ;;
+      option)
+        printf "error: unexpected argument '--task-ref' found\n\nUsage: bob capture-draft --line <LINE>\n" >&2
+        exit 2
+        ;;
+    esac
+    wait_while_held hold-duplicate
+    if [[ -n "${FAKE_BOB_DUPLICATE_STDOUT:-}" ]]; then
+      printf '%s\n' "${FAKE_BOB_DUPLICATE_STDOUT}"
+      exit 0
+    fi
+    # --format json --note NOTE --task-ref REF --at LINE -- DRAFT
+    asked="${10:-}"
+    asked="${asked//\\/\\\\}"
+    asked="${asked//\"/\\\"}"
+    asked="${asked//$'\n'/\\n}"
+    asked="${asked//$'\r'/\\r}"
+    asked="${asked//$'\t'/\\t}"
+    while IFS=$'\t' read -r name note ref line draft status reply; do
+      if [[ "${FAKE_BOB_DUPLICATE_CHANGED:-}" == "1" && "$name" == "changed" ]]; then
+        printf '%s\n' "$reply"
+        exit "$status"
+      fi
+      if [[ "$note" == "$4" && "$ref" == "$6" && "$line" == "$8" && "$draft" == "\"$asked\"" ]]; then
+        printf '%s\n' "$reply"
+        exit "$status"
+      fi
+    done <"${fixtures_dir}/task-duplicate-replies.tsv"
+    printf 'fake-bob: no recorded copy for %q\n' "$*" >&2
+    exit 3
+    ;;
   capture-split)
     if [[ "${FAKE_BOB_SPLIT_UNSUPPORTED:-}" == "1" ]]; then
       printf "error: unrecognized subcommand 'capture-split'\n\nUsage: bob [COMMAND]\n" >&2
@@ -4062,6 +4103,7 @@ JSON
     #   FAKE_BOB_GOTO_UNSUPPORTED=1       an older Bob without `--goto`
     #   FAKE_BOB_GOTO_<SCOPE>_DELAY_SECONDS, FAKE_BOB_GOTO_FAIL_<SCOPE>=1
     #   FAKE_BOB_NOTE_GOTO_FIXTURES=1     the note fixture vault's one task
+    #   FAKE_BOB_DUPLICATE_FIXTURES=1     the Duplicate fixture vault's tasks
     #   FAKE_BOB_GOTO_<ACTION>_<SET>_MARKER  one-shot controls for one request
     if [[ -n "${goto_scope}" ]]; then
       if [[ "${FAKE_BOB_GOTO_UNSUPPORTED:-}" == "1" ]]; then
@@ -4099,7 +4141,13 @@ JSON
         exit 7
       fi
       run_goto_markers "${goto_set}"
-      if [[ "${goto_set}" == "closed" ]]; then
+      if [[ "${FAKE_BOB_DUPLICATE_FIXTURES:-}" == "1" ]]; then
+        if [[ "${goto_set}" == "closed" ]]; then
+          cat "${fixtures_dir}/task-duplicate-closed.json"
+        else
+          cat "${fixtures_dir}/task-duplicate-tasks.json"
+        fi
+      elif [[ "${goto_set}" == "closed" ]]; then
         cat "${fixtures_dir}/task-goto-complete-closed.json"
       elif [[ "${FAKE_BOB_NOTE_GOTO_FIXTURES:-}" == "1" ]]; then
         cat "${fixtures_dir}/note-goto-complete-tasks.json"

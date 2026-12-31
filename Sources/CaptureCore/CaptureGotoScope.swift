@@ -24,6 +24,7 @@ public enum CaptureGotoScope: String, CaseIterable, Hashable, Sendable {
         }
     }
 
+    /// What this scope shows with the Go To verb.
     public var pickerSource: CapturePickerSource {
         switch self {
         case .tasks: .taskGoto
@@ -56,13 +57,13 @@ extension CapturePickerSource {
     /// The Go To scope this source shows; nil for every capture picker.
     public var gotoScope: CaptureGotoScope? {
         switch self {
-        case .taskGoto: .tasks
+        case .taskGoto, .taskDuplicate: .tasks
         case .noteGoto: .notes
         default: nil
         }
     }
 
-    /// True for the read-only Go To card, which floats over the draft and
-    /// never edits it.
+    /// True for the Go To card, which floats over the draft. Its Go To verb
+    /// never edits the draft; only `taskDuplicate` may add a copy to it.
     public var isGoto: Bool { gotoScope != nil }
 }

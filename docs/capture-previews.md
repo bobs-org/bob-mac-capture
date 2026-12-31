@@ -634,7 +634,8 @@ When a draft creates a new task or project note, the card may append a
 paints only what Bob returned. The band takes zero pixels unless a match clears
 Bob's bar (no placeholder, scores, or spinners). Held rows stay put while
 typing and cross-fade in 120 ms (instant with Reduce Motion, no height
-animation) only when the settled result changes.
+animation) only when the settled result changes. A
+[copy in the draft](duplicate-task.md) hides its original.
 
 Single-item cards show a hairline, `SIMILAR TASKS` (or `SIMILAR RECORDS` when
 all rows are records) with optional `+N` capsule and `⌘1–2` hint, and up to two

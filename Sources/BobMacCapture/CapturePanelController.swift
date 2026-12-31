@@ -659,6 +659,34 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             textView.scrollRangeToVisible(clamped)
             return true
         }
+        model.applyDraftEditorEdit = { [weak self] edit in
+            guard let self,
+                let textView = self.cachedEditor.textView.flatMap({
+                    $0.window === self.panel && !$0.isFieldEditor ? $0 : nil
+                })
+                    ?? Self.draftEditorTextView(
+                        panel: self.panel, cachedEditor: nil, expectedText: edit.expectedDraft),
+                !textView.isFieldEditor,
+                textView.string.utf8.elementsEqual(edit.expectedDraft.utf8)
+            else {
+                return false
+            }
+            // The card dims the editor behind it, which must still take this edit.
+            let wasEditable = textView.isEditable
+            textView.isEditable = true
+            guard Self.applyNativeRewrite(edit, in: textView) else {
+                // Text that AppKit changed on the way in must not stay behind.
+                if !textView.string.utf8.elementsEqual(edit.expectedDraft.utf8) {
+                    textView.undoManager?.undo()
+                }
+                textView.isEditable = wasEditable
+                return false
+            }
+            self.verticalMovementGoal = nil
+            self.panel?.makeFirstResponder(textView)
+            textView.setSelectedRange(edit.resultingSelection)
+            return true
+        }
         model.meaningChangingRewriteHoldDidStart = { [weak self] generation, deadline in
             self?.beginTypeAheadHold(generation: generation, deadline: deadline) ?? false
         }
@@ -757,16 +785,39 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
     /// Opening adopts the live editor's text first, so a keystroke SwiftUI has
     /// not delivered yet is part of the draft the card floats over and Escape
     /// can restore the exact selection.
-    private func openOrSwitchGoto() {
+    private func openOrSwitchGoto(duplicates: Bool = false) {
         guard !model.gotoCardIsOpen else {
-            model.openOrSwitchGoto()
+            model.openOrSwitchGoto(duplicates: duplicates)
             return
         }
         let editor = liveDraftEditor
         if let editor, editor.string != model.plainDraft {
             model.adoptEditorPlainTextIfChanged(editor.string)
         }
-        model.openOrSwitchGoto(anchorSelection: editor?.selectedRange())
+        model.openOrSwitchGoto(
+            anchorSelection: editor?.selectedRange(), duplicates: duplicates)
+    }
+
+    /// Command-D and Edit → Duplicate Task…: the Go To card with its other verb.
+    func openTaskDuplicate() {
+        openOrSwitchGoto(duplicates: true)
+    }
+
+    /// Command-D is a menu key too, so it must not act for another window that
+    /// has the keyboard, or end a composition.
+    var takesDuplicateFromMenu: Bool {
+        (NSApp.keyWindow == nil || NSApp.keyWindow === panel) && !isComposingText
+    }
+
+    /// Text that an input method is still composing keeps its keys.
+    private var isComposingText: Bool {
+        (panel?.firstResponder as? NSTextView)?.hasMarkedText() == true
+    }
+
+    /// Cards that route their own keys. Command-D does nothing over them.
+    private var cardOwnsEveryKey: Bool {
+        model.gapNoteCardVisible || eventNotes.isPresented || meetingNotes.isPresented
+            || model.tookCardVisible || model.snippetCardVisible || model.oneItemIsBusy
     }
 
     /// Whether the capture panel is currently visible. The panel
@@ -3183,6 +3234,12 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         case .openOrSwitchGoto:
             openOrSwitchGoto()
             return true
+        case .openTaskDuplicate:
+            openTaskDuplicate()
+            return true
+        case .cancelTaskDuplicate:
+            model.cancelTaskDuplicate()
+            return true
         case .cycleTaskLinkSuggestionForward:
             model.cycleTaskLinkSuggestion(forward: true)
             return true
@@ -4309,6 +4366,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             guard !event.isARepeat || event.keyCode != heldKey else { return nil }
             heldKeyToSwallow = nil
         }
+        if CaptureKeyCommandRouter.isDuplicateChord(event), cardOwnsEveryKey {
+            return isComposingText ? event : nil
+        }
         if !CaptureKeyCommandRouter.isSpellingChord(event) { model.endSpellingAnswer() }
         model.snippetPublisher.noteKeystroke()
         invalidateHashItemStartRestoreArmBeforeRouting(event)
@@ -4702,6 +4762,10 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 pickerSourceIsTaskLink: model.pickerSourceIsTaskLink,
                 pickerSourceIsTaskComplete: model.pickerSourceIsTaskComplete,
                 pickerSourceIsTaskGoto: model.pickerSourceIsTaskGoto,
+                pickerSourceIsTaskDuplicate: model.pickerSourceIsTaskDuplicate,
+                taskDuplicateInFlight: model.taskDuplicateInFlight,
+                taskDuplicateEscapesOnQ: model.taskDuplicateInFlight
+                    && !(panel?.firstResponder is NSTextView),
                 pickerSourceIsWikilinkTask: model.pickerSourceIsWikilinkTask,
                 pickerSourceIsBlockIDGoto: model.pickerSourceIsBlockIDGoto,
                 pickerSourceIsNoteGoto: model.pickerSourceIsNoteGoto,
@@ -4771,6 +4835,13 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
 
         if command == .escape, model.heldDraft != nil {
             // Held down, it must not close the panel once the other captures are back.
+            heldKeyToSwallow = event.keyCode
+        }
+        if command == .cancelTaskDuplicate
+            || (model.pickerSourceIsTaskDuplicate && [36, 76, 48].contains(event.keyCode))
+        {
+            // Held down past the copy, Return must not capture, Tab must not
+            // type, and Escape must not close the card it just freed.
             heldKeyToSwallow = event.keyCode
         }
         if command == .openSpelling {

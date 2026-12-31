@@ -134,6 +134,11 @@ public final class BobProcessClient: @unchecked Sendable {
     /// delays the card nor replaces its fetch, and the card never cancels
     /// draft work it will need again after Escape.
     public static let gotoLane = "completion-goto"
+    /// The one copy that Return asks for on the Duplicate card.
+    public static let taskDuplicateLane = "task-duplicate"
+    /// Bob reads one note and parses the draft a few times. Three seconds is
+    /// long past useful, and the draft stays open meanwhile.
+    public static let taskDuplicateTimeout: TimeInterval = 3
     /// Independent `gkeep-status` lane for the Keep mark. It never
     /// shares a lane with or delays the agenda, walks, or capture
     /// lanes, and it is non-cancelling.
@@ -174,6 +179,7 @@ public final class BobProcessClient: @unchecked Sendable {
     private var unsupportedGuardFlags: Set<String> = []
     private var unsupportedRelatedIdentity: String?
     private var unsupportedSplitIdentity: String?
+    private var unsupportedTaskDuplicateIdentity: String?
     private var unsupportedGmailPeekIdentity: String?
     private var unsupportedGcalNoteIdentity: String?
     private var unsupportedMeetingNotesIdentity: String?
@@ -556,15 +562,54 @@ public final class BobProcessClient: @unchecked Sendable {
         return try CaptureSplitResponse.decode(result, input: draft, cursor: cursor, using: decoder)
     }
 
+    /// Ask Bob for a copy of one saved task, placed for a caret on the 1-based
+    /// `line` of `draft`. It never writes. Only an explicit Return calls it.
+    public func taskDuplicate(
+        notePath: String, ref: String, draft: String, line: Int
+    ) async throws -> CaptureTaskDuplicateResponse {
+        let identity = identityToken
+        if stateQueue.sync(execute: { unsupportedTaskDuplicateIdentity == identity }) {
+            throw BobClientError.unsupportedCommand("capture-draft")
+        }
+        let result = try await run(
+            arguments: [
+                "capture-draft", "--format", "json", "--note", notePath, "--task-ref", ref,
+                "--at", String(line), "--", draft,
+            ],
+            lane: Self.taskDuplicateLane,
+            timeout: Self.taskDuplicateTimeout
+        )
+        let stderr = boundedProcessText(result.stderr)
+        let isOld =
+            Self.isUnsupportedCommandFailure(
+                "capture-draft", exitStatus: result.exitStatus, stderr: stderr)
+            || (result.exitStatus == 2
+                && ["'--task-ref'", "'--at'"].contains {
+                    Self.isUnsupportedOptionFailure(stderr: stderr, option: $0)
+                })
+        if isOld {
+            stateQueue.sync { unsupportedTaskDuplicateIdentity = identity }
+            throw BobClientError.unsupportedCommand("capture-draft")
+        }
+        return try CaptureTaskDuplicateResponse.decode(
+            result, notePath: notePath, ref: ref, draft: draft, using: decoder
+        )
+    }
+
     /// Reads the draft-mode similar-task contract. It uses an independent
     /// process lane so edits cancel a stale related scan without delaying the
-    /// parser or live preview.
-    public func captureRelated(_ draft: String) async throws -> CaptureRelatedResponse {
+    /// parser or live preview. `excluding` names the originals of copies that
+    /// are in the draft.
+    public func captureRelated(
+        _ draft: String, excluding originals: [String] = []
+    ) async throws -> CaptureRelatedResponse {
         if captureRelatedKnownUnsupported {
             throw BobClientError.unsupportedCommand("capture-related")
         }
 
-        let arguments = ["capture-related", "--format", "json", "--", draft]
+        let arguments =
+            ["capture-related", "--format", "json"]
+            + originals.flatMap { ["--exclude", $0] } + ["--", draft]
         let result = try await run(arguments: arguments, lane: "related")
         let stderr = boundedProcessText(result.stderr)
         if Self.isUnsupportedCaptureRelatedFailure(exitStatus: result.exitStatus, stderr: stderr) {

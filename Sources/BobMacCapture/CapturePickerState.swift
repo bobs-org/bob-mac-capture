@@ -49,8 +49,8 @@ struct CapturePickerState: Equatable {
     /// is empty, typing one closes the picker and types the key so `!!`
     /// falls back to prose and `![` hands off to embed completion.
     var taskCompleteContinuationKeys: [String] = []
-    /// Whether this closed-scope session (Go To Tasks, `((`, `~`, `~~`)
-    /// shows Bob's closed-only list. `true` describes the closed-only scope.
+    /// Whether this closed-scope session (Go To Tasks, Duplicate, `((`, `~`,
+    /// `~~`) shows Bob's closed-only list. `true` describes the closed-only scope.
     /// New sessions start open-only; Escape carries this into its chip.
     var includesClosedTasks = false
     /// Whether this Go To Notes session shows Bob's archived catalog.
@@ -62,6 +62,11 @@ struct CapturePickerState: Equatable {
     /// Zero-match empty states read it so the miss row can offer the
     /// closed scope without a subprocess.
     var omittedClosedTasks: Int? = nil
+    /// The Duplicate row that Bob is copying.
+    var busyRowID: String? = nil
+    /// Why the last Duplicate row was not copied, until the row or filter
+    /// changes.
+    var duplicateRefusal: String? = nil
 }
 
 /// The compact reopen affordance shown instead of the picker: after a
@@ -188,8 +193,10 @@ enum CapturePickerIndex: Sendable {
 enum CapturePickerIndexRequest: Sendable {
     case activeTask([CaptureCompletionCandidate])
     case taskLink([CaptureCompletionCandidate])
+    /// Go To Tasks, or Duplicate over the same rows.
     case taskGoto(
         [CaptureCompletionCandidate],
+        mode: TaskLinkPickerMode = .taskGoto,
         includesClosedTasks: Bool,
         omittedClosedTasks: Int?,
         otherScopeCandidates: [CaptureCompletionCandidate]?
@@ -237,13 +244,13 @@ enum CapturePickerIndexRequest: Sendable {
         case .taskLink(let candidates):
             return .taskLink(TaskLinkPickerIndex(candidates: candidates))
         case .taskGoto(
-            let candidates, let includesClosedTasks, let omittedClosedTasks,
+            let candidates, let mode, let includesClosedTasks, let omittedClosedTasks,
             let otherScopeCandidates
         ):
             return .taskGoto(
                 TaskLinkPickerIndex(
                     candidates: candidates,
-                    mode: .taskGoto,
+                    mode: mode,
                     includesClosedTasks: includesClosedTasks,
                     omittedClosedTasks: omittedClosedTasks,
                     otherScopeCandidates: otherScopeCandidates
