@@ -862,11 +862,26 @@ private struct CapturePullInPreviewSnapshot {
     var questionClose: CaptureQuestionCloseReport? = nil
     /// The answer this draft files with the question it finishes.
     var questionFiled: CaptureQuestionFiled? = nil
+    /// The draft closes its question without a record.
+    var questionDeclined: CaptureQuestionDeclined? = nil
     /// What the draft's `#agent` tasks still need, and their link lines.
     var agentHandoff: CaptureAgentHandoff? = nil
     /// When this preview reached the panel, on the clock of
     /// `NSEvent.timestamp`.
     let appliedAt = ProcessInfo.processInfo.systemUptime
+
+    /// Capturing this draft settles an answer it did not write.
+    var answerIsFromElsewhere: Bool {
+        questionFiled?.answerIsFromElsewhere == true
+            || questionDeclined?.answerIsFromElsewhere == true
+    }
+}
+
+/// No record changed the draft, and Bob has not read the new one yet.
+private struct PendingQuestionDecline {
+    let draft: String
+    /// The answer that was on screen when the user chose. Nil when none was.
+    let answerRead: CaptureQuestionForm.Answer?
 }
 
 private struct CaptureInboxRouteSubmitContext {
@@ -2282,6 +2297,7 @@ final class CapturePanelModel: ObservableObject {
     // Remember the accepted value so that callback cannot start completion analysis again.
     private var suppressedCompletionAcceptanceDraft: String?
     private var questionFilledDraft: String?
+    private var pendingQuestionDecline: PendingQuestionDecline?
     /// The draft and analysis for which Return asked Bob for one more preview.
     private var previewAskedAgain: (draft: String, generation: UInt64)?
     /// The draft an accepted `@<digit>` scoped row left behind when Bob
@@ -8808,6 +8824,8 @@ final class CapturePanelModel: ObservableObject {
         guard oneItemPhase == nil || (oneItemPhase == .capturing && returnWaited) else {
             return
         }
+        // A fresh Return speaks for itself, whatever No record still waits for.
+        if !returnWaited { pendingQuestionDecline = nil }
         if oneItemPhase == nil, oneItemNotice != nil { oneItemNotice = nil }
         closeSpellingStrip()
         disarmTypeLeadPeel()
@@ -8988,12 +9006,26 @@ final class CapturePanelModel: ObservableObject {
             return
         }
         previewAskedAgain = nil
+        var answerWasRead = false
+        if let decline = pendingQuestionDecline {
+            pendingQuestionDecline = nil
+            if decline.draft == draft {
+                // Only Bob's word that nothing is filed lets the draft go on.
+                guard let declined = preview?.questionDeclined, preview?.questionClose == nil
+                else {
+                    let reason = preview?.questionClose?.formError?.message
+                    announceStatus(reason ?? CaptureQuestionDeclinedPresentation.refusedStatus)
+                    return
+                }
+                answerWasRead = declined.answer?.readsLike(decline.answerRead) == true
+            }
+        }
         // First, because the edit retires every other answer about the draft.
         if let report = preview?.questionClose, applyQuestionDraftEdit(report, draft: draft) {
             return
         }
         // The answer reached the panel after this Return, so nobody has read it.
-        if let preview, preview.questionFiled?.answerIsFromElsewhere == true,
+        if let preview, preview.answerIsFromElsewhere, !answerWasRead,
             returnWaited || pressedAt.map({ $0 < preview.appliedAt }) == true
         {
             // An open list would take the next Return, which files the answer.
@@ -9086,7 +9118,52 @@ final class CapturePanelModel: ObservableObject {
         if draftIsJustFilledIn || finishesTaskWithoutPreview { return true }
         guard let processClient else { return false }
         return currentPullInPreview(for: plainDraft, processClient: processClient)?
-            .questionFiled?.answerIsFromElsewhere == true
+            .answerIsFromElsewhere == true
+    }
+
+    /// Bob's edit that closes the question on screen without a record. Nil
+    /// unless Bob made it for this exact draft and it changes that draft.
+    private var questionDeclineEdit: CaptureQuestionDraftEdit? {
+        guard let processClient,
+            let preview = currentPullInPreview(for: plainDraft, processClient: processClient),
+            let edit = preview.questionClose?.declineEdit ?? preview.questionFiled?.declineEdit,
+            edit.changes(plainDraft)
+        else {
+            return nil
+        }
+        return edit
+    }
+
+    /// True while No record would do something.
+    var canDeclineQuestionRecord: Bool {
+        !isSubmitting && oneItemPhase == nil && !editorInputLocked
+            && !inlinePromptVisible && !snippetModalVisible && gotoSession == nil
+            && !isStashPickerPresented && !isTemplateShelfPresented
+            && questionDeclineEdit != nil
+    }
+
+    /// No record: adds Bob's bullet to the draft, as one undo step, and then
+    /// goes on as Return does once Bob's reply to the new draft confirms it.
+    /// `pressedAt` is the key's own `NSEvent.timestamp`, when there is one.
+    func declineQuestionRecord(pressedAt: TimeInterval? = nil) {
+        guard canDeclineQuestionRecord, let processClient,
+            let preview = currentPullInPreview(for: plainDraft, processClient: processClient),
+            let edit = questionDeclineEdit
+        else {
+            return
+        }
+        // Pressed before the preview was up, so its answer has not been read.
+        let cameFirst = pressedAt.map { $0 < preview.appliedAt } == true
+        let shown = (preview.questionFiled?.form ?? preview.questionClose?.form)?.answer
+        guard let text = applyQuestionEdit(edit, to: plainDraft, replacesNewerText: false) else {
+            return
+        }
+        scheduleAnalysis(
+            cursorUTF8Offset: edit.cursorAfter, requestCompletion: false, trigger: .edit)
+        requestFocus(.editor)
+        pendingQuestionDecline = PendingQuestionDecline(
+            draft: text, answerRead: cameFirst ? nil : shown)
+        submit(openAfterCapture: false, returnWaited: true)
     }
 
     /// Adds the bullets Bob says a question still needs, as one undo step, and
@@ -9095,13 +9172,35 @@ final class CapturePanelModel: ObservableObject {
     private func applyQuestionDraftEdit(
         _ report: CaptureQuestionCloseReport, draft: String
     ) -> Bool {
+        guard let edit = report.draftEdit,
+            let text = applyQuestionEdit(edit, to: draft, replacesNewerText: true)
+        else {
+            return false
+        }
+        questionFilledDraft = text
+        scheduleAnalysis(
+            cursorUTF8Offset: edit.cursorAfter,
+            requestCompletion: report.opensRootMenu,
+            trigger: .edit
+        )
+        requestFocus(.editor)
+        announceStatus(CaptureQuestionClosePresentation(report: report).nextStep)
+        return true
+    }
+
+    /// Makes one of Bob's question edits, as one undo step, and moves the caret.
+    /// Returns the new draft, or nil when the edit does not fit `draft` and
+    /// nothing changed. An editor that already holds other text refuses the
+    /// edit; `replacesNewerText` then overwrites it.
+    private func applyQuestionEdit(
+        _ edit: CaptureQuestionDraftEdit, to draft: String, replacesNewerText: Bool
+    ) -> String? {
         guard plainDraft == draft,
-            let edit = report.draftEdit,
             let text = edit.applied(to: draft),
             let replaced = utf16Range(in: draft, byteRange: edit.replacementRange),
             let caret = utf16Range(in: text, start: edit.cursorAfter, end: edit.cursorAfter)
         else {
-            return false
+            return nil
         }
         let cursor = edit.cursorAfter
         dismissCompletion()
@@ -9120,21 +9219,14 @@ final class CapturePanelModel: ObservableObject {
                 restoreSelection(cursorUTF8Offset: cursor, suppressEditorCallbacks: true)
             } else {
                 suppressedCompletionAcceptanceDraft = nil
+                guard replacesNewerText || applyNativeRewriteEdit == nil else { return nil }
                 setPlainDraft(text, cursorUTF8Offset: cursor, suppressSelectionCallbacks: true)
             }
         } else if collapsedSelectionUTF8Offset() != cursor {
             // The field is there but empty, so only the caret moves.
             restoreSelection(cursorUTF8Offset: cursor, suppressEditorCallbacks: true)
         }
-        questionFilledDraft = text
-        scheduleAnalysis(
-            cursorUTF8Offset: cursor,
-            requestCompletion: report.opensRootMenu,
-            trigger: .edit
-        )
-        requestFocus(.editor)
-        announceStatus(CaptureQuestionClosePresentation(report: report).nextStep)
-        return true
+        return text
     }
 
     private var hasFreshAppliedParse: Bool {
@@ -28830,6 +28922,7 @@ final class CapturePanelModel: ObservableObject {
             clipAuthorized: clipAuthorized,
             questionClose: success.questionClose,
             questionFiled: success.questionFiled,
+            questionDeclined: success.questionDeclined,
             agentHandoff: success.agentHandoff
         )
     }

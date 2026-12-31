@@ -2,6 +2,7 @@
 # Record Bob's answers to a draft that finishes a question: what is missing and
 # the edit that adds it, the refusal, the filed answer, and the root menu. Two
 # more drafts finish a question beside a new task, and a task that is no question.
+# The rest close a question without a record, and one that Bob refuses.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -172,6 +173,11 @@ capture=(capture --format json --no-clip)
 filled=$'!dev:port\n- answer:: Port 8080.\n- Only on the tailnet.'
 menu=$'!mac_inbox:disk\n- root:: '
 mixed=$'Buy milk\n\n!dev:pair'
+decline_bare=$'!dev:port\n- record:: no'
+# Where Bob's own edit puts the bullet.
+decline_typed=$'!dev:port\n- answer:: Port 8080.\n- record:: no\n- Only on the tailnet.'
+decline_unread=$'!dev:pair\n- record:: no'
+decline_inbox=$'!mac_inbox:disk\n- record:: no'
 
 record question-missing 0 "${capture[@]}" --dry-run -- '!dev:port'
 record question-blank 0 "${capture[@]}" --dry-run -- $'!dev:port\n- answer:: '
@@ -190,7 +196,21 @@ record question-mixed 0 "${capture[@]}" --dry-run -- "$mixed"
 record question-mixed-parse 0 capture-parse --format json -- "$mixed"
 record question-ordinary 0 "${capture[@]}" --dry-run -- '!home:trash'
 record question-ordinary-parse 0 capture-parse --format json -- '!home:trash'
+# Without a record: no answer, one the draft wrote, one the task held already.
+record question-declined-bare 0 "${capture[@]}" --dry-run -- "$decline_bare"
+record question-declined-bare-parse 0 capture-parse --format json -- "$decline_bare"
+record question-declined-typed 0 "${capture[@]}" --dry-run -- "$decline_typed"
+record question-declined-typed-parse 0 capture-parse --format json -- "$decline_typed"
+record question-declined-unread 0 "${capture[@]}" --dry-run -- "$decline_unread"
+record question-declined-unread-parse 0 capture-parse --format json -- "$decline_unread"
+record question-declined-inbox 0 "${capture[@]}" --dry-run -- "$decline_inbox"
+record question-declined-inbox-parse 0 capture-parse --format json -- "$decline_inbox"
 record question-written 0 "${capture[@]}" -- "$filled"
 grep -q '^answer: "Port 8080."$' "$vault/question/which_port.md"
+record question-declined-written 0 "${capture[@]}" -- "$decline_unread"
+grep -q 'no record$' "$vault/dev.md"
+# Filed but still open, so Bob refuses to decline it.
+bob questions file mac_inbox:disk --root dev > /dev/null
+record question-decline-refused 0 "${capture[@]}" --dry-run -- "$decline_inbox"
 
 echo "wrote question-*.json"

@@ -10,11 +10,16 @@ public struct CaptureQuestionClosePresentation: Equatable, Sendable {
     public let primaryActionTitle: String?
     /// The status once Return has made the edit.
     public let nextStep: String
+    /// The answer No record would keep, when the draft did not write it.
+    public let answer: CaptureQuestionForm.Answer?
 
     public init(report: CaptureQuestionCloseReport) {
         let missing = report.form?.missing ?? []
+        answer = report.answerToRead
         if report.questions.count > 1 {
             title = "\(report.questions.count) questions need their answers filed first"
+        } else if report.formError?.code == CaptureQuestionFormError.answerFiledCode {
+            title = "This question already has a record"
         } else if missing.isEmpty {
             title = "This question needs its answer filed first"
         } else {
@@ -62,6 +67,35 @@ public struct CaptureQuestionClosePresentation: Equatable, Sendable {
             return names.joined(separator: " and ")
         }
         return names.dropLast().joined(separator: ", ") + ", and " + last
+    }
+}
+
+/// No record: the words of the choice, and the card for a question that closes
+/// without one.
+public struct CaptureQuestionDeclinedPresentation: Equatable, Sendable {
+    public static let actionTitle = "No record"
+    public static let actionKeys = "⌃D"
+    public static let actionAccessibilityLabel = "Close without a record"
+    public static let actionAccessibilityHint = "Control-D"
+    /// The status when Bob does not confirm the choice and gives no reason.
+    public static let refusedStatus =
+        "Bob can't close this without a record, so nothing was captured"
+
+    public let title = "Closes without a record"
+    /// Bob's answer text, or what the card says when there is none.
+    public let answer: String
+    public let hasAnswer: Bool
+    public let details: [CaptureQuestionForm.Detail]
+
+    public init(declined: CaptureQuestionDeclined) {
+        let text = declined.answer?.text ?? ""
+        hasAnswer = !text.isEmpty
+        answer = hasAnswer ? text : "No answer"
+        details = declined.answer?.details ?? []
+    }
+
+    public var accessibilityLabel: String {
+        hasAnswer ? "\(title). Answer: \(answer)" : "\(title). \(answer)"
     }
 }
 

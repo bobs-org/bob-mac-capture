@@ -1,8 +1,8 @@
 import CaptureCore
 import XCTest
 
-/// Bob's `question_close` and `question_filed` reports and the answer row. The
-/// JSON fixtures are real Bob replies from `Scripts/generate-question-fixtures.sh`.
+/// Bob's `question_close`, `question_filed`, and `question_declined` reports and
+/// the answer row. The JSON fixtures are real Bob replies from `Scripts/generate-question-fixtures.sh`.
 final class CaptureQuestionCloseTests: XCTestCase {
     func testPreviewAndRefusalCarryTheSameEdit() throws {
         let report = try XCTUnwrap(success("question-missing").questionClose)
@@ -33,6 +33,8 @@ final class CaptureQuestionCloseTests: XCTestCase {
             ("question-ready-parse", true),
             ("question-ordinary-parse", true),
             ("question-mixed-parse", true),
+            ("question-declined-bare-parse", true),
+            ("question-declined-typed-parse", true),
             ("task-complete-parse-bang", false),
             ("directive-parse-batch-three-items", false),
         ] {
@@ -152,6 +154,128 @@ final class CaptureQuestionCloseTests: XCTestCase {
         XCTAssertEqual(refused.nextStep, refused.title)
     }
 
+    // MARK: - No record
+
+    func testBothPreviewsOfferToCloseWithoutARecord() throws {
+        let bullet = "\n- record:: no"
+        for (name, draft, declined) in [
+            ("question-missing", "!dev:port", "!dev:port\(bullet)"),
+            ("question-blank", "!dev:port\n- answer:: ", "!dev:port\(bullet)"),
+            ("question-root-missing", "!mac_inbox:disk", "!mac_inbox:disk\(bullet)"),
+        ] {
+            let edit = try XCTUnwrap(success(name).questionClose?.declineEdit, name)
+            XCTAssertTrue(edit.changes(draft), name)
+            XCTAssertEqual(edit.applied(to: draft), declined, name)
+            XCTAssertEqual(edit.cursorAfter, declined.utf8.count, name)
+        }
+        for (name, draft, declined) in [
+            ("question-unread", "!dev:pair", "!dev:pair\(bullet)"),
+            (
+                "question-ready", "!dev:port\n- answer:: Port 8080.\n- Only on the tailnet.",
+                "!dev:port\n- answer:: Port 8080.\(bullet)\n- Only on the tailnet."
+            ),
+            ("question-mixed", "Buy milk\n\n!dev:pair", "Buy milk\n\n!dev:pair\(bullet)"),
+        ] {
+            let edit = try XCTUnwrap(success(name).questionFiled?.declineEdit, name)
+            XCTAssertEqual(edit.applied(to: draft), declined, name)
+        }
+        XCTAssertNil(try success("question-batch").questionClose?.declineEdit)
+    }
+
+    /// The banner shows an answer only when No record would keep one unread.
+    func testTheBannerShowsAnAnswerNoRecordWouldKeep() throws {
+        let unread = try XCTUnwrap(success("question-root-missing").questionClose)
+        XCTAssertEqual(
+            CaptureQuestionClosePresentation(report: unread).answer?.text, "No, half is free.")
+        XCTAssertNil(try XCTUnwrap(success("question-missing").questionClose).answerToRead)
+
+        func report(_ source: CaptureQuestionForm.AnswerSource?, offered: Bool = true)
+            -> CaptureQuestionCloseReport
+        {
+            CaptureQuestionCloseReport(
+                form: CaptureQuestionForm(answer: .init(text: "Yes.", source: source)),
+                declineEdit: offered
+                    ? CaptureQuestionDraftEdit(
+                        replacementRange: CaptureRange(start: 0, end: 0), replacement: "x",
+                        cursorAfter: 1) : nil)
+        }
+        XCTAssertNil(report(.input).answerToRead, "the draft wrote it")
+        XCTAssertNil(report(.task, offered: false).answerToRead)
+        XCTAssertEqual(report(.task).answerToRead?.text, "Yes.")
+        XCTAssertEqual(report(nil).answerToRead?.text, "Yes.")
+    }
+
+    func testADeclinedDraftShowsTheAnswerThatStays() throws {
+        let bare = try success("question-declined-bare")
+        XCTAssertNil(bare.questionClose)
+        XCTAssertNil(bare.questionFiled)
+        let none = try XCTUnwrap(bare.questionDeclined)
+        XCTAssertNil(none.answer)
+        XCTAssertFalse(none.answerIsFromElsewhere, "there is nothing to read")
+        let empty = CaptureQuestionDeclinedPresentation(declined: none)
+        XCTAssertEqual(empty.title, "Closes without a record")
+        XCTAssertEqual(empty.answer, "No answer")
+        XCTAssertFalse(empty.hasAnswer)
+        XCTAssertEqual(empty.accessibilityLabel, "Closes without a record. No answer")
+
+        let typed = try XCTUnwrap(success("question-declined-typed").questionDeclined)
+        XCTAssertFalse(typed.answerIsFromElsewhere)
+        XCTAssertEqual(CaptureQuestionDeclinedPresentation(declined: typed).answer, "Port 8080.")
+
+        let unread = try XCTUnwrap(success("question-declined-unread").questionDeclined)
+        XCTAssertTrue(unread.answerIsFromElsewhere)
+        XCTAssertEqual(try success("question-declined-written").questionDeclined, unread)
+        let card = CaptureQuestionDeclinedPresentation(declined: unread)
+        XCTAssertEqual(card.answer, "Run `bob pair`.")
+        XCTAssertEqual(card.details.map(\.text), ["Pairing is per device."])
+        XCTAssertEqual(
+            card.accessibilityLabel, "Closes without a record. Answer: Run `bob pair`.")
+
+        // Bob reports the same answer before and after the choice.
+        let shown = try XCTUnwrap(success("question-unread").questionFiled?.form.answer)
+        XCTAssertTrue(try XCTUnwrap(unread.answer).readsLike(shown))
+        XCTAssertFalse(try XCTUnwrap(unread.answer).readsLike(nil))
+        XCTAssertFalse(shown.readsLike(.init(text: shown.text)), "its notes changed")
+    }
+
+    func testARefusedDeclineOffersNoEdit() throws {
+        let refused = try success("question-decline-refused")
+        XCTAssertNil(refused.questionDeclined)
+        let report = try XCTUnwrap(refused.questionClose)
+        XCTAssertEqual(report.formError?.code, "answer_filed")
+        XCTAssertNil(report.draftEdit)
+        XCTAssertNil(report.declineEdit)
+        let banner = CaptureQuestionClosePresentation(report: report)
+        XCTAssertEqual(banner.title, "This question already has a record")
+        XCTAssertNil(banner.primaryActionTitle)
+    }
+
+    func testTheChoiceSaysWhatItDoes() {
+        typealias Words = CaptureQuestionDeclinedPresentation
+        XCTAssertEqual(Words.actionTitle, "No record")
+        XCTAssertEqual(Words.actionAccessibilityLabel, "Close without a record")
+        XCTAssertEqual(Words.actionAccessibilityHint, "Control-D")
+    }
+
+    func testAMalformedDeclineCostsOnlyTheChoice() throws {
+        for value in ["7", "null", #"{"replacement":"x"}"#] {
+            let filed = try JSONDecoder().decode(
+                CaptureQuestionFiled.self,
+                from: Data(#"{"action":"filed","form":{},"decline_edit":\#(value)}"#.utf8))
+            XCTAssertNil(filed.declineEdit, value)
+            let report = try JSONDecoder().decode(
+                CaptureQuestionCloseReport.self,
+                from: Data(#"{"questions":[],"decline_edit":\#(value)}"#.utf8))
+            XCTAssertNil(report.declineEdit, value)
+        }
+        let nothing = CaptureQuestionDraftEdit(
+            replacementRange: CaptureRange(start: 0, end: 1), replacement: "!", cursorAfter: 1)
+        XCTAssertFalse(nothing.changes("!dev:pair"), "the draft would still file its answer")
+        let split = CaptureQuestionDraftEdit(
+            replacementRange: CaptureRange(start: 4, end: 5), replacement: "!", cursorAfter: 5)
+        XCTAssertFalse(split.changes("café x"))
+    }
+
     func testEditOffACharacterBoundaryDoesNotApply() {
         func edit(_ start: Int, _ end: Int, cursor: Int) -> CaptureQuestionDraftEdit {
             CaptureQuestionDraftEdit(
@@ -205,11 +329,16 @@ final class CaptureQuestionCloseTests: XCTestCase {
         let older = try success("question-missing", replacing: ["question_close": nil])
         XCTAssertNil(older.questionClose)
         XCTAssertNil(older.questionFiled)
+        XCTAssertNil(older.questionDeclined)
         XCTAssertEqual(older.kind, "task_complete")
         for value: Any in [NSNull(), "broken", [Any]()] {
             let reply = try success(
-                "question-ready", replacing: ["question_close": value, "question_filed": value])
+                "question-ready",
+                replacing: [
+                    "question_close": value, "question_filed": value, "question_declined": value,
+                ])
             XCTAssertNil(reply.questionClose, "\(value)")
+            XCTAssertNil(reply.questionDeclined, "\(value)")
             XCTAssertNil(reply.questionFiled, "\(value)")
         }
         let partial = try JSONDecoder().decode(

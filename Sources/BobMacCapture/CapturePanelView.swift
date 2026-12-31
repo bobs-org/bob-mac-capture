@@ -5808,6 +5808,17 @@ struct PreviewPane: View {
         reduceMotion ? nil : .easeOut(duration: CapturePreviewHold.dimFadeSeconds)
     }
 
+    /// No record for a preview that carries Bob's edit. A held preview keeps the
+    /// space but not the action. Nil when Bob does not offer it.
+    private func questionDecline(
+        offeredBy edit: CaptureQuestionDraftEdit?
+    ) -> CaptureQuestionDecline? {
+        guard edit != nil else { return nil }
+        return CaptureQuestionDecline(isEnabled: model.canDeclineQuestionRecord) {
+            model.declineQuestionRecord()
+        }
+    }
+
     /// Sibling views with no container of their own; callers must host this
     /// in a vertical stack, never a `ZStack`.
     @ViewBuilder
@@ -5858,7 +5869,12 @@ struct PreviewPane: View {
         }
         if let question = success.questionClose {
             CaptureQuestionCloseBanner(
-                question: CaptureQuestionClosePresentation(report: question))
+                question: CaptureQuestionClosePresentation(report: question),
+                decline: questionDecline(offeredBy: question.declineEdit))
+        }
+        if let declined = success.questionDeclined {
+            CaptureQuestionDeclinedBanner(
+                question: CaptureQuestionDeclinedPresentation(declined: declined))
         }
         if let message = success.closeAfter?.message, !message.isEmpty {
             Text(verbatim: message)
@@ -6018,7 +6034,8 @@ struct PreviewPane: View {
         if let filed = success.questionFiled,
             let record = CaptureQuestionRecordPresentation(filed: filed)
         {
-            CaptureQuestionRecordCard(record: record)
+            CaptureQuestionRecordCard(
+                record: record, decline: questionDecline(offeredBy: filed.declineEdit))
         }
 
         // Transfer landing cards keep Bob's task-block order. A section

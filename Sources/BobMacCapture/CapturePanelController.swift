@@ -3044,6 +3044,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 reusing: takenOneItem)
             takenOneItem = nil
             return true
+        case .declineQuestionRecord:
+            model.declineQuestionRecord(pressedAt: pressedAt)
+            return true
         case .captureItemAtCaret:
             let request = takenOneItem
             takenOneItem = nil
@@ -3944,6 +3947,22 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             || model.editorInputLocked
     }
 
+    /// The caret is at the end of a line in the draft editor, which shows the
+    /// very draft the model holds.
+    private var caretEndsLineOfDraft: Bool {
+        guard isDraftEditorResponder(panel?.firstResponder),
+            let editor = Self.editableTextView(panel?.firstResponder),
+            !editor.hasMarkedText(), editor.string == model.plainDraft
+        else {
+            return false
+        }
+        let selection = editor.selectedRange()
+        let text = editor.string as NSString
+        guard selection.length == 0, selection.location <= text.length else { return false }
+        return selection.location == text.length
+            || text.character(at: selection.location) == 0x0A
+    }
+
     private func isDraftEditorResponder(_ responder: NSResponder?) -> Bool {
         guard let textView = Self.editableTextView(responder) else {
             return false
@@ -4435,6 +4454,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         if holdOrFlushTypeAheadKey(event) {
             return nil
         }
+        let spellingStripWasOpen = model.spellingStrip != nil
         if spellingStripTakes(event) {
             return nil
         }
@@ -4700,6 +4720,10 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             && CaptureKeyCommandRouter.isControlF(
                 event: event, modifiers: deviceIndependentModifiers)
             && (liveDraftEditor?.string ?? model.plainDraft).isEmpty
+        let canDeclineQuestion =
+            CaptureKeyCommandRouter.isControlD(
+                event: event, modifiers: deviceIndependentModifiers)
+            && !spellingStripWasOpen && caretEndsLineOfDraft && model.canDeclineQuestionRecord
         guard let command = keyRouter.command(
             for: event,
             context: CaptureKeyRoutingContext(
@@ -4754,6 +4778,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                     mailCloseVisible: model.mailCloseVisible,
                     agentTodoVisible: model.agentTodoVisible,
                     heldReturnStops: model.heldReturnStops,
+                    canDeclineQuestion: canDeclineQuestion,
                     pullInChoiceVisible: model.pullInChoiceVisible,
                     pullInFilterFocused: model.pullInChoiceVisible
                         && (Self.findPickerFilterField(
@@ -4869,6 +4894,10 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         {
             // Held down past the copy, Return must not capture, Tab must not
             // type, and Escape must not close the card it just freed.
+            heldKeyToSwallow = event.keyCode
+        }
+        if command == .declineQuestionRecord {
+            // Held down, it must not delete forward from Bob's new bullet.
             heldKeyToSwallow = event.keyCode
         }
         if command == .openSpelling {

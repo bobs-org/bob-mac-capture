@@ -6324,6 +6324,9 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
     /// Additive batch-level `question_filed`: the answer this draft files with
     /// the question it finishes. Older Bob omits it.
     public let questionFiled: CaptureQuestionFiled?
+    /// Additive batch-level `question_declined`: the draft closes the question
+    /// without a record. Older Bob omits it.
+    public let questionDeclined: CaptureQuestionDeclined?
     // Additive batch-level `pomodoro_blocks`: every Pomodoro the capture
     // touches, creates, or reports, in its final after-state. Older Bob
     // omits it entirely, and a malformed value decodes as empty so it can
@@ -6497,6 +6500,7 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         closeAfter: CaptureCloseAfterMessage? = nil,
         questionClose: CaptureQuestionCloseReport? = nil,
         questionFiled: CaptureQuestionFiled? = nil,
+        questionDeclined: CaptureQuestionDeclined? = nil,
         captures: [CaptureCommandSuccess] = [],
         globalDestination: CaptureGlobalDestination? = nil,
         warnings: [CaptureWarning] = [],
@@ -6621,6 +6625,7 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         self.closeAfter = closeAfter
         self.questionClose = questionClose
         self.questionFiled = questionFiled
+        self.questionDeclined = questionDeclined
         self.pomodoroBlocks = pomodoroBlocks
         self.taskBlocks = taskBlocks
         self.sectionBlocks = sectionBlocks
@@ -6892,6 +6897,8 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
             CaptureQuestionCloseReport.self, forKey: .questionClose)
         questionFiled = try? container.decodeIfPresent(
             CaptureQuestionFiled.self, forKey: .questionFiled)
+        questionDeclined = try? container.decodeIfPresent(
+            CaptureQuestionDeclined.self, forKey: .questionDeclined)
         pomodoroBlocks =
             (try? container.decodeIfPresent(
                 [CapturePomodoroBlock].self,
@@ -7083,6 +7090,7 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         case closeAfter = "close_after"
         case questionClose = "question_close"
         case questionFiled = "question_filed"
+        case questionDeclined = "question_declined"
         case pomodoroBlocks = "pomodoro_blocks"
         case taskBlocks = "task_blocks"
         case sectionBlocks = "section_blocks"

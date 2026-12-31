@@ -1,9 +1,10 @@
 import Foundation
 
 /// Bob's report on questions a draft would finish before their answers are
-/// filed, and on the answer a draft files with its close. Bob decides what is
-/// missing and writes the bullets; the app applies and draws them. The
-/// contract is "Answering in a draft" in bob-cli's `docs/questions.md`.
+/// filed, and on the answer a draft files, or keeps without a record, with its
+/// close. Bob decides what is missing and writes the bullets; the app applies
+/// and draws them. The contract is "Answering in a draft" in bob-cli's
+/// `docs/questions.md`.
 
 /// `question_close` on a dry run that a real run would refuse, and on that
 /// refusal. Older Bob omits it, and malformed parts degrade one by one.
@@ -17,17 +18,22 @@ public struct CaptureQuestionCloseReport: Codable, Equatable, Sendable {
     public let formError: CaptureQuestionFormError?
     /// The bullets to add to the draft. Nil when Bob has no edit to offer.
     public let draftEdit: CaptureQuestionDraftEdit?
+    /// The bullet that closes the question without a record. Nil when Bob
+    /// would refuse that, and from an older Bob.
+    public let declineEdit: CaptureQuestionDraftEdit?
 
     public init(
         questions: [CaptureUnfiledQuestion] = [],
         form: CaptureQuestionForm? = nil,
         formError: CaptureQuestionFormError? = nil,
-        draftEdit: CaptureQuestionDraftEdit? = nil
+        draftEdit: CaptureQuestionDraftEdit? = nil,
+        declineEdit: CaptureQuestionDraftEdit? = nil
     ) {
         self.questions = questions
         self.form = form
         self.formError = formError
         self.draftEdit = draftEdit
+        self.declineEdit = declineEdit
     }
 
     public init(from decoder: Decoder) throws {
@@ -41,6 +47,8 @@ public struct CaptureQuestionCloseReport: Codable, Equatable, Sendable {
             CaptureQuestionFormError.self, forKey: .formError)
         draftEdit = try? container.decodeIfPresent(
             CaptureQuestionDraftEdit.self, forKey: .draftEdit)
+        declineEdit = try? container.decodeIfPresent(
+            CaptureQuestionDraftEdit.self, forKey: .declineEdit)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -48,6 +56,16 @@ public struct CaptureQuestionCloseReport: Codable, Equatable, Sendable {
         case form
         case formError = "form_error"
         case draftEdit = "draft_edit"
+        case declineEdit = "decline_edit"
+    }
+
+    /// The answer the banner has to show, because No record would keep it and
+    /// the draft did not write it.
+    public var answerToRead: CaptureQuestionForm.Answer? {
+        guard declineEdit != nil, let answer = form?.answer, answer.source != .input else {
+            return nil
+        }
+        return answer
     }
 
     /// True when the caret lands on an empty root, so the roots are worth
@@ -81,6 +99,9 @@ public struct CaptureUnfiledQuestion: Codable, Equatable, Sendable {
 
 /// Why Bob has no form for the question.
 public struct CaptureQuestionFormError: Codable, Equatable, Sendable {
+    /// Bob will not decline a record that exists.
+    public static let answerFiledCode = "answer_filed"
+
     public let code: String?
     public let message: String
 
@@ -123,6 +144,12 @@ public struct CaptureQuestionDraftEdit: Codable, Equatable, Sendable {
         }
         return text
     }
+
+    /// True when the edit fits this draft and changes it. An edit that adds
+    /// nothing would leave a draft that still files its answer.
+    public func changes(_ draft: String) -> Bool {
+        applied(to: draft).map { !$0.utf8.elementsEqual(draft.utf8) } ?? false
+    }
 }
 
 /// The filing form Obsidian's Answer Card shows too.
@@ -152,6 +179,11 @@ public struct CaptureQuestionForm: Codable, Equatable, Sendable {
             self.text = text
             self.source = source
             self.details = details
+        }
+
+        /// True when both say the same, wherever Bob took them from.
+        public func readsLike(_ other: Answer?) -> Bool {
+            text == other?.text && details == other?.details
         }
 
         public init(from decoder: Decoder) throws {
@@ -318,16 +350,56 @@ public struct CaptureQuestionFiled: Codable, Equatable, Sendable {
     /// `filed`, `updated`, or `unchanged`.
     public let action: String
     public let form: CaptureQuestionForm
+    /// The bullet that closes the question without a record instead. Nil when
+    /// Bob would refuse that, and from an older Bob.
+    public let declineEdit: CaptureQuestionDraftEdit?
 
-    public init(action: String, form: CaptureQuestionForm) {
+    public init(
+        action: String, form: CaptureQuestionForm, declineEdit: CaptureQuestionDraftEdit? = nil
+    ) {
         self.action = action
         self.form = form
+        self.declineEdit = declineEdit
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        action = try container.decode(String.self, forKey: .action)
+        form = try container.decode(CaptureQuestionForm.self, forKey: .form)
+        declineEdit = try? container.decodeIfPresent(
+            CaptureQuestionDraftEdit.self, forKey: .declineEdit)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case action
+        case form
+        case declineEdit = "decline_edit"
     }
 
     /// The draft did not write this answer, so someone has to see it before it
     /// is filed. An answer without a known source counts too.
     public var answerIsFromElsewhere: Bool {
         form.answer?.source != .input
+    }
+}
+
+/// `question_declined`: the draft closes the question without a record. A dry
+/// run and the real run report the same object.
+public struct CaptureQuestionDeclined: Codable, Equatable, Sendable {
+    /// `declined`, or `unchanged` when the task already says so.
+    public let action: String
+    /// The answer that stays on the task. Nil when there is none.
+    public let answer: CaptureQuestionForm.Answer?
+
+    public init(action: String, answer: CaptureQuestionForm.Answer? = nil) {
+        self.action = action
+        self.answer = answer
+    }
+
+    /// The draft did not write this answer, so someone has to see it before
+    /// the question closes. Without an answer there is nothing to read.
+    public var answerIsFromElsewhere: Bool {
+        answer.map { $0.source != .input } ?? false
     }
 }
 

@@ -224,6 +224,8 @@ enum CaptureKeyCommand: Equatable {
     case snippetCardKey(CaptureSnippetCardKeyAction)
     case captureItemAtCaret
     case rejectEditorLeaderKey
+    /// Closes the question on screen without a record.
+    case declineQuestionRecord
 }
 
 /// What a key does while the spelling strip is open.
@@ -294,6 +296,9 @@ struct CaptureKeyRoutingContext: Equatable {
     var agentTodoVisible = false
     /// A held Return would file an answer nobody has read, so it stops.
     var heldReturnStops = false
+    /// Bob offers to close the question without a record, and the caret is at
+    /// the end of a line of the draft.
+    var canDeclineQuestion = false
     var pullInChoiceVisible = false
     var pullInFilterFocused = false
     var pullInFilterIsEmpty = true
@@ -406,6 +411,12 @@ struct CaptureKeyCommandRouter {
     /// Lock is ignored; any other added modifier makes it another chord.
     static func isControlF(event: NSEvent, modifiers: NSEvent.ModifierFlags) -> Bool {
         event.keyCode == KeyCode.f && modifiers.subtracting(.capsLock) == .control
+    }
+
+    /// Exactly Control-D, AppKit's own key for deleting forward. Caps Lock is
+    /// ignored; any other added modifier makes it another chord.
+    static func isControlD(event: NSEvent, modifiers: NSEvent.ModifierFlags) -> Bool {
+        event.keyCode == KeyCode.d && modifiers.subtracting(.capsLock) == .control
     }
 
     /// Exactly Control-Shift-F, or exactly Control-F where `controlFCounts`.
@@ -993,6 +1004,16 @@ struct CaptureKeyCommandRouter {
             return context.completionThemeVisibilityWriteInFlight
                 ? .consumeKey
                 : .toggleCompletionThemeVisibility
+        }
+
+        // Everywhere else, and while it is held, Control-D deletes forward.
+        if context.canDeclineQuestion, Self.isControlD(event: event, modifiers: modifiers),
+            !context.completionVisible, !context.saseCompletionVisible,
+            !context.recordEditorListVisible, !context.similarRowFocused,
+            context.editorSelectionIsCollapsed,
+            !context.keyIsRepeat, !event.isARepeat
+        {
+            return .declineQuestionRecord
         }
 
         // Similar-tasks focus owns its keys in the main editor. Modal branches

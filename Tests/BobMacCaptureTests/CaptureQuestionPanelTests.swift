@@ -21,6 +21,8 @@ final class CaptureQuestionPanelTests: XCTestCase {
     private let noPreview = "Bob couldn't show this draft, so nothing was captured"
     /// A dry run that died before it answered.
     private static let broken = "no answer"
+    /// What No record adds.
+    private let bullet = "\n- record:: no"
     private var answerField: Int { "!dev:port\n- answer:: ".utf8.count }
 
     func testEveryReturnAddsTheMissingBulletsInsteadOfSubmitting() async throws {
@@ -473,6 +475,274 @@ final class CaptureQuestionPanelTests: XCTestCase {
         XCTAssertEqual(hosted.writes, [], hosted.record)
     }
 
+    // MARK: - No record
+
+    /// Both previews offer it. One press adds Bob's bullet, and the capture that
+    /// follows is the very draft Bob confirmed.
+    func testNoRecordClosesTheQuestionOnceBobConfirmsIt() async throws {
+        let cases = [
+            ("question-missing", draft, "question-declined-bare", draft + bullet),
+            ("question-unread", bare, "question-declined-unread", bare + bullet),
+            (
+                "question-ready", answered, "question-declined-typed",
+                "!dev:port\n- answer:: Port 8080.\(bullet)\n- Only on the tailnet."
+            ),
+        ]
+        for (name, draft, reply, declined) in cases {
+            let bob = try await decliningBob(name, draft: draft, reply: reply)
+            let model = bob.model
+            XCTAssertTrue(model.canDeclineQuestionRecord, name)
+            model.declineQuestionRecord()
+            XCTAssertEqual(model.plainDraft, declined, name)
+            XCTAssertFalse(model.isSubmitting, "Bob has not confirmed it, \(name)")
+            XCTAssertFalse(model.canDeclineQuestionRecord, name)
+            model.declineQuestionRecord()
+            XCTAssertEqual(model.plainDraft, declined, "a second press adds nothing, \(name)")
+
+            try await waitUntil { !model.isSubmitting && model.plainDraft.isEmpty }
+            let writes = try bob.writes()
+            XCTAssertEqual(writes.count, 1, name)
+            XCTAssertTrue(writes.first?.contains("-- \(declined)") ?? false, "\(writes)")
+        }
+    }
+
+    func testNoRecordKeepsReturnsOtherSteps() async throws {
+        // A task in an inbox is still asked where it belongs.
+        let inbox = try await decliningBob(
+            "question-root-missing", draft: "!mac_inbox:disk", reply: "question-declined-inbox")
+        XCTAssertEqual(inbox.model.questionClosePresentation?.answer?.text, "No, half is free.")
+        inbox.model.declineQuestionRecord()
+        try await waitUntil { inbox.model.inboxRouteChoiceVisible }
+        XCTAssertEqual(try inbox.writes(), [])
+
+        // And Took still asks before anything is written.
+        let took = try await decliningBob(
+            "question-missing", draft: draft, reply: "question-declined-bare")
+        var offer = try object("took-offer-clean")
+        offer["question_declined"] = try object("question-declined-bare")["question_declined"]
+        try took.previews(text(offer))
+        took.model.declineQuestionRecord()
+        try await waitUntil { took.model.tookCardVisible }
+        XCTAssertEqual(took.model.plainDraft, draft + bullet)
+        XCTAssertFalse(took.model.canDeclineQuestionRecord)
+        XCTAssertEqual(try took.writes(), [])
+    }
+
+    /// The draft keeps the bullet, and nothing is written: not when Bob gives a
+    /// reason, not when he would file the answer, and not when he cannot say.
+    func testNothingIsCapturedUnlessBobConfirmsNoRecord() async throws {
+        let reason = try XCTUnwrap(
+            JSONDecoder().decode(
+                CaptureCommandSuccess.self, from: Data(fixture("question-decline-refused").utf8)
+            ).questionClose?.formError?.message)
+        for (reply, status) in [
+            (try fixture("question-decline-refused"), reason),
+            (
+                try fixture("question-unread"),
+                "Bob can't close this without a record, so nothing was captured"
+            ),
+            (Self.broken, noPreview),
+        ] {
+            let bob = try await decliningBob(
+                "question-unread", draft: bare, reply: "question-declined-unread")
+            try bob.previews(reply)
+            bob.model.declineQuestionRecord()
+            try await waitUntil { bob.model.statusText == status }
+            try await letAWaitingReturnGoOn()
+            XCTAssertEqual(bob.model.statusText, status)
+            XCTAssertEqual(bob.model.plainDraft, bare + bullet, status)
+            XCTAssertFalse(bob.model.isSubmitting, status)
+            XCTAssertEqual(try bob.writes(), [], status)
+        }
+    }
+
+    /// An edit that Bob did not make for this draft changes nothing, and the
+    /// draft it leaves alone is not submitted either.
+    func testAnEditThatDoesNotFitNeverSubmits() async throws {
+        let stale = try await decliningBob(
+            "question-unread", draft: bare, reply: "question-declined-unread")
+        stale.model.plainDraft = "Buy milk"
+        XCTAssertFalse(stale.model.canDeclineQuestionRecord)
+        stale.model.declineQuestionRecord()
+        XCTAssertEqual(stale.model.plainDraft, "Buy milk")
+        XCTAssertFalse(stale.model.isSubmitting)
+        XCTAssertEqual(try stale.writes(), [])
+
+        // The editor already holds a key that the model has not seen.
+        let behind = try await decliningBob(
+            "question-unread", draft: bare, reply: "question-declined-unread")
+        behind.model.applyNativeRewriteEdit = { _ in false }
+        behind.model.declineQuestionRecord()
+        XCTAssertEqual(behind.model.plainDraft, bare)
+
+        func range(_ start: Int, _ end: Int) -> [String: Int] { ["start": start, "end": end] }
+        let edits: [[String: Any]?] = [
+            ["replacement_range": range(90, 90), "replacement": bullet, "cursor_after": 104],
+            ["replacement_range": range(0, 1), "replacement": "!", "cursor_after": 1],
+            ["replacement": bullet],
+            nil,
+        ]
+        for edit in edits {
+            var preview = try object("question-unread")
+            var filed = try XCTUnwrap(preview["question_filed"] as? [String: Any])
+            filed["decline_edit"] = edit
+            preview["question_filed"] = filed
+            let bob = try FakeBob(preview: text(preview))
+            try await self.preview(bob.model, draft: bare)
+            let label = "\(String(describing: edit))"
+            XCTAssertFalse(bob.model.canDeclineQuestionRecord, label)
+            bob.model.declineQuestionRecord()
+            XCTAssertEqual(bob.model.plainDraft, bare, label)
+            XCTAssertFalse(bob.model.isSubmitting, label)
+            XCTAssertEqual(try bob.writes(), [], label)
+        }
+        try await letAWaitingReturnGoOn()
+        XCTAssertFalse(behind.model.isSubmitting)
+        XCTAssertEqual(try behind.writes(), [])
+    }
+
+    /// The key can beat the preview to the main thread, and an agent can write
+    /// another answer after it.
+    func testNoRecordStopsAtAnAnswerNobodyRead() async throws {
+        let early = ProcessInfo.processInfo.systemUptime
+        let changed = try fixture("question-declined-unread")
+            .replacingOccurrences(of: "Run `bob pair`.", with: "Ask Ana.")
+        for (pressedAt, reply) in [
+            (early, try fixture("question-declined-unread")), (nil, changed),
+        ] as [(TimeInterval?, String)] {
+            let bob = try await decliningBob(
+                "question-unread", draft: bare, reply: "question-declined-unread")
+            let model = bob.model
+            try bob.previews(reply)
+            model.declineQuestionRecord(pressedAt: pressedAt)
+            try await waitUntil { model.statusText == readFirst }
+            XCTAssertEqual(model.plainDraft, bare + bullet)
+            XCTAssertTrue(model.heldReturnStops)
+            XCTAssertFalse(model.isSubmitting)
+            XCTAssertEqual(try bob.writes(), [])
+
+            model.submit(openAfterCapture: false)
+            try await waitUntil { !model.isSubmitting && model.plainDraft.isEmpty }
+            XCTAssertEqual(try bob.writes().count, 1)
+        }
+    }
+
+    /// The same rule for a bullet the user typed.
+    func testAnEarlyReturnShowsTheAnswerItWouldKeep() async throws {
+        let bob = try typedBob("question-declined-unread", delay: "0.2")
+        let model = bob.model
+        type(bare + bullet, in: model)
+        model.submit(openAfterCapture: false)
+        try await waitUntil { model.statusText == readFirst }
+        XCTAssertEqual(try bob.writes(), [])
+        model.submit(openAfterCapture: false)
+        try await waitUntil { !model.isSubmitting && model.plainDraft.isEmpty }
+        XCTAssertEqual(try bob.writes().count, 1)
+    }
+
+    /// The panel's real key route. A held key neither presses again nor deletes
+    /// the line break after Bob's new bullet.
+    func testControlDAtALinesEndClosesWithoutARecord() async throws {
+        let (bob, controller, panel, editor) = try await hostedBob(
+            "question-ready", draft: answered, reply: "question-declined-typed",
+            caret: NSRange(location: 9, length: 0))
+        defer { panel.orderOut(nil) }
+        XCTAssertNil(controller.routeKeyDown(controlD()))
+        let declined = "!dev:port\n- answer:: Port 8080.\(bullet)\n- Only on the tailnet."
+        XCTAssertEqual(editor.string, declined)
+        XCTAssertEqual(
+            editor.selectedRange(),
+            NSRange(location: ("!dev:port\n- answer:: Port 8080." + bullet).utf16.count, length: 0))
+        for _ in 0..<5 { XCTAssertNil(controller.routeKeyDown(controlD(isARepeat: true))) }
+        XCTAssertEqual(editor.string, declined)
+        try await waitUntil { !bob.model.isSubmitting && bob.model.plainDraft.isEmpty }
+        XCTAssertEqual(try bob.writes().count, 1)
+    }
+
+    func testControlDDeletesForwardEverywhereElse() async throws {
+        for (caret, isARepeat) in [
+            (NSRange(location: 4, length: 0), false),
+            (NSRange(location: 4, length: 5), false),
+            (NSRange(location: 9, length: 0), true),
+        ] {
+            let (bob, controller, panel, editor) = try await hostedBob(
+                "question-unread", draft: bare, reply: "question-declined-unread", caret: caret)
+            defer { panel.orderOut(nil) }
+            XCTAssertNotNil(controller.routeKeyDown(controlD(isARepeat: isARepeat)), "\(caret)")
+            XCTAssertEqual(editor.string, bare)
+            XCTAssertEqual(bob.model.plainDraft, bare)
+        }
+    }
+
+    func testControlDLeavesEveryMenuItsOwnKey() {
+        let router = CaptureKeyCommandRouter()
+        func command(
+            _ modifiers: NSEvent.ModifierFlags = .control,
+            _ change: (inout CaptureKeyRoutingContext) -> Void = { _ in }
+        ) -> CaptureKeyCommand? {
+            var context = CaptureKeyRoutingContext(canDeclineQuestion: true)
+            change(&context)
+            return router.command(for: controlD(modifiers), context: context)
+        }
+        XCTAssertEqual(command(), .declineQuestionRecord)
+        XCTAssertEqual(command([.control, .capsLock]), .declineQuestionRecord)
+        XCTAssertNil(command([.control, .shift]))
+        XCTAssertNil(command(.control) { $0.canDeclineQuestion = false })
+        XCTAssertNil(command(.control) { $0.keyIsRepeat = true })
+        XCTAssertNil(command(.control) { $0.editorHasMarkedText = true })
+        XCTAssertNil(command(.control) { $0.editorSelectionIsCollapsed = false })
+        let menus: [(inout CaptureKeyRoutingContext) -> Void] = [
+            { $0.completionVisible = true },
+            { $0.saseCompletionVisible = true },
+            { $0.recordEditorListVisible = true },
+            { $0.similarRowFocused = true },
+            { $0.pickerVisible = true },
+            { $0.stashPickerVisible = true },
+        ]
+        for (index, menu) in menus.enumerated() {
+            XCTAssertNotEqual(command(.control, menu), .declineQuestionRecord, "menu \(index)")
+        }
+        XCTAssertEqual(
+            command(.control) { $0.completionHasSelectedHistoryTheme = true },
+            .toggleCompletionThemeVisibility)
+    }
+
+    func testOneUndoTakesNoRecordBack() async throws {
+        let caret = NSRange(location: bare.utf16.count, length: 0)
+        let (bob, controller, panel, editor) = try await hostedBob(
+            "question-unread", draft: bare, reply: "question-declined-unread", caret: caret)
+        defer { panel.orderOut(nil) }
+        // Bob refuses, so the draft stays.
+        try bob.previews(fixture("question-decline-refused"))
+        XCTAssertNil(controller.routeKeyDown(controlD()))
+        XCTAssertEqual(editor.string, bare + bullet)
+        try await waitUntil { bob.model.statusText.contains("already has a record") }
+
+        editor.undoManager?.undo()
+        XCTAssertEqual(editor.string, bare)
+        XCTAssertEqual(editor.selectedRange(), caret)
+        XCTAssertFalse(editor.undoManager?.canUndo ?? true)
+        XCTAssertEqual(try bob.writes(), [])
+    }
+
+    /// The button needs a live preview, so these come from a model with a Bob.
+    func testWriteNoRecordRenders() async throws {
+        for (name, draft) in [
+            ("question-missing", draft), ("question-root-missing", "!mac_inbox:disk"),
+            ("question-unread", bare), ("question-declined-unread", bare + bullet),
+            ("question-declined-bare", self.draft + bullet),
+            ("question-decline-refused", "!mac_inbox:disk" + bullet),
+        ] {
+            let model = try await previewedBob(name, draft: draft).model
+            for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+                try RenderFixtureWriter.write(
+                    PreviewPane(model: model, preview: model.previewPresentation)
+                        .frame(width: 640),
+                    name: "capture-no-record-\(name)", width: 640, appearance: appearance)
+            }
+        }
+    }
+
     // MARK: - Held Return and the root menu
 
     func testAHeldReturnStopsAtTheFilledDraft() throws {
@@ -527,6 +797,7 @@ final class CaptureQuestionPanelTests: XCTestCase {
         for name in [
             "question-missing", "question-root-missing", "question-both-missing",
             "question-batch", "question-ready", "question-unread",
+            "question-declined-bare", "question-declined-unread", "question-decline-refused",
         ] {
             for appearance in [NSAppearance.Name.aqua, .darkAqua] {
                 let renderer = ImageRenderer(
@@ -549,6 +820,61 @@ final class CaptureQuestionPanelTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    /// A Bob that has previewed `draft`, will preview the next one with `reply`,
+    /// and then captures it.
+    private func decliningBob(
+        _ name: String, draft: String, reply: String
+    ) async throws -> FakeBob {
+        let bob = try await previewedBob(
+            name, draft: draft, environment: ["FAKE_BOB_PARSE_FIXTURE": "\(reply)-parse.json"])
+        try bob.previews(fixture(reply))
+        try bob.replies(fixture("question-declined-written"))
+        return bob
+    }
+
+    /// `decliningBob` with its draft in a plain text view, behind the panel's
+    /// key route. The panel comes first, so it cannot retire the preview.
+    private func hostedBob(
+        _ name: String, draft: String, reply: String, caret: NSRange
+    ) async throws -> (FakeBob, CapturePanelController, NSPanel, NSTextView) {
+        let bob = try FakeBob(
+            preview: fixture(name), environment: ["FAKE_BOB_PARSE_FIXTURE": "\(reply)-parse.json"])
+        let controller = CapturePanelController(model: bob.model)
+        controller.typeAheadNow = { 0 }
+        bob.model.panelDismisser = {}
+        let panel = controller.makePanelIfNeeded()
+        let editor = NSTextView()
+        editor.allowsUndo = true
+        editor.string = draft
+        panel.contentView = editor
+        XCTAssertTrue(panel.makeFirstResponder(editor))
+        editor.setSelectedRange(caret)
+        try await preview(bob.model, draft: draft)
+        try bob.previews(fixture(reply))
+        try bob.replies(fixture("question-declined-written"))
+        XCTAssertTrue(bob.model.canDeclineQuestionRecord)
+        return (bob, controller, panel, editor)
+    }
+
+    private func controlD(
+        _ modifiers: NSEvent.ModifierFlags = .control, isARepeat: Bool = false
+    ) -> NSEvent {
+        NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: modifiers,
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: 0, context: nil,
+            characters: "\u{4}", charactersIgnoringModifiers: "d", isARepeat: isARepeat,
+            keyCode: 2)!
+    }
+
+    private func object(_ name: String) throws -> [String: Any] {
+        try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(fixture(name).utf8)) as? [String: Any])
+    }
+
+    private func text(_ object: [String: Any]) throws -> String {
+        String(decoding: try JSONSerialization.data(withJSONObject: object), as: UTF8.self)
+    }
 
     private func pane(_ name: String) throws -> some View {
         let preview = try JSONDecoder().decode(
