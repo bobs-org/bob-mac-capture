@@ -331,6 +331,40 @@ final class CaptureTaskDuplicateTests: XCTestCase {
         XCTAssertEqual(copies.active, [], "A stashed or captured draft starts over")
     }
 
+    func testExclusionsOutliveOneItemThatLeavesTheDraft() {
+        var whole = CaptureDuplicateExclusions()
+        whole.record("b.md:2:bb", before: "A", after: "A\n\nB")
+        whole.follow("A\n\nB")
+        whole.follow("A\n\nB!")
+
+        // The other item is sent, and the edited copy stays.
+        var copies = whole
+        copies.follow("A")
+        copies.follow("")
+        copies.reset()
+        copies.restore(whole)
+        copies.follow("B!")
+        XCTAssertEqual(copies.active, ["b.md:2:bb"])
+
+        // The copy is sent, and the draft from before it stays.
+        copies = whole
+        copies.follow("B!")
+        copies.reset()
+        copies.restore(whole)
+        copies.follow("A")
+        XCTAssertEqual(copies.active, [])
+
+        // Nothing is sent, and the item alone got a copy of its own.
+        copies = whole
+        copies.follow("A")
+        XCTAssertEqual(copies.active, [])
+        copies.record("c.md:3:cc", before: "A", after: "A\n\nC")
+        copies.follow("A\n\nC")
+        copies.restore(whole)
+        copies.follow("A\n\nC\n\nB!")
+        XCTAssertEqual(copies.active, ["b.md:2:bb", "c.md:3:cc"])
+    }
+
     func testExclusionsDropAFailedEditAndRepeatNoOriginal() {
         var copies = CaptureDuplicateExclusions()
         copies.record("a.md:1:aa", before: "", after: "A")

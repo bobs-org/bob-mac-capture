@@ -2190,6 +2190,8 @@ final class CapturePanelModel: ObservableObject {
     /// The text view's own change callback must not read a copy as typing.
     private var isInsertingDuplicate = false
     private var duplicateExclusions = CaptureDuplicateExclusions()
+    /// Those of the whole draft, while one of its items is alone in the editor.
+    private var heldDuplicateExclusions: CaptureDuplicateExclusions?
     /// What the last copy left out or moved, shown until the draft changes.
     @Published private var duplicateNotice: (draft: String, text: String)?
     /// Warm `note_goto` rows. Rendered immediately when Go To switches to
@@ -13487,6 +13489,7 @@ final class CapturePanelModel: ObservableObject {
         }
         beginOneItemPhase(.capturing, progress: CaptureOneItemText.progress(held.split))
         heldDraft = held
+        heldDuplicateExclusions = duplicateExclusions
         swapDraft(item.text, cursor: item.cursor, templateOrigin: held.templateOrigin)
         announceStatus(CaptureOneItemText.progress(held.split))
         submitAfterCurrentAnalysis(openAfterCapture: false)
@@ -13619,6 +13622,7 @@ final class CapturePanelModel: ObservableObject {
         switch recovery {
         case .joined(let text, let selection, let origin):
             let count = heldDraft?.split.count ?? 0
+            if let heldDuplicateExclusions { duplicateExclusions.restore(heldDuplicateExclusions) }
             forgetHeldDraft()
             swapDraft(
                 text,
@@ -13650,6 +13654,7 @@ final class CapturePanelModel: ObservableObject {
         guard let held = heldDraft else { return false }
         let captured = statusText
         let leave = oneItemLeave
+        let copies = heldDuplicateExclusions
         forgetHeldDraft()
         if leave == .stash, canceledDraftStash.push(held.rest.text) != nil {
             swapDraft("", cursor: 0, templateOrigin: nil)
@@ -13657,6 +13662,7 @@ final class CapturePanelModel: ObservableObject {
             statusText = "\(captured) · \(CaptureOneItemText.left(held.rest.count)) in the stash"
             return true
         }
+        if let copies { duplicateExclusions.restore(copies) }
         swapDraft(held.rest.text, cursor: held.rest.cursor, templateOrigin: held.templateOrigin)
         endOneItemPhase()
         let status = "\(captured) · \(CaptureOneItemText.left(held.rest.count))"
@@ -13736,6 +13742,7 @@ final class CapturePanelModel: ObservableObject {
 
     private func forgetHeldDraft() {
         if heldDraft != nil { heldDraft = nil }
+        heldDuplicateExclusions = nil
         if oneItemCanRevert { oneItemCanRevert = false }
         if oneItemNotice != nil { oneItemNotice = nil }
         oneItemLeave = nil

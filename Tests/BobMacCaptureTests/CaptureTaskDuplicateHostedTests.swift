@@ -298,6 +298,34 @@ final class CaptureTaskDuplicateHostedTests: XCTestCase {
         }
     }
 
+    func testSendingAnotherItemKeepsTheOriginalOutWhileItsCopyStays() async throws {
+        let environment = ["FAKE_BOB_ONE_ITEM": "1"]
+        try await withPanel("Buy milk", environment: environment) { hosted in
+            let model = hosted.model
+            model.noteOpener = { _, completion in completion(nil) }
+            model.captureSuccessNotifier = { _, _, _ in }
+            try await openCard(hosted)
+            model.selectPickerRow(id: DuplicateRow.plants)
+            hosted.pressReturn()
+            let whole = "Buy milk\n\n\(Self.copy)"
+            await waitForGoto {
+                !model.gotoCardIsOpen && model.latestParse?.input == whole
+                    && hosted.editor?.isEditable == true
+            }
+
+            let editor = try XCTUnwrap(hosted.editor)
+            hosted.panel.makeFirstResponder(editor)
+            editor.setSelectedRange(NSRange(location: 3, length: 0))
+            XCTAssertTrue(hosted.press(5, .control, characters: "\u{7}"))
+            XCTAssertTrue(hosted.pressReturn())
+            await waitForGoto { !model.oneItemIsBusy && model.plainDraft == Self.copy }
+
+            await waitForGoto { hosted.fixture.relatedExclusions(for: Self.copy) != nil }
+            XCTAssertEqual(
+                hosted.fixture.relatedExclusions(for: Self.copy), ["work.md:12:75631799"])
+        }
+    }
+
     // MARK: Helpers
 
     private func stashOfOne() -> CanceledDraftStash {

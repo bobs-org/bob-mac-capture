@@ -27,10 +27,18 @@ extension GotoPanelFixture {
 
     /// What each `capture-related` request left out, oldest first.
     var relatedExclusions: [[String]] {
-        requests.filter { $0.hasPrefix("argv=capture-related ") }.map { line in
-            let options = line.components(separatedBy: " -- ")[0]
-            return options.components(separatedBy: " --exclude ").dropFirst().map { $0 }
-        }
+        requests.filter { $0.hasPrefix("argv=capture-related ") }.map(Self.exclusions)
+    }
+
+    /// What the last `capture-related` request for this one-line draft left out.
+    func relatedExclusions(for draft: String) -> [String]? {
+        requests.last { $0.hasPrefix("argv=capture-related ") && $0.hasSuffix(" -- \(draft)") }
+            .map(Self.exclusions)
+    }
+
+    private static func exclusions(in request: String) -> [String] {
+        let options = request.components(separatedBy: " -- ")[0]
+        return options.components(separatedBy: " --exclude ").dropFirst().map { $0 }
     }
 
     func openDuplicate(over draft: String = "Buy milk", selection: NSRange? = nil) async {

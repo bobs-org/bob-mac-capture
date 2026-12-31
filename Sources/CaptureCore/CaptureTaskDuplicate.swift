@@ -275,6 +275,20 @@ public struct CaptureDuplicateExclusions: Equatable, Sendable {
         draft = text
     }
 
+    /// Other captures of a held-back draft return to the editor. Take up what
+    /// was known when they left, and keep what was copied into the one that was
+    /// alone. Call before `follow` sees their text.
+    public mutating func restore(_ held: Self) {
+        let added = copies.filter { copy in
+            copy.isActive
+                && !held.copies.contains {
+                    $0.original == copy.original && Self.same($0.after, copy.after)
+                }
+        }
+        self = held
+        copies += added
+    }
+
     /// Undo does not reach past a capture, stash or discard.
     public mutating func reset() {
         self = Self()
