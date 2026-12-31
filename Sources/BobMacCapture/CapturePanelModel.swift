@@ -15950,6 +15950,7 @@ final class CapturePanelModel: ObservableObject {
                 generation: generation,
                 processClient: processClient,
                 trigger: trigger,
+                writtenRange: writtenRange,
                 direction: direction,
                 expectedContext: completion.context ?? "task_dependency"
             )
@@ -17050,13 +17051,16 @@ final class CapturePanelModel: ObservableObject {
         return String(draft[queryRange])
     }
 
-    /// Routes a `task_dependency` completion response into the picker card,
-    /// mirroring `handleTaskLinkCompletion`: dismiss the inline list,
-    /// auto-open only on `.edit` when not suppressed, show the chip on
-    /// `.selection`, and refetch the full list at `r.start` when the caret
-    /// is past it. Choosing a prerequisite stays allowed before the
-    /// dependent exists: the owner rides along for the header and capture
-    /// follow-up gate, never to block the pick itself.
+    /// Routes a `task_dependency`, `blocked_task`, `relation_to`, or
+    /// `relation_from` completion response into the picker card: dismiss the
+    /// inline list, auto-open only when not suppressed and either a sigil or
+    /// relation-flip alias opened it or an `.edit` wrote the sigil on a token
+    /// that is not already an exact candidate replacement, clear the
+    /// interruption and show nothing when the caret is at or before `r.start`,
+    /// otherwise show the reopen chip, and refetch the full list at `r.start`
+    /// when the caret is past the sigil. Choosing a prerequisite stays allowed
+    /// before the dependent exists: the owner rides along for the header and
+    /// capture follow-up gate, never to block the pick itself.
     private func handleDependencyCompletion(
         _ completion: CaptureCompletionResponse,
         draft: String,
@@ -17064,6 +17068,7 @@ final class CapturePanelModel: ObservableObject {
         generation: UInt64,
         processClient: BobProcessClient,
         trigger: CompletionTrigger,
+        writtenRange: CaptureRange?,
         direction: DependencyPickerDirection,
         expectedContext: String
     ) async {
@@ -17076,12 +17081,13 @@ final class CapturePanelModel: ObservableObject {
             }
         }
         let r = completion.replacement
-        guard stringRange(in: draft, byteRange: r) != nil,
-              stringRange(in: draft, start: r.start, end: min(cursor, r.end)) != nil
+        guard let tokenRange = stringRange(in: draft, byteRange: r),
+            stringRange(in: draft, start: r.start, end: max(r.start, min(cursor, r.end))) != nil
         else {
             return
         }
         let source = Self.pickerSource(for: direction)
+        let sigilBytes = direction.leadingSigil.utf8.count
         // A sigil alias replaces its key through the native editor before
         // requesting completion. AppKit can deliver a caret-selection
         // analysis for that splice, so let the still-matching one-shot arm
@@ -17105,9 +17111,24 @@ final class CapturePanelModel: ObservableObject {
                     && $0.caretUTF8 == cursor
                     && cursor == r.end
             } == true
-        guard trigger == .edit || openedBySigilAlias || openedByRelationFlipAlias,
-            pickerAutoOpenSuppressedStart != r.start
-        else {
+        let shouldAutoOpen: Bool
+        if pickerAutoOpenSuppressedStart == r.start {
+            shouldAutoOpen = false
+        } else if openedBySigilAlias || openedByRelationFlipAlias {
+            shouldAutoOpen = true
+        } else if trigger == .edit,
+            captureEditWroteSigil(writtenRange, at: r.start, byteCount: sigilBytes)
+        {
+            let token = String(draft[tokenRange])
+            shouldAutoOpen = !completion.candidates.contains(where: { $0.replacement == token })
+        } else {
+            shouldAutoOpen = false
+        }
+        guard shouldAutoOpen else {
+            if cursor <= r.start {
+                clearPickerInterruption(trigger: trigger)
+                return
+            }
             var chip = CapturePickerChipState(
                 source: source,
                 draftSnapshot: draft,
@@ -17126,7 +17147,6 @@ final class CapturePanelModel: ObservableObject {
             cursor: cursor,
             leadingSigil: direction.leadingSigil
         )
-        let sigilBytes = direction.leadingSigil.utf8.count
         if cursor > r.start + sigilBytes {
             if let snapshot = await tokenStartPool(
                 existing: completion,

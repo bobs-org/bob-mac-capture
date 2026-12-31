@@ -65,4 +65,56 @@ final class CaptureEditWriteTests: XCTestCase {
         XCTAssertFalse(captureEditWroteSeparator(nil, before: 6))
         XCTAssertFalse(captureEditWroteSeparator(CaptureRange(start: 0, end: 1), before: 0))
     }
+
+    func testSigilWriteMatchesTypedTilde() {
+        let written = captureWrittenByteRange(from: "New task ", to: "New task ~")
+        XCTAssertEqual(written, CaptureRange(start: 9, end: 10))
+        XCTAssertTrue(captureEditWroteSigil(written, at: 9, byteCount: 1))
+    }
+
+    func testSigilWriteMatchesSecondTildeOfDoubleTilde() {
+        let written = captureWrittenByteRange(from: "New task ~", to: "New task ~~")
+        XCTAssertEqual(written, CaptureRange(start: 10, end: 11))
+        XCTAssertTrue(captureEditWroteSigil(written, at: 9, byteCount: 2))
+    }
+
+    func testSigilWriteMatchesBurstStartingWithSigil() {
+        let written = captureWrittenByteRange(from: "New task ", to: "New task ~ta")
+        XCTAssertEqual(written, CaptureRange(start: 9, end: 12))
+        XCTAssertTrue(captureEditWroteSigil(written, at: 9, byteCount: 1))
+    }
+
+    func testSigilWriteIgnoresSpaceTypedJustBeforeSigil() {
+        let single = captureWrittenByteRange(from: "Fix~tasks:target", to: "Fix ~tasks:target")
+        XCTAssertEqual(single, CaptureRange(start: 3, end: 4))
+        XCTAssertFalse(captureEditWroteSigil(single, at: 4, byteCount: 1))
+
+        let double = captureWrittenByteRange(from: "Fix~~tasks:target", to: "Fix ~~tasks:target")
+        XCTAssertEqual(double, CaptureRange(start: 3, end: 4))
+        XCTAssertFalse(captureEditWroteSigil(double, at: 4, byteCount: 2))
+    }
+
+    func testSigilWriteIgnoresDeletion() {
+        let written = captureWrittenByteRange(
+            from: "New task ~tasks:target ",
+            to: "New task ~tasks:target"
+        )
+        XCTAssertNil(written)
+        XCTAssertFalse(captureEditWroteSigil(written, at: 9, byteCount: 1))
+    }
+
+    func testSigilWriteIgnoresTextTypedAfterSigil() {
+        let inside = captureWrittenByteRange(
+            from: "New task ~tasks:target",
+            to: "New task ~tasks:targxet"
+        )
+        XCTAssertEqual(inside, CaptureRange(start: 20, end: 21))
+        XCTAssertFalse(captureEditWroteSigil(inside, at: 9, byteCount: 1))
+
+        let trailing = captureWrittenByteRange(from: "New task ~ta", to: "New task ~tar")
+        XCTAssertEqual(trailing, CaptureRange(start: 12, end: 13))
+        XCTAssertFalse(captureEditWroteSigil(trailing, at: 9, byteCount: 1))
+        XCTAssertFalse(captureEditWroteSigil(CaptureRange(start: 9, end: 9), at: 9, byteCount: 1))
+        XCTAssertFalse(captureEditWroteSigil(CaptureRange(start: 9, end: 10), at: 9, byteCount: 0))
+    }
 }

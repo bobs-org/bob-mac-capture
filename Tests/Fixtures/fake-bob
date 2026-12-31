@@ -2625,6 +2625,70 @@ JSON
       cat "${fixtures_dir}/relation-parse-from-need.json" | inject_parse_grammar
     elif [[ "${draft}" == "New task ~tasks:target" ]]; then
       cat "${fixtures_dir}/relation-parse-complete.json" | inject_parse_grammar
+    elif [[ "${draft}" == "Fix~tasks:target" ]]; then
+      cat <<'JSON' | inject_parse_grammar
+{"ok":true,"schema_version":1,"grammar":67,"input":"Fix~tasks:target","body":"Fix~tasks:target","mode":"task","route":null,"section":null,"block_id":null,"needs":[],"relation_grammar":1,"spans":[],"diagnostics":[],"spelling":{"words":[]}}
+JSON
+    elif [[ "${draft}" == "Fix~~tasks:target" ]]; then
+      cat <<'JSON' | inject_parse_grammar
+{"ok":true,"schema_version":1,"grammar":67,"input":"Fix~~tasks:target","body":"Fix~~tasks:target","mode":"task","route":null,"section":null,"block_id":null,"needs":[],"relation_grammar":1,"spans":[],"diagnostics":[],"spelling":{"words":[]}}
+JSON
+    elif [[ "${draft}" == "Fix&tasks:target" ]]; then
+      cat <<'JSON' | inject_parse_grammar
+{"ok":true,"schema_version":1,"grammar":67,"input":"Fix&tasks:target","body":"Fix&tasks:target","mode":"task","route":null,"section":null,"block_id":null,"needs":[],"relation_grammar":1,"spans":[],"diagnostics":[],"spelling":{"words":[]}}
+JSON
+    elif [[ "${draft}" == "Fix*tasks:target" ]]; then
+      cat <<'JSON' | inject_parse_grammar
+{"ok":true,"schema_version":1,"grammar":67,"input":"Fix*tasks:target","body":"Fix*tasks:target","mode":"task","route":null,"section":null,"block_id":null,"needs":[],"relation_grammar":1,"spans":[],"diagnostics":[],"spelling":{"words":[]}}
+JSON
+    elif [[ "${draft}" == "New task " ]]; then
+      cat <<'JSON' | inject_parse_grammar
+{"ok":true,"schema_version":1,"grammar":67,"input":"New task ","body":"New task","mode":"task","route":null,"section":null,"block_id":null,"needs":[],"spans":[],"diagnostics":[],"spelling":{"words":[[0,3],[4,8]]}}
+JSON
+    elif [[ "${draft}" == "Fix ~tasks:target" ]]; then
+      cat <<'JSON' | inject_parse_grammar
+{"ok":true,"schema_version":1,"grammar":67,"input":"Fix ~tasks:target","body":"Fix","mode":"task","route":null,"section":null,"block_id":null,"needs":[],"relation_grammar":1,"spans":[{"start":4,"end":5,"kind":"relation_sigil"},{"start":5,"end":10,"kind":"relation_note"},{"start":11,"end":17,"kind":"relation_block_id"}],"diagnostics":[],"relations":[{"raw":"~tasks:target","direction":"to","note":"tasks","block_id":"target","quoted":false,"range":{"start":4,"end":17}}],"dependency_target":{"kind":"new_task"},"spelling":{"words":[[0,3]]}}
+JSON
+    elif [[ "${draft}" == "Fix the ~tasks:target" ]]; then
+      cat <<'JSON' | inject_parse_grammar
+{"ok":true,"schema_version":1,"grammar":67,"input":"Fix the ~tasks:target","body":"Fix the","mode":"task","route":null,"section":null,"block_id":null,"needs":[],"relation_grammar":1,"spans":[{"start":8,"end":9,"kind":"relation_sigil"},{"start":9,"end":14,"kind":"relation_note"},{"start":15,"end":21,"kind":"relation_block_id"}],"diagnostics":[],"relations":[{"raw":"~tasks:target","direction":"to","note":"tasks","block_id":"target","quoted":false,"range":{"start":8,"end":21}}],"dependency_target":{"kind":"new_task"},"spelling":{"words":[[0,3],[4,7]]}}
+JSON
+    elif [[ "${draft}" == "Fix ~~tasks:target" ]]; then
+      cat <<'JSON' | inject_parse_grammar
+{"ok":true,"schema_version":1,"grammar":67,"input":"Fix ~~tasks:target","body":"Fix","mode":"task","route":null,"section":null,"block_id":null,"needs":[],"relation_grammar":1,"spans":[{"start":4,"end":6,"kind":"relation_sigil"},{"start":6,"end":11,"kind":"relation_note"},{"start":12,"end":18,"kind":"relation_block_id"}],"diagnostics":[],"relations":[{"raw":"~~tasks:target","direction":"from","note":"tasks","block_id":"target","quoted":false,"range":{"start":4,"end":18}}],"dependency_target":{"kind":"new_task"},"spelling":{"words":[[0,3]]}}
+JSON
+    elif [[ "${draft}" == "Fix the ~~tasks:target" ]]; then
+      cat <<'JSON' | inject_parse_grammar
+{"ok":true,"schema_version":1,"grammar":67,"input":"Fix the ~~tasks:target","body":"Fix the","mode":"task","route":null,"section":null,"block_id":null,"needs":[],"relation_grammar":1,"spans":[{"start":8,"end":10,"kind":"relation_sigil"},{"start":10,"end":15,"kind":"relation_note"},{"start":16,"end":22,"kind":"relation_block_id"}],"diagnostics":[],"relations":[{"raw":"~~tasks:target","direction":"from","note":"tasks","block_id":"target","quoted":false,"range":{"start":8,"end":22}}],"dependency_target":{"kind":"new_task"},"spelling":{"words":[[0,3],[4,7]]}}
+JSON
+    elif [[ "${draft}" == "Fix &tasks:target" ]]; then
+      cat <<'JSON' | inject_parse_grammar
+{"ok":true,"schema_version":1,"grammar":67,"input":"Fix &tasks:target","body":"Fix","mode":"task","route":null,"section":null,"block_id":null,"needs":[],"spans":[{"start":4,"end":5,"kind":"dependency_sigil"},{"start":5,"end":10,"kind":"dependency_note"},{"start":11,"end":17,"kind":"dependency_block_id"}],"diagnostics":[],"dependencies":[{"raw":"&tasks:target","note":"tasks","block_id":"target","quoted":false,"range":{"start":4,"end":17}}],"dependency_target":{"kind":"new_task"},"spelling":{"words":[[0,3]]}}
+JSON
+    elif [[ "${draft}" == "Fix the &tasks:target" ]]; then
+      cat <<'JSON' | inject_parse_grammar
+{"ok":true,"schema_version":1,"grammar":67,"input":"Fix the &tasks:target","body":"Fix the","mode":"task","route":null,"section":null,"block_id":null,"needs":[],"spans":[{"start":8,"end":9,"kind":"dependency_sigil"},{"start":9,"end":14,"kind":"dependency_note"},{"start":15,"end":21,"kind":"dependency_block_id"}],"diagnostics":[],"dependencies":[{"raw":"&tasks:target","note":"tasks","block_id":"target","quoted":false,"range":{"start":8,"end":21}}],"dependency_target":{"kind":"new_task"},"spelling":{"words":[[0,3],[4,7]]}}
+JSON
+    elif [[ "${draft}" == "Fix *tasks:target" ]]; then
+      cat <<'JSON' | inject_parse_grammar
+{"ok":true,"schema_version":1,"grammar":67,"input":"Fix *tasks:target","body":"Fix","mode":"task","route":null,"section":null,"block_id":null,"needs":[],"spans":[{"start":4,"end":5,"kind":"blocked_task_sigil"},{"start":5,"end":10,"kind":"blocked_task_note"},{"start":11,"end":17,"kind":"blocked_task_block_id"}],"diagnostics":[],"blocked_tasks":[{"raw":"*tasks:target","note":"tasks","block_id":"target","quoted":false,"range":{"start":4,"end":17}}],"dependency_target":{"kind":"new_task"},"spelling":{"words":[[0,3]]}}
+JSON
+    elif [[ "${draft}" == "Fix the *tasks:target" ]]; then
+      cat <<'JSON' | inject_parse_grammar
+{"ok":true,"schema_version":1,"grammar":67,"input":"Fix the *tasks:target","body":"Fix the","mode":"task","route":null,"section":null,"block_id":null,"needs":[],"spans":[{"start":8,"end":9,"kind":"blocked_task_sigil"},{"start":9,"end":14,"kind":"blocked_task_note"},{"start":15,"end":21,"kind":"blocked_task_block_id"}],"diagnostics":[],"blocked_tasks":[{"raw":"*tasks:target","note":"tasks","block_id":"target","quoted":false,"range":{"start":8,"end":21}}],"dependency_target":{"kind":"new_task"},"spelling":{"words":[[0,3],[4,7]]}}
+JSON
+    elif [[ "${draft}" == "New task ~tasks:target " ]]; then
+      cat <<'JSON' | inject_parse_grammar
+{"ok":true,"schema_version":1,"grammar":67,"input":"New task ~tasks:target ","body":"New task","mode":"task","route":null,"section":null,"block_id":null,"needs":[],"relation_grammar":1,"spans":[{"start":9,"end":10,"kind":"relation_sigil"},{"start":10,"end":15,"kind":"relation_note"},{"start":16,"end":22,"kind":"relation_block_id"}],"diagnostics":[],"relations":[{"raw":"~tasks:target","direction":"to","note":"tasks","block_id":"target","quoted":false,"range":{"start":9,"end":22}}],"dependency_target":{"kind":"new_task"},"spelling":{"words":[[0,3],[4,8]]}}
+JSON
+    elif [[ "${draft}" == "New task ~tasks:targxet" ]]; then
+      cat <<'JSON' | inject_parse_grammar
+{"ok":true,"schema_version":1,"grammar":67,"input":"New task ~tasks:targxet","body":"New task","mode":"task","route":null,"section":null,"block_id":null,"needs":[],"relation_grammar":1,"spans":[{"start":9,"end":10,"kind":"relation_sigil"},{"start":10,"end":15,"kind":"relation_note"},{"start":16,"end":23,"kind":"relation_block_id"}],"diagnostics":[],"relations":[{"raw":"~tasks:targxet","direction":"to","note":"tasks","block_id":"targxet","quoted":false,"range":{"start":9,"end":23}}],"dependency_target":{"kind":"new_task"},"spelling":{"words":[[0,3],[4,8]]}}
+JSON
+    elif [[ "${draft}" == "New task ~ta" ]]; then
+      cat <<'JSON' | inject_parse_grammar
+{"ok":true,"schema_version":1,"grammar":67,"input":"New task ~ta","body":"New task","mode":"task","route":null,"section":null,"block_id":null,"needs":["relation_target"],"relation_grammar":1,"spans":[{"start":9,"end":12,"kind":"interactive_placeholder"}],"diagnostics":[],"dependency_target":{"kind":"new_task"},"spelling":{"words":[[0,3],[4,8]]}}
+JSON
     elif [[ "${draft}" == "New task ~tasks:target|" ]]; then
       cat "${fixtures_dir}/relation-label-parse-to.json" | inject_parse_grammar
     elif [[ "${draft}" == "New task ~~tasks:source" ]]; then
@@ -5626,6 +5690,86 @@ JSON
       cat "${fixtures_dir}/relation-complete-from.json"
     elif [[ "${draft}" == "New task ~tar" ]]; then
       cat "${fixtures_dir}/relation-complete-to-filtered.json"
+    elif [[ "${draft}" == "Fix~tasks:target" && "${cursor}" == "3" ]]; then
+      cat <<'JSON'
+{"ok":true,"schema_version":1,"grammar":67,"cursor":3,"replacement":{"start":3,"end":3},"context":null,"candidates":[]}
+JSON
+    elif [[ "${draft}" == "Fix~~tasks:target" && "${cursor}" == "3" ]]; then
+      cat <<'JSON'
+{"ok":true,"schema_version":1,"grammar":67,"cursor":3,"replacement":{"start":3,"end":3},"context":null,"candidates":[]}
+JSON
+    elif [[ "${draft}" == "Fix&tasks:target" && "${cursor}" == "3" ]]; then
+      cat <<'JSON'
+{"ok":true,"schema_version":1,"grammar":67,"cursor":3,"replacement":{"start":3,"end":3},"context":null,"candidates":[]}
+JSON
+    elif [[ "${draft}" == "Fix*tasks:target" && "${cursor}" == "3" ]]; then
+      cat <<'JSON'
+{"ok":true,"schema_version":1,"grammar":67,"cursor":3,"replacement":{"start":3,"end":3},"context":null,"candidates":[]}
+JSON
+    elif [[ "${draft}" == "New task " && "${cursor}" == "9" ]]; then
+      cat <<'JSON'
+{"ok":true,"schema_version":1,"grammar":67,"cursor":9,"replacement":{"start":9,"end":9},"context":null,"candidates":[]}
+JSON
+    elif [[ "${draft}" == "New task ~tasks:target " && "${cursor}" == "23" ]]; then
+      cat <<'JSON'
+{"ok":true,"schema_version":1,"grammar":67,"cursor":23,"replacement":{"start":23,"end":23},"context":null,"candidates":[]}
+JSON
+    elif [[ "${draft}" == "Fix ~tasks:target" && "${cursor}" == "4" ]]; then
+      cat <<'JSON'
+{"ok":true,"schema_version":1,"grammar":67,"cursor":4,"replacement":{"start":4,"end":17},"context":"relation_to","candidates":[{"replacement":"~tasks:target","ref":"6:6e440da9","note_path":"tasks.md","locator":"tasks","group":"open","hidden":false,"block_id":"target","requires_block_id":false,"block_id_suggestions":[],"already_linked":true,"status_symbol":" ","status_name":"Todo","status_type":"TODO","text":"Target","section":"Tasks","depth":0,"line":6},{"replacement":"~tasks:source","ref":"7:48035917","note_path":"tasks.md","locator":"tasks","group":"open","hidden":false,"block_id":"source","requires_block_id":false,"block_id_suggestions":[],"status_symbol":" ","status_name":"Todo","status_type":"TODO","text":"Source","section":"Tasks","depth":0,"line":7}],"warnings":["Bob daily note does not exist: /tmp/bob-mac-relation-fixtures/vault/2026/20261230.md"],"query":"","owner":{"kind":"new_task","text":"Fix"},"omitted_closed_tasks":0}
+JSON
+    elif [[ "${draft}" == "Fix the ~tasks:target" && "${cursor}" == "8" ]]; then
+      cat <<'JSON'
+{"ok":true,"schema_version":1,"grammar":67,"cursor":8,"replacement":{"start":8,"end":21},"context":"relation_to","candidates":[{"replacement":"~tasks:target","ref":"6:6e440da9","note_path":"tasks.md","locator":"tasks","group":"open","hidden":false,"block_id":"target","requires_block_id":false,"block_id_suggestions":[],"already_linked":true,"status_symbol":" ","status_name":"Todo","status_type":"TODO","text":"Target","section":"Tasks","depth":0,"line":6},{"replacement":"~tasks:source","ref":"7:48035917","note_path":"tasks.md","locator":"tasks","group":"open","hidden":false,"block_id":"source","requires_block_id":false,"block_id_suggestions":[],"status_symbol":" ","status_name":"Todo","status_type":"TODO","text":"Source","section":"Tasks","depth":0,"line":7}],"warnings":["Bob daily note does not exist: /tmp/bob-mac-relation-fixtures/vault/2026/20261230.md"],"query":"","owner":{"kind":"new_task","text":"Fix the"},"omitted_closed_tasks":0}
+JSON
+    elif [[ "${draft}" == "Fix ~~tasks:target" && "${cursor}" == "4" ]]; then
+      cat <<'JSON'
+{"ok":true,"schema_version":1,"grammar":67,"cursor":4,"replacement":{"start":4,"end":18},"context":"relation_from","candidates":[{"replacement":"~~tasks:target","ref":"6:6e440da9","note_path":"tasks.md","locator":"tasks","group":"open","hidden":false,"block_id":"target","requires_block_id":false,"block_id_suggestions":[],"already_linked":true,"status_symbol":" ","status_name":"Todo","status_type":"TODO","text":"Target","section":"Tasks","depth":0,"line":6},{"replacement":"~~tasks:source","ref":"7:48035917","note_path":"tasks.md","locator":"tasks","group":"open","hidden":false,"block_id":"source","requires_block_id":false,"block_id_suggestions":[],"status_symbol":" ","status_name":"Todo","status_type":"TODO","text":"Source","section":"Tasks","depth":0,"line":7}],"warnings":["Bob daily note does not exist: /tmp/bob-mac-relation-fixtures/vault/2026/20261230.md"],"query":"","owner":{"kind":"new_task","text":"Fix"},"omitted_closed_tasks":0}
+JSON
+    elif [[ "${draft}" == "Fix the ~~tasks:target" && "${cursor}" == "8" ]]; then
+      cat <<'JSON'
+{"ok":true,"schema_version":1,"grammar":67,"cursor":8,"replacement":{"start":8,"end":22},"context":"relation_from","candidates":[{"replacement":"~~tasks:target","ref":"6:6e440da9","note_path":"tasks.md","locator":"tasks","group":"open","hidden":false,"block_id":"target","requires_block_id":false,"block_id_suggestions":[],"already_linked":true,"status_symbol":" ","status_name":"Todo","status_type":"TODO","text":"Target","section":"Tasks","depth":0,"line":6},{"replacement":"~~tasks:source","ref":"7:48035917","note_path":"tasks.md","locator":"tasks","group":"open","hidden":false,"block_id":"source","requires_block_id":false,"block_id_suggestions":[],"status_symbol":" ","status_name":"Todo","status_type":"TODO","text":"Source","section":"Tasks","depth":0,"line":7}],"warnings":["Bob daily note does not exist: /tmp/bob-mac-relation-fixtures/vault/2026/20261230.md"],"query":"","owner":{"kind":"new_task","text":"Fix the"},"omitted_closed_tasks":0}
+JSON
+    elif [[ "${draft}" == "Fix &tasks:target" && "${cursor}" == "4" ]]; then
+      cat <<'JSON'
+{"ok":true,"schema_version":1,"grammar":67,"cursor":4,"replacement":{"start":4,"end":17},"context":"task_dependency","candidates":[{"replacement":"&tasks:target","ref":"6:6e440da9","note_path":"tasks.md","locator":"tasks","group":"open","hidden":false,"block_id":"target","requires_block_id":false,"block_id_suggestions":[],"already_dependency":true,"status_symbol":" ","status_name":"Todo","status_type":"TODO","text":"Target","section":"Tasks","depth":0,"line":6},{"replacement":"&tasks:source","ref":"7:48035917","note_path":"tasks.md","locator":"tasks","group":"open","hidden":false,"block_id":"source","requires_block_id":false,"block_id_suggestions":[],"status_symbol":" ","status_name":"Todo","status_type":"TODO","text":"Source","section":"Tasks","depth":0,"line":7}],"query":"","owner":{"kind":"new_task","text":"Fix"},"omitted_closed_tasks":0}
+JSON
+    elif [[ "${draft}" == "Fix the &tasks:target" && "${cursor}" == "8" ]]; then
+      cat <<'JSON'
+{"ok":true,"schema_version":1,"grammar":67,"cursor":8,"replacement":{"start":8,"end":21},"context":"task_dependency","candidates":[{"replacement":"&tasks:target","ref":"6:6e440da9","note_path":"tasks.md","locator":"tasks","group":"open","hidden":false,"block_id":"target","requires_block_id":false,"block_id_suggestions":[],"already_dependency":true,"status_symbol":" ","status_name":"Todo","status_type":"TODO","text":"Target","section":"Tasks","depth":0,"line":6},{"replacement":"&tasks:source","ref":"7:48035917","note_path":"tasks.md","locator":"tasks","group":"open","hidden":false,"block_id":"source","requires_block_id":false,"block_id_suggestions":[],"status_symbol":" ","status_name":"Todo","status_type":"TODO","text":"Source","section":"Tasks","depth":0,"line":7}],"query":"","owner":{"kind":"new_task","text":"Fix the"},"omitted_closed_tasks":0}
+JSON
+    elif [[ "${draft}" == "Fix *tasks:target" && "${cursor}" == "4" ]]; then
+      cat <<'JSON'
+{"ok":true,"schema_version":1,"grammar":67,"cursor":4,"replacement":{"start":4,"end":17},"context":"blocked_task","candidates":[{"replacement":"*tasks:target","ref":"6:6e440da9","note_path":"tasks.md","locator":"tasks","group":"open","hidden":false,"block_id":"target","requires_block_id":false,"block_id_suggestions":[],"already_blocked":true,"status_symbol":" ","status_name":"Todo","status_type":"TODO","text":"Target","section":"Tasks","depth":0,"line":6},{"replacement":"*tasks:source","ref":"7:48035917","note_path":"tasks.md","locator":"tasks","group":"open","hidden":false,"block_id":"source","requires_block_id":false,"block_id_suggestions":[],"status_symbol":" ","status_name":"Todo","status_type":"TODO","text":"Source","section":"Tasks","depth":0,"line":7}],"query":"","owner":{"kind":"new_task","text":"Fix"}}
+JSON
+    elif [[ "${draft}" == "Fix the *tasks:target" && "${cursor}" == "8" ]]; then
+      cat <<'JSON'
+{"ok":true,"schema_version":1,"grammar":67,"cursor":8,"replacement":{"start":8,"end":21},"context":"blocked_task","candidates":[{"replacement":"*tasks:target","ref":"6:6e440da9","note_path":"tasks.md","locator":"tasks","group":"open","hidden":false,"block_id":"target","requires_block_id":false,"block_id_suggestions":[],"already_blocked":true,"status_symbol":" ","status_name":"Todo","status_type":"TODO","text":"Target","section":"Tasks","depth":0,"line":6},{"replacement":"*tasks:source","ref":"7:48035917","note_path":"tasks.md","locator":"tasks","group":"open","hidden":false,"block_id":"source","requires_block_id":false,"block_id_suggestions":[],"status_symbol":" ","status_name":"Todo","status_type":"TODO","text":"Source","section":"Tasks","depth":0,"line":7}],"query":"","owner":{"kind":"new_task","text":"Fix the"}}
+JSON
+    elif [[ "${draft}" == "New task ~tasks:target" && "${cursor}" == "22" ]]; then
+      cat <<'JSON'
+{"ok":true,"schema_version":1,"grammar":67,"cursor":22,"replacement":{"start":9,"end":22},"context":"relation_to","candidates":[{"replacement":"~tasks:target","ref":"6:6e440da9","note_path":"tasks.md","locator":"tasks","group":"open","hidden":false,"block_id":"target","requires_block_id":false,"block_id_suggestions":[],"already_linked":true,"status_symbol":" ","status_name":"Todo","status_type":"TODO","text":"Target","section":"Tasks","depth":0,"line":6}],"warnings":["Bob daily note does not exist: /tmp/bob-mac-relation-fixtures/vault/2026/20261230.md"],"query":"tasks:target","owner":{"kind":"new_task","text":"New task"},"omitted_closed_tasks":0}
+JSON
+    elif [[ "${draft}" == "New task ~tasks:target" && "${cursor}" == "20" ]]; then
+      cat <<'JSON'
+{"ok":true,"schema_version":1,"grammar":67,"cursor":20,"replacement":{"start":9,"end":22},"context":"relation_to","candidates":[{"replacement":"~tasks:target","ref":"6:6e440da9","note_path":"tasks.md","locator":"tasks","group":"open","hidden":false,"block_id":"target","requires_block_id":false,"block_id_suggestions":[],"already_linked":true,"status_symbol":" ","status_name":"Todo","status_type":"TODO","text":"Target","section":"Tasks","depth":0,"line":6}],"warnings":["Bob daily note does not exist: /tmp/bob-mac-relation-fixtures/vault/2026/20261230.md"],"query":"tasks:targ","owner":{"kind":"new_task","text":"New task"},"omitted_closed_tasks":0}
+JSON
+    elif [[ "${draft}" == "New task ~tasks:target" && "${cursor}" == "9" ]]; then
+      cat <<'JSON'
+{"ok":true,"schema_version":1,"grammar":67,"cursor":9,"replacement":{"start":9,"end":22},"context":"relation_to","candidates":[{"replacement":"~tasks:target","ref":"6:6e440da9","note_path":"tasks.md","locator":"tasks","group":"open","hidden":false,"block_id":"target","requires_block_id":false,"block_id_suggestions":[],"already_linked":true,"status_symbol":" ","status_name":"Todo","status_type":"TODO","text":"Target","section":"Tasks","depth":0,"line":6},{"replacement":"~tasks:source","ref":"7:48035917","note_path":"tasks.md","locator":"tasks","group":"open","hidden":false,"block_id":"source","requires_block_id":false,"block_id_suggestions":[],"status_symbol":" ","status_name":"Todo","status_type":"TODO","text":"Source","section":"Tasks","depth":0,"line":7}],"warnings":["Bob daily note does not exist: /tmp/bob-mac-relation-fixtures/vault/2026/20261230.md"],"query":"","owner":{"kind":"new_task","text":"New task"},"omitted_closed_tasks":0}
+JSON
+    elif [[ "${draft}" == "New task ~tasks:targxet" && "${cursor}" == "21" ]]; then
+      cat <<'JSON'
+{"ok":true,"schema_version":1,"grammar":67,"cursor":21,"replacement":{"start":9,"end":23},"context":"relation_to","candidates":[],"warnings":["Bob daily note does not exist: /tmp/bob-mac-relation-fixtures/vault/2026/20261230.md"],"query":"tasks:targx","owner":{"kind":"new_task","text":"New task"},"omitted_closed_tasks":0}
+JSON
+    elif [[ "${draft}" == "New task ~ta" && "${cursor}" == "9" ]]; then
+      cat <<'JSON'
+{"ok":true,"schema_version":1,"grammar":67,"cursor":9,"replacement":{"start":9,"end":12},"context":"relation_to","candidates":[{"replacement":"~tasks:target","ref":"6:6e440da9","note_path":"tasks.md","locator":"tasks","group":"open","hidden":false,"block_id":"target","requires_block_id":false,"block_id_suggestions":[],"status_symbol":" ","status_name":"Todo","status_type":"TODO","text":"Target","section":"Tasks","depth":0,"line":6},{"replacement":"~tasks:source","ref":"7:48035917","note_path":"tasks.md","locator":"tasks","group":"open","hidden":false,"block_id":"source","requires_block_id":false,"block_id_suggestions":[],"status_symbol":" ","status_name":"Todo","status_type":"TODO","text":"Source","section":"Tasks","depth":0,"line":7}],"warnings":["Bob daily note does not exist: /tmp/bob-mac-relation-fixtures/vault/2026/20261230.md"],"query":"","owner":{"kind":"new_task","text":"New task"},"omitted_closed_tasks":0}
+JSON
+    elif [[ "${draft}" == "New task ~ta" && "${cursor}" == "12" ]]; then
+      cat <<'JSON'
+{"ok":true,"schema_version":1,"grammar":67,"cursor":12,"replacement":{"start":9,"end":12},"context":"relation_to","candidates":[{"replacement":"~tasks:target","ref":"6:6e440da9","note_path":"tasks.md","locator":"tasks","group":"open","hidden":false,"block_id":"target","requires_block_id":false,"block_id_suggestions":[],"status_symbol":" ","status_name":"Todo","status_type":"TODO","text":"Target","section":"Tasks","depth":0,"line":6},{"replacement":"~tasks:source","ref":"7:48035917","note_path":"tasks.md","locator":"tasks","group":"open","hidden":false,"block_id":"source","requires_block_id":false,"block_id_suggestions":[],"status_symbol":" ","status_name":"Todo","status_type":"TODO","text":"Source","section":"Tasks","depth":0,"line":7}],"warnings":["Bob daily note does not exist: /tmp/bob-mac-relation-fixtures/vault/2026/20261230.md"],"query":"ta","owner":{"kind":"new_task","text":"New task"},"omitted_closed_tasks":0}
+JSON
     elif [[ "${draft}" == "New task ~~sou" ]]; then
       cat "${fixtures_dir}/relation-complete-from-filtered.json"
     elif [[ "${draft}" == "New task ~~tar" ]]; then

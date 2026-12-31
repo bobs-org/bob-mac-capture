@@ -55,7 +55,9 @@ Control-Return also opens the reported notes when the dependent is complete;
 with no dependent yet it keeps the draft open ("Add task text or @note+id,
 then capture"). Shift-Return has no start-session behavior on this source.
 Escape restores the draft/caret and shows the Choose dependency chip; Backspace
-on an empty filter removes the `&` token.
+on an empty filter removes the `&` token. Auto-opening follows the
+[Relation Picker](#relation-picker) rule: only an edit that writes `&` (or the
+`.` alias) opens it.
 
 After body text plus space/tab, `.` aliases `@` where Bob opens route
 completion unless the item is already routed; once routed, `.` aliases `&`
@@ -130,7 +132,9 @@ After text/marker plus space/tab, `;` aliases `*` only where Bob opens Blocks
 and no earlier `:` alias applies (`Buy milk ;` → `Buy milk *`). Fast `;;`
 (350 ms) types one `;`; Space/Escape restores it on the empty picker. Like
 `&`, the Blocks picker stays open-only: it never offers the closed scope and
-never merges history on a zero-match miss.
+never merges history on a zero-match miss. Auto-opening follows the
+[Relation Picker](#relation-picker) rule: only an edit that writes `*` (or the
+`;` alias) opens it.
 
 The partial `X *` need shows **Pick a task to block — press Tab to browse**.
 Return or Tab inserts Bob's replacement, Command-Return inserts then captures
@@ -153,8 +157,15 @@ to Linked From (`relation_from`) it shows scope `~~`, caption Linked From,
 and the header **🪢 Choose a task that will link to “Owner”**. The filter
 keeps its text and the typed `~` never enters it; repeats are ignored.
 Typing `=` anywhere in the filter flips exactly like `~`, keeping the filter.
-Auto-open is never suppressed. Backspace on an empty `~~` filter flips back
-by removing one `~`; Backspace on empty-filter `~` removes the token.
+Flipping direction never suppresses auto-open. Backspace on an empty `~~`
+filter flips back by removing one `~`; Backspace on empty-filter `~` removes
+the token.
+
+The picker auto-opens only when an edit writes the `~` / `~~` sigil (or an
+alias opens or flips it), so bursts and pastes count unless the token is
+already an exact open candidate. Backspace, Delete, and typing inside an
+existing link never open it; leaving the caret at or before the sigil shows
+nothing, and other non-opening edits and caret moves show the reopen chip.
 
 Every fresh `~` / `~~` picker opens on open tasks. Command-X toggles to the
 closed scope (newest close first) and back; it fires only with a collapsed

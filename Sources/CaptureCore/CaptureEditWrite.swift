@@ -40,3 +40,18 @@ public func captureEditWroteSeparator(_ written: CaptureRange?, before partStart
     let separatorOffset = partStart - 1
     return written.start <= separatorOffset && separatorOffset < written.end
 }
+
+/// True when the written UTF-8 byte window overlaps Bob's sigil range
+/// `start ..< start + byteCount`. Any overlap counts, because typing the
+/// second `~` of `~~` writes only one of the two bytes.
+public func captureEditWroteSigil(
+    _ written: CaptureRange?,
+    at start: Int,
+    byteCount: Int
+) -> Bool {
+    guard start >= 0, byteCount > 0, let written, written.start < written.end else {
+        return false
+    }
+    let sigilEnd = start + byteCount
+    return written.start < sigilEnd && start < written.end
+}
