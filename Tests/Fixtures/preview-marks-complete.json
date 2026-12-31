@@ -1,0 +1,572 @@
+{
+  "agent_handoff": {
+    "day_links": [],
+    "needs": [],
+    "supported": true
+  },
+  "block_id": "complete-parent",
+  "copy_text": {
+    "supported": true
+  },
+  "created": "2026-08-28",
+  "day_file": "/tmp/bob-mac-capture-preview-task-marks/vault/2026/20260828.md",
+  "drawer": null,
+  "dry_run": true,
+  "inbox_route": {
+    "candidate_count": 0,
+    "candidates": [],
+    "kept_count": 0,
+    "routed_count": 0,
+    "supported": true
+  },
+  "kind": "task_complete",
+  "move_choice": {
+    "supported": true
+  },
+  "ok": true,
+  "open_notes": [
+    {
+      "block_id": "complete-parent",
+      "label": "bob.md",
+      "line": 39,
+      "path": "/tmp/bob-mac-capture-preview-task-marks/vault/bob.md",
+      "ref": "39:3c5c78f6",
+      "relative_path": "bob.md",
+      "role": "note"
+    },
+    {
+      "label": "Today",
+      "line": 9,
+      "path": "/tmp/bob-mac-capture-preview-task-marks/vault/2026/20260828.md",
+      "ref": "9:a0cebd0f",
+      "relative_path": "2026/20260828.md",
+      "role": "day"
+    }
+  ],
+  "past_record": {
+    "eligible": false,
+    "reason": "no_placeholder_link",
+    "supported": true
+  },
+  "placement": "completed",
+  "plan_budget": {
+    "links": {
+      "before": 4,
+      "cap": 10,
+      "count": 4,
+      "off_clock": 2,
+      "over": false
+    },
+    "status": "ok"
+  },
+  "pomodoro_blocks": [
+    {
+      "created": false,
+      "line": 9,
+      "lines": [
+        {
+          "before": "- [ ] (**0900-0930**) — BUILD",
+          "change": "changed",
+          "depth": 0,
+          "text": "- [ ] (**0900-0930** [t:: 30m]) — BUILD"
+        },
+        {
+          "before": "  - 🍅 [[bob#^robot-heads]]",
+          "change": "changed",
+          "depth": 1,
+          "link_range": [
+            4,
+            24
+          ],
+          "marks": [
+            {
+              "glyph": "in_progress",
+              "kind": "in_progress",
+              "label": "In progress",
+              "order": 30,
+              "place": "before",
+              "symbol": "circle.lefthalf.filled",
+              "tone": "warn"
+            },
+            {
+              "badge": "dot",
+              "glyph": "robot",
+              "hue": "orange",
+              "kind": "agent",
+              "label": "bob-cli-1ax · Running on apollo · since 08:31",
+              "order": 40,
+              "place": "after",
+              "text": "@apollo",
+              "then": {
+                "at": "2026-08-28T09:30:00.001-04:00",
+                "badge": "dashed",
+                "label": "bob-cli-1ax · Checking apollo · last seen 09:05"
+              }
+            }
+          ],
+          "text": "  - [[bob#^robot-heads]]"
+        },
+        {
+          "before": "  - 🍅 [[bob#^area-prj]]",
+          "change": "changed",
+          "depth": 1,
+          "link_range": [
+            4,
+            21
+          ],
+          "marks": [
+            {
+              "glyph": "in_progress",
+              "kind": "in_progress",
+              "label": "In progress",
+              "order": 30,
+              "place": "before",
+              "symbol": "circle.lefthalf.filled",
+              "tone": "warn"
+            },
+            {
+              "badge": "check",
+              "glyph": "robot",
+              "hue": "blue",
+              "kind": "agent",
+              "label": "bob-cli-review · Ready for review · athena · 2 evidence items",
+              "order": 40,
+              "place": "after",
+              "text": "@athena",
+              "tone": "good"
+            }
+          ],
+          "text": "  - [[bob#^area-prj]]"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "link_range": [
+            4,
+            24
+          ],
+          "marks": [
+            {
+              "glyph": "in_progress",
+              "kind": "in_progress",
+              "label": "In progress",
+              "order": 30,
+              "place": "before",
+              "symbol": "circle.lefthalf.filled",
+              "tone": "warn"
+            },
+            {
+              "badge": "ask",
+              "glyph": "robot",
+              "hue": "orange",
+              "kind": "agent",
+              "label": "bob-cli-needs · Needs you · apollo · launch",
+              "order": 40,
+              "place": "after",
+              "style": "pill",
+              "text": "@apollo",
+              "tone": "accent"
+            }
+          ],
+          "text": "  - [[bob#^launch-gate]]"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "link_range": [
+            4,
+            26
+          ],
+          "marks": [
+            {
+              "hue": "green",
+              "kind": "agent",
+              "label": "Armed for SASE dispatch · will run on hypnos",
+              "order": 40,
+              "place": "after",
+              "text": "@hypnos"
+            },
+            {
+              "kind": "todo",
+              "label": "2 TODOs",
+              "order": 50,
+              "place": "after",
+              "style": "todo",
+              "text": "TODO 2"
+            }
+          ],
+          "text": "  - [[bob#^armed-release]] #"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "link_range": [
+            4,
+            23
+          ],
+          "marks": [
+            {
+              "kind": "off_clock",
+              "label": "Off-clock · tagged #off",
+              "order": 90,
+              "place": "after",
+              "style": "dashed",
+              "text": "off"
+            }
+          ],
+          "text": "  - [[bob#^quick-walk]]"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "link_range": [
+            4,
+            21
+          ],
+          "marks": [
+            {
+              "kind": "event_time",
+              "label": "Event · 0930-1000 · off-clock",
+              "order": 10,
+              "place": "before",
+              "style": "dashed",
+              "text": "0930-1000"
+            },
+            {
+              "kind": "off_clock",
+              "label": "Off-clock · tagged #off",
+              "order": 90,
+              "place": "after",
+              "style": "dashed",
+              "text": "off"
+            }
+          ],
+          "text": "  - [[#^design-sync]]"
+        }
+      ],
+      "name": "BUILD",
+      "relative_target": "2026/20260828.md",
+      "roles": [
+        "changed"
+      ],
+      "status": "running",
+      "time_range": "0900-0930"
+    }
+  ],
+  "previous_status_name": "In Progress",
+  "previous_status_symbol": "/",
+  "previous_task_line": "- [/] #task Complete parent with subtasks [[agents/2026/bob-cli-review|🤖 bob-cli-review]] [id:: complete-parent] ^complete-parent",
+  "pull_in": {
+    "choice": null,
+    "close": {
+      "cancelled_count": 0,
+      "done_count": 0,
+      "supported": true
+    },
+    "copy": {
+      "capsule": "Pull in",
+      "glyph": "hand_off",
+      "title": "Pull in successors of Complete parent with subtasks [[agents/2026/bob…"
+    },
+    "groups": [
+      {
+        "copy": {
+          "glyph": "hand_off",
+          "title": "Hand-offs"
+        },
+        "group": "hand_off"
+      }
+    ],
+    "jump": {
+      "supported": true
+    },
+    "offer_count": 1,
+    "picked_count": 0,
+    "reqs": {
+      "pending": 0,
+      "supported": true
+    },
+    "supported": true
+  },
+  "relative_target": "bob.md",
+  "route": null,
+  "route_label": "bob.md",
+  "routed": true,
+  "scheduled": null,
+  "status_changed": true,
+  "status_name": "Done",
+  "status_symbol": "x",
+  "target": "/tmp/bob-mac-capture-preview-task-marks/vault/bob.md",
+  "task_blocks": [
+    {
+      "block_id": "complete-parent",
+      "created": false,
+      "line": 39,
+      "lines": [
+        {
+          "before": "- [/] #task Complete parent with subtasks [[agents/2026/bob-cli-review|🤖 bob-cli-review]] [id:: complete-parent] ^complete-parent",
+          "change": "changed",
+          "depth": 0,
+          "text": "- [x] #task Complete parent with subtasks [[agents/2026/bob-cli-review|🤖 bob-cli-review]] [closed_at:: 2026-08-28T09:10] [id:: complete-parent]  [completion:: 2026-08-28] ^complete-parent"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "text": "  - ![[bob#^closed-child]]"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "text": "  - ![[bob#^left-open-child]]"
+        }
+      ],
+      "relative_target": "bob.md",
+      "roles": [
+        "completed"
+      ],
+      "route": "bob",
+      "status_name": "Done",
+      "status_symbol": "x",
+      "text": "Complete parent with subtasks [[agents/2026/bob-cli-review|🤖 bob-cli-review]]"
+    },
+    {
+      "block_id": "closed-child",
+      "created": false,
+      "line": 42,
+      "lines": [
+        {
+          "before": "- [/] #task Closed child with agent [[agents/2026/bob-cli-1ax|🤖 bob-cli-1ax]] ^closed-child",
+          "change": "changed",
+          "depth": 0,
+          "text": "- [x] #task Closed child with agent [[agents/2026/bob-cli-1ax|🤖 bob-cli-1ax]] [closed_at:: 2026-08-28T09:10] [completion:: 2026-08-28] ^closed-child"
+        }
+      ],
+      "relative_target": "bob.md",
+      "roles": [
+        "completed"
+      ],
+      "route": "bob",
+      "status_name": "Done",
+      "status_symbol": "x",
+      "text": "Closed child with agent [[agents/2026/bob-cli-1ax|🤖 bob-cli-1ax]]"
+    },
+    {
+      "block_id": "unblocked-dep",
+      "created": false,
+      "line": 13,
+      "lines": [
+        {
+          "before": "- [?] #task Unblocked dependent of parent [[agents/2026/bob-cli-thin|🤖 bob-cli-thin]] [dependsOn:: complete-parent] ^unblocked-dep",
+          "change": "changed",
+          "depth": 0,
+          "marks": [
+            {
+              "badge": "check",
+              "badge_tone": "warn",
+              "glyph": "robot",
+              "hue": "green",
+              "kind": "agent",
+              "label": "bob-cli-thin · Ready for review · hypnos · no evidence",
+              "order": 40,
+              "place": "after",
+              "text": "@hypnos",
+              "tone": "good"
+            }
+          ],
+          "text": "- [ ] #task Unblocked dependent of parent [[agents/2026/bob-cli-thin|🤖 bob-cli-thin]] [dependsOn:: complete-parent] ^unblocked-dep"
+        }
+      ],
+      "relative_target": "bob.md",
+      "roles": [
+        "unblocked"
+      ],
+      "route": "bob",
+      "status_name": "Ready",
+      "status_symbol": " ",
+      "text": "Unblocked dependent of parent [[agents/2026/bob-cli-thin|🤖 bob-cli-thin]]"
+    }
+  ],
+  "task_complete": {
+    "action": "completed",
+    "block_id": "complete-parent",
+    "completion_date": "2026-08-28",
+    "keep_moving": [],
+    "ledger": {
+      "day_file": "2026/20260828.md",
+      "deduplicated": 0,
+      "dropped": [],
+      "moved": [],
+      "removed_placeholders": [],
+      "struck": 0,
+      "struck_in": []
+    },
+    "marks": [
+      {
+        "badge": "check",
+        "glyph": "robot",
+        "hue": "blue",
+        "kind": "agent",
+        "label": "bob-cli-review · Ready for review · athena · 2 evidence items",
+        "order": 40,
+        "place": "after",
+        "text": "@athena",
+        "tone": "good"
+      }
+    ],
+    "note": "bob",
+    "note_path": "bob.md",
+    "raw": "!bob:complete-parent",
+    "still_blocked": [
+      {
+        "agent_ids": [
+          "bob-cli-failed"
+        ],
+        "block_id": "still-blocked-dep",
+        "line": 35,
+        "marks": [
+          {
+            "badge": "cross",
+            "glyph": "robot",
+            "hue": "orange",
+            "kind": "agent",
+            "label": "bob-cli-failed · Failed · apollo · build failed",
+            "order": 40,
+            "place": "after",
+            "text": "@apollo",
+            "tone": "bad"
+          }
+        ],
+        "note_path": "bob.md",
+        "reason": "waits_on",
+        "status_name": "Blocked",
+        "status_symbol": "?",
+        "text": "Still blocked after parent [[agents/2026/bob-cli-failed|🤖 bob-cli-failed]]",
+        "trigger": "dependency",
+        "waits_on": 1
+      }
+    ],
+    "subtasks": [
+      {
+        "block_id": "closed-child",
+        "line": 42,
+        "marks": [
+          {
+            "badge": "dot",
+            "glyph": "robot",
+            "hue": "orange",
+            "kind": "agent",
+            "label": "bob-cli-1ax · Running on apollo · since 08:31",
+            "order": 40,
+            "place": "after",
+            "text": "@apollo",
+            "then": {
+              "at": "2026-08-28T09:30:00.001-04:00",
+              "badge": "dashed",
+              "label": "bob-cli-1ax · Checking apollo · last seen 09:05"
+            }
+          }
+        ],
+        "note_path": "bob.md",
+        "previous_status_name": "In Progress",
+        "previous_status_symbol": "/",
+        "status_name": "Done",
+        "status_symbol": "x",
+        "text": "Closed child with agent [[agents/2026/bob-cli-1ax|🤖 bob-cli-1ax]]"
+      }
+    ],
+    "subtasks_left_open": [
+      {
+        "block_id": "left-open-child",
+        "line": 34,
+        "marks": [
+          {
+            "badge": "cross",
+            "glyph": "robot",
+            "hue": "orange",
+            "kind": "agent",
+            "label": "bob-cli-failed · Failed · apollo · build failed",
+            "order": 40,
+            "place": "after",
+            "text": "@apollo",
+            "tone": "bad"
+          }
+        ],
+        "note_path": "bob.md",
+        "reason": "blocked",
+        "status_name": "Blocked",
+        "status_symbol": "?",
+        "text": "Left open child with failed agent [[agents/2026/bob-cli-failed|🤖 bob-cli-failed]]"
+      }
+    ],
+    "text": "Complete parent with subtasks [[agents/2026/bob-cli-review|🤖 bob-cli-review]]",
+    "unblocked": [
+      {
+        "agent_ids": [
+          "bob-cli-thin"
+        ],
+        "block_id": "unblocked-dep",
+        "hide_removed": false,
+        "inbox": false,
+        "line": 13,
+        "marks": [
+          {
+            "badge": "check",
+            "badge_tone": "warn",
+            "glyph": "robot",
+            "hue": "green",
+            "kind": "agent",
+            "label": "bob-cli-thin · Ready for review · hypnos · no evidence",
+            "order": 40,
+            "place": "after",
+            "text": "@hypnos",
+            "tone": "good"
+          }
+        ],
+        "not_linked": "not_selected",
+        "note_path": "bob.md",
+        "offer": {
+          "block_id_needed": false,
+          "close": {
+            "cancel": true,
+            "cancel_consequence": "⊘ Cancels “Unblocked dependent of parent [[agents/2026/bob-cli-thin|🤖 bob-cli-thin]]” · Ready → Cancelled",
+            "complete": true,
+            "complete_consequence": "✓ Completes “Unblocked dependent of parent [[agents/2026/bob-cli-thin|🤖 bob-cli-thin]]” · Ready → Done",
+            "unblocks": 0
+          },
+          "destination": {
+            "day_file": "2026/20260828.md",
+            "entry_name": "BUILD",
+            "entry_role": "implicit",
+            "fallback": true
+          },
+          "group": "hand_off",
+          "key": "bob.md#^unblocked-dep",
+          "n": 1,
+          "selected": false
+        },
+        "previous_status_name": "Blocked",
+        "previous_status_symbol": "?",
+        "status_name": "Ready",
+        "status_symbol": " ",
+        "text": "Unblocked dependent of parent [[agents/2026/bob-cli-thin|🤖 bob-cli-thin]]",
+        "trigger": "dependency",
+        "unblocked_by": [
+          {
+            "block_id": "complete-parent",
+            "note_path": "bob.md",
+            "text": "Complete parent with subtasks [[agents/2026/bob-cli-review|🤖 bob-cli-review]]"
+          }
+        ]
+      }
+    ],
+    "unblocked_check": "checked"
+  },
+  "task_line": "- [x] #task Complete parent with subtasks [[agents/2026/bob-cli-review|🤖 bob-cli-review]] [closed_at:: 2026-08-28T09:10] [id:: complete-parent]  [completion:: 2026-08-28] ^complete-parent",
+  "text": "",
+  "warnings": [
+    {
+      "code": "pomodoro_clock_mixed",
+      "message": "◌ BUILD stays on the clock: it also links Start showing little robot heads in the capture panel"
+    }
+  ]
+}

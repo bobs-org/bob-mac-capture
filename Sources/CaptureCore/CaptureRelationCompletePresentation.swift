@@ -197,7 +197,8 @@ public enum CaptureRelationCompletePresentation {
     public static func detailPresentation(
         complete: CaptureRelationComplete,
         dryRun: Bool,
-        enclosingPullIn: CapturePullIn? = nil
+        enclosingPullIn: CapturePullIn? = nil,
+        now: Date? = nil
     ) -> CaptureTaskCompletePresentation? {
         guard let summary = complete.taskComplete else {
             return nil
@@ -222,6 +223,6 @@ public enum CaptureRelationCompletePresentation {
             taskComplete: summary,
             pullIn: enclosingPullIn
         )
-        return CaptureTaskCompletePresentation(capture: success)
+        return CaptureTaskCompletePresentation(capture: success, now: now)
     }
 }

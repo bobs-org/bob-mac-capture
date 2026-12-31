@@ -33,6 +33,8 @@ public struct CapturePreviewRowPresentation: Equatable, Sendable {
     /// when Bob marked nothing in it.
     public let todoTokens: [CapturePomodoroLineToken]
     public let todo: CaptureTodoPill?
+    /// Resolved drawable task marks in Bob's draw order.
+    public let marks: [CaptureTaskMark]
 
     /// True for the row carrying the clipboard glyph.
     public var showsClipGlyph: Bool {
@@ -51,19 +53,23 @@ public struct CapturePreviewRowPresentation: Equatable, Sendable {
     /// One presentation per row in Bob's order. The clipboard glyph opens
     /// each contiguous `clip` run, like the block diff gutter's per-change
     /// mark.
-    public static func present(rows: [CapturePreviewRow]) -> [Self] {
+    public static func present(
+        rows: [CapturePreviewRow],
+        at now: Date? = nil
+    ) -> [Self] {
         rows.enumerated().map { offset, row in
             let runStart = row.isClip && (offset == 0 || !rows[offset - 1].isClip)
-            return Self(row: row, runStart: runStart)
+            return Self(row: row, runStart: runStart, now: now)
         }
     }
 
-    public init(row: CapturePreviewRow, runStart: Bool) {
+    public init(row: CapturePreviewRow, runStart: Bool, now: Date? = nil) {
         text = row.text
         depth = row.depth
-        spokenText = row.spokenText
+        spokenText = row.spokenText(at: now)
         todoTokens = CapturePomodoroLineTokens.todoLine(row.text, marks: row.todoMarks)
         todo = row.todo
+        marks = CaptureTaskMark.resolveForDisplay(row.marks, at: now)
         if row.isClip {
             style = .clip(runStart: runStart)
         } else if row.isLog {

@@ -50,6 +50,22 @@ public struct CaptureBlockDiffRow: Equatable, Sendable {
     public let saseEdited: Bool
     /// How many TODOs the task whose own line this is still has.
     public let todo: CaptureTodoPill?
+    /// Resolved drawable task marks in Bob's draw order.
+    public let marks: [CaptureTaskMark]
+    /// Validated split of `tokens` around Bob's `link_range` on a Pomodoro
+    /// Task Link row with marks; nil on task-block rows, unmarked rows, and
+    /// rows whose `link_range` did not validate cleanly against `content`.
+    public let linkSplit: CapturePomodoroLineTokens.LinkSplit?
+
+    /// Marks placed before the link (`event_time`, `in_progress`).
+    public var beforeMarks: [CaptureTaskMark] {
+        marks.filter { $0.place == .before }
+    }
+
+    /// Marks placed after the link (`agent`, `todo`, `off_clock`).
+    public var afterMarks: [CaptureTaskMark] {
+        marks.filter { $0.place == .after }
+    }
 
     /// True for a row a `%c` site wrote: the card paints it with the
     /// Clip-card band.
@@ -67,9 +83,9 @@ public struct CaptureBlockDiffRow: Equatable, Sendable {
         isClip ? "clipboard: \(displayText)" : displayText
     }
 
-    /// `label` followed by this row's TODO count, when its task has one.
+    /// `label` followed by this row's marks (or legacy TODO pill), in order.
     public func spoken(_ label: String) -> String {
-        CaptureTodoPill.spoken(label, todo)
+        CaptureTaskMark.spoken(label, marks: marks, legacyTodo: todo)
     }
 
     /// True on the first row of each contiguous run of rows from one clip
@@ -127,14 +143,17 @@ public struct CaptureBlockDiffRow: Equatable, Sendable {
         answer: CaptureAnswerAnnotation? = nil,
         saseEdited: Bool = false,
         todoMarks: [CaptureTodoMark] = [],
-        todo: CaptureTodoPill? = nil
+        todo: CaptureTodoPill? = nil,
+        marks: [CaptureTaskMark] = [],
+        linkSplit: CapturePomodoroLineTokens.LinkSplit? = nil
     ) {
         self.content = content
         self.depth = depth
         self.change = change
         self.beforeContent = beforeContent
         self.isHeadline = isHeadline
-        self.tokens = CapturePomodoroLineTokens.marking(tokens, of: content, with: todoMarks)
+        let markedTokens = CapturePomodoroLineTokens.marking(tokens, of: content, with: todoMarks)
+        self.tokens = markedTokens
         self.isUnblocked = isUnblocked
         self.isKeepMoving = isKeepMoving
         self.isRelationSuccessor = isRelationSuccessor
@@ -154,5 +173,7 @@ public struct CaptureBlockDiffRow: Equatable, Sendable {
             } ?? []
         self.saseEdited = saseEdited
         self.todo = todo
+        self.marks = marks
+        self.linkSplit = linkSplit
     }
 }

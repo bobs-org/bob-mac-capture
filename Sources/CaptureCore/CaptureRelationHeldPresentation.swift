@@ -62,10 +62,41 @@ public enum CaptureRelationHeldPresentation {
         return "🪢 Couldn't check \(subject) · nothing offered"
     }
 
+    /// One rendered held notice paired with its resolved drawable marks.
+    public struct HeldNoticeRow: Equatable, Sendable {
+        public let text: String
+        public let marks: [CaptureTaskMark]
+
+        public var accessibilityLabel: String {
+            CaptureTaskMark.spoken(text, marks: marks, legacyTodo: nil)
+        }
+
+        public init(text: String, marks: [CaptureTaskMark] = []) {
+            self.text = text
+            self.marks = marks
+        }
+    }
+
     /// Held lines for every row, in Bob's report order, skipping
     /// JSON-only and empty-target rows.
     public static func heldNotices(for held: [CaptureRelationHeld]) -> [String] {
         held.compactMap(heldNotice)
+    }
+
+    /// Held notice rows with resolved task marks for preview rendering.
+    public static func heldNoticeRows(
+        for held: [CaptureRelationHeld],
+        at now: Date? = nil
+    ) -> [HeldNoticeRow] {
+        held.compactMap { row in
+            guard let text = heldNotice(for: row) else {
+                return nil
+            }
+            return HeldNoticeRow(
+                text: text,
+                marks: CaptureTaskMark.resolveForDisplay(row.marks, at: now)
+            )
+        }
     }
 
     /// True when held/check lines may render for this pull-in state.

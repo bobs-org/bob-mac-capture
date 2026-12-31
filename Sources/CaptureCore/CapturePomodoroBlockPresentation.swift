@@ -35,7 +35,8 @@ public struct CapturePomodoroBlockPresentation: Equatable, Sendable {
     public init(
         block: CapturePomodoroBlock,
         dryRun: Bool,
-        keepMovingRows: [TaskCompleteUnblocked] = []
+        keepMovingRows: [TaskCompleteUnblocked] = [],
+        now: Date? = nil
     ) {
         status = block.status
         isRemoved = block.removed
@@ -63,17 +64,49 @@ public struct CapturePomodoroBlockPresentation: Equatable, Sendable {
         badgeText = block.created ? (dryRun ? "New" : "Created") : nil
         rows = block.lines.enumerated().map { index, line in
             let content = Self.stripped(line.text)
+            let strippedBytes = line.text.utf8.count - content.utf8.count
             let depth = min(max(line.depth, 0), Self.maxDepth)
             let isHeadline = depth == 0 && !content.isEmpty
+            let tokens =
+                line.req == nil
+                ? CapturePomodoroLineTokens.tokenize(content, isHeadline: isHeadline)
+                : CapturePomodoroLineTokens.tokenizeTaskRow(content, isHeadline: isHeadline)
+            let resolvedMarks: [CaptureTaskMark]
+            let linkSplit: CapturePomodoroLineTokens.LinkSplit?
+            if line.change != .removed,
+                line.req == nil,
+                line.drawer == nil,
+                line.answer == nil,
+                let rawRange = line.linkRange,
+                rawRange.lowerBound >= strippedBytes
+            {
+                let candidateMarks = CaptureTaskMark.resolveForDisplay(line.marks, at: now)
+                let shifted =
+                    (rawRange.lowerBound - strippedBytes)..<(rawRange.upperBound - strippedBytes)
+                if !candidateMarks.isEmpty,
+                    let split = CapturePomodoroLineTokens.split(
+                        tokens,
+                        of: content,
+                        at: shifted
+                    )
+                {
+                    resolvedMarks = candidateMarks
+                    linkSplit = split
+                } else {
+                    resolvedMarks = []
+                    linkSplit = nil
+                }
+            } else {
+                resolvedMarks = []
+                linkSplit = nil
+            }
             return Row(
                 content: content,
                 depth: depth,
                 change: line.change,
                 beforeContent: line.before.map(Self.stripped),
                 isHeadline: isHeadline,
-                tokens: line.req == nil
-                    ? CapturePomodoroLineTokens.tokenize(content, isHeadline: isHeadline)
-                    : CapturePomodoroLineTokens.tokenizeTaskRow(content, isHeadline: isHeadline),
+                tokens: tokens,
                 isUnblocked: line.change == .added && line.reason == "unblocked",
                 isKeepMoving: line.change == .added && line.reason == "keep_moving",
                 isRelationSuccessor: line.change == .added && line.reason == "relation",
@@ -85,7 +118,9 @@ public struct CapturePomodoroBlockPresentation: Equatable, Sendable {
                 clipRunStart: CaptureBlockDiffRow.startsClipRun(
                     line.clip, after: index > 0 ? block.lines[index - 1].clip : nil),
                 req: line.req,
-                drawer: line.drawer
+                drawer: line.drawer,
+                marks: resolvedMarks,
+                linkSplit: linkSplit
             )
         }
 
@@ -97,21 +132,21 @@ public struct CapturePomodoroBlockPresentation: Equatable, Sendable {
             switch row.change {
             case .added:
                 if row.isUnblocked {
-                    return "added \(row.content), unblocked successor"
+                    return row.spoken("added \(row.content), unblocked successor")
                 }
                 if row.isKeepMoving {
-                    return "added \(row.content), keep-moving offer"
+                    return row.spoken("added \(row.content), keep-moving offer")
                 }
-                return "added \(row.spokenContent)"
+                return row.spoken("added \(row.spokenContent)")
             case .removed:
                 return "removed \(row.content)"
             case .changed:
                 if let before = row.beforeContent, !before.isEmpty {
-                    return "changed from \(before) to \(row.content)"
+                    return row.spoken("changed from \(before) to \(row.content)")
                 }
-                return "changed \(row.content)"
+                return row.spoken("changed \(row.content)")
             case .unchanged:
-                return row.content
+                return row.spoken(row.content)
             }
         }
         if !spokenRows.isEmpty {

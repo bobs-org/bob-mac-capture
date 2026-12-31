@@ -83,8 +83,10 @@ public struct CaptureTogglePresentation: Equatable, Sendable {
     public let taskThemeLine: String?
     /// Optional ledger relocation, e.g. `moved under FIX`.
     public let typeRelocationLine: String?
+    /// Pre-toggle resolved drawable task-title marks in draw order.
+    public let marks: [CaptureTaskMark]
 
-    public init?(capture: CaptureCommandSuccess) {
+    public init?(capture: CaptureCommandSuccess, now: Date? = nil) {
         guard let rawDirection = capture.toggleDirection,
               let direction = Direction(rawValue: rawDirection)
         else {
@@ -311,11 +313,18 @@ public struct CaptureTogglePresentation: Equatable, Sendable {
         bodyLines.append(contentsOf: CaptureRelationHeldPresentation.lines(for: capture))
         notificationBody = bodyLines.joined(separator: "\n")
 
-        var previewParts = [
-            routeDestinationLabel,
+        let resolvedMarks = CaptureTaskMark.resolveForDisplay(capture.marks, at: now)
+        marks = resolvedMarks
+        let spokenTransition = CaptureTaskMark.spoken(
             ensureNext
                 ? "\(statusPhrase) \(taskPreviewText)"
                 : "\(previousStatusMarker) to \(statusMarker) \(taskPreviewText)",
+            marks: resolvedMarks,
+            legacyTodo: nil
+        )
+        var previewParts = [
+            routeDestinationLabel,
+            spokenTransition,
         ]
         if let dayFileDestinationLabel {
             previewParts.append(dayFileDestinationLabel)

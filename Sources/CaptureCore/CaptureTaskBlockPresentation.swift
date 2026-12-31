@@ -162,7 +162,8 @@ public struct CaptureTaskBlockPresentation: Equatable, Sendable {
         dryRun: Bool,
         suppressRelationshipLines: Bool = false,
         keepMovingRows: [TaskCompleteUnblocked] = [],
-        merges: [CaptureTransferMerge] = []
+        merges: [CaptureTransferMerge] = [],
+        now: Date? = nil
     ) {
         let symbol = block.statusSymbol.isEmpty ? nil : block.statusSymbol
         status = CapturePickerTaskStatus(symbol: symbol, name: block.statusName)
@@ -240,7 +241,9 @@ public struct CaptureTaskBlockPresentation: Equatable, Sendable {
                 saseEdited: saseEdited,
                 todoMarks: CaptureTodoMark.marks(
                     line.todoMarks, of: line.text, onTail: content),
-                todo: line.todo
+                todo: line.todo,
+                marks: line.change == .removed
+                    ? [] : CaptureTaskMark.resolveForDisplay(line.marks, at: now)
             )
         }
 
@@ -576,7 +579,7 @@ public struct CaptureSectionBlockPresentation: Equatable, Sendable {
     public let identity: Identity
     public let accessibilitySummary: String
 
-    public init(block: CaptureSectionBlock, dryRun: Bool) {
+    public init(block: CaptureSectionBlock, dryRun: Bool, now: Date? = nil) {
         let place = "\(block.relativeTarget) · line \(block.line)"
         let isSection = Self.startsAtItsHeading(block)
         captionText = "\(isSection ? "§ " : "")\(block.heading) · \(place)"
@@ -604,7 +607,9 @@ public struct CaptureSectionBlockPresentation: Equatable, Sendable {
                     line.clip, after: index > 0 ? block.lines[index - 1].clip : nil),
                 req: line.req,
                 drawer: line.drawer,
-                saseEdited: block.roles.contains("sase_block_edited")
+                saseEdited: block.roles.contains("sase_block_edited"),
+                marks: line.change == .removed
+                    ? [] : CaptureTaskMark.resolveForDisplay(line.marks, at: now)
             )
         }
         var summary = isSection ? "Section " : ""
@@ -615,16 +620,16 @@ public struct CaptureSectionBlockPresentation: Equatable, Sendable {
         let spokenRows = rows.map { row -> String in
             switch row.change {
             case .added:
-                return "added \(row.spokenContent)"
+                return row.spoken("added \(row.spokenContent)")
             case .removed:
                 return "removed \(row.displayText)"
             case .changed:
                 if let before = row.beforeContent, !before.isEmpty {
-                    return "changed from \(before) to \(row.displayText)"
+                    return row.spoken("changed from \(before) to \(row.displayText)")
                 }
-                return "changed \(row.displayText)"
+                return row.spoken("changed \(row.displayText)")
             case .unchanged:
-                return row.displayText
+                return row.spoken(row.displayText)
             }
         }
         if !spokenRows.isEmpty {

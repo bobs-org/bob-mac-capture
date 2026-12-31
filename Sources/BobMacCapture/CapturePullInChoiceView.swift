@@ -512,7 +512,8 @@ struct CapturePullInChoiceCard: View {
                                     isHighlighted: choice.highlightedKey == key,
                                     isMarked: choice.markedKeys.contains(key),
                                     isJumpPinned: choice.jumpKey == key,
-                                    jumpNamespace: jumpPinNamespace
+                                    jumpNamespace: jumpPinNamespace,
+                                    markClockNow: model.previewPresentation.markClockNow
                                 )
                             }
                             .buttonStyle(.plain)
@@ -579,7 +580,10 @@ struct CapturePullInChoiceCard: View {
                             }
                         }
                     } else {
-                        CapturePullInMutedRow(row: row)
+                        CapturePullInMutedRow(
+                            row: row,
+                            markClockNow: model.previewPresentation.markClockNow
+                        )
                     }
                 }
                 ForEach(choice.visibleRequirementRows(in: section), id: \.offer.key) { reqRow in
@@ -713,7 +717,8 @@ struct CapturePullInChoiceCard: View {
                                 row: row,
                                 isHighlighted: choice.highlightedKey == key,
                                 isMarked: choice.markedKeys.contains(key),
-                                isJumpPinned: choice.jumpKey == key
+                                isJumpPinned: choice.jumpKey == key,
+                                markClockNow: model.previewPresentation.markClockNow
                             )
                             if choice.activeReasonKey == key {
                                 CapturePullInReasonField(
@@ -725,7 +730,10 @@ struct CapturePullInChoiceCard: View {
                             }
                         }
                     } else {
-                        CapturePullInMutedRow(row: row)
+                        CapturePullInMutedRow(
+                            row: row,
+                            markClockNow: model.previewPresentation.markClockNow
+                        )
                     }
                 }
                 ForEach(choice.visibleRequirementRows(in: section), id: \.offer.key) { reqRow in
@@ -1031,6 +1039,7 @@ struct CapturePullInOfferRow: View {
     var isMarked = false
     var isJumpPinned = false
     var jumpNamespace: Namespace.ID?
+    var markClockNow: Date? = nil
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovered = false
@@ -1066,14 +1075,23 @@ struct CapturePullInOfferRow: View {
         HStack(alignment: .center, spacing: 8) {
             verdictMarkSlot
             VStack(alignment: .leading, spacing: 1) {
+                let resolvedMarks = row.resolvedMarks(at: markClockNow)
+                let hasDrawableAgentMark = resolvedMarks.contains {
+                    $0.kind == .agent && $0.isDrawable
+                }
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(titleRichText(title))
-                        .font(.body)
-                        .foregroundStyle(verdict == nil ? .primary : .secondary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .layoutPriority(1)
-                    if let agent = title.agent {
+                    TaskTitleMarksRow(
+                        marks: resolvedMarks,
+                        em: NSFont.preferredFont(forTextStyle: .body).pointSize
+                    ) {
+                        Text(titleRichText(title))
+                            .font(.body)
+                            .foregroundStyle(verdict == nil ? .primary : .secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                    .layoutPriority(1)
+                    if let agent = title.agent, agent.match != nil || !hasDrawableAgentMark {
                         CapturePickerAgentView(agent: agent)
                     }
                     Spacer(minLength: 6)
@@ -1238,7 +1256,7 @@ struct CapturePullInOfferRow: View {
     }
 
     private func accessibilityLabel(title: String) -> String {
-        var label = row.accessibilityLabel(title: title)
+        var label = row.accessibilityLabel(title: title, at: markClockNow)
         if let key = row.offerKey {
             if case .done = verdict {
                 label += ", will be completed"
@@ -1532,6 +1550,7 @@ struct CapturePullInReasonField: View {
 @available(macOS 26.0, *)
 struct CapturePullInMutedRow: View {
     let row: CapturePullInChoiceRow
+    var markClockNow: Date? = nil
 
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
@@ -1540,11 +1559,16 @@ struct CapturePullInMutedRow: View {
                 .frame(width: 22, height: 22)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
-                Text(row.text)
-                    .font(.body)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                TaskTitleMarksRow(
+                    marks: row.resolvedMarks(at: markClockNow),
+                    em: NSFont.preferredFont(forTextStyle: .body).pointSize
+                ) {
+                    Text(row.text)
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
                 Text(mutedMeta)
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -1556,7 +1580,7 @@ struct CapturePullInMutedRow: View {
         .frame(height: CapturePanelLayout.pullInRowHeight)
         .padding(.horizontal, 8)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(row.accessibilityLabel)
+        .accessibilityLabel(row.accessibilityLabel(title: row.text, at: markClockNow))
     }
 
     private var mutedMeta: String {

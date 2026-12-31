@@ -1623,7 +1623,14 @@ final class CapturePanelModel: ObservableObject {
     @Published var agentTodoMessage: String?
     private var agentTodoSubmission: CaptureInboxRouteSubmitContext?
     @Published var pullInChoice: CapturePullInChoiceState? {
-        didSet { completionVisibilityDidChange() }
+        didSet {
+            completionVisibilityDidChange()
+            if panelVisible {
+                refreshPreviewMarks()
+            } else if previewPresentation.state.heldSuccess == nil && pullInChoice == nil {
+                previewPresentation.markClockNow = nil
+            }
+        }
     }
     /// Cancel `USED BEFORE` recall for the pull-in reason field. The band
     /// never owns focus; the field stays first responder throughout.
@@ -2686,6 +2693,9 @@ final class CapturePanelModel: ObservableObject {
                     if pickerVisible {
                         refreshPickerTaskMarks(now: now)
                     }
+                    if previewPresentation.state.heldSuccess != nil || pullInChoice != nil {
+                        stampPreviewMarks(now: now)
+                    }
                     scheduleAgendaMarkTimer(now: now)
                 }
                 noteGotoSnapshotRefreshIfNeeded()
@@ -2975,12 +2985,41 @@ final class CapturePanelModel: ObservableObject {
         if pullInChoiceVisible && pullInLink.isTasks {
             consider(pullInLink.nextMarkTransition(after: now))
         }
+        if let success = previewPresentation.state.heldSuccess {
+            consider(success.nextMarkTransition(after: now))
+        }
+        if let choice = pullInChoice {
+            consider(choice.nextMarkTransition(after: now))
+        }
         return earliest
     }
 
+    private func stampPreviewMarks(now: Date) {
+        let hasPreviewSurface =
+            previewPresentation.state.heldSuccess != nil || pullInChoice != nil
+        if panelVisible, hasPreviewSurface {
+            previewPresentation.markClockNow = now
+            if pullInChoice != nil {
+                objectWillChange.send()
+            }
+        } else if !hasPreviewSurface {
+            previewPresentation.markClockNow = nil
+        }
+    }
+
+    /// Stamps the current clock onto the visible preview / pull-in choice and
+    /// arms the single visible-panel timer for any future `then.at` without
+    /// invoking Bob.
+    private func refreshPreviewMarks(now: Date? = nil) {
+        let effectiveNow = now ?? agendaNow()
+        stampPreviewMarks(now: effectiveNow)
+        scheduleAgendaMarkTimer(now: effectiveNow)
+    }
+
     /// Arms one visible-panel timer for the earliest future `then.at` on the
-    /// currently visible task-mark surface (agenda, picker, or similar tasks).
-    /// Cancels whenever the panel is hidden or no future transition remains.
+    /// currently visible task-mark surface (agenda, picker, similar tasks,
+    /// preview, or pull-in choice). Cancels whenever the panel is hidden or no
+    /// future transition remains.
     private func scheduleAgendaMarkTimer(now: Date) {
         guard let fireAt = nextVisibleTaskMarkTransition(after: now) else {
             cancelAgendaMarkTimer()
@@ -3023,6 +3062,9 @@ final class CapturePanelModel: ObservableObject {
         }
         if pickerVisible {
             refreshPickerTaskMarks(now: now)
+        }
+        if previewPresentation.state.heldSuccess != nil || pullInChoice != nil {
+            stampPreviewMarks(now: now)
         }
         scheduleAgendaMarkTimer(now: now)
     }
@@ -3372,6 +3414,20 @@ final class CapturePanelModel: ObservableObject {
         completion.visibilityDidChange = { [weak self] in
             self?.completionVisibilityDidChange()
         }
+        agendaClockChangeCancellable =
+            self.agendaDefaultCenter
+            .publisher(for: .NSSystemClockDidChange)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.noteAgendaClockChanged()
+            }
+        agendaWakeCancellable =
+            self.agendaWorkspaceCenter
+            .publisher(for: NSWorkspace.didWakeNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.noteAgendaWake()
+            }
         gapNote.lifecycleDidChange = { [weak self] in
             self?.gapNoteLifecycleDidChange()
         }
@@ -3918,6 +3974,11 @@ final class CapturePanelModel: ObservableObject {
         let hasContent = previewPresentation.hasContent
         if previewHasContent != hasContent {
             previewHasContent = hasContent
+        }
+        if panelVisible {
+            refreshPreviewMarks()
+        } else if state.heldSuccess == nil {
+            previewPresentation.markClockNow = nil
         }
         refreshRecordPreviewChangeLineCountForShell()
     }
@@ -5639,9 +5700,7 @@ final class CapturePanelModel: ObservableObject {
         agendaMaxTaskLinkCountCancellable = nil
         agendaSnapshotCancellable = nil
         agendaDayChangeCancellable = nil
-        agendaClockChangeCancellable = nil
-        agendaWakeCancellable = nil
-        cancelAgendaMarkTimer()
+        scheduleAgendaMarkTimer(now: agendaNow())
         guard let agendaStore else {
             return
         }
@@ -5700,18 +5759,6 @@ final class CapturePanelModel: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 self?.noteAgendaDayChanged()
-            }
-        agendaClockChangeCancellable = agendaDefaultCenter
-            .publisher(for: .NSSystemClockDidChange)
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in
-                self?.noteAgendaClockChanged()
-            }
-        agendaWakeCancellable = agendaWorkspaceCenter
-            .publisher(for: NSWorkspace.didWakeNotification)
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in
-                self?.noteAgendaWake()
             }
     }
 
@@ -5805,16 +5852,23 @@ final class CapturePanelModel: ObservableObject {
         cancelAgendaMarkTimer()
         let now = agendaNow()
         taskMarksNow = now
-        let today = agendaToday()
-        if agendaSourceSnapshot?.date == today {
-            agendaPlanningDay = today
-            refreshAgendaPlan(today: today)
-        } else {
-            agendaPlanningDay = nil
-            publishAgendaLoading(today: today)
+        if agendaStore != nil {
+            let today = agendaToday()
+            if agendaSourceSnapshot?.date == today {
+                agendaPlanningDay = today
+                refreshAgendaPlan(today: today)
+            } else {
+                agendaPlanningDay = nil
+                publishAgendaLoading(today: today)
+            }
         }
         if pickerVisible {
             refreshPickerTaskMarks(now: now)
+        }
+        if panelVisible,
+            previewPresentation.state.heldSuccess != nil || pullInChoice != nil
+        {
+            stampPreviewMarks(now: now)
         }
         scheduleAgendaMarkTimer(now: now)
     }

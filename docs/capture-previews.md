@@ -218,6 +218,30 @@ The additive `sub_bullets` on `capture` output is the exact rendered child
   Open Note(s) on nonempty `task_links`. Past stacks notify
   `Recorded past Pomodoro`.
 
+## Task marks
+
+Task rows draw Bob's `marks` through the shared [task marks](idle-agenda.md#task-marks)
+view — display-only, never animated, unselected, never copied, and spoken from
+each mark's `label`. Older Bob keeps today's layout and legacy TODO pill; a
+usable `todo` mark replaces the legacy pill so rows never paint or speak two.
+
+- **Pomodoro blocks:** dedicated Task Links place `before` marks ahead of the
+  link and `after` marks after it via Bob's UTF-8 `link_range`, shifted past
+  stripped indent and split only on character boundaries. Leading `🍅 ` stays
+  before `before` marks, `~~` stays inside the link, trailing ` #` stays after
+  `after` marks, offered badges (`lock.open.fill`, `link`, `forward.end.fill`)
+  stay ahead of `after` marks, invalid ranges leave the row unchanged, and copy
+  and diff text stay exact.
+- **Cards, offers, blocks, and fallback:** close (and past close), start,
+  toggle, link, complete (root, subtasks, left-open, unblocked, still-blocked,
+  relation completes), project links and moves, and offer rows (passive, note
+  pull, pull-in chooser) draw pre-change marks after the title; right-hand
+  locators give way first. `task_blocks`, `section_blocks`, `preview_rows`, and
+  `task_line` draw final staged marks beside the task.
+- **Timed transitions:** previews keep their snapshot until the next edit,
+  apart from Bob's `then.at` transitions, which the visible-panel timer
+  advances locally without calling Bob.
+
 ## Preview stack
 
 Preview shows every block Bob will write, in Bob's own order, from the additive
@@ -421,55 +445,44 @@ The preview path assigns a fixed `BOB_PRIORITY_ROLL_SEED` per draft lifecycle
 
 ## Completing tasks with `!`
 
-A capture item that is exactly `!note:block-id` completes that existing open task
-without closing a Pomodoro, with the ledger effects of `x!N`, `bob task
-reconcile`, and Ctrl+Enter. Bulk works one `!` item per blank-line-separated
-block; any failure rolls the whole batch back.
+A `!note:block-id` item completes that open task without closing a Pomodoro,
+with the ledger effects of `x!N`, `bob task reconcile`, and Ctrl+Enter. Bulk
+runs one `!` item per blank-line-separated block and rolls back on any failure.
 
-The completion preview card shows the struck task (`[*] → [x]` with Bob's clean
-task text struck and dimmed), one row per closed embedded subtask, one row per
-descendant left open, the ledger effect named per entry (`Strikes/Struck its Task
-Link in CAPTURE`, with ` (completed)` for completed entries,
-`Moves/Moved its Task Link SASE → CAPTURE, struck`,
+The completion card shows the struck task (`[*] → [x]` with Bob's clean title
+struck and dimmed), rows for closed subtasks and left-open descendants, each
+entry's ledger effect (`Strikes/Struck its Task Link in CAPTURE`, with
+` (completed)` when completed, `Moves/Moved its Task Link SASE → CAPTURE, struck`,
 `Task Link already in PLAN; drops/dropped the SASE copy`,
-`removes/removed empty SASE`), and one row per unblocked dependent — with
-`list.bullet.indent`, `timer`, and `lock.open.fill`/`lock.fill` fact rows under
-a green `checkmark.circle.fill` seal (`Already done — nothing to change` in gray
-for the idempotent no-op). A dependent Bob linked into the predecessor's slot
-renders with the Next tint, a trailing destination capsule (`→ FIX`,
-`→ new BOB · next up`), an `added ^id` caption when Bob minted its block ID,
-and an `inbox` capsule when it lives in an inbox file; a recovered dependent
-renders secondary with a reason caption (`Ready · not planned today`); a
-dependent that stays blocked renders muted with `lock.fill` and a
-`stays Blocked · …` caption. An older Bob without `text`, `struck_in`, or
-`dropped` keeps count-based ledger wording and local task-line text.
-The footer action is **Complete** and every fact joins VoiceOver.
-Notifications read `Completed: <task>` (`Completed N tasks` for an
-all-completion batch) with `sase.md · unblocked <name>` bodies, plus one extra
-line when anything was linked (`🔓 Next in FIX: <task>`,
-`🔓 3 linked → FIX: …`) or the breaker fired. Open Note(s)
-includes the daily note whenever the ledger changed or a successor was linked.
-An older Bob without `task_complete` keeps the standard card.
+`removes/removed empty SASE`), and unblocked dependents — with
+`list.bullet.indent`, `timer`, and `lock.open.fill`/`lock.fill` rows under a
+green `checkmark.circle.fill` seal (gray `Already done — nothing to change` for
+no-ops). Linked dependents show Next tint, destination capsule (`→ FIX`,
+`→ new BOB · next up`), `added ^id` caption when minted, and `inbox` capsule
+for inbox files; recovered dependents show `Ready · not planned today`;
+still-blocked rows show muted `lock.fill` and `stays Blocked · …`. Older Bob
+without `text`, `struck_in`, or `dropped` keeps count-based wording and local
+task-line text. Footer is **Complete**, every fact joins VoiceOver,
+notifications read `Completed: <task>` (`Completed N tasks` in batch) with
+`sase.md · unblocked <name>` plus link/breaker lines (`🔓 Next in FIX: <task>`,
+`🔓 3 linked → FIX: …`), and Open Note(s) includes the daily note on ledger
+changes or linked successors. Older Bob without `task_complete` keeps the
+standard card.
 
 ## Saving links to your reading queue
 
-A capture item that is exactly one bare link (alone, one per line in a pasted
-URL list, or mixed with ordinary tasks in a blank-line-separated batch) queues
-that link for the reading queue instead of becoming an inbox task. Bob
-classifies the URL, checks the library without touching the network, and
-reports `not_found`, `in_library`, `in_intake`, `clipping`, `duplicate`,
-`legacy`, or `unknown`; real runs stage a durable ref job that a background
-worker clips, while dry runs preview without staging.
+A bare link item (alone, per-line URL list, or mixed batch) queues that link
+for reading instead of an inbox task. Bob classifies the URL without network
+calls (`not_found`, `in_library`, `in_intake`, `clipping`, `duplicate`,
+`legacy`, `unknown`); real runs stage a background clip job while dry runs
+preview only.
 
-The reference preview card shows the display URL (or the library path when
-known), Bob's detail line for the link state, an
-`Article`/`PDF`/`arXiv` chip (or the reading-state chip
-in the library), and — on queued items — the inbox fallback hint naming where
-the task goes if clipping fails. The footer action is **Queue** for a queued
-single link and **Done** for an already-known one; batches keep **Capture**.
-The editor underlines the whole link in the link color via the `ref_url` span.
-Notifications read `Queued for reading: <link>` (or `Already in your library:
-<title>`), and Control-Return opens the note or intake PDF only for
+The reference card shows the display URL (or library path), Bob's detail line,
+an `Article`/`PDF`/`arXiv` or library-state chip, and on queued items the inbox
+fallback hint. Footer is **Queue** (queued) or **Done** (known); batches keep
+**Capture**. The editor underlines the URL via `ref_url`. Notifications read
+`Queued for reading: <link>` or `Already in your library: <title>`;
+Control-Return opens the note or intake PDF only for
 `in_library` and `in_intake`, using Bob's landing data; a queued link opens
 nothing. Command-Return is the editor alias. Queueing can be turned off per draft with
 `bob capture -R/--no-ref`. The queued job is filed by `bob` in the
@@ -616,77 +629,57 @@ shows it, the second submits.
 
 ## Similar tasks
 
-When a draft will create a new task, the preview card may grow a
-**Similar tasks** band at its foot, after every other consequence. Rows come
-from `bob capture-related` after typing settles; the app only paints what Bob
-returned. A
-project-note title uses the same band.
+When a draft creates a new task or project note, the card may append a
+**Similar tasks** band from `bob capture-related` after typing settles; the app
+paints only what Bob returned. The band takes zero pixels unless a match clears
+Bob's bar (no placeholder, scores, or spinners). Held rows stay put while
+typing and cross-fade in 120 ms (instant with Reduce Motion, no height
+animation) only when the settled result changes.
 
-The band takes zero pixels unless a match clears Bob's bar: no header,
-placeholder, "No duplicates" line, percentages, scores, or spinners. Held
-rows stay put while you type and swap only when the settled result changed,
-with a 120 ms cross-fade (instant with Reduce Motion) and no height
-animation.
-
-A single-item card shows a hairline, a `SIMILAR TASKS` header (or
-`SIMILAR RECORDS` when every row is a record) with an optional `+N` capsule
-and a trailing `⌘1–2` hint, then at most two rows. Each row is one line: a
-`⌘N` keycap, the status glyph, the title with matched words semibold and
-tail-truncated, an optional project `folder`, reading `book`, or record
-`doc.text` glyph, at most one capsule, then `route · Status` (records show
-`dir · Status · field · field`). The locator truncates first, then the
-title; capsules never wrap.
-Capsules are **Same title** and **Possible duplicate** (warning tint),
-**Done 8d ago** / **Canceled 8d ago** (secondary on quaternary), or
-**Related** / **Prerequisite** / **Blocked by this** after you act.
+Single-item cards show a hairline, `SIMILAR TASKS` (or `SIMILAR RECORDS` when
+all rows are records) with optional `+N` capsule and `⌘1–2` hint, and up to two
+single-line rows: `⌘N` keycap, status glyph, title (matched words semibold,
+tail-truncated), optional project `folder` / reading `book` / record `doc.text`
+glyph, at most one capsule, and `route · Status` (records: `dir · Status ·
+field · field`). Locators truncate first, then titles; capsules never wrap
+(**Same title** / **Possible duplicate** warning tint, **Done/Canceled 8d ago**
+muted, **Related** / **Prerequisite** / **Blocked by this** after acting).
 Closed titles are secondary.
 
-A bulk draft puts at most one row on each task-creating card, with a leading
-`⧉` mark and no header; numbering continues down the stack. If the band would
-make the auxiliary region scroll, every band folds to one line before anything
-else moves.
+Bulk drafts put at most one row per task-creating card (`⧉`, no header;
+numbering continues down the stack). Bands fold to one line before the
+auxiliary region scrolls.
 
-Each row is one VoiceOver element, labelled
-`<title>, <capsule>, <route>, <status or closed text>`; typing never
-announces, and focus never moves to the band. Hover shows the full title
-and note path. Setting **Show similar
-tasks while capturing** (on by default) hides the band and stops the related
-lane.
+Each row is one VoiceOver element (`<title>, <capsule>, <route>, <status or
+closed text>`); typing never announces and focus never jumps. Hover shows full
+title and note path. **Show similar tasks while capturing** (default on) hides
+the band and stops the related lane.
 
-`⌘1`–`⌘5` focuses that row and opens its action strip; the same key
-unfocuses it. In a folded band, `⌘1` shows that row and its strip until
-unfocused. The strip lists only the actions Bob offered, always in the order
-`~ + & * / ⌫`, with the default preselected. The footer swaps to key hints while a row is focused, naming the default.
+`⌘1`–`⌘5` toggles focus on a row and its action strip (expanding a folded
+band). The strip lists offered actions in `~ + & * / ⌫` order with the default
+preselected; the footer switches to key hints naming the default.
 
 | Action | Keys | Draft edit |
 | --- | --- | --- |
 | Relate | `~` | Appends Bob's `relation_to` at the item anchor |
-| Add as note | `+` | Replaces the item's route with Bob's `parent`, or appends it when there is no route |
+| Add as note | `+` | Replaces the item's route with Bob's `parent`, or appends it |
 | Add to it | `+` | Rewrites the record create item into Bob's `@dir/stem` update spelling |
 | Needs it | `&` | Appends Bob's `dependency` at the item anchor |
 | Blocks it | `*` | Appends Bob's `blocked_task` at the item anchor |
 | Open | `/` | Opens the task in Obsidian, keeping the draft |
 | Discard mine | `⌫` | Deletes the item's range |
 
-Record rows offer only Add to it, Open, and Discard mine. Defaults come
-from Bob: `similar` rows default to Relate, closed rows default to Open,
-`possible_duplicate` rows default to Add as note (or Add to it on records),
-and `same_title` rows default to Discard mine (or Add as note when the item
-has authored children). Every splice is undoable through the native text
-view, then runs live preview again; `⌘Z` restores a discarded item.
-Focusing a held row after more typing fires the related lane at once and
-applies the chosen action against the fresh anchors. When the task is gone,
-the band announces "Similar tasks changed" (or "Similar records changed")
-and unfocuses. Open keeps the draft and hides the panel. Return is never
-intercepted: with no row focused it captures as today.
+Records offer only Add to it, Open, and Discard mine. Defaults come from Bob
+(`similar` → Relate, closed → Open, `possible_duplicate` → Add as note / Add to
+it, `same_title` → Discard mine or Add as note with authored children). Splices
+are undoable (`⌘Z` restores a discarded item) and re-run live preview. Focusing
+a held row after typing refreshes anchors first; a vanished task announces
+"Similar tasks changed" (or "Similar records changed") and unfocuses. Open
+keeps the draft and hides the panel; Return captures normally when unfocused.
 
-Each focused row exposes one VoiceOver custom action per offered strip
-action; the strip is labelled with the row, the default, and the available
-actions. Rows that still need a block ID open the Add block ID prompt
-prefilled with Bob's first suggestion (Tab cycles them). Submitting writes
-the ID now, before Return, and splices the matching replacement; Escape
-cancels with no write and keeps band focus. Open and Discard mine need no ID.
-
-`↓` on the last visible row of an item reveals that item's next hidden
-match, up to Bob's limit. Unfocusing the band collapses the reveal back to
-the capped rows.
+Focused rows expose VoiceOver custom actions for each strip action; the strip
+names row, default, and actions. Missing block IDs open the Add block ID prompt
+prefilled with Bob's first suggestion (Tab cycles), writing the ID and splicing
+on submit (Escape cancels without writing); Open and Discard mine need no ID.
+`↓` on an item's last visible row reveals the next hidden match; unfocusing
+restores the cap.

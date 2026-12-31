@@ -22,6 +22,7 @@ struct TaskBlockView: View {
         suppressRelationshipLines: Bool = false,
         keepMovingRows: [TaskCompleteUnblocked] = [],
         merges: [CaptureTransferMerge] = [],
+        now: Date? = nil,
         onExpandFold: @escaping () -> Void = {}
     ) {
         presentation = CaptureTaskBlockPresentation(
@@ -29,7 +30,8 @@ struct TaskBlockView: View {
             dryRun: dryRun,
             suppressRelationshipLines: suppressRelationshipLines,
             keepMovingRows: keepMovingRows,
-            merges: merges
+            merges: merges,
+            now: now
         )
         self.onExpandFold = onExpandFold
     }

@@ -198,18 +198,26 @@ struct CaptureNotePullPreviewCard: View {
                     Text(String(row.number))
                         .font(.system(.caption, design: .monospaced))
                         .foregroundStyle(.secondary)
-                        .frame(minWidth: 14, alignment: .trailing)
-                    Text(row.text)
-                        .font(.callout)
                         .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .frame(minWidth: 14, alignment: .trailing)
+                    TaskTitleMarksRow(marks: row.marks) {
+                        Text(row.text)
+                            .font(.callout)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                    .layoutPriority(1)
                     Spacer(minLength: 4)
                     Text(row.lane)
                         .font(.caption2.weight(.medium))
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
                         .background(.quaternary, in: Capsule())
+                        .fixedSize()
                     if let destination = row.destination {
                         CapturePullInDestinationCapsule(text: destination, isEffective: false)
+                            .fixedSize()
                     }
                 }
             }
@@ -5447,19 +5455,27 @@ struct PreviewBlockStackView: View {
     private static let gutterWidth: CGFloat = 12
 
     let success: CaptureCommandSuccess
+    var now: Date? = nil
 
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             if success.previewRows.isEmpty {
+                let taskLineMarks = CaptureTaskMark.resolveForDisplay(
+                    success.marks,
+                    at: now
+                )
                 ForEach(
                     Array(success.previewBlockLines.enumerated()),
                     id: \.offset
                 ) { index, line in
                     // Without rows, Bob's marks and count belong to the task's
                     // own line, which comes first.
-                    counted(index == 0 ? success.todo : nil) {
+                    marked(
+                        index == 0 ? taskLineMarks : [],
+                        legacyTodo: index == 0 ? success.todo : nil
+                    ) {
                         lineText(
                             line,
                             todoTokens: CapturePomodoroLineTokens.todoLine(
@@ -5468,7 +5484,8 @@ struct PreviewBlockStackView: View {
                 }
             } else {
                 let presented = CapturePreviewRowPresentation.present(
-                    rows: success.previewRows
+                    rows: success.previewRows,
+                    at: now
                 )
                 let usesGutter = CapturePreviewRowPresentation.showsGutter(
                     for: success.previewRows
@@ -5496,7 +5513,7 @@ struct PreviewBlockStackView: View {
                 Text("")
                     .frame(width: Self.gutterWidth, alignment: .center)
             }
-            counted(row.todo) { rowText(row) }
+            marked(row.marks, legacyTodo: row.todo) { rowText(row) }
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -5519,18 +5536,21 @@ struct PreviewBlockStackView: View {
         ClipCardView.rowWash(contrast: contrast)
     }
 
-    /// The TODO count sits after the text, which wraps before the pill would.
+    /// Task marks (or the legacy TODO pill) sit after the text, which wraps
+    /// before the marks would.
     @ViewBuilder
-    private func counted(
-        _ pill: CaptureTodoPill?, @ViewBuilder _ text: () -> some View
+    private func marked(
+        _ marks: [CaptureTaskMark],
+        legacyTodo pill: CaptureTodoPill?,
+        @ViewBuilder _ text: () -> some View
     ) -> some View {
-        if let pill {
-            HStack(alignment: .firstTextBaseline, spacing: 0) {
-                text()
-                CaptureTodoPillView(pill: pill)
+        let content = text()
+        if !marks.isEmpty || pill != nil {
+            TaskTitleMarksRow(marks: marks, legacyTodo: pill) {
+                content
             }
         } else {
-            text()
+            content
         }
     }
 
@@ -5925,7 +5945,10 @@ struct PreviewPane: View {
                     continue
                 }
                 let runCaptures = run.map(\.capture)
-                if let presentation = CapturePomodoroPastPresentation(captures: runCaptures),
+                if let presentation = CapturePomodoroPastPresentation(
+                    captures: runCaptures,
+                    now: preview.markClockNow
+                ),
                     let group = presentation.groups.first
                 {
                     map[start] = group
@@ -5988,7 +6011,11 @@ struct PreviewPane: View {
                         Array(sectionInsertions[index].enumerated()),
                         id: \.offset
                     ) { _, section in
-                        SectionBlockView(block: section, dryRun: success.dryRun) {
+                        SectionBlockView(
+                            block: section,
+                            dryRun: success.dryRun,
+                            now: preview.markClockNow
+                        ) {
                             model.requestFocus(.editor)
                         }
                     }
@@ -5997,7 +6024,8 @@ struct PreviewPane: View {
                         dryRun: success.dryRun,
                         suppressRelationshipLines: suppressRelationshipLines,
                         keepMovingRows: keepMovingRows,
-                        merges: success.merges
+                        merges: success.merges,
+                        now: preview.markClockNow
                     ) {
                         model.requestFocus(.editor)
                     }
@@ -6006,7 +6034,11 @@ struct PreviewPane: View {
                     Array(sectionInsertions[orderedTaskBlocks.count].enumerated()),
                     id: \.offset
                 ) { _, section in
-                    SectionBlockView(block: section, dryRun: success.dryRun) {
+                    SectionBlockView(
+                        block: section,
+                        dryRun: success.dryRun,
+                        now: preview.markClockNow
+                    ) {
                         model.requestFocus(.editor)
                     }
                 }
@@ -6049,7 +6081,8 @@ struct PreviewPane: View {
                     PomodoroBlockView(
                         block: block,
                         dryRun: success.dryRun,
-                        keepMovingRows: keepMovingRows
+                        keepMovingRows: keepMovingRows,
+                        now: preview.markClockNow
                     )
                 }
                 ForEach(Array(pomodoroPreview.deferredBlocks.enumerated()), id: \.offset) {
@@ -6156,7 +6189,10 @@ struct PreviewPane: View {
             }
             // Project-note moves sit above the Links and Offers rows so the
             // moved tasks read before their destinations and choices.
-            if let moves = CaptureProjectNoteMovePresentation(capture: success) {
+            if let moves = CaptureProjectNoteMovePresentation(
+                capture: success,
+                now: preview.markClockNow
+            ) {
                 projectNoteMovesPreview(for: moves)
             }
             if moveChoice?.supported == true {
@@ -6173,7 +6209,8 @@ struct PreviewPane: View {
                     notePull: notePull,
                     group: pullIn?.groups.first(where: {
                         $0.group == "note_pull" && ($0.note == notePull.note || $0.note == nil)
-                    })
+                    }),
+                    now: preview.markClockNow
                 )
             {
                 CaptureNotePullPreviewCard(presentation: presentation)
@@ -6186,7 +6223,10 @@ struct PreviewPane: View {
                 held: success.allRelationHeld,
                 check: success.allRelationCheck
             )
-            if let project = CaptureProjectNoteSuccessorPresentation(capture: success) {
+            if let project = CaptureProjectNoteSuccessorPresentation(
+                capture: success,
+                now: preview.markClockNow
+            ) {
                 projectNoteSuccessorsPreview(for: project)
             }
             if let ref = CaptureRefPresentation(capture: success) {
@@ -6203,7 +6243,10 @@ struct PreviewPane: View {
                 splitPreviewItem(split, index: index, total: total)
             } else if let merge = CapturePomodoroMergePresentation(capture: success) {
                 mergePreviewItem(merge, index: index, total: total)
-            } else if let past = CapturePomodoroPastPresentation(capture: success),
+            } else if let past = CapturePomodoroPastPresentation(
+                capture: success,
+                now: preview.markClockNow
+            ),
                       let group = past.groups.first
             {
                 pastGroupCard(
@@ -6213,16 +6256,23 @@ struct PreviewPane: View {
                     globalDestination: globalDestination,
                     pullIn: pullIn
                 )
-            } else if let close = CapturePomodoroClosePresentation(capture: success) {
+            } else if let close = CapturePomodoroClosePresentation(
+                capture: success,
+                now: preview.markClockNow
+            ) {
                 closePreviewItem(close, success: success, index: index, total: total)
             } else if CapturePomodoroStartPresentation.isSessionStart(success),
-                      let start = CapturePomodoroStartPresentation(capture: success)
+                let start = CapturePomodoroStartPresentation(
+                    capture: success,
+                    now: preview.markClockNow
+                )
             {
                 startPreviewItem(start, success: success, index: index, total: total)
             } else if let complete = CaptureTaskCompletePresentation(
                 capture: success,
                 tookBinding: model.previewTookBinding,
-                itemIndex: index
+                itemIndex: index,
+                now: preview.markClockNow
             ) {
                 completePreviewItem(
                     complete,
@@ -6231,7 +6281,10 @@ struct PreviewPane: View {
                     total: total,
                     isLocalOverride: isLocalOverride
                 )
-            } else if let toggle = CaptureTogglePresentation(capture: success) {
+            } else if let toggle = CaptureTogglePresentation(
+                capture: success,
+                now: preview.markClockNow
+            ) {
                 togglePreviewItem(
                     toggle,
                     success: success,
@@ -6239,7 +6292,10 @@ struct PreviewPane: View {
                     total: total,
                     isLocalOverride: isLocalOverride
                 )
-            } else if let link = CapturePomodoroLinkPresentation(capture: success) {
+            } else if let link = CapturePomodoroLinkPresentation(
+                capture: success,
+                now: preview.markClockNow
+            ) {
                 linkPreviewItem(
                     link,
                     success: success,
@@ -6420,31 +6476,51 @@ struct PreviewPane: View {
                             }
                         }
                         ForEach(section.rows) { row in
-                            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                Text("Offer \(row.offerNumber ?? 0)")
-                                    .font(.system(.caption, design: .monospaced))
-                                    .foregroundStyle(.secondary)
-                                Text(row.text)
-                                    .font(.callout)
-                                    .lineLimit(1)
-                                Spacer(minLength: 4)
-                                if let destination = row.destinationText {
-                                    Text(destination)
-                                        .font(.caption)
+                            let rowMarks = row.resolvedMarks(at: preview.markClockNow)
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                    Text("Offer \(row.offerNumber ?? 0)")
+                                        .font(.system(.caption, design: .monospaced))
                                         .foregroundStyle(.secondary)
                                         .lineLimit(1)
+                                        .fixedSize(horizontal: true, vertical: false)
+                                    TaskTitleMarksRow(marks: rowMarks) {
+                                        Text(row.text)
+                                            .font(.callout)
+                                            .lineLimit(1)
+                                            .truncationMode(.tail)
+                                    }
+                                    .layoutPriority(1)
+                                    Spacer(minLength: 4)
+                                    if let destination = row.destinationText, !destination.isEmpty {
+                                        Text(destination)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                            .truncationMode(.tail)
+                                            .frame(minWidth: 36, alignment: .trailing)
+                                    }
+                                    if row.needsBlockID {
+                                        Text("needs ^id")
+                                            .font(.caption)
+                                            .foregroundStyle(.orange)
+                                            .lineLimit(1)
+                                            .fixedSize(horizontal: true, vertical: false)
+                                    }
                                 }
-                                if row.needsBlockID {
-                                    Text("needs ^id")
+                                if let detail = row.detailText {
+                                    Text(detail)
                                         .font(.caption)
-                                        .foregroundStyle(.orange)
+                                        .foregroundStyle(.secondary)
                                 }
                             }
-                            if let detail = row.detailText {
-                                Text(detail)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
+                            .accessibilityElement(children: .combine)
+                            .accessibilityLabel(
+                                row.accessibilityLabel(
+                                    title: row.text,
+                                    at: preview.markClockNow
+                                )
+                            )
                         }
                     }
                     if showsInvitation {
@@ -6457,17 +6533,24 @@ struct PreviewPane: View {
                 .padding(.leading, 20)
                 .accessibilityElement(children: .combine)
             } else {
-                let heldLines = CaptureRelationHeldPresentation.heldNotices(for: held)
+                let heldRows = CaptureRelationHeldPresentation.heldNoticeRows(
+                    for: held,
+                    at: preview.markClockNow
+                )
                 let uncertaintyLine = CaptureRelationHeldPresentation.uncertaintyNotice(
                     check: check,
                     held: held
                 )
-                if !heldLines.isEmpty || uncertaintyLine != nil {
+                if !heldRows.isEmpty || uncertaintyLine != nil {
                     VStack(alignment: .leading, spacing: 2) {
-                        ForEach(Array(heldLines.enumerated()), id: \.offset) { _, line in
-                            Text(line)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                        ForEach(Array(heldRows.enumerated()), id: \.offset) { _, notice in
+                            TaskTitleMarksRow(marks: notice.marks) {
+                                Text(notice.text)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .accessibilityElement(children: .combine)
+                            .accessibilityLabel(notice.accessibilityLabel)
                         }
                         if let uncertaintyLine {
                             Text(uncertaintyLine)
@@ -6543,13 +6626,33 @@ struct PreviewPane: View {
                 Array(presentation.movedTasks.enumerated()),
                 id: \.offset
             ) { _, task in
-                Text(
-                    "\(task.glyph) \(task.text) ^\(task.blockID)"
-                        + (task.detail.map { " · \($0)" } ?? "")
-                )
-                .font(.system(.callout, design: .monospaced))
-                .lineLimit(2)
-                .textSelection(.enabled)
+                if task.marks.isEmpty {
+                    Text(
+                        "\(task.glyph) \(task.text) ^\(task.blockID)"
+                            + (task.detail.map { " · \($0)" } ?? "")
+                    )
+                    .font(.system(.callout, design: .monospaced))
+                    .lineLimit(2)
+                    .textSelection(.enabled)
+                } else {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        TaskTitleMarksRow(marks: task.marks) {
+                            Text("\(task.glyph) \(task.text)")
+                                .font(.system(.callout, design: .monospaced))
+                                .lineLimit(2)
+                                .textSelection(.enabled)
+                        }
+                        Spacer(minLength: 4)
+                        Text(
+                            "^\(task.blockID)" + (task.detail.map { " · \($0)" } ?? "")
+                        )
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .textSelection(.enabled)
+                    }
+                }
             }
             if let footer = presentation.repairFooterText {
                 Text(footer)
@@ -6912,11 +7015,14 @@ struct PreviewPane: View {
                                     closeNumberBadge(for: row)
                                 }
                                 closeTaskGlyph(for: row)
-                                Text(row.displayTitle.text)
-                                    .strikethrough(row.isStruck)
-                                    .layoutPriority(1)
-                                    .lineLimit(1)
-                                    .textSelection(.enabled)
+                                TaskTitleMarksRow(marks: row.marks) {
+                                    Text(row.displayTitle.text)
+                                        .strikethrough(row.isStruck)
+                                        .lineLimit(1)
+                                        .truncationMode(.tail)
+                                        .textSelection(.enabled)
+                                }
+                                .layoutPriority(1)
                                 if let tag = row.tag {
                                     Text(tag)
                                         .font(.caption)
@@ -6925,12 +7031,15 @@ struct PreviewPane: View {
                                         .fixedSize(horizontal: true, vertical: false)
                                 }
                                 Spacer(minLength: 4)
-                                Text(row.locatorText)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                                    .truncationMode(.tail)
-                                    .textSelection(.enabled)
+                                if !row.locatorText.isEmpty {
+                                    Text(row.locatorText)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                        .truncationMode(.tail)
+                                        .frame(minWidth: 36, alignment: .trailing)
+                                        .textSelection(.enabled)
+                                }
                             }
                             ForEach(
                                 Array(row.typedWorkLogPreviews.enumerated()),
@@ -7037,9 +7146,11 @@ struct PreviewPane: View {
                                 Image(systemName: "lock.open.fill")
                                     .foregroundStyle(row.kind == .linked ? .green : .secondary)
                                     .accessibilityHidden(true)
-                                Text(row.transitionText)
-                                    .font(.system(.callout, design: .monospaced))
-                                    .textSelection(.enabled)
+                                TaskTitleMarksRow(marks: row.marks) {
+                                    Text(row.transitionText)
+                                        .font(.system(.callout, design: .monospaced))
+                                        .textSelection(.enabled)
+                                }
                                 Spacer(minLength: 4)
                                 if let destination = row.destinationText {
                                     Text(destination)
@@ -7049,6 +7160,7 @@ struct PreviewPane: View {
                                         .padding(.horizontal, 7)
                                         .padding(.vertical, 3)
                                         .background(.quaternary, in: Capsule())
+                                        .fixedSize()
                                 }
                                 if row.isInbox {
                                     Text("inbox")
@@ -7057,6 +7169,7 @@ struct PreviewPane: View {
                                         .padding(.horizontal, 7)
                                         .padding(.vertical, 3)
                                         .background(.quaternary, in: Capsule())
+                                        .fixedSize()
                                 }
                                 Text(row.locatorText)
                                     .font(.caption)
@@ -7079,9 +7192,11 @@ struct PreviewPane: View {
                                 Image(systemName: "lock.fill")
                                     .foregroundStyle(.tertiary)
                                     .accessibilityHidden(true)
-                                Text(row.text)
-                                    .foregroundStyle(.secondary)
-                                    .textSelection(.enabled)
+                                TaskTitleMarksRow(marks: row.marks) {
+                                    Text(row.text)
+                                        .foregroundStyle(.secondary)
+                                        .textSelection(.enabled)
+                                }
                                 Spacer(minLength: 4)
                                 Text(row.locatorText)
                                     .font(.caption)
@@ -7271,11 +7386,14 @@ struct PreviewPane: View {
                                                 closeNumberBadge(for: row)
                                             }
                                             closeTaskGlyph(for: row)
-                                            Text(row.displayTitle.text)
-                                                .strikethrough(row.isStruck)
-                                                .layoutPriority(1)
-                                                .lineLimit(1)
-                                                .textSelection(.enabled)
+                                            TaskTitleMarksRow(marks: row.marks) {
+                                                Text(row.displayTitle.text)
+                                                    .strikethrough(row.isStruck)
+                                                    .lineLimit(1)
+                                                    .truncationMode(.tail)
+                                                    .textSelection(.enabled)
+                                            }
+                                            .layoutPriority(1)
                                             if let tag = row.tag {
                                                 Text(tag)
                                                     .font(.caption)
@@ -7287,12 +7405,15 @@ struct PreviewPane: View {
                                                     )
                                             }
                                             Spacer(minLength: 4)
-                                            Text(row.locatorText)
-                                                .font(.caption)
-                                                .foregroundStyle(.secondary)
-                                                .lineLimit(1)
-                                                .truncationMode(.tail)
-                                                .textSelection(.enabled)
+                                            if !row.locatorText.isEmpty {
+                                                Text(row.locatorText)
+                                                    .font(.caption)
+                                                    .foregroundStyle(.secondary)
+                                                    .lineLimit(1)
+                                                    .truncationMode(.tail)
+                                                    .frame(minWidth: 36, alignment: .trailing)
+                                                    .textSelection(.enabled)
+                                            }
                                         }
                                         ForEach(
                                             Array(
@@ -7754,18 +7875,24 @@ struct PreviewPane: View {
                                     startNumberBadge(for: row)
                                 }
                                 startTaskGlyph(for: row)
-                                Text(row.displayTitle.text)
-                                    .strikethrough(row.isStruck)
-                                    .layoutPriority(1)
-                                    .lineLimit(1)
-                                    .textSelection(.enabled)
+                                TaskTitleMarksRow(marks: row.marks) {
+                                    Text(row.displayTitle.text)
+                                        .strikethrough(row.isStruck)
+                                        .lineLimit(1)
+                                        .truncationMode(.tail)
+                                        .textSelection(.enabled)
+                                }
+                                .layoutPriority(1)
                                 Spacer(minLength: 4)
-                                Text(row.locatorText)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                                    .truncationMode(.tail)
-                                    .textSelection(.enabled)
+                                if !row.locatorText.isEmpty {
+                                    Text(row.locatorText)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                        .truncationMode(.tail)
+                                        .frame(minWidth: 36, alignment: .trailing)
+                                        .textSelection(.enabled)
+                                }
                             }
                             if let warning = row.warning {
                                 Text(warning)
@@ -8364,7 +8491,10 @@ struct PreviewPane: View {
         blocks: [CapturePomodoroBlock],
         taskBlocks: [CaptureTaskBlock] = []
     ) -> some View {
-        let relationship = CaptureRelationshipPresentation(capture: success)
+        let relationship = CaptureRelationshipPresentation(
+            capture: success,
+            now: preview.markClockNow
+        )
         let subBullet = CaptureSubBulletPresentation(capture: success)
         // When the batch blocks already show every verbatim preview line,
         // the item omits its `previewBlockLines` stack so the headline never
@@ -8436,7 +8566,10 @@ struct PreviewPane: View {
         // object (dry-run JSON for preview, committed JSON after capture). No Swift-side
         // clock or ledger math: show the 5-minute-rounded start/end, duration, and
         // created-entry state exactly as Bob reported them.
-        if let pomodoroStart = CapturePomodoroStartPresentation(capture: success) {
+        if let pomodoroStart = CapturePomodoroStartPresentation(
+            capture: success,
+            now: preview.markClockNow
+        ) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Image(systemName: "timer")
                     .foregroundStyle(.secondary)
@@ -8517,7 +8650,10 @@ struct PreviewPane: View {
         // `^id`. No Swift-side ledger math — only Bob's rows and wording.
         taskTypePreviewRows(success)
 
-        if let projectNote = CaptureProjectNotePresentation(capture: success) {
+        if let projectNote = CaptureProjectNotePresentation(
+            capture: success,
+            now: preview.markClockNow
+        ) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Image(systemName: "link")
@@ -8533,9 +8669,30 @@ struct PreviewPane: View {
                     )
                 }
                 ForEach(Array(projectNote.linkedTasks.enumerated()), id: \.offset) { _, task in
-                    Text("\(task.text) ^\(task.blockID)")
-                        .font(.system(.callout, design: .monospaced))
-                        .textSelection(.enabled)
+                    if task.marks.isEmpty {
+                        Text("\(task.text) ^\(task.blockID)")
+                            .font(.system(.callout, design: .monospaced))
+                            .textSelection(.enabled)
+                    } else {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            TaskTitleMarksRow(marks: task.marks) {
+                                Text(task.text)
+                                    .font(.system(.callout, design: .monospaced))
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
+                                    .textSelection(.enabled)
+                            }
+                            .layoutPriority(1)
+                            Spacer(minLength: 4)
+                            Text("^\(task.blockID)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                                .frame(minWidth: 36, alignment: .trailing)
+                                .textSelection(.enabled)
+                        }
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -8549,23 +8706,28 @@ struct PreviewPane: View {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(Array(relationship.rows.enumerated()), id: \.offset) { _, row in
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(row.text)
-                            .font(.system(.callout, design: .monospaced))
-                            .foregroundStyle(
-                                row.usesAmberTint
-                                    ? Color.orange
-                                    : row.usesMutedTint
-                                        ? Color.secondary
-                                        : row.usesCancelledTint
-                                            ? CaptureEditorPalette.color(for: .relationCancelLabel)
-                                            : row.usesCompletedTint
+                        TaskTitleMarksRow(marks: row.marks) {
+                            Text(row.text)
+                                .font(.system(.callout, design: .monospaced))
+                                .foregroundStyle(
+                                    row.usesAmberTint
+                                        ? Color.orange
+                                        : row.usesMutedTint
+                                            ? Color.secondary
+                                            : row.usesCancelledTint
                                                 ? CaptureEditorPalette.color(
-                                                    for: .relationCompleteLabel
+                                                    for: .relationCancelLabel
                                                 )
-                                                : Color.primary
-                            )
-                            .textSelection(.enabled)
-                            .accessibilityLabel(row.accessibilityLabel)
+                                                : row.usesCompletedTint
+                                                    ? CaptureEditorPalette.color(
+                                                        for: .relationCompleteLabel
+                                                    )
+                                                    : Color.primary
+                                )
+                                .textSelection(.enabled)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel(row.accessibilityLabel)
                         if row.isInDraft {
                             Text(CaptureRelationshipRow.draftPillText)
                                 .font(.caption2)
@@ -8692,7 +8854,7 @@ struct PreviewPane: View {
         // Covered sub-bullet items omit the stack too: the task card shows
         // where the bullet landed.
         if coverage.showsStack {
-            PreviewBlockStackView(success: success)
+            PreviewBlockStackView(success: success, now: preview.markClockNow)
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(previewAccessibilityLabel(
                     for: success,
@@ -8914,18 +9076,22 @@ struct PreviewPane: View {
             }
             .lineLimit(1)
 
-            completeTransitionLine(complete)
-                .font(.system(.callout, design: .monospaced))
-                .textSelection(.enabled)
+            TaskTitleMarksRow(marks: complete.marks) {
+                completeTransitionLine(complete)
+                    .font(.system(.callout, design: .monospaced))
+                    .textSelection(.enabled)
+            }
 
             ForEach(Array(complete.subtaskRows.enumerated()), id: \.offset) { _, row in
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Image(systemName: "list.bullet.indent")
                         .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
-                    Text(row.transitionText)
-                        .font(.system(.callout, design: .monospaced))
-                        .textSelection(.enabled)
+                    TaskTitleMarksRow(marks: row.marks) {
+                        Text(row.transitionText)
+                            .font(.system(.callout, design: .monospaced))
+                            .textSelection(.enabled)
+                    }
                     Spacer(minLength: 4)
                     Text(row.locatorText)
                         .font(.caption)
@@ -8941,9 +9107,11 @@ struct PreviewPane: View {
                     Image(systemName: "list.bullet.indent")
                         .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
-                    Text(row.displayText)
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
+                    TaskTitleMarksRow(marks: row.marks) {
+                        Text(row.displayText)
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                    }
                     Spacer(minLength: 4)
                     Text(row.locatorText)
                         .font(.caption)
@@ -8988,9 +9156,11 @@ struct PreviewPane: View {
                         Image(systemName: "lock.open.fill")
                             .foregroundStyle(row.kind == .linked ? .green : .secondary)
                             .accessibilityHidden(true)
-                        Text(row.transitionText)
-                            .font(.system(.callout, design: .monospaced))
-                            .textSelection(.enabled)
+                        TaskTitleMarksRow(marks: row.marks) {
+                            Text(row.transitionText)
+                                .font(.system(.callout, design: .monospaced))
+                                .textSelection(.enabled)
+                        }
                         Spacer(minLength: 4)
                         if let destination = row.destinationText {
                             Text(destination)
@@ -9000,6 +9170,7 @@ struct PreviewPane: View {
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 3)
                                 .background(.quaternary, in: Capsule())
+                                .fixedSize()
                         }
                         if row.isInbox {
                             Text("inbox")
@@ -9008,6 +9179,7 @@ struct PreviewPane: View {
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 3)
                                 .background(.quaternary, in: Capsule())
+                                .fixedSize()
                         }
                         Text(row.locatorText)
                             .font(.caption)
@@ -9033,9 +9205,11 @@ struct PreviewPane: View {
                         Image(systemName: "lock.fill")
                             .foregroundStyle(.tertiary)
                             .accessibilityHidden(true)
-                        Text(row.text)
-                            .foregroundStyle(.secondary)
-                            .textSelection(.enabled)
+                        TaskTitleMarksRow(marks: row.marks) {
+                            Text(row.text)
+                                .foregroundStyle(.secondary)
+                                .textSelection(.enabled)
+                        }
                         Spacer(minLength: 4)
                         Text(row.locatorText)
                             .font(.caption)
@@ -9115,9 +9289,11 @@ struct PreviewPane: View {
         .lineLimit(1)
 
         VStack(alignment: .leading, spacing: 3) {
-            Text(toggle.transitionText)
-                .font(.system(.callout, design: .monospaced))
-                .textSelection(.enabled)
+            TaskTitleMarksRow(marks: toggle.marks) {
+                Text(toggle.transitionText)
+                    .font(.system(.callout, design: .monospaced))
+                    .textSelection(.enabled)
+            }
             if let dayFileDestinationLabel = toggle.dayFileDestinationLabel {
                 Text(dayFileDestinationLabel)
                     .foregroundStyle(.secondary)
@@ -9179,9 +9355,11 @@ struct PreviewPane: View {
         .lineLimit(1)
 
         VStack(alignment: .leading, spacing: 3) {
-            Text(link.transitionText)
-                .font(.system(.callout, design: .monospaced))
-                .textSelection(.enabled)
+            TaskTitleMarksRow(marks: link.marks) {
+                Text(link.transitionText)
+                    .font(.system(.callout, design: .monospaced))
+                    .textSelection(.enabled)
+            }
             if let dayFileDestinationLabel = link.dayFileDestinationLabel {
                 Text(dayFileDestinationLabel)
                     .foregroundStyle(.secondary)
@@ -9223,7 +9401,10 @@ struct PreviewPane: View {
         // `pomodoro_start` object, exactly like the standard item row above: show
         // the 5-minute-rounded start/end, duration, and created-entry state as Bob
         // reported them.
-        if let pomodoroStart = CapturePomodoroStartPresentation(capture: success) {
+        if let pomodoroStart = CapturePomodoroStartPresentation(
+            capture: success,
+            now: preview.markClockNow
+        ) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Image(systemName: "timer")
                     .foregroundStyle(.secondary)
@@ -9261,7 +9442,9 @@ struct PreviewPane: View {
         let position = total > 1 ? "Item \(index + 1) of \(total), " : ""
         let destination = success.routeLabel.isEmpty ? success.relativeTarget : success.routeLabel
         let override = isLocalOverride ? ", local override" : ""
-        let startSummary = CapturePomodoroStartPresentation(capture: success)
+        let markNow = preview.markClockNow
+        let startSummary =
+            CapturePomodoroStartPresentation(capture: success, now: markNow)
             .map { ", \($0.accessibilitySummary)" } ?? ""
         let adjustSummary = CapturePomodoroAdjustPresentation(capture: success)
             .map { ", \($0.accessibilitySummary)" } ?? ""
@@ -9275,9 +9458,11 @@ struct PreviewPane: View {
         let mergeSummary =
             CapturePomodoroMergePresentation(capture: success)
             .map { ", \($0.previewAccessibilitySummary)" } ?? ""
-        let closeSummary = CapturePomodoroClosePresentation(capture: success)
+        let closeSummary =
+            CapturePomodoroClosePresentation(capture: success, now: markNow)
             .map { ", \($0.accessibilitySummary)" } ?? ""
-        let projectNoteSummary = CaptureProjectNotePresentation(capture: success)
+        let projectNoteSummary =
+            CaptureProjectNotePresentation(capture: success, now: markNow)
             .map { ", \($0.previewAccessibilitySummary)" } ?? ""
         let typeSummary = CaptureTaskThemePresentation.line(
             for: success.taskTheme, isDryRun: success.dryRun)
@@ -9290,7 +9475,7 @@ struct PreviewPane: View {
         guard includeBlockLines else {
             return summary
         }
-        return "\(summary), \(success.previewSpokenLines.joined(separator: ", "))"
+        return "\(summary), \(success.previewSpokenLines(at: markNow).joined(separator: ", "))"
     }
 
     private func subBulletAccessibilityLabel(

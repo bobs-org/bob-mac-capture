@@ -1,0 +1,471 @@
+{
+  "agent_handoff": {
+    "day_links": [],
+    "needs": [],
+    "supported": true
+  },
+  "copy_text": {
+    "supported": true
+  },
+  "created": "2026-08-28",
+  "drawer": null,
+  "dry_run": true,
+  "inbox_route": {
+    "candidate_count": 0,
+    "candidates": [],
+    "kept_count": 0,
+    "routed_count": 0,
+    "supported": true
+  },
+  "kind": "note_pull",
+  "list": {
+    "count": 0,
+    "header_line": 1,
+    "kind": "tasks",
+    "position": 0,
+    "route": "bob",
+    "section": null
+  },
+  "move_choice": {
+    "supported": true
+  },
+  "note_pull": {
+    "folded": {
+      "already_planned": 5,
+      "blocked": 5,
+      "hidden": 0,
+      "sub_projects": 0
+    },
+    "note": "bob.md",
+    "route": "bob",
+    "successors": [
+      {
+        "agent_ids": [
+          "bob-cli-review"
+        ],
+        "block_id": "complete-parent",
+        "hide_removed": false,
+        "inbox": false,
+        "line": 24,
+        "marks": [
+          {
+            "badge": "check",
+            "glyph": "robot",
+            "hue": "blue",
+            "kind": "agent",
+            "label": "bob-cli-review · Ready for review · athena · 2 evidence items",
+            "order": 40,
+            "place": "after",
+            "text": "@athena",
+            "tone": "good"
+          }
+        ],
+        "not_linked": "not_selected",
+        "note_path": "bob.md",
+        "offer": {
+          "block_id_needed": false,
+          "close": {
+            "cancel": true,
+            "cancel_consequence": "⊘ Cancels “Complete parent with subtasks [[agents/2026/bob-cli-review|🤖 bob-cli-review]]” · In Progress → Cancelled · unblocks “Unblocked dependent of parent [[agents/2026/bob-cli-thin|🤖 bob-cli-thin]]”",
+            "complete": true,
+            "complete_consequence": "✓ Completes “Complete parent with subtasks [[agents/2026/bob-cli-review|🤖 bob-cli-review]]” · In Progress → Done · unblocks “Unblocked dependent of parent [[agents/2026/bob-cli-thin|🤖 bob-cli-thin]]”",
+            "unblocks": 1
+          },
+          "destination": {
+            "day_file": "2026/20260828.md",
+            "entry_name": "BUILD",
+            "entry_role": "implicit",
+            "fallback": true
+          },
+          "group": "note_pull",
+          "key": "bob.md#^complete-parent",
+          "n": 1,
+          "note": "bob.md",
+          "selected": false
+        },
+        "previous_status_name": "In Progress",
+        "previous_status_symbol": "/",
+        "status_name": "In Progress",
+        "status_symbol": "/",
+        "text": "Complete parent with subtasks [[agents/2026/bob-cli-review|🤖 bob-cli-review]]",
+        "trigger": "note_pull",
+        "unblocked_by": []
+      },
+      {
+        "agent_ids": [
+          "bob-cli-1ax"
+        ],
+        "block_id": "closed-child",
+        "hide_removed": false,
+        "inbox": false,
+        "line": 27,
+        "marks": [
+          {
+            "badge": "dot",
+            "glyph": "robot",
+            "hue": "orange",
+            "kind": "agent",
+            "label": "bob-cli-1ax · Running on apollo · since 08:31",
+            "order": 40,
+            "place": "after",
+            "text": "@apollo",
+            "then": {
+              "at": "2026-08-28T09:30:00.001-04:00",
+              "badge": "dashed",
+              "label": "bob-cli-1ax · Checking apollo · last seen 09:05"
+            }
+          }
+        ],
+        "not_linked": "not_selected",
+        "note_path": "bob.md",
+        "offer": {
+          "block_id_needed": false,
+          "close": {
+            "cancel": true,
+            "cancel_consequence": "⊘ Cancels “Closed child with agent [[agents/2026/bob-cli-1ax|🤖 bob-cli-1ax]]” · In Progress → Cancelled",
+            "complete": true,
+            "complete_consequence": "✓ Completes “Closed child with agent [[agents/2026/bob-cli-1ax|🤖 bob-cli-1ax]]” · In Progress → Done",
+            "unblocks": 0
+          },
+          "destination": {
+            "day_file": "2026/20260828.md",
+            "entry_name": "BUILD",
+            "entry_role": "implicit",
+            "fallback": true
+          },
+          "group": "note_pull",
+          "key": "bob.md#^closed-child",
+          "n": 2,
+          "note": "bob.md",
+          "selected": false
+        },
+        "previous_status_name": "In Progress",
+        "previous_status_symbol": "/",
+        "status_name": "In Progress",
+        "status_symbol": "/",
+        "text": "Closed child with agent [[agents/2026/bob-cli-1ax|🤖 bob-cli-1ax]]",
+        "trigger": "note_pull",
+        "unblocked_by": []
+      },
+      {
+        "block_id": "other-blocker",
+        "hide_removed": false,
+        "inbox": false,
+        "line": 14,
+        "not_linked": "not_selected",
+        "note_path": "bob.md",
+        "offer": {
+          "block_id_needed": false,
+          "close": {
+            "cancel": true,
+            "cancel_consequence": "⊘ Cancels “Other blocker” · Ready → Cancelled · unblocks “Left open child with failed agent [[agents/2026/bob-cli-failed|🤖 bob-cli-failed]]”",
+            "complete": true,
+            "complete_consequence": "✓ Completes “Other blocker” · Ready → Done · unblocks “Left open child with failed agent [[agents/2026/bob-cli-failed|🤖 bob-cli-failed]]”",
+            "unblocks": 1
+          },
+          "destination": {
+            "day_file": "2026/20260828.md",
+            "entry_name": "BUILD",
+            "entry_role": "implicit",
+            "fallback": true
+          },
+          "group": "note_pull",
+          "key": "bob.md#^other-blocker",
+          "n": 3,
+          "note": "bob.md",
+          "selected": false
+        },
+        "previous_status_name": "Ready",
+        "previous_status_symbol": " ",
+        "status_name": "Ready",
+        "status_symbol": " ",
+        "text": "Other blocker",
+        "trigger": "note_pull",
+        "unblocked_by": []
+      },
+      {
+        "agent_ids": [
+          "bob-cli-1ax"
+        ],
+        "block_id": "toggle-me",
+        "hide_removed": false,
+        "inbox": false,
+        "line": 22,
+        "marks": [
+          {
+            "badge": "dot",
+            "glyph": "robot",
+            "hue": "orange",
+            "kind": "agent",
+            "label": "bob-cli-1ax · Running on apollo · since 08:31",
+            "order": 40,
+            "place": "after",
+            "text": "@apollo",
+            "then": {
+              "at": "2026-08-28T09:30:00.001-04:00",
+              "badge": "dashed",
+              "label": "bob-cli-1ax · Checking apollo · last seen 09:05"
+            }
+          },
+          {
+            "kind": "todo",
+            "label": "1 TODO",
+            "order": 50,
+            "place": "after",
+            "style": "todo",
+            "text": "TODO 1"
+          }
+        ],
+        "not_linked": "not_selected",
+        "note_path": "bob.md",
+        "offer": {
+          "block_id_needed": false,
+          "close": {
+            "cancel": true,
+            "cancel_consequence": "⊘ Cancels “Toggle target with running agent [[agents/2026/bob-cli-1ax|🤖 bob-cli-1ax]] TODO: check” · Ready → Cancelled",
+            "complete": true,
+            "complete_consequence": "✓ Completes “Toggle target with running agent [[agents/2026/bob-cli-1ax|🤖 bob-cli-1ax]] TODO: check” · Ready → Done",
+            "unblocks": 0
+          },
+          "destination": {
+            "day_file": "2026/20260828.md",
+            "entry_name": "BUILD",
+            "entry_role": "implicit",
+            "fallback": true
+          },
+          "group": "note_pull",
+          "key": "bob.md#^toggle-me",
+          "n": 4,
+          "note": "bob.md",
+          "selected": false
+        },
+        "previous_status_name": "Ready",
+        "previous_status_symbol": " ",
+        "status_name": "Ready",
+        "status_symbol": " ",
+        "text": "Toggle target with running agent [[agents/2026/bob-cli-1ax|🤖 bob-cli-1ax]] TODO: check",
+        "trigger": "note_pull",
+        "unblocked_by": []
+      },
+      {
+        "agent_ids": [
+          "bob-cli-review"
+        ],
+        "block_id": "link-me",
+        "hide_removed": false,
+        "inbox": false,
+        "line": 23,
+        "marks": [
+          {
+            "badge": "check",
+            "glyph": "robot",
+            "hue": "blue",
+            "kind": "agent",
+            "label": "bob-cli-review · Ready for review · athena · 2 evidence items",
+            "order": 40,
+            "place": "after",
+            "text": "@athena",
+            "tone": "good"
+          }
+        ],
+        "not_linked": "not_selected",
+        "note_path": "bob.md",
+        "offer": {
+          "block_id_needed": false,
+          "close": {
+            "cancel": true,
+            "cancel_consequence": "⊘ Cancels “Link target with review agent [[agents/2026/bob-cli-review|🤖 bob-cli-review]]” · Ready → Cancelled",
+            "complete": true,
+            "complete_consequence": "✓ Completes “Link target with review agent [[agents/2026/bob-cli-review|🤖 bob-cli-review]]” · Ready → Done",
+            "unblocks": 0
+          },
+          "destination": {
+            "day_file": "2026/20260828.md",
+            "entry_name": "BUILD",
+            "entry_role": "implicit",
+            "fallback": true
+          },
+          "group": "note_pull",
+          "key": "bob.md#^link-me",
+          "n": 5,
+          "note": "bob.md",
+          "selected": false
+        },
+        "previous_status_name": "Ready",
+        "previous_status_symbol": " ",
+        "status_name": "Ready",
+        "status_symbol": " ",
+        "text": "Link target with review agent [[agents/2026/bob-cli-review|🤖 bob-cli-review]]",
+        "trigger": "note_pull",
+        "unblocked_by": []
+      },
+      {
+        "agent_ids": [
+          "bob-cli-review"
+        ],
+        "block_id": "move-me",
+        "hide_removed": false,
+        "inbox": false,
+        "line": 31,
+        "marks": [
+          {
+            "badge": "check",
+            "glyph": "robot",
+            "hue": "blue",
+            "kind": "agent",
+            "label": "bob-cli-review · Ready for review · athena · 2 evidence items",
+            "order": 40,
+            "place": "after",
+            "text": "@athena",
+            "tone": "good"
+          }
+        ],
+        "not_linked": "not_selected",
+        "note_path": "bob.md",
+        "offer": {
+          "block_id_needed": false,
+          "close": {
+            "cancel": true,
+            "cancel_consequence": "⊘ Cancels “Move candidate task [[agents/2026/bob-cli-review|🤖 bob-cli-review]]” · Ready → Cancelled",
+            "complete": true,
+            "complete_consequence": "✓ Completes “Move candidate task [[agents/2026/bob-cli-review|🤖 bob-cli-review]]” · Ready → Done",
+            "unblocks": 0
+          },
+          "destination": {
+            "day_file": "2026/20260828.md",
+            "entry_name": "BUILD",
+            "entry_role": "implicit",
+            "fallback": true
+          },
+          "group": "note_pull",
+          "key": "bob.md#^move-me",
+          "n": 6,
+          "note": "bob.md",
+          "selected": false
+        },
+        "previous_status_name": "Ready",
+        "previous_status_symbol": " ",
+        "status_name": "Ready",
+        "status_symbol": " ",
+        "text": "Move candidate task [[agents/2026/bob-cli-review|🤖 bob-cli-review]]",
+        "trigger": "note_pull",
+        "unblocked_by": []
+      },
+      {
+        "agent_ids": [
+          "bob-cli-1ax"
+        ],
+        "block_id": "",
+        "hide_removed": false,
+        "inbox": false,
+        "line": 32,
+        "marks": [
+          {
+            "badge": "dot",
+            "glyph": "robot",
+            "hue": "orange",
+            "kind": "agent",
+            "label": "bob-cli-1ax · Running on apollo · since 08:31",
+            "order": 40,
+            "place": "after",
+            "text": "@apollo",
+            "then": {
+              "at": "2026-08-28T09:30:00.001-04:00",
+              "badge": "dashed",
+              "label": "bob-cli-1ax · Checking apollo · last seen 09:05"
+            }
+          }
+        ],
+        "not_linked": "not_selected",
+        "note_path": "bob.md",
+        "offer": {
+          "block_id_needed": true,
+          "close": {
+            "cancel": true,
+            "cancel_consequence": "⊘ Cancels “ID-less note pull task [[agents/2026/bob-cli-1ax|🤖 bob-cli-1ax]]” · Ready → Cancelled",
+            "complete": true,
+            "complete_consequence": "✓ Completes “ID-less note pull task [[agents/2026/bob-cli-1ax|🤖 bob-cli-1ax]]” · Ready → Done",
+            "unblocks": 0
+          },
+          "destination": {
+            "day_file": "2026/20260828.md",
+            "entry_name": "BUILD",
+            "entry_role": "implicit",
+            "fallback": true
+          },
+          "group": "note_pull",
+          "key": "bob.md@348d83d3",
+          "n": 7,
+          "note": "bob.md",
+          "selected": false
+        },
+        "previous_status_name": "Ready",
+        "previous_status_symbol": " ",
+        "status_name": "Ready",
+        "status_symbol": " ",
+        "text": "ID-less note pull task [[agents/2026/bob-cli-1ax|🤖 bob-cli-1ax]]",
+        "trigger": "note_pull",
+        "unblocked_by": []
+      }
+    ]
+  },
+  "ok": true,
+  "open_notes": [
+    {
+      "label": "bob",
+      "path": "/tmp/bob-mac-capture-preview-task-marks/vault/bob.md",
+      "relative_path": "bob.md",
+      "role": "note"
+    }
+  ],
+  "placement": "created",
+  "pull_in": {
+    "choice": null,
+    "close": {
+      "cancelled_count": 0,
+      "done_count": 0,
+      "supported": true
+    },
+    "copy": {
+      "capsule": "Pull in",
+      "glyph": "note_pull",
+      "title": "Pull from ‹bob›"
+    },
+    "groups": [
+      {
+        "copy": {
+          "fold": "5 already planned · 5 blocked",
+          "glyph": "note_pull",
+          "tag": "ready in bob",
+          "title": "Pull from ‹bob›"
+        },
+        "folded": {
+          "already_planned": 5,
+          "blocked": 5,
+          "hidden": 0,
+          "sub_projects": 0
+        },
+        "group": "note_pull",
+        "note": "bob.md"
+      }
+    ],
+    "jump": {
+      "supported": true
+    },
+    "offer_count": 7,
+    "picked_count": 0,
+    "reqs": {
+      "pending": 0,
+      "supported": true
+    },
+    "supported": true
+  },
+  "relative_target": "bob.md",
+  "route": "bob",
+  "route_label": "bob",
+  "routed": true,
+  "scheduled": null,
+  "target": "/tmp/bob-mac-capture-preview-task-marks/vault/bob.md",
+  "task_line": "",
+  "text": ""
+}

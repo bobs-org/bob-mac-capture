@@ -1,0 +1,441 @@
+{
+  "agent_handoff": {
+    "day_links": [],
+    "needs": [],
+    "supported": true
+  },
+  "block_id": "prj",
+  "copy_text": {
+    "supported": true
+  },
+  "created": "2026-08-28",
+  "creates_pomodoro": false,
+  "day_file": "/tmp/bob-mac-capture-preview-task-marks/vault/2026/20260828.md",
+  "drawer": null,
+  "dry_run": true,
+  "inbox_route": {
+    "candidate_count": 0,
+    "candidates": [],
+    "kept_count": 0,
+    "routed_count": 0,
+    "supported": true
+  },
+  "kind": "project_note",
+  "marks": [
+    {
+      "badge": "dot",
+      "glyph": "robot",
+      "hue": "orange",
+      "kind": "agent",
+      "label": "bob-cli-1ax · Running on apollo · since 08:31",
+      "order": 40,
+      "place": "after",
+      "text": "@apollo",
+      "then": {
+        "at": "2026-08-28T09:30:00.001-04:00",
+        "badge": "dashed",
+        "label": "bob-cli-1ax · Checking apollo · last seen 09:05"
+      }
+    },
+    {
+      "kind": "todo",
+      "label": "1 TODO",
+      "order": 50,
+      "place": "after",
+      "style": "todo",
+      "text": "TODO 1"
+    }
+  ],
+  "move_choice": {
+    "supported": true
+  },
+  "ok": true,
+  "open_notes": [
+    {
+      "block_id": "prj",
+      "label": "bob_launch_prj.md",
+      "line": 9,
+      "path": "/tmp/bob-mac-capture-preview-task-marks/vault/bob_launch_prj.md",
+      "ref": "9:47c18c00",
+      "relative_path": "bob_launch_prj.md",
+      "role": "note"
+    },
+    {
+      "label": "Today",
+      "line": 9,
+      "path": "/tmp/bob-mac-capture-preview-task-marks/vault/2026/20260828.md",
+      "ref": "9:a3214dde",
+      "relative_path": "2026/20260828.md",
+      "role": "day"
+    }
+  ],
+  "placement": "created",
+  "plan_budget": {
+    "links": {
+      "before": 4,
+      "cap": 10,
+      "count": 5,
+      "off_clock": 2,
+      "over": false
+    },
+    "status": "ok"
+  },
+  "pomodoro_blocks": [
+    {
+      "created": false,
+      "line": 9,
+      "lines": [
+        {
+          "change": "unchanged",
+          "depth": 0,
+          "text": "- [ ] (**0900-0930**) — BUILD"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "link_range": [
+            9,
+            29
+          ],
+          "marks": [
+            {
+              "glyph": "in_progress",
+              "kind": "in_progress",
+              "label": "In progress",
+              "order": 30,
+              "place": "before",
+              "symbol": "circle.lefthalf.filled",
+              "tone": "warn"
+            },
+            {
+              "badge": "dot",
+              "glyph": "robot",
+              "hue": "orange",
+              "kind": "agent",
+              "label": "bob-cli-1ax · Running on apollo · since 08:31",
+              "order": 40,
+              "place": "after",
+              "text": "@apollo",
+              "then": {
+                "at": "2026-08-28T09:30:00.001-04:00",
+                "badge": "dashed",
+                "label": "bob-cli-1ax · Checking apollo · last seen 09:05"
+              }
+            }
+          ],
+          "text": "  - 🍅 [[bob#^robot-heads]]"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "link_range": [
+            9,
+            26
+          ],
+          "marks": [
+            {
+              "glyph": "in_progress",
+              "kind": "in_progress",
+              "label": "In progress",
+              "order": 30,
+              "place": "before",
+              "symbol": "circle.lefthalf.filled",
+              "tone": "warn"
+            },
+            {
+              "badge": "check",
+              "glyph": "robot",
+              "hue": "blue",
+              "kind": "agent",
+              "label": "bob-cli-review · Ready for review · athena · 2 evidence items",
+              "order": 40,
+              "place": "after",
+              "text": "@athena",
+              "tone": "good"
+            }
+          ],
+          "text": "  - 🍅 [[bob#^area-prj]]"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "link_range": [
+            4,
+            24
+          ],
+          "marks": [
+            {
+              "glyph": "in_progress",
+              "kind": "in_progress",
+              "label": "In progress",
+              "order": 30,
+              "place": "before",
+              "symbol": "circle.lefthalf.filled",
+              "tone": "warn"
+            },
+            {
+              "badge": "ask",
+              "glyph": "robot",
+              "hue": "orange",
+              "kind": "agent",
+              "label": "bob-cli-needs · Needs you · apollo · launch",
+              "order": 40,
+              "place": "after",
+              "style": "pill",
+              "text": "@apollo",
+              "tone": "accent"
+            }
+          ],
+          "text": "  - [[bob#^launch-gate]]"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "link_range": [
+            4,
+            26
+          ],
+          "marks": [
+            {
+              "hue": "green",
+              "kind": "agent",
+              "label": "Armed for SASE dispatch · will run on hypnos",
+              "order": 40,
+              "place": "after",
+              "text": "@hypnos"
+            },
+            {
+              "kind": "todo",
+              "label": "2 TODOs",
+              "order": 50,
+              "place": "after",
+              "style": "todo",
+              "text": "TODO 2"
+            }
+          ],
+          "text": "  - [[bob#^armed-release]] #"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "link_range": [
+            4,
+            23
+          ],
+          "marks": [
+            {
+              "kind": "off_clock",
+              "label": "Off-clock · tagged #off",
+              "order": 90,
+              "place": "after",
+              "style": "dashed",
+              "text": "off"
+            }
+          ],
+          "text": "  - [[bob#^quick-walk]]"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "link_range": [
+            4,
+            21
+          ],
+          "marks": [
+            {
+              "kind": "event_time",
+              "label": "Event · 0930-1000 · off-clock",
+              "order": 10,
+              "place": "before",
+              "style": "dashed",
+              "text": "0930-1000"
+            },
+            {
+              "kind": "off_clock",
+              "label": "Off-clock · tagged #off",
+              "order": 90,
+              "place": "after",
+              "style": "dashed",
+              "text": "off"
+            }
+          ],
+          "text": "  - [[#^design-sync]]"
+        },
+        {
+          "change": "added",
+          "depth": 1,
+          "link_range": [
+            4,
+            28
+          ],
+          "marks": [
+            {
+              "badge": "check",
+              "glyph": "robot",
+              "hue": "blue",
+              "kind": "agent",
+              "label": "bob-cli-review · Ready for review · athena · 2 evidence items",
+              "order": 40,
+              "place": "after",
+              "text": "@athena",
+              "tone": "good"
+            },
+            {
+              "kind": "todo",
+              "label": "1 TODO",
+              "order": 50,
+              "place": "after",
+              "style": "todo",
+              "text": "TODO 1"
+            }
+          ],
+          "text": "  - [[bob_launch_prj#^step]]"
+        }
+      ],
+      "name": "BUILD",
+      "off_clock": true,
+      "relative_target": "2026/20260828.md",
+      "roles": [
+        "changed"
+      ],
+      "status": "running",
+      "time_range": "0900-0930",
+      "tracked": false
+    }
+  ],
+  "pomodoro_link_placement": "inserted",
+  "project_note": {
+    "basename": "bob_launch_prj.md",
+    "move_summary": {
+      "moved": 1,
+      "needs_reconcile": false,
+      "parent": "bob.md",
+      "repaired_links": 0,
+      "repaired_notes": 0
+    },
+    "moved_tasks": [
+      {
+        "block_id": "move-me",
+        "detail": null,
+        "draft_range": [
+          159,
+          167
+        ],
+        "fresh": "2026-08-28",
+        "item_line": 3,
+        "line": 14,
+        "link": null,
+        "marks": [
+          {
+            "badge": "check",
+            "glyph": "robot",
+            "hue": "blue",
+            "kind": "agent",
+            "label": "bob-cli-review · Ready for review · athena · 2 evidence items",
+            "order": 40,
+            "place": "after",
+            "text": "@athena",
+            "tone": "good"
+          }
+        ],
+        "not_linked": null,
+        "planned": null,
+        "previous_status_name": "Ready",
+        "previous_status_symbol": " ",
+        "sigil": "^",
+        "source": "bob.md",
+        "source_line": 31,
+        "status_name": "Ready",
+        "status_symbol": " ",
+        "text": "Move candidate task [[agents/2026/bob-cli-review|🤖 bob-cli-review]]",
+        "via": "bullet"
+      }
+    ],
+    "parent_catalog": {
+      "action": "written",
+      "path": "bob.md"
+    },
+    "parent_link": "[[bob]]",
+    "parent_route": "bob",
+    "repaired_files": [],
+    "sections": [],
+    "task_links": [
+      {
+        "block_id": "step",
+        "block_link": "[[bob_launch_prj#^step]]",
+        "marks": [
+          {
+            "badge": "check",
+            "glyph": "robot",
+            "hue": "blue",
+            "kind": "agent",
+            "label": "bob-cli-review · Ready for review · athena · 2 evidence items",
+            "order": 40,
+            "place": "after",
+            "text": "@athena",
+            "tone": "good"
+          },
+          {
+            "kind": "todo",
+            "label": "1 TODO",
+            "order": 50,
+            "place": "after",
+            "style": "todo",
+            "text": "TODO 1"
+          }
+        ],
+        "task_line": "- [*] #task TODO: new step [[agents/2026/bob-cli-review|🤖 bob-cli-review]] [fresh:: 2026-08-28] [created_at:: 2026-08-28T09:10] [created::2026-08-28] ^step",
+        "text": "TODO: new step [[agents/2026/bob-cli-review|🤖 bob-cli-review]]"
+      }
+    ],
+    "tasks": 2
+  },
+  "pull_in": {
+    "choice": null,
+    "close": {
+      "cancelled_count": 0,
+      "done_count": 0,
+      "supported": true
+    },
+    "jump": {
+      "supported": true
+    },
+    "offer_count": 0,
+    "picked_count": 0,
+    "reqs": {
+      "pending": 0,
+      "supported": true
+    },
+    "supported": true
+  },
+  "relative_target": "bob_launch_prj.md",
+  "route": "bob",
+  "route_label": "bob_launch_prj.md",
+  "routed": true,
+  "scheduled": null,
+  "target": "/tmp/bob-mac-capture-preview-task-marks/vault/bob_launch_prj.md",
+  "task_line": "- [ ] #task #prj TODO: launch project [[agents/2026/bob-cli-1ax|🤖 bob-cli-1ax]] #hide ^prj",
+  "task_line_todo_marks": [
+    {
+      "body_ranges": [
+        [
+          23,
+          37
+        ],
+        [
+          83,
+          88
+        ]
+      ],
+      "header_range": [
+        17,
+        22
+      ]
+    }
+  ],
+  "text": "TODO: launch project [[agents/2026/bob-cli-1ax|🤖 bob-cli-1ax]]",
+  "todo": {
+    "armed": false,
+    "count": 1
+  }
+}

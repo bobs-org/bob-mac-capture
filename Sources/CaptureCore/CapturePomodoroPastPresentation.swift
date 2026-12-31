@@ -92,6 +92,9 @@ public struct CapturePomodoroPastPresentation: Equatable, Sendable {
                 parts.append(member.accessibilityLabel)
                 if !member.taskRows.isEmpty {
                     parts.append("\(member.taskRows.count) task rows")
+                    for row in member.taskRows where !row.marks.isEmpty {
+                        parts.append(row.accessibilityLabel)
+                    }
                 }
             }
             for trim in trimRows {
@@ -115,8 +118,8 @@ public struct CapturePomodoroPastPresentation: Equatable, Sendable {
         groups.map(\.timelineText).joined(separator: "\n")
     }
 
-    public init?(captures: [CaptureCommandSuccess]) {
-        let groups = Self.groups(for: captures)
+    public init?(captures: [CaptureCommandSuccess], now: Date? = nil) {
+        let groups = Self.groups(for: captures, now: now)
         guard !groups.isEmpty else {
             return nil
         }
@@ -126,12 +129,15 @@ public struct CapturePomodoroPastPresentation: Equatable, Sendable {
             && captures.allSatisfy { $0.kind == "pomodoro_past" && $0.pomodoroPast != nil }
     }
 
-    public init?(capture: CaptureCommandSuccess) {
-        self.init(captures: capture.normalizedCaptures)
+    public init?(capture: CaptureCommandSuccess, now: Date? = nil) {
+        self.init(captures: capture.normalizedCaptures, now: now)
     }
 
     /// Group adjacent `pomodoro_past` captures using Bob's stack index/size.
-    public static func groups(for captures: [CaptureCommandSuccess]) -> [Group] {
+    public static func groups(
+        for captures: [CaptureCommandSuccess],
+        now: Date? = nil
+    ) -> [Group] {
         var result: [Group] = []
         var current: [CaptureCommandSuccess] = []
 
@@ -139,7 +145,7 @@ public struct CapturePomodoroPastPresentation: Equatable, Sendable {
             guard !current.isEmpty else {
                 return
             }
-            result.append(makeGroup(members: current))
+            result.append(makeGroup(members: current, now: now))
             current = []
         }
 
@@ -166,7 +172,10 @@ public struct CapturePomodoroPastPresentation: Equatable, Sendable {
         return result
     }
 
-    private static func makeGroup(members captures: [CaptureCommandSuccess]) -> Group {
+    private static func makeGroup(
+        members captures: [CaptureCommandSuccess],
+        now: Date? = nil
+    ) -> Group {
         let members: [Member] = captures.compactMap { capture in
             guard let past = capture.pomodoroPast else {
                 return nil
@@ -182,7 +191,8 @@ public struct CapturePomodoroPastPresentation: Equatable, Sendable {
             let windowText = rangeText.isEmpty ? "\(minutes)m" : "\(rangeText) · \(minutes)m"
             let closePresentation = CapturePomodoroClosePresentation(
                 summary: past.close,
-                capture: capture
+                capture: capture,
+                now: now
             )
             let segmentLine = Self.segmentLine(for: past.segment)
             let cutNote = Self.cutNote(for: past)

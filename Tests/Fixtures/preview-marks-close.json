@@ -1,0 +1,701 @@
+{
+  "agent_handoff": {
+    "day_links": [],
+    "needs": [],
+    "supported": true
+  },
+  "copy_text": {
+    "supported": true
+  },
+  "created": "2026-08-28",
+  "day_file": "/tmp/bob-mac-capture-preview-task-marks/vault/2026/20260828.md",
+  "drawer": null,
+  "dry_run": true,
+  "inbox_route": {
+    "candidate_count": 0,
+    "candidates": [],
+    "kept_count": 0,
+    "routed_count": 0,
+    "supported": true
+  },
+  "kind": "pomodoro_close",
+  "move_choice": {
+    "supported": true
+  },
+  "ok": true,
+  "open_notes": [
+    {
+      "label": "Today",
+      "line": 9,
+      "path": "/tmp/bob-mac-capture-preview-task-marks/vault/2026/20260828.md",
+      "ref": "9:9d3d135c",
+      "relative_path": "2026/20260828.md",
+      "role": "day"
+    }
+  ],
+  "placement": "closed",
+  "plan_budget": {
+    "links": {
+      "before": 4,
+      "cap": 10,
+      "count": 3,
+      "off_clock": 2,
+      "over": false
+    },
+    "status": "ok"
+  },
+  "pomodoro_blocks": [
+    {
+      "created": false,
+      "line": 9,
+      "lines": [
+        {
+          "before": "- [ ] (**0900-0930**) — BUILD",
+          "change": "changed",
+          "depth": 0,
+          "text": "- [x] (**0900-0910** [t:: 10m]) — BUILD"
+        },
+        {
+          "before": "  - 🍅 [[bob#^robot-heads]]",
+          "change": "changed",
+          "depth": 1,
+          "text": "  - ~~[[bob#^launch-gate]]~~"
+        },
+        {
+          "before": "  - 🍅 [[bob#^area-prj]]",
+          "change": "changed",
+          "depth": 1,
+          "link_range": [
+            9,
+            31
+          ],
+          "marks": [
+            {
+              "hue": "green",
+              "kind": "agent",
+              "label": "Armed for SASE dispatch · will run on hypnos",
+              "order": 40,
+              "place": "after",
+              "text": "@hypnos"
+            },
+            {
+              "kind": "todo",
+              "label": "2 TODOs",
+              "order": 50,
+              "place": "after",
+              "style": "todo",
+              "text": "TODO 2"
+            }
+          ],
+          "text": "  - 🍅 [[bob#^armed-release]] #"
+        },
+        {
+          "change": "removed",
+          "depth": 1,
+          "text": "  - [[bob#^launch-gate]]"
+        },
+        {
+          "change": "removed",
+          "depth": 1,
+          "text": "  - [[bob#^armed-release]] #"
+        },
+        {
+          "change": "removed",
+          "depth": 1,
+          "text": "  - [[bob#^quick-walk]]"
+        },
+        {
+          "change": "removed",
+          "depth": 1,
+          "text": "  - [[#^design-sync]]"
+        }
+      ],
+      "name": "BUILD",
+      "relative_target": "2026/20260828.md",
+      "roles": [
+        "closed"
+      ],
+      "status": "completed",
+      "time_range": "0900-0910"
+    },
+    {
+      "created": true,
+      "line": 12,
+      "lines": [
+        {
+          "change": "added",
+          "depth": 0,
+          "text": "- [ ] () — BUILD"
+        },
+        {
+          "change": "added",
+          "depth": 1,
+          "link_range": [
+            4,
+            24
+          ],
+          "marks": [
+            {
+              "glyph": "in_progress",
+              "kind": "in_progress",
+              "label": "In progress",
+              "order": 30,
+              "place": "before",
+              "symbol": "circle.lefthalf.filled",
+              "tone": "warn"
+            },
+            {
+              "badge": "dot",
+              "glyph": "robot",
+              "hue": "orange",
+              "kind": "agent",
+              "label": "bob-cli-1ax · Running on apollo · since 08:31",
+              "order": 40,
+              "place": "after",
+              "text": "@apollo",
+              "then": {
+                "at": "2026-08-28T09:30:00.001-04:00",
+                "badge": "dashed",
+                "label": "bob-cli-1ax · Checking apollo · last seen 09:05"
+              }
+            }
+          ],
+          "text": "  - [[bob#^robot-heads]]"
+        },
+        {
+          "change": "added",
+          "depth": 1,
+          "link_range": [
+            4,
+            21
+          ],
+          "marks": [
+            {
+              "glyph": "in_progress",
+              "kind": "in_progress",
+              "label": "In progress",
+              "order": 30,
+              "place": "before",
+              "symbol": "circle.lefthalf.filled",
+              "tone": "warn"
+            },
+            {
+              "badge": "check",
+              "glyph": "robot",
+              "hue": "blue",
+              "kind": "agent",
+              "label": "bob-cli-review · Ready for review · athena · 2 evidence items",
+              "order": 40,
+              "place": "after",
+              "text": "@athena",
+              "tone": "good"
+            }
+          ],
+          "text": "  - [[bob#^area-prj]]"
+        },
+        {
+          "change": "added",
+          "depth": 1,
+          "link_range": [
+            4,
+            23
+          ],
+          "marks": [
+            {
+              "kind": "off_clock",
+              "label": "Off-clock · tagged #off",
+              "order": 90,
+              "place": "after",
+              "style": "dashed",
+              "text": "off"
+            }
+          ],
+          "text": "  - [[bob#^quick-walk]]"
+        },
+        {
+          "change": "added",
+          "depth": 1,
+          "link_range": [
+            4,
+            21
+          ],
+          "marks": [
+            {
+              "kind": "event_time",
+              "label": "Event · 0930-1000 · off-clock",
+              "order": 10,
+              "place": "before",
+              "style": "dashed",
+              "text": "0930-1000"
+            },
+            {
+              "kind": "off_clock",
+              "label": "Off-clock · tagged #off",
+              "order": 90,
+              "place": "after",
+              "style": "dashed",
+              "text": "off"
+            }
+          ],
+          "text": "  - [[#^design-sync]]"
+        }
+      ],
+      "name": "BUILD",
+      "relative_target": "2026/20260828.md",
+      "roles": [
+        "next"
+      ],
+      "status": "queued"
+    }
+  ],
+  "pomodoro_close": {
+    "carried": [
+      {
+        "kind": "deferred",
+        "text": "[[bob#^robot-heads]]"
+      },
+      {
+        "kind": "deferred",
+        "text": "[[bob#^area-prj]]"
+      },
+      {
+        "kind": "deferred",
+        "text": "[[bob#^quick-walk]]"
+      },
+      {
+        "kind": "deferred",
+        "text": "[[#^design-sync]]"
+      }
+    ],
+    "closed": {
+      "duration_minutes": 10,
+      "end": "0910",
+      "start": "0900",
+      "time_range": "0900-0910"
+    },
+    "closed_at": "0910",
+    "closed_name": "BUILD",
+    "complete": [
+      3
+    ],
+    "day_relative": "2026/20260828.md",
+    "decremented_minutes": 20,
+    "entry_line": "- [x] (**0900-0910** [t:: 10m]) — BUILD",
+    "in_progress": null,
+    "keep_moving": [],
+    "next_pomodoro": {
+      "created": true,
+      "line": 12,
+      "name": "BUILD",
+      "time_range": null
+    },
+    "notes": [],
+    "planned": {
+      "duration_minutes": 30,
+      "end": "0930",
+      "start": "0900",
+      "time_range": "0900-0930"
+    },
+    "pomodoro_line": 9,
+    "pomodoro_name": "BUILD",
+    "raw": "x!3",
+    "remaining_minutes": 20,
+    "still_blocked": [
+      {
+        "agent_ids": [
+          "bob-cli-failed"
+        ],
+        "block_id": "still-waiting",
+        "line": 13,
+        "marks": [
+          {
+            "badge": "cross",
+            "glyph": "robot",
+            "hue": "orange",
+            "kind": "agent",
+            "label": "bob-cli-failed · Failed · apollo · build failed",
+            "order": 40,
+            "place": "after",
+            "text": "@apollo",
+            "tone": "bad"
+          }
+        ],
+        "note_path": "bob.md",
+        "reason": "waits_on",
+        "status_name": "Blocked",
+        "status_symbol": "?",
+        "text": "Still waiting on another prereq [[agents/2026/bob-cli-failed|🤖 bob-cli-failed]]",
+        "trigger": "dependency",
+        "waits_on": 1
+      }
+    ],
+    "task_links": [
+      {
+        "block_id": "robot-heads",
+        "block_link": "[[bob#^robot-heads]]",
+        "index": 1,
+        "ledger_line": 10,
+        "marker": "plain",
+        "outcome": "deferred",
+        "source": "unlisted"
+      },
+      {
+        "block_id": "area-prj",
+        "block_link": "[[bob#^area-prj]]",
+        "index": 2,
+        "ledger_line": 11,
+        "marker": "plain",
+        "outcome": "deferred",
+        "source": "unlisted"
+      },
+      {
+        "block_id": "launch-gate",
+        "block_link": "[[bob#^launch-gate]]",
+        "index": 3,
+        "ledger_line": 12,
+        "marker": "plain",
+        "outcome": "complete",
+        "source": "listed"
+      },
+      {
+        "block_id": "quick-walk",
+        "block_link": "[[bob#^quick-walk]]",
+        "index": 4,
+        "ledger_line": 14,
+        "marker": "plain",
+        "outcome": "deferred",
+        "source": "unlisted"
+      },
+      {
+        "block_id": "design-sync",
+        "block_link": "[[#^design-sync]]",
+        "clock": {
+          "class": "not_started",
+          "span": "0930-1000"
+        },
+        "index": 5,
+        "ledger_line": 15,
+        "marker": "plain",
+        "outcome": "deferred",
+        "source": "unlisted"
+      }
+    ],
+    "tasks": [
+      {
+        "block_id": "robot-heads",
+        "block_link": "[[bob#^robot-heads]]",
+        "carried": true,
+        "index": 1,
+        "ledger_line": 10,
+        "marks": [
+          {
+            "badge": "dot",
+            "glyph": "robot",
+            "hue": "orange",
+            "kind": "agent",
+            "label": "bob-cli-1ax · Running on apollo · since 08:31",
+            "order": 40,
+            "place": "after",
+            "text": "@apollo",
+            "then": {
+              "at": "2026-08-28T09:30:00.001-04:00",
+              "badge": "dashed",
+              "label": "bob-cli-1ax · Checking apollo · last seen 09:05"
+            }
+          }
+        ],
+        "previous_status_name": "In Progress",
+        "previous_status_symbol": "/",
+        "relative_target": "bob.md",
+        "resolved": true,
+        "role": "deferred",
+        "status_changed": false,
+        "status_name": "In Progress",
+        "status_symbol": "/",
+        "text": "Start showing little robot heads in the capture panel",
+        "warning": null,
+        "work_log": [],
+        "work_log_created": false
+      },
+      {
+        "block_id": "area-prj",
+        "block_link": "[[bob#^area-prj]]",
+        "carried": true,
+        "index": 2,
+        "ledger_line": 11,
+        "marks": [
+          {
+            "badge": "check",
+            "glyph": "robot",
+            "hue": "blue",
+            "kind": "agent",
+            "label": "bob-cli-review · Ready for review · athena · 2 evidence items",
+            "order": 40,
+            "place": "after",
+            "text": "@athena",
+            "tone": "good"
+          }
+        ],
+        "previous_status_name": "In Progress",
+        "previous_status_symbol": "/",
+        "relative_target": "bob.md",
+        "resolved": true,
+        "role": "deferred",
+        "status_changed": false,
+        "status_name": "In Progress",
+        "status_symbol": "/",
+        "text": "Integrate area/prj/sub-prj/leaf-prj concept for sase repos",
+        "warning": null,
+        "work_log": [],
+        "work_log_created": false
+      },
+      {
+        "block_id": "launch-gate",
+        "block_link": "[[bob#^launch-gate]]",
+        "carried": false,
+        "index": 3,
+        "ledger_line": 12,
+        "marks": [
+          {
+            "badge": "ask",
+            "glyph": "robot",
+            "hue": "orange",
+            "kind": "agent",
+            "label": "bob-cli-needs · Needs you · apollo · launch",
+            "order": 40,
+            "place": "after",
+            "style": "pill",
+            "text": "@apollo",
+            "tone": "accent"
+          }
+        ],
+        "previous_status_name": "In Progress",
+        "previous_status_symbol": "/",
+        "relative_target": "bob.md",
+        "resolved": true,
+        "role": "embedded",
+        "status_changed": true,
+        "status_name": "Done",
+        "status_symbol": "x",
+        "text": "Fix launch gate before closing",
+        "warning": null,
+        "work_log": [],
+        "work_log_created": false
+      },
+      {
+        "block_id": "armed-release",
+        "block_link": "[[bob#^armed-release]]",
+        "carried": false,
+        "index": null,
+        "ledger_line": 13,
+        "marks": [
+          {
+            "hue": "green",
+            "kind": "agent",
+            "label": "Armed for SASE dispatch · will run on hypnos",
+            "order": 40,
+            "place": "after",
+            "text": "@hypnos"
+          },
+          {
+            "kind": "todo",
+            "label": "2 TODOs",
+            "order": 50,
+            "place": "after",
+            "style": "todo_armed",
+            "text": "⚠ TODO 2"
+          }
+        ],
+        "previous_status_name": "Next",
+        "previous_status_symbol": "*",
+        "relative_target": "bob.md",
+        "resolved": true,
+        "role": "mentioned",
+        "status_changed": false,
+        "status_name": "Next",
+        "status_symbol": "*",
+        "text": "Prepare release notes #agent",
+        "warning": null,
+        "work_log": [],
+        "work_log_created": false
+      },
+      {
+        "block_id": "quick-walk",
+        "block_link": "[[bob#^quick-walk]]",
+        "carried": true,
+        "index": 4,
+        "ledger_line": 14,
+        "previous_status_name": "Next",
+        "previous_status_symbol": "*",
+        "relative_target": "bob.md",
+        "resolved": true,
+        "role": "deferred",
+        "status_changed": false,
+        "status_name": "Next",
+        "status_symbol": "*",
+        "text": "Take a quick walk #off",
+        "warning": null,
+        "work_log": [],
+        "work_log_created": false
+      },
+      {
+        "block_id": "design-sync",
+        "block_link": "[[#^design-sync]]",
+        "carried": true,
+        "index": 5,
+        "ledger_line": 15,
+        "previous_status_name": "Ready",
+        "previous_status_symbol": " ",
+        "relative_target": "2026/20260828.md",
+        "resolved": true,
+        "role": "deferred",
+        "status_changed": false,
+        "status_name": "Ready",
+        "status_symbol": " ",
+        "text": "**0930-1000** — Design sync #off",
+        "warning": null,
+        "work_log": [],
+        "work_log_created": false
+      }
+    ],
+    "unblocked": [
+      {
+        "agent_ids": [
+          "bob-cli-thin"
+        ],
+        "block_id": "after-gate",
+        "hide_removed": false,
+        "inbox": false,
+        "line": 12,
+        "marks": [
+          {
+            "badge": "check",
+            "badge_tone": "warn",
+            "glyph": "robot",
+            "hue": "green",
+            "kind": "agent",
+            "label": "bob-cli-thin · Ready for review · hypnos · no evidence",
+            "order": 40,
+            "place": "after",
+            "text": "@hypnos",
+            "tone": "good"
+          }
+        ],
+        "not_linked": "not_selected",
+        "note_path": "bob.md",
+        "offer": {
+          "block_id_needed": false,
+          "close": {
+            "cancel": true,
+            "cancel_consequence": "⊘ Cancels “Follow up after launch gate [[agents/2026/bob-cli-thin|🤖 bob-cli-thin]]” · Ready → Cancelled",
+            "complete": true,
+            "complete_consequence": "✓ Completes “Follow up after launch gate [[agents/2026/bob-cli-thin|🤖 bob-cli-thin]]” · Ready → Done",
+            "unblocks": 0
+          },
+          "destination": {
+            "day_file": "2026/20260828.md",
+            "entry_name": "BUILD",
+            "entry_role": "created",
+            "fallback": false
+          },
+          "group": "hand_off",
+          "key": "bob.md#^after-gate",
+          "n": 1,
+          "selected": false
+        },
+        "previous_status_name": "Blocked",
+        "previous_status_symbol": "?",
+        "status_name": "Ready",
+        "status_symbol": " ",
+        "text": "Follow up after launch gate [[agents/2026/bob-cli-thin|🤖 bob-cli-thin]]",
+        "trigger": "dependency",
+        "unblocked_by": [
+          {
+            "block_id": "launch-gate",
+            "note_path": "bob.md",
+            "text": "Fix launch gate before closing [[agents/2026/bob-cli-needs|🤖 bob-cli-needs]]"
+          }
+        ]
+      }
+    ],
+    "unblocked_check": "checked"
+  },
+  "pomodoro_name": "BUILD",
+  "pull_in": {
+    "choice": null,
+    "close": {
+      "cancelled_count": 0,
+      "done_count": 0,
+      "supported": true
+    },
+    "copy": {
+      "capsule": "Pull in",
+      "glyph": "hand_off",
+      "title": "Pull in successors of Fix launch gate before closing [[agents/2026/bo…"
+    },
+    "groups": [
+      {
+        "copy": {
+          "glyph": "hand_off",
+          "title": "Hand-offs"
+        },
+        "group": "hand_off"
+      }
+    ],
+    "jump": {
+      "supported": true
+    },
+    "offer_count": 1,
+    "picked_count": 0,
+    "reqs": {
+      "pending": 0,
+      "supported": true
+    },
+    "supported": true
+  },
+  "relative_target": "2026/20260828.md",
+  "route": null,
+  "route_label": "",
+  "routed": false,
+  "scheduled": null,
+  "target": "/tmp/bob-mac-capture-preview-task-marks/vault/2026/20260828.md",
+  "task_blocks": [
+    {
+      "block_id": "after-gate",
+      "created": false,
+      "line": 10,
+      "lines": [
+        {
+          "before": "- [?] #task Follow up after launch gate [[agents/2026/bob-cli-thin|🤖 bob-cli-thin]] [dependsOn:: launch-gate] ^after-gate",
+          "change": "changed",
+          "depth": 0,
+          "marks": [
+            {
+              "badge": "check",
+              "badge_tone": "warn",
+              "glyph": "robot",
+              "hue": "green",
+              "kind": "agent",
+              "label": "bob-cli-thin · Ready for review · hypnos · no evidence",
+              "order": 40,
+              "place": "after",
+              "text": "@hypnos",
+              "tone": "good"
+            }
+          ],
+          "text": "- [ ] #task Follow up after launch gate [[agents/2026/bob-cli-thin|🤖 bob-cli-thin]] [dependsOn:: launch-gate] ^after-gate"
+        }
+      ],
+      "relative_target": "bob.md",
+      "roles": [
+        "unblocked"
+      ],
+      "route": "bob",
+      "status_name": "Ready",
+      "status_symbol": " ",
+      "text": "Follow up after launch gate [[agents/2026/bob-cli-thin|🤖 bob-cli-thin]]"
+    }
+  ],
+  "task_line": "- [x] (**0900-0910** [t:: 10m]) — BUILD",
+  "text": "x!3"
+}

@@ -44,6 +44,11 @@ final class CapturePreviewPresentationState: ObservableObject {
         }
     }
     @Published private(set) var updatingCueVisible = false
+    /// Evaluation instant for timed task-mark transitions (`then.at`) on the
+    /// active preview and pull-in choice. Nil when no live clock has been
+    /// stamped (for example, static fixture renders), keeping Bob's initial
+    /// marks unchanged.
+    @Published var markClockNow: Date?
     @Published var result: CaptureCommandSuccess?
     @Published var results: [CaptureCommandSuccess] = []
     @Published var outputsDraft: String?

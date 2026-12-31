@@ -1,0 +1,474 @@
+{
+  "agent_handoff": {
+    "day_links": [],
+    "needs": [],
+    "supported": true
+  },
+  "copy_text": {
+    "supported": true
+  },
+  "created": "2026-08-28",
+  "drawer": null,
+  "dry_run": true,
+  "inbox_route": {
+    "candidate_count": 0,
+    "candidates": [],
+    "kept_count": 0,
+    "routed_count": 0,
+    "supported": true
+  },
+  "kind": "pomodoro_start",
+  "move_choice": {
+    "supported": true
+  },
+  "ok": true,
+  "open_notes": [
+    {
+      "label": "Today",
+      "line": 9,
+      "path": "/tmp/bob-mac-capture-preview-task-marks/vault/2026/20260828.md",
+      "ref": "9:92ae4d7e",
+      "relative_path": "2026/20260828.md",
+      "role": "day"
+    }
+  ],
+  "placement": "started",
+  "plan_budget": {
+    "links": {
+      "before": 4,
+      "cap": 10,
+      "count": 4,
+      "off_clock": 2,
+      "over": false
+    },
+    "status": "ok"
+  },
+  "pomodoro_blocks": [
+    {
+      "created": false,
+      "line": 9,
+      "lines": [
+        {
+          "before": "- [ ] () — FIX",
+          "change": "changed",
+          "depth": 0,
+          "text": "- [ ] (**0900-0930** [t:: 30m]) — FIX"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "link_range": [
+            4,
+            26
+          ],
+          "marks": [
+            {
+              "hue": "green",
+              "kind": "agent",
+              "label": "Armed for SASE dispatch · will run on hypnos",
+              "order": 40,
+              "place": "after",
+              "text": "@hypnos"
+            },
+            {
+              "kind": "todo",
+              "label": "2 TODOs",
+              "order": 50,
+              "place": "after",
+              "style": "todo",
+              "text": "TODO 2"
+            }
+          ],
+          "text": "  - [[bob#^armed-release]]"
+        },
+        {
+          "change": "removed",
+          "depth": 1,
+          "text": "  - [[bob#^area-prj]]"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "link_range": [
+            4,
+            24
+          ],
+          "marks": [
+            {
+              "glyph": "in_progress",
+              "kind": "in_progress",
+              "label": "In progress",
+              "order": 30,
+              "place": "before",
+              "symbol": "circle.lefthalf.filled",
+              "tone": "warn"
+            },
+            {
+              "badge": "dot",
+              "glyph": "robot",
+              "hue": "orange",
+              "kind": "agent",
+              "label": "bob-cli-1ax · Running on apollo · since 08:31",
+              "order": 40,
+              "place": "after",
+              "text": "@apollo",
+              "then": {
+                "at": "2026-08-28T09:30:00.001-04:00",
+                "badge": "dashed",
+                "label": "bob-cli-1ax · Checking apollo · last seen 09:05"
+              }
+            }
+          ],
+          "text": "  - [[bob#^robot-heads]]"
+        }
+      ],
+      "name": "FIX",
+      "relative_target": "2026/20260828.md",
+      "roles": [
+        "started"
+      ],
+      "status": "running",
+      "time_range": "0900-0930"
+    },
+    {
+      "created": false,
+      "line": 12,
+      "lines": [
+        {
+          "before": "- [ ] (**0900-0930**) — BUILD",
+          "change": "changed",
+          "depth": 0,
+          "text": "- [ ] () — BUILD"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "link_range": [
+            9,
+            29
+          ],
+          "marks": [
+            {
+              "glyph": "in_progress",
+              "kind": "in_progress",
+              "label": "In progress",
+              "order": 30,
+              "place": "before",
+              "symbol": "circle.lefthalf.filled",
+              "tone": "warn"
+            },
+            {
+              "badge": "dot",
+              "glyph": "robot",
+              "hue": "orange",
+              "kind": "agent",
+              "label": "bob-cli-1ax · Running on apollo · since 08:31",
+              "order": 40,
+              "place": "after",
+              "text": "@apollo",
+              "then": {
+                "at": "2026-08-28T09:30:00.001-04:00",
+                "badge": "dashed",
+                "label": "bob-cli-1ax · Checking apollo · last seen 09:05"
+              }
+            }
+          ],
+          "text": "  - 🍅 [[bob#^robot-heads]]"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "link_range": [
+            9,
+            26
+          ],
+          "marks": [
+            {
+              "glyph": "in_progress",
+              "kind": "in_progress",
+              "label": "In progress",
+              "order": 30,
+              "place": "before",
+              "symbol": "circle.lefthalf.filled",
+              "tone": "warn"
+            },
+            {
+              "badge": "check",
+              "glyph": "robot",
+              "hue": "blue",
+              "kind": "agent",
+              "label": "bob-cli-review · Ready for review · athena · 2 evidence items",
+              "order": 40,
+              "place": "after",
+              "text": "@athena",
+              "tone": "good"
+            }
+          ],
+          "text": "  - 🍅 [[bob#^area-prj]]"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "link_range": [
+            4,
+            24
+          ],
+          "marks": [
+            {
+              "glyph": "in_progress",
+              "kind": "in_progress",
+              "label": "In progress",
+              "order": 30,
+              "place": "before",
+              "symbol": "circle.lefthalf.filled",
+              "tone": "warn"
+            },
+            {
+              "badge": "ask",
+              "glyph": "robot",
+              "hue": "orange",
+              "kind": "agent",
+              "label": "bob-cli-needs · Needs you · apollo · launch",
+              "order": 40,
+              "place": "after",
+              "style": "pill",
+              "text": "@apollo",
+              "tone": "accent"
+            }
+          ],
+          "text": "  - [[bob#^launch-gate]]"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "link_range": [
+            4,
+            26
+          ],
+          "marks": [
+            {
+              "hue": "green",
+              "kind": "agent",
+              "label": "Armed for SASE dispatch · will run on hypnos",
+              "order": 40,
+              "place": "after",
+              "text": "@hypnos"
+            },
+            {
+              "kind": "todo",
+              "label": "2 TODOs",
+              "order": 50,
+              "place": "after",
+              "style": "todo",
+              "text": "TODO 2"
+            }
+          ],
+          "text": "  - [[bob#^armed-release]] #"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "link_range": [
+            4,
+            23
+          ],
+          "marks": [
+            {
+              "kind": "off_clock",
+              "label": "Off-clock · tagged #off",
+              "order": 90,
+              "place": "after",
+              "style": "dashed",
+              "text": "off"
+            }
+          ],
+          "text": "  - [[bob#^quick-walk]]"
+        },
+        {
+          "change": "unchanged",
+          "depth": 1,
+          "link_range": [
+            4,
+            21
+          ],
+          "marks": [
+            {
+              "kind": "event_time",
+              "label": "Event · 0930-1000 · off-clock",
+              "order": 10,
+              "place": "before",
+              "style": "dashed",
+              "text": "0930-1000"
+            },
+            {
+              "kind": "off_clock",
+              "label": "Off-clock · tagged #off",
+              "order": 90,
+              "place": "after",
+              "style": "dashed",
+              "text": "off"
+            }
+          ],
+          "text": "  - [[#^design-sync]]"
+        }
+      ],
+      "name": "BUILD",
+      "relative_target": "2026/20260828.md",
+      "roles": [
+        "reset"
+      ],
+      "status": "queued"
+    }
+  ],
+  "pomodoro_name": "FIX",
+  "pomodoro_start": {
+    "created_pomodoro": false,
+    "drop": [
+      2
+    ],
+    "dropped": [
+      {
+        "block_id": "area-prj",
+        "block_link": "[[bob#^area-prj]]",
+        "embedded": false,
+        "index": 2,
+        "ledger_line": 18,
+        "marks": [
+          {
+            "badge": "check",
+            "glyph": "robot",
+            "hue": "blue",
+            "kind": "agent",
+            "label": "bob-cli-review · Ready for review · athena · 2 evidence items",
+            "order": 40,
+            "place": "after",
+            "text": "@athena",
+            "tone": "good"
+          }
+        ],
+        "relative_target": "bob.md",
+        "resolved": true,
+        "status_name": "In Progress",
+        "status_symbol": "/",
+        "text": "Integrate area/prj/sub-prj/leaf-prj concept for sase repos",
+        "warning": null
+      }
+    ],
+    "duration_minutes": 30,
+    "end": "0930",
+    "offset_units": 0,
+    "override": {
+      "action": "swap",
+      "close_first": "x =fix~2",
+      "demoted": {
+        "entry_line": "- [ ] () — BUILD",
+        "has_notes": false,
+        "pomodoro_line": 12,
+        "pomodoro_name": "BUILD",
+        "task_links": 5
+      },
+      "ledger": "kept",
+      "previous": {
+        "duration_minutes": 30,
+        "end": "0930",
+        "pomodoro_line": 9,
+        "pomodoro_name": "BUILD",
+        "start": "0900",
+        "time_range": "0900-0930"
+      }
+    },
+    "pomodoro_line": 9,
+    "pomodoro_name": "FIX",
+    "start": "0900",
+    "tasks": [
+      {
+        "block_id": "armed-release",
+        "block_link": "[[bob#^armed-release]]",
+        "embedded": false,
+        "index": 1,
+        "ledger_line": 10,
+        "marks": [
+          {
+            "hue": "green",
+            "kind": "agent",
+            "label": "Armed for SASE dispatch · will run on hypnos",
+            "order": 40,
+            "place": "after",
+            "text": "@hypnos"
+          },
+          {
+            "kind": "todo",
+            "label": "2 TODOs",
+            "order": 50,
+            "place": "after",
+            "style": "todo_armed",
+            "text": "⚠ TODO 2"
+          }
+        ],
+        "relative_target": "bob.md",
+        "resolved": true,
+        "status_name": "Next",
+        "status_symbol": "*",
+        "text": "Prepare release notes #agent",
+        "warning": null
+      },
+      {
+        "block_id": "robot-heads",
+        "block_link": "[[bob#^robot-heads]]",
+        "embedded": false,
+        "index": 3,
+        "ledger_line": 11,
+        "marks": [
+          {
+            "badge": "dot",
+            "glyph": "robot",
+            "hue": "orange",
+            "kind": "agent",
+            "label": "bob-cli-1ax · Running on apollo · since 08:31",
+            "order": 40,
+            "place": "after",
+            "text": "@apollo",
+            "then": {
+              "at": "2026-08-28T09:30:00.001-04:00",
+              "badge": "dashed",
+              "label": "bob-cli-1ax · Checking apollo · last seen 09:05"
+            }
+          }
+        ],
+        "relative_target": "bob.md",
+        "resolved": true,
+        "status_name": "In Progress",
+        "status_symbol": "/",
+        "text": "Start showing little robot heads in the capture panel",
+        "warning": null
+      }
+    ],
+    "time_range": "(**0900-0930** [t:: 30m])"
+  },
+  "pull_in": {
+    "choice": null,
+    "close": {
+      "cancelled_count": 0,
+      "done_count": 0,
+      "supported": true
+    },
+    "jump": {
+      "supported": true
+    },
+    "offer_count": 0,
+    "picked_count": 0,
+    "reqs": {
+      "pending": 0,
+      "supported": true
+    },
+    "supported": true
+  },
+  "relative_target": "2026/20260828.md",
+  "route": null,
+  "route_label": "",
+  "routed": false,
+  "scheduled": null,
+  "target": "/tmp/bob-mac-capture-preview-task-marks/vault/2026/20260828.md",
+  "task_line": "- [ ] (**0900-0930** [t:: 30m]) — FIX",
+  "text": "=fix~2"
+}

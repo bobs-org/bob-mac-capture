@@ -73,6 +73,8 @@ public struct CaptureRelationHeld: Codable, Equatable, Sendable {
     /// `has_agent` row has them; older Bob omits the field.
     public let message: String?
     public let relation: CaptureRelationMetadata?
+    /// Task-title marks in draw order. Older Bob omits them.
+    public let marks: [CaptureTaskMark]
 
     public init(
         notePath: String = "",
@@ -87,7 +89,8 @@ public struct CaptureRelationHeld: Codable, Equatable, Sendable {
         project: String? = nil,
         waitsFor: [CaptureRelationTarget]? = nil,
         message: String? = nil,
-        relation: CaptureRelationMetadata? = nil
+        relation: CaptureRelationMetadata? = nil,
+        marks: [CaptureTaskMark] = []
     ) {
         self.notePath = notePath
         self.blockID = blockID
@@ -102,6 +105,7 @@ public struct CaptureRelationHeld: Codable, Equatable, Sendable {
         self.waitsFor = waitsFor
         self.message = message
         self.relation = relation
+        self.marks = marks
     }
 
     public init(from decoder: Decoder) throws {
@@ -119,6 +123,7 @@ public struct CaptureRelationHeld: Codable, Equatable, Sendable {
         waitsFor = try? container.decodeIfPresent([CaptureRelationTarget].self, forKey: .waitsFor)
         message = try? container.decodeIfPresent(String.self, forKey: .message)
         relation = try? container.decodeIfPresent(CaptureRelationMetadata.self, forKey: .relation)
+        marks = container.taskMarks(forKey: .marks)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -135,6 +140,7 @@ public struct CaptureRelationHeld: Codable, Equatable, Sendable {
         case waitsFor = "waits_for"
         case message
         case relation
+        case marks
     }
 }
 

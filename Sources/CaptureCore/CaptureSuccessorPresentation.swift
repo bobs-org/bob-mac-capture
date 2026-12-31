@@ -41,6 +41,8 @@ public struct SuccessorUnblockedRow: Equatable, Sendable {
     public let captionText: String?
     /// True when the dependent lives in an inbox file.
     public let isInbox: Bool
+    /// Resolved drawable task-title marks in draw order.
+    public let marks: [CaptureTaskMark]
 
     public init(
         kind: SuccessorRowKind,
@@ -49,7 +51,8 @@ public struct SuccessorUnblockedRow: Equatable, Sendable {
         text: String,
         destinationText: String? = nil,
         captionText: String? = nil,
-        isInbox: Bool = false
+        isInbox: Bool = false,
+        marks: [CaptureTaskMark] = []
     ) {
         self.kind = kind
         self.transitionText = transitionText
@@ -58,6 +61,7 @@ public struct SuccessorUnblockedRow: Equatable, Sendable {
         self.destinationText = destinationText
         self.captionText = captionText
         self.isInbox = isInbox
+        self.marks = marks
     }
 }
 
@@ -69,11 +73,19 @@ public struct SuccessorStillBlockedRow: Equatable, Sendable {
     public let locatorText: String
     /// `"stays Blocked · waits on 1 more"` / `"stays Blocked · until Oct 13"`.
     public let captionText: String
+    /// Resolved drawable task-title marks in draw order.
+    public let marks: [CaptureTaskMark]
 
-    public init(text: String, locatorText: String, captionText: String) {
+    public init(
+        text: String,
+        locatorText: String,
+        captionText: String,
+        marks: [CaptureTaskMark] = []
+    ) {
         self.text = text
         self.locatorText = locatorText
         self.captionText = captionText
+        self.marks = marks
     }
 }
 
@@ -87,9 +99,11 @@ public enum SuccessorRows {
     public static func unblockedRows(
         from items: [TaskCompleteUnblocked],
         transition: (TaskCompleteUnblocked) -> String,
-        locator: (TaskCompleteUnblocked) -> String
+        locator: (TaskCompleteUnblocked) -> String,
+        now: Date? = nil
     ) -> [SuccessorUnblockedRow] {
         items.map { item in
+            let marks = CaptureTaskMark.resolveForDisplay(item.marks, at: now)
             if let link = item.link {
                 return SuccessorUnblockedRow(
                     kind: .linked,
@@ -98,7 +112,8 @@ public enum SuccessorRows {
                     text: item.text,
                     destinationText: destinationCapsule(link: link),
                     captionText: mintedCaption(item: item, link: link),
-                    isInbox: item.inbox
+                    isInbox: item.inbox,
+                    marks: marks
                 )
             }
             if let offer = item.offer {
@@ -109,7 +124,8 @@ public enum SuccessorRows {
                     text: item.text,
                     destinationText: offerDestination(offer),
                     captionText: recoveredCaption(item: item),
-                    isInbox: item.inbox
+                    isInbox: item.inbox,
+                    marks: marks
                 )
             }
             return SuccessorUnblockedRow(
@@ -119,20 +135,23 @@ public enum SuccessorRows {
                 text: item.text,
                 destinationText: nil,
                 captionText: recoveredCaption(item: item),
-                isInbox: item.inbox
+                isInbox: item.inbox,
+                marks: marks
             )
         }
     }
 
     public static func stillBlockedRows(
         from items: [TaskCompleteStillBlocked],
-        locator: (TaskCompleteStillBlocked) -> String
+        locator: (TaskCompleteStillBlocked) -> String,
+        now: Date? = nil
     ) -> [SuccessorStillBlockedRow] {
         items.map { item in
             SuccessorStillBlockedRow(
                 text: item.text,
                 locatorText: locator(item),
-                captionText: stillBlockedCaption(item: item)
+                captionText: stillBlockedCaption(item: item),
+                marks: CaptureTaskMark.resolveForDisplay(item.marks, at: now)
             )
         }
     }

@@ -283,10 +283,11 @@ struct BlockDiffCard: View {
 
     @ViewBuilder
     private func countedRow(_ row: CaptureBlockDiffRow) -> some View {
-        if let pill = row.todo {
-            HStack(alignment: .firstTextBaseline, spacing: 0) {
+        if row.linkSplit != nil {
+            rowContent(row)
+        } else if !row.marks.isEmpty || row.todo != nil {
+            TaskTitleMarksRow(marks: row.marks, legacyTodo: row.todo) {
                 rowContent(row)
-                CaptureTodoPillView(pill: pill)
             }
         } else {
             rowContent(row)
@@ -299,39 +300,14 @@ struct BlockDiffCard: View {
             requirementRow(row, req: req, checkboxIndex: checkboxIndex)
         } else if row.answer != nil {
             answerRow(row)
+        } else if let split = row.linkSplit, !row.marks.isEmpty {
+            linkMarkedRow(row, split: split)
         } else if row.isRelationSuccessor {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                diffText(row)
-                Image(systemName: "link")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel("Relation successor")
-            }
-            .help("Offered by your relation link")
-            .textSelection(.enabled)
+            offeredRow(row) { diffText(row) }
         } else if row.isKeepMoving {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                diffText(row)
-                Image(systemName: "forward.end.fill")
-                    .font(.caption2)
-                    .foregroundStyle(CaptureEditorPalette.checkboxSymbolColor("*"))
-                    .accessibilityLabel("Keep-moving offer")
-            }
-            .help("Keeps \(row.keepMovingProjectName ?? "the project") moving")
-            .textSelection(.enabled)
+            offeredRow(row) { diffText(row) }
         } else if row.isUnblocked {
-            // A surviving successor link: the verbatim line plus a small
-            // trailing badge naming what it is, with hover and VoiceOver
-            // text to match the card's accessibility summary.
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                diffText(row)
-                Image(systemName: "lock.open.fill")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel("Unblocked successor")
-            }
-            .help("Unblocked successor")
-            .textSelection(.enabled)
+            offeredRow(row) { diffText(row) }
         } else if row.showsDrawerHeader, let drawer = row.drawer {
             drawerHeaderRow(row, annotation: drawer)
         } else if row.change == .removed {
@@ -344,6 +320,102 @@ struct BlockDiffCard: View {
                 .textSelection(.enabled)
         } else {
             diffText(row)
+        }
+    }
+
+    /// Renders a dedicated Pomodoro Task Link row with `before` and `after`
+    /// marks around Bob's validated `link_range`, keeping any offered
+    /// lock/link/forward badge ahead of `after` marks and preserving verbatim
+    /// copyable text.
+    @ViewBuilder
+    private func linkMarkedRow(
+        _ row: CaptureBlockDiffRow,
+        split: CapturePomodoroLineTokens.LinkSplit
+    ) -> some View {
+        let before = row.beforeMarks
+        let after = row.afterMarks
+        let hasOfferedBadge =
+            row.isRelationSuccessor || row.isKeepMoving || row.isUnblocked
+        HStack(alignment: .firstTextBaseline, spacing: 0) {
+            if !before.isEmpty {
+                if !split.prefix.isEmpty {
+                    diffText(row, tokens: split.prefix)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+                TaskMarksView(marks: before, compact: false)
+                    .padding(.trailing, TaskMarksMetrics.markSpacing)
+            }
+            let leadingTokens = before.isEmpty ? split.prefix + split.link : split.link
+            if !after.isEmpty {
+                TaskTitleMarksRow(marks: after) {
+                    if hasOfferedBadge {
+                        offeredRow(row) {
+                            diffText(row, tokens: leadingTokens)
+                        }
+                    } else {
+                        diffText(row, tokens: leadingTokens)
+                    }
+                }
+                if !split.suffix.isEmpty {
+                    let startsWithSpace =
+                        split.suffix.first?.text.first?.isWhitespace == true
+                    diffText(row, tokens: split.suffix)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.leading, startsWithSpace ? 0 : 4)
+                }
+            } else {
+                let tailTokens = leadingTokens + split.suffix
+                if hasOfferedBadge {
+                    offeredRow(row) {
+                        diffText(row, tokens: tailTokens)
+                    }
+                } else {
+                    diffText(row, tokens: tailTokens)
+                }
+            }
+        }
+    }
+
+    /// Verbatim text plus today's trailing lock/link/forward badge on offered
+    /// rows, placed ahead of any `after` task marks so both hover tooltips and
+    /// visual precedence stay distinct.
+    @ViewBuilder
+    private func offeredRow(
+        _ row: CaptureBlockDiffRow,
+        @ViewBuilder text: () -> some View
+    ) -> some View {
+        if row.isRelationSuccessor {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                text()
+                Image(systemName: "link")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("Relation successor")
+            }
+            .help("Offered by your relation link")
+            .textSelection(.enabled)
+        } else if row.isKeepMoving {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                text()
+                Image(systemName: "forward.end.fill")
+                    .font(.caption2)
+                    .foregroundStyle(CaptureEditorPalette.checkboxSymbolColor("*"))
+                    .accessibilityLabel("Keep-moving offer")
+            }
+            .help("Keeps \(row.keepMovingProjectName ?? "the project") moving")
+            .textSelection(.enabled)
+        } else if row.isUnblocked {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                text()
+                Image(systemName: "lock.open.fill")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("Unblocked successor")
+            }
+            .help("Unblocked successor")
+            .textSelection(.enabled)
+        } else {
+            text()
         }
     }
 

@@ -1999,6 +1999,8 @@ public struct PomodoroStartTask: Codable, Equatable, Sendable {
     /// Non-blank descendant lines removed with a dropped link. Omitted
     /// (decodes as zero) on kept rows and when there were none.
     public let nestedLines: Int
+    /// Pre-start task-title marks in draw order. Older Bob omits them.
+    public let marks: [CaptureTaskMark]
 
     public init(
         blockLink: String,
@@ -2012,7 +2014,8 @@ public struct PomodoroStartTask: Codable, Equatable, Sendable {
         statusName: String? = nil,
         warning: String? = nil,
         index: Int? = nil,
-        nestedLines: Int = 0
+        nestedLines: Int = 0,
+        marks: [CaptureTaskMark] = []
     ) {
         self.blockLink = blockLink
         self.embedded = embedded
@@ -2026,6 +2029,7 @@ public struct PomodoroStartTask: Codable, Equatable, Sendable {
         self.warning = warning
         self.index = index
         self.nestedLines = nestedLines
+        self.marks = marks
     }
 
     public init(from decoder: Decoder) throws {
@@ -2042,6 +2046,7 @@ public struct PomodoroStartTask: Codable, Equatable, Sendable {
         warning = try container.decodeIfPresent(String.self, forKey: .warning)
         index = try container.decodeIfPresent(Int.self, forKey: .index)
         nestedLines = try container.decodeIfPresent(Int.self, forKey: .nestedLines) ?? 0
+        marks = container.taskMarks(forKey: .marks)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -2057,6 +2062,7 @@ public struct PomodoroStartTask: Codable, Equatable, Sendable {
         case warning
         case index
         case nestedLines = "nested_lines"
+        case marks
     }
 }
 
@@ -2927,6 +2933,12 @@ public struct CapturePomodoroBlockLine: Codable, Equatable, Sendable {
     public let todoMarks: [CaptureTodoMark]
     /// Additive TODO count of the task whose own line this is.
     public let todo: CaptureTodoPill?
+    /// Additive Task Link or task-title marks in draw order. Older Bob omits them.
+    public let marks: [CaptureTaskMark]
+    /// Half-open UTF-8 byte range of the Task Link in `text` on dedicated
+    /// `pomodoro_blocks[].lines[]` rows carrying `marks`. Includes surrounding
+    /// `~~` and excludes `🍅 ` and trailing ` #`. Omitted elsewhere.
+    public let linkRange: Range<Int>?
 
     public init(
         text: String,
@@ -2940,7 +2952,9 @@ public struct CapturePomodoroBlockLine: Codable, Equatable, Sendable {
         drawer: CaptureDrawerAnnotation? = nil,
         answer: CaptureAnswerAnnotation? = nil,
         todoMarks: [CaptureTodoMark] = [],
-        todo: CaptureTodoPill? = nil
+        todo: CaptureTodoPill? = nil,
+        marks: [CaptureTaskMark] = [],
+        linkRange: Range<Int>? = nil
     ) {
         self.text = text
         self.depth = depth
@@ -2954,6 +2968,8 @@ public struct CapturePomodoroBlockLine: Codable, Equatable, Sendable {
         self.answer = answer
         self.todoMarks = todoMarks
         self.todo = todo
+        self.marks = marks
+        self.linkRange = linkRange
     }
 
     public init(from decoder: Decoder) throws {
@@ -2974,6 +2990,32 @@ public struct CapturePomodoroBlockLine: Codable, Equatable, Sendable {
         answer = try? container.decodeIfPresent(CaptureAnswerAnnotation.self, forKey: .answer)
         todoMarks = container.todoMarks(forKey: .todoMarks)
         todo = container.todoPill(forKey: .todo)
+        marks = container.taskMarks(forKey: .marks)
+        linkRange = container.byteRange(forKey: .linkRange)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(text, forKey: .text)
+        try container.encode(depth, forKey: .depth)
+        try container.encode(change, forKey: .change)
+        try container.encodeIfPresent(before, forKey: .before)
+        try container.encodeIfPresent(reason, forKey: .reason)
+        try container.encodeIfPresent(origin, forKey: .origin)
+        try container.encodeIfPresent(clip, forKey: .clip)
+        try container.encodeIfPresent(req, forKey: .req)
+        try container.encodeIfPresent(drawer, forKey: .drawer)
+        try container.encodeIfPresent(answer, forKey: .answer)
+        if !todoMarks.isEmpty {
+            try container.encode(todoMarks, forKey: .todoMarks)
+        }
+        try container.encodeIfPresent(todo, forKey: .todo)
+        if !marks.isEmpty {
+            try container.encode(marks, forKey: .marks)
+        }
+        if let linkRange {
+            try container.encode([linkRange.lowerBound, linkRange.upperBound], forKey: .linkRange)
+        }
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -2989,6 +3031,8 @@ public struct CapturePomodoroBlockLine: Codable, Equatable, Sendable {
         case answer
         case todoMarks = "todo_marks"
         case todo
+        case marks
+        case linkRange = "link_range"
     }
 }
 
@@ -3379,6 +3423,8 @@ public struct PomodoroCloseTask: Codable, Equatable, Sendable {
     /// decodes as empty, and a missing element counts as empty.
     public let typedWorkLogDetails: [[String]]
     public let warning: String?
+    /// Pre-close task-title marks in draw order. Older Bob omits them.
+    public let marks: [CaptureTaskMark]
 
     public init(
         role: String,
@@ -3399,7 +3445,8 @@ public struct PomodoroCloseTask: Codable, Equatable, Sendable {
         workLogCreated: Bool = false,
         typedWorkLog: [String] = [],
         typedWorkLogDetails: [[String]] = [],
-        warning: String? = nil
+        warning: String? = nil,
+        marks: [CaptureTaskMark] = []
     ) {
         self.role = role
         self.blockLink = blockLink
@@ -3420,6 +3467,7 @@ public struct PomodoroCloseTask: Codable, Equatable, Sendable {
         self.typedWorkLog = typedWorkLog
         self.typedWorkLogDetails = typedWorkLogDetails
         self.warning = warning
+        self.marks = marks
     }
 
     public init(from decoder: Decoder) throws {
@@ -3457,6 +3505,7 @@ public struct PomodoroCloseTask: Codable, Equatable, Sendable {
                 forKey: .typedWorkLogDetails
             ) ?? []
         warning = try container.decodeIfPresent(String.self, forKey: .warning)
+        marks = container.taskMarks(forKey: .marks)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -3479,6 +3528,7 @@ public struct PomodoroCloseTask: Codable, Equatable, Sendable {
         case typedWorkLog = "typed_work_log"
         case typedWorkLogDetails = "typed_work_log_details"
         case warning
+        case marks
     }
 }
 
@@ -4696,12 +4746,21 @@ public struct CaptureProjectTaskLink: Codable, Equatable, Sendable {
     public let blockLink: String
     public let text: String
     public let taskLine: String
+    /// Task-title marks in draw order. Older Bob omits them.
+    public let marks: [CaptureTaskMark]
 
-    public init(blockID: String, blockLink: String, text: String, taskLine: String) {
+    public init(
+        blockID: String,
+        blockLink: String,
+        text: String,
+        taskLine: String,
+        marks: [CaptureTaskMark] = []
+    ) {
         self.blockID = blockID
         self.blockLink = blockLink
         self.text = text
         self.taskLine = taskLine
+        self.marks = marks
     }
 
     public init(from decoder: Decoder) throws {
@@ -4710,6 +4769,7 @@ public struct CaptureProjectTaskLink: Codable, Equatable, Sendable {
         blockLink = try container.decodeIfPresent(String.self, forKey: .blockLink) ?? ""
         text = try container.decodeIfPresent(String.self, forKey: .text) ?? ""
         taskLine = try container.decodeIfPresent(String.self, forKey: .taskLine) ?? ""
+        marks = container.taskMarks(forKey: .marks)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -4717,6 +4777,7 @@ public struct CaptureProjectTaskLink: Codable, Equatable, Sendable {
         case blockLink = "block_link"
         case text
         case taskLine = "task_line"
+        case marks
     }
 }
 
@@ -4754,6 +4815,8 @@ public struct CaptureProjectNoteMovedTask: Codable, Equatable, Sendable {
     /// Bob-authored row suffix (`WORK link follows`,
     /// `becomes Next · links under ADMIN`); nil when the move stays unlinked.
     public let detail: String?
+    /// Task-title marks in draw order. Older Bob omits them.
+    public let marks: [CaptureTaskMark]
 
     public init(
         via: String? = nil,
@@ -4773,7 +4836,8 @@ public struct CaptureProjectNoteMovedTask: Codable, Equatable, Sendable {
         planned: CaptureProjectNotePlannedLink? = nil,
         link: CaptureProjectTaskLink? = nil,
         notLinked: String? = nil,
-        detail: String? = nil
+        detail: String? = nil,
+        marks: [CaptureTaskMark] = []
     ) {
         self.via = via
         self.sigil = sigil
@@ -4793,6 +4857,7 @@ public struct CaptureProjectNoteMovedTask: Codable, Equatable, Sendable {
         self.link = link
         self.notLinked = notLinked
         self.detail = detail
+        self.marks = marks
     }
 
     public init(from decoder: Decoder) throws {
@@ -4824,6 +4889,7 @@ public struct CaptureProjectNoteMovedTask: Codable, Equatable, Sendable {
             try? container.decodeIfPresent(CaptureProjectTaskLink.self, forKey: .link)
         notLinked = try? container.decodeIfPresent(String.self, forKey: .notLinked)
         detail = try? container.decodeIfPresent(String.self, forKey: .detail)
+        marks = container.taskMarks(forKey: .marks)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -4845,6 +4911,7 @@ public struct CaptureProjectNoteMovedTask: Codable, Equatable, Sendable {
         case link
         case notLinked = "not_linked"
         case detail
+        case marks
     }
 }
 
@@ -5958,6 +6025,8 @@ public struct CapturePreviewRow: Codable, Equatable, Sendable {
     public let todoMarks: [CaptureTodoMark]
     /// Additive TODO count, on a task's own row only.
     public let todo: CaptureTodoPill?
+    /// Additive task-title marks in draw order. Older Bob omits them.
+    public let marks: [CaptureTaskMark]
 
     public var isClip: Bool { role == "clip" }
     public var isLog: Bool { role == "log" }
@@ -5965,7 +6034,18 @@ public struct CapturePreviewRow: Codable, Equatable, Sendable {
 
     /// The row as VoiceOver reads it.
     public var spokenText: String {
-        CaptureTodoPill.spoken(isClip ? "clipboard: \(text)" : text, todo)
+        spokenText(at: nil)
+    }
+
+    /// The row as VoiceOver reads it at `now` (applying any due `then` mark
+    /// transitions).
+    public func spokenText(at now: Date?) -> String {
+        let resolved = CaptureTaskMark.resolveForDisplay(marks, at: now)
+        return CaptureTaskMark.spoken(
+            isClip ? "clipboard: \(text)" : text,
+            marks: resolved,
+            legacyTodo: todo
+        )
     }
 
     public init(
@@ -5973,13 +6053,15 @@ public struct CapturePreviewRow: Codable, Equatable, Sendable {
         depth: Int = 0,
         role: String = "authored",
         todoMarks: [CaptureTodoMark] = [],
-        todo: CaptureTodoPill? = nil
+        todo: CaptureTodoPill? = nil,
+        marks: [CaptureTaskMark] = []
     ) {
         self.text = text
         self.depth = depth
         self.role = role
         self.todoMarks = todoMarks
         self.todo = todo
+        self.marks = marks
     }
 
     public init(from decoder: Decoder) throws {
@@ -5989,6 +6071,7 @@ public struct CapturePreviewRow: Codable, Equatable, Sendable {
         role = try container.decodeIfPresent(String.self, forKey: .role) ?? "authored"
         todoMarks = container.todoMarks(forKey: .todoMarks)
         todo = container.todoPill(forKey: .todo)
+        marks = container.taskMarks(forKey: .marks)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -5997,6 +6080,7 @@ public struct CapturePreviewRow: Codable, Equatable, Sendable {
         case role
         case todoMarks = "todo_marks"
         case todo
+        case marks
     }
 }
 
@@ -6037,6 +6121,9 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
     /// project's `^prj`.
     public let taskLineTodoMarks: [CaptureTodoMark]
     public let todo: CaptureTodoPill?
+    /// Additive task-title marks in draw order: pre-change marks on toggle/link
+    /// items, or final marks on `taskLine` when a new task has no `previewRows`.
+    public let marks: [CaptureTaskMark]
     /// Legacy aggregate clip: byte-identical to the one site's clip for a
     /// single `%c`, and a truthful aggregate (lines in draft order,
     /// attachments deduped by saved path) when several lines carry `%c`.
@@ -6330,6 +6417,7 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         previewRows: [CapturePreviewRow] = [],
         taskLineTodoMarks: [CaptureTodoMark] = [],
         todo: CaptureTodoPill? = nil,
+        marks: [CaptureTaskMark] = [],
         clip: CaptureClipOutput? = nil,
         clips: [CaptureClipSite] = [],
         clipSHA256: String? = nil,
@@ -6453,6 +6541,7 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         self.previewRows = previewRows
         self.taskLineTodoMarks = taskLineTodoMarks
         self.todo = todo
+        self.marks = marks
         self.clip = clip
         self.clips = clips
         self.clipSHA256 = clipSHA256
@@ -6584,6 +6673,7 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
             )) ?? []
         taskLineTodoMarks = container.todoMarks(forKey: .taskLineTodoMarks)
         todo = container.todoPill(forKey: .todo)
+        marks = container.taskMarks(forKey: .marks)
         clip = try container.decodeIfPresent(CaptureClipOutput.self, forKey: .clip)
         clips =
             (try? container.decode(CaptureLossyArray<CaptureClipSite>.self, forKey: .clips))?
@@ -6913,6 +7003,7 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         case previewRows = "preview_rows"
         case taskLineTodoMarks = "task_line_todo_marks"
         case todo
+        case marks
         case clip
         case clips
         case clipSHA256 = "clip_sha256"
@@ -7057,16 +7148,109 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
 
     /// Spoken preview lines for VoiceOver: identical to `previewBlockLines`,
     /// except that each `clip`-role row is announced with a "clipboard:" prefix so
-    /// the paste stands out from authored text, and a task's own line names the
-    /// TODOs its pill counts. The fallback stitch has no roles, and only its first
-    /// line is a task's own.
+    /// the paste stands out from authored text, and a task's own line names its
+    /// marks (or legacy TODO pill). The fallback stitch has no roles, and only
+    /// its first line is a task's own.
     public var previewSpokenLines: [String] {
+        previewSpokenLines(at: nil)
+    }
+
+    /// Spoken preview lines at `now` (applying any due `then` mark transitions).
+    public func previewSpokenLines(at now: Date?) -> [String] {
         guard !previewRows.isEmpty else {
+            let resolvedMarks = CaptureTaskMark.resolveForDisplay(marks, at: now)
             return previewBlockLines.enumerated().map { index, line in
-                index == 0 ? CaptureTodoPill.spoken(line, todo) : line
+                index == 0
+                    ? CaptureTaskMark.spoken(line, marks: resolvedMarks, legacyTodo: todo)
+                    : line
             }
         }
-        return previewRows.map(\.spokenText)
+        return previewRows.map { $0.spokenText(at: now) }
+    }
+
+    /// Earliest future timed mark transition (`then.at`) anywhere in this
+    /// preview response, its batch captures, and its batch blocks.
+    public func nextMarkTransition(after now: Date) -> Date? {
+        var earliest: Date?
+        func consider(_ marks: [CaptureTaskMark]) {
+            guard let candidate = CaptureTaskMark.nextTransition(in: marks, after: now) else {
+                return
+            }
+            if let current = earliest {
+                if candidate < current {
+                    earliest = candidate
+                }
+            } else {
+                earliest = candidate
+            }
+        }
+        func considerComplete(_ complete: CaptureTaskComplete?) {
+            guard let complete else { return }
+            consider(complete.marks)
+            for row in complete.subtasks { consider(row.marks) }
+            for row in complete.subtasksLeftOpen { consider(row.marks) }
+            for row in complete.unblocked { consider(row.marks) }
+            for row in complete.keepMoving { consider(row.marks) }
+            for row in complete.relationSuccessors { consider(row.marks) }
+            for row in complete.stillBlocked { consider(row.marks) }
+            for row in complete.relationHeld { consider(row.marks) }
+        }
+        func considerClose(_ close: PomodoroCloseSummary?) {
+            guard let close else { return }
+            for row in close.tasks { consider(row.marks) }
+            for row in close.unblocked { consider(row.marks) }
+            for row in close.keepMoving { consider(row.marks) }
+            for row in close.relationSuccessors { consider(row.marks) }
+            for row in close.stillBlocked { consider(row.marks) }
+            for row in close.relationHeld { consider(row.marks) }
+        }
+        func considerItem(_ item: CaptureCommandSuccess) {
+            consider(item.marks)
+            for row in item.previewRows { consider(row.marks) }
+            considerClose(item.pomodoroClose)
+            considerClose(item.pomodoroPast?.close)
+            if let start = item.pomodoroStart {
+                for row in start.tasks ?? [] { consider(row.marks) }
+                for row in start.dropped { consider(row.marks) }
+            }
+            considerComplete(item.taskComplete)
+            for complete in item.relationCompletes {
+                considerComplete(complete.taskComplete)
+            }
+            if let project = item.projectNote {
+                for row in project.taskLinks { consider(row.marks) }
+                for row in project.movedTasks {
+                    consider(row.marks)
+                    if let link = row.link { consider(link.marks) }
+                }
+                for row in project.successors { consider(row.marks) }
+            }
+            if let pull = item.notePull {
+                for row in pull.successors { consider(row.marks) }
+            }
+            for row in item.relationSuccessors { consider(row.marks) }
+            for row in item.relationHeld { consider(row.marks) }
+            for row in item.mergeOffers { consider(row.marks) }
+        }
+        for item in normalizedCaptures {
+            considerItem(item)
+        }
+        for block in pomodoroBlocks where !block.removed {
+            for line in block.lines where line.change != .removed && line.linkRange != nil {
+                consider(line.marks)
+            }
+        }
+        for block in taskBlocks {
+            for line in block.lines where line.change != .removed {
+                consider(line.marks)
+            }
+        }
+        for block in sectionBlocks {
+            for line in block.lines where line.change != .removed {
+                consider(line.marks)
+            }
+        }
+        return earliest
     }
 
     /// Bob preserves the legacy top-level success fields for one capture and for the
@@ -8245,6 +8429,8 @@ public struct TaskCompleteSubtask: Codable, Equatable, Sendable {
     public let previousStatusName: String
     public let statusSymbol: String
     public let statusName: String
+    /// Pre-complete task-title marks in draw order. Older Bob omits them.
+    public let marks: [CaptureTaskMark]
 
     public init(
         notePath: String = "",
@@ -8254,7 +8440,8 @@ public struct TaskCompleteSubtask: Codable, Equatable, Sendable {
         previousStatusSymbol: String = "",
         previousStatusName: String = "",
         statusSymbol: String = "",
-        statusName: String = ""
+        statusName: String = "",
+        marks: [CaptureTaskMark] = []
     ) {
         self.notePath = notePath
         self.blockID = blockID
@@ -8264,6 +8451,7 @@ public struct TaskCompleteSubtask: Codable, Equatable, Sendable {
         self.previousStatusName = previousStatusName
         self.statusSymbol = statusSymbol
         self.statusName = statusName
+        self.marks = marks
     }
 
     public init(from decoder: Decoder) throws {
@@ -8278,6 +8466,7 @@ public struct TaskCompleteSubtask: Codable, Equatable, Sendable {
             try container.decodeIfPresent(String.self, forKey: .previousStatusName) ?? ""
         statusSymbol = try container.decodeIfPresent(String.self, forKey: .statusSymbol) ?? ""
         statusName = try container.decodeIfPresent(String.self, forKey: .statusName) ?? ""
+        marks = container.taskMarks(forKey: .marks)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -8289,6 +8478,7 @@ public struct TaskCompleteSubtask: Codable, Equatable, Sendable {
         case previousStatusName = "previous_status_name"
         case statusSymbol = "status_symbol"
         case statusName = "status_name"
+        case marks
     }
 }
 
@@ -8302,6 +8492,8 @@ public struct TaskCompleteLeftOpen: Codable, Equatable, Sendable {
     public let statusSymbol: String
     public let statusName: String
     public let reason: String
+    /// Pre-complete task-title marks in draw order. Older Bob omits them.
+    public let marks: [CaptureTaskMark]
 
     public init(
         notePath: String = "",
@@ -8310,7 +8502,8 @@ public struct TaskCompleteLeftOpen: Codable, Equatable, Sendable {
         text: String = "",
         statusSymbol: String = "",
         statusName: String = "",
-        reason: String = ""
+        reason: String = "",
+        marks: [CaptureTaskMark] = []
     ) {
         self.notePath = notePath
         self.blockID = blockID
@@ -8319,6 +8512,7 @@ public struct TaskCompleteLeftOpen: Codable, Equatable, Sendable {
         self.statusSymbol = statusSymbol
         self.statusName = statusName
         self.reason = reason
+        self.marks = marks
     }
 
     public init(from decoder: Decoder) throws {
@@ -8330,6 +8524,7 @@ public struct TaskCompleteLeftOpen: Codable, Equatable, Sendable {
         statusSymbol = try container.decodeIfPresent(String.self, forKey: .statusSymbol) ?? ""
         statusName = try container.decodeIfPresent(String.self, forKey: .statusName) ?? ""
         reason = try container.decodeIfPresent(String.self, forKey: .reason) ?? ""
+        marks = container.taskMarks(forKey: .marks)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -8340,6 +8535,7 @@ public struct TaskCompleteLeftOpen: Codable, Equatable, Sendable {
         case statusSymbol = "status_symbol"
         case statusName = "status_name"
         case reason
+        case marks
     }
 }
 
@@ -9287,6 +9483,8 @@ public struct TaskCompleteUnblocked: Codable, Equatable, Sendable {
     public let relation: CaptureRelationMetadata?
     /// Bob's agent IDs for this task, best first; empty on older Bob.
     public let agentIDs: [String]
+    /// Task-title marks in draw order. Older Bob omits them.
+    public let marks: [CaptureTaskMark]
 
     public init(
         notePath: String = "",
@@ -9305,7 +9503,8 @@ public struct TaskCompleteUnblocked: Codable, Equatable, Sendable {
         trigger: String? = nil,
         hideRemoved: Bool = false,
         relation: CaptureRelationMetadata? = nil,
-        agentIDs: [String] = []
+        agentIDs: [String] = [],
+        marks: [CaptureTaskMark] = []
     ) {
         self.notePath = notePath
         self.blockID = blockID
@@ -9324,6 +9523,7 @@ public struct TaskCompleteUnblocked: Codable, Equatable, Sendable {
         self.hideRemoved = hideRemoved
         self.relation = relation
         self.agentIDs = agentIDs
+        self.marks = marks
     }
 
     public init(from decoder: Decoder) throws {
@@ -9361,6 +9561,7 @@ public struct TaskCompleteUnblocked: Codable, Equatable, Sendable {
         hideRemoved = (try? container.decodeIfPresent(Bool.self, forKey: .hideRemoved)) ?? false
         relation = try? container.decodeIfPresent(CaptureRelationMetadata.self, forKey: .relation)
         agentIDs = (try? container.decodeIfPresent([String].self, forKey: .agentIDs)) ?? []
+        marks = container.taskMarks(forKey: .marks)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -9381,6 +9582,7 @@ public struct TaskCompleteUnblocked: Codable, Equatable, Sendable {
         case hideRemoved = "hide_removed"
         case relation
         case agentIDs = "agent_ids"
+        case marks
     }
 }
 
@@ -9402,6 +9604,8 @@ public struct TaskCompleteStillBlocked: Codable, Equatable, Sendable {
     public let trigger: String?
     /// Bob's agent IDs for this task, best first; empty on older Bob.
     public let agentIDs: [String]
+    /// Task-title marks in draw order. Older Bob omits them.
+    public let marks: [CaptureTaskMark]
 
     public init(
         notePath: String = "",
@@ -9415,7 +9619,8 @@ public struct TaskCompleteStillBlocked: Codable, Equatable, Sendable {
         scheduled: String? = nil,
         project: String? = nil,
         trigger: String? = nil,
-        agentIDs: [String] = []
+        agentIDs: [String] = [],
+        marks: [CaptureTaskMark] = []
     ) {
         self.notePath = notePath
         self.blockID = blockID
@@ -9429,6 +9634,7 @@ public struct TaskCompleteStillBlocked: Codable, Equatable, Sendable {
         self.project = project
         self.trigger = trigger
         self.agentIDs = agentIDs
+        self.marks = marks
     }
 
     public init(from decoder: Decoder) throws {
@@ -9445,6 +9651,7 @@ public struct TaskCompleteStillBlocked: Codable, Equatable, Sendable {
         project = try? container.decodeIfPresent(String.self, forKey: .project)
         trigger = try? container.decodeIfPresent(String.self, forKey: .trigger)
         agentIDs = (try? container.decodeIfPresent([String].self, forKey: .agentIDs)) ?? []
+        marks = container.taskMarks(forKey: .marks)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -9460,6 +9667,7 @@ public struct TaskCompleteStillBlocked: Codable, Equatable, Sendable {
         case project
         case trigger
         case agentIDs = "agent_ids"
+        case marks
     }
 }
 
@@ -9481,6 +9689,8 @@ public struct CaptureTaskComplete: Codable, Equatable, Sendable {
     /// filter, inline fields, and trailing block ID stripped). Empty on
     /// older Bob payloads, which omit the key.
     public let text: String
+    /// Pre-complete task-title marks for the root task. Older Bob omits them.
+    public let marks: [CaptureTaskMark]
     public let subtasks: [TaskCompleteSubtask]
     public let subtasksLeftOpen: [TaskCompleteLeftOpen]
     public let ledger: TaskCompleteLedger?
@@ -9500,6 +9710,7 @@ public struct CaptureTaskComplete: Codable, Equatable, Sendable {
         action: String = "",
         completionDate: String? = nil,
         text: String = "",
+        marks: [CaptureTaskMark] = [],
         subtasks: [TaskCompleteSubtask] = [],
         subtasksLeftOpen: [TaskCompleteLeftOpen] = [],
         ledger: TaskCompleteLedger? = nil,
@@ -9518,6 +9729,7 @@ public struct CaptureTaskComplete: Codable, Equatable, Sendable {
         self.action = action
         self.completionDate = completionDate
         self.text = text
+        self.marks = marks
         self.subtasks = subtasks
         self.subtasksLeftOpen = subtasksLeftOpen
         self.ledger = ledger
@@ -9539,6 +9751,7 @@ public struct CaptureTaskComplete: Codable, Equatable, Sendable {
         action = try container.decodeIfPresent(String.self, forKey: .action) ?? ""
         completionDate = try container.decodeIfPresent(String.self, forKey: .completionDate)
         text = try container.decodeIfPresent(String.self, forKey: .text) ?? ""
+        marks = container.taskMarks(forKey: .marks)
         subtasks =
             try container.decodeIfPresent(
                 [TaskCompleteSubtask].self,
@@ -9596,6 +9809,7 @@ public struct CaptureTaskComplete: Codable, Equatable, Sendable {
         case action
         case completionDate = "completion_date"
         case text
+        case marks
         case subtasks
         case subtasksLeftOpen = "subtasks_left_open"
         case ledger

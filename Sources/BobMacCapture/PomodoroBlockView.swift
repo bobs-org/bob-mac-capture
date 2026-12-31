@@ -28,12 +28,14 @@ struct PomodoroBlockView: View {
     init(
         block: CapturePomodoroBlock,
         dryRun: Bool,
-        keepMovingRows: [TaskCompleteUnblocked] = []
+        keepMovingRows: [TaskCompleteUnblocked] = [],
+        now: Date? = nil
     ) {
         presentation = CapturePomodoroBlockPresentation(
             block: block,
             dryRun: dryRun,
-            keepMovingRows: keepMovingRows
+            keepMovingRows: keepMovingRows,
+            now: now
         )
     }
 

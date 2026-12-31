@@ -21,6 +21,8 @@ public struct CaptureRelationshipRow: Equatable, Sendable {
     /// What the row's relation label means, shown on hover. Nil on every row
     /// without a described label.
     public let labelDescription: String?
+    /// Resolved drawable task-title marks in draw order (`relation_completes`).
+    public let marks: [CaptureTaskMark]
 
     public static let draftPillText = "this capture"
 
@@ -32,19 +34,22 @@ public struct CaptureRelationshipRow: Equatable, Sendable {
         usesMutedTint: Bool = false,
         usesAmberTint: Bool = false,
         isInDraft: Bool = false,
-        labelDescription: String? = nil
+        labelDescription: String? = nil,
+        marks: [CaptureTaskMark] = []
     ) {
         self.text = text
-        self.accessibilityLabel =
+        let baseLabel =
             accessibilityLabel
             ?? [text, isInDraft ? Self.draftPillText : nil, labelDescription]
             .compactMap { $0 }.joined(separator: ", ")
+        self.accessibilityLabel = CaptureTaskMark.spoken(baseLabel, marks: marks, legacyTodo: nil)
         self.labelDescription = labelDescription
         self.usesCancelledTint = usesCancelledTint
         self.usesCompletedTint = usesCompletedTint
         self.usesMutedTint = usesMutedTint
         self.usesAmberTint = usesAmberTint
         self.isInDraft = isInDraft
+        self.marks = marks
     }
 }
 
@@ -82,7 +87,7 @@ public struct CaptureRelationshipPresentation: Equatable, Sendable {
         }
     }
 
-    public init(capture: CaptureCommandSuccess) {
+    public init(capture: CaptureCommandSuccess, now: Date? = nil) {
         let owners = ProjectRowOwners(capture: capture)
         let dependencyRows = capture.dependencyUpdates.flatMap {
             Self.rows(for: $0, owners: owners)
@@ -97,7 +102,12 @@ public struct CaptureRelationshipPresentation: Equatable, Sendable {
         }
         let cancelRows = capture.relationCancels.flatMap { Self.rows(for: $0) }
         let completeRows = capture.relationCompletes.flatMap {
-            Self.rows(for: $0, dryRun: capture.dryRun, enclosingPullIn: capture.pullIn)
+            Self.rows(
+                for: $0,
+                dryRun: capture.dryRun,
+                enclosingPullIn: capture.pullIn,
+                now: now
+            )
         }
         rows = dependencyRows + absorbedRows + relationRows + cancelRows + completeRows
         if Self.isTaskDependency(capture) {
@@ -367,7 +377,8 @@ public struct CaptureRelationshipPresentation: Equatable, Sendable {
     private static func rows(
         for complete: CaptureRelationComplete,
         dryRun: Bool,
-        enclosingPullIn: CapturePullIn? = nil
+        enclosingPullIn: CapturePullIn? = nil,
+        now: Date? = nil
     ) -> [CaptureRelationshipRow] {
         let text = complete.message.trimmingCharacters(in: .whitespacesAndNewlines)
         var rows: [CaptureRelationshipRow] = []
@@ -388,7 +399,8 @@ public struct CaptureRelationshipPresentation: Equatable, Sendable {
             let detail = CaptureRelationCompletePresentation.detailPresentation(
                 complete: complete,
                 dryRun: dryRun,
-                enclosingPullIn: enclosingPullIn
+                enclosingPullIn: enclosingPullIn,
+                now: now
             )
         else {
             return rows
@@ -396,14 +408,16 @@ public struct CaptureRelationshipPresentation: Equatable, Sendable {
         rows.append(
             CaptureRelationshipRow(
                 text: detail.transitionText,
-                usesCompletedTint: true
+                usesCompletedTint: true,
+                marks: detail.marks
             )
         )
         for row in detail.subtaskRows {
             rows.append(
                 CaptureRelationshipRow(
                     text: "closes \(row.transitionText) \(row.locatorText)",
-                    usesCompletedTint: true
+                    usesCompletedTint: true,
+                    marks: row.marks
                 )
             )
         }
@@ -411,7 +425,8 @@ public struct CaptureRelationshipPresentation: Equatable, Sendable {
             rows.append(
                 CaptureRelationshipRow(
                     text: "\(row.displayText) \(row.locatorText)",
-                    usesCompletedTint: true
+                    usesCompletedTint: true,
+                    marks: row.marks
                 )
             )
         }
@@ -426,13 +441,20 @@ public struct CaptureRelationshipPresentation: Equatable, Sendable {
             if let caption = row.captionText {
                 detailText += " · \(caption)"
             }
-            rows.append(CaptureRelationshipRow(text: detailText, usesCompletedTint: true))
+            rows.append(
+                CaptureRelationshipRow(
+                    text: detailText,
+                    usesCompletedTint: true,
+                    marks: row.marks
+                )
+            )
         }
         for row in detail.stillBlockedRows {
             rows.append(
                 CaptureRelationshipRow(
                     text: "still blocked \(row.text) \(row.locatorText) · \(row.captionText)",
-                    usesCompletedTint: true
+                    usesCompletedTint: true,
+                    marks: row.marks
                 )
             )
         }

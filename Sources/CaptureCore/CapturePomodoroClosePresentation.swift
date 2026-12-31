@@ -141,10 +141,62 @@ public struct CapturePomodoroClosePresentation: Equatable, Sendable {
         /// the transition text for unnumbered rows. Dropped rows read
         /// "drops from today".
         public let accessibilityLabel: String
+        /// Resolved drawable task-title marks in draw order.
+        public let marks: [CaptureTaskMark]
         /// Wikilink display text for the card title (`[[path|Alias]]` reads
         /// `Alias`), matching the pickers. Computed, so `Equatable` and the
         /// memberwise init are unchanged.
         public var displayTitle: TaskDisplayText { TaskDisplayText(parsing: taskText) }
+
+        public init(
+            role: String,
+            glyph: TaskGlyph,
+            blockLink: String,
+            taskText: String,
+            transitionText: String,
+            locatorText: String,
+            workLogCount: Int,
+            typedWorkLogPreviews: [String],
+            typedWorkLogDetails: [[String]],
+            workLogPreviews: [String],
+            warning: String?,
+            carried: Bool,
+            tag: String?,
+            isStruck: Bool,
+            index: Int?,
+            outcome: TaskOutcome?,
+            source: TaskSource?,
+            badgeSymbolName: String?,
+            usesNumericBadgeFallback: Bool,
+            isDimmed: Bool,
+            caption: String?,
+            accessibilityLabel: String,
+            marks: [CaptureTaskMark] = []
+        ) {
+            self.role = role
+            self.glyph = glyph
+            self.blockLink = blockLink
+            self.taskText = taskText
+            self.transitionText = transitionText
+            self.locatorText = locatorText
+            self.workLogCount = workLogCount
+            self.typedWorkLogPreviews = typedWorkLogPreviews
+            self.typedWorkLogDetails = typedWorkLogDetails
+            self.workLogPreviews = workLogPreviews
+            self.warning = warning
+            self.carried = carried
+            self.tag = tag
+            self.isStruck = isStruck
+            self.index = index
+            self.outcome = outcome
+            self.source = source
+            self.badgeSymbolName = badgeSymbolName
+            self.usesNumericBadgeFallback = usesNumericBadgeFallback
+            self.isDimmed = isDimmed
+            self.caption = caption
+            self.accessibilityLabel = accessibilityLabel
+            self.marks = marks
+        }
     }
 
     /// One dependent the close unblocked, built by the shared successor
@@ -230,14 +282,14 @@ public struct CapturePomodoroClosePresentation: Equatable, Sendable {
     public let accessibilitySummary: String
     public let warnings: [String]
 
-    public init?(capture: CaptureCommandSuccess) {
+    public init?(capture: CaptureCommandSuccess, now: Date? = nil) {
         guard let summary = capture.pomodoroClose else {
             return nil
         }
-        self.init(summary: summary, capture: capture)
+        self.init(summary: summary, capture: capture, now: now)
     }
 
-    init(summary: PomodoroCloseSummary, capture: CaptureCommandSuccess) {
+    init(summary: PomodoroCloseSummary, capture: CaptureCommandSuccess, now: Date? = nil) {
         switch capture.kind.lowercased().replacingOccurrences(of: "-", with: "_") {
         case "pomodoro_link":
             variant = .linkedTask
@@ -322,7 +374,8 @@ public struct CapturePomodoroClosePresentation: Equatable, Sendable {
             Self.taskRow(
                 for: task,
                 link: task.index.flatMap { linksByIndex[$0] },
-                tag: (taggedBlockID != nil && task.blockID == taggedBlockID) ? taggedTag : nil
+                tag: (taggedBlockID != nil && task.blockID == taggedBlockID) ? taggedTag : nil,
+                now: now
             )
         }
         // Numbered rows always render: the `+N more` overflow cap only hides
@@ -426,7 +479,8 @@ public struct CapturePomodoroClosePresentation: Equatable, Sendable {
                     return item.notePath
                 }
                 return "\(item.notePath) ^\(item.blockID)"
-            }
+            },
+            now: now
         )
         stillBlockedRows = SuccessorRows.stillBlockedRows(
             from: summary.stillBlocked,
@@ -435,7 +489,8 @@ public struct CapturePomodoroClosePresentation: Equatable, Sendable {
                     return item.notePath
                 }
                 return "\(item.notePath) ^\(item.blockID)"
-            }
+            },
+            now: now
         )
 
         var bodyLines = [
@@ -512,10 +567,18 @@ public struct CapturePomodoroClosePresentation: Equatable, Sendable {
             if let caption = row.captionText {
                 detail += " · \(caption)"
             }
-            summaryParts.append(detail)
+            summaryParts.append(
+                CaptureTaskMark.spoken(detail, marks: row.marks, legacyTodo: nil)
+            )
         }
         for row in stillBlockedRows {
-            summaryParts.append("still blocked \(row.text) \(row.locatorText) · \(row.captionText)")
+            summaryParts.append(
+                CaptureTaskMark.spoken(
+                    "still blocked \(row.text) \(row.locatorText) · \(row.captionText)",
+                    marks: row.marks,
+                    legacyTodo: nil
+                )
+            )
         }
         summaryParts.append(contentsOf: taskRows.flatMap(\.typedWorkLogPreviews))
         summaryParts.append(contentsOf: taskRows.flatMap { $0.typedWorkLogDetails.flatMap { $0 } })
@@ -546,7 +609,8 @@ public struct CapturePomodoroClosePresentation: Equatable, Sendable {
     private static func taskRow(
         for task: PomodoroCloseTask,
         link: PomodoroCloseTaskLink?,
-        tag: String?
+        tag: String?,
+        now: Date?
     ) -> TaskRow {
         let outcome: TaskOutcome? = link.flatMap { link in
             switch link.outcome {
@@ -687,7 +751,8 @@ public struct CapturePomodoroClosePresentation: Equatable, Sendable {
         let typedDetails: [[String]] = typedPreviews.indices.map { i in
             i < task.typedWorkLogDetails.count ? task.typedWorkLogDetails[i] : []
         }
-        let accessibilityLabel: String
+        let resolvedMarks = CaptureTaskMark.resolveForDisplay(task.marks, at: now)
+        let baseAccessibilityLabel: String
         if let index = task.index, let outcome {
             let fate: String
             switch outcome {
@@ -706,13 +771,19 @@ public struct CapturePomodoroClosePresentation: Equatable, Sendable {
             }
             let typed = typedParts.isEmpty ? "" : ", \(typedParts.joined(separator: ", "))"
             if outcome == .parked {
-                accessibilityLabel = "Task \(index), \(taskText), \(transition), parked, not carried to the next Pomodoro\(chosen)\(typed)"
+                baseAccessibilityLabel =
+                    "Task \(index), \(taskText), \(transition), parked, not carried to the next Pomodoro\(chosen)\(typed)"
             } else {
-                accessibilityLabel = "Task \(index), \(taskText), \(fate)\(chosen)\(typed)"
+                baseAccessibilityLabel = "Task \(index), \(taskText), \(fate)\(chosen)\(typed)"
             }
         } else {
-            accessibilityLabel = transition
+            baseAccessibilityLabel = transition
         }
+        let accessibilityLabel = CaptureTaskMark.spoken(
+            baseAccessibilityLabel,
+            marks: resolvedMarks,
+            legacyTodo: nil
+        )
         return TaskRow(
             role: task.role,
             glyph: glyph,
@@ -735,7 +806,8 @@ public struct CapturePomodoroClosePresentation: Equatable, Sendable {
             usesNumericBadgeFallback: usesNumericBadgeFallback,
             isDimmed: isDimmed,
             caption: caption,
-            accessibilityLabel: accessibilityLabel
+            accessibilityLabel: accessibilityLabel,
+            marks: resolvedMarks
         )
     }
 

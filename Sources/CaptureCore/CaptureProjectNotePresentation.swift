@@ -16,14 +16,20 @@ import Foundation
 /// draft) and the same command resolving the clipboard for submission.
 /// There is no Swift-side ledger or Pomodoro math here, only wording.
 public struct CaptureProjectNotePresentation: Equatable, Sendable {
-    /// One linked task row: the task text and its `^id`.
+    /// One linked task row: the task text, its `^id`, and any task marks.
     public struct LinkedTaskRow: Equatable, Sendable {
         public let text: String
         public let blockID: String
+        public let marks: [CaptureTaskMark]
 
-        public init(text: String, blockID: String) {
+        public init(
+            text: String,
+            blockID: String,
+            marks: [CaptureTaskMark] = []
+        ) {
             self.text = text
             self.blockID = blockID
+            self.marks = marks
         }
     }
 
@@ -40,7 +46,7 @@ public struct CaptureProjectNotePresentation: Equatable, Sendable {
     public let notificationDetail: String
     public let previewAccessibilitySummary: String
 
-    public init?(capture: CaptureCommandSuccess) {
+    public init?(capture: CaptureCommandSuccess, now: Date? = nil) {
         guard let note = capture.projectNote else {
             return nil
         }
@@ -56,13 +62,22 @@ public struct CaptureProjectNotePresentation: Equatable, Sendable {
         let createdSuffix = createdPomodoro ? " (new)" : ""
         headerText = "Links \(count) \(noun) into \(destination)\(createdSuffix)"
         let displayedTasks = linkedTasks.map {
-            LinkedTaskRow(text: $0.text, blockID: $0.blockID)
+            LinkedTaskRow(
+                text: $0.text,
+                blockID: $0.blockID,
+                marks: CaptureTaskMark.resolveForDisplay($0.marks, at: now)
+            )
         }
         self.linkedTasks = displayedTasks
         notificationDetail = "Linked \(count) \(noun) into \(destination)"
-        previewAccessibilitySummary =
-            ([headerText] + displayedTasks.map { "\($0.text), ^\($0.blockID)" })
-            .joined(separator: ", ")
+        let taskParts = displayedTasks.map {
+            CaptureTaskMark.spoken(
+                "\($0.text), ^\($0.blockID)",
+                marks: $0.marks,
+                legacyTodo: nil
+            )
+        }
+        previewAccessibilitySummary = ([headerText] + taskParts).joined(separator: ", ")
     }
 }
 
@@ -74,26 +89,29 @@ public struct CaptureProjectNotePresentation: Equatable, Sendable {
 /// count; VoiceOver reads the moves in words. There is no Swift-side move
 /// math here, only Bob's `moved_tasks` rows and `move_summary` wording.
 public struct CaptureProjectNoteMovePresentation: Equatable, Sendable {
-    /// One moved task row: its status glyph, title, `^id`, and Bob's detail.
+    /// One moved task row: its status glyph, title, `^id`, Bob's detail, and marks.
     public struct MovedTaskRow: Equatable, Sendable {
         public let glyph: String
         public let text: String
         public let statusName: String
         public let blockID: String
         public let detail: String?
+        public let marks: [CaptureTaskMark]
 
         public init(
             glyph: String,
             text: String,
             statusName: String,
             blockID: String,
-            detail: String?
+            detail: String?,
+            marks: [CaptureTaskMark] = []
         ) {
             self.glyph = glyph
             self.text = text
             self.statusName = statusName
             self.blockID = blockID
             self.detail = detail
+            self.marks = marks
         }
     }
 
@@ -109,7 +127,7 @@ public struct CaptureProjectNoteMovePresentation: Equatable, Sendable {
     public let notificationDetail: String
     public let previewAccessibilitySummary: String
 
-    public init?(capture: CaptureCommandSuccess) {
+    public init?(capture: CaptureCommandSuccess, now: Date? = nil) {
         guard let note = capture.projectNote, !note.movedTasks.isEmpty else {
             return nil
         }
@@ -126,7 +144,8 @@ public struct CaptureProjectNoteMovePresentation: Equatable, Sendable {
                 detail: $0.detail.flatMap {
                     $0.trimmingCharacters(in: .whitespacesAndNewlines)
                         .isEmpty ? nil : $0
-                }
+                },
+                marks: CaptureTaskMark.resolveForDisplay($0.marks, at: now)
             )
         }
         if let summary = note.moveSummary, summary.repairedLinks > 0 {
@@ -153,7 +172,11 @@ public struct CaptureProjectNoteMovePresentation: Equatable, Sendable {
             if !row.statusName.isEmpty { parts.append(row.statusName) }
             if !row.blockID.isEmpty { parts.append("^\(row.blockID)") }
             if let detail = row.detail { parts.append(detail) }
-            return parts.joined(separator: ", ")
+            return CaptureTaskMark.spoken(
+                parts.joined(separator: ", "),
+                marks: row.marks,
+                legacyTodo: nil
+            )
         }
         var summaryParts = [headerText] + rowSummaries
         if let footer = repairFooterText { summaryParts.append(footer) }
@@ -301,7 +324,7 @@ public struct CaptureProjectNoteSuccessorPresentation: Equatable, Sendable {
     public let showsNoOpenTasksMessage: Bool
     public let previewAccessibilitySummary: String
 
-    public init?(capture: CaptureCommandSuccess) {
+    public init?(capture: CaptureCommandSuccess, now: Date? = nil) {
         guard let note = capture.projectNote, note.form == "offer" else {
             return nil
         }
@@ -316,10 +339,20 @@ public struct CaptureProjectNoteSuccessorPresentation: Equatable, Sendable {
         } else {
             let count = note.successors.count
             let noun = count == 1 ? "task" : "tasks"
-            previewAccessibilitySummary =
-                ([contextText, "Offers \(count) \(noun), press Return to choose what to pull in"]
-                    + note.successors.map(\.text))
-                    .joined(separator: ", ")
+            var parts = [
+                contextText,
+                "Offers \(count) \(noun), press Return to choose what to pull in",
+            ]
+            parts.append(
+                contentsOf: note.successors.map {
+                    CaptureTaskMark.spoken(
+                        $0.text,
+                        marks: CaptureTaskMark.resolveForDisplay($0.marks, at: now),
+                        legacyTodo: nil
+                    )
+                }
+            )
+            previewAccessibilitySummary = parts.joined(separator: ", ")
         }
     }
 }

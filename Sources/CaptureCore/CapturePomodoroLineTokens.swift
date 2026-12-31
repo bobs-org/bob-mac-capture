@@ -181,6 +181,118 @@ public enum CapturePomodoroLineTokens {
         return result
     }
 
+    /// Tokens of a dedicated Pomodoro Task Link row cut cleanly around Bob's
+    /// validated `link_range`: `prefix` (e.g. `"- 🍅 "`), `link` (e.g.
+    /// `"[[bob#^fix]]"` or `"~~[[bob#^fix]]~~"`), and `suffix` (e.g. `" #"`).
+    /// Joining all three token arrays always reproduces the exact stripped text.
+    public struct LinkSplit: Equatable, Sendable {
+        public let prefix: [CapturePomodoroLineToken]
+        public let link: [CapturePomodoroLineToken]
+        public let suffix: [CapturePomodoroLineToken]
+
+        public init(
+            prefix: [CapturePomodoroLineToken],
+            link: [CapturePomodoroLineToken],
+            suffix: [CapturePomodoroLineToken]
+        ) {
+            self.prefix = prefix
+            self.link = link
+            self.suffix = suffix
+        }
+    }
+
+    /// Splits `tokens` of `content` at a half-open UTF-8 `byteRange`, validating
+    /// that both bounds lie on valid `Character` boundaries in `content` and
+    /// inside any straddling token. Returns nil on any invalid or empty range so
+    /// callers leave the row unchanged.
+    public static func split(
+        _ tokens: [CapturePomodoroLineToken],
+        of content: String,
+        at byteRange: Range<Int>
+    ) -> LinkSplit? {
+        guard byteRange.lowerBound < byteRange.upperBound,
+            let charRange = stringRange(
+                in: content,
+                start: byteRange.lowerBound,
+                end: byteRange.upperBound
+            ),
+            !charRange.isEmpty
+        else {
+            return nil
+        }
+
+        let start = byteRange.lowerBound
+        let end = byteRange.upperBound
+        var prefix: [CapturePomodoroLineToken] = []
+        var link: [CapturePomodoroLineToken] = []
+        var suffix: [CapturePomodoroLineToken] = []
+        var cursor = 0
+
+        for token in tokens {
+            let tokenLength = token.text.utf8.count
+            let tokenEnd = cursor + tokenLength
+            if tokenEnd <= start {
+                prefix.append(token)
+            } else if cursor >= end {
+                suffix.append(token)
+            } else if cursor >= start && tokenEnd <= end {
+                link.append(token)
+            } else {
+                let utf8 = token.text.utf8
+                let cutStart = max(start, cursor) - cursor
+                let cutEnd = min(end, tokenEnd) - cursor
+                guard
+                    let lowerIdx = String.Index(
+                        utf8.index(utf8.startIndex, offsetBy: cutStart),
+                        within: token.text
+                    ),
+                    let upperIdx = String.Index(
+                        utf8.index(utf8.startIndex, offsetBy: cutEnd),
+                        within: token.text
+                    )
+                else {
+                    return nil
+                }
+                if lowerIdx > token.text.startIndex {
+                    prefix.append(
+                        CapturePomodoroLineToken(
+                            text: String(token.text[..<lowerIdx]),
+                            role: token.role,
+                            struck: token.struck,
+                            todo: token.todo
+                        )
+                    )
+                }
+                if lowerIdx < upperIdx {
+                    link.append(
+                        CapturePomodoroLineToken(
+                            text: String(token.text[lowerIdx..<upperIdx]),
+                            role: token.role,
+                            struck: token.struck,
+                            todo: token.todo
+                        )
+                    )
+                }
+                if upperIdx < token.text.endIndex {
+                    suffix.append(
+                        CapturePomodoroLineToken(
+                            text: String(token.text[upperIdx...]),
+                            role: token.role,
+                            struck: token.struck,
+                            todo: token.todo
+                        )
+                    )
+                }
+            }
+            cursor = tokenEnd
+        }
+
+        guard cursor == content.utf8.count, !link.isEmpty else {
+            return nil
+        }
+        return LinkSplit(prefix: prefix, link: link, suffix: suffix)
+    }
+
     /// The tokens of one staged line that carries TODOs, with its indentation
     /// as a token of its own. Empty when Bob marked nothing in it, so such a
     /// line keeps its plain rendering.

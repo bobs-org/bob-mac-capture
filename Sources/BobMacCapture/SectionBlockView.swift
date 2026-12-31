@@ -13,9 +13,14 @@ struct SectionBlockView: View {
     init(
         block: CaptureSectionBlock,
         dryRun: Bool,
+        now: Date? = nil,
         onExpandFold: @escaping () -> Void = {}
     ) {
-        presentation = CaptureSectionBlockPresentation(block: block, dryRun: dryRun)
+        presentation = CaptureSectionBlockPresentation(
+            block: block,
+            dryRun: dryRun,
+            now: now
+        )
         self.onExpandFold = onExpandFold
     }
 

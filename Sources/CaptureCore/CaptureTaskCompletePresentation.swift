@@ -19,10 +19,17 @@ public struct CaptureTaskCompletePresentation: Equatable, Sendable {
         public let transitionText: String
         /// `"sase.md ^write-test"`.
         public let locatorText: String
+        /// Pre-complete resolved drawable task-title marks in draw order.
+        public let marks: [CaptureTaskMark]
 
-        public init(transitionText: String, locatorText: String) {
+        public init(
+            transitionText: String,
+            locatorText: String,
+            marks: [CaptureTaskMark] = []
+        ) {
             self.transitionText = transitionText
             self.locatorText = locatorText
+            self.marks = marks
         }
     }
 
@@ -32,10 +39,17 @@ public struct CaptureTaskCompletePresentation: Equatable, Sendable {
         public let displayText: String
         /// `"sase.md ^ask-infra"`.
         public let locatorText: String
+        /// Pre-complete resolved drawable task-title marks in draw order.
+        public let marks: [CaptureTaskMark]
 
-        public init(displayText: String, locatorText: String) {
+        public init(
+            displayText: String,
+            locatorText: String,
+            marks: [CaptureTaskMark] = []
+        ) {
             self.displayText = displayText
             self.locatorText = locatorText
+            self.marks = marks
         }
     }
 
@@ -76,6 +90,8 @@ public struct CaptureTaskCompletePresentation: Equatable, Sendable {
     public let transitionText: String
     /// Task body without checkbox, inline fields, or trailing block ID.
     public let previewText: String
+    /// Pre-complete resolved drawable task-title marks for the root task.
+    public let marks: [CaptureTaskMark]
     public let tookSummary: TookSummary?
     public let subtaskRows: [SubtaskRow]
     public let leftOpenRows: [LeftOpenRow]
@@ -96,7 +112,8 @@ public struct CaptureTaskCompletePresentation: Equatable, Sendable {
     public init?(
         capture: CaptureCommandSuccess,
         tookBinding: CaptureTookOfferBinding? = nil,
-        itemIndex: Int? = nil
+        itemIndex: Int? = nil,
+        now: Date? = nil
     ) {
         guard normalizedKind(capture.kind) == "task_complete",
               let summary = capture.taskComplete
@@ -129,6 +146,8 @@ public struct CaptureTaskCompletePresentation: Equatable, Sendable {
         } else {
             transitionText = "\(previousMarker) → \(currentMarker)  \(previewText)"
         }
+        let resolvedMarks = CaptureTaskMark.resolveForDisplay(summary.marks, at: now)
+        marks = resolvedMarks
         tookSummary = Self.tookSummary(
             capture: capture, binding: tookBinding, itemIndex: itemIndex)
 
@@ -136,27 +155,36 @@ public struct CaptureTaskCompletePresentation: Equatable, Sendable {
             let from = CaptureTogglePresentation.marker(for: subtask.previousStatusSymbol)
             let to = CaptureTogglePresentation.marker(for: subtask.statusSymbol)
             let locator = Self.locator(notePath: subtask.notePath, blockID: subtask.blockID)
+            let rowMarks = CaptureTaskMark.resolveForDisplay(subtask.marks, at: now)
             if subtask.text.isEmpty {
-                return SubtaskRow(transitionText: "\(from) → \(to)", locatorText: locator)
+                return SubtaskRow(
+                    transitionText: "\(from) → \(to)",
+                    locatorText: locator,
+                    marks: rowMarks
+                )
             }
             return SubtaskRow(
                 transitionText: "\(from) → \(to)  \(subtask.text)",
-                locatorText: locator
+                locatorText: locator,
+                marks: rowMarks
             )
         }
 
         leftOpenRows = summary.subtasksLeftOpen.map { left in
             let marker = CaptureTogglePresentation.marker(for: left.statusSymbol)
             let locator = Self.locator(notePath: left.notePath, blockID: left.blockID)
+            let rowMarks = CaptureTaskMark.resolveForDisplay(left.marks, at: now)
             if left.text.isEmpty {
                 return LeftOpenRow(
                     displayText: "left \(left.statusName) \(marker)",
-                    locatorText: locator
+                    locatorText: locator,
+                    marks: rowMarks
                 )
             }
             return LeftOpenRow(
                 displayText: "left \(left.statusName) \(marker) \(left.text)",
-                locatorText: locator
+                locatorText: locator,
+                marks: rowMarks
             )
         }
 
@@ -172,13 +200,15 @@ public struct CaptureTaskCompletePresentation: Equatable, Sendable {
             },
             locator: { item in
                 Self.locator(notePath: item.notePath, blockID: item.blockID)
-            }
+            },
+            now: now
         )
         stillBlockedRows = SuccessorRows.stillBlockedRows(
             from: summary.stillBlocked,
             locator: { item in
                 Self.locator(notePath: item.notePath, blockID: item.blockID)
-            }
+            },
+            now: now
         )
 
         if isAlreadyDone || tookSummary != nil {
@@ -243,15 +273,30 @@ public struct CaptureTaskCompletePresentation: Equatable, Sendable {
         }
         notificationBody = body
 
-        var parts = ["\(headline): \(destinationLabel)", transitionText]
+        var parts = [
+            "\(headline): \(destinationLabel)",
+            CaptureTaskMark.spoken(transitionText, marks: resolvedMarks, legacyTodo: nil),
+        ]
         if let tookSummary {
             parts.append(tookSummary.accessibilityText)
         }
         for row in subtaskRows {
-            parts.append("closes \(row.transitionText) \(row.locatorText)")
+            parts.append(
+                CaptureTaskMark.spoken(
+                    "closes \(row.transitionText) \(row.locatorText)",
+                    marks: row.marks,
+                    legacyTodo: nil
+                )
+            )
         }
         for row in leftOpenRows {
-            parts.append("\(row.displayText) \(row.locatorText)")
+            parts.append(
+                CaptureTaskMark.spoken(
+                    "\(row.displayText) \(row.locatorText)",
+                    marks: row.marks,
+                    legacyTodo: nil
+                )
+            )
         }
         if let ledgerText {
             parts.append(ledgerText)
@@ -264,10 +309,18 @@ public struct CaptureTaskCompletePresentation: Equatable, Sendable {
             if let caption = row.captionText {
                 detail += " · \(caption)"
             }
-            parts.append(detail)
+            parts.append(
+                CaptureTaskMark.spoken(detail, marks: row.marks, legacyTodo: nil)
+            )
         }
         for row in stillBlockedRows {
-            parts.append("still blocked \(row.text) \(row.locatorText) · \(row.captionText)")
+            parts.append(
+                CaptureTaskMark.spoken(
+                    "still blocked \(row.text) \(row.locatorText) · \(row.captionText)",
+                    marks: row.marks,
+                    legacyTodo: nil
+                )
+            )
         }
         previewAccessibilitySummary = parts.joined(separator: ", ")
     }

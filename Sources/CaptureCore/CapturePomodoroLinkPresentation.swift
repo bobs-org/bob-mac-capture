@@ -64,8 +64,10 @@ public struct CapturePomodoroLinkPresentation: Equatable, Sendable {
     public let taskThemeLine: String?
     /// Optional ledger relocation, e.g. `BUILD → FIX · running entry renamed`.
     public let typeRelocationLine: String?
+    /// Pre-link resolved drawable task-title marks in draw order.
+    public let marks: [CaptureTaskMark]
 
-    public init?(capture: CaptureCommandSuccess) {
+    public init?(capture: CaptureCommandSuccess, now: Date? = nil) {
         guard Self.isPomodoroLinkKind(capture.kind) else {
             return nil
         }
@@ -220,7 +222,13 @@ public struct CapturePomodoroLinkPresentation: Equatable, Sendable {
         }
         notificationBody = bodyLines.joined(separator: "\n")
 
-        var previewParts = [routeDestinationLabel, transitionText, ledgerText]
+        let resolvedMarks = CaptureTaskMark.resolveForDisplay(capture.marks, at: now)
+        marks = resolvedMarks
+        var previewParts = [
+            routeDestinationLabel,
+            CaptureTaskMark.spoken(transitionText, marks: resolvedMarks, legacyTodo: nil),
+            ledgerText,
+        ]
         if let mergedText {
             previewParts.append(mergedText)
         }

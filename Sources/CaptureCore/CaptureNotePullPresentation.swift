@@ -8,12 +8,20 @@ public struct CaptureNotePullPresentation: Equatable, Sendable {
         public let text: String
         public let lane: String
         public let destination: String?
+        public let marks: [CaptureTaskMark]
 
-        public init(number: Int, text: String, lane: String, destination: String?) {
+        public init(
+            number: Int,
+            text: String,
+            lane: String,
+            destination: String?,
+            marks: [CaptureTaskMark] = []
+        ) {
             self.number = number
             self.text = text
             self.lane = lane
             self.destination = destination
+            self.marks = marks
         }
     }
 
@@ -28,7 +36,11 @@ public struct CaptureNotePullPresentation: Equatable, Sendable {
     public let notificationBody: String
     public let previewAccessibilitySummary: String
 
-    public init?(notePull: CaptureNotePull, group: CapturePullInGroup? = nil) {
+    public init?(
+        notePull: CaptureNotePull,
+        group: CapturePullInGroup? = nil,
+        now: Date? = nil
+    ) {
         guard !notePull.route.isEmpty || !notePull.note.isEmpty else {
             return nil
         }
@@ -42,7 +54,8 @@ public struct CaptureNotePullPresentation: Equatable, Sendable {
                 number: offer.offer?.n ?? 0,
                 text: offer.text,
                 lane: Self.lane(for: offer.previousStatusSymbol, fallback: offer.previousStatusName),
-                destination: Self.destination(for: offer.offer?.destination)
+                destination: Self.destination(for: offer.offer?.destination),
+                marks: CaptureTaskMark.resolveForDisplay(offer.marks, at: now)
             )
         }
         rows = Array(allRows.prefix(5))
@@ -55,11 +68,14 @@ public struct CaptureNotePullPresentation: Equatable, Sendable {
             return "• \(offer.text)" + (destination.map { " \($0)" } ?? "")
         }.joined(separator: "\n")
         var summary = [title, tag]
-        summary.append(contentsOf: allRows.map { row in
-            ["\(row.number). \(row.text)", row.lane, row.destination]
-                .compactMap { $0 }
-                .joined(separator: " · ")
-        })
+        summary.append(
+            contentsOf: allRows.map { row in
+                let base = ["\(row.number). \(row.text)", row.lane, row.destination]
+                    .compactMap { $0 }
+                    .joined(separator: " · ")
+                return CaptureTaskMark.spoken(base, marks: row.marks, legacyTodo: nil)
+            }
+        )
         if moreCount > 0 {
             summary.append("+\(moreCount) more")
         }

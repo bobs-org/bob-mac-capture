@@ -591,4 +591,17 @@ extension KeyedDecodingContainer {
         }
         return decoded.compactMap(\.value)
     }
+
+    /// Decodes a non-empty half-open UTF-8 byte pair `[start, end]`, returning
+    /// nil when absent, malformed, negative, or empty/inverted.
+    func byteRange(forKey key: Key) -> Range<Int>? {
+        guard let pair = try? decodeIfPresent([Int].self, forKey: key),
+            pair.count == 2,
+            pair[0] >= 0,
+            pair[0] < pair[1]
+        else {
+            return nil
+        }
+        return pair[0]..<pair[1]
+    }
 }

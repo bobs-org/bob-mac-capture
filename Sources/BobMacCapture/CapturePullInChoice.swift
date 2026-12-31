@@ -83,6 +83,14 @@ struct CapturePullInChoiceRow: Equatable, Identifiable {
         offerRow?.agentIDs ?? blockedRow?.agentIDs ?? []
     }
 
+    var marks: [CaptureTaskMark] {
+        offerRow?.marks ?? blockedRow?.marks ?? []
+    }
+
+    func resolvedMarks(at now: Date?) -> [CaptureTaskMark] {
+        CaptureTaskMark.resolveForDisplay(marks, at: now)
+    }
+
     var notePath: String {
         offerRow?.notePath ?? blockedRow?.notePath ?? ""
     }
@@ -295,11 +303,11 @@ struct CapturePullInChoiceRow: Equatable, Identifiable {
     }
 
     var accessibilityLabel: String {
-        accessibilityLabel(title: text)
+        accessibilityLabel(title: text, at: nil)
     }
 
     /// `title` names the agent when the filter matched one.
-    func accessibilityLabel(title: String) -> String {
+    func accessibilityLabel(title: String, at now: Date? = nil) -> String {
         var parts = [title]
         if let offerNumber {
             parts.insert("Offer \(offerNumber)", at: 0)
@@ -321,7 +329,11 @@ struct CapturePullInChoiceRow: Equatable, Identifiable {
         if !isSelectable {
             parts.append("not selectable")
         }
-        return parts.joined(separator: ", ")
+        return CaptureTaskMark.spoken(
+            parts.joined(separator: ", "),
+            marks: resolvedMarks(at: now),
+            legacyTodo: nil
+        )
     }
 }
 
@@ -762,6 +774,12 @@ struct CapturePullInChoiceState: Equatable {
 
     var hasVerdicts: Bool {
         outcomes.hasVerdicts
+    }
+
+    /// Earliest future timed mark transition (`then.at`) across all offer and
+    /// still-blocked rows in this choice state.
+    func nextMarkTransition(after now: Date) -> Date? {
+        rows.compactMap { CaptureTaskMark.nextTransition(in: $0.marks, after: now) }.min()
     }
 
     var requirementSelectableKeys: [String] {

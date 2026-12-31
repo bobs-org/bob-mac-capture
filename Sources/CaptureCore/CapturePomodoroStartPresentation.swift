@@ -116,10 +116,44 @@ public struct CapturePomodoroStartPresentation: Equatable, Sendable {
         /// `"Task 2, <text>, drops from today"` for numbered dropped rows;
         /// the task text for unnumbered rows.
         public let accessibilityLabel: String
+        /// Resolved drawable task-title marks in draw order.
+        public let marks: [CaptureTaskMark]
         /// Wikilink display text for the card title (`[[path|Alias]]` reads
         /// `Alias`), matching the pickers. Computed, so `Equatable` and the
         /// memberwise init are unchanged.
         public var displayTitle: TaskDisplayText { TaskDisplayText(parsing: taskText) }
+
+        public init(
+            glyph: TaskGlyph,
+            blockLink: String,
+            taskText: String,
+            locatorText: String,
+            warning: String?,
+            index: Int?,
+            isDropped: Bool,
+            badgeSymbolName: String?,
+            usesNumericBadgeFallback: Bool,
+            isDimmed: Bool,
+            isStruck: Bool,
+            caption: String?,
+            accessibilityLabel: String,
+            marks: [CaptureTaskMark] = []
+        ) {
+            self.glyph = glyph
+            self.blockLink = blockLink
+            self.taskText = taskText
+            self.locatorText = locatorText
+            self.warning = warning
+            self.index = index
+            self.isDropped = isDropped
+            self.badgeSymbolName = badgeSymbolName
+            self.usesNumericBadgeFallback = usesNumericBadgeFallback
+            self.isDimmed = isDimmed
+            self.isStruck = isStruck
+            self.caption = caption
+            self.accessibilityLabel = accessibilityLabel
+            self.marks = marks
+        }
     }
 
     /// At most this many task rows render in the card before a "+N more" line —
@@ -228,6 +262,10 @@ public struct CapturePomodoroStartPresentation: Equatable, Sendable {
     public let demotedText: String?
 
     public init?(capture: CaptureCommandSuccess) {
+        self.init(capture: capture, now: nil)
+    }
+
+    public init?(capture: CaptureCommandSuccess, now: Date?) {
         guard let summary = capture.pomodoroStart else {
             return nil
         }
@@ -243,7 +281,8 @@ public struct CapturePomodoroStartPresentation: Equatable, Sendable {
                 capture.warnings.first(
                     where: \.isPomodoroStartsDuringEvent
                 )?.message
-            )
+            ),
+            now: now
         )
     }
 
@@ -253,7 +292,8 @@ public struct CapturePomodoroStartPresentation: Equatable, Sendable {
         relativeTarget: String = "",
         captureText: String = "",
         pomodoroClockMixedWarning: String? = nil,
-        startsDuringEventWarning: String? = nil
+        startsDuringEventWarning: String? = nil,
+        now: Date? = nil
     ) {
         isDryRun = dryRun
         let override = summary.overrideOutcome
@@ -352,7 +392,7 @@ public struct CapturePomodoroStartPresentation: Equatable, Sendable {
         createdBadgeText = summary.createdPomodoro ? (dryRun ? "New" : "Created") : nil
         let isNamed = captureText.contains("#")
 
-        taskRows = Self.mergedRows(summary: summary)
+        taskRows = Self.mergedRows(summary: summary, now: now)
         let numberedCount = taskRows.filter { $0.index != nil }.count
         let unnumberedAllowance = max(0, Self.maxVisibleTaskRows - numberedCount)
         var visible: [TaskRow] = []
@@ -428,7 +468,9 @@ public struct CapturePomodoroStartPresentation: Equatable, Sendable {
                 ? ", nothing queued"
                 : ", \(tasks.count) queued task\(tasks.count == 1 ? "" : "s")"
         }
-        spoken += taskRows.compactMap { $0.index == nil ? nil : ", \($0.accessibilityLabel)" }.joined()
+        spoken += taskRows.compactMap {
+            ($0.index != nil || !$0.marks.isEmpty) ? ", \($0.accessibilityLabel)" : nil
+        }.joined()
         if let teachingHint {
             spoken += ". \(teachingHint.text)"
         }
@@ -605,7 +647,7 @@ public struct CapturePomodoroStartPresentation: Equatable, Sendable {
     /// `index` ascending, with unnumbered rows (older Bob) keeping ledger
     /// order after the numbered rows so they render exactly like today's
     /// card.
-    private static func mergedRows(summary: PomodoroStartSummary) -> [TaskRow] {
+    private static func mergedRows(summary: PomodoroStartSummary, now: Date?) -> [TaskRow] {
         let kept = (summary.tasks ?? []).map { ($0, false) }
         let dropped = summary.dropped.map { ($0, true) }
         let ordered = (kept + dropped).enumerated().sorted { lhs, rhs in
@@ -623,7 +665,7 @@ public struct CapturePomodoroStartPresentation: Equatable, Sendable {
                 return false
             }
         }
-        return ordered.map { taskRow(for: $0.element.0, dropped: $0.element.1) }
+        return ordered.map { taskRow(for: $0.element.0, dropped: $0.element.1, now: now) }
     }
 
     /// The `Type ~N to drop task N` example tokens. The `~N` token shares the
@@ -655,7 +697,11 @@ public struct CapturePomodoroStartPresentation: Equatable, Sendable {
         ]
     }
 
-    private static func taskRow(for task: PomodoroStartTask, dropped: Bool) -> TaskRow {
+    private static func taskRow(
+        for task: PomodoroStartTask,
+        dropped: Bool,
+        now: Date?
+    ) -> TaskRow {
         let glyph: TaskGlyph
         if dropped {
             glyph = .dropped
@@ -710,14 +756,19 @@ public struct CapturePomodoroStartPresentation: Equatable, Sendable {
         } else {
             caption = nil
         }
-        let accessibilityLabel: String
+        let resolvedMarks = CaptureTaskMark.resolveForDisplay(task.marks, at: now)
+        let baseAccessibilityLabel: String
         if let index = task.index {
-            accessibilityLabel = dropped
-                ? "Task \(index), \(taskText), drops from today"
-                : "Task \(index), \(taskText), queued"
+            let state = dropped ? "drops from today" : "queued"
+            baseAccessibilityLabel = "Task \(index), \(taskText), \(state)"
         } else {
-            accessibilityLabel = taskText
+            baseAccessibilityLabel = taskText
         }
+        let accessibilityLabel = CaptureTaskMark.spoken(
+            baseAccessibilityLabel,
+            marks: resolvedMarks,
+            legacyTodo: nil
+        )
         return TaskRow(
             glyph: glyph,
             blockLink: task.blockLink,
@@ -731,7 +782,8 @@ public struct CapturePomodoroStartPresentation: Equatable, Sendable {
             isDimmed: dropped,
             isStruck: dropped,
             caption: caption,
-            accessibilityLabel: accessibilityLabel
+            accessibilityLabel: accessibilityLabel,
+            marks: resolvedMarks
         )
     }
 }
