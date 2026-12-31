@@ -1,0 +1,47 @@
+#!/bin/sh
+# Refuse to compile Swift on a Mac for a SASE agent.
+#
+# Usage: Scripts/refuse-agent-build
+#
+# Called before Scripts/xcode-swift.sh builds, tests, or runs anything, first in the
+# `portable-check` recipe, and before Scripts/install.sh and Scripts/snooze-accept.sh
+# change the Mac. Exits 0 to allow the build and 2 to refuse it. Every message goes to
+# stderr, because callers capture stdout (`--show-bin-path`, the installed path).
+#
+# Monitors clear the agent identity, so SASE_MONITOR_ID counts too. LC_SASE_AGENT is
+# the marker that SSH forwards from another machine. This guards against habit and is
+# not a security boundary: raw `swift` and an SSH session without the marker rely on
+# the rule in AGENTS.md.
+#
+# Plain POSIX `sh` with no arguments or sibling files, so it can also be tried with
+# `ssh <mac> sh -s < Scripts/refuse-agent-build`.
+set -u
+
+nonblank() {
+    case "$1" in
+        *[![:space:]]*) return 0 ;;
+    esac
+    return 1
+}
+
+# Bryan's own shells and GitHub's runners carry none of these.
+nonblank "${SASE_AGENT:-}${SASE_AGENT_NAME:-}${SASE_MONITOR_ID:-}${LC_SASE_AGENT:-}" || exit 0
+[ "$(uname -s)" = "Darwin" ] || exit 0
+
+if nonblank "${BOB_MAC_BUILD_BYPASS:-}"; then
+    # Keep the notice to one line even if the reason is not.
+    reason="$(printf '%s' "${BOB_MAC_BUILD_BYPASS}" | LC_ALL=C tr '[:cntrl:]' ' ')"
+    printf 'refuse-agent-build: building on this Mac anyway (BOB_MAC_BUILD_BYPASS=%s)\n' \
+        "${reason}" >&2
+    exit 0
+fi
+
+cat >&2 <<'MESSAGE'
+error: agents do not build Bob Mac Capture on the MacBook
+  Swift builds slow down the laptop Bryan is working on.
+  Run Scripts/macos-ci-check instead, through /sase_monitor. It compiles and tests
+  this checkout's current files on GitHub.
+  Only for a build Bryan explicitly asked for on this Mac:
+    BOB_MAC_BUILD_BYPASS='<why>' <command>
+MESSAGE
+exit 2

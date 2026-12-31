@@ -28,6 +28,7 @@ jobs:
           python3 -B Scripts/test_build_version.py
           python3 -B Scripts/test_ci_test_shards.py
           python3 -B Scripts/test_fake_bob_locks.py
+          python3 -B Scripts/test_agent_build_guard.py
 
   # One job, because Macs are scarce: every extra macOS job is another wait for a runner.
   # A step without an `if` runs only when every earlier step passed. The conditions below
@@ -152,8 +153,9 @@ jobs:
           overwrite: true
           retention-days: 14
 
-      # From here on, the checks do not depend on the tests. A red lint skips only Bundle
-      # and the steps after it.
+      # From here on, the checks do not depend on the tests. The lint runs even after a
+      # failed build. Bundle needs both the build and the lint, so either one failing skips
+      # Bundle and the steps after it, and the Mac is free sooner.
       - name: Lint Swift formatting
         id: lint
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
@@ -167,7 +169,7 @@ jobs:
 
       - name: Bundle
         id: bundle
-        if: ${{ !cancelled() && steps.lint.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.lint.outcome == 'success' }}
         run: ./Scripts/bundle.sh --identity "-"
 
       - name: Verify plist and signature

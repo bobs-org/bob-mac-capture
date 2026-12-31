@@ -27,7 +27,8 @@ One failure in `macos` does not hide an unrelated one:
 | `Test (2/2)` | The build passed, even if shard 1 failed |
 | `Compare shards` and the render fixtures | Both shards passed |
 | `Lint Swift formatting` | The toolchain check passed, even if the build or tests failed |
-| `Bundle` and each step after it | The step before it in this chain passed, starting with the lint |
+| `Bundle` | The build and the lint passed, even if the tests failed |
+| Each step after `Bundle` | The step before it passed |
 
 Nothing new starts after a cancellation, so a cancelled run gives its Mac back.
 

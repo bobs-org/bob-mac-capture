@@ -246,6 +246,12 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+# Refuse an agent's install before the signing setup below can change the keychain.
+# The two read-only queries stay available.
+if [[ "${print_resolved_identity_only}" != "true" && "${check_signing_only}" != "true" ]]; then
+  "${package_root}/Scripts/refuse-agent-build"
+fi
+
 identity="${cli_identity}"
 if [[ -z "${identity}" && -n "${CODESIGN_IDENTITY:-}" ]]; then
   identity="${CODESIGN_IDENTITY}"
@@ -253,7 +259,7 @@ fi
 
 # Resolve a still-empty identity against the keychain: the stable identity when
 # it exists, ad-hoc with a loud warning otherwise. bundle.sh keeps its own
-# ad-hoc default for agent scratch builds; only `just install` resolves.
+# ad-hoc default for development builds; only `just install` resolves.
 resolved_from_keychain=false
 if [[ -z "${identity}" ]]; then
   identity="$(find_stored_signing_identity)"

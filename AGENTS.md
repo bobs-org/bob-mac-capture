@@ -5,22 +5,23 @@ The `docs/` tree is mounted into Bob's site; documentation changes require `just
 Never land Swift you have not compiled, and never write a plan that tells an agent
 to skip compiling.
 
-On a host without Xcode, run `just portable-check`. If `swift` is missing, run it
-on a tailnet host that has Swift (athena).
+Run `just portable-check` on Linux, even when you work from the Mac. If `swift` is
+missing, run it on a tailnet host that has Swift (athena).
 
-`portable-check` cannot type-check `Sources/BobMacCapture*` or
-`Tests/BobMacCapture*`. When you change those, compile a scratch copy on the mac
-(best effort): rsync without `.build`/`.git`, then `bundle.sh` and
-`just typecheck-tests`, then delete the copy. Never use Bryan's
-checkout or `just install` there.
-The Mac has only Command Line Tools, which ship no XCTest, so `--build-tests` cannot
-work there; `typecheck-tests` type-checks every test target against a stub, and CI
-still runs the tests.
+On Linux, `portable-check` cannot type-check `Sources/BobMacCapture*` or
+`Tests/BobMacCapture*`. GitHub compiles those through `Scripts/macos-ci-check`. If its
+`Build` step fails, read the compile errors in the run's log.
 
-If the mac is offline, say in the final report that the macOS targets are
-unverified. An offline mac skips only the scratch typecheck; it never waives
-`Scripts/macos-ci-check` before landing or `Scripts/macos-ci-check --landed` after
-pushing. Never close a phase while its macOS Build is unverified.
+**Do not build on Bryan's MacBook** (`hypnos`, also called `mac`), even if an older plan
+says to. That covers `swift`, `just`, and `Scripts/` builds, over SSH or in a monitor too.
+Never use Bryan's checkout or `just install` to verify a change.
+`Scripts/refuse-agent-build` stops the usual commands with exit 2. Set
+`BOB_MAC_BUILD_BYPASS='<why>'` only for a build Bryan explicitly asked for there.
+
+Until CI passes `Build`, report the macOS targets as unverified. A passed `Build` does not
+waive the rest of CI: `Scripts/macos-ci-check` must still pass before landing, and
+`Scripts/macos-ci-check --landed` after pushing. Never close a phase while its macOS Build
+is unverified.
 
 ## After you push
 
@@ -35,8 +36,9 @@ the wait early: always run `--landed`, even after a clean rebase.
 only the lines you change; never re-indent whole files.
 
 CI runs everything that needs a Mac in one `macos` job, and the script tests in `scripts`
-on Linux. One red step does not stop unrelated ones, so read every red step. A red **Lint
-Swift formatting** step skips only the bundle, launch, and install checks after it.
+on Linux. One red step does not stop unrelated ones, so read every red step. A red
+**Build** or **Lint Swift formatting** step skips the bundle, launch, and install checks.
+A red **Build** also skips the tests.
 
 `Test (1/2)` and `Test (2/2)` each have their own 20-minute watchdog. A test step that
 dies there is a hang. The sampled xctest stack in that step's log, or in the

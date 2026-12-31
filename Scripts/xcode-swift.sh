@@ -15,6 +15,10 @@ Honors DEVELOPER_DIR / the active `xcode-select` choice. Accepts either Command 
 Tools for Xcode 26+ or a full Xcode 26+ developer directory when the selected tools can
 resolve a macOS 26+ SDK and Apple Swift executable. Fails before invoking Swift, with an
 actionable message, when those requirements are not met.
+
+SASE agents may not `build`, `test`, or `run` on a Mac: Scripts/refuse-agent-build
+stops those with exit 2 before looking for a toolchain. Set BOB_MAC_BUILD_BYPASS='<why>'
+only for a build Bryan asked for. `format` and `--version` are always allowed.
 USAGE
 }
 
@@ -22,6 +26,10 @@ if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
   usage
   exit 0
 fi
+
+case "${1:-}" in
+  build|test|run) "$(dirname "${BASH_SOURCE[0]}")/refuse-agent-build" ;;
+esac
 
 readonly min_sdk_major=26
 readonly command_line_tools_dir="/Library/Developer/CommandLineTools"

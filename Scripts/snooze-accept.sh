@@ -121,6 +121,12 @@ script_repo_root() {
     (cd -- "$(dirname -- "$0")/.." && pwd -P)
 }
 
+# up, rebuild, and variant compile the app. Call this before they create anything or
+# stop the scratch app.
+refuse_agent_build() {
+    "$(script_repo_root)/Scripts/refuse-agent-build"
+}
+
 # PIDs whose full command line contains the fixed string $1, one per line.
 pids_matching() {
     pgrep -f "$1" 2>/dev/null || true
@@ -346,14 +352,6 @@ stop_stream() {
 do_up() {
     local sha="" src_repo src_sha dirty src_bundle plist_id notification_client
     mac_only
-    need git
-    need rsync
-    need python3
-    need defaults
-    [ -x /usr/libexec/PlistBuddy ] || die "missing required command: PlistBuddy"
-    need open
-    need notifyutil
-    command -v bob >/dev/null 2>&1 || die "missing required command: bob"
     while [ "$#" -gt 0 ]; do
         case "$1" in
             --sha)
@@ -369,6 +367,15 @@ do_up() {
                 ;;
         esac
     done
+    refuse_agent_build
+    need git
+    need rsync
+    need python3
+    need defaults
+    [ -x /usr/libexec/PlistBuddy ] || die "missing required command: PlistBuddy"
+    need open
+    need notifyutil
+    command -v bob >/dev/null 2>&1 || die "missing required command: bob"
     if [ -e "$ROOT" ]; then
         die "root $ROOT exists; run down first"
     fi
@@ -843,6 +850,7 @@ seed_accept_defaults() {
 do_rebuild() {
     local sha="" src_repo scratch_pid
     mac_only
+    refuse_agent_build
     load_variant
     need git
     need rsync
@@ -1087,6 +1095,7 @@ do_shim() {
 do_variant() {
     local which="${1:-}" src_repo sha scratch_pid
     mac_only
+    refuse_agent_build
     [ -d "$ROOT" ] || die "no harness root; run up first"
     case "$which" in
         noauth | accept) ;;

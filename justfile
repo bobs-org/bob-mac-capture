@@ -17,7 +17,9 @@ test:
 
 # Gate for hosts without Xcode (Linux): parse-lint every Swift file, then build and
 # test the portable CaptureCore/RefsCore targets with the PATH Swift toolchain.
+# This calls `swift` directly, so it needs its own guard against agent builds on a Mac.
 portable-check:
+    ./Scripts/refuse-agent-build
     if command -v swift-format >/dev/null 2>&1; then \
       swift-format lint --recursive Package.swift Sources Tests; \
     else \
@@ -99,3 +101,4 @@ check-scripts: docs-test
     python3 -B Scripts/test_build_version.py
     python3 -B Scripts/test_ci_test_shards.py
     python3 -B Scripts/test_fake_bob_locks.py
+    python3 -B Scripts/test_agent_build_guard.py

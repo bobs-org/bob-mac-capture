@@ -60,12 +60,12 @@ just test
 just bundle
 ```
 
-On a host without Xcode, only CaptureCore, RefsCore, and refs-rank build; `just portable-check` lints every Swift file and builds and tests those targets, but cannot type-check the `BobMacCapture*` targets.
+On Linux, only CaptureCore, RefsCore, and refs-rank build. There, `just portable-check` uses the `swift` on `PATH` to lint every Swift file and to build and test those targets. It cannot type-check the `BobMacCapture*` targets.
 
 `just typecheck-tests` type-checks all test targets on a Mac with only Command Line Tools.
 
 `just bundle` creates `.build/bundle/Bob Mac Capture.app` and signs it with the ad-hoc
-identity `-`, which is the right default for agent scratch builds. `just install`
+identity `-`, which is the right default for development builds. `just install`
 instead resolves its identity: an explicit `--identity` or `CODESIGN_IDENTITY` wins
 (including `-`), otherwise it signs with the stable "Bob Mac Capture Local" identity
 when the login keychain holds it, and falls back to ad-hoc with a loud warning:

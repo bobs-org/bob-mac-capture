@@ -14,7 +14,7 @@ just test
 just bundle
 ```
 
-On a host without Xcode, only CaptureCore, RefsCore, and refs-rank build; `just portable-check` lints every Swift file and builds and tests those targets, but cannot type-check the `BobMacCapture*` targets.
+On Linux, only CaptureCore, RefsCore, and refs-rank build. There, `just portable-check` uses the `swift` on `PATH` to lint every Swift file and to build and test those targets. It cannot type-check the `BobMacCapture*` targets.
 
 One portable test also talks to an installed `sase lsp`. It is skipped unless you ask for it:
 
@@ -26,7 +26,7 @@ CAPTURE_TEST_SASE_LSP=1 swift test --filter testRealSaseWhenEnabled
 
 `just typecheck-tests` type-checks all test targets on a Mac with only Command Line Tools.
 
-`just bundle` creates `.build/bundle/Bob Mac Capture.app` and signs it with the ad-hoc identity `-`, which is the right default for agent scratch builds. `just install` instead resolves its identity: an explicit `--identity` or `CODESIGN_IDENTITY` wins (including `-`), otherwise it signs with the stable "Bob Mac Capture Local" identity when the login keychain holds it, and falls back to ad-hoc with a loud warning:
+`just bundle` creates `.build/bundle/Bob Mac Capture.app` and signs it with the ad-hoc identity `-`, which is the right default for development builds. `just install` instead resolves its identity: an explicit `--identity` or `CODESIGN_IDENTITY` wins (including `-`), otherwise it signs with the stable "Bob Mac Capture Local" identity when the login keychain holds it, and falls back to ad-hoc with a loud warning:
 
 ```bash
 just install ~/Applications
@@ -38,6 +38,16 @@ just install ~/Applications "Apple Development: Name (TEAMID)"
 Ad-hoc signatures are useful for local development, but notification permissions, Accessibility grants, and launch-at-login trust are tied to the installed signed bundle. Reinstalling with a new or expired certificate can require reauthorizing those system permissions.
 
 `just signing-check` runs the identity check without building. `just signing-identity` creates the stable local signing identity from a GUI Terminal.
+
+### Agent builds on a Mac
+
+SASE agents do not build on the MacBook, because Swift builds slow it down. `Scripts/refuse-agent-build` stops them with exit 2 before anything compiles or changes. It covers `just build`, `just test`, `just bundle`, `just typecheck-tests`, `just portable-check`, `just install`, and the `up`, `rebuild`, and `variant` commands of `Scripts/snooze-accept.sh`. Formatting, `--version`, and `just signing-check` still work. Agents check their changes on GitHub with [`Scripts/macos-ci-check`](ci.md#precommit-macos-check) instead.
+
+The guard acts only on macOS, when `SASE_AGENT`, `SASE_AGENT_NAME`, `SASE_MONITOR_ID`, or `LC_SASE_AGENT` is set. Ordinary shells and GitHub's runners pass. For a build Bryan asked an agent to run on the Mac, give the reason:
+
+```bash
+BOB_MAC_BUILD_BYPASS='Bryan asked for a local bundle' just bundle
+```
 
 ## Build identity
 
@@ -55,9 +65,8 @@ source `Resources/Info.plist` stays `0.1.0` / `1`.
 
 A clean checkout of a commit past any `v*` tag uses tag distance in
 `BobDisplayVersion`. This repository has no tags yet, so the count is the total
-number of commits. A nested copy without `.git` (the scratch tree AGENTS.md tells
-agents to rsync) stamps `0.1.0+unstamped` and still bundles. The SHA in the
-display string is seven hex characters.
+number of commits. A nested copy without `.git` stamps `0.1.0+unstamped` and
+still bundles. The SHA in the display string is seven hex characters.
 
 ## Toolchain selection
 
