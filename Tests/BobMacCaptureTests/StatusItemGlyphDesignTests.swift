@@ -118,8 +118,8 @@ final class StatusItemGlyphDesignTests: XCTestCase {
     }
 
     /// The whole item in every machine state, with and without both badges, on
-    /// light, dark, and highlighted menu bars at 1x and 2x: one sheet for each.
-    /// The gauges sit under the digits, so check that each digit reads at 1x.
+    /// light, dark, highlighted, and blue menu bars at 1x and 2x: one sheet for each.
+    /// Check that each count reads on its badge, above all at 1x on blue.
     @MainActor
     func testRenderMachineCellsToPNG() throws {
         guard let path = ProcessInfo.processInfo.environment["BOB_MAC_CAPTURE_RENDER_DIR"],
@@ -131,12 +131,22 @@ final class StatusItemGlyphDesignTests: XCTestCase {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let three = StatusItemCapacityTests.cells("three")
         let states = StatusItemCapacityTests.cells("states")
-        let wide = ["10", "12", "10"].enumerated().map { index, glance in
-            StatusItemCapacityTests.cell(
-                glance, fill: 0.9 - Double(index) * 0.35, hue: three[index].hue)
+        typealias Tests = StatusItemCapacityTests
+        let wide = [
+            Tests.cell("10", used: 0, of: 10), Tests.cell("12", used: 8, of: 20),
+            Tests.cell("10", used: 22, of: 32),
+        ]
+        let zeros = [
+            Tests.cell("0", tone: .noRoom, used: 5, of: 5),
+            Tests.cell("0", tone: .noRoom, used: 4.25, of: 5), Tests.cell("3", used: 1, of: 4),
+        ]
+        let steps = stride(from: 5.0, to: 100, by: 10).map {
+            Tests.cell("\(Int($0))", used: 100 - $0, of: 100)
         }
         let badge = StatusItemConflictBadge(try ConflictBadgeTests.alarm(12))
-        let rows: [[StatusItemCapacityCell]] = [three, states, wide, Array(three.prefix(1)), []]
+        let rows: [[StatusItemCapacityCell]] = [
+            Tests.screenshot, three, states, wide, zeros, steps, Array(three.prefix(1)), [],
+        ]
         for scale in [1, 2] {
             for bar in StatusItemCapacityTests.Bar.allCases {
                 let sheet = try StatusItemCapacityTests.sheet(

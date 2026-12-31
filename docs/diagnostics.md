@@ -15,7 +15,7 @@ The only always-visible surface is a purpose-designed monochrome mark: a geometr
   `bob Not Resolved — Open Settings…` row above the healthy items.
 - **Wake beacon**: a small amber alarm badge with the unacknowledged delivered-task count in the top-right corner. A separate color accessory keeps the base glyph template-tinted while preserving the badge's amber. The tooltip reads `Bob Mac Capture — N snoozed tasks ready` (or `1 snoozed task ready`), and the accessibility label names the count; the unresolved suffix is kept when both states coexist. Clearing follows the shared acknowledgement lifecycle: panel open, Open, +15m success, 60 minutes after delivery, day rollover, disable, or a change of vault or Bob executable. No stale capture-landed pulse restores a cleared count.
 - **Sync conflicts**: a red badge in the bottom-right corner; see [Sync conflict badge](#sync-conflict-badge).
-- **Machines**: one number and gauge for each machine to the right of the "b"; see [Machine capacity](#machine-capacity). Both badges stay on the "b". With the [setting](settings.md#agents) off, no machines, or an older bob, the icon is the square "b" alone.
+- **Machines**: one colored count in its own badge for each machine to the right of the "b"; see [Machine capacity](#machine-capacity). The amber and red badges stay on the "b". With the [setting](settings.md#agents) off, no machines, or an older bob, the icon is the square "b" alone.
 - **Capture landed**: after every successful submit, the bullet briefly swells and
   settles (420 ms). The pulse is skipped when Reduce Motion is on. Pulse frames read the live presentation, so a beacon cleared mid-pulse stays cleared, and the pulse coexists with the unresolved marker and the beacon.
 
@@ -42,19 +42,23 @@ Settings › Agenda says `Upgrade bob to see sync conflicts`.
 
 ## Machine capacity
 
-The menu-bar icon shows one cell for each machine in Bob's `agents.machines`, in that
-order. The number is how many default agents that machine could start now. The gauge
-under it fills with free room in the machine's color.
+The menu-bar icon shows one badge for each machine in Bob's `agents.machines`, in that
+order. The number is how many default agents that machine could start now. Its color is
+the share of the machine that is free, in the same ten steps as SASE's TUI uses for
+`cap 20/32` and its usage windows: blue is almost all free, then teal, green, yellow and
+orange, down to red.
 
-| Cell | Meaning |
+| Badge | Meaning |
 | --- | --- |
-| A number | Room for that many default agents |
-| Dim `0` | No whole default agent fits. A sliver in the gauge is room for less than one |
-| Red `!`, no gauge | SASE's own count is invalid, so new agents are blocked |
-| Dim `–`, no gauge | No answer. It never means zero |
+| Colored number | Room for that many default agents |
+| Colored `0` | A little is free, but not enough for one whole default agent |
+| `0` on solid red | The machine is full or over its limit |
+| `!` on solid red | SASE's own count is invalid, so new agents are blocked |
+| Gray `–` | No answer. It never means zero |
 
-macOS tints the numbers together with the "b", so they match any menu bar. The tooltip
-and the VoiceOver label name every machine:
+Each badge has its own background, so the counts read on any wallpaper. The badges are
+dark on a dark menu bar and light on a light one. The color does not say which machine
+it is: the order does, and the tooltip and the VoiceOver label name every machine:
 `athena, 1 free, 6.25 of 8 in use, 2 queued`.
 
 The status menu starts with one row for each machine in Bob's `agents.machines`, in that
@@ -82,9 +86,9 @@ seconds while the display is awake and your session is active. Those checks may 
 Bob's 20-second cache. Opening the menu adds `-r` for a fresh answer, and the rows change
 in place. After a failure the last answer stays until its deadline.
 
-With no machines, or with a bob that lacks the command, there are no cells and no rows. Settings ›
+With no machines, or with a bob that lacks the command, there are no badges and no rows. Settings ›
 Agents then says why, and it also has the
-[switch that removes the cells and stops the timer](settings.md#agents).
+[switch that removes the badges and stops the timer](settings.md#agents).
 
 ## Settings diagnostics and Recent Activity
 

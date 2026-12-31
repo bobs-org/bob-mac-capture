@@ -98,13 +98,13 @@ struct CaptureConflictBandView: View {
 
 extension Color {
     fileprivate init(conflictHex hex: String) {
-        self.init(nsColor: NSColor(conflictHex: hex))
+        self.init(nsColor: NSColor(srgbHex: hex))
     }
 }
 
 extension NSColor {
-    /// One of `ConflictTone`'s `#rrggbb` reds, in sRGB.
-    convenience init(conflictHex hex: String) {
+    /// One of CaptureCore's `#rrggbb` colors, in sRGB.
+    convenience init(srgbHex hex: String) {
         let value = UInt32(hex.dropFirst(), radix: 16) ?? 0xff0000
         self.init(
             srgbRed: CGFloat((value >> 16) & 0xff) / 255,

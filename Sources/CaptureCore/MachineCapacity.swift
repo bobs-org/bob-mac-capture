@@ -1,7 +1,7 @@
 import Foundation
 
 /// How one machine looks at one moment: every word, number, and tone in it is
-/// Bob's. The app only draws it.
+/// Bob's. The app draws it and picks the color.
 public struct MachineCapacityFace: Equatable, Sendable {
     public enum Tone: String, Sendable {
         /// At least one default agent fits now.
@@ -17,17 +17,18 @@ public struct MachineCapacityFace: Equatable, Sendable {
     public let tone: Tone
     /// The one or two characters for a menu bar cell.
     public let glance: String
-    /// Free share of the machine, 0 to 1. Nil draws no gauge.
-    public let fill: Double?
+    /// The color of `glance`. The one thing here that is the app's and not Bob's.
+    public let ink: MachineCapacityInk
     public let headline: String
     public let detail: String?
 
     public init(
-        tone: Tone, glance: String, fill: Double? = nil, headline: String, detail: String? = nil
+        tone: Tone, glance: String, used: Double? = nil, limit: Double? = nil, headline: String,
+        detail: String? = nil
     ) {
         self.tone = tone
         self.glance = glance
-        self.fill = fill.flatMap { $0.isFinite ? min(max($0, 0), 1) : nil }
+        ink = MachineCapacityInk(tone: tone, used: used, limit: limit)
         self.headline = headline
         self.detail = detail
     }
@@ -47,14 +48,18 @@ extension MachineCapacityFace: Decodable {
             return
         }
         self.init(
-            tone: tone, glance: glance, fill: try? container.decode(Double.self, forKey: .fill),
+            tone: tone, glance: glance,
+            // Not Bob's `fill`, whose two decimals land on the wrong color for some loads.
+            used: try? container.decode(Double.self, forKey: .used),
+            limit: try? container.decode(Double.self, forKey: .limit),
             headline: headline, detail: try? container.decode(String.self, forKey: .detail))
     }
 
     private enum CodingKeys: String, CodingKey {
         case tone
         case glance
-        case fill
+        case used
+        case limit
         case headline
         case detail
     }

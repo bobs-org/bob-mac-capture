@@ -25,14 +25,26 @@ final class StatusItemCapacityTests: XCTestCase {
     }
 
     static func cell(
-        _ glance: String, tone: MachineCapacityFace.Tone = .room, fill: Double? = 0.5,
-        hue: PomodoroHomeHue? = .blue
+        _ glance: String, tone: MachineCapacityFace.Tone = .room, used: Double? = nil,
+        of limit: Double? = nil
     ) -> StatusItemCapacityCell {
-        StatusItemCapacityCell(
-            MachineCapacityRow(
-                name: "m", hue: hue,
-                face: MachineCapacityFace(tone: tone, glance: glance, fill: fill, headline: "h")))
+        StatusItemCapacityCell(row(glance, tone: tone, used: used, of: limit))
     }
+
+    static func row(
+        _ glance: String, tone: MachineCapacityFace.Tone = .room, used: Double? = nil,
+        of limit: Double? = nil
+    ) -> MachineCapacityRow {
+        MachineCapacityRow(
+            name: "m",
+            face: MachineCapacityFace(
+                tone: tone, glance: glance, used: used, limit: limit, headline: "h"))
+    }
+
+    /// Bryan's screenshot: 12 of 32 free, and two idle machines.
+    static let screenshot = [
+        cell("12", used: 20, of: 32), cell("20", used: 0, of: 20), cell("4", used: 0, of: 4),
+    ]
 
     // MARK: - Drawing helpers
 
@@ -44,6 +56,8 @@ final class StatusItemCapacityTests: XCTestCase {
         case lightHighlighted = "light-highlighted"
         case darkHighlighted = "dark-highlighted"
         case accent
+        /// Bryan's own menu bar: a blue wallpaper under a dark bar.
+        case blue
 
         var isLight: Bool { self == .light || self == .lightHighlighted }
         var ink: NSColor { isLight ? .black : .white }
@@ -56,6 +70,8 @@ final class StatusItemCapacityTests: XCTestCase {
             case .lightHighlighted: return NSColor(white: 0.78, alpha: 1)
             case .darkHighlighted: return NSColor(white: 0.32, alpha: 1)
             case .accent: return .systemBlue
+            case .blue:
+                return NSColor(srgbRed: 0x3F / 255, green: 0x77 / 255, blue: 0xAD / 255, alpha: 1)
             }
         }
     }
@@ -134,14 +150,33 @@ final class StatusItemCapacityTests: XCTestCase {
         return rows.flatMap { $0[Int(rect.minX * 2)..<Int(rect.maxX * 2)] }.max() ?? 0
     }
 
-    private func digitArea(_ cell: NSRect) -> NSRect {
-        NSRect(x: cell.minX, y: 1, width: cell.width, height: 11)
-    }
-
-    private func gaugeArea(_ cell: NSRect) -> NSRect {
-        NSRect(
-            x: cell.minX, y: StatusItemCapacityGlyph.Metrics.gaugeTop, width: cell.width,
-            height: StatusItemCapacityGlyph.Metrics.gaugeHeight)
+    /// Brightness, 0 to 1, of each cell's badge, and how far its text gets from it.
+    /// Badges are opaque, so alpha cannot tell their text from their background.
+    private func brightness(
+        _ cells: [StatusItemCapacityCell], _ bar: Bar
+    ) throws -> [(badge: CGFloat, text: CGFloat)] {
+        let image = StatusItemCapacityGlyph.colorImage(cells, appearance: bar.appearance)
+        let rep = try Self.bitmap(image.size, scale: 2)
+        Self.draw(into: rep) { image.draw(in: NSRect(origin: .zero, size: image.size)) }
+        func gray(_ x: Int, _ y: Int) throws -> CGFloat {
+            let color = try XCTUnwrap(rep.colorAt(x: x, y: y))
+            XCTAssertGreaterThan(color.alphaComponent, 0.98, "the wallpaper never shows through")
+            return 0.299 * color.redComponent + 0.587 * color.greenComponent
+                + 0.114 * color.blueComponent
+        }
+        return try StatusItemLayout.cellRects(cells).map { rect in
+            let middle = Int(rect.midY * 2)
+            let badge = try gray(Int(rect.minX * 2) + 3, middle)
+            // Clear of the rounded corners.
+            let inside = rect.insetBy(dx: 2, dy: 2)
+            var farthest: CGFloat = 0
+            for y in Int(inside.minY * 2)..<Int(inside.maxY * 2) {
+                for x in Int(inside.minX * 2)..<Int(inside.maxX * 2) {
+                    farthest = max(farthest, abs(try gray(x, y) - badge))
+                }
+            }
+            return (badge, farthest)
+        }
     }
 
     // MARK: - Place
@@ -182,11 +217,12 @@ final class StatusItemCapacityTests: XCTestCase {
         }
     }
 
-    func testThreeMachinesStayUnderNinetyPoints() {
+    func testThreeTwoDigitCountsFitIn102Points() {
         XCTAssertEqual(StatusItemLayout.itemLength([]), NSStatusItem.squareLength)
-        XCTAssertEqual(StatusItemLayout.itemLength(Self.cells("three")), 77)
+        XCTAssertEqual(StatusItemLayout.itemLength(Self.cells("three")), 80)
+        XCTAssertEqual(StatusItemLayout.itemLength(Self.screenshot), 94)
         let widest = ["10", "10", "10"].map { Self.cell($0) }
-        XCTAssertLessThan(StatusItemLayout.itemLength(widest), 90)
+        XCTAssertLessThanOrEqual(StatusItemLayout.itemLength(widest), 102)
         for cells in [Self.cells("three"), widest] {
             let rects = StatusItemLayout.cellRects(cells)
             XCTAssertGreaterThan(rects[0].minX, StatusItemGlyph.Metrics.conflictTrailing + 1)
@@ -198,32 +234,37 @@ final class StatusItemCapacityTests: XCTestCase {
 
     // MARK: - Drawing
 
-    func testEachStateLooksDifferentWithoutColor() throws {
+    func testEachStateReadsWithoutColor() throws {
         let cells = [
-            Self.cell("1", fill: 0.22), Self.cell("0", tone: .noRoom, fill: 0.15),
-            Self.cell("–", tone: .unknown, fill: nil), Self.cell("!", tone: .blocked, fill: nil),
+            Self.cell("1", used: 6.25, of: 8), Self.cell("0", tone: .noRoom, used: 4.25, of: 5),
+            Self.cell("0", tone: .noRoom, used: 5, of: 5), Self.cell("–", tone: .unknown),
+            Self.cell("!", tone: .blocked),
         ]
+        for bar in [Bar.dark, .light] {
+            let found = try brightness(cells, bar)
+            for (cell, one) in zip(cells, found) {
+                XCTAssertGreaterThan(one.text, 0.3, "\(cell.glance) on \(bar)")
+            }
+            let plain = found[0].badge
+            XCTAssertEqual(found[1].badge, plain, accuracy: 0.02)
+            XCTAssertEqual(found[3].badge, plain, accuracy: 0.02)
+            // A full 0 and a partly free 0 differ by their badge, not only by hue.
+            XCTAssertGreaterThan(abs(found[2].badge - plain), 0.25, "\(bar)")
+            XCTAssertEqual(found[4].badge, found[2].badge, accuracy: 0.02)
+        }
+    }
+
+    func testTheTemplateIsTheBAlone() throws {
+        let cells = Self.cells("states")
         let template = StatusItemGlyph.image(for: .ready, cells: cells)
-        XCTAssertTrue(template.isTemplate, "macOS tints the b and the numbers together")
+        XCTAssertTrue(template.isTemplate, "macOS tints the b")
         let color = StatusItemCapacityGlyph.colorImage(cells, appearance: Bar.light.appearance)
         XCTAssertFalse(color.isTemplate)
+        XCTAssertEqual(template.size, color.size, "AppKit places both layers alike")
         let ink = try alphas(template)
-        let paint = try alphas(color)
-        let rects = StatusItemLayout.cellRects(cells)
-        let dimmed = StatusItemCapacityGlyph.Metrics.dimmed
-
-        XCTAssertGreaterThan(strongest(ink, in: digitArea(rects[0])), 0.95)
-        for index in 1...2 {
-            let alpha = strongest(ink, in: digitArea(rects[index]))
-            XCTAssertGreaterThan(alpha, dimmed - 0.15)
-            XCTAssertLessThan(alpha, dimmed + 0.05)
-        }
-        XCTAssertEqual(strongest(ink, in: digitArea(rects[3])), 0, "the ! has its own color")
-        XCTAssertGreaterThan(strongest(paint, in: digitArea(rects[3])), 0.9)
-        XCTAssertGreaterThan(strongest(paint, in: gaugeArea(rects[0])), 0.9)
-        XCTAssertGreaterThan(strongest(paint, in: gaugeArea(rects[1])), 0.9, "a sliver")
-        XCTAssertEqual(strongest(paint, in: gaugeArea(rects[2])), 0, "no gauge without an answer")
-        XCTAssertEqual(strongest(paint, in: gaugeArea(rects[3])), 0)
+        let beside = NSRect(x: 18, y: 0, width: template.size.width - 18, height: 18)
+        XCTAssertEqual(strongest(ink, in: beside), 0)
+        XCTAssertGreaterThan(strongest(ink, in: NSRect(x: 0, y: 0, width: 18, height: 18)), 0.9)
     }
 
     func testTheGlyphItselfIsTheSameWithCells() throws {
@@ -234,38 +275,29 @@ final class StatusItemCapacityTests: XCTestCase {
             StatusItemGlyph.image(for: .ready).size, NSSize(width: 18, height: 18))
     }
 
-    func testAGaugeLooksEmptyOrFullOnlyWhenItIs() {
-        let widths = [-1, 0, 0.001, 0.5, 0.999, 1, 2].map {
-            StatusItemCapacityGlyph.filledWidth($0, of: 14)
-        }
-        XCTAssertEqual(widths, [0, 0, 1, 7, 13, 14, 14])
-    }
-
-    func testGaugesFollowTheMenuBarsAppearance() throws {
-        func gauge(_ bar: Bar) throws -> NSColor {
-            let cells = [Self.cell("1", fill: 1)]
+    func testBadgesFollowTheMenuBarsAppearance() throws {
+        for (bar, dark) in [(Bar.light, false), (.dark, true), (.blue, true)] {
+            let cells = [Self.cell("1", used: 0, of: 1)]
             let view = StatusItemBeaconAccessoryView(
                 frame: NSRect(x: 0, y: 0, width: StatusItemLayout.itemLength(cells), height: 22))
             view.appearance = bar.appearance
             view.cells = cells
-            let rep = try Self.bitmap(view.bounds.size, scale: 1)
+            let rep = try Self.bitmap(view.bounds.size, scale: 2)
             Self.draw(into: rep) { view.draw(view.bounds) }
             let rect = StatusItemLayout.cellRects(cells)[0]
-            let y = 2 + Int(StatusItemCapacityGlyph.Metrics.gaugeTop)
-            return try XCTUnwrap(
-                rep.colorAt(x: Int(StatusItemLayout.margin + rect.midX), y: y))
+            let x = Int((StatusItemLayout.margin + rect.minX) * 2) + 3
+            let found = try XCTUnwrap(rep.colorAt(x: x, y: rep.pixelsHigh / 2))
+            let hex = MachineCapacityInk.step(9).colors(dark: dark).background
+            let expected = NSColor(srgbHex: hex)
+            XCTAssertEqual(found.alphaComponent, 1, accuracy: 0.02)
+            XCTAssertEqual(found.redComponent, expected.redComponent, accuracy: 0.08)
+            XCTAssertEqual(found.greenComponent, expected.greenComponent, accuracy: 0.08)
+            XCTAssertEqual(found.blueComponent, expected.blueComponent, accuracy: 0.08)
         }
-        let light = try gauge(.light)
-        let dark = try gauge(.dark)
-        XCTAssertGreaterThan(light.alphaComponent, 0.95)
-        XCTAssertGreaterThan(
-            abs(light.redComponent - dark.redComponent)
-                + abs(light.greenComponent - dark.greenComponent)
-                + abs(light.blueComponent - dark.blueComponent), 0.05)
     }
 
     func testTheAccessoryShowsForCellsAlone() {
-        let view = StatusItemBeaconAccessoryView(frame: NSRect(x: 0, y: 0, width: 77, height: 22))
+        let view = StatusItemBeaconAccessoryView(frame: NSRect(x: 0, y: 0, width: 80, height: 22))
         view.cells = Self.cells("three")
         XCTAssertFalse(view.isHidden)
         XCTAssertNil(view.hitTest(NSPoint(x: 40, y: 11)), "clicks reach the button")
@@ -329,6 +361,18 @@ final class StatusItemCapacityTests: XCTestCase {
         controller.setCapacity([])
         XCTAssertEqual(frames.last?.cells, [])
         XCTAssertEqual(frames.last?.toolTip, "Bob Mac Capture")
+    }
+
+    func testAColorStepRedrawsTheSameDigit() {
+        var frames: [StatusItemFrame] = []
+        let controller = controller { frames.append($0) }
+        controller.setCapacity([Self.row("1", used: 5, of: 8)])
+        controller.setCapacity([Self.row("1", used: 5, of: 8)])
+        XCTAssertEqual(frames.count, 1)
+        controller.setCapacity([Self.row("1", used: 6, of: 8)])
+        XCTAssertEqual(frames.count, 2)
+        XCTAssertEqual(frames.map { $0.cells[0].glance }, ["1", "1"])
+        XCTAssertEqual(frames.map { $0.cells[0].ink }, [.step(3), .step(2)])
     }
 
     func testCellsSurviveThePulseBothBadgesAndAMissingBob() async throws {

@@ -29,7 +29,7 @@ final class MachineCapacityTests: XCTestCase {
         XCTAssertEqual(rows.map(\.hue), [.blue, .orange, .green])
         XCTAssertEqual(rows.map(\.face.tone), [.room, .noRoom, .room])
         XCTAssertEqual(rows.map(\.face.glance), ["1", "0", "2"])
-        XCTAssertEqual(rows.map(\.face.fill), [0.22, 0.15, 1])
+        XCTAssertEqual(rows.map(\.face.ink), [.step(2), .step(1), .step(9)])
         XCTAssertEqual(rows.map(\.face.headline), ["1 free", "0 free", "2 free"])
         XCTAssertEqual(rows[0].detail(at: now), "6.25 of 8 in use · 2 queued")
         XCTAssertEqual(rows[1].note, "0.75 unit free, so a default agent would queue")
@@ -41,7 +41,7 @@ final class MachineCapacityTests: XCTestCase {
         let rows = try fixture("states").rows(at: now)
         XCTAssertEqual(rows.map(\.face.tone), [.blocked, .noRoom, .unknown, .unknown])
         XCTAssertEqual(rows.map(\.face.glance), ["!", "0", "–", "–"])
-        XCTAssertEqual(rows.map(\.face.fill), [nil, 0, nil, nil])
+        XCTAssertEqual(rows.map(\.face.ink), [.exhausted, .exhausted, .neutral, .neutral])
         XCTAssertEqual(rows[0].note, "New agents are blocked")
         XCTAssertEqual(rows[1].note, "Over by 1.5")
         XCTAssertEqual(rows[2].note, "Update SASE on old")
@@ -66,7 +66,7 @@ final class MachineCapacityTests: XCTestCase {
         ).rows(at: now)
         XCTAssertEqual(rows.map(\.name), ["new", "bare", "odd", "ageless"])
         XCTAssertEqual(rows[0].face.glance, "3")
-        XCTAssertNil(rows[0].face.fill)
+        XCTAssertEqual(rows[0].face.ink, .neutral, "a count without a load has no color")
         XCTAssertNil(rows[0].face.detail)
         XCTAssertNil(rows[0].hue?.slotName)
         for row in rows.dropFirst() {
@@ -76,6 +76,21 @@ final class MachineCapacityTests: XCTestCase {
         XCTAssertThrowsError(
             try JSONDecoder().decode(
                 MachineCapacityReport.self, from: Data(#"{"ok":false,"schema_version":1}"#.utf8)))
+    }
+
+    func testACountOutlivesEitherMissingNumber() throws {
+        let start = #""tone":"room","glance":"3","headline":"3 free""#
+        let times = #""as_of":"2026-12-28T20:40:00Z","stale_at":"2026-12-28T20:43:00Z""#
+        let rows = try report(
+            #"""
+            {"name":"both",\#(start),\#(times),"used":5,"limit":8},
+            {"name":"null",\#(start),\#(times),"used":null,"limit":8},
+            {"name":"words",\#(start),\#(times),"used":"5","limit":8},
+            {"name":"none",\#(start),\#(times),"used":5,"fill":0.38}
+            """#
+        ).rows(at: now)
+        XCTAssertEqual(rows.map(\.face.glance), ["3", "3", "3", "3"])
+        XCTAssertEqual(rows.map(\.face.ink), [.step(3), .neutral, .neutral, .neutral])
     }
 
     // MARK: - Age
@@ -88,7 +103,7 @@ final class MachineCapacityTests: XCTestCase {
         let last = try XCTUnwrap(report.machines.compactMap(\.staleAt).max())
         let rows = report.rows(at: last)
         XCTAssertEqual(rows.map(\.face.glance), ["–", "–", "–"])
-        XCTAssertEqual(rows.map(\.face.fill), [nil, nil, nil])
+        XCTAssertEqual(rows.map(\.face.ink), [.neutral, .neutral, .neutral])
         XCTAssertEqual(rows.map(\.note), [nil, nil, nil], "the note was about the old number")
         XCTAssertEqual(rows[0].face.headline, "no answer")
         XCTAssertEqual(

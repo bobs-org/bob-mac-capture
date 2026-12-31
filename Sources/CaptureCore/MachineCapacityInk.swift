@@ -1,0 +1,80 @@
+import Foundation
+
+/// The color of one machine's count: the share of the machine that is free, in the
+/// same ten steps as SASE's TUI uses for `cap 20/32` and its usage windows.
+///
+/// This is a copy. The rule is `_agent_load_value_style` and
+/// `_free_capacity_percent` in SASE's
+/// `src/sase/ace/tui/widgets/agent_load_indicator.py`, and the colors are
+/// `_usage_indicator_palette.py` beside it. When SASE changes either one, change
+/// this file and run `Scripts/generate-capacity-color-fixture.py`.
+public enum MachineCapacityInk: Equatable, Sendable {
+    /// 0 is nearly full and red, 9 is nearly all free and blue.
+    case step(Int)
+    /// Full, over the limit, or blocked: the number stands on solid red.
+    case exhausted
+    /// Nothing is known about the machine's free share.
+    case neutral
+
+    /// `#rrggbb` in sRGB.
+    public struct Colors: Equatable, Sendable {
+        public let text: String
+        public let background: String
+    }
+
+    static let steps = 0...9
+
+    init(tone: MachineCapacityFace.Tone, used: Double?, limit: Double?) {
+        switch tone {
+        case .blocked:
+            self = .exhausted
+            return
+        case .unknown:
+            self = .neutral
+            return
+        case .room, .noRoom:
+            break
+        }
+        guard let used, let limit, used.isFinite, limit.isFinite, limit > 0 else {
+            self = .neutral
+            return
+        }
+        guard Self.rounded(used, places: 2) < Self.rounded(limit, places: 2) else {
+            self = .exhausted
+            return
+        }
+        let free = max(0, limit - max(0, used))
+        let percent = Self.rounded(free / limit * 100, places: 6)
+        let step = (Int(percent.rounded(.down)) - 1) / 10
+        self = .step(min(max(step, Self.steps.lowerBound), Self.steps.upperBound))
+    }
+
+    /// Rounds the exact binary value, as Python's `round` does. Multiplying first
+    /// would turn 11.995, which is stored slightly lower, into 12.
+    private static func rounded(_ value: Double, places: Int) -> Double {
+        Double(String(format: "%.\(places)f", value)) ?? value
+    }
+
+    /// The badge for a dark or a light menu bar.
+    public func colors(dark: Bool) -> Colors {
+        let palette = dark ? Self.darkSteps : Self.lightSteps
+        let surface = dark ? "#242830" : "#E0E0E0"
+        switch self {
+        case .step(let step):
+            return Colors(text: palette[step], background: surface)
+        case .exhausted:
+            return Colors(text: surface, background: palette[0])
+        case .neutral:
+            return Colors(text: dark ? "#B8C0CC" : "#4B535F", background: surface)
+        }
+    }
+
+    private static let darkSteps = [
+        "#FF5F6D", "#FF805F", "#FFA552", "#EBC04F", "#CED44C",
+        "#AADC64", "#78DB8D", "#4CD4B0", "#48CCD0", "#65C3ED",
+    ]
+    private static let lightSteps = [
+        "#A22534", "#A03620", "#8C480E", "#775800", "#5F6500",
+        "#456C1B", "#206F3C", "#006E56", "#006C6C", "#006381",
+    ]
+}

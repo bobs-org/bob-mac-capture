@@ -190,7 +190,7 @@ final class MachineCapacityStoreTests: XCTestCase {
         XCTAssertEqual(store.rows.first?.face.glance, "1", "a missing bob changes nothing yet")
         await waitUntil("the deadline") { store.rows.first?.face.tone == .unknown }
         XCTAssertEqual(store.rows.first?.face.glance, "–")
-        XCTAssertNil(store.rows.first?.face.fill)
+        XCTAssertEqual(store.rows.first?.face.ink, .neutral)
         XCTAssertEqual(commands().count, 1)
     }
 

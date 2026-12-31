@@ -61,9 +61,9 @@ enum StatusItemGlyph {
     }
 
     /// Draws the glyph for `state`, tinted by AppKit as a template image.
-    /// `bulletRadius` varies only during the capture-landed pulse. The machines'
-    /// digits are part of the template, so macOS tints them exactly like the "b"
-    /// on any menu bar. Everything with its own color is drawn separately.
+    /// `bulletRadius` varies only during the capture-landed pulse. The image is as
+    /// wide as the whole item, but the machines' badges have their own colors, so
+    /// they are drawn separately like everything else that macOS must not tint.
     static func image(
         for state: State,
         bulletRadius: CGFloat = Metrics.bulletRadius,
@@ -119,7 +119,6 @@ enum StatusItemGlyph {
                 )
                 NSBezierPath(ovalIn: dotRect).fill()
             }
-            StatusItemCapacityGlyph.drawTemplateText(cells)
 
             return true
         }
@@ -130,30 +129,27 @@ enum StatusItemGlyph {
     }
 }
 
-/// One machine beside the "b": what Bob says about it, reduced to what is drawn.
+/// One machine beside the "b", reduced to what is drawn.
 struct StatusItemCapacityCell: Equatable {
     let glance: String
-    let tone: MachineCapacityFace.Tone
-    let fill: Double?
-    let hue: PomodoroHomeHue?
+    let ink: MachineCapacityInk
 
     init(_ row: MachineCapacityRow) {
         glance = row.face.glance
-        tone = row.face.tone
-        fill = row.face.fill
-        hue = row.hue
+        ink = row.face.ink
     }
 }
 
-/// Where everything in the status item sits. The template image, the badges, and
-/// the gauges all take their place from here, so they cannot drift apart.
+/// Where everything in the status item sits. The template image and every badge
+/// take their place from here, so they cannot drift apart.
 enum StatusItemLayout {
     /// Room on each side of the content once the item is wider than a square.
     static let margin: CGFloat = 2
     /// From the "b" canvas to the first machine, clear of the red badge.
-    static let leadingGap: CGFloat = 3
-    static let cellGap: CGFloat = 5
-    static let cellWidth: CGFloat = 14
+    static let leadingGap: CGFloat = 4
+    static let cellGap: CGFloat = 3
+    /// One digit in a badge that is a little wider than it is high.
+    static let cellWidth: CGFloat = 16
 
     /// The size of the "b" and its cells. Without cells it is the "b" alone.
     static func contentSize(_ cells: [StatusItemCapacityCell]) -> NSSize {
@@ -181,66 +177,49 @@ enum StatusItemLayout {
         return NSRect(x: content.minX, y: content.minY, width: canvas, height: canvas)
     }
 
-    /// One column per machine, in the content's own coordinates.
+    /// One badge per machine, in the content's own coordinates.
     static func cellRects(_ cells: [StatusItemCapacityCell]) -> [NSRect] {
-        let canvas = StatusItemGlyph.Metrics.canvasLength
-        var x = canvas + leadingGap
+        typealias Metrics = StatusItemCapacityGlyph.Metrics
+        var x = StatusItemGlyph.Metrics.canvasLength + leadingGap
         return cells.map { cell in
             let text = StatusItemCapacityGlyph.text(cell, color: .black).size().width
-            let width = max(cellWidth, text.rounded(.up))
+            let width = max(cellWidth, text.rounded(.up) + 2 * Metrics.badgePadding)
             defer { x += width + cellGap }
-            return NSRect(x: x, y: 0, width: width, height: canvas)
+            return NSRect(
+                x: x, y: Metrics.badgeTop, width: width, height: Metrics.badgeHeight)
         }
     }
 }
 
-/// The machine cells: a number over a thin gauge that fills with free room.
+/// The machine cells: each count in its own rounded badge, in the color of the
+/// machine's free share. The badge keeps the count readable on any wallpaper.
 enum StatusItemCapacityGlyph {
     /// All in the same y-down canvas as the "b", whose ink spans y 2.5 to 15.5.
     enum Metrics {
         static let fontSize: CGFloat = 12
-        static let baseline: CGFloat = 11
-        static let gaugeTop: CGFloat = 13
-        static let gaugeHeight: CGFloat = 2
-        /// Opacity of a number that offers no room.
-        static let dimmed: CGFloat = 0.55
-        /// Opacity of the gauge's empty part.
-        static let track: CGFloat = 0.3
+        static let badgeTop: CGFloat = 1.5
+        static let badgeHeight: CGFloat = 15
+        static let badgeRadius: CGFloat = 4
+        /// From the text to each side of its badge.
+        static let badgePadding: CGFloat = 3.5
     }
 
-    private static func font(_ tone: MachineCapacityFace.Tone) -> NSFont {
-        .monospacedDigitSystemFont(
-            ofSize: Metrics.fontSize, weight: tone == .blocked ? .bold : .semibold)
-    }
+    private static let font = NSFont.monospacedDigitSystemFont(
+        ofSize: Metrics.fontSize, weight: .semibold)
 
     static func text(_ cell: StatusItemCapacityCell, color: NSColor) -> NSAttributedString {
         NSAttributedString(
-            string: cell.glance, attributes: [.font: font(cell.tone), .foregroundColor: color])
+            string: cell.glance, attributes: [.font: font, .foregroundColor: color])
     }
 
-    /// The numbers macOS tints. A blocked machine's "!" keeps its own color instead.
-    static func drawTemplateText(_ cells: [StatusItemCapacityCell]) {
-        for (cell, rect) in zip(cells, StatusItemLayout.cellRects(cells))
-        where cell.tone != .blocked {
-            let alpha = cell.tone == .room ? 1 : Metrics.dimmed
-            draw(cell, color: .black.withAlphaComponent(alpha), in: rect)
-        }
-    }
-
-    /// The gauges and the "!", over the template image. Colors are for `appearance`.
+    /// Every badge, over the template image. Colors are for `appearance`.
     static func colorImage(
         _ cells: [StatusItemCapacityCell], appearance: NSAppearance
     ) -> NSImage {
+        let dark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         let image = NSImage(size: StatusItemLayout.contentSize(cells), flipped: true) { _ in
-            appearance.performAsCurrentDrawingAppearance {
-                for (cell, rect) in zip(cells, StatusItemLayout.cellRects(cells)) {
-                    if cell.tone == .blocked {
-                        draw(cell, color: .systemRed, in: rect)
-                    }
-                    if let fill = cell.fill {
-                        drawGauge(fill, hue: cell.hue, in: rect)
-                    }
-                }
+            for (cell, rect) in zip(cells, StatusItemLayout.cellRects(cells)) {
+                draw(cell, colors: cell.ink.colors(dark: dark), in: rect)
             }
             return true
         }
@@ -248,34 +227,19 @@ enum StatusItemCapacityGlyph {
         return image
     }
 
-    /// Filled width of a gauge. It looks empty or full only when it is.
-    static func filledWidth(_ fill: Double, of width: CGFloat) -> CGFloat {
-        switch fill {
-        case ...0: return 0
-        case 1...: return width
-        default: return min(max(width * CGFloat(fill), 1), width - 1)
-        }
-    }
-
-    private static func draw(_ cell: StatusItemCapacityCell, color: NSColor, in rect: NSRect) {
-        let text = text(cell, color: color)
+    private static func draw(
+        _ cell: StatusItemCapacityCell, colors: MachineCapacityInk.Colors, in rect: NSRect
+    ) {
+        NSColor(srgbHex: colors.background).setFill()
+        NSBezierPath(
+            roundedRect: rect, xRadius: Metrics.badgeRadius, yRadius: Metrics.badgeRadius
+        ).fill()
+        let text = text(cell, color: NSColor(srgbHex: colors.text))
+        // Digits are as high as capitals. A whole point keeps their feet sharp at 1x.
+        let baseline = (rect.midY + font.capHeight / 2).rounded()
         // In a flipped context the text hangs from its ascender.
         text.draw(
-            at: NSPoint(
-                x: rect.midX - text.size().width / 2,
-                y: Metrics.baseline - font(cell.tone).ascender))
-    }
-
-    private static func drawGauge(_ fill: Double, hue: PomodoroHomeHue?, in rect: NSRect) {
-        let ink = CaptureEditorPalette.taskTagInk(hue: hue)
-        let track = NSRect(
-            x: rect.minX, y: Metrics.gaugeTop, width: rect.width, height: Metrics.gaugeHeight)
-        ink.withAlphaComponent(Metrics.track).setFill()
-        track.fill(using: .sourceOver)
-        var filled = track
-        filled.size.width = filledWidth(fill, of: track.width)
-        ink.setFill()
-        filled.fill(using: .sourceOver)
+            at: NSPoint(x: rect.midX - text.size().width / 2, y: baseline - font.ascender))
     }
 }
 
@@ -357,7 +321,7 @@ enum StatusItemConflictGlyph {
         typealias Metrics = StatusItemGlyph.Metrics
         let size = NSSize(width: Metrics.canvasLength, height: Metrics.canvasLength)
         let image = NSImage(size: size, flipped: true) { _ in
-            let red = NSColor(conflictHex: ConflictTone.fillHex)
+            let red = NSColor(srgbHex: ConflictTone.fillHex)
             let isWide = badge.text.count > 1
             let text = NSAttributedString(
                 string: badge.text,
@@ -393,7 +357,7 @@ enum StatusItemConflictGlyph {
     }
 }
 
-/// Mouse-transparent overlay for the colored badges and gauges. The status-item button
+/// Mouse-transparent overlay for the colored badges. The status-item button
 /// continues to own the template glyph and all click/accessibility behavior.
 @MainActor
 final class StatusItemBeaconAccessoryView: NSView {
