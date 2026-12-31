@@ -51,7 +51,7 @@ public enum MachineCapacityInk: Equatable, Sendable {
 
     /// Rounds the exact binary value, as Python's `round` does. Multiplying first
     /// would turn 11.995, which is stored slightly lower, into 12.
-    private static func rounded(_ value: Double, places: Int) -> Double {
+    static func rounded(_ value: Double, places: Int) -> Double {
         Double(String(format: "%.\(places)f", value)) ?? value
     }
 

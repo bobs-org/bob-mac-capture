@@ -6,25 +6,21 @@ import XCTest
 
 /// Hosted geometry for the capture-panel title overlay: alignment with the
 /// traffic lights, centering at both widths, and zero layout change across
-/// every title state, including both-halves-dirty and a longer future
-/// version.
+/// every title state, including a dirty build, a longer future version, and
+/// the widest capacity.
+@available(macOS 26.0, *)
 @MainActor
 final class CapturePanelTitleLayoutTests: XCTestCase {
-    private static let appVersion = "0.1.0+926.gca8f86d"
-    private static let dirtyAppVersion = "0.1.0+926.gca8f86d.dirty"
-
     private struct TitleCase {
         let name: String
         let versionOutput: String?
         let versionExit: String?
         let delaySeconds: String?
         let acknowledgedCli: String?
-        let acknowledgedApp: String?
-        let appVersion: String?
         let usesNilClient: Bool
         let expectedCliText: String?
         let expectCliUpdated: Bool
-        let expectAppUpdated: Bool
+        let capacity: CapturePanelTitleCapacity
     }
 
     private var controllers: [CapturePanelController] = []
@@ -37,12 +33,10 @@ final class CapturePanelTitleLayoutTests: XCTestCase {
                 versionExit: nil,
                 delaySeconds: nil,
                 acknowledgedCli: nil,
-                acknowledgedApp: Self.appVersion,
-                appVersion: Self.appVersion,
                 usesNilClient: false,
                 expectedCliText: "0.8.0+130.g9b60a31",
                 expectCliUpdated: false,
-                expectAppUpdated: false
+                capacity: .fleet(16, of: 56, shows: "16/56", "29%")
             ),
             TitleCase(
                 name: "tagged",
@@ -50,12 +44,10 @@ final class CapturePanelTitleLayoutTests: XCTestCase {
                 versionExit: nil,
                 delaySeconds: nil,
                 acknowledgedCli: nil,
-                acknowledgedApp: Self.appVersion,
-                appVersion: Self.appVersion,
                 usesNilClient: false,
                 expectedCliText: "0.8.0",
                 expectCliUpdated: false,
-                expectAppUpdated: false
+                capacity: .none
             ),
             TitleCase(
                 name: "pending",
@@ -63,12 +55,10 @@ final class CapturePanelTitleLayoutTests: XCTestCase {
                 versionExit: nil,
                 delaySeconds: "120",
                 acknowledgedCli: nil,
-                acknowledgedApp: nil,
-                appVersion: Self.appVersion,
                 usesNilClient: false,
                 expectedCliText: "…",
                 expectCliUpdated: false,
-                expectAppUpdated: false
+                capacity: .none
             ),
             TitleCase(
                 name: "unknown",
@@ -76,12 +66,10 @@ final class CapturePanelTitleLayoutTests: XCTestCase {
                 versionExit: "1",
                 delaySeconds: nil,
                 acknowledgedCli: nil,
-                acknowledgedApp: nil,
-                appVersion: Self.appVersion,
                 usesNilClient: false,
                 expectedCliText: "unknown",
                 expectCliUpdated: false,
-                expectAppUpdated: false
+                capacity: .unknown
             ),
             TitleCase(
                 name: "notFound",
@@ -89,12 +77,10 @@ final class CapturePanelTitleLayoutTests: XCTestCase {
                 versionExit: nil,
                 delaySeconds: nil,
                 acknowledgedCli: nil,
-                acknowledgedApp: nil,
-                appVersion: Self.appVersion,
                 usesNilClient: true,
                 expectedCliText: "not found",
                 expectCliUpdated: false,
-                expectAppUpdated: false
+                capacity: .unknown
             ),
             TitleCase(
                 name: "updatedCli",
@@ -102,12 +88,10 @@ final class CapturePanelTitleLayoutTests: XCTestCase {
                 versionExit: nil,
                 delaySeconds: nil,
                 acknowledgedCli: "0.7.0",
-                acknowledgedApp: Self.appVersion,
-                appVersion: Self.appVersion,
                 usesNilClient: false,
                 expectedCliText: "0.8.0+130.g9b60a31",
                 expectCliUpdated: true,
-                expectAppUpdated: false
+                capacity: .fleet(29, of: 56, queued: 1, shows: "29/56", "52%", note: "1 queued")
             ),
             TitleCase(
                 name: "dirtyWorst",
@@ -115,12 +99,11 @@ final class CapturePanelTitleLayoutTests: XCTestCase {
                 versionExit: nil,
                 delaySeconds: nil,
                 acknowledgedCli: nil,
-                acknowledgedApp: Self.dirtyAppVersion,
-                appVersion: Self.dirtyAppVersion,
                 usesNilClient: false,
                 expectedCliText: "0.8.0+130.g9b60a31.dirty",
                 expectCliUpdated: false,
-                expectAppUpdated: false
+                capacity: .fleet(
+                    30, of: 52, missing: ["hypnos"], shows: "30/52", "58%", note: "without hypnos")
             ),
             TitleCase(
                 name: "futureLong",
@@ -128,25 +111,21 @@ final class CapturePanelTitleLayoutTests: XCTestCase {
                 versionExit: nil,
                 delaySeconds: nil,
                 acknowledgedCli: nil,
-                acknowledgedApp: Self.dirtyAppVersion,
-                appVersion: Self.dirtyAppVersion,
                 usesNilClient: false,
                 expectedCliText: "0.10.12+1234.g9b60a31.dirty",
                 expectCliUpdated: false,
-                expectAppUpdated: false
+                capacity: .widest
             ),
             TitleCase(
-                name: "updatedApp",
-                versionOutput: "bob 0.8.0+130.g9b60a31",
+                name: "futureLongWideName",
+                versionOutput: "bob 0.10.12+1234.g9b60a31.dirty",
                 versionExit: nil,
                 delaySeconds: nil,
-                acknowledgedCli: "0.8.0+130.g9b60a31",
-                acknowledgedApp: "0.1.0+925.gca8f86d",
-                appVersion: Self.appVersion,
+                acknowledgedCli: nil,
                 usesNilClient: false,
-                expectedCliText: "0.8.0+130.g9b60a31",
+                expectedCliText: "0.10.12+1234.g9b60a31.dirty",
                 expectCliUpdated: false,
-                expectAppUpdated: true
+                capacity: .wideName
             ),
         ]
     }
@@ -209,24 +188,16 @@ final class CapturePanelTitleLayoutTests: XCTestCase {
                 forKey: BobVersionStore.acknowledgedVersionDefaultsKey
             )
         }
-        if let acknowledgedApp = titleCase.acknowledgedApp {
-            defaults.set(
-                acknowledgedApp,
-                forKey: BobVersionStore.appAcknowledgedVersionDefaultsKey
-            )
-        }
         let store: BobVersionStore
         if titleCase.usesNilClient {
             store = BobVersionStore(
                 processClient: nil,
-                defaults: defaults,
-                appVersion: titleCase.appVersion
+                defaults: defaults
             )
         } else {
             store = BobVersionStore(
                 processClient: try makeClient(titleCase),
-                defaults: defaults,
-                appVersion: titleCase.appVersion
+                defaults: defaults
             )
         }
         if titleCase.delaySeconds != nil {
@@ -244,7 +215,6 @@ final class CapturePanelTitleLayoutTests: XCTestCase {
                 }
                 await waitUntil {
                     store.presentation.cli.updated == titleCase.expectCliUpdated
-                        && store.presentation.app.updated == titleCase.expectAppUpdated
                 }
             }
         }
@@ -256,11 +226,14 @@ final class CapturePanelTitleLayoutTests: XCTestCase {
         return store
     }
 
-    private func makeHostedPanel(store: BobVersionStore) throws -> (
+    private func makeHostedPanel(
+        store: BobVersionStore, capacityStore: MachineCapacityStore
+    ) throws -> (
         CapturePanelModel, CapturePanelController, NSPanel
     ) {
         let model = CapturePanelModel(debounceNanoseconds: 0)
         model.bobVersionStore = store
+        model.machineCapacityStore = capacityStore
         let controller = CapturePanelController(model: model)
         controllers.append(controller)
         let panel = controller.makePanelIfNeeded()
@@ -343,17 +316,22 @@ final class CapturePanelTitleLayoutTests: XCTestCase {
     /// the traffic-lights line, stays centred, and clears the zoom button,
     /// while the eye line and content metrics never move across states.
     func testTitleGeometryAndMetricsInEveryState() async throws {
-        var stores: [(String, BobVersionStore)] = []
+        var stores: [(String, BobVersionStore, MachineCapacityStore)] = []
         for titleCase in titleCases {
-            stores.append((titleCase.name, try await makeStore(titleCase)))
+            stores.append(
+                (
+                    titleCase.name, try await makeStore(titleCase),
+                    try await titleCase.capacity.makeStore()
+                ))
         }
         let widths = [
             CapturePanelLayout.panelInitialContentWidth,
             CapturePanelLayout.panelMinimumContentWidth,
         ]
         var snapshotsByWidth: [CGFloat: [TitleSnapshot]] = [:]
-        for (name, store) in stores {
-            let (model, controller, panel) = try makeHostedPanel(store: store)
+        for (name, store, capacityStore) in stores {
+            let (model, controller, panel) = try makeHostedPanel(
+                store: store, capacityStore: capacityStore)
             defer { panel.orderOut(nil) }
             for width in widths {
                 panel.setContentSize(

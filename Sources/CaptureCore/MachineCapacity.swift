@@ -19,15 +19,23 @@ public struct MachineCapacityFace: Equatable, Sendable {
     public let glance: String
     /// The color of `glance`. The one thing here that is the app's and not Bob's.
     public let ink: MachineCapacityInk
+    /// The numbers behind `detail`, for the fleet's total in the capture panel's
+    /// title. Each is nil when Bob left it out or it cannot be read.
+    public let used: Double?
+    public let limit: Double?
+    public let queued: Int?
     public let headline: String
     public let detail: String?
 
     public init(
-        tone: Tone, glance: String, used: Double? = nil, limit: Double? = nil, headline: String,
-        detail: String? = nil
+        tone: Tone, glance: String, used: Double? = nil, limit: Double? = nil,
+        queued: Int? = nil, headline: String, detail: String? = nil
     ) {
         self.tone = tone
         self.glance = glance
+        self.used = used
+        self.limit = limit
+        self.queued = queued
         ink = MachineCapacityInk(tone: tone, used: used, limit: limit)
         self.headline = headline
         self.detail = detail
@@ -52,6 +60,7 @@ extension MachineCapacityFace: Decodable {
             // Not Bob's `fill`, whose two decimals land on the wrong color for some loads.
             used: try? container.decode(Double.self, forKey: .used),
             limit: try? container.decode(Double.self, forKey: .limit),
+            queued: try? container.decode(Int.self, forKey: .queued),
             headline: headline, detail: try? container.decode(String.self, forKey: .detail))
     }
 
@@ -60,6 +69,7 @@ extension MachineCapacityFace: Decodable {
         case glance
         case used
         case limit
+        case queued
         case headline
         case detail
     }
@@ -134,6 +144,9 @@ public struct MachineCapacityReport: Decodable, Equatable, Sendable, SchemaVersi
     public let schemaVersion: Int
     /// In the order of `agents.machines`.
     public let machines: [MachineCapacity]
+    /// How many listed machines had no readable name. The menu cannot show them, but
+    /// the fleet's total counts them as missing.
+    public let skipped: Int
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -141,13 +154,16 @@ public struct MachineCapacityReport: Decodable, Equatable, Sendable, SchemaVersi
         // A newer schema may have another shape; the client reports the version.
         guard schemaVersion == 1 else {
             machines = []
+            skipped = 0
             return
         }
         guard try container.decode(Bool.self, forKey: .ok) else {
             throw DecodingError.dataCorruptedError(
                 forKey: .ok, in: container, debugDescription: "Bob reported a failure")
         }
-        machines = try container.decode([Lossy].self, forKey: .machines).compactMap(\.machine)
+        let entries = try container.decode([Lossy].self, forKey: .machines)
+        machines = entries.compactMap(\.machine)
+        skipped = entries.count - machines.count
     }
 
     public func rows(at now: Date) -> [MachineCapacityRow] {

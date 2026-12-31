@@ -2513,12 +2513,13 @@ final class CapturePanelModel: ObservableObject {
         }
     }
 
-    /// Free agent room per machine, supplied by AppDelegate. Showing the panel
-    /// asks for it, which also keeps Bob's cache fresh for the machine menu.
+    /// Agent capacity per machine, supplied by AppDelegate before the panel exists.
+    /// The title shows the total. Showing the panel asks for a new reading, which
+    /// also keeps Bob's cache fresh for the machine menu.
     var machineCapacityStore: MachineCapacityStore?
 
-    /// Independent bob-version lane, supplied by AppDelegate. The title
-    /// overlay observes this store and never the rest of the model.
+    /// Independent bob-version lane, supplied by AppDelegate. The title overlay
+    /// observes this store and `machineCapacityStore`, never the rest of the model.
     var bobVersionStore: BobVersionStore? {
         didSet {
             bobVersionStore?.panelVisibilityDidChange(panelVisible)

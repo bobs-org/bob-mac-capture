@@ -163,141 +163,88 @@ final class DisplayVersionTests: XCTestCase {
 
 final class CapturePanelTitlePresentationTests: XCTestCase {
     private typealias Title = CapturePanelTitlePresentation
-    private func bothKnown(
-        cli: String = "0.8.0+130.g9b60a31",
-        app: String = "0.1.0+926.gca8f86d",
-        cliUpdated: Bool = false,
-        appUpdated: Bool = false
-    ) -> CapturePanelTitlePresentation {
-        CapturePanelTitlePresentation(
-            cli: Title.cliHalf(state: .known, version: cli, updated: cliUpdated),
-            app: Title.appHalf(state: .known, version: app, updated: appUpdated)
-        )
+
+    private func title(
+        _ state: Title.HalfState = .known, version: String? = nil, updated: Bool = false
+    ) -> Title {
+        Title(cli: Title.cliHalf(state: state, version: version, updated: updated))
     }
 
-    func testBothKnownClean() {
-        let presentation = bothKnown()
+    func testClean() {
+        let presentation = title(version: "0.8.0+130.g9b60a31")
         XCTAssertEqual(presentation.cli.fullText, "0.8.0+130.g9b60a31")
-        XCTAssertEqual(presentation.app.fullText, "0.1.0+926.gca8f86d")
         XCTAssertNil(presentation.cli.warningToken)
-        XCTAssertNil(presentation.app.warningToken)
         XCTAssertFalse(presentation.cli.warnsWholeText)
         XCTAssertEqual(presentation.glyph, .ready)
-        XCTAssertEqual(
-            presentation.accessibilityLabel,
-            "Bob, CLI 0.8.0 plus 130 commits; App 0.1.0 plus 926 commits"
-        )
-        XCTAssertEqual(
-            presentation.windowTitle,
-            "Bob · CLI 0.8.0+130.g9b60a31 · APP 0.1.0+926.gca8f86d"
-        )
+        XCTAssertEqual(presentation.accessibilityLabel, "Bob, CLI 0.8.0 plus 130 commits")
+        XCTAssertEqual(presentation.windowTitle, "Bob · CLI 0.8.0+130.g9b60a31")
     }
 
     func testTaggedCliShowsBareBase() {
-        let presentation = bothKnown(cli: "0.8.0")
+        let presentation = title(version: "0.8.0")
         XCTAssertEqual(presentation.cli.fullText, "0.8.0")
-        XCTAssertEqual(
-            presentation.accessibilityLabel,
-            "Bob, CLI 0.8.0; App 0.1.0 plus 926 commits"
-        )
-        XCTAssertEqual(presentation.windowTitle, "Bob · CLI 0.8.0 · APP 0.1.0+926.gca8f86d")
+        XCTAssertEqual(presentation.accessibilityLabel, "Bob, CLI 0.8.0")
+        XCTAssertEqual(presentation.windowTitle, "Bob · CLI 0.8.0")
     }
 
     func testDirtyWarnsOnlyTheToken() {
-        let presentation = bothKnown(
-            cli: "0.8.0+130.g9b60a31.dirty",
-            app: "0.1.0+926.gca8f86d.dirty"
-        )
-        XCTAssertEqual(presentation.cli.mainText, "0.8.0+130.g9b60a31")
-        XCTAssertEqual(presentation.cli.warningToken, ".dirty")
-        XCTAssertEqual(presentation.cli.fullText, "0.8.0+130.g9b60a31.dirty")
-        XCTAssertFalse(presentation.cli.warnsWholeText)
-        XCTAssertEqual(
-            presentation.cli.spoken,
-            "CLI 0.8.0 plus 130 commits, uncommitted changes"
-        )
+        let cli = title(version: "0.8.0+130.g9b60a31.dirty").cli
+        XCTAssertEqual(cli.mainText, "0.8.0+130.g9b60a31")
+        XCTAssertEqual(cli.warningToken, ".dirty")
+        XCTAssertEqual(cli.fullText, "0.8.0+130.g9b60a31.dirty")
+        XCTAssertFalse(cli.warnsWholeText)
+        XCTAssertEqual(cli.spoken, "CLI 0.8.0 plus 130 commits, uncommitted changes")
     }
 
     func testUnstampedWarnsOnlyTheToken() {
-        let presentation = bothKnown(cli: "0.8.0+unstamped")
-        XCTAssertEqual(presentation.cli.mainText, "0.8.0")
-        XCTAssertEqual(presentation.cli.warningToken, "+unstamped")
-        XCTAssertEqual(presentation.cli.fullText, "0.8.0+unstamped")
-        XCTAssertEqual(presentation.cli.spoken, "CLI 0.8.0 unstamped build")
+        let cli = title(version: "0.8.0+unstamped").cli
+        XCTAssertEqual(cli.mainText, "0.8.0")
+        XCTAssertEqual(cli.warningToken, "+unstamped")
+        XCTAssertEqual(cli.fullText, "0.8.0+unstamped")
+        XCTAssertEqual(cli.spoken, "CLI 0.8.0 unstamped build")
     }
 
-    func testUpdatedFlagsPerHalf() {
-        let cliUpdated = bothKnown(cliUpdated: true)
-        XCTAssertEqual(
-            cliUpdated.accessibilityLabel,
-            "Bob, CLI 0.8.0 plus 130 commits, updated; App 0.1.0 plus 926 commits"
-        )
-        let appUpdated = bothKnown(appUpdated: true)
-        XCTAssertEqual(
-            appUpdated.accessibilityLabel,
-            "Bob, CLI 0.8.0 plus 130 commits; App 0.1.0 plus 926 commits, updated"
-        )
-        XCTAssertEqual(cliUpdated.windowTitle, bothKnown().windowTitle)
+    func testUpdatedIsSpokenAndLeavesTheWindowTitle() {
+        let updated = title(version: "0.8.0+130.g9b60a31", updated: true)
+        XCTAssertEqual(updated.accessibilityLabel, "Bob, CLI 0.8.0 plus 130 commits, updated")
+        XCTAssertEqual(updated.windowTitle, title(version: "0.8.0+130.g9b60a31").windowTitle)
     }
 
-    func testPendingCli() {
-        let presentation = CapturePanelTitlePresentation(
-            cli: Title.cliHalf(state: .pending, version: nil, updated: false),
-            app: Title.appHalf(state: .known, version: "0.1.0+926.gca8f86d", updated: false)
-        )
+    func testPending() {
+        let presentation = title(.pending)
         XCTAssertEqual(presentation.cli.fullText, "…")
-        XCTAssertEqual(presentation.cli.spoken, "CLI checking")
         XCTAssertEqual(presentation.glyph, .ready)
-        XCTAssertEqual(
-            presentation.accessibilityLabel,
-            "Bob, CLI checking; App 0.1.0 plus 926 commits"
-        )
-        XCTAssertEqual(presentation.windowTitle, "Bob · CLI … · APP 0.1.0+926.gca8f86d")
+        XCTAssertEqual(presentation.accessibilityLabel, "Bob, CLI checking")
+        XCTAssertEqual(presentation.windowTitle, "Bob · CLI …")
     }
 
-    func testUnknownCli() {
-        let presentation = CapturePanelTitlePresentation(
-            cli: Title.cliHalf(state: .unknown, version: nil, updated: false),
-            app: Title.appHalf(state: .known, version: "0.1.0+926.gca8f86d", updated: false)
-        )
+    func testUnknown() {
+        let presentation = title(.unknown)
         XCTAssertEqual(presentation.cli.fullText, "unknown")
         XCTAssertTrue(presentation.cli.warnsWholeText)
-        XCTAssertEqual(presentation.cli.spoken, "CLI version unknown")
         XCTAssertEqual(presentation.glyph, .ready)
-        XCTAssertEqual(
-            presentation.accessibilityLabel,
-            "Bob, CLI version unknown; App 0.1.0 plus 926 commits"
-        )
-        XCTAssertEqual(presentation.windowTitle, "Bob · CLI unknown · APP 0.1.0+926.gca8f86d")
+        XCTAssertEqual(presentation.accessibilityLabel, "Bob, CLI version unknown")
+        XCTAssertEqual(presentation.windowTitle, "Bob · CLI unknown")
     }
 
-    func testNotFoundCli() {
-        let presentation = CapturePanelTitlePresentation(
-            cli: Title.cliHalf(state: .notFound, version: nil, updated: false),
-            app: Title.appHalf(state: .known, version: "0.1.0+926.gca8f86d", updated: false)
-        )
+    func testNotFound() {
+        let presentation = title(.notFound)
         XCTAssertEqual(presentation.cli.fullText, "not found")
         XCTAssertTrue(presentation.cli.warnsWholeText)
         XCTAssertEqual(presentation.glyph, .unresolved)
-        XCTAssertEqual(
-            presentation.accessibilityLabel,
-            "Bob, CLI not found; App 0.1.0 plus 926 commits"
-        )
-        XCTAssertEqual(presentation.windowTitle, "Bob · CLI not found · APP 0.1.0+926.gca8f86d")
+        XCTAssertEqual(presentation.accessibilityLabel, "Bob, CLI not found")
+        XCTAssertEqual(presentation.windowTitle, "Bob · CLI not found")
     }
 
-    func testUnknownApp() {
-        let presentation = CapturePanelTitlePresentation(
-            cli: Title.cliHalf(state: .known, version: "0.8.0+130.g9b60a31", updated: false),
-            app: Title.appHalf(state: .unknown, version: nil, updated: false)
-        )
-        XCTAssertEqual(presentation.app.fullText, "unknown")
-        XCTAssertTrue(presentation.app.warnsWholeText)
-        XCTAssertEqual(presentation.glyph, .ready)
+    func testTheHeadingAddsAnyCapacity() {
+        let presentation = title(version: "0.8.0")
+        XCTAssertEqual(presentation.heading(with: nil), "Bob, CLI 0.8.0")
+        let face = MachineCapacityFace(
+            tone: .room, glance: "4", used: 10, limit: 32, queued: 0, headline: "4 free")
         XCTAssertEqual(
-            presentation.accessibilityLabel,
-            "Bob, CLI 0.8.0 plus 130 commits; App version unknown"
-        )
+            presentation.heading(
+                with: MachineFleetLoad(rows: [MachineCapacityRow(name: "athena", face: face)])),
+            "Bob, CLI 0.8.0; fleet capacity 10 of 32 in use, 31 percent")
     }
 }
 

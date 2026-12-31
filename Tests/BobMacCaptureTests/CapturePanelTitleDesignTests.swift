@@ -15,30 +15,28 @@ import XCTest
 @available(macOS 26.0, *)
 @MainActor
 final class CapturePanelTitleDesignTests: XCTestCase {
-    private static let appVersion = "0.1.0+926.gca8f86d"
-    private static let dirtyAppVersion = "0.1.0+926.gca8f86d.dirty"
-
     private struct TitleState {
         let name: String
         let versionOutput: String?
         let versionExit: String?
         let acknowledgedCli: String?
-        let acknowledgedApp: String?
-        let appVersion: String?
         let usesNilClient: Bool
         let refreshes: Bool
         let expectedCliText: String
+        var capacity = CapturePanelTitleCapacity.none
     }
 
     private var states: [TitleState] {
+        versionStates + capacityStates
+    }
+
+    private var versionStates: [TitleState] {
         [
             TitleState(
                 name: "normal",
                 versionOutput: "bob 0.8.0+130.g9b60a31",
                 versionExit: nil,
                 acknowledgedCli: nil,
-                acknowledgedApp: Self.appVersion,
-                appVersion: Self.appVersion,
                 usesNilClient: false,
                 refreshes: true,
                 expectedCliText: "0.8.0+130.g9b60a31"
@@ -48,19 +46,6 @@ final class CapturePanelTitleDesignTests: XCTestCase {
                 versionOutput: "bob 0.8.0+130.g9b60a31",
                 versionExit: nil,
                 acknowledgedCli: "0.7.0",
-                acknowledgedApp: Self.appVersion,
-                appVersion: Self.appVersion,
-                usesNilClient: false,
-                refreshes: true,
-                expectedCliText: "0.8.0+130.g9b60a31"
-            ),
-            TitleState(
-                name: "updated-app",
-                versionOutput: "bob 0.8.0+130.g9b60a31",
-                versionExit: nil,
-                acknowledgedCli: "0.8.0+130.g9b60a31",
-                acknowledgedApp: "0.1.0+925.gca8f86d",
-                appVersion: Self.appVersion,
                 usesNilClient: false,
                 refreshes: true,
                 expectedCliText: "0.8.0+130.g9b60a31"
@@ -70,8 +55,6 @@ final class CapturePanelTitleDesignTests: XCTestCase {
                 versionOutput: "bob 0.8.0+130.g9b60a31.dirty",
                 versionExit: nil,
                 acknowledgedCli: nil,
-                acknowledgedApp: Self.dirtyAppVersion,
-                appVersion: Self.dirtyAppVersion,
                 usesNilClient: false,
                 refreshes: true,
                 expectedCliText: "0.8.0+130.g9b60a31.dirty"
@@ -81,8 +64,6 @@ final class CapturePanelTitleDesignTests: XCTestCase {
                 versionOutput: "bob 0.8.0+unstamped",
                 versionExit: nil,
                 acknowledgedCli: nil,
-                acknowledgedApp: Self.appVersion,
-                appVersion: Self.appVersion,
                 usesNilClient: false,
                 refreshes: true,
                 expectedCliText: "0.8.0+unstamped"
@@ -92,8 +73,6 @@ final class CapturePanelTitleDesignTests: XCTestCase {
                 versionOutput: nil,
                 versionExit: "1",
                 acknowledgedCli: nil,
-                acknowledgedApp: nil,
-                appVersion: Self.appVersion,
                 usesNilClient: false,
                 refreshes: true,
                 expectedCliText: "unknown"
@@ -103,8 +82,6 @@ final class CapturePanelTitleDesignTests: XCTestCase {
                 versionOutput: nil,
                 versionExit: nil,
                 acknowledgedCli: nil,
-                acknowledgedApp: nil,
-                appVersion: Self.appVersion,
                 usesNilClient: true,
                 refreshes: false,
                 expectedCliText: "not found"
@@ -114,8 +91,6 @@ final class CapturePanelTitleDesignTests: XCTestCase {
                 versionOutput: "bob 0.8.0+130.g9b60a31",
                 versionExit: nil,
                 acknowledgedCli: nil,
-                acknowledgedApp: nil,
-                appVersion: Self.appVersion,
                 usesNilClient: false,
                 refreshes: false,
                 expectedCliText: "…"
@@ -125,13 +100,44 @@ final class CapturePanelTitleDesignTests: XCTestCase {
                 versionOutput: "bob 0.10.12+1234.g9b60a31.dirty",
                 versionExit: nil,
                 acknowledgedCli: nil,
-                acknowledgedApp: Self.dirtyAppVersion,
-                appVersion: Self.dirtyAppVersion,
                 usesNilClient: false,
                 refreshes: true,
-                expectedCliText: "0.10.12+1234.g9b60a31.dirty"
+                expectedCliText: "0.10.12+1234.g9b60a31.dirty",
+                capacity: .widest
             ),
         ]
+    }
+
+    /// The same clean build beside every form of the fleet's total.
+    private var capacityStates: [TitleState] {
+        let fleets: [(String, CapturePanelTitleCapacity)] = [
+            ("idle", .fleet(16, of: 56, shows: "16/56", "29%")),
+            ("queued", .fleet(29, of: 56, queued: 1, shows: "29/56", "52%", note: "1 queued")),
+            (
+                "nearly-full",
+                .fleet(54, of: 56, queued: 3, shows: "54/56", "96%", note: "3 queued")
+            ),
+            ("full", .fleet(56, of: 56, queued: 4, shows: "56/56", "100%", note: "4 queued")),
+            (
+                "partial",
+                .fleet(
+                    30, of: 52, missing: ["hypnos"], shows: "30/52", "58%", note: "without hypnos")
+            ),
+            ("no-reading", .unknown),
+            ("wide-name", .wideName),
+        ]
+        return fleets.map { name, capacity in
+            TitleState(
+                name: "cap-\(name)",
+                versionOutput: "bob 0.10.0+391.g896af0d",
+                versionExit: nil,
+                acknowledgedCli: nil,
+                usesNilClient: false,
+                refreshes: true,
+                expectedCliText: "0.10.0+391.g896af0d",
+                capacity: capacity
+            )
+        }
     }
 
     private func fakeBobPath() throws -> String {
@@ -174,12 +180,6 @@ final class CapturePanelTitleDesignTests: XCTestCase {
                 forKey: BobVersionStore.acknowledgedVersionDefaultsKey
             )
         }
-        if let acknowledgedApp = state.acknowledgedApp {
-            defaults.set(
-                acknowledgedApp,
-                forKey: BobVersionStore.appAcknowledgedVersionDefaultsKey
-            )
-        }
         let client: BobProcessClient?
         if state.usesNilClient {
             client = nil
@@ -202,8 +202,7 @@ final class CapturePanelTitleDesignTests: XCTestCase {
         }
         let store = BobVersionStore(
             processClient: client,
-            defaults: defaults,
-            appVersion: state.appVersion
+            defaults: defaults
         )
         if state.refreshes {
             store.refresh(reason: .launch)
@@ -226,9 +225,13 @@ final class CapturePanelTitleDesignTests: XCTestCase {
     func testRenderTitleStates() async throws {
         for state in states {
             let store = try await makeStore(state)
+            let capacityStore = try await state.capacity.makeStore()
             for width in [760, 620] as [CGFloat] {
-                let view = CapturePanelTitleView(store: store, showsAnchor: false)
-                    .environment(\.controlActiveState, .key)
+                let view = CapturePanelTitleView(
+                    store: store, capacityStore: capacityStore, showsAnchor: false
+                )
+                .padding(.vertical, 6)
+                .environment(\.controlActiveState, .key)
                 try RenderFixtureWriter.write(
                     view,
                     name: "panel-title-\(state.name)-\(Int(width))",

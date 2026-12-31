@@ -13,6 +13,15 @@ enum CapturePanelLayout {
     static let titleGlyphSpacing: CGFloat = 5
     static let titleLabelSpacing: CGFloat = 3
     static let titleSeparatorSpacing: CGFloat = 6
+    /// The capacity badge, sized like the menu bar's.
+    static let titleBadgeHeight: CGFloat = 15
+    static let titleBadgeRadius: CGFloat = 4
+    static let titleBadgePadding: CGFloat = 4
+    static let titleBadgeTextSpacing: CGFloat = 5
+    static let titleNoteSpacing: CGFloat = 6
+    /// A wider note loses the machine's name, so that the longest title stays clear
+    /// of the window buttons at `panelMinimumContentWidth`.
+    static let titleNoteMaximumWidth: CGFloat = 100
 
     static let panelInitialContentWidth: CGFloat = 760
     static let panelMinimumContentWidth: CGFloat = 620
@@ -876,9 +885,9 @@ struct CapturePanelView: View {
 
     @ViewBuilder
     private var panelTitleOverlay: some View {
-        if let store = model.bobVersionStore {
+        if let store = model.bobVersionStore, let capacityStore = model.machineCapacityStore {
             GeometryReader { geo in
-                CapturePanelTitleView(store: store)
+                CapturePanelTitleView(store: store, capacityStore: capacityStore)
                     .position(x: geo.size.width / 2, y: titleOverlayCenterY)
             }
             .ignoresSafeArea(edges: .top)

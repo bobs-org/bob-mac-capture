@@ -3,8 +3,8 @@ import CaptureCore
 import Combine
 import Foundation
 
-/// Keeps `bob agents capacity` current for the menu bar and the status menu. It
-/// asks on its own process lane, holds the last answer, and by itself turns each
+/// Keeps `bob agents capacity` current for the menu bar, the status menu, and the
+/// capture panel's title. It asks on its own process lane, holds the last answer, and by itself turns each
 /// machine to its stale form when Bob's deadline for it passes.
 @MainActor
 final class MachineCapacityStore: ObservableObject {
@@ -25,6 +25,9 @@ final class MachineCapacityStore: ObservableObject {
     /// Bob's machines in order. Empty with no machines, an older bob, or no
     /// answer yet.
     @Published private(set) var rows: [MachineCapacityRow] = []
+    /// The total of `rows` at the same moment, for the capture panel's title. Nil
+    /// without an answer, and when Bob lists no machines.
+    @Published private(set) var fleetLoad: MachineFleetLoad?
     /// One Settings line about the last check.
     @Published private(set) var diagnostic = MachineCapacityCheck.never.line()
 
@@ -40,8 +43,8 @@ final class MachineCapacityStore: ObservableObject {
         }
     }
 
-    /// Off stops the timer and the checks after a wake or an unlock. The menu
-    /// rows stay, and opening the menu refreshes them.
+    /// Off stops the timer and the checks after a wake or an unlock. The menu rows and
+    /// the panel's total stay, and opening the menu or the panel refreshes them.
     var showsInMenuBar: Bool {
         didSet {
             guard showsInMenuBar != oldValue else {
@@ -187,6 +190,10 @@ final class MachineCapacityStore: ObservableObject {
         let rows = report?.rows(at: date) ?? []
         if self.rows != rows {
             self.rows = rows
+        }
+        let load = MachineFleetLoad(rows: rows, skipped: report?.skipped ?? 0)
+        if fleetLoad != load {
+            fleetLoad = load
         }
         expiryTask?.cancel()
         expiryTask = nil

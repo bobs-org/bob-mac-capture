@@ -705,7 +705,7 @@ extension View {
     }
 }
 
-/// Settings › Bob: paths plus both display versions from the title store,
+/// Settings › Bob: paths plus both display versions from the version store,
 /// and Copy Versions. Isolated so design tests can render this section
 /// without the rest of Settings.
 struct SettingsBobSection: View {
@@ -731,7 +731,7 @@ struct SettingsBobSection: View {
             )
             versionRow(
                 "Bob Mac Capture",
-                text: CaptureSettingsVersions.rowText(for: bobVersionStore.presentation.app)
+                text: CaptureSettingsVersions.rowText(for: bobVersionStore.app)
             )
             Button(showsCopied ? "Copied" : "Copy Versions") {
                 copyVersions()
@@ -766,7 +766,7 @@ struct SettingsBobSection: View {
         }
         let text = CaptureSettingsVersions.copyText(
             cli: bobVersionStore.presentation.cli,
-            app: bobVersionStore.presentation.app,
+            app: bobVersionStore.app,
             resolvedPath: resolvedPath,
             homeDirectory: homeDirectory
         )

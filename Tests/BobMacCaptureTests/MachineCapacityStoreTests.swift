@@ -26,17 +26,21 @@ final class MachineCapacityStoreTests: XCTestCase {
         try? FileManager.default.removeItem(at: directory)
     }
 
-    /// One machine with room, read just now.
-    nonisolated private func write(staleIn seconds: TimeInterval, room: Int = 1) throws {
+    /// One machine with room, read just now, and maybe one that has no name.
+    nonisolated private func write(
+        staleIn seconds: TimeInterval, room: Int = 1, addsNameless: Bool = false
+    ) throws {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let asOf = formatter.string(from: Date().addingTimeInterval(-1))
         let staleAt = formatter.string(from: Date().addingTimeInterval(seconds))
+        let nameless = addsNameless ? #",{"tone":"room","used":1,"limit":2}"# : ""
         try #"""
         {"ok":true,"schema_version":1,"machines":[{"name":"athena","hue":"blue","tone":"room",
         "glance":"\#(room)","fill":0.5,"headline":"\#(room) free","detail":"4 of 8 in use",
-        "as_of":"\#(asOf)","stale_at":"\#(staleAt)","stale":{"tone":"unknown","glance":"–",
-        "fill":null,"headline":"no answer","detail":"Last seen 4 of 8 in use"}}]}
+        "used":4,"limit":8,"queued":1,"as_of":"\#(asOf)","stale_at":"\#(staleAt)",
+        "stale":{"tone":"unknown","glance":"–","fill":null,"headline":"no answer",
+        "detail":"Last seen 4 of 8 in use"}}\#(nameless)]}
         """#.write(to: answer, atomically: true, encoding: .utf8)
     }
 
@@ -188,10 +192,39 @@ final class MachineCapacityStoreTests: XCTestCase {
         store.processClient = nil
         store.refresh(reason: .poll)
         XCTAssertEqual(store.rows.first?.face.glance, "1", "a missing bob changes nothing yet")
+        XCTAssertEqual(store.fleetLoad?.fraction, "4/8")
         await waitUntil("the deadline") { store.rows.first?.face.tone == .unknown }
         XCTAssertEqual(store.rows.first?.face.glance, "–")
         XCTAssertEqual(store.rows.first?.face.ink, .neutral)
+        XCTAssertEqual(store.fleetLoad?.fraction, "–")
         XCTAssertEqual(commands().count, 1)
+    }
+
+    func testTheTotalExpiresAfterAFailedCheck() async throws {
+        try write(staleIn: 2.5)
+        let store = makeStore(client())
+        XCTAssertNil(store.fleetLoad)
+        store.refresh(reason: .launch)
+        await waitUntil("the answer") { store.fleetLoad?.fraction == "4/8" }
+        XCTAssertEqual(store.fleetLoad?.percentage, "50%")
+        XCTAssertEqual(store.fleetLoad?.note, "1 queued")
+        store.processClient = client(["FAKE_BOB_CAPACITY_FAIL": "1"])
+        store.refresh(reason: .show)
+        await waitUntil("the failure") { store.diagnostic.contains("Fake capacity failed.") }
+        await waitUntil("the deadline") { store.fleetLoad?.fraction == "–" }
+        XCTAssertEqual(commands().count, 2)
+    }
+
+    func testAMachineWithoutANameMakesTheTotalPartial() async throws {
+        let store = makeStore(client())
+        store.refresh(reason: .launch)
+        await waitUntil("the answer") { store.fleetLoad?.note == "1 queued" }
+        let glances = store.rows.map(\.face.glance)
+        try write(staleIn: 180, addsNameless: true)
+        store.refresh(reason: .show)
+        await waitUntil("the partial total") { store.fleetLoad?.note == "without 1 machine" }
+        XCTAssertEqual(store.fleetLoad?.fraction, "4/8")
+        XCTAssertEqual(store.rows.map(\.face.glance), glances, "the menu shows no new row")
     }
 
     func testAFailedCheckKeepsTheLastAnswer() async throws {
@@ -212,6 +245,7 @@ final class MachineCapacityStoreTests: XCTestCase {
         store.refresh(reason: .recheck)
         await waitUntil("the hint") { store.diagnostic == "Upgrade bob to see machine capacity" }
         XCTAssertEqual(store.rows, [])
+        XCTAssertNil(store.fleetLoad)
         store.refresh(reason: .poll)
         await settle()
         XCTAssertEqual(commands().count, 2)

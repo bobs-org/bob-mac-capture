@@ -47,12 +47,12 @@ The panel owns presentation, process orchestration, and hotkeys; `bob` owns gram
   The canceled-draft stash picker shows a fixed **Shift-D Delete All** action and
   up to five draft rows; longer stashes scroll, and a tight screen keeps that action
   before row height.
-- **Title.** Bullet-b glyph plus `CLI <bob>` and `APP <mac>` versions,
-  centered on the traffic lights, identity-cached. Launch prefetches; show
-  re-reads on change or failure; Recheck Bob resets. Clean builds name the
-  commit, tagged ones the bare number. `.dirty`, `+unstamped`, `unknown`,
-  `not found` warn orange (`!` if bob is missing). First reads show `…`;
-  updates tint accent for one show.
+- **Title.** Bullet-b glyph, `CLI <bob>` version, and `CAP`, the fleet's
+  [used capacity](diagnostics.md#the-fleets-total), centered on the traffic
+  lights. Launch prefetches the version; show re-reads on change or failure;
+  Recheck Bob resets. `.dirty`, `+unstamped`, `unknown`, `not found` warn orange
+  (`!` if bob is missing). First reads show `…`; updates tint accent for one
+  show. Settings › Bob has the app's version.
 
 Agenda requirements use the preview's teal diamond: hollow pending, filled met,
 faded moot/excluded, slashed dropped, or carried arrow. Bob's annotations control

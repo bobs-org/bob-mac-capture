@@ -1,11 +1,10 @@
 import Foundation
 
-/// Value type for the capture-panel title: the bullet-b glyph plus the bob-cli
-/// and Mac Capture builds, each with its own state, warning token, and
-/// updated flag.
+/// Value type for the capture-panel title's version: the bullet-b glyph plus the
+/// bob-cli build with its state, warning token, and updated flag. The fleet's
+/// capacity beside it is `MachineFleetLoad`, which changes on its own schedule.
 ///
-/// Title: `CLI 0.8.0+130.g9b60a31 · APP 0.1.0+926.gca8f86`. The wordmark is
-/// gone; each half is labelled. The warning rule lives here so it is testable
+/// Title: `CLI 0.8.0+130.g9b60a31`. The wordmark is gone. The warning rule lives here so it is testable
 /// without a Mac: anything that does not name one clean commit — dirty,
 /// unstamped, unknown, not found — renders in the warning color.
 public struct CapturePanelTitlePresentation: Equatable, Sendable {
@@ -25,7 +24,8 @@ public struct CapturePanelTitlePresentation: Equatable, Sendable {
         case unresolved
     }
 
-    /// One side of the title: `CLI …` or `APP …`.
+    /// One build's version: `CLI …` in the title, and `APP …` in Settings › Bob
+    /// and Copy Versions only.
     public struct Half: Equatable, Sendable {
         /// Visible label: `CLI` or `APP`.
         public let label: String
@@ -119,19 +119,24 @@ public struct CapturePanelTitlePresentation: Equatable, Sendable {
     }
 
     public let cli: Half
-    public let app: Half
     public let glyph: Glyph
     public let accessibilityLabel: String
     public let windowTitle: String
 
-    public init(cli: Half, app: Half) {
+    public init(cli: Half) {
         self.cli = cli
-        self.app = app
         glyph = cli.state == .notFound ? .unresolved : .ready
         let cliSpoken = cli.updated ? "\(cli.spoken), updated" : cli.spoken
-        let appSpoken = app.updated ? "\(app.spoken), updated" : app.spoken
-        accessibilityLabel = "Bob, \(cliSpoken); \(appSpoken)"
-        windowTitle = "Bob · \(cli.label) \(cli.fullText) · \(app.label) \(app.fullText)"
+        accessibilityLabel = "Bob, \(cliSpoken)"
+        windowTitle = "Bob · \(cli.label) \(cli.fullText)"
+    }
+
+    /// The title's one spoken heading: the version, then the fleet's capacity.
+    public func heading(with load: MachineFleetLoad?) -> String {
+        guard let load else {
+            return accessibilityLabel
+        }
+        return "\(accessibilityLabel); \(load.spoken)"
     }
 
     public static func cliHalf(

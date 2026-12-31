@@ -131,7 +131,7 @@ final class BobVersionStoreTests: XCTestCase {
         XCTAssertEqual(recordedVersionInvocations(recordURL).count, 1)
         XCTAssertEqual(
             store.presentation.accessibilityLabel,
-            "Bob, CLI 0.8.0; App 0.1.0 plus 926 commits"
+            "Bob, CLI 0.8.0"
         )
     }
 
@@ -141,8 +141,8 @@ final class BobVersionStoreTests: XCTestCase {
         XCTAssertEqual(store.presentation.cli.state, .pending)
         XCTAssertEqual(store.presentation.cli.fullText, "…")
         XCTAssertEqual(store.settingsLabel, "Checking…")
-        XCTAssertEqual(store.presentation.app.state, .known)
-        XCTAssertEqual(store.presentation.app.fullText, Self.appVersion)
+        XCTAssertEqual(store.app.state, .known)
+        XCTAssertEqual(store.app.fullText, Self.appVersion)
         XCTAssertEqual(store.presentation.glyph, .ready)
     }
 
@@ -179,7 +179,7 @@ final class BobVersionStoreTests: XCTestCase {
         XCTAssertTrue(store.presentation.cli.warnsWholeText)
         XCTAssertEqual(
             store.presentation.accessibilityLabel,
-            "Bob, CLI version unknown; App 0.1.0 plus 926 commits"
+            "Bob, CLI version unknown"
         )
 
         store.panelVisibilityDidChange(true)
@@ -276,7 +276,7 @@ final class BobVersionStoreTests: XCTestCase {
         XCTAssertEqual(recordedVersionInvocations(recordURL).count, 1)
     }
 
-    func testUnresolvedClientShowsAppHalf() {
+    func testUnresolvedClientKeepsTheAppVersion() {
         let store = BobVersionStore(
             processClient: nil,
             defaults: makeDefaults(),
@@ -288,13 +288,10 @@ final class BobVersionStoreTests: XCTestCase {
         XCTAssertEqual(store.presentation.glyph, .unresolved)
         XCTAssertEqual(
             store.presentation.accessibilityLabel,
-            "Bob, CLI not found; App 0.1.0 plus 926 commits"
+            "Bob, CLI not found"
         )
-        XCTAssertEqual(store.presentation.app.state, .known)
-        XCTAssertEqual(
-            store.presentation.windowTitle,
-            "Bob · CLI not found · APP \(Self.appVersion)"
-        )
+        XCTAssertEqual(store.app.state, .known)
+        XCTAssertEqual(store.presentation.windowTitle, "Bob · CLI not found")
     }
 
     func testBobFoundAgainIsPendingUntilItsFirstRead() async throws {
@@ -338,30 +335,22 @@ final class BobVersionStoreTests: XCTestCase {
         let store = makeStore(client: client, appVersion: nil)
         store.refresh(reason: .launch)
         await waitUntil { store.presentation.cli.fullText == "0.8.0" }
-        XCTAssertEqual(store.presentation.app.state, .unknown)
-        XCTAssertEqual(store.presentation.app.fullText, "unknown")
+        XCTAssertEqual(store.app.state, .unknown)
+        XCTAssertEqual(store.app.fullText, "unknown")
         XCTAssertEqual(store.presentation.glyph, .ready)
-        XCTAssertEqual(
-            store.presentation.windowTitle,
-            "Bob · CLI 0.8.0 · APP unknown"
-        )
+        XCTAssertEqual(store.presentation.windowTitle, "Bob · CLI 0.8.0")
     }
 
     func testCliHighlightPersistsUntilPresentedShowEnds() async throws {
         let defaults = makeDefaults()
         defaults.set("0.7.0", forKey: BobVersionStore.acknowledgedVersionDefaultsKey)
-        defaults.set(
-            Self.appVersion,
-            forKey: BobVersionStore.appAcknowledgedVersionDefaultsKey
-        )
         let client = try makeClient(identity: IdentityBox("bob-a"))
         let store = makeStore(client: client, defaults: defaults)
         store.refresh(reason: .launch)
         await waitUntil { store.presentation.cli.updated }
-        XCTAssertFalse(store.presentation.app.updated)
         XCTAssertEqual(
             store.presentation.accessibilityLabel,
-            "Bob, CLI 0.8.0, updated; App 0.1.0 plus 926 commits"
+            "Bob, CLI 0.8.0, updated"
         )
         store.panelVisibilityDidChange(true)
         XCTAssertTrue(store.presentation.cli.updated)
@@ -373,73 +362,71 @@ final class BobVersionStoreTests: XCTestCase {
         )
     }
 
-    func testAppHighlightIsIndependentOfCli() async throws {
-        let defaults = makeDefaults()
-        defaults.set("0.8.0", forKey: BobVersionStore.acknowledgedVersionDefaultsKey)
-        defaults.set(
-            "0.1.0+925.gca8f86d",
-            forKey: BobVersionStore.appAcknowledgedVersionDefaultsKey
-        )
-        let client = try makeClient(identity: IdentityBox("bob-a"))
-        let store = makeStore(client: client, defaults: defaults)
-        store.refresh(reason: .launch)
-        // The app flag is set at init; wait for the CLI read too, or the
-        // label assertion races the still-pending first read.
-        await waitUntil { store.presentation.cli.fullText == "0.8.0" }
-        await waitUntil { store.presentation.app.updated }
-        XCTAssertFalse(store.presentation.cli.updated)
-        XCTAssertEqual(
-            store.presentation.accessibilityLabel,
-            "Bob, CLI 0.8.0; App 0.1.0 plus 926 commits, updated"
-        )
-        store.panelVisibilityDidChange(true)
-        store.panelVisibilityDidChange(false)
-        XCTAssertFalse(store.presentation.app.updated)
-        XCTAssertEqual(
-            defaults.string(forKey: BobVersionStore.appAcknowledgedVersionDefaultsKey),
-            Self.appVersion
-        )
-    }
-
-    func testFirstLaunchAdoptsBothHalvesSilently() async throws {
+    func testFirstLaunchAdoptsTheVersionSilently() async throws {
         let client = try makeClient(identity: IdentityBox("bob-a"))
         let store = makeStore(client: client)
         store.refresh(reason: .launch)
         await waitUntil { store.presentation.cli.fullText == "0.8.0" }
-        // Neither half tints on a truly first launch: a missing stored value
-        // is adopted silently. (Upgraders tint once, covered above, because
-        // the stamped CLI string differs from the bare version they stored.)
+        // Nothing tints on a truly first launch: a missing stored value is
+        // adopted silently. (Upgraders tint once, covered above, because the
+        // stamped CLI string differs from the bare version they stored.)
         XCTAssertFalse(store.presentation.cli.updated)
-        XCTAssertFalse(store.presentation.app.updated)
     }
 
     func testPanelTitleAndSettingsLabelMatchStore() async throws {
         let client = try makeClient(identity: IdentityBox("bob-a"))
         let model = CapturePanelModel(processClient: client)
         let store = makeStore(client: client)
+        // Three machines, all current at the moment Bob wrote the fixture.
+        var now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-28T20:40:06Z"))
+        let capacityStore = MachineCapacityStore(processClient: client, now: { now })
         model.bobVersionStore = store
+        model.machineCapacityStore = capacityStore
         let controller = CapturePanelController(model: model)
         let panel = controller.makePanelIfNeeded()
         store.refresh(reason: .launch)
         await waitUntil { store.presentation.cli.fullText == "0.8.0" }
-        XCTAssertEqual(panel.title, "Bob · CLI 0.8.0 · APP \(Self.appVersion)")
+
+        func heading() -> String {
+            store.presentation.heading(with: capacityStore.fleetLoad)
+        }
+        func assertVersionsStay(line: UInt = #line) {
+            XCTAssertEqual(panel.title, "Bob · CLI 0.8.0", line: line)
+            XCTAssertEqual(
+                CaptureSettingsVersions.copyText(
+                    cli: store.presentation.cli,
+                    app: store.app,
+                    resolvedPath: "/Users/bryan/.cargo/bin/bob",
+                    homeDirectory: "/Users/bryan"
+                ),
+                """
+                bob-cli 0.8.0
+                bob-mac-capture \(Self.appVersion)
+                bob: ~/.cargo/bin/bob
+                """,
+                line: line
+            )
+        }
+        XCTAssertEqual(heading(), "Bob, CLI 0.8.0")
+        assertVersionsStay()
         XCTAssertEqual(store.settingsLabel, "0.8.0")
         XCTAssertEqual(
             CaptureSettingsVersions.rowText(for: store.presentation.cli),
             store.settingsLabel
         )
+
+        capacityStore.refresh(reason: .launch)
+        await waitUntil { capacityStore.fleetLoad != nil }
         XCTAssertEqual(
-            CaptureSettingsVersions.copyText(
-                cli: store.presentation.cli,
-                app: store.presentation.app,
-                resolvedPath: "/Users/bryan/.cargo/bin/bob",
-                homeDirectory: "/Users/bryan"
-            ),
-            """
-            bob-cli 0.8.0
-            bob-mac-capture \(Self.appVersion)
-            bob: ~/.cargo/bin/bob
-            """
+            heading(),
+            "Bob, CLI 0.8.0; fleet capacity 10.5 of 15 in use, 70 percent, 2 queued"
         )
+        assertVersionsStay()
+
+        now = now.addingTimeInterval(600)
+        capacityStore.processClient = nil
+        capacityStore.refresh(reason: .show)
+        XCTAssertEqual(heading(), "Bob, CLI 0.8.0; fleet capacity unknown")
+        assertVersionsStay()
     }
 }

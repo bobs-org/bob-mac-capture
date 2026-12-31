@@ -338,7 +338,7 @@ Missing fields hide dependent UI.
 | `pomodoro_close.closed_name`, `next_pomodoro.shed` | Close card names the narrowed session and its shed types | Older Bob omits these details | Upgrade `bob` |
 | `gkeep status` | Keep indicator | No Keep mark | Upgrade `bob` |
 | `conflicts` | [Conflict badge](diagnostics.md#sync-conflict-badge) | No badge | Upgrade `bob` |
-| `agents capacity` | [Machine rows](diagnostics.md#machine-capacity) | No rows | Upgrade `bob` |
+| `agents capacity` | [Machine rows](diagnostics.md#machine-capacity) and the [total in the panel's title](diagnostics.md#the-fleets-total) | No rows and no `CAP` | Upgrade `bob` |
 | `toggle_behavior` | Ensure Next vs Set Next / Open labels | Two-way labels; status and relocation still exact | Upgrade `bob` for exact labels |
 | `plan_budget`, `role` | TODAY badge and link-cap warnings | Destination row only (`-> NAME`) | Upgrade `bob` for the TODAY badge |
 | `added_theme_refs`, span/entry/row `themes` | Pill and swatch tints in the editor, agenda, previews, and Refs Today | Plain names; neutral pills only where a budget exists | Upgrade `bob` |
