@@ -781,6 +781,27 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         model.openSnippetPicker(anchorSelection: settleDraftEditor())
     }
 
+    /// Whether Control-G Return would send the item at the caret, for the Edit menu.
+    var canCaptureItemAtCaret: Bool {
+        guard isVisible, !eventNotes.isPresented, !meetingNotes.isPresented,
+            model.canCaptureItemAtCaret, let editor = liveDraftEditor
+        else { return false }
+        return model.heldDraft != nil || editor.selectedRange().length == 0
+    }
+
+    /// Edit → Capture This Item. The same request as Control-G Return, without the wait.
+    func captureItemAtCaret() {
+        flushTypeAheadHoldBeforeFocusOrDismissal()
+        guard canCaptureItemAtCaret, let selection = settleDraftEditor() else {
+            beep()
+            return
+        }
+        let draft = liveDraftEditor?.string ?? model.plainDraft
+        model.captureItemAtCaret(
+            model.requestOneItem(draft: draft, selection: selection), draft: draft,
+            selection: selection)
+    }
+
     /// Control-Shift-F, or Control-F in the card and over an empty draft.
     /// Opening adopts the live editor's text first, so a keystroke SwiftUI has
     /// not delivered yet is part of the draft the card floats over and Escape
@@ -3869,6 +3890,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             return
         }
         flushTypeAheadHoldBeforeFocusOrDismissal()
+        if !model.oneItemIsBusy { model.dropStillPicture() }
     }
 
     private func beginTypeAheadHold(generation: UInt64, deadline: TimeInterval) -> Bool {
@@ -4366,6 +4388,8 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             guard !event.isARepeat || event.keyCode != heldKey else { return nil }
             heldKeyToSwallow = nil
         }
+        // Whoever acts already wants to see the live panel.
+        if !model.oneItemIsBusy { model.dropStillPicture() }
         if CaptureKeyCommandRouter.isDuplicateChord(event), cardOwnsEveryKey {
             return isComposingText ? event : nil
         }
@@ -4463,7 +4487,10 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         defer {
             takenOneItem?.cancel()
             takenOneItem = nil
+            model.refreshOneItemAim()
         }
+        // Return takes its picture of the lit draft first, and a held Control-G stays lit.
+        if ![5, 36, 76].contains(event.keyCode) { model.refreshOneItemAim() }
         if editorLeader != .none, event.keyCode == 36 || event.keyCode == 76 {
             // Held down, the Return after Control-G must never send the whole draft.
             heldKeyToSwallow = event.keyCode

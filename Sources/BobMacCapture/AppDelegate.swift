@@ -628,6 +628,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(.separator())
         menu.addItem(
             NSMenuItem(
+                title: "Capture This Item",
+                action: #selector(AppDelegate.captureThisItem(_:)),
+                keyEquivalent: ""
+            )
+        )
+        menu.addItem(
+            NSMenuItem(
                 title: "Duplicate Task…",
                 action: #selector(AppDelegate.duplicateTask(_:)),
                 keyEquivalent: "d"
@@ -1719,6 +1726,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             && panelModel?.canOpenTaskDuplicate == true
     }
 
+    @objc func captureThisItem(_ sender: Any?) {
+        panelController?.captureItemAtCaret()
+    }
+
     private var canOpenSnippetSurfaceFromMenu: Bool {
         capturePanelTakesMenuCommands && panelModel?.canOpenSnippetPicker == true
     }
@@ -1765,6 +1776,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if menuItem.action == #selector(AppDelegate.duplicateTask(_:)) {
             return canDuplicateTaskFromMenu
+        }
+        if menuItem.action == #selector(AppDelegate.captureThisItem(_:)) {
+            return panelController?.canCaptureItemAtCaret == true
         }
         guard menuItem.action == #selector(AppDelegate.pastePlainText(_:)) else {
             return true

@@ -114,6 +114,27 @@ final class CaptureNamedTemplateShelfTests: XCTestCase {
         XCTAssertFalse(model.isTemplateShelfPresented)
     }
 
+    /// Opening the shelf reads the list again. Bob's answer about one template can
+    /// overtake that read, and the older list must not take the answer back.
+    func testAListReadBeforeTheAnswerDoesNotReplaceIt() async throws {
+        let named = try await loadedModel().savedTemplateShelf.named
+        let row = try XCTUnwrap(named.templates.first { $0.id == "week-review" })
+        XCTAssertTrue(row.tasks.contains(where: \.isAdded))
+        let answer = CaptureTaskTemplate(
+            id: row.id, name: row.name, key: row.key,
+            tasks: row.tasks.map { CaptureTaskTemplateTask(title: $0.title, isAdded: false) })
+
+        // Nothing here waits, so the answer is in before the list can be.
+        named.refresh()
+        named.replaceCacheForTests(templates: [row])
+        named.update(answer)
+        await waitUntil { named.templates.count == 4 }
+        XCTAssertEqual(named.templates.first { $0.id == row.id }, answer)
+
+        named.refresh()
+        await waitUntil { named.templates.first { $0.id == row.id } == row }
+    }
+
     func testReturnBeforeTheAlreadyAddedAnswerOpensTheTask() async throws {
         let model = try await loadedModel(show: "show-added.json")
         var opened = 0

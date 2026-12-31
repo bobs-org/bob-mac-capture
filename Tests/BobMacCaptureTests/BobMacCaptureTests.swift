@@ -5402,17 +5402,17 @@ final class BobMacCaptureTests: XCTestCase {
             editSelectors,
             [
                 "undo:", "redo:", nil, "cut:", "copy:", "pastePlainText:", "selectAll:", nil,
-                "duplicateTask:", "insertSnippet:", "newSnippet:",
+                "captureThisItem:", "duplicateTask:", "insertSnippet:", "newSnippet:",
             ]
         )
         XCTAssertEqual(
             editMenu.items.map(\.keyEquivalent),
-            ["z", "z", "", "x", "c", "v", "a", "", "d", "", ""]
+            ["z", "z", "", "x", "c", "v", "a", "", "", "d", "", ""]
         )
         XCTAssertEqual(editMenu.items[1].keyEquivalentModifierMask, [.command, .shift])
         XCTAssertEqual(
-            editMenu.items.suffix(3).map(\.title),
-            ["Duplicate Task…", "Insert Snippet…", "New Snippet…"])
+            editMenu.items.suffix(4).map(\.title),
+            ["Capture This Item", "Duplicate Task…", "Insert Snippet…", "New Snippet…"])
 
         let appMenu = try XCTUnwrap(mainMenu.items[0].submenu)
         let quitItem = try XCTUnwrap(appMenu.items.last)

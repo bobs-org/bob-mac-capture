@@ -24,8 +24,8 @@ IDs, dates, links to other tasks, logs and subtasks stay behind; see
 [`bob capture-draft`](https://bobs-org.github.io/capture/#bob-capture-draft). When
 something you might miss was left out or moved, the footer says so until your next edit,
 as in `Left out 1 subtask`. [Similar tasks](capture-previews.md#similar-tasks) leaves the
-original out while its copy is in the draft. Undo brings it back. It also
-stays out after [Control-G Return](capture-panel.md#capture-one-item) sends another item.
+original out while its copy is in the draft. Undo brings it back. It also stays out after
+[Control-G Return](capture-panel.md#capture-one-item-from-a-bulk-draft) sends another item.
 
 ## Keys {#keys}
 

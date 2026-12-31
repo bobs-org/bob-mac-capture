@@ -1,16 +1,80 @@
 import AppKit
 import CaptureCore
+import SwiftUI
 import XCTest
 
 @testable import BobMacCapture
 
 @MainActor
 final class CaptureEditorLeaderTests: XCTestCase {
-    func testHintStringMatchesKeyboardDocs() {
-        XCTAssertEqual(
-            CapturePanelModel.editorLeaderStatusHint,
-            "⌃G · U toggle line case · S insert snippet · T new snippet · esc cancel"
-        )
+    func testHintStringsMatchKeyboardDocs() throws {
+        let others = "U toggle line case · S insert snippet · T new snippet · esc cancel"
+        XCTAssertEqual(CaptureOneItemText.leaderHint(canSend: false), "⌃G · \(others)")
+        XCTAssertEqual(CaptureOneItemText.leaderHint(canSend: true), "⌃G · ⏎ capture · \(others)")
+
+        let decoder = JSONDecoder()
+        func refusal(_ item: String) throws -> CaptureSplitResponse {
+            let json = #"{"grammar":66,"count":3,"code":"x","message":"Not here","item":\#(item)}"#
+            return .refusal(try decoder.decode(CaptureSplitRefusal.self, from: Data(json.utf8)))
+        }
+        func split(_ count: Int, rest: String) throws -> CaptureSplitResponse {
+            let item =
+                #"{"index":1,"context":0,"text":"a","cursor":1,"range":{"start":0,"end":1}}"#
+            let json = #"{"grammar":66,"count":\#(count),"rest":\#(rest),"item":\#(item)}"#
+            return .success(try decoder.decode(CaptureSplit.self, from: Data(json.utf8)))
+        }
+        let answers: [(CaptureSplitResponse, String)] = [
+            (try split(3, rest: #"{"text":"b, c","cursor":1,"count":2}"#), "⏎ capture 1 of 3"),
+            (try split(1, rest: "null"), "⏎ capture"),
+            (
+                try refusal(#"{"index":2,"range":{"start":3,"end":4}}"#),
+                "⏎ can’t send 2 of 3 alone"
+            ),
+            (try refusal("null"), "Not here"),
+        ]
+        let short = "U line case · S snippet · T new snippet · esc cancel"
+        for (answer, send) in answers {
+            var keys = others
+            if case .refusal = answer { keys = short }
+            XCTAssertEqual(
+                CaptureOneItemText.leaderHint(canSend: true, answer: answer),
+                "⌃G · \(send) · \(keys)")
+        }
+    }
+
+    func testTheSpotlightGivesBackTheInkItTook() throws {
+        let draft = "Café @home\r\n\r\nCall @cash\r\n\r\nFix @+"
+        func range(_ word: String, in text: AttributedString) throws
+            -> Range<AttributedString.Index>
+        {
+            try XCTUnwrap(text.range(of: word), word)
+        }
+        func ink(_ word: String, in text: AttributedString) throws -> Color? {
+            text[try range(word, in: text)].swiftUI.foregroundColor
+        }
+        var text = AttributedString(draft)
+        for word in ["@home", "@cash", "@+"] {
+            text[try range(word, in: text)].swiftUI.foregroundColor = Color.accentColor
+        }
+        text[try range("@+", in: text)].swiftUI.backgroundColor = Color.teal
+        text[try range("Caf", in: text)].swiftUI.foregroundColor = Color.clear
+        let before = text
+
+        let item = "Call @cash"
+        let start = "Café @home\r\n\r\n".utf8.count
+        let spotlight = CaptureEditorSpotlight(
+            painting: &text, draft: draft, lit: start..<(start + item.utf8.count))
+        for word in ["@home", "Fix", "@+"] {
+            XCTAssertEqual(try ink(word, in: text), CaptureEditorSpotlight.dimmedInk, word)
+        }
+        XCTAssertNil(text[try range("@+", in: text)].swiftUI.backgroundColor)
+        XCTAssertEqual(try ink("Caf", in: text), Color.clear)
+        XCTAssertNil(try ink("Call", in: text))
+        XCTAssertEqual(try ink("@cash", in: text), Color.accentColor)
+        XCTAssertEqual(String(text.characters), draft)
+
+        spotlight.erase(from: &text)
+        XCTAssertEqual(text, before)
     }
 
     func testPrepareForDismissalClearsEditorLeader() {

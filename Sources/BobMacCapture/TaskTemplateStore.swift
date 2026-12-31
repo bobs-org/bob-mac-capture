@@ -40,12 +40,16 @@ final class TaskTemplateStore: ObservableObject {
             generation &+= 1
             isRefreshing = false
             needsFollowUp = false
+            newerAnswers = [:]
         }
     }
 
     private var generation: UInt64 = 0
     private var isRefreshing = false
     private var needsFollowUp = false
+    /// Answers about one template that came while a list was being read, by ID.
+    /// That list may be older than they are, so it must not replace them.
+    private var newerAnswers: [String: CaptureTaskTemplate] = [:]
 
     init(processClient: BobProcessClient? = nil) {
         self.processClient = processClient
@@ -77,6 +81,9 @@ final class TaskTemplateStore: ObservableObject {
     /// Takes over a newer answer about one template, so that its row agrees
     /// with what Bob just said.
     func update(_ template: CaptureTaskTemplate) {
+        if isRefreshing {
+            newerAnswers[template.id] = template
+        }
         guard let index = templates.firstIndex(where: { $0.id == template.id }),
             templates[index] != template
         else {
@@ -97,7 +104,7 @@ final class TaskTemplateStore: ObservableObject {
         }
         switch result {
         case .success(let response) where response.ok:
-            show(response.templates)
+            show(response.templates.map { newerAnswers[$0.id] ?? $0 })
             notice = nil
         case .success(let response):
             notice = response.error
@@ -108,6 +115,7 @@ final class TaskTemplateStore: ObservableObject {
             notice = String(describing: error)
         }
         isRefreshing = false
+        newerAnswers = [:]
         if needsFollowUp {
             needsFollowUp = false
             refresh()

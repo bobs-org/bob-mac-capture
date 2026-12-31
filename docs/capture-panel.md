@@ -581,23 +581,26 @@ If older Bob omits `open_notes`, tabs open without landing. A staged jump pin wi
   capacity-0 exceptions [below](#canceled-drafts)) and then clears it. A
   graceful quit stashes it the same way.
 
-### Capture one item
+### Capture one item from a bulk draft
 
-Ctrl-G, then Return captures only the item at the caret, with any shared `@route` line.
-It takes the usual previews and cards alone in the editor, then the others return with
+Ctrl-G lights the item at the caret, dims the others, and names it in the footer:
+`⏎ capture 2 of 3`. Return, or **Edit → Capture This Item**, captures only that item,
+with any shared `@route` line. The panel holds still until the others return, with
 `· 2 left` in the status line. Undo never brings back a captured item. If Bob can't
-separate it, or warns of something new, nothing is sent and the status line says why.
+separate it, nothing is sent and the status line says why.
+
+If the item needs an answer or a fix, it stays alone in the editor, above a
+`2 more waiting` row. Return finishes it.
 
 | While others wait | Result |
 | --- | --- |
-| Escape or Ctrl-[ | The item, with your edits, rejoins the others |
+| Escape, Ctrl-[, or **Back to all** | The item, with your edits, rejoins the others |
 | Hotkey, Ctrl-Tab, or window close | The same, and the panel hides |
 | Control-C, Quit, or Restart | Everything unsent becomes one stash entry; at capacity 0 you are warned first |
 | **Discard** | Off until you press Escape |
 
 Edits that no longer fit stay alone until **Revert Item** drops them. If you leave while
-Bob writes, his answer decides what is kept. If it never arrives, both parts stay; check
-the vault first.
+Bob writes and his answer never arrives, both parts stay; check the vault first.
 
 Control-Shift-Return copies Bob's task text; selected completions and picker rows
 are accepted first. See [Copy task text](copy-task-text.md) for capability,
@@ -619,11 +622,9 @@ Canceled drafts persist across Quit, Restart, crash, and logout in
 The footer's **Stash** action shows the retained count and matches Control-S. It opens
 the [canceled-draft](#canceled-drafts) picker only when the editor is empty.
 
-The open picker is modal inside the panel's auxiliary region. Rows are newest first.
-Restoring a row puts its exact text in the editor with the caret at the end and removes
-only that entry from the stash. Pressing uppercase `D` with Shift-D or Caps Lock, or
-clicking **Shift-D Delete All**, permanently clears every canceled draft and its file,
-closes the picker, and reports "Canceled draft stash cleared". Lowercase `d` does nothing
+Rows are newest first. Restoring one puts its exact text in the editor, caret at the
+end, and removes only that entry. Uppercase `D` or **Shift-D Delete All** permanently
+clears every canceled draft and its file.
 
 ## Open chip
 

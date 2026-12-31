@@ -546,10 +546,10 @@ wait_while_held() {
 
 # Items sit between blank lines. Bullets under an `@route` line are items that share
 # that line, and `%t` templates are out of reach. `parse` prints the same items as
-# `capture-parse` would.
+# `capture-parse` would, with `@route` and `%p1` colors when FAKE_BOB_ONE_ITEM_SPANS is 1.
 one_item() {
   python3 -I - "$1" "$2" "$3" <<'ONE_ITEM_PY'
-import json, re, sys
+import json, os, re, sys
 
 mode, draft, cursor = sys.argv[1], sys.argv[2].encode(), int(sys.argv[3])
 blocks = [m.span() for m in re.finditer(rb"[^\r\n]+(?:\r?\n[^\r\n]+)*", draft)]
@@ -567,8 +567,12 @@ if mode == "parse":
              block_id=None, needs=[])
         for i, (start, end, _) in enumerate(items, 1)
     ]
+    spans = [
+        dict(start=m.start(), end=m.end(), kind="route" if m[0][:1] == b"@" else "priority")
+        for m in re.finditer(rb"@[+\w]+|%p\d", draft)
+    ] if os.environ.get("FAKE_BOB_ONE_ITEM_SPANS") == "1" else []
     reply = dict(ok=True, schema_version=1, input=text, body=text, mode="task", needs=[],
-                 spans=[], diagnostics=[], items=parsed if len(parsed) > 1 else [])
+                 spans=spans, diagnostics=[], items=parsed if len(parsed) > 1 else [])
 else:
     reply = dict(ok=True, schema_version=1, grammar=66, count=len(items))
     if len(items) == 1:
@@ -1130,7 +1134,8 @@ PY
     fi
     wait_while_held hold-split
     if [[ -n "${FAKE_BOB_SPLIT_REFUSAL:-}" ]]; then
-      printf '{"ok":false,"schema_version":1,"grammar":66,"count":2,"item":null,"code":"split_linked","message":'
+      printf '{"ok":false,"schema_version":1,"grammar":66,"count":%s,"item":%s,"code":"split_linked","message":' \
+        "${FAKE_BOB_SPLIT_REFUSAL_COUNT:-2}" "${FAKE_BOB_SPLIT_REFUSAL_ITEM:-null}"
       json_string "${FAKE_BOB_SPLIT_REFUSAL}"
       printf '}\n'
       exit 1

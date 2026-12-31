@@ -11,6 +11,10 @@ final class CaptureOneItemRequest {
     private let clientIdentity: String
     private let vaultIdentity: String
     let reply: Task<CaptureSplitResponse, Error>
+    /// What the spotlight and the footer show while Control-G waits for its key.
+    var answer: CaptureSplitResponse?
+    /// The caret or the draft moved on, so there is nothing to show any more.
+    var isStale = false
 
     /// Nil when no item can be picked out: a blank draft or a selected range.
     init?(draft: String, selection: NSRange, client: BobProcessClient) {
@@ -30,6 +34,17 @@ final class CaptureOneItemRequest {
         client === self.client && self.client.identityToken == clientIdentity
             && self.client.vaultDirectoryIdentity == vaultIdentity
             && selection == self.selection && draft.utf8.elementsEqual(self.draft.utf8)
+    }
+
+    /// Bob's item, when there are others to dim.
+    var litRange: Range<Int>? {
+        let range: CaptureRange?
+        switch answer {
+        case .success(let split) where split.count > 1: range = split.item.range
+        case .refusal(let refusal) where refusal.count > 1: range = refusal.item?.range
+        default: range = nil
+        }
+        return range.map { $0.start..<$0.end }
     }
 
     func cancel() {
@@ -77,8 +92,29 @@ enum CaptureOneItemText {
         "\(count) left"
     }
 
-    static func waiting(_ count: Int, escapeRejoins: Bool) -> String {
-        "\(count) more waiting" + (escapeRejoins ? " · esc back to all" : "")
+    static func waiting(_ count: Int) -> String {
+        "\(count) more waiting"
+    }
+
+    /// The footer while Control-G waits for its key. Without a caret in a draft, Return
+    /// has nothing to send.
+    static func leaderHint(canSend: Bool, answer: CaptureSplitResponse? = nil) -> String {
+        var send = canSend ? "⏎ capture" : nil
+        var others = ["U toggle line case", "S insert snippet"]
+        switch answer {
+        case .success(let split) where split.count > 1:
+            send = "⏎ capture \(split.item.index) of \(split.count)"
+        case .refusal(let refusal):
+            send =
+                refusal.item.map { "⏎ can’t send \($0.index) of \(refusal.count) alone" }
+                ?? refusal.message
+            // A refusal is longer, and the narrow panel must still show how to cancel.
+            others = ["U line case", "S snippet"]
+        default:
+            break
+        }
+        return (["⌃G", send].compactMap { $0 } + others + ["T new snippet", "esc cancel"])
+            .joined(separator: " · ")
     }
 
     static func becameSeveral(_ count: Int) -> String {

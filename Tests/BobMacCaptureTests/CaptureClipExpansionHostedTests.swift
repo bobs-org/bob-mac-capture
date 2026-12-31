@@ -1,5 +1,6 @@
 import AppKit
 import CaptureCore
+import Combine
 import XCTest
 
 @testable import BobMacCapture
@@ -188,10 +189,16 @@ final class CaptureClipExpansionHostedTests: XCTestCase {
         defer { hosted.close() }
         var counter = 7
         hosted.model.clipboardChangeCounter = { counter }
+        var statuses: [String] = []
+        let observer = hosted.model.$statusText.sink { statuses.append($0) }
+        defer { observer.cancel() }
         hosted.type("*")
         counter = 8
         try Data().write(to: release)
-        await waitUntil { hosted.model.statusText.hasPrefix("The clipboard changed") }
+        // The draft's own parse soon replaces this status, so a poll can miss it.
+        let saidSo = { statuses.contains { $0.hasPrefix("The clipboard changed") } }
+        await waitUntil { saidSo() }
+        XCTAssertTrue(saidSo(), "Statuses seen: \(statuses)")
         XCTAssertEqual(hosted.shown, "Fix issue %c*|")
         await waitUntil { hosted.model.latestParse?.input == hosted.text }
     }

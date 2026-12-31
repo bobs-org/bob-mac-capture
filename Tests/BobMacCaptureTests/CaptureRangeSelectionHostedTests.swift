@@ -50,6 +50,9 @@ final class CaptureRangeSelectionHostedTests: XCTestCase {
         try? await Task.sleep(nanoseconds: 200_000_000)
 
         for step in 1...3 {
+            // A parse still being read answers for the next selection too, since the
+            // text is the same. Only an idle model asks Bob again.
+            await waitUntil { model.analysisSettledForTesting }
             let parsesBefore = parseCount(in: recordURL)
             editor.moveLeftAndModifySelection(nil)
             await waitUntil { self.parseCount(in: recordURL) > parsesBefore }

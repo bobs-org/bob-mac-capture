@@ -122,7 +122,7 @@ Other `Command`/`Control`/`Option` chords (`⌘Q`, `⌘H`, `⌘F`) dismiss and a
 | Ctrl-Shift-O | Insert a blank physical line immediately above the current line and move the caret onto it | Same edit, and close completion | Native text-field behavior | Same |
 | Ctrl-U | Delete to the current physical line's start; there, delete the previous line instead, stopping on the first line | Same deletion, closing completion | Native text-field behavior | Same |
 | Ctrl-G, U | Toggle the current physical line to uppercase (lowercase when already all uppercase). A multi-line selection uses one direction; Command-Z restores the line | Same toggle, closing completion | Native text-field behavior | Same |
-| Ctrl-G, Return | [Capture only the item at the caret](capture-panel.md#capture-one-item) | Same, accepting no row | Consume | Consume |
+| Ctrl-G, Return | [Capture only the item at the caret](capture-panel.md#capture-one-item-from-a-bulk-draft) | Same, accepting no row | Consume | Consume |
 | Ctrl-G, S | Open the Insert Snippet card at the caret or selection without submitting | Same, closing completion | Consume; finish or cancel the prompt first | Consume; finish or cancel the prompt first |
 | Ctrl-A | Move to physical-line start; there, move to the previous line. From the first, wrap to the last | Same move; completion stays open and reanchors | Native text-field behavior | Same |
 | Ctrl-E | Move to physical-line end; there, move to the next line. From the last, wrap to the first | Same move; completion stays open and reanchors | Native text-field behavior | Same |
@@ -369,7 +369,7 @@ The 36-entry limit gives each row its own key and keeps `D` for Delete All.
 | Command-\ | Consume the key; finish or cancel the shelf first |
 | Escape / Ctrl-[ | Disarm deletion, or close the shelf |
 
-In the editor, Control-T replaces AppKit's transpose-characters shortcut. Pickers,
+In the editor, Control-T replaces AppKit's transpose shortcut. Pickers,
 prompts, and successor choices consume it.
 
 ## Snippet picker keys
@@ -378,7 +378,7 @@ Ctrl-G, S and **Edit → Insert Snippet…** open a searchable card: exact trigg
 then prefix, then body or description. Return, Tab, or click inserts at the saved caret.
 Down / Ctrl-N / Ctrl-J and Up / Ctrl-P / Ctrl-K move the row. Command-N, or Return when
 nothing matches, opens the [New snippet card](new-snippets.md#keys). Escape / Ctrl-[ close
-the picker and keep an active session. Control-C stashes. Control-S, Control-T, Command-\,
+it and keep the session. Control-C stashes. Control-S, Control-T, Command-\,
 and Shift-Tab do nothing.
 
 ## Opening today's Pomodoro (Command-\)
@@ -415,15 +415,14 @@ field 1 without outdenting); otherwise they indent or outdent continuation bulle
 by two spaces, at most two deeper than the previous row; odd indentation, tabs, and
 other rows stay unchanged. One Command-Z undoes a snippet insertion. A `⇥ 1/N`
 capsule shows while numbered fields remain. Escape keeps the session. Ctrl-G arms a
-leader; its footer reads `⌃G · U toggle line case · S insert snippet · T new snippet ·
-esc cancel`. U toggles physical-line case (lowercase if already uppercase), ignoring
-capture syntax (`x1` becomes `X1`). S and T open their cards; Return captures
-one item. Escape, Ctrl-[, or Ctrl-G cancels; other keys beep. Holding Control-G stays armed; click or hide drops
-it.
+leader; its footer reads `⌃G · ⏎ capture 2 of 3 · U toggle line case · S insert snippet ·
+T new snippet · esc cancel`, or `⏎ can’t send 2 of 3 alone`. U ignores capture syntax
+(`x1` becomes `X1`). Escape, Ctrl-[, or Ctrl-G cancels; other keys beep. Holding
+Control-G keeps it; clicking or hiding drops it.
 
 Ctrl-Shift-J/K move one physical line down/up, preserving column; after a clamp,
 the next press restores it on the first long-enough line. They stop at the last/first
-line; Ctrl-A/E loop. Exact Ctrl-K remains AppKit's delete-to-end-of-paragraph binding.
+line; Ctrl-A/E loop. Exact Ctrl-K stays AppKit's delete-to-paragraph-end.
 
 Word motions stop on empty lines, not whitespace-only ones. A selection first collapses to
 its end (forward) or start (backward); text, undo history, and IME composition stay

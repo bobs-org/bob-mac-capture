@@ -1815,6 +1815,21 @@ final class CapturePanelModel: ObservableObject {
     @Published private(set) var editorLeaderPending = false
     /// The split Control-G asked for, until Return takes it.
     private var armedOneItem: CaptureOneItemRequest?
+    @Published private(set) var editorLeaderHint = CaptureOneItemText.leaderHint(canSend: false)
+    /// The dimming on screen now, with the ink it replaced.
+    private var spotlight: CaptureEditorSpotlight?
+    /// Shown in place of the live panel while one item is on its way.
+    @Published private(set) var stillPicture: CaptureStillPicture?
+    let stillPictureArea = CaptureStillPictureArea()
+    private var stillPictureTask: Task<Void, Never>?
+    /// How the waiting captures start, from the last reading of the whole draft.
+    private var waitingWords: [String] = []
+    /// Test seam for what VoiceOver hears about one item.
+    var announceOneItem: (String) -> Void = { text in
+        var announcement = AttributedString(text)
+        announcement.accessibilitySpeechAnnouncementPriority = .high
+        AccessibilityNotification.Announcement(announcement).post()
+    }
     /// The whole draft, while one of its items is alone in the editor.
     @Published private(set) var heldDraft: HeldCaptureDraft?
     @Published private(set) var oneItemPhase: CaptureOneItemPhase?
@@ -1860,8 +1875,6 @@ final class CapturePanelModel: ObservableObject {
     /// One-shot probe for a second `=`/`~`/`.` typed before Bob answers the
     /// first key. Re-asks Bob about `firstDraft`; see `CaptureEqualsProbe`.
     var equalsProbe: CaptureEqualsProbe?
-    static let editorLeaderStatusHint =
-        "⌃G · U toggle line case · S insert snippet · T new snippet · esc cancel"
     /// Visible-frame height of the screen hosting the panel. `nil` until the controller
     /// observes a screen; the editor height budget then falls back to
     /// `CapturePanelLayout.panelMaximumContentHeight`.
@@ -8323,6 +8336,7 @@ final class CapturePanelModel: ObservableObject {
 
     func editorSelectionDidChange(cursorUTF8Offset: Int?) {
         let insertionOffset = cursorUTF8Offset
+        dropStaleOneItemAim()
         if let ignoredOffset = programmaticSelectionOffsetToIgnore {
             if ignoredOffset == insertionOffset {
                 programmaticSelectionOffsetToIgnore = nil
@@ -13161,17 +13175,86 @@ final class CapturePanelModel: ObservableObject {
         }
         request?.cancel()
         armedOneItem?.cancel()
-        armedOneItem =
-            heldDraft == nil && !captureSubmitIsPending
-            ? processClient.flatMap {
-                CaptureOneItemRequest(draft: draft, selection: selection, client: $0)
-            } : nil
+        armedOneItem = requestOneItem(draft: draft, selection: selection)
+        refreshOneItemAim()
+        guard let armed = armedOneItem else { return }
+        Task { [weak self] in
+            guard let answer = try? await armed.reply.value, let self,
+                self.armedOneItem === armed, !armed.isStale
+            else { return }
+            armed.answer = answer
+            self.refreshOneItemAim()
+        }
+    }
+
+    /// Asks Bob for the item at the caret. Nil when there is none to pick out, or when
+    /// one is already on its way or alone.
+    func requestOneItem(draft: String, selection: NSRange) -> CaptureOneItemRequest? {
+        guard heldDraft == nil, !captureSubmitIsPending, let processClient else { return nil }
+        return CaptureOneItemRequest(draft: draft, selection: selection, client: processClient)
     }
 
     func clearEditorLeader() {
         editorLeaderPending = false
         armedOneItem?.cancel()
         armedOneItem = nil
+        refreshOneItemAim()
+    }
+
+    /// Shows what Control-G is aimed at: the footer names the item and the others dim.
+    /// The controller calls this after each key too, because the key that ends Control-G
+    /// must first be able to take a picture of the lit draft.
+    func refreshOneItemAim() {
+        guard editorLeaderPending || spotlight != nil else { return }
+        if editorLeaderPending {
+            assignIfChanged(
+                \.editorLeaderHint,
+                CaptureOneItemText.leaderHint(
+                    canSend: armedOneItem != nil || heldDraft != nil,
+                    answer: armedOneItem?.answer))
+        }
+        let draft = plainDraft
+        if spotlight?.draft.utf8.elementsEqual(draft.utf8) == false { spotlight = nil }
+        let lit = spotlitRange
+        guard lit != spotlight?.lit else { return }
+        if editorSelectionIsNonEmptyRange || readSaseEditor?()?.holdsPaint == true {
+            // Writing now would collapse the range. The next full paint takes the dimming off.
+            if spotlight != nil { hasDeferredHighlighting = true }
+            spotlight = nil
+            return
+        }
+        let old = spotlight
+        var new: CaptureEditorSpotlight?
+        isApplyingProgrammaticDraft = true
+        editor.transformAttributes { text in
+            old?.erase(from: &text)
+            if let lit { new = CaptureEditorSpotlight(painting: &text, draft: draft, lit: lit) }
+        }
+        isApplyingProgrammaticDraft = false
+        spotlight = new
+    }
+
+    private var spotlitRange: Range<Int>? {
+        guard editorLeaderPending, let armedOneItem, !armedOneItem.isStale,
+            armedOneItem.draft.utf8.elementsEqual(plainDraft.utf8)
+        else { return nil }
+        return armedOneItem.litRange
+    }
+
+    /// The colors come back when the caret or the text moves on. Control-G itself stays
+    /// armed, so a Return that comes too late beeps instead of sending the whole draft.
+    private func dropStaleOneItemAim() {
+        guard editorLeaderPending, let armedOneItem, !armedOneItem.isStale else { return }
+        // Painting inside the editor's own callback would call back into it again.
+        Task { [weak self] in
+            guard let self, self.armedOneItem === armedOneItem,
+                let live = self.readSaseEditor?(),
+                !armedOneItem.matches(live.text, live.selection, self.processClient)
+            else { return }
+            armedOneItem.isStale = true
+            armedOneItem.answer = nil
+            self.refreshOneItemAim()
+        }
     }
 
     /// Disarms the leader and hands its request to the key that ended it.
@@ -13373,15 +13456,57 @@ final class CapturePanelModel: ObservableObject {
         return oneItemNotice.text
     }
 
-    /// `line` with the number of waiting captures behind it.
-    func addingWaitingCaptures(to line: String) -> String {
-        guard let heldDraft, !oneItemIsBusy, !isSubmitting else { return line }
+    /// The row under the draft while one item is alone in the editor.
+    var waitingRow: CaptureWaitingRow? {
+        guard let heldDraft, oneItemPhase != .capturing else { return nil }
         let covered =
             inlinePromptVisible || pickerVisible || snippetModalVisible || gotoCardIsOpen
             || completionVisible || recordCardActive || isSimilarRowFocused
-        let waiting = CaptureOneItemText.waiting(
-            heldDraft.rest.count, escapeRejoins: !covered)
-        return line == "Ready" ? waiting : "\(line) · \(waiting)"
+            || isStashPickerPresented || isTemplateShelfPresented
+        return CaptureWaitingRow(
+            count: heldDraft.rest.count, words: waitingWords,
+            escapeRejoins: !covered && !oneItemIsBusy && !isSubmitting)
+    }
+
+    /// Whether Control-G Return would send the item at the caret.
+    var canCaptureItemAtCaret: Bool {
+        canOpenSpellingStrip && hasDraft && processClient != nil
+    }
+
+    /// Holds the picture on screen now until the attempt settles.
+    private func holdStillPicture(for request: CaptureOneItemRequest) {
+        dropStillPicture()
+        // A refusal changes nothing on screen, and the last item closes the panel.
+        if let answer = request.answer {
+            guard case .success(let split) = answer, split.rest != nil else { return }
+        }
+        stillPicture = stillPictureArea.takePicture()
+    }
+
+    /// Lets the picture go once the content behind it has settled, so the panel changes
+    /// size once. A card shows at once, and a slow Bob does not hold the picture up.
+    private func releaseStillPicture() {
+        guard stillPicture != nil else { return }
+        stillPictureTask?.cancel()
+        stillPictureTask = Task { [weak self] in
+            for _ in 0..<25 {
+                guard let self, !Task.isCancelled, self.contentIsStillArriving else { break }
+                try? await Task.sleep(nanoseconds: 16_000_000)
+            }
+            guard !Task.isCancelled else { return }
+            self?.dropStillPicture()
+        }
+    }
+
+    private var contentIsStillArriving: Bool {
+        hasDraft && errorMessage == nil && !inlinePromptVisible && !pickerVisible
+            && !gapNoteCardVisible && (analysisTask != nil || livePreviewTask != nil)
+    }
+
+    func dropStillPicture() {
+        stillPictureTask?.cancel()
+        stillPictureTask = nil
+        if stillPicture != nil { stillPicture = nil }
     }
 
     /// Control-G Return. `request` is the split Control-G asked for, and `draft` and
@@ -13423,6 +13548,7 @@ final class CapturePanelModel: ObservableObject {
             return
         }
 
+        holdStillPicture(for: request)
         dismissCompletion()
         closeSpellingStrip()
         disarmTypeLeadPeel()
@@ -13488,10 +13614,12 @@ final class CapturePanelModel: ObservableObject {
             currentPullInPreview(for: plainDraft, processClient: $0)?.clipSHA256
         }
         beginOneItemPhase(.capturing, progress: CaptureOneItemText.progress(held.split))
+        waitingWords = wordsOfOthers(in: held)
         heldDraft = held
         heldDuplicateExclusions = duplicateExclusions
         swapDraft(item.text, cursor: item.cursor, templateOrigin: held.templateOrigin)
-        announceStatus(CaptureOneItemText.progress(held.split))
+        oneItemNotice = nil
+        announceOneItem("Capturing \(item.index) of \(held.split.count)")
         submitAfterCurrentAnalysis(openAfterCapture: false)
         // Every way an attempt can stop ends its pending work, so watch that, not each way.
         oneItemTask = Task { [weak self] in
@@ -13501,7 +13629,22 @@ final class CapturePanelModel: ObservableObject {
             guard !Task.isCancelled, let self else { return }
             if self.statusText == self.oneItemProgress { self.statusText = "" }
             self.endOneItemPhase()
+            // The item stopped for an answer or a fix. Say why, and what still waits.
+            guard let waiting = self.heldDraft?.rest.count else { return }
+            self.announceOneItem(
+                [self.errorMessage ?? self.statusText, CaptureOneItemText.waiting(waiting)]
+                    .filter { !$0.isEmpty }.joined(separator: ". "))
         }
+    }
+
+    /// How the other items start, when Bob's last reading is of this exact draft.
+    private func wordsOfOthers(in held: HeldCaptureDraft) -> [String] {
+        guard let parse = latestParse, parse.input.utf8.elementsEqual(held.original.utf8),
+            parse.items.count == held.split.count
+        else { return [] }
+        return parse.items.enumerated()
+            .filter { $0.offset + 1 != held.split.item.index }
+            .compactMap { CaptureWaitingRow.firstWords(of: $0.element.body) }
     }
 
     /// What the held-back picture hid. The attempt stops here, so that a fresh Return
@@ -13551,6 +13694,7 @@ final class CapturePanelModel: ObservableObject {
         guard oneItemPhase != nil else { return }
         oneItemPhase = nil
         oneItemProgress = nil
+        releaseStillPicture()
         clearEditorInputLockIfFree()
         if !editorInputLocked, !isSubmitting { requestFocus(.editor) }
     }
@@ -13668,6 +13812,7 @@ final class CapturePanelModel: ObservableObject {
         let status = "\(captured) · \(CaptureOneItemText.left(held.rest.count))"
         statusText = status
         oneItemNotice = (held.rest.text, status)
+        if leave == nil { announceOneItem(status) }
         return true
     }
 
@@ -13691,6 +13836,7 @@ final class CapturePanelModel: ObservableObject {
     /// Every hide and close comes through here first. Work that has not reached Bob's
     /// write is dropped and the whole draft is retained. A write settles first.
     private func retainWholeDraftForHide() {
+        dropStillPicture()
         if oneItemPhase == .splitting { endOneItemPhase() }
         guard heldDraft != nil else { return }
         if isSubmitting {
@@ -13743,6 +13889,7 @@ final class CapturePanelModel: ObservableObject {
     private func forgetHeldDraft() {
         if heldDraft != nil { heldDraft = nil }
         heldDuplicateExclusions = nil
+        waitingWords = []
         if oneItemCanRevert { oneItemCanRevert = false }
         if oneItemNotice != nil { oneItemNotice = nil }
         oneItemLeave = nil
@@ -13771,6 +13918,7 @@ final class CapturePanelModel: ObservableObject {
     /// SwiftUI's own report that the editor's text changed. It also reports a swap, a
     /// little later, and that one must not cancel the submit already under way.
     func editorReportedTextChange(cursorUTF8Offset: Int?) {
+        dropStaleOneItemAim()
         if let echo = oneItemEcho {
             guard !echo.text.utf8.elementsEqual(plainDraft.utf8) else {
                 saseHandledDraft = plainDraft
@@ -29453,6 +29601,7 @@ final class CapturePanelModel: ObservableObject {
         clearTypeExpansionState()
         isApplyingProgrammaticDraft = true
         editor.replacePlainText(text)
+        spotlight = nil
         paintedSpellingMarks = nil
         assignIfChanged(\.spellingMarkCount, 0)
         snippetObservedDraft = text
@@ -29479,6 +29628,7 @@ final class CapturePanelModel: ObservableObject {
         noteProgrammaticSaseDraft(text, caretUTF8: nil)
         isApplyingProgrammaticDraft = true
         editor.replacePlainText(text)
+        spotlight = nil
         isApplyingProgrammaticDraft = false
     }
 
@@ -33665,6 +33815,8 @@ final class CapturePanelModel: ObservableObject {
             parse: parse, draft: draft, live: live?.text, cursorUTF8: resolvedCursor)
         var markedTypos: [CaptureSpellingWord] = []
         var ignoredMalformedSpan = false
+        let lit = spotlitRange
+        var painted: CaptureEditorSpotlight?
         isApplyingProgrammaticDraft = true
         editor.transformAttributes { text in
             ignoredMalformedSpan = Self.applyEditorHighlighting(
@@ -33690,7 +33842,9 @@ final class CapturePanelModel: ObservableObject {
                 markedTypos = Self.paintTypos(&text, typos)
             }
             washSpellingWord(&text, draft: draft)
+            painted = lit.map { CaptureEditorSpotlight(painting: &text, draft: draft, lit: $0) }
         }
+        spotlight = painted
         isApplyingProgrammaticDraft = false
         paintedSpellingMarks = markedTypos.isEmpty ? nil : (draft: draft, words: markedTypos)
         assignIfChanged(\.spellingMarkCount, markedTypos.count)

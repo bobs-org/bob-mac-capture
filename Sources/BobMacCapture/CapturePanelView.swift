@@ -988,6 +988,9 @@ struct CapturePanelView: View {
             .onChange(of: measuredFooterHeight) { _, _ in
                 reportContentMetrics()
             }
+            .onChange(of: model.stillPicture == nil) { _, _ in
+                reportContentMetrics()
+            }
     }
 
     private var agendaObservedContent: some View {
@@ -1026,7 +1029,7 @@ struct CapturePanelView: View {
         )
         let budget = CaptureEditorHeightBudget(
             availableScreenHeight: model.availableScreenHeight,
-            footerHeight: measuredFooterHeight + spellingStripHeight,
+            footerHeight: measuredFooterHeight + spellingStripHeight + waitingRowHeight,
             auxiliary: currentAuxiliaryHeight,
             contentPolicy: contentPolicy,
             minimumEditorHeight: CaptureEditorHeightPolicy(displayScale: displayScale).minimumHeight
@@ -1043,26 +1046,41 @@ struct CapturePanelView: View {
             ? 0 : CaptureSpellingStripView.height + CapturePanelLayout.sectionSpacing
     }
 
+    /// What the waiting captures' row takes from the draft, with its spacing.
+    private var waitingRowHeight: CGFloat {
+        model.waitingRow == nil
+            ? 0 : CaptureWaitingRowView.height + CapturePanelLayout.sectionSpacing
+    }
+
     private var content: some View {
         VStack(alignment: .leading, spacing: CapturePanelLayout.sectionSpacing) {
-            // Measured as one: the strip belongs to the draft above it.
             VStack(alignment: .leading, spacing: CapturePanelLayout.sectionSpacing) {
-                draftEditor
-                if let strip = model.visibleSpellingStrip {
-                    CaptureSpellingStripView(strip: strip, onKey: model.performSpellingStripKey)
+                // Measured as one: both rows belong to the draft above them.
+                VStack(alignment: .leading, spacing: CapturePanelLayout.sectionSpacing) {
+                    draftEditor
+                    if let strip = model.visibleSpellingStrip {
+                        CaptureSpellingStripView(
+                            strip: strip, onKey: model.performSpellingStripKey)
+                    }
+                    if let row = model.waitingRow {
+                        CaptureWaitingRowView(row: row, onBack: model.escapeOneItem)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .layoutPriority(2)
+                .onGeometryChange(for: CGFloat.self) { geometry in
+                    geometry.size.height
+                } action: { height in
+                    updateMeasuredEditorHeight(height)
+                }
+
+                if hasAuxiliaryContent {
+                    auxiliaryRegion
                 }
             }
-            .fixedSize(horizontal: false, vertical: true)
-            .layoutPriority(2)
-            .onGeometryChange(for: CGFloat.self) { geometry in
-                geometry.size.height
-            } action: { height in
-                updateMeasuredEditorHeight(height)
-            }
-
-            if hasAuxiliaryContent {
-                auxiliaryRegion
-            }
+            .modifier(
+                CaptureStillPictureHold(picture: model.stillPicture, area: model.stillPictureArea)
+            )
 
             footerRegion
         }
@@ -1671,6 +1689,8 @@ struct CapturePanelView: View {
             )
             return
         }
+        // The panel keeps its height behind a still picture and settles once it is gone.
+        guard model.stillPicture == nil else { return }
         guard measuredEditorHeight.isFinite,
               measuredEditorHeight > 1,
               measuredFooterHeight.isFinite,
@@ -2254,12 +2274,8 @@ private struct CapturePanelFooter: View {
 
     private var statusLine: String {
         if model.editorLeaderPending {
-            return CapturePanelModel.editorLeaderStatusHint
+            return model.editorLeaderHint
         }
-        return model.addingWaitingCaptures(to: draftStatusLine)
-    }
-
-    private var draftStatusLine: String {
         if let status = model.oneItemStatus {
             return status
         }

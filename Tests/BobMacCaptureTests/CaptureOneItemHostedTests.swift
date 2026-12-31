@@ -22,6 +22,8 @@ final class CaptureOneItemHostedTests: XCTestCase {
         let recordURL: URL
         var beeps = 0
         var notifications = 0
+        /// What VoiceOver heard.
+        var spoken: [String] = []
 
         init(_ extra: [String: String], stashCapacity: Int) async throws {
             let fixtures = URL(fileURLWithPath: #filePath)
@@ -52,6 +54,7 @@ final class CaptureOneItemHostedTests: XCTestCase {
             }
             editor = try XCTUnwrap(found)
             controller.beep = { [weak self] in self?.beeps += 1 }
+            model.announceOneItem = { [weak self] in self?.spoken.append($0) }
             // Never open a note in the machine's own Obsidian.
             model.noteOpener = { _, completion in completion(nil) }
             model.captureSuccessNotifier = { [weak self] _, _, _ in self?.notifications += 1 }
@@ -60,6 +63,12 @@ final class CaptureOneItemHostedTests: XCTestCase {
         var shown: String {
             (editor.string as NSString)
                 .replacingCharacters(in: editor.selectedRange(), with: "|")
+        }
+
+        /// The color of `word`'s first letter in the editor.
+        func ink(_ word: String) -> Color? {
+            let text = model.attributedDraft
+            return text.range(of: word).flatMap { text[$0].runs.first?.swiftUI.foregroundColor }
         }
 
         private var calls: [String] {
@@ -211,6 +220,8 @@ final class CaptureOneItemHostedTests: XCTestCase {
         XCTAssertNil(hosted.model.heldDraft)
         XCTAssertTrue(hosted.controller.isVisible)
         XCTAssertEqual(hosted.model.oneItemStatus?.hasSuffix("· 2 left"), true)
+        XCTAssertEqual(
+            hosted.spoken, ["Capturing 2 of 3", try XCTUnwrap(hosted.model.oneItemStatus)])
         await hosted.wait("the caret is in the next item") {
             hosted.shown == "Fix one\n\nFix three|"
         }
@@ -266,6 +277,251 @@ final class CaptureOneItemHostedTests: XCTestCase {
         XCTAssertEqual(hosted.writes, ["Fix two"])
         XCTAssertEqual(hosted.splitCount, 1)
         XCTAssertFalse(hosted.model.editorInputLocked)
+    }
+
+    // MARK: The spotlight
+
+    func testControlGLightsTheItemUntilTheNextKeyOrCaretMove() async throws {
+        let hosted = try await hosted(["FAKE_BOB_ONE_ITEM_SPANS": "1"])
+        defer { hosted.tearDown() }
+        let marked = "Fix one @home\n\nFix t|wo @work\n\nFix three"
+        await hosted.place(marked)
+        await hosted.wait("the route is colored") { hosted.ink("@work") != nil }
+        let route = hosted.ink("@work")
+        let dimmed = CaptureEditorSpotlight.dimmedInk
+        XCTAssertEqual(hosted.ink("@home"), route)
+
+        hosted.pressControlG()
+        await hosted.wait("the others dim") { hosted.ink("one") == dimmed }
+        XCTAssertEqual(hosted.ink("@home"), dimmed)
+        XCTAssertEqual(hosted.ink("three"), dimmed)
+        XCTAssertNil(hosted.ink("two"))
+        XCTAssertEqual(hosted.ink("@work"), route)
+        XCTAssertTrue(hosted.model.editorLeaderHint.contains("⏎ capture 2 of 3"))
+        hosted.pressControlG(isRepeat: true)
+        XCTAssertEqual(hosted.ink("one"), dimmed)
+        XCTAssertTrue(hosted.model.editorLeaderHint.contains("⏎ capture 2 of 3"))
+        XCTAssertEqual(hosted.shown, marked)
+
+        hosted.pressEscape()
+        XCTAssertNil(hosted.ink("one"))
+        XCTAssertEqual(hosted.ink("@home"), route)
+
+        hosted.pressControlG()
+        await hosted.wait("the others dim again") { hosted.ink("one") == dimmed }
+        hosted.editor.setSelectedRange(NSRange(location: 0, length: 0))
+        // The editor can report the old colors a moment before the footer lets go.
+        await hosted.wait("the colors and the footer are back") {
+            hosted.ink("@home") == route && !hosted.model.editorLeaderHint.contains("of 3")
+        }
+        XCTAssertNil(hosted.ink("three"))
+        XCTAssertTrue(hosted.pressReturn())
+        XCTAssertEqual(hosted.beeps, 1)
+        XCTAssertEqual(hosted.writes, [])
+    }
+
+    func testOneItemAloneGetsNoSpotlight() async throws {
+        let hosted = try await hosted()
+        defer { hosted.tearDown() }
+        await hosted.place("Fix t|wo")
+        hosted.pressControlG()
+        await hosted.wait("Bob is asked") { hosted.splitCount == 1 }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertNil(hosted.ink("Fix"))
+        XCTAssertEqual(
+            hosted.model.editorLeaderHint, CaptureOneItemText.leaderHint(canSend: true))
+    }
+
+    func testARefusedItemIsNamedAndNothingMoves() async throws {
+        let hosted = try await refusedItem(bulk, range: 9..<16)
+        defer { hosted.tearDown() }
+        XCTAssertNil(hosted.ink("two"))
+        XCTAssertEqual(hosted.ink("three"), CaptureEditorSpotlight.dimmedInk)
+        XCTAssertTrue(hosted.pressReturn())
+        XCTAssertNil(hosted.model.stillPicture)
+        await hosted.settled(whole)
+        XCTAssertNil(hosted.ink("three"))
+        XCTAssertEqual(hosted.model.oneItemStatus, "Capture both together.")
+    }
+
+    /// Control-G on an item that Bob will not send alone.
+    private func refusedItem(_ draft: String, range: Range<Int>) async throws -> Hosted {
+        let item =
+            #"{"index":2,"range":{"start":\#(range.lowerBound),"end":\#(range.upperBound)}}"#
+        let hosted = try await hosted([
+            "FAKE_BOB_ONE_ITEM_SPANS": "1",
+            "FAKE_BOB_SPLIT_REFUSAL": "Capture both together.",
+            "FAKE_BOB_SPLIT_REFUSAL_COUNT": "3",
+            "FAKE_BOB_SPLIT_REFUSAL_ITEM": item,
+        ])
+        await hosted.place(draft)
+        hosted.pressControlG()
+        await hosted.wait("Bob refuses") {
+            hosted.model.editorLeaderHint.contains("⏎ can’t send 2 of 3 alone")
+        }
+        return hosted
+    }
+
+    // MARK: The still picture
+
+    func testThePanelHoldsStillWhileOneItemIsSent() async throws {
+        let hosted = try await hosted()
+        defer { hosted.tearDown() }
+        await hosted.place(bulk)
+        await hosted.wait("the preview shows") { hosted.model.previewHasContent }
+        try await Task.sleep(nanoseconds: 500_000_000)
+        let frame = hosted.panel.frame
+        try hosted.hold("write")
+
+        await hosted.captureItem()
+        let picture = try XCTUnwrap(hosted.model.stillPicture)
+        XCTAssertEqual(
+            picture.image.size.width, frame.width - 2 * CapturePanelLayout.rootPadding,
+            accuracy: 1)
+        XCTAssertGreaterThan(picture.height, 60)
+        await hosted.wait("Bob is writing") { hosted.writes == ["Fix two"] }
+        for _ in 0..<10 {
+            XCTAssertEqual(hosted.panel.frame, frame)
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertNotNil(hosted.model.stillPicture)
+
+        hosted.release("write")
+        await hosted.settled("Fix one\n\nFix three")
+        await hosted.wait("the live panel is back") { hosted.model.stillPicture == nil }
+        try await Task.sleep(nanoseconds: 500_000_000)
+        XCTAssertEqual(hosted.panel.frame.maxY, frame.maxY, accuracy: 0.5)
+        XCTAssertNotEqual(hosted.panel.frame.height, frame.height)
+        XCTAssertTrue(hosted.panel.firstResponder === hosted.editor)
+    }
+
+    func testHidingDropsThePicture() async throws {
+        let hosted = try await writeInFlight()
+        defer { hosted.tearDown() }
+        XCTAssertNotNil(hosted.model.stillPicture)
+        hosted.model.panelDismisser()
+        XCTAssertNil(hosted.model.stillPicture)
+        hosted.release("write")
+        await hosted.settled("Fix one\n\nFix three")
+    }
+
+    func testWaitingWordsAreShort() {
+        XCTAssertEqual(CaptureWaitingRow.firstWords(of: "\n- Buy milk\n- oat"), "Buy milk")
+        XCTAssertNil(CaptureWaitingRow.firstWords(of: " \n"))
+        XCTAssertEqual(
+            CaptureWaitingRow.firstWords(of: "Call the bank about the missing wire transfer"),
+            "Call the bank about the missing…")
+    }
+
+    // MARK: The Edit menu
+
+    func testCaptureThisItemWorksLikeTheKeys() async throws {
+        let hosted = try await hosted()
+        defer { hosted.tearDown() }
+        let delegate = AppDelegate()
+        delegate.panelModel = hosted.model
+        delegate.panelController = hosted.controller
+        defer {
+            delegate.panelModel = nil
+            delegate.panelController = nil
+        }
+        let menu = try XCTUnwrap(AppDelegate.makeMainMenu().items[1].submenu)
+        let item = try XCTUnwrap(menu.items.first { $0.title == "Capture This Item" })
+        XCTAssertFalse(delegate.validateMenuItem(item), "an empty draft")
+
+        await hosted.place(bulk)
+        XCTAssertTrue(delegate.validateMenuItem(item))
+        hosted.editor.setSelectedRange(NSRange(location: 0, length: 3))
+        XCTAssertFalse(delegate.validateMenuItem(item), "a selected range")
+        hosted.editor.setSelectedRange(NSRange(location: 14, length: 0))
+        delegate.captureThisItem(nil)
+        XCTAssertFalse(delegate.validateMenuItem(item), "one is on its way")
+        await hosted.settled("Fix one\n\nFix three")
+        XCTAssertEqual(hosted.writes, ["Fix two"])
+        XCTAssertEqual(hosted.splitCount, 1)
+    }
+
+    // MARK: Pictures for review
+
+    /// The whole panel at both widths, in light and dark, and once in high contrast.
+    func testRenderOneItemStatesToPNG() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let path = environment["BOB_MAC_CAPTURE_RENDER_DIR"], !path.isEmpty else {
+            throw XCTSkip("Set BOB_MAC_CAPTURE_RENDER_DIR to render the one-item images.")
+        }
+        let directory = URL(fileURLWithPath: path, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let item = "Call the bank about the wire @cash %p1\n- ask for the reference number"
+        let draft =
+            "Buy milk @errands\n\n"
+            + item.replacingOccurrences(of: "bank", with: "bank|") + "\n\nFix the bike @+"
+
+        let spotlight = try await hosted(["FAKE_BOB_ONE_ITEM_SPANS": "1"])
+        defer { spotlight.tearDown() }
+        await spotlight.place(draft)
+        spotlight.pressControlG()
+        await spotlight.wait("the others dim") {
+            spotlight.ink("milk") == CaptureEditorSpotlight.dimmedInk
+        }
+        try await render(spotlight, "spotlight", to: directory, contrast: true)
+
+        let refusal = try await refusedItem(draft, range: 19..<(19 + item.utf8.count))
+        defer { refusal.tearDown() }
+        try await render(refusal, "refusal", to: directory)
+
+        let waiting = try await hosted([
+            "FAKE_BOB_ONE_ITEM_SPANS": "1",
+            "FAKE_BOB_ONE_ITEM_DRY_RUN_DRAFT": item,
+            "FAKE_BOB_ONE_ITEM_DRY_RUN": try fixture("pomodoro-start-override-restart.json"),
+        ])
+        defer { waiting.tearDown() }
+        await waiting.place(draft)
+        try await Task.sleep(nanoseconds: 500_000_000)
+        try await render(waiting, "before", to: directory)
+        try waiting.hold("parse")
+        await waiting.captureItem()
+        await waiting.wait("the item is alone") { waiting.model.plainDraft == item }
+        XCTAssertNotNil(waiting.model.stillPicture)
+        try await render(waiting, "still-picture", to: directory, resizing: false)
+        waiting.release("parse")
+        await waiting.settled(item)
+        await waiting.wait("the picture is gone") { waiting.model.stillPicture == nil }
+        try await render(waiting, "waiting", to: directory)
+    }
+
+    private func render(
+        _ hosted: Hosted, _ name: String, to directory: URL, contrast: Bool = false,
+        resizing: Bool = true
+    ) async throws {
+        var looks: [(NSAppearance.Name, String)] = [(.aqua, "light"), (.darkAqua, "dark")]
+        if contrast { looks.append((.accessibilityHighContrastAqua, "contrast-light")) }
+        // A still picture cannot change with the panel, so it is drawn only as it was taken.
+        for (appearance, look) in resizing ? looks : [(.darkAqua, "dark")] {
+            for width: CGFloat in resizing ? [760, 620] : [620] {
+                if resizing {
+                    hosted.panel.appearance = NSAppearance(named: appearance)
+                    var frame = hosted.panel.frame
+                    frame.size.width = width
+                    hosted.panel.setFrame(frame, display: true)
+                }
+                try await Task.sleep(nanoseconds: 400_000_000)
+                let content = try XCTUnwrap(hosted.panel.contentView)
+                let bitmap = try XCTUnwrap(
+                    content.bitmapImageRepForCachingDisplay(in: content.bounds))
+                let context = try XCTUnwrap(NSGraphicsContext(bitmapImageRep: bitmap))
+                NSGraphicsContext.saveGraphicsState()
+                NSGraphicsContext.current = context
+                hosted.panel.effectiveAppearance.performAsCurrentDrawingAppearance {
+                    NSColor.windowBackgroundColor.setFill()
+                    content.bounds.fill()
+                }
+                NSGraphicsContext.restoreGraphicsState()
+                content.cacheDisplay(in: content.bounds, to: bitmap)
+                let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+                let file = "one-item-\(name)-\(Int(width))-\(look)"
+                try png.write(to: directory.appendingPathComponent("\(file).png"))
+            }
+        }
     }
 
     // MARK: Sending nothing
@@ -378,9 +634,11 @@ final class CaptureOneItemHostedTests: XCTestCase {
         let hosted = try await overrideStop()
         defer { hosted.tearDown() }
         XCTAssertTrue(hosted.model.statusText.contains("review the override"))
-        XCTAssertTrue(
-            hosted.model.addingWaitingCaptures(to: "Ready")
-                .hasPrefix("2 more waiting · esc back to all"))
+        XCTAssertEqual(
+            hosted.model.waitingRow,
+            CaptureWaitingRow(count: 2, words: ["Fix one", "Fix three"], escapeRejoins: true))
+        XCTAssertEqual(hosted.spoken.last?.contains("review the override"), true)
+        XCTAssertEqual(hosted.spoken.last?.hasSuffix(". 2 more waiting"), true)
 
         await hosted.focus()
         hosted.pressReturn()
