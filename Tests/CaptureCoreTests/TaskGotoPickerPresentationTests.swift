@@ -43,7 +43,11 @@ final class TaskGotoPickerPresentationTests: XCTestCase {
         XCTAssertNil(idless.insertion)
         XCTAssertNil(idless.pendingBlockID)
         XCTAssertNil(idless.blockID)
-        XCTAssertEqual(idless.scheduledText, "Oct 3")
+        // The text gains its year once the fixture's date is no longer this year.
+        XCTAssertEqual(
+            idless.scheduledText,
+            TaskLinkPickerIndex.formattedScheduledDate("2026-10-03")
+        )
         XCTAssertFalse(idless.pullsForward)
         XCTAssertEqual(
             index.actionLine(for: idless),

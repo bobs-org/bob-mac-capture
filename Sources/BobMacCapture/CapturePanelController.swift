@@ -3115,6 +3115,9 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             verticalMovementGoal = nil
             return Self.moveByWord(direction, unit, firstResponder: panel?.firstResponder)
         case .deleteBackward:
+            if model.takeBackSaseAutoFill() {
+                return true
+            }
             if model.removeExpansionLead() {
                 return true
             }
@@ -5927,6 +5930,21 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             && !textView.hasMarkedText()
             && selection.length == 0
             && modifiers.intersection([.command, .control, .option]).isEmpty
+        switch model.saseAutoFillKeyAction(
+            typed: canAbsorb ? event.characters : nil,
+            text: textView.string,
+            caretUTF8: caretUTF8
+        ) {
+        case .passThrough:
+            break
+        case .extendSpelling:
+            return false
+        case .consume, .finishTag, .chooseMachine, .clearRecipe:
+            return true
+        case .insertPayload:
+            insertSasePayload(event, in: textView)
+            return true
+        }
         switch model.saseDirectiveExpansionKeyAction(
             typed: canAbsorb ? event.characters : nil,
             text: textView.string,
@@ -5947,16 +5965,22 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             undoManager?.enableUndoRegistration()
             return true
         case .insertPayload:
-            model.noteSaseKeystroke(typed: event.characters ?? "")
-            textView.insertText(event.characters ?? "", replacementRange: selection)
-            model.adoptInsertedSasePayload(
-                textView.string,
-                caretUTF8: utf8Offset(
-                    in: textView.string, utf16Offset: textView.selectedRange().location))
+            insertSasePayload(event, in: textView)
             return true
         case .reconcile(let edit, _):
             return Self.applySaseDirectiveEdit(edit, in: textView, model: model)
         }
+    }
+
+    /// Recipe text goes in here, past the capture alias lanes.
+    private func insertSasePayload(_ event: NSEvent, in textView: NSTextView) {
+        model.noteSaseKeystroke(typed: event.characters ?? "")
+        textView.insertText(
+            event.characters ?? "", replacementRange: textView.selectedRange())
+        model.adoptInsertedSasePayload(
+            textView.string,
+            caretUTF8: utf8Offset(
+                in: textView.string, utf16Offset: textView.selectedRange().location))
     }
 
     private var isSasePayloadInputContextOfCurrentEditor: Bool {

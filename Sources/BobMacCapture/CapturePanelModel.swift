@@ -82,6 +82,26 @@ private struct TaskTypeLeadInsertionPlan {
 
 /// A submit key held until a trigger-qualified analysis resolves. `replay`
 /// routes the original key again against the resulting state.
+/// Bob's `auto` in the draft, and the expansion it sits on. Taking it back
+/// puts that expansion in charge again.
+private struct SaseAutoFillArm {
+    enum Base {
+        case tag(TypeExpansionArm)
+        case shortcut(SaseDirectiveExpansion)
+    }
+
+    var fill: SaseAutoFill
+    let base: Base
+    var appliedAt: TimeInterval
+
+    var trigger: SaseAutoFill.Trigger {
+        switch base {
+        case .tag(let arm): .tag(rest: arm.remainingOvertype)
+        case .shortcut(let expansion): .shortcut(expansion)
+        }
+    }
+}
+
 private struct HeldTypeExpansionReturn {
     let id: UInt64
     /// Rebound when the expansion chains into the MACHINE menu, whose
@@ -1222,6 +1242,7 @@ final class CapturePanelModel: ObservableObject {
         need: CapturePickerNeed?, parse: CaptureParseResponse, cursorUTF8: Int?
     ) {
         let caret = cursorUTF8 ?? parse.input.utf8.count
+        retainSaseShortcutPreview(parse: parse, caretUTF8: caret)
         guard need == .sasePayload || SaseMachineSlot.contains(caretUTF8: caret, in: parse),
             let preview = saseRecipePreview,
             SasePreload.existingBlockCapture(in: preview) != nil,
@@ -1231,6 +1252,31 @@ final class CapturePanelModel: ObservableObject {
             return
         }
         unfinishedSaseRecipePreview = preview
+    }
+
+    private func retainSaseShortcutPreview(parse: CaptureParseResponse, caretUTF8 caret: Int) {
+        let typed = parse.input.utf8.prefix(caret)
+        let isShortcut = ["%", "%s", "%sa"].contains {
+            typed.suffix($0.utf8.count).elementsEqual($0.utf8)
+        }
+        saseShortcutPreview =
+            isShortcut
+            ? [previewState.heldSuccess, saseShortcutPreview].compactMap { $0 }.first {
+                SaseStoredRecipe.atCaret(caret, parse: parse, preview: $0) != .unknown
+            } : nil
+    }
+
+    /// The stored recipe of the task `%sa` was just typed on.
+    private func saseStoredRecipe(
+        forShortcutIn draft: String, endingAt caretUTF8: Int
+    ) -> SaseStoredRecipe {
+        guard let parse = latestParse else { return .unknown }
+        return [previewState.heldSuccess, saseShortcutPreview].lazy
+            .map {
+                SaseStoredRecipe.atShortcut(
+                    endingAt: caretUTF8, in: draft, parse: parse, preview: $0)
+            }
+            .first { $0 != .unknown } ?? .unknown
     }
 
     private func saseStoredRecipe(atCaretUTF8 caret: Int) -> SaseStoredRecipe {
@@ -2282,6 +2328,13 @@ final class CapturePanelModel: ObservableObject {
     /// Replaces the one above when the editor shows the key or edit that
     /// `saseDirectiveExpansionKeyAction` just handed out.
     private var nextSaseDirectiveExpansion: SaseDirectiveExpansion?
+    private var saseAutoFillArm: SaseAutoFillArm?
+    /// Replaces the arm's fill when the editor shows the key that
+    /// `saseAutoFillKeyAction` just let through.
+    private var nextSaseAutoFill: SaseAutoFill?
+    /// The dry run that last reported the task under a `%sa` being typed.
+    /// `%` and `%s` clear the preview before Bob's rewrite can ask.
+    private var saseShortcutPreview: CaptureCommandSuccess?
     /// Recipe text typed before Bob's parse of it. Bob's ranges replace it.
     private var sasePayloadInputScope: SasePayloadInputScope?
     private var drawerTitleExpansionSession: DrawerTitleExpansionSession?
@@ -2340,6 +2393,7 @@ final class CapturePanelModel: ObservableObject {
     var typeExpansionSuppressedDraftForTesting: String? { typeExpansionSuppressedDraft }
     var heldTypeExpansionReturnForTesting: Bool { heldTypeExpansionReturn != nil }
     func setTypeExpansionAppliedAtForTests(_ appliedAt: TimeInterval) {
+        saseAutoFillArm?.appliedAt = appliedAt
         guard let arm = typeExpansionArm else {
             return
         }
@@ -6564,6 +6618,7 @@ final class CapturePanelModel: ObservableObject {
     }
 
     func cancelSaseDirectiveExpansion() {
+        disarmSaseAutoFill()
         saseDirectiveExpansion = nil
         nextSaseDirectiveExpansion = nil
         sasePayloadInputScope = nil
@@ -6993,6 +7048,7 @@ final class CapturePanelModel: ObservableObject {
 
     func disarmTypeExpansion() {
         typeExpansionArm = nil
+        disarmSaseAutoFill()
     }
 
     private func disarmTypeExpansionIfStale(draft: String, caretUTF8: Int?) {
@@ -7027,6 +7083,7 @@ final class CapturePanelModel: ObservableObject {
         typeExpansionTrigger = nil
         typeExpansionArm = nil
         typeExpansionSuppressedDraft = nil
+        disarmSaseAutoFill()
         cancelHeldTypeExpansionReturn()
     }
 
@@ -7204,7 +7261,8 @@ final class CapturePanelModel: ObservableObject {
                     resultingSelection: NSRange(location: lead.caretUTF16, length: 0),
                     expectedDraft: previousDraft,
                     resultingDraft: lead.draft,
-                    expectedSelection: NSRange(location: arm.caretUTF16, length: 0)
+                    expectedSelection: NSRange(location: arm.caretUTF16, length: 0),
+                    closeUndoGroupAfter: lead.fill != nil
                 ),
                 caretUTF8: lead.caretUTF8
             )
@@ -7214,6 +7272,14 @@ final class CapturePanelModel: ObservableObject {
         }
         typeExpansionArm = arm
         let heldGeneration = typeExpansionOfferedGeneration
+        if let fill = lead.fill, landSaseAutoFill(fill, on: .tag(arm)) {
+            // A Return held for the tag was pressed before any of this showed,
+            // and no menu follows for it to answer, so it ends here.
+            if heldTypeExpansionReturn?.generation == heldGeneration {
+                cancelHeldTypeExpansionReturn()
+            }
+            return true
+        }
         scheduleAnalysis(
             cursorUTF8Offset: lead.caretUTF8,
             requestCompletion: true,
@@ -7229,6 +7295,186 @@ final class CapturePanelModel: ObservableObject {
         }
         requestFocus(.editor)
         return true
+    }
+
+    // MARK: - Bob's `auto` in the machine slot
+
+    /// Writes Bob's `auto` as its own undo step on top of the expansion that
+    /// opened the slot. No menu opens, because nothing is left to choose.
+    private func landSaseAutoFill(_ fill: SaseAutoFill, on base: SaseAutoFillArm.Base) -> Bool {
+        var arm = SaseAutoFillArm(
+            fill: fill, base: base, appliedAt: ProcessInfo.processInfo.systemUptime)
+        arm.fill = fill.following(arm.trigger)
+        guard
+            applySaseAutoFillEdit(
+                range: CaptureRange(start: fill.baseCaretUTF8, end: fill.baseCaretUTF8),
+                replacement: fill.text, from: fill.baseDraft, caretUTF8: fill.baseCaretUTF8,
+                to: fill.draft, resultingCaretUTF8: fill.caretUTF8)
+        else { return false }
+        typeExpansionArm = nil
+        typeExpansionTrigger = nil
+        cancelSaseDirectiveExpansion()
+        saseAutoFillArm = arm
+        sasePayloadInputScope = SasePayloadInputScope(
+            draft: fill.draft, start: fill.caretUTF8, end: fill.caretUTF8)
+        settleSaseAutoFillEdit(caretUTF8: fill.caretUTF8, opensMenu: false)
+        return true
+    }
+
+    /// Backspace on the untouched `auto` removes exactly Bob's text and opens
+    /// the MACHINE menu. The expansion below is back in charge, so the next
+    /// Backspace takes its own step. A fill taken back never returns by itself.
+    func takeBackSaseAutoFill() -> Bool {
+        guard let arm = untouchedSaseAutoFillArm else { return false }
+        let fill = arm.fill
+        guard
+            applySaseAutoFillEdit(
+                range: fill.inserted, replacement: "", from: fill.draft,
+                caretUTF8: fill.caretUTF8, to: fill.baseDraft,
+                resultingCaretUTF8: fill.baseCaretUTF8)
+        else { return false }
+        cancelHeldTypeExpansionReturn()
+        restoreSaseAutoFillBase(arm)
+        settleSaseAutoFillEdit(caretUTF8: fill.baseCaretUTF8, opensMenu: true)
+        return true
+    }
+
+    /// Routes one physical key typed right behind Bob's `auto` and makes any
+    /// edit it asks for. The controller inserts recipe text itself and lets a
+    /// passed or spelled key through.
+    func saseAutoFillKeyAction(
+        typed: String?, text: String, caretUTF8: Int?
+    ) -> SaseAutoFill.KeyAction {
+        // The editor can be a key ahead of the text callback.
+        reconcileSaseAutoFill(draft: text, caretUTF8: caretUTF8)
+        guard let arm = saseAutoFillArm, let typed,
+            arm.fill.matches(draft: text, caretUTF8: caretUTF8)
+        else { return .passThrough }
+        let action = arm.fill.action(typed: typed, trigger: arm.trigger)
+        func apply(_ edit: SaseAutoFill.Edit) -> Bool {
+            applySaseAutoFillEdit(
+                range: edit.range, replacement: edit.replacement, from: text,
+                caretUTF8: arm.fill.caretUTF8, to: edit.draft,
+                resultingCaretUTF8: edit.caretUTF8)
+        }
+        switch action {
+        case .passThrough:
+            break
+        case .consume(let next):
+            saseAutoFillArm?.fill = next
+        case .extendSpelling(let next):
+            nextSaseAutoFill = next
+        case .insertPayload(let scope):
+            disarmSaseAutoFill()
+            sasePayloadInputScope = scope
+        case .finishTag(let edit, let next):
+            guard apply(edit) else { return .passThrough }
+            saseAutoFillArm?.fill = next
+            settleSaseAutoFillEdit(caretUTF8: edit.caretUTF8, opensMenu: false)
+        case .chooseMachine(let edit, let next):
+            guard apply(edit) else { return .passThrough }
+            cancelSaseDirectiveExpansion()
+            saseDirectiveExpansion = next
+            settleSaseAutoFillEdit(caretUTF8: edit.caretUTF8, opensMenu: true)
+        case .clearRecipe(let edit):
+            guard apply(edit) else { return .passThrough }
+            cancelSaseDirectiveExpansion()
+            settleSaseAutoFillEdit(caretUTF8: edit.caretUTF8, opensMenu: false)
+        }
+        return action
+    }
+
+    private func applySaseAutoFillEdit(
+        range: CaptureRange, replacement: String, from draft: String, caretUTF8: Int,
+        to resultingDraft: String, resultingCaretUTF8: Int
+    ) -> Bool {
+        guard let nativeRange = utf16Range(in: draft, byteRange: range),
+            let selection = utf16Range(in: draft, start: caretUTF8, end: caretUTF8),
+            let resulting = utf16Range(
+                in: resultingDraft, start: resultingCaretUTF8, end: resultingCaretUTF8)
+        else { return false }
+        // The caret can sit past a Space the edit leaves alone, so ⌘Z and redo
+        // need it put back by hand.
+        return applyExpansionLeadEdit(
+            CaptureNativeRewriteEdit(
+                replacementRange: nativeRange, replacementText: replacement,
+                resultingSelection: resulting, expectedDraft: draft,
+                resultingDraft: resultingDraft, expectedSelection: selection,
+                restoresCaretOnUndo: true),
+            caretUTF8: resultingCaretUTF8)
+    }
+
+    /// Reads the draft an `auto` edit left, with the MACHINE menu if there
+    /// is a machine to choose again.
+    private func settleSaseAutoFillEdit(caretUTF8: Int, opensMenu: Bool) {
+        typeExpansionTrigger = nil
+        dismissCompletion()
+        scheduleAnalysis(
+            cursorUTF8Offset: caretUTF8, requestCompletion: opensMenu, trigger: .edit,
+            debounceNanoseconds: 0)
+        if opensMenu, let processClient {
+            awaitSaseMachineMenu(draft: plainDraft, caretUTF8: caretUTF8, client: processClient)
+        }
+        requestFocus(.editor)
+    }
+
+    private func restoreSaseAutoFillBase(_ arm: SaseAutoFillArm) {
+        cancelSaseDirectiveExpansion()
+        switch arm.base {
+        case .tag(let base): typeExpansionArm = base
+        case .shortcut(let expansion): saseDirectiveExpansion = expansion
+        }
+    }
+
+    /// ⌘Z returns to a draft the expansion below knows, so it takes over and
+    /// its own steps still work. Any other edit ends the fill.
+    private func reconcileSaseAutoFill(draft: String, caretUTF8: Int?) {
+        guard let arm = saseAutoFillArm else { return }
+        defer { nextSaseAutoFill = nil }
+        if let next = nextSaseAutoFill, next.matches(draft: draft, caretUTF8: caretUTF8) {
+            saseAutoFillArm?.fill = next
+            return
+        }
+        guard !draft.utf8.elementsEqual(arm.fill.draft.utf8) else { return }
+        let scope = sasePayloadInputScope
+        var known = [arm.fill.baseDraft]
+        if case .tag(let base) = arm.base { known += [base.draft, base.literalDraft] }
+        if known.contains(where: { $0.utf8.elementsEqual(draft.utf8) }) {
+            restoreSaseAutoFillBase(arm)
+        } else {
+            disarmSaseAutoFill()
+            // Recipe text typed here is still recipe text.
+            sasePayloadInputScope = scope
+        }
+    }
+
+    /// The selection callback can precede the text callback of the same edit,
+    /// so a caret where the next key or ⌘Z puts it is not a caret move.
+    private func disarmSaseAutoFillIfMoved(caretUTF8: Int?) {
+        guard let arm = saseAutoFillArm, caretUTF8 != arm.fill.caretUTF8,
+            caretUTF8 != arm.fill.baseCaretUTF8, caretUTF8 != nextSaseAutoFill?.caretUTF8
+        else { return }
+        cancelSaseDirectiveExpansion()
+    }
+
+    private func disarmSaseAutoFill() {
+        saseAutoFillArm = nil
+        nextSaseAutoFill = nil
+    }
+
+    private var untouchedSaseAutoFillArm: SaseAutoFillArm? {
+        guard let arm = saseAutoFillArm, arm.fill.isUntouched,
+            arm.fill.matches(draft: plainDraft, caretUTF8: collapsedSelectionUTF8Offset())
+        else { return nil }
+        return arm
+    }
+
+    /// A Return this soon after `%o:a` became `%sase:auto` was still meant for
+    /// the tag. `%sa` has no such grace, because nothing was being completed.
+    private var saseAutoFillGraceActive: Bool {
+        guard let arm = untouchedSaseAutoFillArm, case .tag = arm.base else { return false }
+        return ProcessInfo.processInfo.systemUptime - arm.appliedAt
+            < TypeExpansionTiming.returnGrace
     }
 
     /// Marks the analysis just scheduled as the one that opens the MACHINE
@@ -7286,21 +7532,45 @@ final class CapturePanelModel: ObservableObject {
     /// native edit, because an empty `%sase:` refuses on submit. The tag
     /// stays, no menu reopens, and the lead never returns by itself.
     func removeExpansionLead() -> Bool {
-        guard var arm = typeExpansionArm, let lead = arm.expansionLead, arm.leadApplied,
-            matchesTypeExpansionArm(arm),
+        // Escape takes the whole recipe line, Bob's `auto` included.
+        let filled = untouchedSaseAutoFillArm
+        if let filled, case .tag(let base) = filled.base {
+            return removeExpansionLead(base, filled: filled.fill)
+        }
+        guard let arm = typeExpansionArm, arm.leadApplied, matchesTypeExpansionArm(arm) else {
+            return false
+        }
+        return removeExpansionLead(arm, filled: nil)
+    }
+
+    private func removeExpansionLead(_ base: TypeExpansionArm, filled: SaseAutoFill?) -> Bool {
+        var arm = base
+        guard let lead = arm.expansionLead,
             let caretUTF8 = utf8Offset(in: arm.draft, utf16Offset: arm.caretUTF16)
         else {
             return false
         }
+        let shown = filled?.draft ?? lead.draft
+        var removal = lead.removalUTF16
+        var caret = NSRange(location: lead.caretUTF16, length: 0)
+        if let filled {
+            guard
+                let filledCaret = utf16Range(
+                    in: shown, start: filled.caretUTF8, end: filled.caretUTF8)
+            else { return false }
+            removal.length += filled.text.utf16.count
+            caret = filledCaret
+        }
         guard
             applyExpansionLeadEdit(
                 CaptureNativeRewriteEdit(
-                    replacementRange: lead.removalUTF16,
+                    replacementRange: removal,
                     replacementText: "",
                     resultingSelection: NSRange(location: arm.caretUTF16, length: 0),
-                    expectedDraft: lead.draft,
+                    expectedDraft: shown,
                     resultingDraft: arm.draft,
-                    expectedSelection: NSRange(location: lead.caretUTF16, length: 0)
+                    expectedSelection: caret,
+                    restoresCaretOnUndo: filled != nil
                 ),
                 caretUTF8: caretUTF8
             )
@@ -7308,6 +7578,7 @@ final class CapturePanelModel: ObservableObject {
             return false
         }
         cancelHeldTypeExpansionReturn()
+        cancelSaseDirectiveExpansion()
         typeExpansionTrigger = nil
         dismissCompletion()
         arm.leadApplied = false
@@ -7361,6 +7632,7 @@ final class CapturePanelModel: ObservableObject {
     /// inside the Return grace; after it, that continuation owns them again.
     /// Backspace still peels the untouched expansion either way.
     var typeExpansionArmedForKeys: Bool {
+        if saseAutoFillGraceActive { return true }
         guard let arm = typeExpansionArm, matchesTypeExpansionArm(arm) else {
             return false
         }
@@ -7376,6 +7648,7 @@ final class CapturePanelModel: ObservableObject {
 
     /// True when a Return on the armed expansion should act as Tab.
     var typeExpansionReturnGraceActive: Bool {
+        if saseAutoFillGraceActive { return true }
         guard let arm = typeExpansionArm, matchesTypeExpansionArm(arm) else {
             return false
         }
@@ -7549,6 +7822,7 @@ final class CapturePanelModel: ObservableObject {
     /// or consume the key as a no-op when the row had no lead.
     @discardableResult
     func applyTypeExpansionTab() -> Bool {
+        if saseAutoFillGraceActive { return true }
         guard var arm = typeExpansionArm, matchesTypeExpansionArm(arm) else {
             return false
         }
@@ -7968,6 +8242,10 @@ final class CapturePanelModel: ObservableObject {
         let typedCharacterCaretUTF8 = consumeTypedCharacterIntent(
             draft: draft,
             cursorUTF8Offset: cursorUTF8Offset ?? collapsedSelectionUTF8Offset()
+        )
+        reconcileSaseAutoFill(
+            draft: draft,
+            caretUTF8: cursorUTF8Offset ?? collapsedSelectionUTF8Offset()
         )
         reconcileTypeExpansionForEdit(
             draft: draft,
@@ -8396,6 +8674,7 @@ final class CapturePanelModel: ObservableObject {
         {
             taskTagColonOvertypeArm = nil
         }
+        disarmSaseAutoFillIfMoved(caretUTF8: insertionOffset)
         disarmSaseDirectiveExpansionIfMoved(caretUTF8: insertionOffset)
         disarmTypeLeadPeelIfStale(draft: plainDraft, caretUTF8: insertionOffset)
         disarmTypeExpansionIfStale(draft: plainDraft, caretUTF8: insertionOffset)
@@ -30404,8 +30683,10 @@ final class CapturePanelModel: ObservableObject {
                         self?.rewriteTask = nil
                         if self?.deferredRewriteInputDraft == draft {
                             self?.deferredRewriteInputDraft = nil
-                            if self?.plainDraft == response.text, response.changed {
-                                self?.completedDeferredRewriteDraft = response.text
+                            // Bob's `auto` can already sit on top of the rewrite.
+                            let landed = self?.saseAutoFillArm?.fill.draft ?? response.text
+                            if self?.plainDraft == landed, response.changed {
+                                self?.completedDeferredRewriteDraft = landed
                             }
                         }
                         if self?.pendingRewriteSubmitIntent?.rewriteGeneration == generation,
@@ -31257,6 +31538,16 @@ final class CapturePanelModel: ObservableObject {
         // `%sa` expands only under the caret that typed it.
         let expectedSelection = response.rule == SaseDirectiveExpansion.rule
             ? NSRange(location: NSMaxRange(replacementRange), length: 0) : nil
+        // Bob's `auto` follows only where it cannot move a stored recipe.
+        var fill: SaseAutoFill?
+        if response.rule == SaseDirectiveExpansion.rule, let offered = response.fill {
+            fill = SaseAutoFill(fill: offered, draft: response.text, caretUTF8: cursor)
+            if fill?.requiresAbsentRecipe == true,
+                saseStoredRecipe(forShortcutIn: draft, endingAt: edit.range.end) != .absent
+            {
+                fill = nil
+            }
+        }
         applyNativeRewrite(
             CaptureNativeRewriteEdit(
                 replacementRange: replacementRange,
@@ -31265,9 +31556,11 @@ final class CapturePanelModel: ObservableObject {
                 expectedDraft: draft,
                 resultingDraft: response.text,
                 expectedSelection: expectedSelection,
+                closeUndoGroupAfter: fill != nil,
                 restoresCaretOnUndo: expectedSelection != nil
             ),
             response: response,
+            fill: fill,
             cursorUTF8Offset: cursor,
             triggeredCharacter: triggeredCharacter,
             triggerPositionUTF8: triggerPositionUTF8,
@@ -31281,6 +31574,7 @@ final class CapturePanelModel: ObservableObject {
     private func applyNativeRewrite(
         _ nativeEdit: CaptureNativeRewriteEdit,
         response: CaptureRewriteResponse,
+        fill: SaseAutoFill? = nil,
         cursorUTF8Offset: Int,
         triggeredCharacter: String,
         triggerPositionUTF8: Int,
@@ -31527,6 +31821,13 @@ final class CapturePanelModel: ObservableObject {
                     sigil: opener.sigil
                 )
             }
+        }
+        if let fill, let expansion = saseDirectiveExpansion, expansion.opensMachineMenu,
+            landSaseAutoFill(fill, on: .shortcut(expansion))
+        {
+            rewriteExpectedCursorUTF8 = nil
+            rewriteSawMatchingSelection = false
+            return true
         }
         let opensMachineMenu = saseDirectiveExpansion?.opensMachineMenu == true
         let aliasWrittenRange = response.rule == "expand_sigil_alias"

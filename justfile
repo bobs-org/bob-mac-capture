@@ -84,7 +84,7 @@ docs-test:
       Scripts/generate-draft-link-fixtures.sh \
       Scripts/generate-ref-parent-fixtures.sh \
       Scripts/generate-sase-block-fixtures.sh Scripts/generate-sase-machine-fixtures.sh \
-      Scripts/generate-sase-recipe-line-fixtures.sh \
+      Scripts/generate-sase-recipe-line-fixtures.sh Scripts/generate-sase-auto-fixtures.sh \
       Scripts/generate-agent-todo-fixtures.sh Scripts/generate-agent-home-fixtures.sh \
       Scripts/generate-agent-ids-fixtures.sh Scripts/generate-picker-task-marks-fixtures.sh \
       Scripts/generate-agenda-todo-fixture.sh Scripts/generate-agenda-task-marks-fixture.sh \

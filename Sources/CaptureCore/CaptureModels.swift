@@ -4180,6 +4180,9 @@ public struct CaptureRewriteResponse: Codable, Equatable {
     public let sigilAliasTip: CaptureSigilAliasTip?
     public let reportsSigilAliasTips: Bool
     public let alias: CaptureRewriteAlias?
+    /// Bob's `auto` after an expanded `%sa`, never part of `text` or `edits`.
+    /// Malformed metadata decodes as nil so the rewrite still lands.
+    public let fill: CaptureSaseFill?
 
     public init(
         ok: Bool,
@@ -4194,7 +4197,8 @@ public struct CaptureRewriteResponse: Codable, Equatable {
         notices: [String] = [],
         sigilAliasTip: CaptureSigilAliasTip? = nil,
         reportsSigilAliasTips: Bool? = nil,
-        alias: CaptureRewriteAlias? = nil
+        alias: CaptureRewriteAlias? = nil,
+        fill: CaptureSaseFill? = nil
     ) {
         self.ok = ok
         self.schemaVersion = schemaVersion
@@ -4209,6 +4213,7 @@ public struct CaptureRewriteResponse: Codable, Equatable {
         self.sigilAliasTip = sigilAliasTip
         self.reportsSigilAliasTips = reportsSigilAliasTips ?? (sigilAliasTip != nil)
         self.alias = alias
+        self.fill = fill
     }
 
     /// Combines Bob's sorted edits into one replacement suitable for a native
@@ -4298,6 +4303,7 @@ public struct CaptureRewriteResponse: Codable, Equatable {
         reportsSigilAliasTips = container.contains(.sigilAliasTip)
         sigilAliasTip = try container.decodeIfPresent(CaptureSigilAliasTip.self, forKey: .sigilAliasTip)
         alias = try container.decodeIfPresent(CaptureRewriteAlias.self, forKey: .alias)
+        fill = (try? container.decodeIfPresent(CaptureSaseFill.self, forKey: .fill)) ?? nil
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -4313,6 +4319,7 @@ public struct CaptureRewriteResponse: Codable, Equatable {
         try container.encodeIfPresent(summary, forKey: .summary)
         try container.encode(notices, forKey: .notices)
         try container.encodeIfPresent(alias, forKey: .alias)
+        try container.encodeIfPresent(fill, forKey: .fill)
         if reportsSigilAliasTips {
             try container.encode(sigilAliasTip, forKey: .sigilAliasTip)
         }
@@ -4331,6 +4338,7 @@ public struct CaptureRewriteResponse: Codable, Equatable {
         case notices
         case sigilAliasTip = "sigil_alias_tip"
         case alias
+        case fill
     }
 }
 
@@ -6096,6 +6104,8 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
     /// (grammar 54). Nil when the draft leaves the machine alone, and from
     /// an older Bob.
     public let machine: String?
+    /// Why `machine` is what it is, when `%sase:auto` let Bob pick it.
+    public let machinePick: CaptureMachinePick?
     public let routeLabel: String
     public let relativeTarget: String
     public let target: String
@@ -6405,6 +6415,7 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         inferredRoute: String? = nil,
         existingSaseBlock: CaptureSaseBlockRecord? = nil,
         machine: String? = nil,
+        machinePick: CaptureMachinePick? = nil,
         routeLabel: String,
         relativeTarget: String,
         target: String,
@@ -6530,6 +6541,7 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         self.inferredRoute = inferredRoute
         self.existingSaseBlock = existingSaseBlock
         self.machine = machine
+        self.machinePick = machinePick
         self.routeLabel = routeLabel
         self.relativeTarget = relativeTarget
         self.target = target
@@ -6660,6 +6672,8 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
             CaptureSaseBlockRecord.self, forKey: .existingSaseBlock
         )
         machine = (try? container.decodeIfPresent(String.self, forKey: .machine)) ?? nil
+        machinePick =
+            (try? container.decodeIfPresent(CaptureMachinePick.self, forKey: .machinePick)) ?? nil
         routeLabel = try container.decode(String.self, forKey: .routeLabel)
         relativeTarget = try container.decode(String.self, forKey: .relativeTarget)
         target = try container.decode(String.self, forKey: .target)
@@ -6995,6 +7009,7 @@ public struct CaptureCommandSuccess: Codable, Equatable, Sendable {
         case inferredRoute = "inferred_route"
         case existingSaseBlock = "existing_sase_block"
         case machine
+        case machinePick = "machine_pick"
         case routeLabel = "route_label"
         case relativeTarget = "relative_target"
         case target
@@ -11580,6 +11595,9 @@ public struct CaptureExpansionLead: Codable, Equatable, Sendable {
     public let requires: Requirement?
     public let continuation: CaptureRecordContinuation?
     public let footerHint: String?
+    /// Bob's `auto` for the machine slot the lead opened. Older Bob omits it;
+    /// malformed metadata decodes as nil so the lead still opens the menu.
+    public let fill: CaptureSaseFill?
 
     public init(
         text: String,
@@ -11588,7 +11606,8 @@ public struct CaptureExpansionLead: Codable, Equatable, Sendable {
         cursorAfter: Int,
         requires: Requirement? = nil,
         continuation: CaptureRecordContinuation? = nil,
-        footerHint: String? = nil
+        footerHint: String? = nil,
+        fill: CaptureSaseFill? = nil
     ) {
         self.text = text
         self.insertAt = insertAt
@@ -11597,6 +11616,20 @@ public struct CaptureExpansionLead: Codable, Equatable, Sendable {
         self.requires = requires
         self.continuation = continuation
         self.footerHint = footerHint
+        self.fill = fill
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        text = try container.decode(String.self, forKey: .text)
+        insertAt = try container.decode(Int.self, forKey: .insertAt)
+        insertion = try container.decode(String.self, forKey: .insertion)
+        cursorAfter = try container.decode(Int.self, forKey: .cursorAfter)
+        requires = try container.decodeIfPresent(Requirement.self, forKey: .requires)
+        continuation = try container.decodeIfPresent(
+            CaptureRecordContinuation.self, forKey: .continuation)
+        footerHint = try container.decodeIfPresent(String.self, forKey: .footerHint)
+        fill = (try? container.decodeIfPresent(CaptureSaseFill.self, forKey: .fill)) ?? nil
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -11607,6 +11640,7 @@ public struct CaptureExpansionLead: Codable, Equatable, Sendable {
         case requires
         case continuation
         case footerHint = "footer_hint"
+        case fill
     }
 }
 

@@ -1,0 +1,1 @@
+{"ok":true,"schema_version":1,"grammar":69,"input":"@work+plain %s","body":"","mode":"sub_bullet","route":"work","section":null,"block_id":"plain","needs":[],"spans":[{"start":0,"end":5,"kind":"sub_bullet_route"},{"start":6,"end":11,"kind":"sub_bullet_block_id"},{"start":12,"end":14,"kind":"schedule"}],"diagnostics":[],"spelling":{"words":[]}}

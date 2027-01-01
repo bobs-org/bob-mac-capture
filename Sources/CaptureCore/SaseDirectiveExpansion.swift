@@ -52,7 +52,7 @@ public struct SaseDirectiveExpansion: Equatable, Sendable {
     private let restoredText: String
     /// Start of the `"se:"` suffix inside `draft`, so `se!` replaces only the
     /// marker suffix and preserves any leading line ending and indentation.
-    private let markerSuffixStart: Int
+    let markerSuffixStart: Int
     /// How much of `se:` the user has typed since the expansion.
     private let spelled: String
 
@@ -172,6 +172,12 @@ public struct SaseDirectiveExpansion: Equatable, Sendable {
             else { return .passThrough }
             return .insertPayload(scope: scope)
         }
+    }
+
+    /// This expansion once `se:` finished its word at the MACHINE menu.
+    var withFullSpelling: Self? {
+        guard opensMachineMenu, spelled.isEmpty else { return nil }
+        return with(draft: draft, caretUTF8: restUTF8, spelled: "se:")
     }
 
     /// Backspace on the untouched expansion restores the exact bytes Bob
@@ -295,7 +301,7 @@ public struct SaseDirectiveExpansion: Equatable, Sendable {
     }
 
     /// One character that inserts text, not a control or function key.
-    private static func isText(_ typed: String) -> Bool {
+    static func isText(_ typed: String) -> Bool {
         typed.count == 1
             && typed.unicodeScalars.allSatisfy {
                 !CharacterSet.controlCharacters.contains($0)

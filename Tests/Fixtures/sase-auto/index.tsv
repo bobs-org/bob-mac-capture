@@ -1,0 +1,105 @@
+parse	-	parse-tag-sigil	Fix it %o:
+complete	10	complete-tag-sigil	Fix it %o:
+parse	-	parse-tag-a	Fix it %o:a
+complete	11	complete-tag-a	Fix it %o:a
+parse	-	parse-tag-agent	Fix it %o:agent
+preview	-	preview-tag-agent	Fix it %o:agent
+parse	-	parse-tag-menu	Fix it %o:agent\n  %sase:
+complete	24	complete-tag-menu	Fix it %o:agent\n  %sase:
+parse	-	parse-tag-auto	Fix it %o:agent\n  %sase:auto 
+preview	-	preview-tag-auto	Fix it %o:agent\n  %sase:auto 
+parse	-	parse-tag-apollo	Fix it %o:agent\n  %sase:apollo 
+preview	-	preview-tag-apollo	Fix it %o:agent\n  %sase:apollo 
+parse	-	parse-tag-plan	Fix it %o:agent\n  %sase:auto #plan
+preview	-	preview-tag-plan	Fix it %o:agent\n  %sase:auto #plan
+parse	-	parse-new-s	Fix it %s
+complete	9	complete-new-s	Fix it %s
+parse	-	parse-new-sa	Fix it %sa
+rewrite	10	rewrite-new-sa	Fix it %sa
+parse	-	parse-new-menu	Fix it \n  %sase:
+complete	16	complete-new-menu	Fix it \n  %sase:
+parse	-	parse-new-auto	Fix it \n  %sase:auto 
+preview	-	preview-new-auto	Fix it \n  %sase:auto 
+parse	-	parse-new-clear	Fix it \n  %sase!
+parse	-	parse-note-sa	Fix it %sa\n- detail
+rewrite	10	rewrite-note-sa	Fix it %sa\n- detail
+parse	-	parse-note-menu	Fix it \n  %sase:\n- detail
+complete	16	complete-note-menu	Fix it \n  %sase:\n- detail
+parse	-	parse-note-auto	Fix it \n  %sase:auto \n- detail
+preview	-	preview-note-auto	Fix it \n  %sase:auto \n- detail
+parse	-	parse-space-sa	Fix it %sa \n- detail
+rewrite	10	rewrite-space-sa	Fix it %sa \n- detail
+parse	-	parse-space-menu	Fix it \n  %sase: \n- detail
+complete	16	complete-space-menu	Fix it \n  %sase: \n- detail
+parse	-	parse-bullet-sa	Fix it\n- %sa
+rewrite	12	rewrite-bullet-sa	Fix it\n- %sa
+parse	-	parse-bullet-menu	Fix it\n  %sase:
+complete	15	complete-bullet-menu	Fix it\n  %sase:
+parse	-	parse-bullet-auto	Fix it\n  %sase:auto 
+preview	-	preview-bullet-auto	Fix it\n  %sase:auto 
+parse	-	parse-crlf-sa	Fix it %sa\r\n- detail
+rewrite	10	rewrite-crlf-sa	Fix it %sa\r\n- detail
+parse	-	parse-tag-auto-g	Fix it %o:agent\n  %sase:auto g
+parse	-	parse-tag-auto-ge	Fix it %o:agent\n  %sase:auto ge
+parse	-	parse-tag-auto-gen	Fix it %o:agent\n  %sase:auto gen
+parse	-	parse-tag-auto-get	Fix it %o:agent\n  %sase:auto get
+parse	-	parse-tag-auto-get_	Fix it %o:agent\n  %sase:auto get 
+parse	-	parse-tag-auto-get_t	Fix it %o:agent\n  %sase:auto get t
+parse	-	parse-tag-auto-s	Fix it %o:agent\n  %sase:auto s
+parse	-	parse-tag-auto-se	Fix it %o:agent\n  %sase:auto se
+parse	-	parse-tag-auto-hash	Fix it %o:agent\n  %sase:auto #
+parse	-	parse-new-auto-g	Fix it \n  %sase:auto g
+parse	-	parse-new-auto-ge	Fix it \n  %sase:auto ge
+parse	-	parse-new-auto-gen	Fix it \n  %sase:auto gen
+parse	-	parse-new-auto-get	Fix it \n  %sase:auto get
+parse	-	parse-new-auto-get_	Fix it \n  %sase:auto get 
+parse	-	parse-new-auto-get_t	Fix it \n  %sase:auto get t
+parse	-	parse-new-auto-s	Fix it \n  %sase:auto s
+parse	-	parse-new-auto-se	Fix it \n  %sase:auto se
+parse	-	parse-new-auto-hash	Fix it \n  %sase:auto #
+parse	-	parse-plain	@work+plain
+preview	-	preview-plain	@work+plain
+parse	-	parse-plain-space	@work+plain 
+preview	-	preview-plain-space	@work+plain 
+parse	-	parse-plain-percent	@work+plain %
+parse	-	parse-plain-s	@work+plain %s
+complete	14	complete-plain-s	@work+plain %s
+parse	-	parse-plain-sa	@work+plain %sa
+rewrite	15	rewrite-plain-sa	@work+plain %sa
+parse	-	parse-plain-menu	@work+plain \n  %sase:
+complete	21	complete-plain-menu	@work+plain \n  %sase:
+parse	-	parse-plain-auto	@work+plain \n  %sase:auto 
+preview	-	preview-plain-auto	@work+plain \n  %sase:auto 
+parse	-	parse-plain-tag-sigil	@work+plain %o:
+complete	15	complete-plain-tag-sigil	@work+plain %o:
+parse	-	parse-plain-tag-a	@work+plain %o:a
+complete	16	complete-plain-tag-a	@work+plain %o:a
+parse	-	parse-plain-tag-agent	@work+plain %o:agent
+preview	-	preview-plain-tag-agent	@work+plain %o:agent
+parse	-	parse-plain-tag-menu	@work+plain %o:agent\n  %sase:
+complete	29	complete-plain-tag-menu	@work+plain %o:agent\n  %sase:
+parse	-	parse-plain-tag-auto	@work+plain %o:agent\n  %sase:auto 
+preview	-	preview-plain-tag-auto	@work+plain %o:agent\n  %sase:auto 
+parse	-	parse-routed	@work+routed
+preview	-	preview-routed	@work+routed
+parse	-	parse-routed-space	@work+routed 
+preview	-	preview-routed-space	@work+routed 
+parse	-	parse-routed-percent	@work+routed %
+parse	-	parse-routed-s	@work+routed %s
+complete	15	complete-routed-s	@work+routed %s
+parse	-	parse-routed-sa	@work+routed %sa
+rewrite	16	rewrite-routed-sa	@work+routed %sa
+parse	-	parse-routed-menu	@work+routed \n  %sase:
+complete	22	complete-routed-menu	@work+routed \n  %sase:
+parse	-	parse-routed-auto	@work+routed \n  %sase:auto 
+preview	-	preview-routed-auto	@work+routed \n  %sase:auto 
+parse	-	parse-routed-tag-sigil	@work+routed %o:
+complete	16	complete-routed-tag-sigil	@work+routed %o:
+parse	-	parse-routed-tag-a	@work+routed %o:a
+complete	17	complete-routed-tag-a	@work+routed %o:a
+parse	-	parse-routed-tag-agent	@work+routed %o:agent
+preview	-	preview-routed-tag-agent	@work+routed %o:agent
+parse	-	parse-routed-tag-menu	@work+routed %o:agent\n  %sase:
+complete	30	complete-routed-tag-menu	@work+routed %o:agent\n  %sase:
+parse	-	parse-routed-tag-auto	@work+routed %o:agent\n  %sase:auto 
+preview	-	preview-routed-tag-auto	@work+routed %o:agent\n  %sase:auto 

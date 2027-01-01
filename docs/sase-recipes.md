@@ -29,14 +29,15 @@ Backspace or **⌘Z** on the untouched expansion restores exactly what you typed
 (`%sa` or `- %sa`) and any space that was there. The shortcut does not request
 dispatch; use `%o:agent` on the task’s first line when the same item should arm
 a later request. When Bob knows two or more machines, `%sa` stops at `%sase:`
-and opens the [MACHINE menu](#choose-a-machine) instead.
+and opens the [MACHINE menu](#choose-a-machine) instead. With capacity pacing on,
+it [fills in `auto`](#let-bob-pick-the-machine).
 
 The CAPTURE AS menu also offers **%sase: · SASE recipe** on eligible task
-lines. Its help says “Save a recipe on this task”. Picking that row does what
-typing `%sa` does: it starts the indented recipe line beneath the task. With two
-or more machines it stops at the colon and opens the MACHINE menu. Otherwise it
-leaves one space behind the caret. The row does not change the `%s` or `%s3`
-schedule entries.
+lines. Its help says “Save a recipe on this task”. Picking that row starts the
+indented recipe line beneath the task. With two or more machines it stops at the
+colon and opens the MACHINE menu, even when typing `%sa` would fill in `auto`:
+picking the row means you want to choose. Otherwise it leaves one space behind the
+caret. The row does not change the `%s` or `%s3` schedule entries.
 
 To create a task with a one-line recipe, write the recipe on its own indented
 line beneath the task (an inline `%sase:` at the end of the first line stays
@@ -149,6 +150,43 @@ the name onto the fence:
 #plan
 ```
 ````
+
+## Let Bob pick the machine
+
+From Bob grammar 69, `%sase:auto` lets Bob run the task on the machine with the most
+free capacity. Turn this on with `agents.capacity_pacing` in Bob’s configuration;
+[Bob’s capacity pacing guide](https://bobs-org.github.io/agents/#capacity-pacing)
+explains the rule and how to keep one machine out of it. Capture shows Bob’s choice
+and never makes one itself.
+
+With pacing on, typing `%o:a` or `%sa` writes the word for you:
+
+| Key | After `%o:a` | After `%sa` |
+| --- | --- | --- |
+| The last `a` | `%o:agent`, then `%sase:auto ▌` beneath it | `%sase:auto ▌` |
+| Backspace | `%sase:▌` and the MACHINE menu | `%sase:▌` and the MACHINE menu |
+| Backspace again | Removes the recipe line, keeps `%o:agent` | Restores `%sa` |
+| **⌘Z** | Takes back the same steps, one at a time | The same |
+| Escape | Removes the whole recipe line | Closes the panel and keeps the draft |
+| Space | Nothing, because one is already there | Nothing |
+| Return | Ignored for about a third of a second, then saves | Saves |
+
+Anything else you type is recipe text, so `#plan` gives `%sase:auto #plan`. Typing
+`gent` right after `%o:a` still just finishes the tag: the four letters go once the
+word is complete. Typing `se:` after `%sa` takes `auto` back and opens the menu, and
+`se!` still gives `%sase!`. Once you take `auto` back, it stays away.
+
+The preview names the machine and adds Bob’s reason:
+`runs on ● apollo · auto · 40% free`. Bob picks again when you save and writes the
+real name, so the saved task never says `auto`.
+
+To choose yourself, type `%sase:` in full or press Backspace. The menu lists `auto`
+last, with the machine Bob would pick now. It has a gray dot and no letter. A machine
+you keep out of pacing says `not automatic`, and you can still choose it.
+
+On an existing task, Capture adds `auto` only after a dry run has shown that the task
+has no recipe. Otherwise `%sa` opens the menu with nothing selected, and `auto` is not
+added later. With pacing off, or an older Bob, the menu opens as described above.
 
 ## Edit the saved text or clear it
 

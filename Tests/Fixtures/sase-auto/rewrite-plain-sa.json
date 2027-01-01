@@ -1,0 +1,1 @@
+{"ok":true,"schema_version":1,"input":"@work+plain %sa","text":"@work+plain \n  %sase:","changed":true,"cursor":21,"rule":"expand_sase_directive","edits":[{"range":{"start":12,"end":15},"replacement":"\n  %sase:"}],"fill":{"insert_at":21,"text":"auto ","cursor_after":26,"requires":{"existing_sase_block":"absent"}},"summary":"Expanded SASE recipe marker"}

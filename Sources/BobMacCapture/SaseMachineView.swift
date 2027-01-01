@@ -27,7 +27,8 @@ struct SaseMachineLabel: View {
     }
 }
 
-/// `runs on ● apollo` or `stays on ● apollo` under a previewed item.
+/// `runs on ● apollo` or `stays on ● apollo` under a previewed item, then
+/// Bob's words when `%sase:auto` let it pick: `· auto · 40% free`.
 @available(macOS 26.0, *)
 struct SaseMachinePreviewLineView: View {
     let line: SaseMachinePreviewLine
@@ -38,6 +39,11 @@ struct SaseMachinePreviewLineView: View {
                 .foregroundStyle(.secondary)
             SaseMachineLabel(name: line.machine, hue: line.hue)
                 .fontWeight(.semibold)
+            if let pick = line.pickSummary {
+                Text("· \(pick)")
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
         }
         .font(.caption)
         .accessibilityElement(children: .ignore)

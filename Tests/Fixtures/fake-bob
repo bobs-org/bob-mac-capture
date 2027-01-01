@@ -261,6 +261,35 @@ sase_recipe_line_fixture() {
   [[ -f "$file" ]] && cat "$file"
 }
 
+# `%sase:auto` replies recorded by Scripts/generate-sase-auto-fixtures.sh, found
+# through the index it wrote. FAKE_BOB_SASE_AUTO is `1`, or damages Bob's fill:
+# `none` renames it, `type` breaks its JSON type, and `text` its one Space.
+# FAKE_BOB_SASE_AUTO_SLOW_DRAFT answers that draft's completion or preview late.
+sase_auto_fixture() {
+  [[ -n "${FAKE_BOB_SASE_AUTO:-}" ]] || return 1
+  local kind place file key cursor="${3:--}"
+  local draft="${2//$'\r'/\\r}"
+  draft="${draft//$'\n'/\\n}"
+  while IFS=$'\t' read -r kind place file key; do
+    [[ "$kind" == "$1" && "$place" == "$cursor" && "$key" == "$draft" ]] || continue
+    if [[ "$1" == "complete" || "$1" == "preview" ]] \
+      && [[ "$draft" == "${FAKE_BOB_SASE_AUTO_SLOW_DRAFT:-}" ]]; then
+      sleep "${FAKE_BOB_SASE_AUTO_SLOW_SECONDS:-0.6}"
+    fi
+    case "$FAKE_BOB_SASE_AUTO" in
+      none) sed 's/"fill":{/"later":{/' "${fixtures_dir}/sase-auto/${file}.json" ;;
+      type)
+        sed 's/"fill":{"insert_at":[0-9]*/"fill":{"insert_at":"x"/' \
+          "${fixtures_dir}/sase-auto/${file}.json"
+        ;;
+      text) sed 's/"text":"auto "/"text":"auto  "/' "${fixtures_dir}/sase-auto/${file}.json" ;;
+      *) cat "${fixtures_dir}/sase-auto/${file}.json" ;;
+    esac
+    return 0
+  done < "${fixtures_dir}/sase-auto/index.tsv"
+  return 1
+}
+
 # `%c*` replies recorded by Scripts/generate-clip-fixtures.sh.
 # FAKE_BOB_CLIP_EXPAND=1 replays them, and `old` rejects the flag as Bob did
 # before grammar 57. The star always ends at the cursor.
@@ -1371,7 +1400,7 @@ PY
     fi
     agent_home_fixture parse "$draft" || true
     if relation_describe_fixture parse "$draft" || clip_expand_fixture parse "$draft" \
-      || sase_recipe_line_fixture parse "$draft" \
+      || sase_auto_fixture parse "$draft" || sase_recipe_line_fixture parse "$draft" \
       || sase_shortcut_fixture parse "$draft" || sase_machine_fixture parse "$draft" \
       || sase_block_fixture parse "$draft" || block_id_prompt_fixture parse "$draft"; then
       exit 0
@@ -3476,7 +3505,8 @@ print(json.dumps(reply))
       fi
       exit 1
     fi
-    if sase_recipe_line_fixture rewrite "${draft}" "${cursor}" \
+    if sase_auto_fixture rewrite "${draft}" "${cursor}" \
+      || sase_recipe_line_fixture rewrite "${draft}" "${cursor}" \
       || sase_shortcut_fixture rewrite "${draft}" "${cursor}" \
       || sase_machine_fixture rewrite "${draft}" || sase_block_fixture rewrite "${draft}" \
       || block_id_prompt_fixture rewrite "${draft}" "${cursor}"; then
@@ -4288,6 +4318,7 @@ JSON
       sleep "${FAKE_BOB_CAPTURE_COMPLETE_DELAY_SECONDS}"
     fi
     if clip_expand_fixture complete "${draft}" "${cursor}" \
+      || sase_auto_fixture complete "${draft}" "${cursor}" \
       || sase_recipe_line_fixture complete "${draft}" "${cursor}" \
       || sase_shortcut_fixture complete "${draft}" "${cursor}" \
       || sase_machine_fixture complete "${draft}" || sase_block_fixture complete "${draft}" \
@@ -6988,7 +7019,8 @@ JSON
       wait_while_held hold-write
     fi
     if [[ "$dry_run" == true ]] \
-      && { sase_recipe_line_fixture preview "$draft" || sase_machine_fixture preview "$draft" \
+      && { sase_auto_fixture preview "$draft" \
+        || sase_recipe_line_fixture preview "$draft" || sase_machine_fixture preview "$draft" \
         || sase_block_fixture preview "$draft"; }; then
       exit 0
     fi

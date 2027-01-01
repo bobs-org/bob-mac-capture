@@ -240,6 +240,9 @@ public struct CaptureExpansionLeadPlan: Equatable, Sendable {
     public let removalUTF16: NSRange
     /// True when the target's stored recipe must be proven absent first.
     public let requiresAbsentRecipe: Bool
+    /// Bob's `auto` after the lead, as one more undo step. Nil opens the
+    /// MACHINE menu instead.
+    public let fill: SaseAutoFill?
     public let footerHint: String?
 
     /// Nil when Bob's offsets or insertion bytes do not fit `draft`, or when
@@ -267,6 +270,10 @@ public struct CaptureExpansionLeadPlan: Equatable, Sendable {
             let removal = utf16Range(
                 in: expanded, start: lead.insertAt, end: lead.cursorAfter)
         else { return nil }
+        // The lead's own requirement covers its fill, so a fill may not ask more.
+        let fill = lead.fill.flatMap {
+            SaseAutoFill(fill: $0, draft: expanded, caretUTF8: lead.cursorAfter)
+        }
         return Self(
             insertion: lead.insertion,
             insertionUTF16: insertionUTF16,
@@ -275,6 +282,7 @@ public struct CaptureExpansionLeadPlan: Equatable, Sendable {
             caretUTF16: NSMaxRange(removal),
             removalUTF16: removal,
             requiresAbsentRecipe: required == "absent",
+            fill: fill?.requiresAbsentRecipe == true && required == nil ? nil : fill,
             footerHint: lead.footerHint
         )
     }

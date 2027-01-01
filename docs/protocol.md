@@ -351,6 +351,7 @@ Missing fields hide dependent UI.
 | `auto_apply` (`index`, `peel`, `overtype`), candidate `accelerator` | One key applies row `index`; a `task_type` lead uses a second undo step. Backspace / ⌘Z peel lead, then marker | No expansion | Upgrade `bob` for type expansion |
 | Grammar 52 | [SASE recipe](sase-recipes.md) tint, hints, editing and previews | No recipe controls | Upgrade `bob` |
 | Grammar 54 `sase_machine`, `machine` | [Machines](sase-recipes.md#choose-a-machine) | None | Upgrade `bob` |
+| `fill` (`auto_apply.lead`, `capture-rewrite`), `machine_pick` | [`auto`](sase-recipes.md#let-bob-pick-the-machine) | Menu | Same |
 | Grammar 50 `task_tag` context, spans | [Task tags](task-tags.md) | Generic list | Upgrade `bob` |
 | Grammar 26 `notebook_section_bullet`, notebook `section` completion, `place_menu` | Notebook menus for glued `@route#` and first-level bullets | Ordinary sections and legacy drawer menu | Upgrade `bob` |
 | `capture-parse` grammar ≥ 15 | Capture enabled | Capture disabled, draft retained | Upgrade `bob` |
