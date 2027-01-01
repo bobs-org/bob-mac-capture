@@ -2052,7 +2052,7 @@ final class CapturePanelModel: ObservableObject {
         CaptureOpenPlan
     ) -> Void)?
     var captureCopyTextNotifier: ((CaptureCopyTextNotice) -> Void)?
-    var captureOpenFailureNotifier: ((String) -> Void)?
+    var captureOpenFailureNotifier: ((String, CaptureMachinePickNotice?) -> Void)?
     /// Capture note dispatch. Production opens bob's single
     /// `obsidian://bob-open-notes` URL through an activating workspace call
     /// and reports success on the main actor. Tests inject a closure.
@@ -28369,6 +28369,10 @@ final class CapturePanelModel: ObservableObject {
                     globalDestination: success.globalDestination
                 )
             }
+            let machinePick = CaptureMachinePickNotice(captures: captures)
+            if let machinePick {
+                statusText += (statusText.isEmpty ? "" : " · ") + machinePick.statusText
+            }
             if let templateStatus = Self.templateCaptureStatus(success.template) {
                 statusText += templateStatus
             }
@@ -28392,8 +28396,9 @@ final class CapturePanelModel: ObservableObject {
             let copyTexts = success.copyText?.texts.map(\.text) ?? []
             let copyNotice = copyTaskText ? CaptureCopyTextNotice(texts: copyTexts) : nil
             if let copyNotice {
-                statusText = copyNotice.statusText
-                announceStatus(copyNotice.statusText)
+                announceStatus(
+                    [copyNotice.statusText, machinePick?.statusText]
+                        .compactMap { $0 }.joined(separator: " · "))
             }
             templateOrigin = nil
             successAnnouncementTick += 1
@@ -28433,7 +28438,8 @@ final class CapturePanelModel: ObservableObject {
                     opensObsidian = true
                     noteOpener(url) { [weak self] error in
                         guard let self, let error else { return }
-                        self.postCaptureOpenFailure(message: error.localizedDescription)
+                        self.postCaptureOpenFailure(
+                            message: error.localizedDescription, machinePick: machinePick)
                     }
                 }
             } else if !gapNotePresented, openAfterCapture,
@@ -28442,7 +28448,8 @@ final class CapturePanelModel: ObservableObject {
                 opensObsidian = true
                 noteOpener(url) { [weak self] error in
                     guard let self, let error else { return }
-                    self.postCaptureOpenFailure(message: error.localizedDescription)
+                    self.postCaptureOpenFailure(
+                        message: error.localizedDescription, machinePick: machinePick)
                 }
             }
             if !gapNotePresented {
@@ -28968,11 +28975,14 @@ final class CapturePanelModel: ObservableObject {
         requestFocus(.editor)
     }
 
-    private func postCaptureOpenFailure(message: String) {
+    private func postCaptureOpenFailure(
+        message: String, machinePick: CaptureMachinePickNotice?
+    ) {
         if let captureOpenFailureNotifier {
-            captureOpenFailureNotifier(message)
+            captureOpenFailureNotifier(message, machinePick)
         } else {
-            notificationService?.notifyCaptureOpenFailure(message: message)
+            notificationService?.notifyCaptureOpenFailure(
+                message: message, machinePick: machinePick)
         }
     }
 

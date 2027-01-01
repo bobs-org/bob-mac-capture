@@ -348,10 +348,10 @@ Missing fields hide dependent UI.
 | `task_theme` on `capture --format json` items | `type → X · <inherited>` / `type cleared · <inherited>` / `type X · <source>` (`kept`) line in new-task, link, toggle, and relationship previews, VoiceOver summaries, and notifications (`type FIX` on set/kept) | No type line | Upgrade `bob` for type writes |
 | `type_relocation` on `capture --format json` items | Ledger line (`BUILD → FIX · running entry renamed`, `moved under FIX`, …) beside the type row | No ledger line | Upgrade `bob` for typed relocation |
 | `task_type` completion context, `subject`, candidate `current` / `inherited` / `effect` / `refused` / optional `lead` | Compact type menu with header, consequence footer, Ctrl+D hide/show, refused typed rows as no-ops; `lead` adds a hint, footer, VoiceOver, and typing (`#f` → `#fix Fix ▌`) | No type menu; older responses omit `lead` | Upgrade `bob` for `#` completion and leads |
-| `auto_apply` (`index`, `peel`, `overtype`), candidate `accelerator` | One key applies row `index`; a `task_type` lead uses a second undo step. Backspace / ⌘Z peel lead, then marker | No expansion | Upgrade `bob` for type expansion |
+| `auto_apply` (`index`, `peel`, `overtype`), candidate `accelerator` | One key applies row `index`; a `task_type` lead uses a second undo step. Backspace / ⌘Z peel lead, then marker | No expansion | Upgrade `bob` |
 | Grammar 52 | [SASE recipe](sase-recipes.md) tint, hints, editing and previews | No recipe controls | Upgrade `bob` |
 | Grammar 54 `sase_machine`, `machine` | [Machines](sase-recipes.md#choose-a-machine) | None | Upgrade `bob` |
-| `fill` (`auto_apply.lead`, `capture-rewrite`), `machine_pick` | [`auto`](sase-recipes.md#let-bob-pick-the-machine) | Menu | Same |
+| `fill` (`auto_apply.lead`, `capture-rewrite`), `machine_pick` | [`auto`](sase-recipes.md#let-bob-pick-the-machine), notification, status | Menu | Same |
 | Grammar 50 `task_tag` context, spans | [Task tags](task-tags.md) | Generic list | Upgrade `bob` |
 | Grammar 26 `notebook_section_bullet`, notebook `section` completion, `place_menu` | Notebook menus for glued `@route#` and first-level bullets | Ordinary sections and legacy drawer menu | Upgrade `bob` |
 | `capture-parse` grammar ≥ 15 | Capture enabled | Capture disabled, draft retained | Upgrade `bob` |

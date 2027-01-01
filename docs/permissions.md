@@ -42,8 +42,9 @@ What is stored on disk, what stays in memory, and what diagnostic logs omit:
   signpost or Diagnostics entry.
   `BobClientError.description` explicitly redacts the trailing draft argument from every
   command it echoes, and failure notifications carry only that bounded error message.
-  Success notifications include Bob's semantic task/note text from the capture response,
-  not the raw draft syntax; see [Settings › Notification copy](settings.md#notification-copy).
+  Notifications for a successful save include Bob's semantic task/note text from the
+  capture response, plus the machine Bob picked and Bob's reason, not the raw draft syntax;
+  see [Settings › Notification copy](settings.md#notification-copy).
 - Canceled drafts stashed with Control-C or by quitting with an unsent draft are
   stored in
   `~/Library/Application Support/org.bobs.bob-mac-capture/canceled-draft-stash.json`

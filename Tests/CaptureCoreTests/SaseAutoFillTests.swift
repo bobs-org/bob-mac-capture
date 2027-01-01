@@ -262,6 +262,96 @@ final class SaseAutoFillTests: XCTestCase {
         }
     }
 
+    // MARK: - What a finished capture says
+
+    func testOnePickLeadsTheTitleAndGivesItsReason() throws {
+        let saved = try preview("tag-auto")
+        let notice = try XCTUnwrap(CaptureMachinePickNotice(captures: [saved]))
+        XCTAssertEqual(notice.title("Task captured"), "🟠 apollo · Task captured")
+        XCTAssertEqual(notice.reasonLines, ["auto · 40% free"])
+        XCTAssertEqual(notice.body("Fix it"), "auto · 40% free\nFix it")
+        XCTAssertEqual(notice.body(""), "auto · 40% free")
+        XCTAssertEqual(notice.statusText, "runs on apollo · auto · 40% free")
+        XCTAssertEqual(
+            CaptureMachinePickNotice.batchLine("Task -> dev.md: Fix it", for: saved),
+            "🟠 apollo · Task -> dev.md: Fix it (auto · 40% free)")
+    }
+
+    func testSeveralPicksKeepTheirOrderAndAreNamedOnce() throws {
+        let apollo = try picked("apollo", "orange", "auto · 40% free")
+        let athena = try picked("athena", "blue", "auto · 20% free")
+        let notice = try XCTUnwrap(
+            CaptureMachinePickNotice(captures: [
+                try preview("tag-apollo"), apollo, athena, apollo,
+            ]))
+        XCTAssertEqual(
+            notice.title("4 items captured"), "🟠 apollo 🔵 athena · 4 items captured")
+        XCTAssertEqual(
+            notice.reasonLines, ["🟠 apollo · auto · 40% free", "🔵 athena · auto · 20% free"])
+        XCTAssertEqual(notice.statusText, "runs on apollo, athena · auto")
+    }
+
+    func testOneMachineWithSeveralReasonsLabelsEach() throws {
+        let first = try picked("apollo", "orange", "auto · 40% free")
+        let second = try picked("apollo", "orange", "auto · 15% free")
+        let same = try XCTUnwrap(CaptureMachinePickNotice(captures: [first, first]))
+        XCTAssertEqual(same.reasonLines, ["auto · 40% free"])
+        XCTAssertEqual(same.statusText, "runs on apollo · auto · 40% free")
+
+        let notice = try XCTUnwrap(CaptureMachinePickNotice(captures: [first, second, first]))
+        XCTAssertEqual(notice.label, "🟠 apollo")
+        XCTAssertEqual(
+            notice.reasonLines, ["🟠 apollo · auto · 40% free", "🟠 apollo · auto · 15% free"])
+        XCTAssertEqual(notice.statusText, "runs on apollo · auto")
+    }
+
+    func testABlankReasonLeavesNoSeparatorBehind() throws {
+        for summary in ["", "  "] {
+            let saved = try picked("apollo", "orange", summary)
+            let notice = try XCTUnwrap(CaptureMachinePickNotice(captures: [saved]))
+            XCTAssertEqual(notice.title("Task captured"), "🟠 apollo · Task captured")
+            XCTAssertEqual(notice.reasonLines, [])
+            XCTAssertEqual(notice.body("Fix it"), "Fix it")
+            XCTAssertEqual(notice.statusText, "runs on apollo")
+            XCTAssertEqual(
+                CaptureMachinePickNotice.batchLine("Fix it", for: saved), "🟠 apollo · Fix it")
+        }
+    }
+
+    func testEveryHueHasACircle() throws {
+        for (hue, circle) in [
+            ("blue", "🔵"), ("aqua", "🔵"), ("orange", "🟠"), ("yellow", "🟡"), ("green", "🟢"),
+            ("violet", "🟣"), ("magenta", "🟣"), ("red", "🔴"), ("plaid", "⚪️"), (nil, "⚪️"),
+        ] as [(String?, String)] {
+            let notice = CaptureMachinePickNotice(captures: [try picked("apollo", hue, "auto")])
+            XCTAssertEqual(notice?.label, "\(circle) apollo", hue ?? "no hue")
+        }
+    }
+
+    func testOnlyBobsOwnPickIsANotice() throws {
+        XCTAssertNil(CaptureMachinePickNotice(captures: []))
+        let manual = try preview("tag-apollo")
+        XCTAssertEqual(manual.machine, "apollo")
+        XCTAssertNil(CaptureMachinePickNotice(captures: [manual]))
+        XCTAssertEqual(CaptureMachinePickNotice.batchLine("Fix it", for: manual), "Fix it")
+
+        let pick: [String: Any] = ["source": "auto", "hue": "orange", "summary": "auto"]
+        var other = pick
+        other["source"] = "default"
+        for (machine, pick) in [
+            ("apollo", "x"), ("apollo", ["source": "auto"]), ("apollo", other),
+            ("", pick), (" ", pick), (nil, pick),
+        ] as [(String?, Any)] {
+            let data = try altered("preview-tag-auto") {
+                $0["machine"] = machine
+                $0["machine_pick"] = pick
+            }
+            let saved = try JSONDecoder().decode(CaptureCommandSuccess.self, from: data)
+            XCTAssertNil(
+                CaptureMachinePickNotice(captures: [saved]), "\(machine ?? "nil") \(pick)")
+        }
+    }
+
     func testTheAutoRowIsLastAndNeutral() throws {
         let menu = CapturePlaceMenuPresentation(
             response: try completion("tag-menu"), selectedIndex: 0)
@@ -368,6 +458,18 @@ final class SaseAutoFillTests: XCTestCase {
         var bytes = Array(draft.utf8)
         bytes.replaceSubrange(range.start..<range.end, with: Array(text.utf8))
         return String(decoding: bytes, as: UTF8.self)
+    }
+
+    private func picked(
+        _ machine: String, _ hue: String?, _ summary: String
+    ) throws -> CaptureCommandSuccess {
+        let data = try altered("preview-tag-auto") {
+            var pick = ["source": "auto", "summary": summary]
+            pick["hue"] = hue
+            $0["machine"] = machine
+            $0["machine_pick"] = pick
+        }
+        return try JSONDecoder().decode(CaptureCommandSuccess.self, from: data)
     }
 
     private func altered(

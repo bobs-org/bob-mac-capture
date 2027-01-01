@@ -1486,6 +1486,52 @@ final class CapturePullInChoiceModelTests: XCTestCase {
         XCTAssertEqual(items.first(where: { $0.name == "path1" })?.value, "/tmp/travel.md")
     }
 
+    func testAFailedJumpReportsTheSavedPick() async throws {
+        let saved = jumpWriteResponse(
+            landing:
+                #"{"path":"/tmp/travel.md","relative_path":"travel.md","role":"note","line":7}"#
+        ).replacingOccurrences(
+            of: #""kind":"task","#,
+            with:
+                #""kind":"task","machine":"apollo","machine_pick":{"source":"auto","reason":"room","hue":"orange","summary":"auto · 40% free"},"#
+        )
+        let model = CapturePanelModel(
+            processClient: BobProcessClient(
+                executablePath: fakeBobPath(),
+                environment: [
+                    "HOME": "/tmp",
+                    "PATH": "/usr/bin:/bin",
+                    "FAKE_BOB_CAPTURE_DRY_RUN_STDOUT": jumpPreviewResponse(),
+                    "FAKE_BOB_CAPTURE_WRITE_STDOUT": saved,
+                ]
+            ),
+            debounceNanoseconds: 0
+        )
+        model.plainDraft = "complete task"
+        model.preview()
+        try await waitUntil { !model.isPreviewing }
+        model.installCompatibleCaptureGrammarForTests()
+        model.submit(openAfterCapture: false)
+        XCTAssertTrue(model.pullInChoiceVisible)
+        model.toggleJumpForHighlight()
+
+        var failures: [(message: String, label: String?)] = []
+        model.captureSuccessNotifier = { _, _, _ in }
+        model.captureOpenFailureNotifier = { failures.append(($0, $1?.label)) }
+        model.noteOpener = { _, completion in
+            completion(
+                NSError(
+                    domain: "test.open", code: 1,
+                    userInfo: [NSLocalizedDescriptionKey: "sandbox denied"]))
+        }
+        model.panelDismisser = {}
+        model.confirmPullInChoice()
+        try await waitUntil { !model.isSubmitting }
+
+        XCTAssertEqual(failures.map { $0.message }, ["sandbox denied"])
+        XCTAssertEqual(failures.map { $0.label }, ["🟠 apollo"])
+    }
+
     func testStaleJumpSelectorReopensCardAndKeepsThePin() async throws {
         let record = temporaryRecordURL()
         let model = CapturePanelModel(

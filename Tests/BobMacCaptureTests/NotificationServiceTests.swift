@@ -1575,6 +1575,181 @@ final class NotificationServiceTests: XCTestCase {
         )
     }
 
+    // MARK: - The machine Bob picked
+
+    private let apolloPick = CaptureMachinePick(
+        source: "auto", reason: "room", hue: .orange, summary: "auto · 40% free")
+    private let athenaPick = CaptureMachinePick(
+        source: "auto", reason: "room", hue: .blue, summary: "auto · 20% free")
+
+    private func agentTask(
+        _ text: String, kind: String = "task", route: String = "dev.md",
+        on machine: String? = nil, pick: CaptureMachinePick? = nil
+    ) -> CaptureCommandSuccess {
+        capture(
+            kind: kind, routeLabel: route, target: "/vault/\(route)", text: text,
+            machine: machine, machinePick: pick)
+    }
+
+    func testThePickedMachineLeadsTheTitleAndItsReasonLeadsTheBody() {
+        let content = NotificationService.successContent(
+            captures: [
+                agentTask(
+                    "Show the machine Bob picked", route: "sase_bob.md", on: "apollo",
+                    pick: apolloPick)
+            ],
+            agentLines: ["🍅 linked under FIX"])
+
+        XCTAssertEqual(content.title, "🟠 apollo · Task captured")
+        XCTAssertEqual(content.subtitle, "sase_bob.md")
+        XCTAssertEqual(
+            content.body,
+            "auto · 40% free\nShow the machine Bob picked\n🍅 linked under FIX")
+    }
+
+    func testCopiedTextKeepsThePickedMachines() {
+        let first = agentTask("Fix the parser", on: "apollo", pick: apolloPick)
+        let second = agentTask("Write the docs", on: "athena", pick: athenaPick)
+
+        let one = NotificationService.successContent(
+            captures: [first], copyNotice: CaptureCopyTextNotice(texts: ["the ^a task"]))
+        XCTAssertEqual(one.title, "🟠 apollo · Copied task text")
+        XCTAssertEqual(one.subtitle, "dev.md")
+        XCTAssertEqual(one.body, "auto · 40% free\nthe ^a task")
+
+        let several = NotificationService.successContent(
+            captures: [first, second],
+            copyNotice: CaptureCopyTextNotice(texts: ["the ^a task", "the ^b task"]))
+        XCTAssertEqual(several.title, "🟠 apollo 🔵 athena · Copied 2 task texts")
+        XCTAssertEqual(
+            several.body,
+            "🟠 apollo · auto · 40% free\n🔵 athena · auto · 20% free\nthe ^a task\nthe ^b task")
+
+        // Nothing was copied, so the numbered lines stay and already say why.
+        let none = NotificationService.successContent(
+            captures: [first, second], copyNotice: CaptureCopyTextNotice(texts: []))
+        XCTAssertEqual(
+            none.title, "🟠 apollo 🔵 athena · Captured, but nothing was copied")
+        XCTAssertEqual(
+            none.body,
+            """
+            2 tasks across 1 destination
+            1. 🟠 apollo · Task -> dev.md: Fix the parser (auto · 40% free)
+            2. 🔵 athena · Task -> dev.md: Write the docs (auto · 20% free)
+            """)
+    }
+
+    func testABatchNamesEachPickedMachineOnItsOwnLine() {
+        let content = NotificationService.successContent(captures: [
+            agentTask("Fix the parser", on: "apollo", pick: apolloPick),
+            agentTask("Write the docs", on: "athena", pick: athenaPick),
+        ])
+        XCTAssertEqual(content.title, "🟠 apollo 🔵 athena · 2 items captured")
+        XCTAssertEqual(content.subtitle, "2 tasks across 1 destination")
+        XCTAssertEqual(
+            content.body,
+            """
+            2 tasks across 1 destination
+            1. 🟠 apollo · Task -> dev.md: Fix the parser (auto · 40% free)
+            2. 🔵 athena · Task -> dev.md: Write the docs (auto · 20% free)
+            """)
+    }
+
+    func testAMixedBatchLabelsOnlyThePickedItem() {
+        let content = NotificationService.successContent(captures: [
+            agentTask("Chosen by hand", on: "hypnos"),
+            agentTask("Just a note", kind: "note"),
+            agentTask("Fix the parser", on: "apollo", pick: apolloPick),
+        ])
+        XCTAssertEqual(content.title, "🟠 apollo · 3 items captured")
+        XCTAssertEqual(content.subtitle, "1 note, 2 tasks across 1 destination")
+        XCTAssertEqual(
+            content.body,
+            """
+            1 note, 2 tasks across 1 destination
+            1. Task -> dev.md: Chosen by hand
+            2. Note -> dev.md: Just a note
+            3. 🟠 apollo · Task -> dev.md: Fix the parser (auto · 40% free)
+            """)
+    }
+
+    func testAGlobalBatchPutsTheReasonAfterTheLocalOverride() {
+        let content = NotificationService.successContent(
+            captures: [
+                agentTask("First task", route: "foo.md"),
+                agentTask("Second task", route: "bar.md", on: "apollo", pick: apolloPick),
+            ],
+            globalDestination: CaptureGlobalDestination(route: "foo"))
+        XCTAssertEqual(content.title, "🟠 apollo · 2 items captured")
+        XCTAssertEqual(content.subtitle, "2 tasks · foo.md · 1 local override")
+        XCTAssertEqual(
+            content.body,
+            """
+            2 tasks · foo.md · 1 local override
+            1. First task
+            2. 🟠 apollo · Second task → bar.md (auto · 40% free)
+            """)
+    }
+
+    func testOtherReasonsAreShownInBobsWords() {
+        for (reason, summary) in [
+            ("unchecked", "auto · couldn't check capacity"),
+            ("queue", "auto · all full, shortest line"),
+        ] {
+            let pick = CaptureMachinePick(
+                source: "auto", reason: reason, hue: .orange, summary: summary)
+            let content = NotificationService.successContent(captures: [
+                agentTask("Fix the parser", on: "apollo", pick: pick)
+            ])
+            XCTAssertEqual(content.title, "🟠 apollo · Task captured", reason)
+            XCTAssertEqual(content.body, "\(summary)\nFix the parser", reason)
+        }
+    }
+
+    func testRecipesOnExistingTasksNameThePickedMachine() {
+        let recipe = NotificationService.successContent(captures: [
+            agentTask(
+                "updated SASE block on `@dev+plain`", kind: "task_sase_block", on: "apollo",
+                pick: apolloPick)
+        ])
+        XCTAssertEqual(recipe.title, "🟠 apollo · Recipe captured")
+        XCTAssertEqual(recipe.subtitle, "dev.md")
+        XCTAssertEqual(recipe.body, "auto · 40% free\nupdated SASE block on `@dev+plain`")
+
+        let note = NotificationService.successContent(captures: [
+            agentTask("See the log", kind: "sub_bullet", on: "apollo", pick: apolloPick)
+        ])
+        XCTAssertEqual(note.title, "🟠 apollo · Note captured")
+        XCTAssertEqual(note.body, "auto · 40% free\nSee the log")
+    }
+
+    func testAMachineChosenByHandChangesNothing() {
+        for kind in ["task", "task_sase_block"] {
+            let named = NotificationService.successContent(captures: [
+                agentTask("Fix the parser", kind: kind, on: "apollo")
+            ])
+            let plain = NotificationService.successContent(captures: [
+                agentTask("Fix the parser", kind: kind)
+            ])
+            XCTAssertEqual(named.title, plain.title)
+            XCTAssertEqual(named.subtitle, plain.subtitle)
+            XCTAssertEqual(named.body, plain.body)
+            XCTAssertFalse(named.title.contains("apollo"), named.title)
+        }
+    }
+
+    func testOpenFailureNamesThePickedMachineAndKeepsTheRawError() {
+        let content = NotificationService.openFailureContent(
+            message: "sandbox denied",
+            machinePick: CaptureMachinePickNotice(captures: [
+                agentTask("Fix the parser", on: "apollo", pick: apolloPick)
+            ]))
+        XCTAssertEqual(content.title, "🟠 apollo · Captured, but Obsidian didn't open")
+        XCTAssertEqual(content.body, "auto · 40% free\nsandbox denied")
+        XCTAssertEqual(
+            content.userInfo[NotificationService.openErrorKey] as? String, "sandbox denied")
+    }
+
     func testInstallCompleteContentUsesStaticCopyDefaultSoundAndDedicatedCategory() {
         let content = NotificationService.installCompleteContent()
 
@@ -2781,12 +2956,16 @@ final class NotificationServiceTests: XCTestCase {
         dayFile: String? = nil,
         projectNote: CaptureProjectNoteSummary? = nil,
         recordNote: CaptureRecordNoteSummary? = nil,
-        taskTheme: CaptureTaskThemeChange? = nil
+        taskTheme: CaptureTaskThemeChange? = nil,
+        machine: String? = nil,
+        machinePick: CaptureMachinePick? = nil
     ) -> CaptureCommandSuccess {
         CaptureCommandSuccess(
             ok: true,
             dryRun: false,
             routed: !target.isEmpty,
+            machine: machine,
+            machinePick: machinePick,
             routeLabel: routeLabel,
             relativeTarget: relativeTarget ?? routeLabel,
             target: target,

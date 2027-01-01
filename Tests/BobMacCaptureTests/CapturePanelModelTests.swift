@@ -485,7 +485,7 @@ final class CapturePanelModelTests: XCTestCase {
             successPlans.append(plan)
             events.append("notify")
         }
-        model.captureOpenFailureNotifier = { _ in openFailures += 1 }
+        model.captureOpenFailureNotifier = { _, _ in openFailures += 1 }
         model.noteOpener = { _, completion in
             openCalls += 1
             events.append("open")
@@ -545,7 +545,10 @@ final class CapturePanelModelTests: XCTestCase {
         var successNotifications = 0
         var openFailure: String?
         model.captureSuccessNotifier = { _, _, _ in successNotifications += 1 }
-        model.captureOpenFailureNotifier = { openFailure = $0 }
+        model.captureOpenFailureNotifier = { message, pick in
+            openFailure = message
+            XCTAssertNil(pick)
+        }
         model.noteOpener = { _, completion in completion(NSError(domain: "test.open", code: 1, userInfo: [NSLocalizedDescriptionKey: "sandbox denied"])) }
 
         model.installCompatibleCaptureGrammarForTests()
@@ -554,6 +557,126 @@ final class CapturePanelModelTests: XCTestCase {
 
         XCTAssertEqual(successNotifications, 1)
         XCTAssertEqual(openFailure, "sandbox denied")
+    }
+
+    // MARK: - The machine Bob picked
+
+    private func pickedCaptureJSON(
+        dryRun: Bool = false, machine: String, hue: String, summary: String
+    ) -> String {
+        """
+        {"ok":true,"dry_run":\(dryRun),"routed":true,"route_label":"dev.md",
+         "relative_target":"dev.md","target":"/tmp/bob/dev.md","text":"Task",
+         "task_line":"- [ ] #task Task","kind":"task","created":"2027-01-01",
+         "placement":"inserted","machine":"\(machine)",
+         "machine_pick":{"source":"auto","reason":"room","hue":"\(hue)","summary":"\(summary)"}}
+        """
+    }
+
+    private func pickedClient(_ environment: [String: String]) throws -> BobProcessClient {
+        BobProcessClient(
+            executablePath: try fakeBobPath(),
+            environment: ["HOME": "/tmp", "PATH": "/usr/bin:/bin"].merging(environment) { $1 })
+    }
+
+    func testTheSavedPickWinsOverThePreviewedOne() async throws {
+        let model = CapturePanelModel()
+        model.processClient = try pickedClient([
+            "FAKE_BOB_CAPTURE_DRY_RUN_STDOUT": pickedCaptureJSON(
+                dryRun: true, machine: "athena", hue: "blue", summary: "auto · 20% free"),
+            "FAKE_BOB_CAPTURE_WRITE_STDOUT": pickedCaptureJSON(
+                machine: "apollo", hue: "orange", summary: "auto · 40% free"),
+        ])
+        model.plainDraft = "Task"
+        var notified: [CaptureCommandSuccess] = []
+        model.captureSuccessNotifier = { captures, _, _ in notified = captures }
+        model.preview()
+        await waitUntil { !model.isPreviewing }
+        model.installCompatibleCaptureGrammarForTests()
+        model.submit(openAfterCapture: false)
+        await waitUntil { !model.isSubmitting }
+
+        XCTAssertEqual(
+            model.statusText, "Captured → dev.md · runs on apollo · auto · 40% free")
+        XCTAssertEqual(notified.map(\.machine), ["apollo"])
+        XCTAssertEqual(notified.first?.machinePick?.summary, "auto · 40% free")
+    }
+
+    func testCopySubmitNamesThePickOnlyInTheStatus() async throws {
+        let text = "the ^first task in the ~/bob/day.md file"
+        var saved = try XCTUnwrap(
+            JSONSerialization.jsonObject(
+                with: Data(
+                    pickedCaptureJSON(
+                        machine: "apollo", hue: "orange", summary: "auto · 40% free"
+                    ).utf8)) as? [String: Any])
+        saved["copy_text"] = [
+            "supported": true, "template": "the ^{block_id} task in the {path} file",
+            "texts": [
+                ["item": 0, "text": text, "relative_path": "day.md", "block_id": "first"]
+            ],
+        ]
+        let model = CapturePanelModel()
+        model.processClient = try pickedClient([
+            "FAKE_BOB_CAPTURE_DRY_RUN_STDOUT": try copyCapabilityPreviewJSON(),
+            "FAKE_BOB_CAPTURE_WRITE_STDOUT": try encodeJSON(saved),
+        ])
+        model.plainDraft = "Task"
+        var writes: [String] = []
+        model.copyTextPasteboardChangeCount = { 1 }
+        model.copyTextPasteboardWrite = { text in
+            writes.append(text)
+            return true
+        }
+        model.copyTextSleep = { _ in await Task.yield() }
+        model.preview()
+        await waitUntil { !model.isPreviewing }
+        model.installCompatibleCaptureGrammarForTests()
+        let statusTick = model.statusAnnouncementTick
+        let successTick = model.successAnnouncementTick
+        model.submit(openAfterCapture: false, copyTaskText: true)
+        await waitUntil { !model.isSubmitting }
+
+        XCTAssertEqual(model.statusText, "Copied \(text) · runs on apollo · auto · 40% free")
+        XCTAssertEqual(writes, [text])
+        XCTAssertGreaterThan(model.statusAnnouncementTick, statusTick)
+        XCTAssertEqual(model.successAnnouncementTick, successTick + 1)
+    }
+
+    func testALateOpenFailureKeepsItsOwnSavesPick() async throws {
+        let model = CapturePanelModel()
+        model.processClient = try pickedClient([
+            "FAKE_BOB_CAPTURE_WRITE_STDOUT": pickedCaptureJSON(
+                machine: "apollo", hue: "orange", summary: "auto · 40% free")
+        ])
+        model.captureSuccessNotifier = { _, _, _ in }
+        var failures: [(message: String, label: String?)] = []
+        model.captureOpenFailureNotifier = { failures.append(($0, $1?.label)) }
+        var finishOpen: ((Error?) -> Void)?
+        model.noteOpener = { _, completion in finishOpen = completion }
+        model.plainDraft = "Task"
+        model.installCompatibleCaptureGrammarForTests()
+        model.submit(openAfterCapture: true)
+        await waitUntil { !model.isSubmitting }
+        let fail = try XCTUnwrap(finishOpen)
+
+        // Another save lands before Obsidian reports back.
+        model.processClient = try pickedClient([
+            "FAKE_BOB_CAPTURE_WRITE_STDOUT": pickedCaptureJSON(
+                machine: "athena", hue: "blue", summary: "auto · 20% free")
+        ])
+        model.plainDraft = "Task"
+        model.installCompatibleCaptureGrammarForTests()
+        model.submit(openAfterCapture: false)
+        await waitUntil { !model.isSubmitting }
+        XCTAssertEqual(model.lastSuccess?.machine, "athena")
+
+        fail(
+            NSError(
+                domain: "test.open", code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "sandbox denied"]))
+        XCTAssertEqual(failures.map { $0.message }, ["sandbox denied"])
+        XCTAssertEqual(failures.map { $0.label }, ["🟠 apollo"])
     }
 
     func testControlCompletionAcceptsThenCapturesAndOpensWhenNoFollowUpAppears() async throws {

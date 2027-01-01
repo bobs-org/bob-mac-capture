@@ -96,6 +96,104 @@ public struct CaptureMachinePick: Codable, Equatable, Sendable {
     }
 }
 
+/// What a finished capture says about the machines `%sase:auto` picked. It
+/// reads the saved reply, because Bob picks again when it saves. Names and
+/// reasons stay in Bob's words.
+public struct CaptureMachinePickNotice: Equatable, Sendable {
+    /// Every picked machine once, such as `🟠 apollo 🔵 athena`.
+    public let label: String
+    /// Bob's reasons, one per line. Each names its machine when the lines
+    /// would otherwise be ambiguous.
+    public let reasonLines: [String]
+    /// The panel's words, without the circle: `runs on apollo · auto · 40% free`.
+    public let statusText: String
+
+    private struct Pick {
+        let machine: String
+        /// Nil when Bob gave no reason.
+        let summary: String?
+        let label: String
+
+        /// Nil unless Bob picked this item's machine itself.
+        init?(_ capture: CaptureCommandSuccess) {
+            guard let machine = capture.machine, !machine.isBlank,
+                let pick = capture.machinePick, pick.source == "auto"
+            else { return nil }
+            self.machine = machine
+            summary = pick.summary.isBlank ? nil : pick.summary
+            label = "\(pick.hue?.circle ?? PomodoroHomeHue.unknownCircle) \(machine)"
+        }
+    }
+
+    /// Nil when Bob picked no machine for any item.
+    public init?(captures: [CaptureCommandSuccess]) {
+        let picks = captures.compactMap(Pick.init)
+        guard !picks.isEmpty else { return nil }
+        var labels: [String: String] = [:]
+        var machines: [String] = []
+        var reasons: [(machine: String, summary: String)] = []
+        for pick in picks {
+            if labels[pick.machine] == nil {
+                labels[pick.machine] = pick.label
+                machines.append(pick.machine)
+            }
+            if let summary = pick.summary,
+                !reasons.contains(where: { $0 == (pick.machine, summary) })
+            {
+                reasons.append((pick.machine, summary))
+            }
+        }
+        label = machines.compactMap { labels[$0] }.joined(separator: " ")
+        let isPlain = machines.count == 1 && reasons.count <= 1
+        reasonLines = reasons.map { reason in
+            isPlain
+                ? reason.summary
+                : "\(labels[reason.machine] ?? reason.machine) · \(reason.summary)"
+        }
+        let detail = isPlain ? reasons.first?.summary : "auto"
+        statusText =
+            "runs on \(machines.joined(separator: ", "))" + (detail.map { " · \($0)" } ?? "")
+    }
+
+    /// The machines first, where a shortened banner still shows them.
+    public func title(_ title: String) -> String {
+        "\(label) · \(title)"
+    }
+
+    /// Bob's reasons above everything else the notification says.
+    public func body(_ body: String) -> String {
+        (reasonLines + [body]).filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+
+    /// One item of a batch, unchanged when Bob picked no machine for it.
+    public static func batchLine(_ line: String, for capture: CaptureCommandSuccess) -> String {
+        guard let pick = Pick(capture) else { return line }
+        return "\(pick.label) · \(line)" + (pick.summary.map { " (\($0))" } ?? "")
+    }
+}
+
+extension PomodoroHomeHue {
+    /// The closest circle emoji, for places that show only plain text.
+    public var circle: String {
+        switch self {
+        case .blue, .aqua: return "🔵"
+        case .orange: return "🟠"
+        case .yellow: return "🟡"
+        case .green: return "🟢"
+        case .violet, .magenta: return "🟣"
+        case .red: return "🔴"
+        case .other: return Self.unknownCircle
+        }
+    }
+
+    /// For a color Bob did not send, or one this build does not know.
+    static let unknownCircle = "⚪️"
+}
+
+extension String {
+    fileprivate var isBlank: Bool { allSatisfy(\.isWhitespace) }
+}
+
 /// The preview's one line about where a recipe runs: `runs on ● apollo` when
 /// the draft names the machine, `stays on ● apollo` when a recipe edit
 /// leaves the task's stored machine alone. Bob reports both names, and adds

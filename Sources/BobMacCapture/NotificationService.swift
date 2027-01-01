@@ -250,9 +250,12 @@ final class NotificationService: NSObject, ObservableObject {
         }
     }
 
-    func notifyCaptureOpenFailure(message: String) {
+    func notifyCaptureOpenFailure(
+        message: String, machinePick: CaptureMachinePickNotice? = nil
+    ) {
         Task {
-            try? await add(Self.openFailureContent(message: message))
+            try? await add(
+                Self.openFailureContent(message: message, machinePick: machinePick))
         }
     }
 
@@ -541,6 +544,13 @@ final class NotificationService: NSObject, ObservableObject {
                 content.body = body
             }
         }
+        if let machinePick = CaptureMachinePickNotice(captures: captures) {
+            content.title = machinePick.title(content.title)
+            // A batch's numbered lines already give each item's reason.
+            if captures.count == 1 || copyNotice?.notificationBody != nil {
+                content.body = machinePick.body(content.body)
+            }
+        }
         if !openPlan.isEmpty {
             content.categoryIdentifier = captureOpenPlanCategoryIdentifier(
                 count: openPlan.notes.count)
@@ -557,10 +567,13 @@ final class NotificationService: NSObject, ObservableObject {
         return content
     }
 
-    nonisolated static func openFailureContent(message: String) -> UNMutableNotificationContent {
+    nonisolated static func openFailureContent(
+        message: String, machinePick: CaptureMachinePickNotice? = nil
+    ) -> UNMutableNotificationContent {
+        let title = "Captured, but Obsidian didn't open"
         let content = UNMutableNotificationContent()
-        content.title = "Captured, but Obsidian didn't open"
-        content.body = message
+        content.title = machinePick?.title(title) ?? title
+        content.body = machinePick?.body(message) ?? message
         content.sound = .default
         content.userInfo = [openErrorKey: message]
         return content
@@ -1280,8 +1293,10 @@ final class NotificationService: NSObject, ObservableObject {
             let suffix =
                 "\(scheduled)\(startedSuffix(for: capture))"
                 + "\(adjustedSuffix(for: capture))\(shiftedSuffix(for: capture))\(resetSuffix(for: capture))\(closedSuffix(for: capture))"
-            return "\(index + 1). \(friendlyKindLabel(capture.kind)) -> \(capture.routeLabel): "
+            let line =
+                "\(friendlyKindLabel(capture.kind)) -> \(capture.routeLabel): "
                 + "\(batchLineText(capture))\(suffix)"
+            return "\(index + 1). \(CaptureMachinePickNotice.batchLine(line, for: capture))"
         }
         let heldLines = batchHeldLines(for: nonemptyCaptures)
         return CaptureNotificationPresentation(
@@ -1323,7 +1338,8 @@ final class NotificationService: NSObject, ObservableObject {
             let suffix =
                 "\(scheduled)\(startedSuffix(for: capture))"
                 + "\(adjustedSuffix(for: capture))\(shiftedSuffix(for: capture))\(resetSuffix(for: capture))\(closedSuffix(for: capture))"
-            return "\(index + 1). \(batchLineText(capture))\(override)\(suffix)"
+            let line = "\(batchLineText(capture))\(override)\(suffix)"
+            return "\(index + 1). \(CaptureMachinePickNotice.batchLine(line, for: capture))"
         }
         let heldLines = batchHeldLines(for: captures)
         return CaptureNotificationPresentation(
@@ -1665,6 +1681,8 @@ final class NotificationService: NSObject, ObservableObject {
             return "Record"
         case "record-update", "record_update":
             return "Record update"
+        case "task-sase-block", "task_sase_block":
+            return "Recipe"
         default:
             return
                 kind

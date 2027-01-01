@@ -246,6 +246,25 @@ final class CaptureOneItemHostedTests: XCTestCase {
         XCTAssertFalse(hosted.controller.isVisible)
     }
 
+    func testTheRestKeepsTheSentItemsPickedMachine() async throws {
+        let write = #"""
+            {"ok":true,"dry_run":false,"routed":true,"route_label":"dev.md",
+             "relative_target":"dev.md","target":"/tmp/bob/dev.md","text":"Fix two",
+             "task_line":"- [ ] Fix two","kind":"task","created":"2027-01-01",
+             "placement":"append","machine":"apollo","machine_pick":{"source":"auto",
+               "reason":"room","hue":"orange","summary":"auto · 40% free"}}
+            """#
+        let hosted = try await hosted(["FAKE_BOB_CAPTURE_WRITE_STDOUT": write])
+        defer { hosted.tearDown() }
+        await hosted.place(bulk)
+
+        await hosted.captureItem()
+        await hosted.settled("Fix one\n\nFix three")
+        let status = "Captured → dev.md · runs on apollo · auto · 40% free · 2 left"
+        XCTAssertEqual(hosted.model.oneItemStatus, status)
+        XCTAssertEqual(hosted.spoken, ["Capturing 2 of 3", status])
+    }
+
     func testABulletIsSentWithItsSharedRoute() async throws {
         let hosted = try await hosted()
         defer { hosted.tearDown() }
