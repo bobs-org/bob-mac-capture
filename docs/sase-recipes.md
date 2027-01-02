@@ -179,7 +179,11 @@ word is complete. Typing `se:` after `%sa` takes `auto` back and opens the menu,
 
 The preview names the machine and adds Bob’s reason:
 `runs on ● apollo · auto · 40% free`. Bob picks again when you save and writes the
-real name, so the saved task never says `auto`. The
+real name. An agent that has to wait for another task, or whose task is Blocked, can be
+different. With Bob's
+[`agents.capacity_pacing_waits`](https://bobs-org.github.io/agents/#pacing-waits) on,
+the preview says `runs on ○ auto · picked when it can start`, and the saved task says
+`auto` until nothing holds it. The
 [notification](settings.md#notification-copy) starts with that final choice, such as
 `🟠 apollo · Task captured`, and the panel’s status line names it too.
 
