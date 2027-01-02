@@ -1522,6 +1522,7 @@ struct CapturePullInReasonField: View {
                 fieldIdentifier: pullInReasonFieldAccessibilityIdentifier,
                 focusTarget: .pullInReasonField,
                 fontSize: NSFont.preferredFont(forTextStyle: .body).pointSize,
+                makeField: { CaptureCaretAtEndNSTextField() },
                 onFocusChange: { focused in
                     if focused {
                         model.focusPullInReasonField()

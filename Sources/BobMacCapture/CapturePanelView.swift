@@ -1788,16 +1788,48 @@ struct CapturePanelView: View {
     }
 
     private func applyFocusRequest(_ request: CapturePanelFocusRequest) {
-        // Only `.editor` is resolved by SwiftUI. Prompt and filter targets are
-        // owned by AppKit (`BlockIDField` / `PomodoroNameField` /
-        // `CapturePickerFilterField`), including the Pull-In reason editor, so
-        // SwiftUI's stored focus value is cleared while the AppKit field claims
-        // first responder directly.
-        focusedControl =
-            request.target == .editor || request.target == .pullInOfferList
-                || request.target == .inboxRouteRows || request.target == .refParentRows
-                || request.target == .moveChoiceRows || request.target == .tookCard
-            ? request.target : nil
+        // SwiftUI owns the editor and the focusable card shells; AppKit fields
+        // (`BlockIDField` / `PomodoroNameField` / `CapturePickerFilterField`)
+        // claim first responder directly. When an AppKit field lives inside a
+        // focused card shell, SwiftUI mirrors the field's first-responder state
+        // onto that card's `@FocusState` value; clearing `focusedControl` to
+        // `nil` there makes SwiftUI call `makeFirstResponder(nil)`, ending
+        // editing on the live field editor.
+        switch request.target {
+        case .editor, .pullInOfferList, .inboxRouteRows, .refParentRows,
+            .moveChoiceRows, .tookCard:
+            focusedControl = request.target
+        case .pullInFilter, .pullInReasonField:
+            if focusedControl != .pullInOfferList {
+                focusedControl = nil
+            }
+        case .inboxRouteFilter:
+            if focusedControl != .inboxRouteRows {
+                focusedControl = nil
+            }
+        case .refParentFilter:
+            if focusedControl != .refParentRows {
+                focusedControl = nil
+            }
+        case .moveChoiceFilter:
+            if focusedControl != .moveChoiceRows {
+                focusedControl = nil
+            }
+        case .tookRawAnswer:
+            if focusedControl != .tookCard {
+                focusedControl = nil
+            }
+        case .taskIDPromptBlockID:
+            if (model.pullInLinkNaming && focusedControl == .pullInOfferList)
+                || (model.refParentPickerVisible && focusedControl == .refParentRows)
+            {
+                return
+            }
+            focusedControl = nil
+        case .pomodoroNamePromptName, .relationLabelPromptField, .pickerFilter,
+            .snippetPickerFilter, .snippetCard, .snippetCardTrigger:
+            focusedControl = nil
+        }
     }
 
     private var currentAuxiliaryHeight: CapturePanelAuxiliaryHeight? {

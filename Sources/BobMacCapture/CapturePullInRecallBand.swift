@@ -10,11 +10,15 @@ import SwiftUI
 /// trailing keycaps, 22pt `.callout` rows, and
 /// `.caption.monospacedDigit()` `.tertiary` metadata.
 ///
-/// Rows never take focus: they are plain rows with an `onTapGesture` (no
-/// Button), so clicks fill via a suppress-blur token plus a refocus and
-/// never confirm. Hovering never selects.
+/// Rows never take focus: they use a non-focusing AppKit click overlay (no
+/// Button or SwiftUI tap gesture inside the focusable card), so clicks fill
+/// while leaving focus in the reason field and never confirm. Hovering never
+/// selects.
 @available(macOS 26.0, *)
 struct CapturePullInRecallBand: View {
+    static func clickTargetID(for key: String) -> String {
+        "pull-in-recall:\(key)"
+    }
     let recall: LogRecallState
     let kind: String
     let bumpSeed: Int
@@ -119,16 +123,20 @@ struct CapturePullInRecallBand: View {
             reduceMotion ? nil : .easeOut(duration: 0.12),
             value: bumpSeed
         )
-        .help(
-            LogRecallBandPresentation.tooltip(
-                lastUsed: row.phrase.lastUsed, uses: row.phrase.uses)
-        )
+        .overlay {
+            NonFocusingClickOverlay(
+                targetID: Self.clickTargetID(for: row.phrase.key),
+                toolTip: LogRecallBandPresentation.tooltip(
+                    lastUsed: row.phrase.lastUsed, uses: row.phrase.uses),
+                onClick: { onSelect(row.phrase.key) }
+            )
+            .accessibilityHidden(true)
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
             "Recalled \(row.phrase.text), \(row.phrase.uses) uses, last used \(row.phrase.lastUsed)"
         )
-        .contentShape(Rectangle())
-        .onTapGesture {
+        .accessibilityAction {
             onSelect(row.phrase.key)
         }
     }

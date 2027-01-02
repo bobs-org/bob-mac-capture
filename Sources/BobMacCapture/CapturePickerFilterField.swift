@@ -20,6 +20,9 @@ class CapturePickerFilterNSTextField: NSTextField {
     /// Claims first responder now if the field is already in a window, and otherwise
     /// arms the claim so `viewDidMoveToWindow` performs it.
     func requestFirstResponder() {
+        // Claiming focus again ends editing on the active field editor and selects
+        // the whole text.
+        guard !holdsFirstResponder else { return }
         wantsFirstResponder = true
         claimFirstResponderIfPending()
     }
@@ -65,12 +68,6 @@ class CapturePickerFilterNSTextField: NSTextField {
 /// takes the keyboard, and asking again leaves an active caret where it is.
 @available(macOS 26.0, *)
 class CaptureCaretAtEndNSTextField: CapturePickerFilterNSTextField {
-    override func requestFirstResponder() {
-        // Asking again would move the caret.
-        guard !holdsFirstResponder else { return }
-        super.requestFirstResponder()
-    }
-
     override func claimFirstResponderIfPending() {
         let wasFirstResponder = holdsFirstResponder
         super.claimFirstResponderIfPending()

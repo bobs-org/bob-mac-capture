@@ -107,22 +107,6 @@ final class CapturePullInRecallTests: XCTestCase {
     }
 
     @MainActor
-    func testRowClickFillsAndBlurDoesNotConfirm() {
-        let model = modelWithReason()
-        model.updatePullInReasonText("no")
-        XCTAssertTrue(model.pullInRecall.shouldShowBand)
-        model.selectPullInRecallRow(key: "no longer needed")
-        XCTAssertTrue(model.pullInRecall.isRecalling)
-        XCTAssertEqual(
-            model.pullInChoice?.activeReasonText, "no longer needed")
-        // The click's suppress-blur token skips the blur auto-confirm and
-        // keeps the field first responder.
-        model.pullInReasonFieldDidBlur()
-        XCTAssertNotNil(model.pullInChoice?.activeReasonKey)
-        XCTAssertEqual(model.focusRequest.target, .pullInReasonField)
-    }
-
-    @MainActor
     func testTypingAdoptsShownTextAsDraft() {
         let model = modelWithReason()
         model.recallNextPullInReason()

@@ -1730,9 +1730,6 @@ final class CapturePanelModel: ObservableObject {
     @Published var pullInRecall = LogRecallState()
     /// Last good cancel snapshot, reused instantly (stale-while-revalidate).
     var pullInRecallCatalog: [LogRecallPhrase] = []
-    /// Suppress-blur token for recall row clicks: the click fills but never
-    /// confirms, so the blur auto-confirm must be skipped once.
-    var pullInRecallSuppressBlur = false
     /// Edge-bump seed for the clamped bottom row (120 ms, no wrap).
     @Published var pullInRecallBumpSeed = 0
     private var pullInRecallFetchTask: Task<Void, Never>?
@@ -1751,9 +1748,6 @@ final class CapturePanelModel: ObservableObject {
     /// change refetches with this caret, so bob's byte ranges always match
     /// the live field.
     private var pullInLinkCaretUTF16: Int?
-    /// Suppress-blur token for LINK row clicks: the click inserts but never
-    /// confirms, so the blur auto-confirm must be skipped once.
-    var pullInLinkSuppressBlur = false
     /// Edge-bump seed for the clamped bottom row (120 ms, no wrap).
     @Published var pullInLinkBumpSeed = 0
     private var pullInLinkFetchTask: Task<Void, Never>?
@@ -12010,16 +12004,6 @@ final class CapturePanelModel: ObservableObject {
         if pullInLink.isNaming {
             return
         }
-        if pullInRecallSuppressBlur {
-            pullInRecallSuppressBlur = false
-            requestFocus(.pullInReasonField)
-            return
-        }
-        if pullInLinkSuppressBlur {
-            pullInLinkSuppressBlur = false
-            requestFocus(.pullInReasonField)
-            return
-        }
         guard pullInChoice?.activeReasonKey != nil else {
             return
         }
@@ -12306,9 +12290,9 @@ final class CapturePanelModel: ObservableObject {
 
     /// Row click inserts the row (it never confirms). Applied model-side
     /// like recall fills: the text reaches the field through the binding,
-    /// with a suppress-blur token plus a refocus so the blur auto-confirm
-    /// never fires. (Keyboard Return/Tab instead splice through the field
-    /// editor so `NSUndoManager` records one step.)
+    /// and the non-focusable row leaves focus in the reason field.
+    /// (Keyboard Return/Tab instead splice through the field editor so
+    /// `NSUndoManager` records one step.)
     func insertPullInLinkRow(id: String) {
         guard var choice = pullInChoice, choice.activeReasonKey != nil else {
             return
@@ -12345,7 +12329,6 @@ final class CapturePanelModel: ObservableObject {
         else {
             return
         }
-        pullInLinkSuppressBlur = true
         choice.updateReasonText(accept.text)
         pullInChoice = choice
         pullInRecall.draftChanged(accept.text)
@@ -12607,12 +12590,10 @@ final class CapturePanelModel: ObservableObject {
     }
 
     /// Row click fills and enters RECALLING; it never commits. Rows stay
-    /// non-focusable with a suppress-blur token plus a refocus, so the blur
-    /// auto-confirm never fires.
+    /// non-focusable so clicking one leaves focus in the reason field.
     func selectPullInRecallRow(key: String) {
         guard pullInChoice?.activeReasonKey != nil else { return }
         guard pullInRecall.select(key: key) else { return }
-        pullInRecallSuppressBlur = true
         fillPullInReasonFromRecall()
     }
 

@@ -12,11 +12,15 @@ import SwiftUI
 /// metadata, and a detail strip naming the exact `[[…]]` link Return
 /// inserts.
 ///
-/// Rows never take focus: they are plain rows with an `onTapGesture` (no
-/// Button), so clicks insert via a suppress-blur token plus a refocus and
-/// never confirm. Hovering never selects.
+/// Rows never take focus: they use a non-focusing AppKit click overlay (no
+/// Button or SwiftUI tap gesture inside the focusable card), so clicks insert
+/// while leaving focus in the reason field and never confirm. Hovering never
+/// selects.
 @available(macOS 26.0, *)
 struct CapturePullInLinkBand: View {
+    static func clickTargetID(for id: String) -> String {
+        "pull-in-link:\(id)"
+    }
     @ObservedObject var model: CapturePanelModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
@@ -206,12 +210,18 @@ struct CapturePullInLinkBand: View {
             reduceMotion ? nil : .easeOut(duration: 0.12),
             value: model.pullInLinkBumpSeed
         )
+        .overlay {
+            NonFocusingClickOverlay(
+                targetID: Self.clickTargetID(for: candidate.id),
+                onClick: { model.insertPullInLinkRow(id: candidate.id) }
+            )
+            .accessibilityHidden(true)
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(content.accessibilityLabel)
         .accessibilityHint(content.accessibilityHint)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-        .contentShape(Rectangle())
-        .onTapGesture {
+        .accessibilityAction {
             model.insertPullInLinkRow(id: candidate.id)
         }
     }
@@ -318,12 +328,18 @@ struct CapturePullInLinkBand: View {
             reduceMotion ? nil : .easeOut(duration: 0.12),
             value: model.pullInLinkBumpSeed
         )
+        .overlay {
+            NonFocusingClickOverlay(
+                targetID: Self.clickTargetID(for: candidate.id),
+                onClick: { model.insertPullInLinkRow(id: candidate.id) }
+            )
+            .accessibilityHidden(true)
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(content.accessibilityLabel)
         .accessibilityHint(hint)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-        .contentShape(Rectangle())
-        .onTapGesture {
+        .accessibilityAction {
             model.insertPullInLinkRow(id: candidate.id)
         }
     }

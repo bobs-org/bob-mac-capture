@@ -21,12 +21,6 @@ final class CaptureFocusReportingFilterField: CapturePickerFilterNSTextField {
         if took { didTakeFocus() }
         return took
     }
-
-    override func requestFirstResponder() {
-        // Claiming focus again would select what is being typed.
-        guard !holdsFirstResponder else { return }
-        super.requestFirstResponder()
-    }
 }
 
 /// The File under card's content for a task tagged `#agent`: where it lives,

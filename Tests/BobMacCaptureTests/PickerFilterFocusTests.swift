@@ -64,6 +64,43 @@ final class PickerFilterFocusTests: XCTestCase {
         XCTAssertEqual(editor.selectedRange(), NSRange(location: 1, length: 0))
     }
 
+    func testBaseFilterFieldRequestingAgainDoesNotEndEditingOrMoveCaret() throws {
+        let window = makeWindow()
+        let field = CapturePickerFilterNSTextField(
+            frame: NSRect(x: 0, y: 0, width: 120, height: 24)
+        )
+        field.isEditable = true
+        field.isSelectable = true
+        field.isEnabled = true
+        field.usesSingleLineMode = true
+        field.setAccessibilityIdentifier(pickerFilterFieldAccessibilityIdentifier)
+        window.contentView?.addSubview(field)
+
+        field.requestFirstResponder()
+        XCTAssertTrue(field.holdsFirstResponder)
+        let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
+        editor.insertText("alpha", replacementRange: editor.selectedRange())
+        editor.setSelectedRange(NSRange(location: 2, length: 0))
+
+        var endedCount = 0
+        let observer = NotificationCenter.default.addObserver(
+            forName: NSControl.textDidEndEditingNotification,
+            object: field,
+            queue: nil
+        ) { _ in
+            endedCount += 1
+        }
+        defer { NotificationCenter.default.removeObserver(observer) }
+
+        field.requestFirstResponder()
+
+        XCTAssertEqual(endedCount, 0)
+        XCTAssertTrue(field.holdsFirstResponder)
+        let currentEditor = try XCTUnwrap(field.currentEditor() as? NSTextView)
+        XCTAssertEqual(currentEditor.string, "alpha")
+        XCTAssertEqual(currentEditor.selectedRange(), NSRange(location: 2, length: 0))
+    }
+
     // MARK: - Real panel
 
     func testColonBlockIDPickerKeepsTypedFilterAndCaretInRealPanel() async throws {
