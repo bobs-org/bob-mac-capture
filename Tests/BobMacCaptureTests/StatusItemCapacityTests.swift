@@ -314,17 +314,29 @@ final class StatusItemCapacityTests: XCTestCase {
             presentation.toolTip,
             """
             Bob Mac Capture — 2 snoozed tasks ready
-            athena, 1 free, 6.25 of 8 in use, 2 queued
-            apollo, 0 free, 4.25 of 5 in use, 0.75 unit free, so a default agent would queue
-            mac, 2 free, 0 of 2 in use
+            athena, 1 free, 22% free, 6.25 of 8 in use, 2 queued
+            apollo, 0 free, 15% free, 4.25 of 5 in use, \
+            0.75 unit free, so a default agent would queue
+            mac, 2 free, 100% free, 0 of 2 in use
             """)
         XCTAssertEqual(
             presentation.accessibilityLabel,
             "Bob Mac Capture, 2 snoozed tasks ready"
-                + ". athena, 1 free, 6.25 of 8 in use, 2 queued"
-                + ". apollo, 0 free, 4.25 of 5 in use, "
+                + ". athena, 1 free, 22% free, 6.25 of 8 in use, 2 queued"
+                + ". apollo, 0 free, 15% free, 4.25 of 5 in use, "
                 + "0.75 unit free, so a default agent would queue"
-                + ". mac, 2 free, 0 of 2 in use")
+                + ". mac, 2 free, 100% free, 0 of 2 in use")
+        let pick = StatusItemPresentation(isBobResolved: true, capacity: Self.rows("auto"))
+        XCTAssertEqual(
+            pick.toolTip,
+            """
+            Bob Mac Capture
+            athena, 11 free, 34% free, 21 of 32 in use
+            apollo, 7 free, 35% free, 13 of 20 in use, auto
+            hypnos, 4 free, 100% free, 0 of 4 in use, not automatic
+            """)
+        XCTAssertTrue(
+            pick.accessibilityLabel.contains("apollo, 7 free, 35% free, 13 of 20 in use, auto"))
         let gone = StatusItemPresentation(isBobResolved: false, capacity: Self.rows("states"))
         XCTAssertTrue(
             gone.toolTip.hasSuffix("\ngone, no answer, Last seen 3 of 8 in use"),

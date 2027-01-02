@@ -34,7 +34,10 @@ final class MachineCapacityTests: XCTestCase {
         XCTAssertEqual(rows[0].detail(at: now), "6.25 of 8 in use · 2 queued")
         XCTAssertEqual(rows[1].note, "0.75 unit free, so a default agent would queue")
         XCTAssertNil(rows[2].note)
-        XCTAssertEqual(rows[0].spoken(at: now), "athena, 1 free, 6.25 of 8 in use, 2 queued")
+        XCTAssertEqual(rows.map(\.face.freePercent), [22, 15, 100])
+        XCTAssertEqual(rows.map(\.auto), [nil, nil, nil], "capacity pacing is off")
+        XCTAssertEqual(
+            rows[0].spoken(at: now), "athena, 1 free, 22% free, 6.25 of 8 in use, 2 queued")
     }
 
     func testEveryOtherStateArrivesAsBobWroteIt() throws {
@@ -42,6 +45,7 @@ final class MachineCapacityTests: XCTestCase {
         XCTAssertEqual(rows.map(\.face.tone), [.blocked, .noRoom, .unknown, .unknown])
         XCTAssertEqual(rows.map(\.face.glance), ["!", "0", "–", "–"])
         XCTAssertEqual(rows.map(\.face.ink), [.exhausted, .exhausted, .neutral, .neutral])
+        XCTAssertEqual(rows.map(\.face.freePercent), [nil, 0, nil, nil])
         XCTAssertEqual(rows[0].note, "New agents are blocked")
         XCTAssertEqual(rows[1].note, "Over by 1.5")
         XCTAssertEqual(rows[2].note, "Update SASE on old")
@@ -91,6 +95,149 @@ final class MachineCapacityTests: XCTestCase {
         ).rows(at: now)
         XCTAssertEqual(rows.map(\.face.glance), ["3", "3", "3", "3"])
         XCTAssertEqual(rows.map(\.face.ink), [.step(3), .neutral, .neutral, .neutral])
+    }
+
+    // MARK: - The automatic pick
+
+    private func at(_ clock: String) throws -> Date {
+        try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-28T\(clock)Z"))
+    }
+
+    func testThePickAndTheSkippedMachinesSayWhy() throws {
+        let room = try fixture("auto").rows(at: now)
+        XCTAssertEqual(room.map(\.face.freePercent), [34, 35, 100])
+        XCTAssertEqual(room.map(\.auto), [nil, .picked(note: nil), .skipped("not automatic")])
+        XCTAssertEqual(
+            room.map { $0.spoken(at: now) },
+            [
+                "athena, 11 free, 34% free, 21 of 32 in use",
+                "apollo, 7 free, 35% free, 13 of 20 in use, auto",
+                "hypnos, 4 free, 100% free, 0 of 4 in use, not automatic",
+            ])
+
+        let full = try fixture("auto-full").rows(at: now)
+        XCTAssertEqual(full.map(\.face.freePercent), [0, 0, 100])
+        XCTAssertEqual(full[1].auto, .picked(note: "all full, shortest line"))
+        XCTAssertEqual(
+            full[1].spoken(at: now),
+            "apollo, 0 free, 0% free, 20 of 20 in use, 3 queued, auto, all full, shortest line")
+
+        let offline = try fixture("auto-offline").rows(at: now)
+        XCTAssertEqual(offline.map(\.face.freePercent), [nil, nil, nil])
+        XCTAssertEqual(
+            offline.map(\.auto),
+            [.picked(note: "couldn't check capacity"), nil, .skipped("not automatic")])
+    }
+
+    func testThePickEndsExactlyAtItsDeadline() throws {
+        let report = try fixture("auto")
+        // athena's reading expires three seconds before the winner's.
+        let athena = try at("20:43:00")
+        let apollo = try at("20:43:03")
+        XCTAssertEqual(report.nextExpiry(after: now), athena)
+        var rows = report.rows(at: athena)
+        XCTAssertEqual(rows[0].face.tone, .unknown)
+        XCTAssertNil(rows[0].face.freePercent)
+        XCTAssertEqual(rows[1].auto, .picked(note: nil))
+        XCTAssertEqual(report.nextExpiry(after: athena), apollo)
+        XCTAssertEqual(
+            report.rows(at: apollo.addingTimeInterval(-0.1))[1].auto, .picked(note: nil))
+        rows = report.rows(at: apollo)
+        XCTAssertNil(rows[1].auto)
+        XCTAssertEqual(rows[2].auto, .skipped("not automatic"))
+        rows = report.rows(at: try at("21:00:00"))
+        XCTAssertEqual(rows[2].face.tone, .unknown)
+        XCTAssertEqual(rows[2].auto, .skipped("not automatic"), "an exclusion does not expire")
+
+        let back = report.rows(at: now.addingTimeInterval(-1))
+        XCTAssertNil(back[1].auto, "the clock moved back past the answer")
+    }
+
+    func testAFailedCheckIsNamedOnlyWhileItsNumberShows() throws {
+        let report = try fixture("auto-failed")
+        let rows = report.rows(at: now)
+        XCTAssertEqual(rows[0].face.glance, "19")
+        XCTAssertEqual(rows[0].auto, .skipped("last check failed"))
+        XCTAssertEqual(rows[1].auto, .picked(note: nil))
+        let later = report.rows(at: try at("20:42:06"))
+        XCTAssertEqual(later[0].face.glance, "–")
+        XCTAssertNil(later[0].auto)
+        XCTAssertEqual(later[1].auto, .picked(note: nil))
+    }
+
+    func testAFallbackOutlivesItsMachinesNumber() throws {
+        let report = try pickReport(
+            auto: #"""
+                {"machine":"athena","note":"couldn't check capacity",
+                 "stale_at":"2026-12-28T20:43:06Z"}
+                """#,
+            machine: #""auto_note":"last check failed","free_percent":50"#)
+        let fallback = MachineCapacityAuto.picked(note: "couldn't check capacity")
+        XCTAssertEqual(report.rows(at: now)[0].auto, fallback, "the mark replaces the skip")
+        let expiry = try at("20:41:00")
+        XCTAssertEqual(report.nextExpiry(after: now), expiry)
+        let row = report.rows(at: expiry)[0]
+        XCTAssertEqual(row.face.tone, .unknown)
+        XCTAssertEqual(row.auto, fallback)
+        XCTAssertEqual(report.nextExpiry(after: expiry), try at("20:43:06"))
+        XCTAssertNil(report.rows(at: try at("20:43:06"))[0].auto)
+    }
+
+    /// One machine whose number expires at 20:41:00.
+    private func pickReport(
+        auto: String, machine: String = #""free_percent":50"#,
+        now: String = #""2026-12-28T20:40:06Z""#
+    ) throws -> MachineCapacityReport {
+        try JSONDecoder().decode(
+            MachineCapacityReport.self,
+            from: Data(
+                #"""
+                {"ok":true,"schema_version":1,"now":\#(now),"auto":\#(auto),"machines":[
+                {"name":"athena","tone":"room","glance":"4","headline":"4 free",\#(machine),
+                 "as_of":"2026-12-28T20:38:00Z","stale_at":"2026-12-28T20:41:00Z",
+                 "stale":{"tone":"unknown","glance":"–","headline":"no answer"}}]}
+                """#.utf8))
+    }
+
+    func testABrokenPickOrClockKeepsTheRowsWithoutAMark() throws {
+        let good = #"{"machine":"athena","note":null,"stale_at":"2026-12-28T20:43:06Z"}"#
+        XCTAssertEqual(try pickReport(auto: good).rows(at: now)[0].auto, .picked(note: nil))
+        for auto in [
+            // A bob from before the deadline existed.
+            #"{"machine":"athena","reason":"room","summary":"auto · 50% free"}"#,
+            #"{"machine":"athena","stale_at":"soon"}"#, #"{"machine":"athena","stale_at":null}"#,
+            #"{"stale_at":"2026-12-28T20:43:06Z"}"#, #""athena""#, "null", "[]",
+            // A machine this report does not list.
+            #"{"machine":"apollo","stale_at":"2026-12-28T20:43:06Z"}"#,
+        ] {
+            let row = try pickReport(auto: auto).rows(at: now)[0]
+            XCTAssertNil(row.auto, auto)
+            XCTAssertEqual(row.face.freePercent, 50, auto)
+        }
+        for clock in ["null", "7", #""noon""#] {
+            XCTAssertNil(try pickReport(auto: good, now: clock).rows(at: now)[0].auto, clock)
+        }
+    }
+
+    func testMalformedSharesAndNotesAreLeftOut() throws {
+        func face(_ fields: String) throws -> MachineCapacityFace {
+            try pickReport(auto: "null", machine: fields).rows(at: now)[0].face
+        }
+        for share in ["-1", "101", "35.5", #""35""#, "null"] {
+            let face = try face(#""free_percent":\#(share),"auto_note":"not automatic""#)
+            XCTAssertNil(face.freePercent, share)
+            XCTAssertEqual(face.autoNote, "not automatic", "one bad field spares the other")
+            XCTAssertEqual(face.glance, "4")
+        }
+        for note in ["7", #""""#, "null"] {
+            let face = try face(#""free_percent":35,"auto_note":\#(note)"#)
+            XCTAssertNil(face.autoNote, note)
+            XCTAssertEqual(face.freePercent, 35)
+        }
+        for tone in [MachineCapacityFace.Tone.blocked, .unknown] {
+            let face = MachineCapacityFace(tone: tone, glance: "!", headline: "h", freePercent: 35)
+            XCTAssertNil(face.freePercent, "\(tone) has no share to show")
+        }
     }
 
     // MARK: - Age

@@ -25,11 +25,17 @@ public struct MachineCapacityFace: Equatable, Sendable {
     public let limit: Double?
     public let queued: Int?
     public let headline: String
+    /// The whole percent that is free, `0...100`. Nil from an older bob, and for a
+    /// machine that is blocked or has no trusted answer.
+    public let freePercent: Int?
     public let detail: String?
+    /// Why Bob's automatic pick skips this machine.
+    public let autoNote: String?
 
     public init(
         tone: Tone, glance: String, used: Double? = nil, limit: Double? = nil,
-        queued: Int? = nil, headline: String, detail: String? = nil
+        queued: Int? = nil, headline: String, freePercent: Int? = nil, detail: String? = nil,
+        autoNote: String? = nil
     ) {
         self.tone = tone
         self.glance = glance
@@ -38,7 +44,10 @@ public struct MachineCapacityFace: Equatable, Sendable {
         self.queued = queued
         ink = MachineCapacityInk(tone: tone, used: used, limit: limit)
         self.headline = headline
+        let hasShare = tone == .room || tone == .noRoom
+        self.freePercent = freePercent.flatMap { hasShare && (0...100).contains($0) ? $0 : nil }
         self.detail = detail
+        self.autoNote = autoNote.flatMap { $0.isEmpty ? nil : $0 }
     }
 
     /// Stands in for a face that is missing or that this app cannot read.
@@ -61,7 +70,10 @@ extension MachineCapacityFace: Decodable {
             used: try? container.decode(Double.self, forKey: .used),
             limit: try? container.decode(Double.self, forKey: .limit),
             queued: try? container.decode(Int.self, forKey: .queued),
-            headline: headline, detail: try? container.decode(String.self, forKey: .detail))
+            headline: headline,
+            freePercent: try? container.decode(Int.self, forKey: .freePercent),
+            detail: try? container.decode(String.self, forKey: .detail),
+            autoNote: try? container.decode(String.self, forKey: .autoNote))
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -71,7 +83,9 @@ extension MachineCapacityFace: Decodable {
         case limit
         case queued
         case headline
+        case freePercent = "free_percent"
         case detail
+        case autoNote = "auto_note"
     }
 }
 
@@ -110,13 +124,15 @@ public struct MachineCapacity: Decodable, Equatable, Sendable {
 
     public func row(at now: Date) -> MachineCapacityRow {
         let expired = face.tone != .unknown && !isTrusted(at: now)
+        let face = expired ? staleFace : face
         return MachineCapacityRow(
-            name: name, hue: hue, face: expired ? staleFace : face,
+            name: name, hue: hue, face: face,
             // The note explains the reading that just expired.
-            note: expired ? nil : note, asOf: asOf)
+            note: expired ? nil : note, asOf: asOf,
+            auto: face.autoNote.map(MachineCapacityAuto.skipped))
     }
 
-    private static func date(_ text: String?) -> Date? {
+    fileprivate static func date(_ text: String?) -> Date? {
         guard let text else {
             return nil
         }
@@ -138,6 +154,40 @@ public struct MachineCapacity: Decodable, Equatable, Sendable {
     }
 }
 
+/// What `%sase:auto` makes of one machine right now.
+public enum MachineCapacityAuto: Equatable, Sendable {
+    /// Bob would pick it. The note is there when the reason is not its free share.
+    case picked(note: String?)
+    /// Bob skips it even though its number looks usable, and says why.
+    case skipped(String)
+}
+
+/// The machine Bob would pick, from `report.now` until Bob's own deadline.
+struct MachineCapacityPick: Decodable, Equatable, Sendable {
+    let machine: String
+    let note: String?
+    let staleAt: Date
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        machine = try container.decode(String.self, forKey: .machine)
+        note = (try? container.decode(String.self, forKey: .note)).flatMap { $0.isEmpty ? nil : $0 }
+        // A bob that sends no deadline gets no mark: nothing would ever remove it.
+        guard let date = MachineCapacity.date(try container.decode(String.self, forKey: .staleAt))
+        else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .staleAt, in: container, debugDescription: "Not a date")
+        }
+        staleAt = date
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case machine
+        case note
+        case staleAt = "stale_at"
+    }
+}
+
 /// `bob agents capacity -f json`, schema 1. Unknown fields are ignored, and a
 /// machine without a name is skipped rather than failing the others.
 public struct MachineCapacityReport: Decodable, Equatable, Sendable, SchemaVersioned {
@@ -147,6 +197,10 @@ public struct MachineCapacityReport: Decodable, Equatable, Sendable, SchemaVersi
     /// How many listed machines had no readable name. The menu cannot show them, but
     /// the fleet's total counts them as missing.
     public let skipped: Int
+    /// When Bob wrote this, by this computer's clock.
+    let now: Date?
+    /// Nil with pacing off, when every machine is kept out of it, and from an older bob.
+    let auto: MachineCapacityPick?
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -155,6 +209,8 @@ public struct MachineCapacityReport: Decodable, Equatable, Sendable, SchemaVersi
         guard schemaVersion == 1 else {
             machines = []
             skipped = 0
+            now = nil
+            auto = nil
             return
         }
         guard try container.decode(Bool.self, forKey: .ok) else {
@@ -164,16 +220,35 @@ public struct MachineCapacityReport: Decodable, Equatable, Sendable, SchemaVersi
         let entries = try container.decode([Lossy].self, forKey: .machines)
         machines = entries.compactMap(\.machine)
         skipped = entries.count - machines.count
+        now = MachineCapacity.date(try? container.decode(String.self, forKey: .now))
+        auto = try? container.decode(MachineCapacityPick.self, forKey: .auto)
     }
 
-    public func rows(at now: Date) -> [MachineCapacityRow] {
-        machines.map { $0.row(at: now) }
+    public func rows(at date: Date) -> [MachineCapacityRow] {
+        let pick = pick(at: date)
+        return machines.map { machine in
+            let row = machine.row(at: date)
+            guard let pick, pick.machine == row.name else {
+                return row
+            }
+            return row.with(auto: .picked(note: pick.note))
+        }
     }
 
-    /// When the next trusted reading expires, or nil when none is left.
+    /// The pick while it counts. It has its own deadline, because a fallback does not
+    /// rest on its machine's reading.
+    private func pick(at date: Date) -> MachineCapacityPick? {
+        guard let now, let auto, now <= date, date < auto.staleAt else {
+            return nil
+        }
+        return auto
+    }
+
+    /// When the next trusted reading or the pick expires, or nil when none is left.
     public func nextExpiry(after now: Date) -> Date? {
-        machines.filter { $0.face.tone != .unknown && $0.isTrusted(at: now) }
-            .compactMap(\.staleAt).min()
+        let readings = machines.filter { $0.face.tone != .unknown && $0.isTrusted(at: now) }
+            .compactMap(\.staleAt)
+        return (readings + [pick(at: now)?.staleAt].compactMap { $0 }).min()
     }
 
     private struct Lossy: Decodable {
@@ -188,6 +263,8 @@ public struct MachineCapacityReport: Decodable, Equatable, Sendable, SchemaVersi
         case ok
         case schemaVersion = "schema_version"
         case machines
+        case now
+        case auto
     }
 }
 
@@ -199,16 +276,23 @@ public struct MachineCapacityRow: Equatable, Sendable {
     /// Why the number is what it is, or what to do about a missing one.
     public let note: String?
     public let asOf: Date?
+    /// Nil when Bob says nothing about the automatic pick and this machine.
+    public let auto: MachineCapacityAuto?
 
     public init(
         name: String, hue: PomodoroHomeHue? = nil, face: MachineCapacityFace,
-        note: String? = nil, asOf: Date? = nil
+        note: String? = nil, asOf: Date? = nil, auto: MachineCapacityAuto? = nil
     ) {
         self.name = name
         self.hue = hue
         self.face = face
         self.note = note
         self.asOf = asOf
+        self.auto = auto
+    }
+
+    func with(auto: MachineCapacityAuto) -> MachineCapacityRow {
+        MachineCapacityRow(name: name, hue: hue, face: face, note: note, asOf: asOf, auto: auto)
     }
 
     /// Bob's detail. A reading that no longer counts also says how old it is, unless
@@ -220,9 +304,20 @@ public struct MachineCapacityRow: Equatable, Sendable {
         return "\(detail) · \(MachineCapacityAge.text(from: asOf, to: now))"
     }
 
-    /// `athena, 1 free, 6.25 of 8 in use, 2 queued`, plus the note.
+    /// `apollo, 7 free, 35% free, 13 of 20 in use, auto`, with the row's own note before
+    /// `auto` and the pick's note after it.
     public func spoken(at now: Date? = nil) -> String {
-        [name, face.headline, detail(at: now), note].compactMap { $0 }
+        let share = face.freePercent.map { "\($0)% free" }
+        let pick: [String?]
+        switch auto {
+        case .picked(let note):
+            pick = ["auto", note]
+        case .skipped(let why):
+            pick = [why]
+        case nil:
+            pick = []
+        }
+        return ([name, face.headline, share, detail(at: now), note] + pick).compactMap { $0 }
             .joined(separator: ", ").replacingOccurrences(of: " · ", with: ", ")
     }
 }

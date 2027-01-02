@@ -10,6 +10,10 @@ import XCTest
 final class MachineCapacityMenuTests: XCTestCase {
     private static let now = ISO8601DateFormatter().date(from: "2026-12-28T20:40:20Z")!
 
+    private static let fixtures = [
+        "three", "states", "auto", "auto-full", "auto-failed", "auto-offline",
+    ]
+
     private func rows(_ fixture: String) throws -> [MachineCapacityRow] {
         let url = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -32,10 +36,10 @@ final class MachineCapacityMenuTests: XCTestCase {
         XCTAssertEqual(
             titles(menu),
             [
-                "athena, 1 free, 6.25 of 8 in use, 2 queued",
-                "apollo, 0 free, 4.25 of 5 in use, "
+                "athena, 1 free, 22% free, 6.25 of 8 in use, 2 queued",
+                "apollo, 0 free, 15% free, 4.25 of 5 in use, "
                     + "0.75 unit free, so a default agent would queue",
-                "mac, 2 free, 0 of 2 in use",
+                "mac, 2 free, 100% free, 0 of 2 in use",
                 "Updated 20 seconds ago",
                 "",
             ] + everyday)
@@ -105,8 +109,90 @@ final class MachineCapacityMenuTests: XCTestCase {
         capacity.menuDidClose(menu)
     }
 
-    func testEveryLineFitsItsViewAndShowsItsWords() throws {
+    func testTheMarkMovesBetweenRowsInPlace() throws {
+        let menu = AppDelegate.makeStatusMenu()
+        let capacity = MachineCapacityMenu(menu: menu, now: { Self.now })
+        capacity.rows = try rows("auto")
+        let items = capacityItems(menu)
+        XCTAssertEqual(
+            items.map(\.title),
+            [
+                "athena, 11 free, 34% free, 21 of 32 in use",
+                "apollo, 7 free, 35% free, 13 of 20 in use, auto",
+                "hypnos, 4 free, 100% free, 0 of 4 in use, not automatic",
+                "Updated 20 seconds ago",
+                "",
+            ])
+        let views = items.compactMap { $0.view as? MachineCapacityMenuLineView }
+        func marks() -> [Bool] { views.map { $0.line.pickText(dark: false) != nil } }
+        XCTAssertEqual(marks(), [false, true, false, false])
+        XCTAssertEqual(views[1].frame.height, 22)
+
+        capacity.rows = try rows("auto-full")
+        XCTAssertEqual(capacityItems(menu), items)
+        XCTAssertEqual(marks(), [false, true, false, false])
+        XCTAssertEqual(views[1].line.captions, ["all full, shortest line"])
+        XCTAssertEqual(views[1].frame.height, 37, "the reason gets its own line")
+
+        capacity.rows = try rows("auto").enumerated().map { index, row in
+            MachineCapacityRow(
+                name: row.name, hue: row.hue, face: row.face, note: row.note, asOf: row.asOf,
+                auto: index == 0 ? .picked(note: nil) : nil)
+        }
+        XCTAssertEqual(capacityItems(menu), items, "an open menu never loses its place")
+        XCTAssertEqual(marks(), [true, false, false, false])
+        XCTAssertEqual(views[1].frame.height, 22)
+        XCTAssertTrue(items[0].title.hasSuffix(", auto"), items[0].title)
+    }
+
+    func testARowCanCarryItsOwnNoteAndThePicks() throws {
+        let row = try XCTUnwrap(rows("three").dropFirst().first)
+        let both = MachineCapacityRow(
+            name: row.name, hue: row.hue, face: row.face, note: row.note, asOf: row.asOf,
+            auto: .picked(note: "all full, shortest line"))
+        let line = MachineCapacityMenuLine.machine(both, at: Self.now)
+        XCTAssertEqual(
+            line.captions,
+            ["0.75 unit free, so a default agent would queue", "all full, shortest line"])
+        let columns = MachineCapacityMenuColumns([line])
+        let view = MachineCapacityMenuLineView(line: line, columns: columns)
+        XCTAssertEqual(view.frame.height, 52)
+        for caption in line.captionTexts {
+            XCTAssertLessThanOrEqual(columns.headline + caption.size().width, view.frame.width)
+        }
+        XCTAssertLessThanOrEqual(columns.trailing(line), view.frame.width)
+    }
+
+    func testWithoutTheNewFieldsTheRowsMeasureAsBefore() throws {
         for fixture in ["three", "states"] {
+            let lines = try rows(fixture).map { row in
+                let face = MachineCapacityFace(
+                    tone: row.face.tone, glance: row.face.glance, used: row.face.used,
+                    limit: row.face.limit, headline: row.face.headline, detail: row.face.detail)
+                return MachineCapacityMenuLine.machine(
+                    MachineCapacityRow(
+                        name: row.name, hue: row.hue, face: face, note: row.note, asOf: row.asOf),
+                    at: Self.now)
+            }
+            let columns = MachineCapacityMenuColumns(lines)
+            XCTAssertEqual(columns.percentWidth, 0)
+            let headline = lines.compactMap { $0.headlineText?.size().width }.max() ?? 0
+            XCTAssertEqual(
+                columns.detail,
+                columns.headline + headline.rounded(.up) + MachineCapacityMenuColumns.gap)
+            for line in lines {
+                let view = MachineCapacityMenuLineView(line: line, columns: columns)
+                let detail = columns.detail + (line.detailText?.size().width ?? 0)
+                let note = columns.headline + (line.captionTexts.first?.size().width ?? 0)
+                XCTAssertEqual(
+                    view.frame.width,
+                    (max(detail, note) + MachineCapacityMenuColumns.inset).rounded(.up))
+            }
+        }
+    }
+
+    func testEveryLineFitsItsViewAndShowsItsWords() throws {
+        for fixture in Self.fixtures {
             let menu = AppDelegate.makeStatusMenu()
             let capacity = MachineCapacityMenu(menu: menu, now: { Self.now })
             capacity.rows = try rows(fixture)
@@ -119,6 +205,19 @@ final class MachineCapacityMenuTests: XCTestCase {
                 if let detail = view.line.detailText {
                     XCTAssertLessThanOrEqual(
                         columns.detail + detail.size().width, view.frame.width, item.title)
+                    if columns.auto > columns.detail {
+                        XCTAssertLessThan(
+                            columns.detail + detail.size().width, columns.auto, item.title)
+                    }
+                }
+                if let percent = view.line.percentText(dark: true) {
+                    XCTAssertLessThanOrEqual(
+                        percent.size().width + 2 * MachineCapacityMenuBadge.percentPadding,
+                        columns.percentWidth, item.title)
+                }
+                if view.line.machine != nil {
+                    XCTAssertLessThanOrEqual(
+                        columns.trailing(view.line), view.frame.width, item.title)
                 }
                 XCTAssertGreaterThanOrEqual(view.frame.height, 22)
                 XCTAssertNil(item.action)
@@ -133,7 +232,7 @@ final class MachineCapacityMenuTests: XCTestCase {
         else {
             throw XCTSkip("Set BOB_MAC_CAPTURE_RENDER_DIR to render the capacity rows.")
         }
-        for fixture in ["three", "states"] {
+        for fixture in Self.fixtures {
             for (name, appearance) in [
                 ("light", NSAppearance.Name.aqua), ("dark", .darkAqua),
             ] {

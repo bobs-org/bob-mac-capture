@@ -157,7 +157,8 @@ From Bob grammar 69, `%sase:auto` lets Bob run the task on the machine with the 
 free capacity. Turn this on with `agents.capacity_pacing` in Bob’s configuration;
 [Bob’s capacity pacing guide](https://bobs-org.github.io/agents/#capacity-pacing)
 explains the rule and how to keep one machine out of it. Capture shows Bob’s choice
-and never makes one itself.
+and never makes one itself. The status menu
+[marks the current pick](diagnostics.md#machine-capacity) with `auto`.
 
 With pacing on, typing `%o:a` or `%sa` writes the word for you:
 

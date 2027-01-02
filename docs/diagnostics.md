@@ -59,21 +59,36 @@ orange, down to red.
 Each badge has its own background, so the counts read on any wallpaper. The badges are
 dark on a dark menu bar and light on a light one. The color does not say which machine
 it is: the order does, and the tooltip and the VoiceOver label name every machine:
-`athena, 1 free, 6.25 of 8 in use, 2 queued`.
+`athena, 1 free, 22% free, 6.25 of 8 in use, 2 queued`.
 
 The status menu starts with one row for each machine in Bob's `agents.machines`, in that
 order, below any warning rows:
 
 ```text
-● athena   1 free   6.25 of 8 in use · 2 queued
-● apollo   0 free   4.25 of 5 in use
-           0.75 unit free, so a default agent would queue
-● mac      2 free   0 of 2 in use
+● athena   11 free    34%   21 of 32 in use
+● apollo    7 free    35%   13 of 20 in use   (auto)
+● hypnos    4 free   100%   0 of 4 in use     not automatic
 Updated 20 seconds ago
 ```
 
-The first number is how many default agents that machine could start now. Bob writes
-every word except the ages, and
+The first number is how many default agents that machine could start now. The percentage
+is the share of the machine that is free, in the same colored badge as the menu bar's
+count. A machine with no usable number has no percentage.
+
+With [capacity pacing](https://bobs-org.github.io/agents/#capacity-pacing) on, a solid
+`auto` capsule marks the machine that `%sase:auto` would pick now. Saving a capture picks
+again, so the two can differ.
+
+| Beside or under a row | Meaning |
+| --- | --- |
+| `auto` | The largest share free, among machines with room for a whole agent |
+| `auto`, with `all full, shortest line` under it | No machine has room, so the shortest line for its size wins |
+| `auto`, with `couldn't check capacity` under it | No usable reading, so this is the fallback. A save can check again |
+| `not automatic` | Bob's config keeps this machine out of the pick |
+| `last check failed` | The number still counts, but Bob skips the machine until a check succeeds |
+
+With pacing off, or every machine kept out, no row is marked. The app removes the mark by
+itself at the deadline Bob sends with it. Bob writes every word except the ages, and
 [Capacity](https://bobs-org.github.io/agents/#capacity-states) explains each state. A
 hollow dot with `no answer` means that Bob has had no reading for three minutes. Its row
 says what was last seen and how long ago. The app makes that switch by itself at Bob's

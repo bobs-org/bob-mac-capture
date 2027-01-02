@@ -200,6 +200,28 @@ final class MachineCapacityStoreTests: XCTestCase {
         XCTAssertEqual(commands().count, 1)
     }
 
+    func testThePicksMarkExpiresByItselfWithoutAnyReading() async throws {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let now = formatter.string(from: Date().addingTimeInterval(-1))
+        let staleAt = formatter.string(from: Date().addingTimeInterval(1.5))
+        try #"""
+        {"ok":true,"schema_version":1,"now":"\#(now)","machines":[{"name":"athena","hue":"blue",
+        "tone":"unknown","glance":"–","headline":"no answer","as_of":null,"stale_at":null}],
+        "auto":{"machine":"athena","reason":"unchecked","note":"couldn't check capacity",
+        "stale_at":"\#(staleAt)"}}
+        """#.write(to: answer, atomically: true, encoding: .utf8)
+        let store = makeStore(client())
+        store.refresh(reason: .launch)
+        await waitUntil("the mark") {
+            store.rows.first?.auto == .picked(note: "couldn't check capacity")
+        }
+        store.processClient = nil
+        await waitUntil("the deadline") { store.rows.first?.auto == nil }
+        XCTAssertEqual(store.rows.count, 1, "the row stays")
+        XCTAssertEqual(commands().count, 1)
+    }
+
     func testTheTotalExpiresAfterAFailedCheck() async throws {
         try write(staleIn: 2.5)
         let store = makeStore(client())
