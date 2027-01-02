@@ -1166,6 +1166,9 @@ final class CapturePanelModel: ObservableObject {
         if let strip = visibleSpellingStrip, line == strip.status {
             return strip.spokenStatus ?? line
         }
+        if line.hasPrefix(Self.templateDeleteArmPromptPrefix) {
+            return line.replacingOccurrences(of: "⌃D", with: "Control-D")
+        }
         return line == CaptureSpellingHint.text(count: spellingMarkCount)
             ? CaptureSpellingHint.spoken(count: spellingMarkCount) ?? line : line
     }
@@ -1662,6 +1665,9 @@ final class CapturePanelModel: ObservableObject {
     }
     @Published var selectedTemplateIndex = 0
     @Published var armedDeleteTemplateID: String?
+    /// The exact arm instruction `armOrConfirmTemplateDelete` last wrote to
+    /// `statusText`, so a shelf refresh updates or clears only its own prompt.
+    private var armedDeleteStatusText: String?
     /// The named template that was picked on the open shelf, until its draft
     /// goes in.
     @Published private(set) var taskTemplatePick: TaskTemplatePick?
@@ -13096,6 +13102,7 @@ final class CapturePanelModel: ObservableObject {
         selectedTemplateIndex = 0
         rememberedSelectedTemplateID = first.id
         armedDeleteTemplateID = nil
+        armedDeleteStatusText = nil
         isTemplateShelfPresented = true
         announceStatus(savedTemplateShelf.named.notice ?? "Templates opened")
     }
@@ -13127,13 +13134,13 @@ final class CapturePanelModel: ObservableObject {
         isTemplateShelfPresented = false
         selectedTemplateIndex = 0
         rememberedSelectedTemplateID = nil
-        armedDeleteTemplateID = nil
+        disarmTemplateDeleteIfNeeded()
         requestFocus(.editor)
     }
 
     func escapeTemplateShelf() {
         if armedDeleteTemplateID != nil {
-            armedDeleteTemplateID = nil
+            disarmTemplateDeleteIfNeeded()
             return
         }
         dismissTemplateShelf()
@@ -13414,6 +13421,12 @@ final class CapturePanelModel: ObservableObject {
         )
     }
 
+    private static let templateDeleteArmPromptPrefix = "Press ⌃D again to delete template "
+
+    private static func templateDeleteArmPrompt(index: Int) -> String {
+        "\(templateDeleteArmPromptPrefix)\(index)"
+    }
+
     func armOrConfirmTemplateDelete() {
         guard isTemplateShelfPresented, let selected = selectedTemplateEntry else {
             return
@@ -13427,11 +13440,18 @@ final class CapturePanelModel: ObservableObject {
             return
         }
         armedDeleteTemplateID = entry.id
-        announceStatus("Press Delete again to delete template \(entry.index)")
+        let prompt = Self.templateDeleteArmPrompt(index: entry.index)
+        armedDeleteStatusText = prompt
+        announceStatus(prompt)
     }
 
     func disarmTemplateDeleteIfNeeded() {
+        guard armedDeleteTemplateID != nil else {
+            return
+        }
         armedDeleteTemplateID = nil
+        armedDeleteStatusText = nil
+        announceStatus("Template kept")
     }
 
     func switchTemplateShelfToStash() {
@@ -13439,7 +13459,7 @@ final class CapturePanelModel: ObservableObject {
             return
         }
         isTemplateShelfPresented = false
-        armedDeleteTemplateID = nil
+        disarmTemplateDeleteIfNeeded()
         clearTaskTemplatePick()
         presentStashPicker()
         if !isStashPickerPresented {
@@ -13546,6 +13566,7 @@ final class CapturePanelModel: ObservableObject {
 
     private func confirmTemplateDelete(id: String) {
         armedDeleteTemplateID = nil
+        armedDeleteStatusText = nil
         let snapshot = savedTemplateShelf.templates
         // The shelf's change clamps the selection, and closes an empty shelf.
         savedTemplateShelf.removeLocally(id: id)
@@ -13584,11 +13605,22 @@ final class CapturePanelModel: ObservableObject {
         }
     }
 
+    private func clearArmedDeleteStatusIfShowing() {
+        guard let prompt = armedDeleteStatusText else {
+            return
+        }
+        armedDeleteStatusText = nil
+        if statusText == prompt {
+            assignIfChanged(\.statusText, "")
+        }
+    }
+
     private func clampTemplateSelection(entries: [CaptureTemplateShelfEntry]) {
         guard !entries.isEmpty else {
             selectedTemplateIndex = 0
             rememberedSelectedTemplateID = nil
             armedDeleteTemplateID = nil
+            clearArmedDeleteStatusIfShowing()
             clearTaskTemplatePick()
             if isTemplateShelfPresented {
                 isTemplateShelfPresented = false
@@ -13607,8 +13639,21 @@ final class CapturePanelModel: ObservableObject {
             )
             rememberedSelectedTemplateID = entries[selectedTemplateIndex].id
         }
-        if let armed = armedDeleteTemplateID, !entries.contains(where: { $0.id == armed }) {
-            armedDeleteTemplateID = nil
+        if let armed = armedDeleteTemplateID {
+            if entries[selectedTemplateIndex].id == armed,
+                case .recent(let entry) = entries[selectedTemplateIndex]
+            {
+                let updatedPrompt = Self.templateDeleteArmPrompt(index: entry.index)
+                if let previousPrompt = armedDeleteStatusText, previousPrompt != updatedPrompt {
+                    armedDeleteStatusText = updatedPrompt
+                    if statusText == previousPrompt {
+                        assignIfChanged(\.statusText, updatedPrompt)
+                    }
+                }
+            } else {
+                armedDeleteTemplateID = nil
+                clearArmedDeleteStatusIfShowing()
+            }
         }
     }
 

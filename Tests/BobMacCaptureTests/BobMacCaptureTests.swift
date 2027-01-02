@@ -1339,7 +1339,57 @@ final class BobMacCaptureTests: XCTestCase {
             router.command(for: keyEvent(keyCode: 1, modifiers: .control), context: context),
             .switchTemplateShelfToStash
         )
-        XCTAssertEqual(router.command(for: keyEvent(keyCode: 51), context: context), .armOrConfirmTemplateDelete)
+        XCTAssertEqual(
+            router.command(
+                for: keyEvent(keyCode: 2, modifiers: .control, characters: "\u{4}"),
+                context: context
+            ),
+            .armOrConfirmTemplateDelete
+        )
+        XCTAssertEqual(
+            router.command(
+                for: keyEvent(
+                    keyCode: 2, modifiers: [.control, .capsLock], characters: "\u{4}"
+                ),
+                context: context
+            ),
+            .armOrConfirmTemplateDelete
+        )
+        XCTAssertEqual(
+            router.command(
+                for: keyEvent(
+                    keyCode: 2, modifiers: .control, characters: "\u{4}", isARepeat: true
+                ),
+                context: context
+            ),
+            .consumeKey
+        )
+        var repeatContext = context
+        repeatContext.keyIsRepeat = true
+        XCTAssertEqual(
+            router.command(
+                for: keyEvent(keyCode: 2, modifiers: .control, characters: "\u{4}"),
+                context: repeatContext
+            ),
+            .consumeKey
+        )
+        for modifiers: NSEvent.ModifierFlags in [
+            [], .shift, .option, .command, .control, [.control, .shift],
+        ] {
+            XCTAssertEqual(
+                router.command(
+                    for: keyEvent(keyCode: 51, modifiers: modifiers), context: context
+                ),
+                .consumeKey
+            )
+        }
+        XCTAssertEqual(
+            router.command(
+                for: keyEvent(keyCode: 19, modifiers: .shift, characters: "@"),
+                context: context
+            ),
+            .consumeKey
+        )
         XCTAssertEqual(router.command(for: keyEvent(keyCode: 125), context: context), .nextTemplateEntry)
         XCTAssertEqual(router.command(for: keyEvent(keyCode: 126), context: context), .previousTemplateEntry)
         XCTAssertEqual(
@@ -1365,6 +1415,39 @@ final class BobMacCaptureTests: XCTestCase {
         XCTAssertEqual(
             router.command(for: keyEvent(keyCode: 2, modifiers: .shift, characters: "D"), context: context),
             .consumeKey
+        )
+
+        let namedDContext = CaptureKeyRoutingContext(
+            templateShelfVisible: true,
+            templateShelfKeys: CaptureTemplateShelfKeys.keys(named: ["D"], recentCount: 3)
+        )
+        XCTAssertEqual(
+            router.command(for: keyEvent(keyCode: 2, characters: "d"), context: namedDContext),
+            .useTemplate(0)
+        )
+        XCTAssertEqual(
+            router.command(
+                for: keyEvent(keyCode: 2, modifiers: .control, characters: "\u{4}"),
+                context: namedDContext
+            ),
+            .armOrConfirmTemplateDelete
+        )
+
+        let controlD = keyEvent(keyCode: 2, modifiers: .control, characters: "\u{4}")
+        XCTAssertNil(router.command(for: controlD, context: CaptureKeyRoutingContext()))
+        XCTAssertEqual(
+            router.command(
+                for: controlD,
+                context: CaptureKeyRoutingContext(completionHasSelectedHistoryTheme: true)
+            ),
+            .toggleCompletionThemeVisibility
+        )
+        XCTAssertEqual(
+            router.command(
+                for: controlD,
+                context: CaptureKeyRoutingContext(canDeclineQuestion: true)
+            ),
+            .declineQuestionRecord
         )
     }
 
@@ -5644,7 +5727,8 @@ final class BobMacCaptureTests: XCTestCase {
     private func keyEvent(
         keyCode: UInt16,
         modifiers: NSEvent.ModifierFlags = [],
-        characters: String = ""
+        characters: String = "",
+        isARepeat: Bool = false
     ) -> NSEvent {
         NSEvent.keyEvent(
             with: .keyDown,
@@ -5655,7 +5739,7 @@ final class BobMacCaptureTests: XCTestCase {
             context: nil,
             characters: characters,
             charactersIgnoringModifiers: characters,
-            isARepeat: false,
+            isARepeat: isARepeat,
             keyCode: keyCode
         )!
     }

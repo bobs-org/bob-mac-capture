@@ -4987,6 +4987,11 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
             // type, and Escape must not close the card it just freed.
             heldKeyToSwallow = event.keyCode
         }
+        if command == .armOrConfirmTemplateDelete {
+            // Held down, repeats must neither disarm the row nor delete forward
+            // in the editor after the last row closes the shelf.
+            heldKeyToSwallow = event.keyCode
+        }
         if command == .declineQuestionRecord {
             // Held down, it must not delete forward from Bob's new bullet.
             heldKeyToSwallow = event.keyCode

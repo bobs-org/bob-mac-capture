@@ -298,7 +298,12 @@ public struct CaptureSavedTemplatePresentation: Equatable, Sendable {
     public var firstChildText: String? { firstChildLine?.map(\.text).joined() }
 
     /// `key` is the shelf key of this row, or nil when only the arrows reach it.
-    public init(template: CaptureSavedTemplate, key: String?, now: Date = Date()) {
+    public init(
+        template: CaptureSavedTemplate,
+        key: String?,
+        armedForDelete: Bool = false,
+        now: Date = Date()
+    ) {
         index = template.index
         id = template.id
 
@@ -351,7 +356,9 @@ public struct CaptureSavedTemplatePresentation: Equatable, Sendable {
         accessibilityLabel = label.joined(separator: ", ")
         let keys = key.map { "\($0) or Return" } ?? "Return"
         accessibilityHint =
-            "Press \(keys) to use this template. Press Delete twice to delete it."
+            armedForDelete
+            ? "Press Control-D again to delete this template, or Escape to keep it."
+            : "Press \(keys) to use this template. Press Control-D twice to delete it."
     }
 
     private static func lineBounds(in text: String) -> [Range<Int>] {

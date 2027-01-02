@@ -2507,6 +2507,11 @@ struct CaptureKeyCommandRouter {
         if event.keyCode == KeyCode.backslash, modifiers == .command {
             return .consumeKey
         }
+        if Self.isControlD(event: event, modifiers: modifiers) {
+            return context.keyIsRepeat || event.isARepeat
+                ? .consumeKey
+                : .armOrConfirmTemplateDelete
+        }
 
         if modifiers.isEmpty,
            let index = CaptureTemplateShelfKeys.index(
@@ -2528,9 +2533,7 @@ struct CaptureKeyCommandRouter {
         case KeyCode.leftBracket:
             return modifiers == .control ? .dismissTemplateShelf : printableModalCommand(for: event, modifiers: modifiers)
         case KeyCode.delete:
-            return modifiers.intersection([.command, .option, .control, .shift]).isEmpty
-                ? .armOrConfirmTemplateDelete
-                : printableModalCommand(for: event, modifiers: modifiers)
+            return .consumeKey
         case KeyCode.arrowDown:
             return modifiers.isEmpty ? .nextTemplateEntry : nil
         case KeyCode.arrowUp:

@@ -4512,10 +4512,7 @@ struct SavedTemplateShelfPicker: View {
         .shadow(radius: 12, y: 6)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(listAccessibilityLabel)
-        .accessibilityHint(
-            "Use arrows, Control-N, Control-P, Return, or a shown key to use a template. "
-                + "Press Delete twice to delete a recent one."
-        )
+        .accessibilityHint(listAccessibilityHint)
     }
 
     /// Named templates, then recent ones. A group without rows has no header.
@@ -4566,26 +4563,46 @@ struct SavedTemplateShelfPicker: View {
     @ViewBuilder
     private var hintRow: some View {
         if model.armedDeleteTemplateID != nil {
-            hintText("⌫ again deletes · any other key keeps it")
+            keycapHintRow {
+                hintKeycap(
+                    "⌃D",
+                    action: "again to delete",
+                    destructive: true,
+                    accessibilityLabel: "Control-D again deletes this template"
+                )
+                hintKeycap(
+                    "esc",
+                    action: "keep",
+                    accessibilityLabel: "Escape keeps it"
+                )
+            }
         } else if let notice = model.taskTemplatePick?.notice {
             hintText(notice)
         } else {
-            HStack(spacing: 10) {
-                hintKeycap("↩", action: "use")
+            keycapHintRow {
+                hintKeycap("↩", action: "use", accessibilityLabel: "Return use")
                 if case .recent = model.selectedTemplateEntry {
-                    hintKeycap("⌫", action: "delete")
+                    hintKeycap("⌃D", action: "delete", accessibilityLabel: "Control-D delete")
                 }
-                hintKeycap("⌃S", action: "stash")
-                hintKeycap("esc", action: "close")
-                Spacer(minLength: 8)
-                Text(capacityCaption)
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
+                hintKeycap("⌃S", action: "stash", accessibilityLabel: "Control-S stash")
+                hintKeycap("esc", action: "close", accessibilityLabel: "Escape close")
             }
-            .padding(.horizontal, CapturePanelLayout.stashClearButtonHorizontalPadding)
-            .padding(.vertical, CapturePanelLayout.stashClearButtonVerticalPadding)
-            .frame(height: CapturePanelLayout.stashClearButtonHeight, alignment: .leading)
         }
+    }
+
+    private func keycapHintRow<Content: View>(
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        HStack(spacing: 10) {
+            content()
+            Spacer(minLength: 8)
+            Text(capacityCaption)
+                .font(.caption)
+                .foregroundStyle(.tertiary)
+        }
+        .padding(.horizontal, CapturePanelLayout.stashClearButtonHorizontalPadding)
+        .padding(.vertical, CapturePanelLayout.stashClearButtonVerticalPadding)
+        .frame(height: CapturePanelLayout.stashClearButtonHeight, alignment: .leading)
     }
 
     private func hintText(_ text: String) -> some View {
@@ -4599,8 +4616,18 @@ struct SavedTemplateShelfPicker: View {
             .frame(height: CapturePanelLayout.stashClearButtonHeight, alignment: .leading)
     }
 
-    private func hintKeycap(_ keys: String, action: String) -> some View {
-        TemplateShelfHintKeycap(keys: keys, action: action)
+    private func hintKeycap(
+        _ keys: String,
+        action: String,
+        destructive: Bool = false,
+        accessibilityLabel: String? = nil
+    ) -> some View {
+        TemplateShelfHintKeycap(
+            keys: keys,
+            action: action,
+            destructive: destructive,
+            accessibilityLabel: accessibilityLabel
+        )
     }
 
     private var capacityCaption: String {
@@ -4617,6 +4644,14 @@ struct SavedTemplateShelfPicker: View {
     private var listAccessibilityLabel: String {
         let count = model.templateShelfCount
         return "Templates, \(count) \(count == 1 ? "entry" : "entries")"
+    }
+
+    private var listAccessibilityHint: String {
+        if model.armedDeleteTemplateID != nil {
+            return "Press Control-D again to delete the selected template, or Escape to keep it."
+        }
+        return "Use arrows, Control-N, Control-P, Return, or a shown key to use a template. "
+            + "Press Control-D twice to delete a recent one."
     }
 
     private func scrollSelectionIntoView(_ proxy: ScrollViewProxy) {
@@ -4728,7 +4763,12 @@ struct SavedTemplateShelfRow: View {
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
     private var presentation: CaptureSavedTemplatePresentation {
-        CaptureSavedTemplatePresentation(template: template, key: shelfKey, now: now)
+        CaptureSavedTemplatePresentation(
+            template: template,
+            key: shelfKey,
+            armedForDelete: armed,
+            now: now
+        )
     }
 
     var body: some View {
@@ -4838,19 +4878,36 @@ struct SavedTemplateShelfRow: View {
 private struct TemplateShelfHintKeycap: View {
     let keys: String
     let action: String
+    var destructive = false
     var accessibilityLabel: String? = nil
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+
+    private var keyForeground: Color {
+        destructive ? .red : .primary
+    }
+
+    private var keyFill: Color {
+        if destructive {
+            return .red.opacity(colorSchemeContrast == .increased ? 0.24 : 0.12)
+        }
+        return .secondary.opacity(0.14)
+    }
+
+    private var keyBorder: Color {
+        destructive ? .red.opacity(0.35) : .secondary.opacity(0.28)
+    }
 
     var body: some View {
         HStack(spacing: 4) {
             Text(keys)
                 .font(.system(.caption, design: .monospaced).weight(.semibold))
-                .foregroundStyle(.primary)
+                .foregroundStyle(keyForeground)
                 .frame(height: CapturePanelLayout.templateShelfHintKeyHeight)
                 .padding(.horizontal, 6)
-                .background(.secondary.opacity(0.14), in: RoundedRectangle(cornerRadius: 5))
+                .background(keyFill, in: RoundedRectangle(cornerRadius: 5))
                 .overlay(
                     RoundedRectangle(cornerRadius: 5)
-                        .strokeBorder(.secondary.opacity(0.28), lineWidth: 0.5)
+                        .strokeBorder(keyBorder, lineWidth: 0.5)
                 )
             Text(action)
                 .font(.caption)

@@ -358,17 +358,17 @@ The 36-entry limit gives each row its own key and keeps `D` for Delete All.
 
 ## Saved-template shelf keys
 
-| Key while the shelf is open | Behavior |
+| Key | Behavior |
 | --- | --- |
-| A named template's letter | Use [that template](saved-templates.md#named-templates) |
+| Named letter | Use [that template](saved-templates.md#named-templates) |
 | `1–9 0 A–C - E–Z` | Use that recent template |
-| Return | Use the selected template |
-| Down / Ctrl-N, Up / Ctrl-P | Move the selection, wrapping at either end |
-| Backspace twice | Arm, then delete the selected recent template |
-| Control-S | Close the shelf and open the stash |
-| Control-T | Close the shelf |
-| Command-\ | Consume the key; finish or cancel the shelf first |
-| Escape / Ctrl-[ | Disarm deletion, or close the shelf |
+| Return | Use selected template |
+| Down / Ctrl-N, Up / Ctrl-P | Move selection, wrapping at ends |
+| Ctrl-D twice | Arm, then delete selected recent template (hold counts once) |
+| Control-S | Switch to stash |
+| Control-T | Close shelf |
+| Command-\ | Consume; close shelf first |
+| Escape / Ctrl-[ | Disarm delete, or close shelf |
 
 In the editor, Control-T replaces AppKit's transpose shortcut. Pickers,
 prompts, and successor choices consume it.

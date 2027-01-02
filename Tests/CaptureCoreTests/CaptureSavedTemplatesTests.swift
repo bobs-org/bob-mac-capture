@@ -189,7 +189,18 @@ final class CaptureSavedTemplatesTests: XCTestCase {
             "Template 1, Apply to {0}! @job^apply-{1}, 4 fields, job, saved 2 minutes ago")
         XCTAssertEqual(
             row.accessibilityHint,
-            "Press 1 or Return to use this template. Press Delete twice to delete it.")
+            "Press 1 or Return to use this template. Press Control-D twice to delete it.")
+
+        let armedRow = CaptureSavedTemplatePresentation(
+            template: template,
+            key: "1",
+            armedForDelete: true,
+            now: ISO8601DateFormatter().date(from: "2026-10-16T13:00:00Z")!
+        )
+        XCTAssertEqual(
+            armedRow.accessibilityHint,
+            "Press Control-D again to delete this template, or Escape to keep it.")
+        XCTAssertFalse(armedRow.accessibilityHint.contains("twice"))
     }
 
     func testPresentationUsesSingularAndPluralUseCountsAndCapsDots() throws {
@@ -216,7 +227,7 @@ final class CaptureSavedTemplatesTests: XCTestCase {
             "Template 2, Buy {0} @grocery, 1 field, grocery, used 1 time, 1 hour ago")
         XCTAssertEqual(
             usedOnce.accessibilityHint,
-            "Press B or Return to use this template. Press Delete twice to delete it.")
+            "Press B or Return to use this template. Press Control-D twice to delete it.")
 
         let usedMany = CaptureSavedTemplatePresentation(
             template: CaptureSavedTemplate(
@@ -237,7 +248,7 @@ final class CaptureSavedTemplatesTests: XCTestCase {
         XCTAssertEqual(usedMany.metadataText, "8 fields · used 14× · 1h ago")
         XCTAssertEqual(
             usedMany.accessibilityHint,
-            "Press Return to use this template. Press Delete twice to delete it.")
+            "Press Return to use this template. Press Control-D twice to delete it.")
         XCTAssertEqual(
             usedMany.accessibilityLabel,
             "Template 7, {0} {1} {2} {3} {4} {5} {6} {7}, 8 fields, used 14 times, 1 hour ago")

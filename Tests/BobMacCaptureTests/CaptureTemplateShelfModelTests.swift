@@ -184,15 +184,45 @@ final class CaptureTemplateShelfModelTests: XCTestCase {
 
         model.armOrConfirmTemplateDelete()
         XCTAssertEqual(model.armedDeleteTemplateID, Self.threeTemplates[0].id)
-        XCTAssertEqual(model.statusText, "Press Delete again to delete template 1")
+        XCTAssertEqual(model.statusText, "Press ⌃D again to delete template 1")
+        XCTAssertEqual(
+            model.spokenStatus(model.statusText),
+            "Press Control-D again to delete template 1"
+        )
 
         model.selectNextTemplateEntry()
         XCTAssertNil(model.armedDeleteTemplateID)
+        XCTAssertEqual(model.statusText, "Template kept")
+
+        model.statusText = "Templates opened"
+        model.selectPreviousTemplateEntry()
+        XCTAssertEqual(
+            model.statusText,
+            "Templates opened",
+            "navigation when idle must not announce Template kept"
+        )
 
         model.armOrConfirmTemplateDelete()
         model.escapeTemplateShelf()
         XCTAssertTrue(model.isTemplateShelfPresented)
         XCTAssertNil(model.armedDeleteTemplateID)
+        XCTAssertEqual(model.statusText, "Template kept")
+
+        model.statusText = "Templates opened"
+        model.escapeTemplateShelf()
+        XCTAssertFalse(model.isTemplateShelfPresented)
+        XCTAssertEqual(
+            model.statusText,
+            "Templates opened",
+            "closing an unarmed shelf must not announce Template kept"
+        )
+
+        model.presentTemplateShelf()
+        model.armOrConfirmTemplateDelete()
+        model.dismissTemplateShelf()
+        XCTAssertFalse(model.isTemplateShelfPresented)
+        XCTAssertNil(model.armedDeleteTemplateID)
+        XCTAssertEqual(model.statusText, "Template kept")
 
         let failingClient = BobProcessClient(
             executablePath: try fakeBobPath(),
@@ -279,15 +309,20 @@ final class CaptureTemplateShelfModelTests: XCTestCase {
         XCTAssertFalse(model.isStashPickerPresented)
         XCTAssertTrue(model.isTemplateShelfPresented)
 
+        model.armOrConfirmTemplateDelete()
         model.switchTemplateShelfToStash()
         XCTAssertTrue(model.isStashPickerPresented)
         XCTAssertFalse(model.isTemplateShelfPresented)
+        XCTAssertNil(model.armedDeleteTemplateID)
+        XCTAssertEqual(model.statusText, "Canceled draft stash opened")
 
         model.toggleTemplateShelf()
+        model.armOrConfirmTemplateDelete()
         model.plainDraft = "live draft"
         model.switchTemplateShelfToStash()
         XCTAssertTrue(model.isTemplateShelfPresented)
         XCTAssertFalse(model.isStashPickerPresented)
+        XCTAssertNil(model.armedDeleteTemplateID)
         XCTAssertEqual(
             model.statusText,
             "Capture, retain, or cancel the current draft before opening stash"
@@ -312,6 +347,85 @@ final class CaptureTemplateShelfModelTests: XCTestCase {
         shelf.replaceCacheForTests(templates: [Self.threeTemplates[0]])
         XCTAssertEqual(model.selectedTemplateEntry?.id, Self.threeTemplates[0].id)
         XCTAssertEqual(model.selectedTemplateIndex, 0)
+    }
+
+    func testRefreshWhileArmedUpdatesPromptOnReorderAndDisarmsWithoutKeptOnRemoval() {
+        let shelf = SavedTemplateShelf()
+        shelf.replaceCacheForTests(templates: Self.threeTemplates)
+        let model = CapturePanelModel(savedTemplateShelf: shelf)
+        model.presentTemplateShelf()
+        model.selectNextTemplateEntry()
+        XCTAssertEqual(model.selectedTemplateEntry?.id, Self.threeTemplates[1].id)
+
+        model.armOrConfirmTemplateDelete()
+        XCTAssertEqual(model.armedDeleteTemplateID, Self.threeTemplates[1].id)
+        XCTAssertEqual(model.statusText, "Press ⌃D again to delete template 2")
+        XCTAssertEqual(
+            model.spokenStatus(model.statusText),
+            "Press Control-D again to delete template 2"
+        )
+
+        let reorderedTarget = CaptureSavedTemplate(
+            index: 1,
+            id: Self.threeTemplates[1].id,
+            text: Self.threeTemplates[1].text,
+            draft: Self.threeTemplates[1].draft,
+            cursor: Self.threeTemplates[1].cursor,
+            fieldCount: Self.threeTemplates[1].fieldCount,
+            lineCount: Self.threeTemplates[1].lineCount,
+            route: Self.threeTemplates[1].route
+        )
+        let demotedFirst = CaptureSavedTemplate(
+            index: 2,
+            id: Self.threeTemplates[0].id,
+            text: Self.threeTemplates[0].text,
+            draft: Self.threeTemplates[0].draft,
+            cursor: Self.threeTemplates[0].cursor,
+            fieldCount: Self.threeTemplates[0].fieldCount,
+            lineCount: Self.threeTemplates[0].lineCount,
+            route: Self.threeTemplates[0].route
+        )
+        shelf.replaceCacheForTests(templates: [
+            reorderedTarget,
+            demotedFirst,
+            Self.threeTemplates[2],
+        ])
+        XCTAssertEqual(model.selectedTemplateIndex, 0)
+        XCTAssertEqual(model.selectedTemplateEntry?.id, Self.threeTemplates[1].id)
+        XCTAssertEqual(model.armedDeleteTemplateID, Self.threeTemplates[1].id)
+        XCTAssertEqual(model.statusText, "Press ⌃D again to delete template 1")
+        XCTAssertEqual(
+            model.spokenStatus(model.statusText),
+            "Press Control-D again to delete template 1"
+        )
+
+        let remainingSecond = CaptureSavedTemplate(
+            index: 2,
+            id: Self.threeTemplates[2].id,
+            text: Self.threeTemplates[2].text,
+            draft: Self.threeTemplates[2].draft,
+            cursor: Self.threeTemplates[2].cursor,
+            fieldCount: Self.threeTemplates[2].fieldCount,
+            lineCount: Self.threeTemplates[2].lineCount,
+            route: Self.threeTemplates[2].route
+        )
+        shelf.replaceCacheForTests(templates: [Self.threeTemplates[0], remainingSecond])
+        XCTAssertEqual(model.selectedTemplateEntry?.id, Self.threeTemplates[0].id)
+        XCTAssertNil(model.armedDeleteTemplateID)
+        XCTAssertEqual(model.statusText, "")
+        XCTAssertNotEqual(model.statusText, "Template kept")
+
+        // The next Control-D must only arm the replacement neighbour, never delete it.
+        model.armOrConfirmTemplateDelete()
+        XCTAssertEqual(model.armedDeleteTemplateID, Self.threeTemplates[0].id)
+        XCTAssertEqual(model.templateShelfCount, 2)
+        XCTAssertEqual(model.statusText, "Press ⌃D again to delete template 1")
+
+        // Emptying the shelf while armed clears the prompt without announcing Template kept.
+        shelf.replaceCacheForTests(templates: [])
+        XCTAssertFalse(model.isTemplateShelfPresented)
+        XCTAssertNil(model.armedDeleteTemplateID)
+        XCTAssertEqual(model.statusText, "")
     }
 
     func testCheckoutCountHidesOriginAndDiscardMakesItVisibleAgain() {

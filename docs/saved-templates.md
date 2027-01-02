@@ -65,6 +65,22 @@ metadata and reports "Canceled draft stashed · template kept"; restoring that d
 does not check out the template again. Quitting or crashing loses the draft and its
 in-memory checkout, while the shelf remains unchanged.
 
+### Deleting a recent template
+
+Press Ctrl-D on a selected recent template to arm deletion: the row turns red with
+`Delete?`, the footer shows `⌃D again to delete` and `esc keep`, and the status line
+says `Press ⌃D again to delete template N`. Press Ctrl-D a second time to delete that
+template by ID, selecting a neighbour or closing the shelf if it was the last entry.
+Holding Ctrl-D counts as one press, and repeats have no effect even after the shelf
+closes.
+
+Press Escape or Ctrl-[ while armed to cancel with `Template kept` and leave the shelf
+open; a second press closes it. Navigating, using a template, switching to the stash,
+or pressing another key such as Backspace or `@` also cancels deletion without touching
+the draft. If Bob rejects or fails the delete, the app restores the entry and shows
+Bob's reason; reopen the shelf with Control-T if deleting the last entry closed it.
+Named templates can't be deleted from the panel.
+
 ### Clips in templates and stashed drafts
 
 Bob refuses to capture a `%t` draft with a clip in the template or its rows, because the
@@ -103,8 +119,8 @@ request, an edited template is saved as a separate entry and the original stays 
 - **Named templates:** `templates list --format json` and
   `templates show --format json -- ID`, both schema 1. `show` adds the `draft` to
   capture, the number of `missing` tasks, and the last existing task to `open`.
-- **Recent templates:** `capture-templates list`, `capture-templates save`, and
-  `capture --template-origin`. The list supplies the draft, caret, parse spans, and
-  identity evidence.
+- **Recent templates:** `capture-templates list`, `capture-templates save`,
+  `capture-templates delete`, and `capture --template-origin`. The list supplies the
+  draft, caret, parse spans, and identity evidence.
 
 The app renders those results without parsing capture grammar.
