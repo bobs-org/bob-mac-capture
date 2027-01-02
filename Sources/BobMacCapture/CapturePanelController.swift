@@ -1672,17 +1672,19 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         else {
             return false
         }
-        let text = textView.string
+        let accepted = model.acceptedSnippetDraft(insteadOf: textView.string)
+        let text = accepted?.text ?? textView.string
+        let selection = accepted?.selection ?? textView.selectedRange()
         let parse = model.latestParse.flatMap { $0.input == text ? $0 : nil }
         let payload = parse.flatMap { parse in
-            SasePayload.at(caretUTF16: textView.selectedRange().location, in: parse)
+            SasePayload.at(caretUTF16: selection.location, in: parse)
         }
         let snapshot =
             payload == nil
             ? model.snippetCatalogSnapshot : model.saseSnippetCatalogSnapshot
         let edit = CaptureSnippetResolver.resolve(
             in: text,
-            selectedRange: textView.selectedRange(),
+            selectedRange: selection,
             snapshot: snapshot,
             parse: parse,
             projectLabelForEntry: { entry in
@@ -1690,7 +1692,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
                 return model.saseLspStore?.boundProject(
                     for: entry,
                     payload: payload,
-                    caretUTF16: textView.selectedRange().location,
+                    caretUTF16: selection.location,
                     draft: text
                 )
             }
@@ -1700,52 +1702,108 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         }
 
         model.dismissCompletion()
-        let previousDraft = text
         model.beginProgrammaticSnippetEdit()
-        textView.breakUndoCoalescing()
-        textView.insertText(edit.replacementText, replacementRange: edit.replacementRange)
+        let expandedDraft: String
+        if accepted == nil {
+            textView.breakUndoCoalescing()
+            textView.insertText(edit.replacementText, replacementRange: edit.replacementRange)
+            expandedDraft = textView.string
+        } else {
+            expandedDraft = (text as NSString).replacingCharacters(
+                in: edit.replacementRange, with: edit.replacementText)
+        }
         let paintToken = CaptureSignpost.begin(CaptureSignpost.snippetPaint)
-        textView.setSelectedRange(edit.resultingSelection)
-        textView.scrollRangeToVisible(edit.resultingSelection)
-        textView.breakUndoCoalescing()
-        model.adoptEditorPlainTextIfChanged(textView.string)
-        model.syncEditorSelection(
-            utf16Range: edit.resultingSelection, in: textView.string)
+        if accepted == nil {
+            textView.setSelectedRange(edit.resultingSelection)
+            textView.scrollRangeToVisible(edit.resultingSelection)
+            textView.breakUndoCoalescing()
+        }
+        model.adoptEditorPlainTextIfChanged(expandedDraft)
+        model.syncEditorSelection(utf16Range: edit.resultingSelection, in: expandedDraft)
         model.finishProgrammaticSnippetEdit(
             edit,
-            previousDraft: previousDraft,
-            expandedDraft: textView.string
+            previousDraft: text,
+            expandedDraft: expandedDraft
         )
         CaptureSignpost.end(paintToken)
         return true
     }
 
+    /// Brings a live snippet up to what the draft editor shows before a key
+    /// uses its fields. True when the key meets a live snippet, which then
+    /// keeps the key from leaving the editor. Other text views have no say.
+    private static func settleSnippet(
+        in textView: NSTextView, model: CapturePanelModel
+    ) -> Bool {
+        guard canBeDraftEditor(textView), !textView.hasMarkedText() else {
+            return false
+        }
+        let hadSnippet = model.isSnippetSessionActive
+        let selection = textView.selectedRange()
+        model.settleSnippet(
+            text: textView.string,
+            caretUTF16: selection.length == 0 ? selection.location : nil)
+        return hadSnippet
+    }
+
+    /// What a snippet key starts from: the live selection, or the accepted
+    /// draft's while the editor still shows the text from before that edit.
+    private static func snippetSelection(
+        in textView: NSTextView, model: CapturePanelModel
+    ) -> NSRange {
+        model.acceptedSnippetDraft(insteadOf: textView.string)?.selection
+            ?? textView.selectedRange()
+    }
+
+    private static func selectSnippetField(
+        _ selection: NSRange, in textView: NSTextView, model: CapturePanelModel
+    ) {
+        model.dismissCompletion()
+        if let accepted = model.acceptedSnippetDraft(insteadOf: textView.string) {
+            model.syncEditorSelection(utf16Range: selection, in: accepted.text)
+            return
+        }
+        textView.setSelectedRange(selection)
+        textView.scrollRangeToVisible(selection)
+        model.syncEditorSelection(utf16Range: selection, in: textView.string)
+    }
+
+    /// Tab to the next field that would move the selection. False when none is
+    /// left, so Tab can go on to its next assist.
     static func applySnippetAdvance(
         firstResponder: NSResponder?,
         model: CapturePanelModel
     ) -> Bool {
-        guard model.isSnippetSessionActive else { return false }
-        guard let textView = editableTextView(firstResponder) else { return true }
-        guard let selection = model.advanceSnippetSession() else { return true }
-        textView.setSelectedRange(selection)
-        textView.scrollRangeToVisible(selection)
-        model.syncEditorSelection(utf16Range: selection, in: textView.string)
+        guard model.isSnippetSessionActive,
+            let textView = editableTextView(firstResponder), canBeDraftEditor(textView),
+            let field = model.advanceSnippetSession(
+                from: snippetSelection(in: textView, model: model))
+        else { return false }
+        selectSnippetField(field, in: textView, model: model)
         return true
     }
 
+    /// Shift-Tab: the previous field, else one outdent. A live snippet keeps
+    /// the key in the editor even when neither applies.
     static func applySnippetRetreat(
         firstResponder: NSResponder?,
         model: CapturePanelModel
     ) -> Bool {
         let token = CaptureSignpost.begin(CaptureSignpost.snippetTab)
         defer { CaptureSignpost.end(token) }
-        guard model.isSnippetSessionActive else { return false }
-        guard let textView = editableTextView(firstResponder) else { return true }
-        guard let selection = model.retreatSnippetSession() else { return true }
-        textView.setSelectedRange(selection)
-        textView.scrollRangeToVisible(selection)
-        model.syncEditorSelection(utf16Range: selection, in: textView.string)
-        return true
+        guard let textView = editableTextView(firstResponder) else {
+            return model.isSnippetSessionActive
+        }
+        let hadSnippet = settleSnippet(in: textView, model: model)
+        if model.isSnippetSessionActive, canBeDraftEditor(textView),
+            let field = model.retreatSnippetSession(
+                from: snippetSelection(in: textView, model: model))
+        {
+            selectSnippetField(field, in: textView, model: model)
+            return true
+        }
+        return applyBulletIndentation(.decrease, firstResponder: firstResponder, model: model)
+            || hadSnippet
     }
 
     /// Close-list auto-comma: insert `,` before a digit typed right after
@@ -2174,53 +2232,44 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         return true
     }
 
-    /// Plain Tab's full ordered editor-assist chain: snippet expansion first, then
-    /// continuation-bullet indentation. Returns `false` without changing state when both
-    /// decline, so the key event falls through to AppKit's normal focus traversal.
+    /// Plain Tab's full ordered editor-assist chain, the same inside and
+    /// outside a recipe: expand a trigger, go to the next snippet field, load a
+    /// saved recipe into an empty tail, then indent the continuation bullet.
+    /// Expansion comes first so a trigger typed in a field nests. Returns
+    /// `false` when nothing acted and no snippet was live, so the key falls
+    /// through to AppKit's normal focus traversal.
     static func applyTabEditorAssist(
         firstResponder: NSResponder?,
         model: CapturePanelModel
     ) -> Bool {
         let token = CaptureSignpost.begin(CaptureSignpost.snippetTab)
-        // Inside a sase payload Tab follows the sase order: an active
-        // snippet session advances, an empty tail preloads, then a
-        // sase-scope snippet expands. Outside payloads the order below is
-        // unchanged.
-        if model.isCaretInSasePayload {
-            if model.saseCompletionVisible {
-                CaptureSignpost.end(token)
-                return false
-            }
-            if model.isSnippetSessionActive {
-                let advanced = applySnippetAdvance(
-                    firstResponder: firstResponder, model: model)
-                CaptureSignpost.end(token)
-                return advanced
-            }
-            if let textView = editableTextView(firstResponder),
-                !textView.hasMarkedText(),
-                textView.selectedRange().length == 0,
-                let edit = model.saseEmptyTailPreloadEdit(
-                    draft: textView.string,
-                    caretUTF16: textView.selectedRange().location)
-            {
-                let applied = applySaseDraftEdit(
-                    edit, textView: textView, model: model)
-                CaptureSignpost.end(token)
-                return applied
-            }
+        defer { CaptureSignpost.end(token) }
+        if model.saseCompletionVisible {
+            return false
         }
-        if applySnippetExpansion(firstResponder: firstResponder, model: model) {
-            CaptureSignpost.end(token)
+        guard let textView = editableTextView(firstResponder) else {
+            return model.isSnippetSessionActive
+        }
+        let hadSnippet = settleSnippet(in: textView, model: model)
+        if model.isSnippetSessionActive, canBeDraftEditor(textView) {
+            model.leaveSnippetSession(outside: snippetSelection(in: textView, model: model))
+        }
+        if applySnippetExpansion(firstResponder: firstResponder, model: model)
+            || applySnippetAdvance(firstResponder: firstResponder, model: model)
+        {
             return true
         }
-        if model.isSnippetSessionActive {
-            let advanced = applySnippetAdvance(firstResponder: firstResponder, model: model)
-            CaptureSignpost.end(token)
-            return advanced
+        if model.isCaretInSasePayload,
+            !textView.hasMarkedText(),
+            textView.selectedRange().length == 0,
+            let edit = model.saseEmptyTailPreloadEdit(
+                draft: textView.string,
+                caretUTF16: textView.selectedRange().location)
+        {
+            return applySaseDraftEdit(edit, textView: textView, model: model)
         }
-        CaptureSignpost.end(token)
         return applyBulletIndentation(.increase, firstResponder: firstResponder, model: model)
+            || hadSnippet
     }
 
     /// Tab/Shift-Tab: indent or outdent the continuation bullet row the caret sits on
@@ -2234,17 +2283,27 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         firstResponder: NSResponder?,
         model: CapturePanelModel
     ) -> Bool {
-        guard let textView = editableTextView(firstResponder),
-              let edit = bulletIndentationEdit(
+        guard let textView = editableTextView(firstResponder) else {
+            return false
+        }
+        let accepted = model.acceptedSnippetDraft(insteadOf: textView.string)
+        guard
+            let edit = bulletIndentationEdit(
                 direction: direction,
-                in: textView.string as NSString,
-                selectedRange: textView.selectedRange()
-              )
+                in: (accepted?.text ?? textView.string) as NSString,
+                selectedRange: accepted?.selection ?? textView.selectedRange()
+            )
         else {
             return false
         }
 
         model.dismissCompletion()
+        if accepted != nil {
+            model.editAcceptedSnippetDraft(
+                replacing: edit.replacementRange, with: edit.replacementText,
+                selecting: edit.resultingSelection)
+            return true
+        }
         textView.insertText(edit.replacementText, replacementRange: edit.replacementRange)
         textView.setSelectedRange(edit.resultingSelection)
         return true
@@ -4405,6 +4464,34 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         model.noteSaseKeystroke(typed: typed)
     }
 
+    /// A snippet ends at the first editor key pressed outside it. Tab and
+    /// Shift-Tab check for themselves, and a key that hides the panel keeps the
+    /// fields for the next show. Nothing is read without a live snippet.
+    private func leaveSnippetIfCaretIsOutside(before event: NSEvent) {
+        guard model.snippetFollowsEditor, event.keyCode != 48, !Self.hidesPanel(event),
+            !model.pickerVisible, !model.inlinePromptVisible,
+            isDraftEditorResponder(panel?.firstResponder),
+            let textView = Self.editableTextView(panel?.firstResponder),
+            !textView.hasMarkedText()
+        else { return }
+        let selection = textView.selectedRange()
+        guard
+            model.settleSnippet(
+                text: textView.string,
+                caretUTF16: selection.length == 0 ? selection.location : nil)
+        else { return }
+        model.leaveSnippetSession(outside: selection)
+    }
+
+    /// Escape, Control-[, and Command with H, M, Q, or W.
+    private static func hidesPanel(_ event: NSEvent) -> Bool {
+        let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            .subtracting(.capsLock)
+        return event.keyCode == 53
+            || (event.keyCode == 33 && modifiers == .control)
+            || (modifiers == .command && [4, 46, 12, 13].contains(event.keyCode))
+    }
+
     private func routeCaptureKeyDown(_ event: NSEvent) -> NSEvent? {
         if let heldKey = heldKeyToSwallow {
             guard !event.isARepeat || event.keyCode != heldKey else { return nil }
@@ -4457,6 +4544,7 @@ final class CapturePanelController: NSObject, NSWindowDelegate {
         if holdOrFlushTypeAheadKey(event) {
             return nil
         }
+        leaveSnippetIfCaretIsOutside(before: event)
         let spellingStripWasOpen = model.spellingStrip != nil
         if spellingStripTakes(event) {
             return nil

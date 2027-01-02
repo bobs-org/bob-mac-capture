@@ -151,21 +151,22 @@ for assist colors, preload, Shift-Return, diagnostics and clearing.
 
 Capture snippets load at launch from `snipstop export --profile capture`. It watches
 the config parent and refreshes on Recheck, override change, or dirty re-show.
-Missing config/binary gives silent `--` → `—`; errors retain last-good. Status exposes
-count and revision metadata.
+Missing config/binary gives silent `--` → `—`; errors retain last-good. Status shows
+count and revision.
 
 Outside recipes, lexical guards and Bob spans veto non-neutral overlap.
 `--`/`--3` stay ASCII.
 Nested triggers work inside fields to depth 8. `⇥ k/N` marks numbered fields
-(VoiceOver: `Field k of N`). Escape/Ctrl-[ keep sessions; Discard, Control-C, submit,
-and stash/template restore clear them.
+(VoiceOver: `Field k of N`).
+
+Tab past the last field, text past the end, or a key pressed outside ends a snippet.
+So does replacing the draft.
 
 Ctrl-G, S opens a searchable card; Return or Tab inserts at the saved caret
 ([keys](keyboard.md#snippet-picker-keys), [settings](settings.md#snippets)).
 Ctrl-G, T [saves a new snippet](new-snippets.md).
 
-Inside [SASE recipes](sase-recipes.md), Tab and the picker use a separate
-Snipstop snapshot. Only fences allow multiline expansion.
+[SASE recipes](sase-recipes.md) use a separate Snipstop snapshot.
 
 ## Inline completion
 

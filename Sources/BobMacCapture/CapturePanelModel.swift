@@ -1116,7 +1116,13 @@ final class CapturePanelModel: ObservableObject {
     private(set) var snippetPickerAnchorSelection: NSRange?
     private var snippetPickerSasePayload: SasePayload?
     private(set) var snippetSession = CaptureSnippetSession.empty()
+    /// The text that the snippet's offsets describe. It follows the editor or
+    /// the model, whichever changed last, so neither report of one edit is
+    /// applied twice.
     private var snippetObservedDraft = ""
+    /// What the editor still showed when Bob's edit replaced the draft under a
+    /// live snippet. Until SwiftUI catches up, this text is old, not an edit.
+    private var snippetStaleEditorText: String?
     private var isApplyingSnippetEdit = false
     private var snippetUndoCheckpoints: [SnippetUndoCheckpoint] = []
     private var snippetCatalogCancellable: AnyCancellable?
@@ -1337,8 +1343,8 @@ final class CapturePanelModel: ObservableObject {
         return sasePreloadEdit(draft: draft)
     }
 
-    /// True while the collapsed caret sits in a sase payload, so Tab can
-    /// follow the sase order (snippet advance, preload, then expansion).
+    /// True while the collapsed caret sits in a sase payload, where Tab can
+    /// also load a saved recipe into an empty tail.
     var isCaretInSasePayload: Bool {
         guard let parse = latestParse, parse.input == plainDraft,
             CaptureGrammarGate.supportsSaseBlocks(parse.grammar),
@@ -3599,6 +3605,9 @@ final class CapturePanelModel: ObservableObject {
         previousDraft: String,
         expandedDraft: String
     ) {
+        if snippetSession.isActive, !isSnippetDraft(previousDraft) {
+            reconcileSnippetSession(with: previousDraft)
+        }
         let previousSession = snippetSession
         if snippetSession.isActive {
             snippetSession.applyEdit(
@@ -3623,6 +3632,7 @@ final class CapturePanelModel: ObservableObject {
             snippetUndoCheckpoints.removeFirst(snippetUndoCheckpoints.count - 16)
         }
         snippetObservedDraft = expandedDraft
+        noteSnippetEditorBehind(expandedDraft)
         isApplyingSnippetEdit = false
         updateSnippetFieldIndicator()
     }
@@ -3631,37 +3641,100 @@ final class CapturePanelModel: ObservableObject {
         isApplyingSnippetEdit = false
     }
 
-    func advanceSnippetSession() -> NSRange? {
-        guard snippetSession.isActive, let previous = snippetSession.currentStop else {
-            return nil
-        }
-        let target = snippetSession.advanceForEditor()
-        let selection: NSRange
-        if let current = snippetSession.currentStop {
-            selection = NSRange(location: current.offset, length: current.length)
-        } else if let target {
-            selection = NSRange(location: target, length: 0)
-        } else {
-            selection = NSRange(location: previous.offset + previous.length, length: 0)
-        }
-        updateSnippetFieldIndicator()
-        return selection
+    /// Tab from `selection`: what to select, or nil when no field is left.
+    func advanceSnippetSession(from selection: NSRange) -> NSRange? {
+        defer { updateSnippetFieldIndicator() }
+        return snippetSession.tab(selection: selection)
     }
 
-    func retreatSnippetSession() -> NSRange? {
-        guard snippetSession.isActive else { return nil }
-        _ = snippetSession.retreat()
-        guard let current = snippetSession.currentStop else { return nil }
-        updateSnippetFieldIndicator()
-        return NSRange(location: current.offset, length: current.length)
+    /// Shift-Tab from `selection`: what to select, or nil at the first field.
+    func retreatSnippetSession(from selection: NSRange) -> NSRange? {
+        defer { updateSnippetFieldIndicator() }
+        return snippetSession.shiftTab(selection: selection)
     }
 
+    /// Ends the snippets that `selection` is outside of.
+    func leaveSnippetSession(outside selection: NSRange) {
+        guard snippetSession.isActive else { return }
+        snippetSession.leave(outside: selection)
+        updateSnippetFieldIndicator()
+    }
+
+    /// True while a key has to compare the live editor with the snippet.
+    var snippetFollowsEditor: Bool {
+        snippetSession.isActive || snippetStaleEditorText != nil
+    }
+
+    /// Brings the snippet up to the live editor, which can be an edit ahead of
+    /// SwiftUI. False when the editor is the one behind: it still shows the
+    /// text that an accepted edit replaced, so `acceptedSnippetDraft` counts.
+    @discardableResult
+    func settleSnippet(text: String, caretUTF16: Int?) -> Bool {
+        if acceptedSnippetDraft(insteadOf: text) != nil { return false }
+        snippetStaleEditorText = nil
+        if !isSnippetDraft(text) {
+            reconcileSnippetSession(with: text, caretUTF16: caretUTF16)
+        }
+        return true
+    }
+
+    /// The accepted draft and its selection while the editor still shows
+    /// `editorText`, the text from before that edit. Nil in every other case.
+    func acceptedSnippetDraft(
+        insteadOf editorText: String
+    ) -> (text: String, selection: NSRange)? {
+        guard let stale = snippetStaleEditorText,
+            stale.utf8.elementsEqual(editorText.utf8),
+            isSnippetDraft(plainDraft), !isSnippetDraft(editorText)
+        else { return nil }
+        return (plainDraft, currentEditorUTF16Selection(in: plainDraft))
+    }
+
+    /// Edits the accepted draft while the editor still shows the old text.
+    /// SwiftUI then brings the editor both edits at once.
+    func editAcceptedSnippetDraft(
+        replacing range: NSRange, with replacement: String, selecting selection: NSRange
+    ) {
+        let text = (plainDraft as NSString).replacingCharacters(in: range, with: replacement)
+        guard let caret = utf8Offset(in: text, utf16Offset: NSMaxRange(selection)) else { return }
+        setPlainDraft(
+            text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true,
+            snippet: .wrote([(range, replacement)]))
+        syncEditorSelection(utf16Range: selection, in: text)
+        scheduleAnalysis(cursorUTF8Offset: caret, requestCompletion: false, trigger: .edit)
+    }
+
+    /// Mirrors a selection in `text`. A mirror that holds other text is left
+    /// alone: the offsets mean nothing there, and SwiftUI reports both soon.
     func syncEditorSelection(utf16Range: NSRange, in text: String) {
+        guard plainDraft.utf8.elementsEqual(text.utf8) else { return }
         restoreSelection(
             utf16Range: utf16Range, in: text, suppressEditorCallbacks: true)
     }
 
-    private func reconcileSnippetSession(with newDraft: String) {
+    /// SwiftUI reported a new draft. The live editor knows the caret best, and
+    /// shows whether this report is older than what the snippet follows.
+    private func followSnippetDraft(_ draft: String, caretUTF8: Int?) {
+        guard !isSnippetDraft(draft) else {
+            if snippetStaleEditorText != nil { noteSnippetEditorBehind(draft) }
+            return
+        }
+        var caret = caretUTF8.flatMap { utf16Range(in: draft, start: $0, end: $0)?.location }
+        if snippetSession.isActive || !snippetUndoCheckpoints.isEmpty,
+            let live = readSaseEditor?()
+        {
+            if isSnippetDraft(live.text) { return }
+            if live.text.utf8.elementsEqual(draft.utf8) { caret = live.caretUTF16 }
+        }
+        snippetStaleEditorText = nil
+        reconcileSnippetSession(with: draft, caretUTF16: caret)
+    }
+
+    private func isSnippetDraft(_ text: String) -> Bool {
+        snippetObservedDraft.utf8.elementsEqual(text.utf8)
+    }
+
+    private func reconcileSnippetSession(with newDraft: String, caretUTF16: Int? = nil) {
         let oldDraft = snippetObservedDraft
         if let index = snippetUndoCheckpoints.lastIndex(where: {
             $0.previousDraft == newDraft && $0.expandedDraft == oldDraft
@@ -3669,14 +3742,115 @@ final class CapturePanelModel: ObservableObject {
             snippetSession = snippetUndoCheckpoints[index].previousSession
             snippetUndoCheckpoints.removeSubrange(index...)
         } else {
-            snippetSession.reconcile(oldText: oldDraft, newText: newDraft)
+            snippetSession.reconcile(oldText: oldDraft, newText: newDraft, caret: caretUTF16)
         }
         snippetObservedDraft = newDraft
         updateSnippetFieldIndicator()
     }
 
+    /// What replacing the draft does to a live snippet.
+    private enum SnippetDraftChange {
+        /// This is another draft, so its fields are gone.
+        case ends
+        /// The same draft, edited somewhere that only its text shows.
+        case keeps
+        /// The same draft with other text over this range of it.
+        case replacing(CaptureRange)
+        /// The same draft after Bob's edits, all in its own offsets.
+        case edits([CaptureDraftEdit])
+        case rewrite(CaptureRewriteResponse)
+        case native(CaptureNativeRewriteEdit)
+        /// The same draft after these UTF-16 edits, in order.
+        case wrote([(range: NSRange, text: String)])
+    }
+
+    /// Moves the fields of a live snippet past an edit the app made itself.
+    /// The caret can land anywhere then, so the edit's own ranges count. Edits
+    /// that do not add up to `text` leave it to the two texts.
+    private func noteSnippetEdit(
+        _ change: SnippetDraftChange, from draft: String, to text: String
+    ) {
+        guard snippetSession.isActive, !isSnippetDraft(text) else { return }
+        if !isSnippetDraft(draft) { reconcileSnippetSession(with: draft) }
+        if let writes = Self.snippetWrites(change, from: draft, to: text) {
+            for write in writes.reversed() {
+                snippetSession.noteEdit(replacing: write.range, with: write.text)
+            }
+        } else {
+            snippetSession.reconcile(oldText: draft, newText: text)
+        }
+        snippetObservedDraft = text
+        updateSnippetFieldIndicator()
+    }
+
+    private static func snippetWrites(
+        _ change: SnippetDraftChange, from draft: String, to text: String
+    ) -> [(range: NSRange, text: String)]? {
+        let old = draft as NSString
+        let new = text as NSString
+        var writes: [(range: NSRange, text: String)] = []
+        switch change {
+        case .ends, .keeps:
+            return nil
+        case .replacing(let bytes):
+            guard let range = utf16Range(in: draft, byteRange: bytes) else { return nil }
+            let length = new.length - old.length + range.length
+            guard length >= 0, range.location + length <= new.length else { return nil }
+            writes = [
+                (range, new.substring(with: NSRange(location: range.location, length: length)))
+            ]
+        case .edits(let edits):
+            for edit in edits {
+                guard let range = utf16Range(in: draft, start: edit.start, end: edit.end) else {
+                    return nil
+                }
+                writes.append((range, edit.replacement))
+            }
+        case .rewrite(let response):
+            for edit in response.edits {
+                guard let range = utf16Range(in: draft, byteRange: edit.range) else { return nil }
+                writes.append((range, edit.replacement))
+            }
+        case .native(let edit):
+            // A whole draft written over itself says nothing about its fields.
+            guard edit.replacementRange.length < old.length || old.length == 0 else { return nil }
+            writes = [(edit.replacementRange, edit.replacementText)]
+        case .wrote(let known):
+            writes = known
+        }
+        let result = NSMutableString(string: draft)
+        var end = old.length
+        for write in writes.reversed() {
+            guard write.range.location >= 0, NSMaxRange(write.range) <= end else { return nil }
+            end = write.range.location
+            result.replaceCharacters(in: write.range, with: write.text)
+        }
+        return (result as String).utf8.elementsEqual(text.utf8) ? writes : nil
+    }
+
+    /// Writes one of the app's own edits through the live editor. A live
+    /// snippet follows the same ranges as when no editor can take the edit.
+    private func writeNatively(
+        _ edit: CaptureNativeRewriteEdit, snippet: SnippetDraftChange? = nil
+    ) -> Bool {
+        guard applyNativeRewriteEdit?(edit) == true else { return false }
+        noteSnippetEdit(
+            snippet ?? .native(edit), from: edit.expectedDraft, to: edit.resultingDraft)
+        return true
+    }
+
+    /// Remembers what the editor shows when the model moved on to `text` alone.
+    private func noteSnippetEditorBehind(_ text: String) {
+        guard let live = readSaseEditor?(), !live.text.utf8.elementsEqual(text.utf8) else {
+            snippetStaleEditorText = nil
+            return
+        }
+        snippetStaleEditorText = live.text
+    }
+
     private func clearSnippetSession() {
         snippetSession.clear()
+        snippetStaleEditorText = nil
         snippetUndoCheckpoints.removeAll()
         updateSnippetFieldIndicator()
     }
@@ -7156,7 +7330,7 @@ final class CapturePanelModel: ObservableObject {
         )
         isApplyingProgrammaticDraft = true
         suppressedCompletionAcceptanceDraft = plan.expandedDraft
-        let applied = applyNativeRewriteEdit?(edit) == true
+        let applied = writeNatively(edit)
         isApplyingProgrammaticDraft = false
         guard applied else {
             // Composing or moved editors decline; the menu stays as Bob sent it.
@@ -7198,7 +7372,7 @@ final class CapturePanelModel: ObservableObject {
         if let leadPlan {
             isApplyingProgrammaticDraft = true
             suppressedCompletionAcceptanceDraft = leadPlan.draft
-            let leadApplied = applyNativeRewriteEdit?(leadPlan.edit) == true
+            let leadApplied = writeNatively(leadPlan.edit)
             isApplyingProgrammaticDraft = false
             if leadApplied {
                 adoptNativeDraft(leadPlan.draft, cursor: leadPlan.cursorUTF8)
@@ -7499,7 +7673,7 @@ final class CapturePanelModel: ObservableObject {
         let wasApplying = isApplyingProgrammaticDraft
         isApplyingProgrammaticDraft = true
         suppressedCompletionAcceptanceDraft = edit.resultingDraft
-        let applied = applyNativeRewriteEdit?(edit) == true
+        let applied = writeNatively(edit)
         isApplyingProgrammaticDraft = wasApplying
         guard applied else {
             suppressedCompletionAcceptanceDraft = nil
@@ -7847,7 +8021,7 @@ final class CapturePanelModel: ObservableObject {
 
         isApplyingProgrammaticDraft = true
         suppressedCompletionAcceptanceDraft = leadPlan.draft
-        let leadApplied = applyNativeRewriteEdit?(leadPlan.edit) == true
+        let leadApplied = writeNatively(leadPlan.edit)
         isApplyingProgrammaticDraft = false
         guard leadApplied else {
             typeExpansionArm = arm
@@ -8237,7 +8411,8 @@ final class CapturePanelModel: ObservableObject {
         syncSaseInput(caretUTF8: cursorUTF8Offset ?? collapsedSelectionUTF8Offset())
         saseHandledDraft = draft
         if !isApplyingSnippetEdit {
-            reconcileSnippetSession(with: draft)
+            followSnippetDraft(
+                draft, caretUTF8: cursorUTF8Offset ?? collapsedSelectionUTF8Offset())
         }
         let typedCharacterCaretUTF8 = consumeTypedCharacterIntent(
             draft: draft,
@@ -8874,7 +9049,9 @@ final class CapturePanelModel: ObservableObject {
 
         dismissCompletion()
         suppressedCompletionAcceptanceDraft = text
-        setPlainDraft(text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true)
+        setPlainDraft(
+            text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true,
+            snippet: .replacing(r))
         if typedKey == "," {
             pendingSeparatorToggleIntent = nil
             let completionGate = startCaptureRewrite(
@@ -9494,13 +9671,15 @@ final class CapturePanelModel: ObservableObject {
                 resultingDraft: text,
                 restoresCaretOnUndo: true
             )
-            if applyNativeRewriteEdit?(nativeEdit) == true {
+            if writeNatively(nativeEdit) {
                 adoptEditorPlainTextIfChanged(text)
                 restoreSelection(cursorUTF8Offset: cursor, suppressEditorCallbacks: true)
             } else {
                 suppressedCompletionAcceptanceDraft = nil
                 guard replacesNewerText || applyNativeRewriteEdit == nil else { return nil }
-                setPlainDraft(text, cursorUTF8Offset: cursor, suppressSelectionCallbacks: true)
+                setPlainDraft(
+                    text, cursorUTF8Offset: cursor, suppressSelectionCallbacks: true,
+                    snippet: .replacing(edit.replacementRange))
             }
         } else if collapsedSelectionUTF8Offset() != cursor {
             // The field is there but empty, so only the caret moves.
@@ -19749,10 +19928,11 @@ final class CapturePanelModel: ObservableObject {
     /// the bridge declines, so the caller falls back to `setPlainDraft`.
     private func applyBlockIDSpliceNatively(
         edit: CaptureNativeRewriteEdit,
-        caretUTF8: Int
+        caretUTF8: Int,
+        snippet: SnippetDraftChange? = nil
     ) -> Bool {
         suppressedCompletionAcceptanceDraft = edit.resultingDraft
-        guard applyNativeRewriteEdit?(edit) == true else {
+        guard writeNatively(edit, snippet: snippet) else {
             suppressedCompletionAcceptanceDraft = nil
             return false
         }
@@ -19799,7 +19979,9 @@ final class CapturePanelModel: ObservableObject {
             expectedDraft: draft,
             resultingDraft: applied.draft
         )
-        if applyBlockIDSpliceNatively(edit: edit, caretUTF8: applied.caret) {
+        if applyBlockIDSpliceNatively(
+            edit: edit, caretUTF8: applied.caret, snippet: .edits(applied.edits))
+        {
             closePickerForAccept()
         } else {
             closePickerForAccept()
@@ -19807,7 +19989,8 @@ final class CapturePanelModel: ObservableObject {
             setPlainDraft(
                 applied.draft,
                 cursorUTF8Offset: applied.caret,
-                suppressSelectionCallbacks: true
+                suppressSelectionCallbacks: true,
+                snippet: .edits(applied.edits)
             )
         }
         scheduleAnalysis(
@@ -20220,7 +20403,9 @@ final class CapturePanelModel: ObservableObject {
             let caret = applied.caret
             closePickerForAccept()
             suppressedCompletionAcceptanceDraft = text
-            setPlainDraft(text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true)
+            setPlainDraft(
+                text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true,
+                snippet: .replacing(splice.range))
             let completionGate = blockIDSeparatorTypeThroughRewrite(
                 remainder: remainder,
                 draft: text,
@@ -20265,7 +20450,9 @@ final class CapturePanelModel: ObservableObject {
         }
         closePickerForAccept()
         suppressedCompletionAcceptanceDraft = text
-        setPlainDraft(text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true)
+        setPlainDraft(
+            text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true,
+            snippet: .replacing(openPicker.replacementRange))
         let completionGate = blockIDSeparatorTypeThroughRewrite(
             remainder: remainder,
             draft: text,
@@ -20642,7 +20829,9 @@ final class CapturePanelModel: ObservableObject {
             }
             closePickerForAccept()
             suppressedCompletionAcceptanceDraft = text
-            setPlainDraft(text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true)
+            setPlainDraft(
+                text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true,
+                snippet: .replacing(splice.range))
             scheduleAnalysis(cursorUTF8Offset: caret, requestCompletion: false, trigger: .edit)
             if case .blockID(let context) = source {
                 announceStatus(
@@ -20726,7 +20915,9 @@ final class CapturePanelModel: ObservableObject {
         }
         closePickerForAccept()
         suppressedCompletionAcceptanceDraft = text
-        setPlainDraft(text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true)
+        setPlainDraft(
+            text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true,
+            snippet: .replacing(picker.replacementRange))
         scheduleAnalysis(cursorUTF8Offset: caret, requestCompletion: false, trigger: .edit)
         // Block-ID insertions are bare IDs; name the marker they landed on.
         // Active-task insertions are bare locators; prefix the `^` so the
@@ -21031,7 +21222,9 @@ final class CapturePanelModel: ObservableObject {
         }
         closePickerForAccept()
         suppressedCompletionAcceptanceDraft = text
-        setPlainDraft(text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true)
+        setPlainDraft(
+            text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true,
+            snippet: .replacing(picker.replacementRange))
         scheduleAnalysis(cursorUTF8Offset: caret, requestCompletion: false, trigger: .edit)
         announceStatus(
             context.insertedAnnouncement(id: insertion, markerLine: picker.scopeLineNumber)
@@ -21080,7 +21273,9 @@ final class CapturePanelModel: ObservableObject {
         }
         closePickerForAccept()
         suppressedCompletionAcceptanceDraft = text
-        setPlainDraft(text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true)
+        setPlainDraft(
+            text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true,
+            snippet: .replacing(picker.replacementRange))
         scheduleAnalysis(cursorUTF8Offset: caret, requestCompletion: false, trigger: .edit)
         announceStatus("Inserted \(started) — starts its session when captured")
     }
@@ -21138,7 +21333,9 @@ final class CapturePanelModel: ObservableObject {
         }
         closePickerForAccept()
         suppressedCompletionAcceptanceDraft = text
-        setPlainDraft(text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true)
+        setPlainDraft(
+            text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true,
+            snippet: .replacing(picker.replacementRange))
         scheduleAnalysis(cursorUTF8Offset: caret, requestCompletion: true, trigger: .edit)
         announceStatus("Inserted \(insertion) — pick the next task to complete")
     }
@@ -21191,7 +21388,9 @@ final class CapturePanelModel: ObservableObject {
         closePickerForAccept()
         if !appliedNatively {
             suppressedCompletionAcceptanceDraft = text
-            setPlainDraft(text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true)
+            setPlainDraft(
+                text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true,
+                snippet: .replacing(picker.replacementRange))
         }
         scheduleAnalysis(cursorUTF8Offset: caret, requestCompletion: true, trigger: .edit)
         let marker =
@@ -21257,7 +21456,10 @@ final class CapturePanelModel: ObservableObject {
         closePickerForAccept()
         pickerAutoOpenSuppressedStart = suppressedStart
         suppressedCompletionAcceptanceDraft = text
-        setPlainDraft(text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true)
+        setPlainDraft(
+            text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true,
+            snippet: .replacing(
+                CaptureRange(start: openPicker.restoreCursor, end: openPicker.restoreCursor)))
         scheduleAnalysis(cursorUTF8Offset: caret, requestCompletion: true, trigger: .edit)
     }
 
@@ -21388,7 +21590,9 @@ final class CapturePanelModel: ObservableObject {
         }
         pickerAutoOpenSuppressedStart = nil
         suppressedCompletionAcceptanceDraft = text
-        setPlainDraft(text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true)
+        setPlainDraft(
+            text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true,
+            snippet: .keeps)
         if key == "=" {
             equalsGestureArm = CaptureEqualsGestureArm(
                 surface: .picker,
@@ -21456,7 +21660,9 @@ final class CapturePanelModel: ObservableObject {
                 closePickerForAccept()
                 pickerAutoOpenSuppressedStart = nil
                 suppressedCompletionAcceptanceDraft = text
-                setPlainDraft(text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true)
+                setPlainDraft(
+                    text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true,
+                    snippet: .replacing(removal))
                 scheduleAnalysis(cursorUTF8Offset: caret, requestCompletion: true, trigger: .edit)
                 return
             }
@@ -21474,7 +21680,9 @@ final class CapturePanelModel: ObservableObject {
                 closePickerForAccept()
                 pickerAutoOpenSuppressedStart = nil
                 suppressedCompletionAcceptanceDraft = text
-                setPlainDraft(text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true)
+                setPlainDraft(
+                    text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true,
+                    snippet: .replacing(removal))
                 scheduleAnalysis(cursorUTF8Offset: caret, requestCompletion: true, trigger: .edit)
                 return
             }
@@ -21492,7 +21700,9 @@ final class CapturePanelModel: ObservableObject {
                 closePickerForAccept()
                 pickerAutoOpenSuppressedStart = nil
                 suppressedCompletionAcceptanceDraft = text
-                setPlainDraft(text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true)
+                setPlainDraft(
+                    text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true,
+                    snippet: .replacing(removal))
                 scheduleAnalysis(cursorUTF8Offset: caret, requestCompletion: true, trigger: .edit)
                 return
             }
@@ -21526,7 +21736,9 @@ final class CapturePanelModel: ObservableObject {
                 closePickerForAccept()
                 pickerAutoOpenSuppressedStart = nil
                 suppressedCompletionAcceptanceDraft = text
-                setPlainDraft(text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true)
+                setPlainDraft(
+                    text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true,
+                    snippet: .replacing(r))
                 scheduleAnalysis(cursorUTF8Offset: caret, requestCompletion: true, trigger: .edit)
                 return
             }
@@ -21545,7 +21757,9 @@ final class CapturePanelModel: ObservableObject {
             closePickerForAccept()
             pickerAutoOpenSuppressedStart = nil
             suppressedCompletionAcceptanceDraft = text
-            setPlainDraft(text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true)
+            setPlainDraft(
+                text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true,
+                snippet: .replacing(CaptureRange(start: r.start - 1, end: r.end)))
             scheduleAnalysis(cursorUTF8Offset: caret, requestCompletion: true, trigger: .edit)
             return
         }
@@ -22810,12 +23024,14 @@ final class CapturePanelModel: ObservableObject {
             recordCardDismissedDraft = nil
         }
         suppressedCompletionAcceptanceDraft = text
-        if let nativeEdit, applyNativeRewriteEdit?(nativeEdit) == true {
+        if let nativeEdit, writeNatively(nativeEdit) {
             adoptEditorPlainTextIfChanged(text)
             restoreSelection(cursorUTF8Offset: cursor, suppressEditorCallbacks: true)
         } else {
             suppressedCompletionAcceptanceDraft = nil
-            setPlainDraft(text, cursorUTF8Offset: cursor, suppressSelectionCallbacks: true)
+            setPlainDraft(
+                text, cursorUTF8Offset: cursor, suppressSelectionCallbacks: true,
+                snippet: replacementRange.map(SnippetDraftChange.replacing) ?? .keeps)
         }
     }
 
@@ -23044,7 +23260,7 @@ final class CapturePanelModel: ObservableObject {
 
         isApplyingProgrammaticDraft = true
         suppressedCompletionAcceptanceDraft = d0
-        let markerApplied = applyNativeRewriteEdit?(markerEdit) == true
+        let markerApplied = writeNatively(markerEdit)
         isApplyingProgrammaticDraft = false
         guard markerApplied else {
             suppressedCompletionAcceptanceDraft = nil
@@ -23054,7 +23270,7 @@ final class CapturePanelModel: ObservableObject {
 
         isApplyingProgrammaticDraft = true
         suppressedCompletionAcceptanceDraft = insertionPlan.draft
-        let leadApplied = applyNativeRewriteEdit?(insertionPlan.edit) == true
+        let leadApplied = writeNatively(insertionPlan.edit)
         isApplyingProgrammaticDraft = false
         guard leadApplied else {
             suppressedCompletionAcceptanceDraft = d0
@@ -23125,7 +23341,8 @@ final class CapturePanelModel: ObservableObject {
         setPlainDraft(
             text,
             cursorUTF8Offset: cursor,
-            suppressSelectionCallbacks: true
+            suppressSelectionCallbacks: true,
+            snippet: .replacing(completionResponse.replacement)
         )
         scheduleAnalysis(
             cursorUTF8Offset: cursor,
@@ -24049,7 +24266,9 @@ final class CapturePanelModel: ObservableObject {
         let returnPicker = picker
         closePickerForAccept()
         suppressedCompletionAcceptanceDraft = text
-        setPlainDraft(text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true)
+        setPlainDraft(
+            text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true,
+            snippet: .replacing(returnPicker.replacementRange))
         scheduleAnalysis(cursorUTF8Offset: caret, requestCompletion: false, trigger: .edit)
         rememberRelationshipDisplayName(replacement: insertion, text: row.fullDisplayText)
         openRelationLabelPrompt(
@@ -24901,7 +25120,8 @@ final class CapturePanelModel: ObservableObject {
             setPlainDraft(
                 fixed.text,
                 cursorUTF8Offset: finished.restoreCursor,
-                suppressSelectionCallbacks: true
+                suppressSelectionCallbacks: true,
+                snippet: .keeps
             )
             scheduleAnalysis(
                 cursorUTF8Offset: finished.restoreCursor,
@@ -25425,7 +25645,9 @@ final class CapturePanelModel: ObservableObject {
             statusText = CapturePickerNeed.relationTarget.statusText
         } else {
             if stringRange(in: plainDraft, start: restoreCursor, end: restoreCursor) != nil {
-                setPlainDraft(plainDraft, cursorUTF8Offset: restoreCursor, suppressSelectionCallbacks: true)
+                setPlainDraft(
+                    plainDraft, cursorUTF8Offset: restoreCursor, suppressSelectionCallbacks: true,
+                    snippet: .keeps)
             }
             statusText = "Ready"
             if let parse = latestParse, parse.input != plainDraft {
@@ -25778,7 +26000,9 @@ final class CapturePanelModel: ObservableObject {
         guard let caret = relationLabelPrompt?.restoreCursor else { return }
         clearRelationLabelPrompt()
         suppressedCompletionAcceptanceDraft = plainDraft
-        setPlainDraft(plainDraft, cursorUTF8Offset: caret, suppressSelectionCallbacks: true)
+        setPlainDraft(
+            plainDraft, cursorUTF8Offset: caret, suppressSelectionCallbacks: true,
+            snippet: .keeps)
         scheduleAnalysis(cursorUTF8Offset: caret, requestCompletion: false, trigger: .edit)
         announceStatus(status)
         requestFocus(.editor)
@@ -25926,7 +26150,8 @@ final class CapturePanelModel: ObservableObject {
             setPlainDraft(
                 resultingDraft,
                 cursorUTF8Offset: cursor,
-                suppressSelectionCallbacks: true
+                suppressSelectionCallbacks: true,
+                snippet: .replacing(CaptureRange(start: editPoint, end: end))
             )
             return
         }
@@ -25938,7 +26163,7 @@ final class CapturePanelModel: ObservableObject {
             resultingDraft: resultingDraft
         )
         suppressedCompletionAcceptanceDraft = resultingDraft
-        if applyNativeRewriteEdit?(edit) == true {
+        if writeNatively(edit) {
             adoptEditorPlainTextIfChanged(resultingDraft)
             restoreSelection(cursorUTF8Offset: cursor, suppressEditorCallbacks: true)
             return
@@ -25946,7 +26171,8 @@ final class CapturePanelModel: ObservableObject {
         setPlainDraft(
             resultingDraft,
             cursorUTF8Offset: cursor,
-            suppressSelectionCallbacks: true
+            suppressSelectionCallbacks: true,
+            snippet: .replacing(CaptureRange(start: editPoint, end: end))
         )
     }
 
@@ -25955,7 +26181,9 @@ final class CapturePanelModel: ObservableObject {
         clearTypeExpansionState()
         guard text != plainDraft else {
             if stringRange(in: plainDraft, start: cursor, end: cursor) != nil {
-                setPlainDraft(plainDraft, cursorUTF8Offset: cursor, suppressSelectionCallbacks: true)
+                setPlainDraft(
+                    plainDraft, cursorUTF8Offset: cursor, suppressSelectionCallbacks: true,
+                    snippet: .keeps)
             }
             return
         }
@@ -25966,7 +26194,9 @@ final class CapturePanelModel: ObservableObject {
         ),
             let cursorUTF16 = utf16Range(in: text, start: cursor, end: cursor)?.location
         else {
-            setPlainDraft(text, cursorUTF8Offset: cursor, suppressSelectionCallbacks: true)
+            setPlainDraft(
+                text, cursorUTF8Offset: cursor, suppressSelectionCallbacks: true,
+                snippet: .keeps)
             return
         }
         let edit = CaptureNativeRewriteEdit(
@@ -25976,12 +26206,14 @@ final class CapturePanelModel: ObservableObject {
             expectedDraft: plainDraft,
             resultingDraft: text
         )
-        if applyNativeRewriteEdit?(edit) == true {
+        if writeNatively(edit) {
             adoptEditorPlainTextIfChanged(text)
             restoreSelection(cursorUTF8Offset: cursor, suppressEditorCallbacks: true)
             return
         }
-        setPlainDraft(text, cursorUTF8Offset: cursor, suppressSelectionCallbacks: true)
+        setPlainDraft(
+            text, cursorUTF8Offset: cursor, suppressSelectionCallbacks: true,
+            snippet: .keeps)
     }
 
     private func submitAuthoredRelationLabel() {
@@ -26019,7 +26251,9 @@ final class CapturePanelModel: ObservableObject {
                 }
                 clearRelationLabelPrompt()
                 suppressedCompletionAcceptanceDraft = text
-                setPlainDraft(text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true)
+                setPlainDraft(
+                    text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true,
+                    snippet: .replacing(prompt.labelRange))
                 scheduleAnalysis(cursorUTF8Offset: caret, requestCompletion: false, trigger: .edit)
                 statusText = "Inserted relation without a label"
                 requestFocus(.editor)
@@ -26114,7 +26348,9 @@ final class CapturePanelModel: ObservableObject {
         let returnPicker = prompt.returnPicker
         clearRelationLabelPrompt()
         suppressedCompletionAcceptanceDraft = text
-        setPlainDraft(text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true)
+        setPlainDraft(
+            text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true,
+            snippet: .replacing(prompt.labelRange))
         scheduleAnalysis(cursorUTF8Offset: caret, requestCompletion: false, trigger: .edit)
         if returnPicker != nil {
             statusText = "Inserted \(replacement)"
@@ -27208,7 +27444,9 @@ final class CapturePanelModel: ObservableObject {
         }
         closePickerForAccept()
         suppressedCompletionAcceptanceDraft = text
-        setPlainDraft(text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true)
+        setPlainDraft(
+            text, cursorUTF8Offset: caret, suppressSelectionCallbacks: true,
+            snippet: .replacing(picker.replacementRange))
         scheduleAnalysis(cursorUTF8Offset: caret, requestCompletion: true, trigger: .edit)
         announceStatus("Inserted \(insertion) — pick the next task to move")
     }
@@ -27679,7 +27917,8 @@ final class CapturePanelModel: ObservableObject {
             setPlainDraft(
                 text,
                 cursorUTF8Offset: cursor,
-                suppressSelectionCallbacks: true
+                suppressSelectionCallbacks: true,
+                snippet: .replacing(prompt.replacementRange)
             )
             scheduleAnalysis(cursorUTF8Offset: cursor, requestCompletion: false, trigger: .edit)
             statusText = "Named \(success.name) in \(success.relativeDayFile)"
@@ -27775,7 +28014,8 @@ final class CapturePanelModel: ObservableObject {
                 setPlainDraft(
                     text,
                     cursorUTF8Offset: cursor,
-                    suppressSelectionCallbacks: true
+                    suppressSelectionCallbacks: true,
+                    snippet: .replacing(prompt.replacementRange)
                 )
                 scheduleAnalysis(cursorUTF8Offset: cursor, requestCompletion: true, trigger: .edit)
                 statusText = "Added ^\(success.blockID) to \(success.relativeTarget)"
@@ -27813,7 +28053,8 @@ final class CapturePanelModel: ObservableObject {
                 setPlainDraft(
                     text,
                     cursorUTF8Offset: cursor,
-                    suppressSelectionCallbacks: true
+                    suppressSelectionCallbacks: true,
+                    snippet: .replacing(prompt.replacementRange)
                 )
                 scheduleAnalysis(cursorUTF8Offset: cursor, requestCompletion: false, trigger: .edit)
                 statusText = "Added ^\(success.blockID) to \(success.relativeTarget)"
@@ -27860,7 +28101,8 @@ final class CapturePanelModel: ObservableObject {
                 setPlainDraft(
                     text,
                     cursorUTF8Offset: cursor,
-                    suppressSelectionCallbacks: true
+                    suppressSelectionCallbacks: true,
+                    snippet: .replacing(prompt.replacementRange)
                 )
                 scheduleAnalysis(cursorUTF8Offset: cursor, requestCompletion: false, trigger: .edit)
                 statusText = "Added ^\(success.blockID) to \(success.relativeTarget)"
@@ -27925,7 +28167,8 @@ final class CapturePanelModel: ObservableObject {
                 setPlainDraft(
                     text,
                     cursorUTF8Offset: cursor,
-                    suppressSelectionCallbacks: true
+                    suppressSelectionCallbacks: true,
+                    snippet: .replacing(prompt.replacementRange)
                 )
                 scheduleAnalysis(cursorUTF8Offset: cursor, requestCompletion: false, trigger: .edit)
                 statusText = "Added ^\(success.blockID) to \(success.relativeTarget)"
@@ -27973,7 +28216,8 @@ final class CapturePanelModel: ObservableObject {
                 setPlainDraft(
                     text,
                     cursorUTF8Offset: cursor,
-                    suppressSelectionCallbacks: true
+                    suppressSelectionCallbacks: true,
+                    snippet: .replacing(prompt.replacementRange)
                 )
                 scheduleAnalysis(cursorUTF8Offset: cursor, requestCompletion: false, trigger: .edit)
                 statusText = "Added ^\(success.blockID) to \(success.relativeTarget)"
@@ -28011,7 +28255,8 @@ final class CapturePanelModel: ObservableObject {
             setPlainDraft(
                 text,
                 cursorUTF8Offset: cursor,
-                suppressSelectionCallbacks: true
+                suppressSelectionCallbacks: true,
+                snippet: .replacing(prompt.replacementRange)
             )
             scheduleAnalysis(cursorUTF8Offset: cursor, requestCompletion: false, trigger: .edit)
             statusText = "Added ^\(success.blockID) to \(success.relativeTarget)"
@@ -28091,7 +28336,9 @@ final class CapturePanelModel: ObservableObject {
         clearTaskIDPrompt()
         dismissCompletion()
         suppressedCompletionAcceptanceDraft = text
-        setPlainDraft(text, cursorUTF8Offset: cursor, suppressSelectionCallbacks: true)
+        setPlainDraft(
+            text, cursorUTF8Offset: cursor, suppressSelectionCallbacks: true,
+            snippet: .keeps)
         // The ID assignment already wrote the vault; unfocus collapses any
         // revealed rows back to the capped band.
         unfocusSimilarRow(applyPending: false)
@@ -28138,7 +28385,9 @@ final class CapturePanelModel: ObservableObject {
         clearTaskIDPrompt()
         dismissCompletion()
         suppressedCompletionAcceptanceDraft = text
-        setPlainDraft(text, cursorUTF8Offset: cursor, suppressSelectionCallbacks: true)
+        setPlainDraft(
+            text, cursorUTF8Offset: cursor, suppressSelectionCallbacks: true,
+            snippet: .replacing(prompt.replacementRange))
         scheduleAnalysis(cursorUTF8Offset: cursor, requestCompletion: false, trigger: .edit)
         statusText = "Added ^\(success.blockID) to \(success.relativeTarget)"
         announceStatus("Added ^\(success.blockID) to \(success.relativeTarget) and inserted \(replacement)")
@@ -28193,7 +28442,9 @@ final class CapturePanelModel: ObservableObject {
         clearTaskIDPrompt()
         dismissCompletion()
         suppressedCompletionAcceptanceDraft = text
-        setPlainDraft(text, cursorUTF8Offset: cursor, suppressSelectionCallbacks: true)
+        setPlainDraft(
+            text, cursorUTF8Offset: cursor, suppressSelectionCallbacks: true,
+            snippet: .replacing(prompt.replacementRange))
         scheduleAnalysis(cursorUTF8Offset: cursor, requestCompletion: false, trigger: .edit)
         statusText = "Added ^\(success.blockID) to \(success.relativeTarget)"
         announceStatus("Added ^\(success.blockID) to \(success.relativeTarget) and inserted \(replacement)")
@@ -28260,7 +28511,8 @@ final class CapturePanelModel: ObservableObject {
         setPlainDraft(
             text,
             cursorUTF8Offset: cursor,
-            suppressSelectionCallbacks: true
+            suppressSelectionCallbacks: true,
+            snippet: .replacing(prompt.replacementRange)
         )
         scheduleAnalysis(cursorUTF8Offset: cursor, requestCompletion: false, trigger: .edit)
         statusText = "Added ^\(success.blockID) to \(success.relativeTarget)"
@@ -29942,13 +30194,18 @@ final class CapturePanelModel: ObservableObject {
     private func setPlainDraft(
         _ text: String,
         cursorUTF8Offset: Int? = nil,
-        suppressSelectionCallbacks: Bool = false
+        suppressSelectionCallbacks: Bool = false,
+        snippet change: SnippetDraftChange = .ends
     ) {
         let previousDraft = plainDraft
         followDuplicates(text)
         dropSpellingStrip(unlessFor: text)
         noteProgrammaticSaseDraft(text, caretUTF8: cursorUTF8Offset ?? text.utf8.count)
-        clearSnippetSession()
+        if case .ends = change {
+            clearSnippetSession()
+        } else {
+            noteSnippetEdit(change, from: previousDraft, to: text)
+        }
         if previousDraft != text { invalidateMoveChoiceForEdit(text) }
         if text.isEmpty {
             templateOrigin = nil
@@ -29988,6 +30245,9 @@ final class CapturePanelModel: ObservableObject {
         paintedSpellingMarks = nil
         assignIfChanged(\.spellingMarkCount, 0)
         snippetObservedDraft = text
+        if snippetSession.isActive || snippetStaleEditorText != nil {
+            noteSnippetEditorBehind(text)
+        }
         restoreSelection(
             cursorUTF8Offset: cursorUTF8Offset ?? text.utf8.count,
             suppressEditorCallbacks: suppressSelectionCallbacks
@@ -31115,7 +31375,7 @@ final class CapturePanelModel: ObservableObject {
             expectedSelection: NSRange(location: secondCaretUTF16, length: 0)
         )
         suppressedCompletionAcceptanceDraft = probe.firstDraft
-        guard applyNativeRewriteEdit?(nativeEdit) == true else {
+        guard writeNatively(nativeEdit) else {
             suppressedCompletionAcceptanceDraft = nil
             return
         }
@@ -31328,7 +31588,7 @@ final class CapturePanelModel: ObservableObject {
             expectedSelection: NSRange(location: secondCaretUTF16, length: 0)
         )
         suppressedCompletionAcceptanceDraft = resultingDraft
-        guard applyNativeRewriteEdit?(nativeEdit) == true else {
+        guard writeNatively(nativeEdit) else {
             suppressedCompletionAcceptanceDraft = nil
             return
         }
@@ -31484,7 +31744,8 @@ final class CapturePanelModel: ObservableObject {
             setPlainDraft(
                 response.text,
                 cursorUTF8Offset: cursor,
-                suppressSelectionCallbacks: true
+                suppressSelectionCallbacks: true,
+                snippet: .rewrite(response)
             )
             if let summary = response.summary, !summary.isEmpty {
                 announceStatus(summary)
@@ -31597,7 +31858,7 @@ final class CapturePanelModel: ObservableObject {
         // Bob's Space goes in front of the sigil the user just typed.
         saseTypedRewrite = response.rule == "space_sase_recipe" ? response.text : nil
         defer { saseTypedRewrite = nil }
-        guard applyNativeRewriteEdit?(nativeEdit) == true else {
+        guard writeNatively(nativeEdit, snippet: .rewrite(response)) else {
             suppressedCompletionAcceptanceDraft = nil
             hashAliasLiteralArm = nil
             equalsGestureArm = nil
@@ -31900,7 +32161,7 @@ final class CapturePanelModel: ObservableObject {
             expectedSelection: NSRange(location: arm.caretUTF16, length: 0)
         )
         suppressedCompletionAcceptanceDraft = newDraft
-        guard applyNativeRewriteEdit?(edit) == true else {
+        guard writeNatively(edit) else {
             suppressedCompletionAcceptanceDraft = nil
             return false
         }
@@ -31988,7 +32249,7 @@ final class CapturePanelModel: ObservableObject {
             expectedSelection: NSRange(location: arm.caretUTF16, length: 0)
         )
         suppressedCompletionAcceptanceDraft = newDraft
-        guard applyNativeRewriteEdit?(edit) == true else {
+        guard writeNatively(edit) else {
             suppressedCompletionAcceptanceDraft = nil
             return false
         }
@@ -32097,7 +32358,7 @@ final class CapturePanelModel: ObservableObject {
             closePickerForAccept()
         }
         suppressedCompletionAcceptanceDraft = newDraft
-        guard applyNativeRewriteEdit?(edit) == true else {
+        guard writeNatively(edit) else {
             suppressedCompletionAcceptanceDraft = nil
             return false
         }
@@ -32323,7 +32584,7 @@ final class CapturePanelModel: ObservableObject {
             expectedSelection: NSRange(location: expectedCaretUTF16, length: 0)
         )
         suppressedCompletionAcceptanceDraft = newDraft
-        guard applyNativeRewriteEdit?(edit) == true else {
+        guard writeNatively(edit) else {
             suppressedCompletionAcceptanceDraft = nil
             return false
         }
@@ -32374,7 +32635,8 @@ final class CapturePanelModel: ObservableObject {
         setPlainDraft(
             arm.preDraft,
             cursorUTF8Offset: arm.preCaretUTF8,
-            suppressSelectionCallbacks: true
+            suppressSelectionCallbacks: true,
+            snippet: .keeps
         )
         pickerMarkerHighlight = Self.pickerMarkerHighlightRange(
             source: snapshot.source,
@@ -33709,11 +33971,13 @@ final class CapturePanelModel: ObservableObject {
             resultingDraft: edited.text
         )
         let announcement = SimilarTasksBandEdits.announcement(for: action, title: row.match.title)
-        if applyNativeRewriteEdit?(nativeEdit) == true {
+        if writeNatively(nativeEdit) {
             adoptEditorPlainTextIfChanged(edited.text)
             restoreSelection(cursorUTF8Offset: edited.cursorUTF8, suppressEditorCallbacks: true)
         } else {
-            setPlainDraft(edited.text, cursorUTF8Offset: edited.cursorUTF8, suppressSelectionCallbacks: true)
+            setPlainDraft(
+                edited.text, cursorUTF8Offset: edited.cursorUTF8, suppressSelectionCallbacks: true,
+                snippet: .native(nativeEdit))
         }
         unfocusSimilarRow(applyPending: false)
         announceStatus(announcement)
@@ -34174,7 +34438,8 @@ final class CapturePanelModel: ObservableObject {
             setPlainDraft(
                 edit.resultingDraft,
                 cursorUTF8Offset: cursor,
-                suppressSelectionCallbacks: true
+                suppressSelectionCallbacks: true,
+                snippet: .replacing(CaptureRange(start: rewrite.start, end: rewrite.end))
             )
         }
         mergeInPendingRevision = nil
@@ -34750,7 +35015,8 @@ final class CapturePanelModel: ObservableObject {
         } else {
             setPlainDraft(
                 edit.resultingDraft, cursorUTF8Offset: caretUTF8,
-                suppressSelectionCallbacks: true)
+                suppressSelectionCallbacks: true,
+                snippet: .native(edit))
         }
         scheduleAnalysis(cursorUTF8Offset: caretUTF8, requestCompletion: false, trigger: .edit)
         return true

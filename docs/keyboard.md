@@ -146,9 +146,9 @@ Other `Command`/`Control`/`Option` chords (`⌘Q`, `⌘H`, `⌘F`) dismiss and a
 | x / s | In close slots, `x`/`s` become `!`/`*` (sized too: `2xx`→`2x!`, `12xs`→`12x*`); `Plan 2xx`, `x made 2xx`, and `2Xx` stay literal prose. Time goes before `x`, numbers after it; see [Closing at a size](https://bobs-org.github.io/capture/#closing-at-a-size) | Same | Native text-field behavior | Same |
 | = | After space/tab, `=` → `~` opens Links To; after bare `~`/`~~` or a relation token, flips direction. Fast `==` (350 ms) types one `=` | In a relation picker, flips Links To ↔ Linked From; fast `==` undoes into the filter | Native text-field behavior | Same |
 | \\ or / | `/` → `#` and `\` → `%` wherever Bob opens that menu, including an empty item start. For records, first-level `- #` or `- /` opens H2; `#hide` hides nested bullets. `/` stays literal after album routes, in `=/`, wikilinks, or Pomodoro names; `#` opens sections. | Same rewrite. Item-start type menu restores `/` (Space, Escape, Ctrl+[) | Native text-field behavior | Same |
-| Tab | Type expansion: consume on an untouched lead, re-insert a removed one, or consume. Else, after modal surfaces, expand a prose-safe snippet or advance its field; then indent continuation bullets two spaces (max two deeper) or traverse focus. Bare `--` / `--3` stay ASCII. In recipes, advance fields, preload empty tails, then try snippets | Accept the selected Bob or SASE row, defaulting to the first | In link mode cycle suggestions; in the `@route+` prompt consume the key | Consume the key; do not expand, indent, or capture |
+| Tab | Type expansion: consume on an untouched lead, re-insert a removed one, or consume. Else, after modal surfaces, expand a prose-safe snippet, go to its next field, preload an empty recipe tail, indent continuation bullets two spaces (max two deeper), or, with no live snippet, traverse focus. Bare `--` / `--3` stay ASCII | Accept the selected Bob or SASE row, defaulting to the first | In link mode cycle suggestions; in the `@route+` prompt consume the key | Consume the key; do not expand, indent, or capture |
 | Ctrl-Space | Open the [recipe](sase-recipes.md#complete-text-and-expand-snippets) menu | Refresh SASE; ignore Bob's list | Native text-field behavior | Same |
-| Shift-Tab | When a snippet field is active, retreat and consume at field 1 without outdenting. Else outdent the current continuation bullet by two spaces from any even depth ≥ 2 | Same outdent, then close completion | In link mode cycle suggestions backward; in the `@route+` prompt consume the key | Consume the key; do not outdent or capture |
+| Shift-Tab | Go to the snippet's previous field. At the first field or outside a snippet, outdent the current continuation bullet by two spaces from any even depth ≥ 2 | Same outdent, then close completion | In link mode cycle suggestions backward; in the `@route+` prompt consume the key | Consume the key; do not outdent or capture |
 | Ctrl-F | Move the caret forward, or open Go To · Tasks on an empty draft | Move the caret | Native text-field behavior | Same |
 | Ctrl-Shift-F | Open [Go To · Tasks](#go-to-picker) over any draft or focused similar row. During a capture, announce `Wait for the capture to finish` | Same, closing completion | Native text-field behavior | Same |
 | Ctrl-D | At a line's end, close the [question](question-answers.md#no-record); else delete | Delete | Same | Same |
@@ -411,11 +411,11 @@ onto its own bullet (`x=build3 2 athena agent` → `x=build3` / `- 2 athena agen
 The editor turns off macOS autocorrect, text replacements, and smart dashes but keeps
 smart quotes. Tab expands a prose-safe snippet (`wait--` → `wait—`; `demo`); bare
 `--` / `--3` stay ASCII (`pomodoro_shift`). Press Return for a one-unit-earlier pomodoro
-shift. After expansion, Tab/Shift-Tab walk numbered fields (Shift-Tab consumes at
-field 1 without outdenting); otherwise they indent or outdent continuation bullets
-by two spaces, at most two deeper than the previous row; odd indentation, tabs, and
-other rows stay unchanged. One Command-Z undoes a snippet insertion. A `⇥ 1/N`
-capsule shows while numbered fields remain. Escape keeps the session. Ctrl-G arms a
+shift. Inside an expanded snippet, Tab/Shift-Tab walk its fields. With none left that
+way, or [outside it](capture-panel.md#snippets), they indent or outdent continuation
+bullets by two spaces, at most two deeper than the previous row; odd indentation,
+tabs, and other rows stay unchanged. One Command-Z undoes a snippet insertion. A `⇥ 1/N`
+capsule marks a numbered field. Escape keeps the session. Ctrl-G arms a
 leader; its footer reads `⌃G · ⏎ capture 2 of 3 · U toggle line case · S insert snippet ·
 T new snippet · esc cancel`, or `⏎ can’t send 2 of 3 alone`. U ignores capture syntax
 (`x1` becomes `X1`). Escape, Ctrl-[, or Ctrl-G cancels; other keys beep. Holding

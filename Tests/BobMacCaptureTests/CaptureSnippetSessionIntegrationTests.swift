@@ -110,13 +110,9 @@ final class CaptureSnippetSessionIntegrationTests: XCTestCase {
                 firstResponder: textView,
                 model: model
             ))
+        // Both first fields select the same text, so neither key stops there.
         XCTAssertEqual(textView.selectedRange(), NSRange(location: 0, length: 5))
-        XCTAssertTrue(
-            CapturePanelController.applyTabEditorAssist(
-                firstResponder: textView,
-                model: model
-            ))
-        XCTAssertEqual(textView.selectedRange(), NSRange(location: 0, length: 5))
+        XCTAssertEqual(model.snippetSession.currentStop?.session, 1)
         XCTAssertTrue(
             CapturePanelController.applyTabEditorAssist(
                 firstResponder: textView,

@@ -92,6 +92,9 @@ public struct CaptureDraftSplice: Equatable, Sendable {
         public let written: String
         /// The reference token in `draft`, without `trailing`.
         public let tokenRange: CaptureRange
+        /// The edits that were made, in the original draft's offsets and in
+        /// order, with the reference widened and `trailing` included.
+        public let edits: [CaptureDraftEdit]
     }
 
     /// Applies the edits to `draft`. `token` is the picker's replacement
@@ -159,7 +162,8 @@ public struct CaptureDraftSplice: Equatable, Sendable {
             caret: caret,
             range: CaptureRange(start: first.start, end: last.end),
             written: String(text[written]),
-            tokenRange: CaptureRange(start: tokenStart, end: tokenEnd)
+            tokenRange: CaptureRange(start: tokenStart, end: tokenEnd),
+            edits: ordered
         )
     }
 }

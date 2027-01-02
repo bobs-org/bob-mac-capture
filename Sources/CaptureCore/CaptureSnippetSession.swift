@@ -285,6 +285,11 @@ public struct CaptureSnippetStop: Equatable, Sendable {
         self.stopIndex = stopIndex
         self.session = session
     }
+
+    /// What selecting this stop selects.
+    public var range: NSRange {
+        NSRange(location: offset, length: length)
+    }
 }
 
 /// The document span of one live expansion.
@@ -431,25 +436,6 @@ public struct CaptureSnippetSession: Equatable, Sendable {
         return nil
     }
 
-    /// Skip a trailing `stopIndex == 0` exit so one Tab completes a snippet
-    /// (and nested inner exits) without a dead extra Tab.
-    @discardableResult
-    public mutating func advanceForEditor() -> Int? {
-        guard isActive else {
-            return nil
-        }
-        let offset = advance()
-        guard let current = currentStop, current.stopIndex == 0 else {
-            return offset
-        }
-        if index == stops.count - 1 {
-            let exitOffset = current.offset
-            self = .empty()
-            return exitOffset
-        }
-        return advance()
-    }
-
     /// Move to the previous stop. Retreating at the first stop leaves the
     /// session active and reports no target.
     @discardableResult
@@ -517,35 +503,112 @@ public struct CaptureSnippetSession: Equatable, Sendable {
         }
     }
 
-    /// Compute a minimal UTF-16 prefix/suffix diff and feed `applyEdit`.
-    public mutating func reconcile(oldText: String, newText: String) {
-        if oldText == newText {
+    /// End every innermost snippet that `selection` is no longer inside. Both
+    /// ends of a snippet still count as inside. Leaving only an inner snippet
+    /// resumes the outer one at the field that held it.
+    public mutating func leave(outside selection: NSRange) {
+        while let span = sessions.last,
+            selection.location < span.start || NSMaxRange(selection) > span.end
+        {
+            removeSession(span.id)
+        }
+    }
+
+    /// Tab: the next stop that would move `selection`, or nil when the key is
+    /// free for something else. Running out of stops ends the snippet. A
+    /// default that is still fully selected then collapses to its end.
+    public mutating func tab(selection: NSRange) -> NSRange? {
+        leave(outside: selection)
+        var finished = currentStop
+        while advance() != nil, let stop = currentStop {
+            if stop.range != selection {
+                return stop.range
+            }
+            finished = stop
+        }
+        guard let finished, finished.length > 0, finished.range == selection else {
+            return nil
+        }
+        return NSRange(location: NSMaxRange(finished.range), length: 0)
+    }
+
+    /// Shift-Tab: the previous stop that would move `selection`, or nil when
+    /// there is none. Nil leaves the snippet on its current field.
+    public mutating func shiftTab(selection: NSRange) -> NSRange? {
+        leave(outside: selection)
+        var earlier = self
+        while earlier.retreat() != nil, let stop = earlier.currentStop {
+            if stop.range != selection {
+                self = earlier
+                return stop.range
+            }
+        }
+        return nil
+    }
+
+    /// Record an edit that wrote `inserted` over `range`, in UTF-16 units.
+    /// Text typed right after a snippet ends it, unless that text still fills
+    /// the numbered field it ends with. A new row never fills a field.
+    public mutating func noteEdit(replacing range: NSRange, with inserted: String) {
+        noteEdit(
+            replacing: range, insertedLen: inserted.utf16.count,
+            startsNewRow: inserted.utf16.first.map(Self.isLineBreak) ?? false)
+    }
+
+    /// Record the one edit that turned `oldText` into `newText`. Repeated
+    /// characters leave more than one place for it. `caret`, the UTF-16 caret
+    /// after the edit, picks one; without it the rightmost place wins.
+    public mutating func reconcile(oldText: String, newText: String, caret: Int? = nil) {
+        guard isActive else {
             return
         }
-        let oldUnits = Array(oldText.utf16)
-        let newUnits = Array(newText.utf16)
-        var prefixLength = 0
-        while prefixLength < oldUnits.count,
-            prefixLength < newUnits.count,
-            oldUnits[prefixLength] == newUnits[prefixLength]
-        {
-            prefixLength += 1
+        let old = Array(oldText.utf16)
+        let new = Array(newText.utf16)
+        guard old != new else {
+            return
         }
-        var suffixLength = 0
-        while suffixLength < (oldUnits.count - prefixLength),
-            suffixLength < (newUnits.count - prefixLength),
-            oldUnits[oldUnits.count - 1 - suffixLength]
-                == newUnits[newUnits.count - 1 - suffixLength]
-        {
-            suffixLength += 1
+        let shorter = min(old.count, new.count)
+        var prefix = 0
+        while prefix < shorter, old[prefix] == new[prefix] {
+            prefix += 1
         }
-        let oldEditLength = oldUnits.count - prefixLength - suffixLength
-        let newEditLength = newUnits.count - prefixLength - suffixLength
+        var suffix = 0
+        while suffix < shorter, old[old.count - 1 - suffix] == new[new.count - 1 - suffix] {
+            suffix += 1
+        }
+        var start = prefix
+        if prefix + suffix > shorter {
+            if let caret {
+                let editStart = caret - max(0, new.count - old.count)
+                start = min(max(editStart, shorter - suffix), prefix)
+            }
+            suffix = shorter - start
+        }
+        noteEdit(
+            replacing: NSRange(location: start, length: old.count - suffix - start),
+            insertedLen: new.count - suffix - start,
+            startsNewRow: start < new.count && Self.isLineBreak(new[start]))
+    }
+
+    private mutating func noteEdit(
+        replacing range: NSRange, insertedLen: Int, startsNewRow: Bool
+    ) {
+        if range.length == 0, insertedLen > 0 {
+            while let span = sessions.last, span.end == range.location {
+                if !startsNewRow, let stop = currentStop, stop.session == span.id,
+                    stop.stopIndex >= 1, NSMaxRange(stop.range) == range.location
+                {
+                    break
+                }
+                removeSession(span.id)
+            }
+        }
         applyEdit(
-            editStart: prefixLength,
-            editEnd: prefixLength + oldEditLength,
-            insertedLen: newEditLength
-        )
+            editStart: range.location, editEnd: NSMaxRange(range), insertedLen: insertedLen)
+    }
+
+    private static func isLineBreak(_ unit: UInt16) -> Bool {
+        unit == 0x0A || unit == 0x0D
     }
 
     public mutating func clear() {

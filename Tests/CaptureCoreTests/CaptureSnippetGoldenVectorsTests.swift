@@ -227,31 +227,6 @@ final class CaptureSnippetGoldenVectorsTests: XCTestCase {
         XCTAssertEqual(session.currentStop?.stopIndex, 0)
     }
 
-    func testAdvanceForEditorCompletesTrailingExit() {
-        let plan = SnipstopExpansionPlanner.planRich(
-            template: "$1x$0y", encoding: .utf16)
-        var session = CaptureSnippetSession.empty()
-        session.expandRich(
-            rangeStart: 0, rangeEnd: plan.text.utf16.count, stops: plan.stops)
-        XCTAssertEqual(session.advanceForEditor(), 1)
-        XCTAssertFalse(session.isActive)
-
-        let nestedOuter = SnipstopExpansionPlanner.planRich(
-            template: "${1:outer}${2:end}", encoding: .utf16)
-        let nestedInner = SnipstopExpansionPlanner.planRich(
-            template: "x${1:in}$0", encoding: .utf16)
-        session = .empty()
-        session.expandRich(
-            rangeStart: 0, rangeEnd: nestedOuter.text.utf16.count,
-            stops: nestedOuter.stops)
-        session.expandRich(
-            rangeStart: 0, rangeEnd: 5, stops: nestedInner.stops)
-        XCTAssertEqual(session.fieldIndicator?.current, 1)
-        _ = session.advanceForEditor()
-        XCTAssertEqual(session.currentStop?.stopIndex, 2)
-        XCTAssertTrue(session.isActive)
-    }
-
     func testReconcileFeedsApplyEditFromUTF16Diff() {
         let plan = SnipstopExpansionPlanner.planRich(
             template: "${1:hello}", encoding: .utf16)

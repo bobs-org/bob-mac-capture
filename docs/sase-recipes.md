@@ -231,9 +231,14 @@ the list is catching up with your typing, Capture waits up to a quarter of a
 second for the new list. If the row is no longer there, the draft stays as you
 typed it and nothing is captured.
 
-**Tab** uses the first available action in this order. It accepts a completion,
-advances a snippet field, loads a saved recipe at an empty tail, or expands
-a Snipstop trigger.
+**Tab** uses the first available action in this order:
+
+1. Accept a completion.
+2. Expand a Snipstop trigger.
+3. Go to the next field of the snippet the caret is in.
+4. Load a saved recipe at an empty tail.
+5. Indent the bullet.
+
 Use **Shift-Tab** for the previous field or **Ctrl-G, S** to browse snippets.
 Only recipe text uses the `sase` scope. One-line recipes offer single-line
 insertions. Fences also accept multiline text and preserve indentation.
